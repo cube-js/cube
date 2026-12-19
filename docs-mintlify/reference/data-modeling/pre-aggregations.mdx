@@ -668,7 +668,9 @@ rollup serves only `week` queries. See [matching time
 dimensions][ref-matching-date-range].
 
 The value is one of `second`, `minute`, `hour`, `day`, `week`, `month`,
-`quarter` and `year`, or a [custom granularity][ref-custom-granularity].
+`quarter` or `year`, in lowercase, or a [custom granularity][ref-custom-granularity].
+With Tesseract, the default SQL planner, a spelling such as `Week` is an error, and
+every query to the cube fails until it is fixed.
 
 <CodeGroup>
 
@@ -710,7 +712,8 @@ cube(`orders`, {
 
 ### `time_dimensions`
 
-Several time dimensions for a `rollup`, each with its own granularity. Use it
+Several time dimensions for a `rollup`, each with its own granularity, written as
+for [`granularity`][self-granularity]. Use it
 when queries group or filter by more than one time column, such as the order
 date and the completion date. It replaces
 [`time_dimension`][self-timedimension] and [`granularity`][self-granularity],

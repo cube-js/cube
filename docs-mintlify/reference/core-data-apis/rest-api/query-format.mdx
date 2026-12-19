@@ -3,9 +3,10 @@ title: Query format in the REST (JSON) API
 description: Field-by-field guide to the REST (JSON) API `/load` query JSON, including members, filters, time dimensions, limits, totals, and data blending arrays.
 ---
 
-Queries to the REST (JSON) API are plain JavaScript objects, describing an analytics
-query. The basic elements of a query (query members) are `measures`, `dimensions`,
-and `segments`.
+A query is the JSON object you send in the `query` parameter of
+[`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load). The
+basic elements of a query (query members) are `measures`, `dimensions`, and
+`segments`.
 
 The query member format name is `cube_name.member_name`, for example the `email`
 dimension in the `users` cube would have the `users.email` name.
@@ -15,8 +16,10 @@ added to the name, in the following format: `cube_name.time_dimension_name.granu
 e.g., `stories.time.week`. It can be one of the [default granularities][ref-default-granularities]
 (e.g., `year` or `week`) or a [custom granularity][ref-custom-granularities].
 
-The Cube client also accepts an array of queries. By default, it will be treated
-as a Data Blending query type.
+To run a [data blending](/docs/data-modeling/concepts/data-blending) query (an array
+of queries) or a query with `compareDateRange`, set `queryType` to `multi` (see
+[`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load)). The
+JavaScript SDK sets it for you.
 
 ## Query Properties
 
@@ -27,7 +30,7 @@ A Query has the following properties:
 - `filters`: An array of objects, describing filters. Learn about
   [filters format](#filters-format).
 - `timeDimensions`: A convenient way to specify a time dimension with a filter.
-  It is an array of objects in [timeDimension format.](#time-dimensions-format)
+  It is an array of objects in the [`timeDimensions` format](#time-dimensions-format).
 - `segments`: An array of segments. A segment is a named filter, created in the
   data model.
 - `limit`: A [row limit][ref-row-limit] for your query.
@@ -49,6 +52,8 @@ format, e.g., `America/Los_Angeles`.
 query][ref-ungrouped-query].
 - `joinHints`: Query-time [join hints][ref-join-hints], provided as an array of
 two-element arrays of cube names.
+- `responseFormat`: The layout of `data` in the response: `default`, `compact` or
+`columnar`. See [`/v1/load`](/reference/core-data-apis/rest-api/reference#base_path/v1/load).
 
 ```json
 {
@@ -78,16 +83,6 @@ two-element arrays of cube names.
 }
 ```
 
-### Default order
-
-If the `order` property is not specified in the query, Cube sorts results by
-default using the following rules:
-
-- The first time dimension with a granularity, ascending. If no time dimension
-  with a granularity exists...
-- The first measure, descending. If no measure exists...
-- The first dimension, ascending.
-
 ### Alternative order format
 
 You can also pass `order` as an array of `[member, direction]` pairs, which
@@ -104,7 +99,7 @@ sets the sort order explicitly:
 
 ## Filters Format
 
-A filter is a JavaScript object with the following properties:
+A filter is a JSON object with the following properties:
 
 - `member`: Dimension or measure to be used in the filter, for example:
   `stories.isDraft`. See below on difference between filtering dimensions vs
@@ -519,11 +514,11 @@ Rollup pre-aggregations serve this filter as they serve
 The `measureFilter` operator is used to apply an existing measure's filters to
 the current query.
 
-This usually happens when you call
-[`ResultSet.drilldown()`][ref-client-core-resultset-drilldown], which will
-return a query for the drill members. If the original query has a filter on a
-measure, that filter will be added as otherwise the drilldown query will lose
-that context. Not supported by pre-aggregations.
+[`ResultSet.drillDown()`][ref-client-core-resultset-drilldown] adds this filter for
+the measure you drill into: the measure's
+[`filters`](/reference/data-modeling/measures#filters) and
+[`drill_filters`](/reference/data-modeling/measures#drill_filters) apply to the
+drill-down rows. Not supported by pre-aggregations.
 
 - Applied to measures.
 
@@ -630,7 +625,7 @@ or the other.
 
 Since grouping and filtering by a time dimension is quite a common case, Cube
 provides a convenient shortcut to pass a dimension and a filter as a
-`timeDimension` property.
+`timeDimensions` property.
 
 - `dimension`: Time dimension name.
 - `dateRange`: An array of dates with the following format `YYYY-MM-DD` or in
@@ -644,11 +639,14 @@ provides a convenient shortcut to pass a dimension and a filter as a
   range][ref-relative-date-range], for example, `last quarter`.
 - `compareDateRange`: An array of date ranges to compare measure values. See
 [compare date range queries][ref-compare-date-range] for details.
-- `granularity`: A granularity for a time dimension. It can be one of the [default
-granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
-granularity][ref-custom-granularities].
-  If you don't provide a granularity, Cube will only perform filtering by a
-  specified time dimension, without grouping.
+- `granularity`: A granularity for a time dimension: one of the [default
+  granularities][ref-default-granularities] (e.g., `year` or `week`) or a [custom
+  granularity][ref-custom-granularities]. Without it, Cube filters by the time
+  dimension but doesn't group by it. Default granularity names are
+  case-insensitive: `Week` groups by week, and the response names the column as you
+  spelled it, `stories.time.Week`. A custom granularity name must match its
+  definition exactly. A query that asks for one time dimension at one granularity
+  spelled two ways, such as `Week` and `week`, fails with an error.
 
 ```json
 {
