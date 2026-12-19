@@ -11,10 +11,11 @@ import {
 import crypto from 'crypto';
 import { Readable } from 'stream';
 import { LRUCache } from 'lru-cache';
-import type { DownloadTableData, TableStructure } from '@cubejs-backend/base-driver';
+import type { DownloadQueryResultsResult, DownloadTableData, TableStructure } from '@cubejs-backend/base-driver';
 
 import { PreAggregationLoadCache, PreAggregationLoader, PreAggregationPartitionRangeLoader, PreAggregations, QueryCache, QueryCacheOptions, LocalCacheDriver, version, type DriverFactory, type LambdaQuery, type LoadPreAggregationResult, type RefreshGroupSnapshot, type RefreshGroupKeyDescription, type VersionEntriesObj, getStructureVersion, type PreAggregationDescription, type PreAggregationsOptions, type PreAggregationTableToTempTable, type QueryBody, type QueryWithParams, type PreAggsPartitionRangeLoaderOpts, type PreAggregationLoaderOptions, type RefreshClient, type WatermarkQueries, type WatermarkValues, watermarkValueFromResult, replaceWatermarksInDescription } from '../../src';
 import { evaluateLocalRefreshKey } from '../../src/orchestrator/utils';
+import { LARGE_STREAM_THRESHOLD } from '../../src/orchestrator/StreamObjectsCounter';
 import { asDriver, partialMock, unusedDriverFactory } from './mocks';
 
 class MockDriver {
@@ -557,7 +558,7 @@ describe('PreAggregations', () => {
     });
   });
 
-  describe('read-only build from another pre-aggregation', () => {
+  describe('read-only build', () => {
     class MockReadOnlySourceDriver extends MockDriver {
       public readonly downloadedQueries: string[] = [];
 
@@ -569,116 +570,9 @@ describe('PreAggregations', () => {
         return true;
       }
 
-      public async downloadQueryResults(query: string) {
+      public async downloadQueryResults(query: string): Promise<DownloadQueryResultsResult> {
         this.downloadedQueries.push(query);
-        return { rows: [] as unknown[], types: [] as TableStructure };
-      }
-    }
-
-    class MockCubeStoreDriver extends MockDriver {
-      public capabilities() {
-        return { streamImport: true };
-      }
-
-      public async uploadTableWithIndexes(table: string, columns: TableStructure) {
-        this.createTable(table, columns);
-      }
-    }
-
-    test('reads the original_sql pre-aggregation by its versioned table name', async () => {
-      const source = new MockReadOnlySourceDriver();
-      const cubeStore = new MockCubeStoreDriver();
-      const sourceFactory = async () => asDriver(source);
-      const preAggregations = new PreAggregations(
-        'TEST',
-        sourceFactory,
-        // eslint-disable-next-line @typescript-eslint/no-empty-function
-        () => {},
-        queryCache!,
-        {
-          queueOptions: async () => ({
-            executionTimeout: 1,
-            concurrency: 2,
-          }),
-          externalDriverFactory: async () => asDriver(cubeStore),
-        },
-      );
-
-      const preAggregation: Partial<PreAggregationDescription> = {
-        preAggregationsSchema: 'stb_pre_aggregations',
-        tableName: 'stb_pre_aggregations.orders_main',
-        dataSource: 'default',
-        external: true,
-        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_main AS SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
-        sql: ['SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []],
-        invalidateKeyQueries: [],
-      };
-      const newVersionEntry = {
-        table_name: 'stb_pre_aggregations.orders_main',
-        structure_version: 'aaaa1111',
-        content_version: 'bbbb2222',
-        last_updated_at: 1600000000000,
-        naming_version: 2,
-      };
-      // The original_sql pre-aggregation this one is built from, as loaded before it
-      const builtFrom = [
-        ['stb_pre_aggregations.orders_base', { targetTableName: 'stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000' }],
-      ] as PreAggregationTableToTempTable[];
-
-      const loader = new PreAggregationLoader(
-        sourceFactory,
-        // eslint-disable-next-line @typescript-eslint/no-empty-function
-        () => {},
-        queryCache!,
-        preAggregations,
-        preAggregation as PreAggregationDescription,
-        builtFrom,
-        new PreAggregationLoadCache(sourceFactory, queryCache!, preAggregations, { dataSource: 'default' }),
-        { requestId: 'read-only-original-sql' },
-      );
-
-      await loader.refresh(newVersionEntry, [], asDriver<RefreshClient>(source));
-
-      expect(source.downloadedQueries).toEqual([
-        'SELECT status FROM stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000 GROUP BY 1',
-      ]);
-      // Read-only: nothing is created in the data source
-      expect(source.tables).toEqual([]);
-      expect(cubeStore.tables).toEqual([PreAggregations.targetTableName(newVersionEntry)]);
-    });
-  });
-
-  describe('read-only build that streams a large result', () => {
-    const rowCount = 100_001;
-
-    class MockStreamingSourceDriver extends MockDriver {
-      public capabilities() {
-        return {};
-      }
-
-      public readOnly() {
-        return true;
-      }
-
-      public async downloadQueryResults() {
-        function* rows() {
-          for (let i = 0; i < rowCount; i++) {
-            yield { id: i };
-          }
-        }
-
-        return { rowStream: Readable.from(rows()), types: [{ name: 'id', type: 'int' }] };
-      }
-    }
-
-    // Its export bucket isn't configured, so the build streams
-    class MockExportBucketSourceDriver extends MockStreamingSourceDriver {
-      public async isUnloadSupported() {
-        return false;
-      }
-
-      public async unloadFromQuery(): Promise<never> {
-        throw new Error('unloadFromQuery must not be called without an export bucket');
+        return { rows: [], types: [] };
       }
     }
 
@@ -690,18 +584,29 @@ describe('PreAggregations', () => {
       }
 
       public async uploadTableWithIndexes(table: string, columns: TableStructure, tableData: DownloadTableData) {
-        if (!('rowStream' in tableData)) {
-          throw new Error('Expected a row stream');
+        if ('rowStream' in tableData) {
+          for await (const _row of tableData.rowStream as Readable) {
+            this.uploadedRows++;
+          }
         }
 
-        for await (const _row of tableData.rowStream as Readable) {
-          this.uploadedRows++;
-        }
         this.createTable(table, columns);
       }
     }
 
-    const build = async (source: MockDriver) => {
+    const newVersionEntry = {
+      table_name: 'stb_pre_aggregations.orders_main',
+      structure_version: 'aaaa1111',
+      content_version: 'bbbb2222',
+      last_updated_at: 1600000000000,
+      naming_version: 2,
+    };
+
+    const build = async (
+      source: MockReadOnlySourceDriver,
+      sql: QueryWithParams,
+      builtFrom: PreAggregationTableToTempTable[] = [],
+    ) => {
       const cubeStore = new MockCubeStoreDriver();
       const sourceFactory = async () => asDriver(source);
       const preAggregations = new PreAggregations(
@@ -725,16 +630,9 @@ describe('PreAggregations', () => {
         tableName: 'stb_pre_aggregations.orders_main',
         dataSource: 'default',
         external: true,
-        loadSql: ['CREATE TABLE stb_pre_aggregations.orders_main AS SELECT id FROM orders', []],
-        sql: ['SELECT id FROM orders', []],
+        loadSql: [`CREATE TABLE stb_pre_aggregations.orders_main AS ${sql[0]}`, sql[1]],
+        sql,
         invalidateKeyQueries: [],
-      };
-      const newVersionEntry = {
-        table_name: 'stb_pre_aggregations.orders_main',
-        structure_version: 'aaaa1111',
-        content_version: 'bbbb2222',
-        last_updated_at: 1600000000000,
-        naming_version: 2,
       };
 
       const logged: { msg: string, params: Record<string, unknown> }[] = [];
@@ -746,32 +644,85 @@ describe('PreAggregations', () => {
         queryCache!,
         preAggregations,
         preAggregation as PreAggregationDescription,
-        [],
+        builtFrom,
         new PreAggregationLoadCache(sourceFactory, queryCache!, preAggregations, { dataSource: 'default' }),
-        { requestId: 'read-only-large-stream' },
+        { requestId: 'read-only' },
       );
 
       await loader.refresh(newVersionEntry, [], asDriver<RefreshClient>(source));
 
-      expect(cubeStore.uploadedRows).toBe(rowCount);
       expect(cubeStore.tables).toEqual([PreAggregations.targetTableName(newVersionEntry)]);
 
-      return logged.filter(({ msg }) => msg === 'Downloading external pre-aggregation warning');
+      return { cubeStore, logged };
     };
 
-    test('suggests an export bucket when the data source supports one', async () => {
-      const warnings = await build(new MockExportBucketSourceDriver());
+    test('reads the original_sql pre-aggregation by its versioned table name', async () => {
+      const source = new MockReadOnlySourceDriver();
+      // The original_sql pre-aggregation this one is built from, as loaded before it
+      const builtFrom = [
+        ['stb_pre_aggregations.orders_base', { targetTableName: 'stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000' }],
+      ] as PreAggregationTableToTempTable[];
 
-      expect(warnings).toHaveLength(1);
-      expect(warnings[0].params.error).toBe(
-        'The pre-aggregation "orders.main" has more than 100000 rows. Please consider using an export bucket.'
-      );
+      await build(source, ['SELECT status FROM stb_pre_aggregations.orders_base GROUP BY 1', []], builtFrom);
+
+      expect(source.downloadedQueries).toEqual([
+        'SELECT status FROM stb_pre_aggregations.orders_base_cccc3333_dddd4444_1600000000000 GROUP BY 1',
+      ]);
+      // Read-only: nothing is created in the data source
+      expect(source.tables).toEqual([]);
     });
 
-    test('stays silent when the data source has no export bucket support', async () => {
-      const warnings = await build(new MockStreamingSourceDriver());
+    describe('that streams a large result', () => {
+      const rowCount = LARGE_STREAM_THRESHOLD;
 
-      expect(warnings).toEqual([]);
+      class MockStreamingSourceDriver extends MockReadOnlySourceDriver {
+        public released = false;
+
+        public async downloadQueryResults(): Promise<DownloadQueryResultsResult> {
+          return {
+            rowStream: Readable.from(Array.from({ length: rowCount }, (_, id) => ({ id }))),
+            types: [],
+            release: async () => {
+              this.released = true;
+            },
+          };
+        }
+      }
+
+      // Its export bucket isn't configured, so the build streams
+      class MockExportBucketSourceDriver extends MockStreamingSourceDriver {
+        public async isUnloadSupported() {
+          return false;
+        }
+
+        public async unloadFromQuery(): Promise<never> {
+          throw new Error('unloadFromQuery must not be called without an export bucket');
+        }
+      }
+
+      const buildWarnings = async (source: MockStreamingSourceDriver) => {
+        const { cubeStore, logged } = await build(source, ['SELECT id FROM orders', []]);
+
+        expect(cubeStore.uploadedRows).toBe(rowCount);
+        expect(source.released).toBe(true);
+
+        return logged.filter(({ msg }) => msg === 'Downloading external pre-aggregation warning');
+      };
+
+      test('suggests an export bucket when the data source supports one', async () => {
+        const warnings = await buildWarnings(new MockExportBucketSourceDriver());
+
+        expect(warnings).toHaveLength(1);
+        expect(warnings[0].params.error).toBe(
+          `The pre-aggregation "orders.main" has more than ${LARGE_STREAM_THRESHOLD} rows. Please consider using an export bucket.`
+        );
+      });
+
+      test('stays silent when the data source has no export bucket support', async () => {
+        const warnings = await buildWarnings(new MockStreamingSourceDriver());
+
+        expect(warnings).toEqual([]);
+      });
     });
   });
 
