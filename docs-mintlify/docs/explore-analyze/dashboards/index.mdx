@@ -125,12 +125,24 @@ CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY \
 ```
 
 `cube deployments list` prints the deployment ID, and
-`cube workspace list DEPLOYMENT_ID --search NAME` prints the workbook ID.
+`cube workspace list DEPLOYMENT_ID --type WORKBOOK --search NAME` prints the
+workbook ID.
 
 </Tab>
 <Tab title="API">
 
-Call [Publish a dashboard][ref-publish-api] with no body.
+Call [Publish a dashboard][ref-publish-api] with an [API key][ref-api-keys] and
+no body:
+
+```bash
+curl --request POST \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID/publish' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY'
+```
+
+[Get deployments][ref-get-deployments] returns the deployment ID, and [List
+workspace items][ref-list-workspace-items], with `types` set to `WORKBOOK` and
+`search` set to the workbook's name, returns the workbook ID.
 
 </Tab>
 </Tabs>
@@ -148,8 +160,8 @@ at the same access level:
 - **Can view** lets them open the published dashboard.
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
-- **Full access** also lets them share it, unpublish it, [deprecate
-  it][ref-deprecation], move it, delete it and transfer its ownership.
+- **Full access** also lets them share, [deprecate][ref-deprecation], move,
+  delete and transfer the workbook, and unpublish the dashboard.
 
 An access level never grants more than the user's [role][ref-roles] allows. See
 [Sharing workbooks and dashboards][ref-sharing-workbooks] for the details.
@@ -404,6 +416,9 @@ doesn't change the dashboard's own link.
 [ref-cli-publish]: /reference/cli/workspace#workbooks-publish
 [ref-cli-login]: /reference/cli#log-in
 [ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-get-deployments]: /api-reference/deployments/get-deployments
+[ref-list-workspace-items]: /api-reference/workspace/list-workspace-items
 [ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
 [ref-automations]: /docs/explore-analyze/automations
 [ref-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
