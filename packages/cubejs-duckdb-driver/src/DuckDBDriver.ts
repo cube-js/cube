@@ -6,7 +6,7 @@ import {
   StreamTableData,
   GenericDataBaseType,
 } from '@cubejs-backend/base-driver';
-import { getEnv } from '@cubejs-backend/shared';
+import { escapeStringLiteral, getEnv } from '@cubejs-backend/shared';
 import { finished } from 'stream/promises';
 import { DuckDBConnection, DuckDBInstance } from '@duckdb/node-api';
 
@@ -50,7 +50,7 @@ const DuckDBToGenericType: Record<string, GenericDataBaseType> = {
 export class DuckDBDriver extends BaseDriver implements DriverInterface {
   protected initPromise: Promise<InitPromise> | null = null;
 
-  private readonly schema: string;
+  protected readonly schema: string;
 
   public constructor(
     protected readonly config: DuckDBDriverConfiguration = {},
@@ -161,7 +161,7 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
       },
       {
         key: 'schema',
-        value: getEnv('duckdbSchema', this.config),
+        value: this.schema,
       },
       {
         key: 's3_use_ssl',
@@ -180,7 +180,7 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
     for (const { key, value } of configuration) {
       if (value) {
         try {
-          await execAsync(`SET ${key}='${value}'`);
+          await execAsync(`SET ${key}=${escapeStringLiteral(value)}`);
         } catch (e) {
           if (this.logger) {
             console.error(`DuckDB - error on configuration, key: ${key}`, {
@@ -224,24 +224,59 @@ export class DuckDBDriver extends BaseDriver implements DriverInterface {
     }
   }
 
-  public override informationSchemaQuery(): string {
-    if (this.schema) {
-      return `${super.informationSchemaQuery()} AND table_catalog = '${this.schema}'`;
+  // Matches the value by name, ignoring case, the way `SET schema` resolves it. Reading the value,
+  // not the connection's state, still lists a database that initSql attaches after that SET.
+  protected schemaCondition(): string | null {
+    if (!this.schema) {
+      return null;
     }
 
-    return super.informationSchemaQuery();
+    const dot = this.schema.indexOf('.');
+    if (dot !== -1) {
+      const database = escapeStringLiteral(this.schema.slice(0, dot));
+      const schema = escapeStringLiteral(this.schema.slice(dot + 1));
+
+      return `(lower(table_catalog) = lower(${database}) AND lower(table_schema) = lower(${schema}))`;
+    }
+
+    // A schema of the current database wins over a database with the same name.
+    const value = escapeStringLiteral(this.schema);
+    const isSchema = `table_catalog = current_database() AND lower(table_schema) = lower(${value})`;
+    const schemaExists = `EXISTS (SELECT 1 FROM information_schema.schemata WHERE catalog_name = current_database() AND lower(schema_name) = lower(${value}))`;
+
+    return `((${isSchema}) OR (lower(table_catalog) = lower(${value}) AND NOT ${schemaExists}))`;
+  }
+
+  protected schemaFilter(): string {
+    const condition = this.schemaCondition();
+
+    return condition ? ` AND ${condition}` : '';
+  }
+
+  public override informationSchemaQuery(): string {
+    return `${super.informationSchemaQuery()}${this.schemaFilter()}`;
   }
 
   public override getSchemasQuery(): string {
-    if (this.schema) {
+    const condition = this.schemaCondition();
+    if (condition) {
       return `
         SELECT table_schema as ${super.quoteIdentifier('schema_name')}
         FROM information_schema.tables
-        WHERE table_catalog = '${this.schema}'
+        WHERE ${condition}
         GROUP BY table_schema
       `;
     }
+
     return super.getSchemasQuery();
+  }
+
+  protected override getTablesForSpecificSchemasQuery(schemasPlaceholders: string): string {
+    return `${super.getTablesForSpecificSchemasQuery(schemasPlaceholders)}${this.schemaFilter()}`;
+  }
+
+  protected override getColumnsForSpecificTablesQuery(conditionString: string): string {
+    return super.getColumnsForSpecificTablesQuery(`(${conditionString})${this.schemaFilter()}`);
   }
 
   protected async getInitiatedState(): Promise<InitPromise> {
