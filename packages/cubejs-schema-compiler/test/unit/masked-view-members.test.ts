@@ -27,6 +27,13 @@ cubes:
         sql: is_verified
         type: boolean
         mask: false
+      - name: score
+        sql: score
+        type: number
+        mask: -1
+      - name: score_gap
+        sql: "{id}-{score}"
+        type: number
 
 views:
   - name: secrets_view
@@ -69,6 +76,13 @@ views:
 
       expect(sql).toMatch(/\(FALSE\) "secrets_view__is_verified"/);
       expect(sql).not.toContain('"secrets_view".');
+    });
+
+    it('renders a negative number mask in an expression', () => {
+      const sql = buildSql(useNativeSqlPlanner, 'secrets.score_gap', 'secrets.score');
+
+      expect(sql).toMatch(/\(-1\)/);
+      expect(sql).not.toContain('--');
     });
 
     it('renders NULL for a cube member that references a masked member', () => {

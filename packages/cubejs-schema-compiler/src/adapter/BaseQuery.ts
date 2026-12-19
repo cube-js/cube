@@ -4045,9 +4045,10 @@ export class BaseQuery {
     }
   }
 
-  // A member that references this one, such as a view member, passes the mask
-  // through autoPrefixWithCubeName, which takes a bare word for a column, so
-  // NULL, TRUE and FALSE go in parentheses here and in defaultMaskSql.
+  // A member that references this one, such as a view member, embeds the mask
+  // in its own SQL and passes it through autoPrefixWithCubeName, which takes a
+  // bare word for a column. Literal masks go in parentheses, here and in
+  // defaultMaskSql, so NULL isn't prefixed and -1 doesn't follow a minus sign.
   public memberMaskSql(cubeName: string, name: string, symbol: MemberSymbolDefinition): string {
     const { mask } = symbol;
     if (mask !== undefined && mask !== null) {
@@ -4056,7 +4057,7 @@ export class BaseQuery {
         return this.autoPrefixAndEvaluateSql(sqlCubeName, mask.sql);
       }
       if (typeof mask === 'number') {
-        return `${mask}`;
+        return `(${mask})`;
       }
       if (typeof mask === 'boolean') {
         return mask ? '(TRUE)' : '(FALSE)';
@@ -4157,7 +4158,7 @@ export class BaseQuery {
     const envMask = envMasks[memberType];
     if (envMask !== undefined && envMask !== null) {
       if (memberType === 'number') {
-        return `${envMask}`;
+        return `(${envMask})`;
       }
       if (memberType === 'boolean') {
         return envMask.toLowerCase() === 'true' ? '(TRUE)' : '(FALSE)';
