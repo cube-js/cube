@@ -15,8 +15,8 @@ menu. The filter bar then shows above the results, with **Add filter** for more
 filters.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add custom SQL in its footer" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/760dc40c-11bc-4d11-a7d8-ac5496b8ecd3/-/format/auto/-/quality/smart/filter-picker-light.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add SQL expression in its footer" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/00ea33e7-2957-4aa2-bb79-0031b9aab8bd/-/format/auto/-/quality/smart/filter-picker-dark.png" alt="Filter bar with a Users City filter chip and the Add filter picker open on the members of the view, with Add advanced filter and Add SQL expression in its footer" />
 </Frame>
 
 Each filter is a chip with its member, operator and value. Click the chip to
@@ -53,7 +53,7 @@ The operators depend on the member's data type:
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/el26UiMKMOo"
-  title="New filter operators in Cube"
+  title="Filter operators in Cube"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -133,15 +133,14 @@ menu.
 
 Set these in the filter's popover, then click **Apply**:
 
-{/* TODO: screenshot — Top N filter popover with Number of values, Ranked by and Ranked within */}
-
-
 - **Number of values** — N, a whole number of at least 1. It starts at 10.
 - **Ranked by** — the measure to rank by. It's filled in when the view has one
   measure.
 - **Ranked within** — **Whole report** ranks across the report. Pick other
   dimensions of the report, time dimensions at their granularity included, to
   keep N members in each group, such as the top 3 products in each city.
+
+{/* TODO: screenshot — Top N filter popover with Number of values, Ranked by and Ranked within */}
 
 The chip reads like *City* **top** *10 by Count*, or *Product* **top** *3 by
 Count per City*.
@@ -186,15 +185,28 @@ of member the group already holds.
 
 ## Custom SQL filters
 
-For a condition the operators can't express, use **Add custom SQL** in the
-filter picker's footer. Type the condition in the **Custom SQL expression**
-editor and click **Apply**. Cube adds the condition as written to the `WHERE`
-clause of the report's [Semantic SQL][ref-semantic-sql], so write it the same
-way: in the Postgres dialect, with each member as `view.member`, such as
-`orders_view.status = 'completed'`. Like a filter on a dimension, it applies
-before aggregation.
+For a condition the operators can't express, write it in SQL. Use **Add SQL
+expression** in the filter picker's footer, type the condition in the **SQL
+expression** popover, and click **Apply**. The filter shows as a **Custom SQL**
+chip. Cube adds the condition as written to the `WHERE` clause of the report's
+[Semantic SQL][ref-semantic-sql], so write it in the Postgres dialect, with
+each member by its name in the view: `LENGTH(users_city) > 12` keeps the cities
+whose names are longer than 12 characters. Like a filter on a dimension, it
+applies before aggregation.
 
-{/* TODO: screenshot — Custom SQL filter chip open on the Custom SQL expression editor with Discard and Apply */}
+{/* TODO: video — the function reference in a custom SQL filter (GTM-384) */}
+
+As you type, the editor completes the SQL API's functions and the members of
+the report's view, and shows a function's arguments while the cursor is inside
+its call. To browse the functions by category instead, click **Insert
+function** in the popover's header: it inserts the call with its first argument
+selected. Like the [calculated field editor][ref-expression-editor], it leaves
+out statement keywords, such as `SELECT`, because a filter holds one condition.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5557254-abfb-432b-a8f3-563b4696791f/-/format/auto/-/quality/smart/sql-expression-filter-light.png" alt="SQL expression popover under a Custom SQL filter chip, with Insert function in its header, a LENGTH call whose argument completes to users_city, and Discard and Apply" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6f11c3de-cedb-42ec-9715-c1b207637d1c/-/format/auto/-/quality/smart/sql-expression-filter-dark.png" alt="SQL expression popover under a Custom SQL filter chip, with Insert function in its header, a LENGTH call whose argument completes to users_city, and Discard and Apply" />
+</Frame>
 
 ## Default filters
 
@@ -253,9 +265,7 @@ view(`orders_view`, {
 </CodeGroup>
 
 A relative range, such as `7 days ago` to `today`, resolves each time the query
-runs. Its popover opens on **Relative** for a range that only that tab offers,
-and on **Presets** otherwise, such as for `["start of 1 month ago", "this
-month"]` (last month). A range that isn't a preset is listed above the presets.
+runs.
 
 **Reset the report** clears the default filters with the rest of the query. To
 add them back, click the view's name at the top of the data pane and pick the
@@ -265,6 +275,7 @@ them with the new view's default filters.
 [ref-calculated-fields-top-n]: /docs/explore-analyze/workbooks/calculated-fields#top-n-fields
 [ref-default-ui-filters]: /reference/data-modeling/view#default_ui_filters
 [ref-excel]: /docs/integrations/microsoft-excel
+[ref-expression-editor]: /docs/explore-analyze/workbooks/calculated-fields#writing-an-expression
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
