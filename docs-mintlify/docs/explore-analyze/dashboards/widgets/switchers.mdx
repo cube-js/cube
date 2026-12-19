@@ -36,6 +36,8 @@ For time dimensions backed by a `TIMESTAMP` or `DATETIME` column, sub-day granul
 
 Viewers see a custom granularity by its title, such as **Fiscal Year**, in the switcher's dropdown, and picking it re-buckets every chart on the dimension by that granularity. Wherever a chart names the granularity, it uses the same title: a table's column header, an axis, legend or tooltip title, and the header of a CSV or Excel download read, for example, **Created at (Fiscal Year)**. So do a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s **Set to**, a [dashboard delivery][ref-schedule-control-values]'s **Control values**, and the dashboard's [print version][ref-print-version].
 
+A parent control's preset that sets the switcher to a granularity you uncheck applies nothing, so the switcher can't be saved that way. While such a granularity is unchecked, **Save** is unavailable, and the settings name the preset and its parent control. Check the granularity again, or change it in that preset's **Set to** row. Unchecking the [default granularity](#default-granularity), when no preset sets it, saves, and the switcher then has no default granularity. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for a preset that is already in that state.
+
 #### Granularities the data model no longer defines {#granularities-no-longer-defined}
 
 A switcher keeps the granularities it was saved with, even after the data model stops defining one of them, for example once `fiscal_year` is removed from the dimension. Cube never removes such a granularity from the switcher for you. The switcher's dropdown lists it under its name, **Fiscal_year**, greyed out, with "This time granularity is no longer defined in the data model." under it, and it can't be picked. The same holds in a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s **Set to**. A switcher whose [default granularity](#default-granularity) is such a granularity still opens on it, and its charts show the error the data source returns for it instead of data.
@@ -158,6 +160,8 @@ A dimension switcher also offers the view's [workbook calculated dimensions][ref
 The member a viewer starts on is set the same way a filter's static default is: by picking it in the control while you're in the dashboard builder. The selection is saved on the widget and applied to every viewer when the dashboard loads. If you never pick one, the dashboard opens on the replaced member.
 
 Removing a member from **Alternatives** after it was serving as the default clears the default, so viewers can't start on a member the control no longer offers.
+
+A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that switches to a member you remove from **Alternatives** applies nothing, so the switcher can't be saved that way. While such a member is removed, **Save** is unavailable, and the settings name the preset and its parent control. Add the member back, or change it in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for a preset that is already in that state.
 
 ### Default granularity per option
 

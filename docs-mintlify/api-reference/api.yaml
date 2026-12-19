@@ -18749,6 +18749,21 @@ components:
             SHA-256 of `content`. Send it back as `expectedHash` to reject the write if the
             configuration changed since you read it.
           type: string
+        strandedPresets:
+          description: >-
+            Parent control presets this write left applying nothing: the child control no longer
+            allows the value, ranking measure, granularity or member the preset sets. Present only
+            when the write left at least one that the stored draft did not.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/StrandedPreset'
+              type: array
+            - type: 'null'
+        strandedPresetsHasMore:
+          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - content
         - hash
@@ -22499,6 +22514,48 @@ components:
         - transaction
         - deploymentName
       type: object
+    StrandedPreset:
+      properties:
+        childTitle:
+          description: The child control title, when it has one.
+          oneOf:
+            - type: string
+            - type: 'null'
+        childWidgetId:
+          description: The child control widget id.
+          type: string
+        optionId:
+          description: The preset (Parent option) id.
+          type: string
+        optionLabel:
+          description: The preset label.
+          type: string
+        parentTitle:
+          description: The Parent control title, when it has one.
+          oneOf:
+            - type: string
+            - type: 'null'
+        parentWidgetId:
+          description: The Parent control widget id.
+          type: string
+        value:
+          description: >-
+            What the child refuses: the filter values its allowed values leave out, or the ranking
+            measure, granularity or member the preset sets.
+          not:
+            type: 'null'
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+      required:
+        - parentWidgetId
+        - optionId
+        - optionLabel
+        - childWidgetId
+        - value
+      type: object
     SuggestWorkbookNameInput:
       properties:
         fallbackName:
@@ -24121,6 +24178,21 @@ components:
         dashboardPublished:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
+            - type: 'null'
+        strandedPresets:
+          description: >-
+            Parent control presets this write left applying nothing: the child control no longer
+            allows the value, ranking measure, granularity or member the preset sets. Present only
+            when the write left at least one that the stored draft did not.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/StrandedPreset'
+              type: array
+            - type: 'null'
+        strandedPresetsHasMore:
+          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          oneOf:
+            - type: boolean
             - type: 'null'
       required:
         - dashboardDraftHash

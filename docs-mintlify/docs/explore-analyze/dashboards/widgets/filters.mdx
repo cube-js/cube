@@ -143,7 +143,9 @@ A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s *
 
 A preset's ranking applies only when the filter accepts the preset's measure: a measure checked in **Viewers can rank by**, or any measure when the filter's own condition is not `top` or `bottom`. Picking such a preset in the dashboard builder keeps every measure in the filter's **Viewers can rank by**, and adds the measure each of the parent's presets ranks the filter by. A shared link, or a [download][ref-downloads] with **Control values** on **Current**, ranks by the same measure as the page.
 
-If you uncheck a measure in **Viewers can rank by** while a preset ranks the filter by it, that preset's ranking stops applying. Saving the filter then removes the ranking from the preset, and no message says so. The filter's [mapping status](/docs/explore-analyze/dashboards/widgets/parent-controls#mapping-status-on-child-controls) counts that preset as not driving it. To keep the ranking, leave the measure checked, or pick another measure in the preset's **Set to** first. A preset saved earlier can already rank the filter by a measure the filter doesn't accept. Picking that preset leaves the filter as it is, though the preset's tab in the parent's settings still shows the ranking. The ranking applies again once you check its measure in **Viewers can rank by** and save the filter, or once you pick another preset of that parent whose ranking applies, which adds the measure. Otherwise, the filter's next **Save** removes it.
+You can't save the filter with a measure unchecked that a preset ranks it by. While it is unchecked, **Save** is unavailable, and the edit sidebar names the preset and its parent control under **Viewers can rank by**. Check the measure again, or rank that preset by another measure in its **Set to** row first. The same holds for the measure the filter's own value ranks by: check it again, or pick another measure in the filter on the dashboard first. Unchecking any other measure saves as usual. Switching the filter's operator on the dashboard, or picking its measure there, keeps every measure a preset ranks it by checked.
+
+A preset can already rank the filter by a measure the filter doesn't accept, such as after an edit through the API. Picking that preset leaves the filter as it is, and the filter's [mapping status](/docs/explore-analyze/dashboards/widgets/parent-controls#mapping-status-on-child-controls) counts the preset as not driving it. The filter's edit sidebar names that preset as soon as you open it, and so does the preset's row in the parent's settings, as [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) describes. The ranking applies again once you check its measure in **Viewers can rank by** and save the filter, or once you pick another preset of that parent whose ranking applies, which adds the measure.
 
 ## Single vs. multiple selection
 
@@ -159,6 +161,16 @@ Filters can allow either a single value or multiple values. The filter's edit si
 | Substring conditions (`contains`, `starts with`, `ends with` and their negations) | One |
 | `top` / `bottom` | One: the number of members to keep |
 | `is null`, `is not null`, `is empty`, `is not empty` | None |
+
+## Allowed values {#allowed-values}
+
+Limit a string filter on `is` to the values viewers should pick from with **Allowed values** in its edit sidebar. Check those values, and the filter offers only them. With none checked, it offers every value. A value added to the data later isn't offered. The filter's own value must be one of the checked values: until it is, **Save** is unavailable, so allow the value or pick another default value.
+
+A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets the filter to a value you leave unchecked applies nothing, so the filter can't be saved that way either. While such a value is unchecked, **Save** is unavailable, and the edit sidebar names the preset, its parent control and the value. Check the value again, or change the value in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for a preset that is already in that state.
+
+{/* TODO: screenshot — a Status filter's edit sidebar with Allowed values checked to processing and returned, Save unavailable, and the line naming the preset Second of Presets, which sets completed */}
+
+Buttons show up to 5 values, so switching **Display** to **Buttons** checks values in **Allowed values** for you: the filter's own value first, then each value a preset sets, then the first values of the list. A preset value that doesn't fit is left unchecked, and the edit sidebar names its preset.
 
 ## Default values
 
