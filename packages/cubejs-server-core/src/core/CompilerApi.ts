@@ -713,13 +713,17 @@ export class CompilerApi {
     }
 
     // One generator serves both lists: building a second one would plan the query again
-    const { memberAccesses, subQueryAccesses } = await this.getQueryMembers(
+    const { memberAccesses, subQueryAccesses, cubeNames } = await this.getQueryMembers(
       evaluatedQuery,
       context?.requestId,
       'memberAccesses',
       sqlGenerator => {
         const accesses = sqlGenerator.collectAllMemberAccesses();
-        return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
+        return {
+          memberAccesses: accesses,
+          subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses),
+          cubeNames: sqlGenerator.collectReadCubeNames(),
+        };
       }
     );
     const queryMemberNames = cubeEvaluator.hasSharedDimensions() ?
@@ -739,7 +743,7 @@ export class CompilerApi {
       return { query, denied: true };
     };
 
-    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers);
+    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers, cubeNames);
     if ('deniedCube' in evaluated) {
       return denyAccess(evaluated.deniedCube);
     }
@@ -862,8 +866,8 @@ export class CompilerApi {
 
     // The list grows while a filter of a sub-query reads further sub-query dimensions
     for (let i = 0; i < policySubQueryAccesses.length; i++) {
-      const { dimension, accesses } = policySubQueryAccesses[i];
-      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
+      const { dimension, accesses, cubeNames } = policySubQueryAccesses[i];
+      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers, cubeNames);
       if ('deniedCube' in subQuery) {
         return { deniedCube: dimension.split('.')[0] };
       }
@@ -928,6 +932,7 @@ export class CompilerApi {
     memberAccesses: { name: string; viaView: boolean }[],
     context: Context,
     compilers: Compilers,
+    cubeNames: string[] = [],
   ): Promise<{
     rlsConstraints: any[];
     maskedMembersSet: Set<string>;
@@ -954,6 +959,15 @@ export class CompilerApi {
         instances.set(instancePath, { cubeName, members: [] });
       }
       instances.get(instancePath)!.members.push({ name: memberName, policyName, viaView });
+    }
+
+    // A cube read without naming any of its members still has its rows read.
+    // An instance of the cube stands apart from it: the join of a query holds
+    // no join alias, so a cube named here is read on its own.
+    for (const cubeName of cubeNames) {
+      if (!instances.has(cubeName)) {
+        instances.set(cubeName, { cubeName, members: [] });
+      }
     }
 
     // Per-cube row-level constraints, AND-ed together to form the final RLS
@@ -1183,6 +1197,23 @@ export class CompilerApi {
               seenRowConstraints.add(constraintKey);
               memberRowConstraints.push(constraint);
             }
+          }
+        }
+
+        // No member to resolve the policies by: every matching policy that
+        // grants some member grants the rows it allows, and without one there are none
+        if (instanceMembers.length === 0) {
+          const grantsSomeMember = (policy: any): boolean => !policy.memberLevel ||
+            [policy.memberLevel, policy.memberMasking].some(level => level?.includesMembers.some(
+              (member: string) => !level.excludesMembers.includes(member)
+            ));
+          const rowPolicies = userPolicies.filter(grantsSomeMember);
+
+          if (rowPolicies.length === 0) {
+            cubeAccessDenied = true;
+          } else if (rowPolicies.every(policyHasRowFilter)) {
+            const orClauses = rowPolicies.map(policyRowFilter);
+            memberRowConstraints.push(orClauses.length === 1 ? orClauses[0] : { or: orClauses });
           }
         }
 

@@ -131,6 +131,8 @@ export type SubQueryMemberAccesses = {
   accesses: { name: string; viaView: boolean }[];
   // Sub-query dimensions computed inside this one's sub-query: a restriction on any of them affects it too
   nested: string[];
+  // The cubes the sub-query reads beyond the cube that declares the dimension
+  cubeNames: string[];
 };
 
 export type BaseQueryOptions = {
@@ -4292,6 +4294,72 @@ export class BaseQuery {
   }
 
   /**
+   * The cubes and views whose rows the query reads, whether or not it names a
+   * member of them: a member expression like `COUNT(*)` names none, and a join
+   * hint brings in a cube no member belongs to.
+   */
+  public collectReadCubeNames(): string[] {
+    // A member behind a join alias reads an instance of its cube, not the cube
+    const leaves: any[] = R.flatten(this.allMembersConcat(false).map(m => m.getMembers()))
+      .filter((member: any) => member.cube?.() && !member.aliasPath);
+    const namesNoMember = (member: any) => !!member.expression && R.flatten(
+      this.collectFrom([{ getMembers: () => [member] }], this.collectMemberNamesFor.bind(this), 'collectMemberNamesFor')
+    ).length === 0;
+    // A view asked only for expressions that name no member is read from the
+    // cubes its join paths start at. Any other member of it names the cubes it reads.
+    const views = R.uniq(leaves.map(member => member.cube()).filter(cube => cube.isView));
+    const viewRoots = views
+      .filter(view => leaves.every(member => member.cube() !== view || namesNoMember(member)))
+      .flatMap(view => this.viewRootCubeNames(view));
+
+    return R.uniq(
+      leaves.map(member => member.cube().name)
+        .concat(viewRoots, R.flatten(this.queryLevelJoinHints) as string[], this.joinedCubeNames())
+        .filter(R.identity)
+    );
+  }
+
+  /**
+   * The cubes the query joins. Without a single join for the whole query, the
+   * native planner joins each measure to the rest of the query on its own.
+   */
+  protected joinedCubeNames(): string[] {
+    const cubeNames = (join: FinishedJoinTree) => [join.root]
+      .concat(join.joins.flatMap(j => [j.originalFrom, j.originalTo]));
+    if (this.join) {
+      return cubeNames(this.join);
+    }
+    const measures: any[] = this.measures;
+    const rest = this.allMembersConcat(false).filter(member => !measures.includes(member));
+    const joinMaps = this.queryJoinMap();
+
+    return measures.flatMap((measure) => {
+      const hints = R.uniq(this.enrichHintsWithJoinMap([
+        ...this.queryLevelJoinHints,
+        ...this.collectJoinHintsFromMembers([measure, ...rest]),
+      ], joinMaps));
+      // No hints give no join
+      return this.tryJoinTreeForHints(hints).filter(R.identity).flatMap(cubeNames);
+    });
+  }
+
+  /**
+   * The cubes the join paths of a view start at. The join map keeps only the
+   * paths longer than one cube, so a cube included on its own is taken from
+   * the members it brings.
+   */
+  protected viewRootCubeNames(view: any): string[] {
+    const joinMap: string[][] = view.joinMap || [];
+    const reached = new Set(joinMap.flatMap(path => path.slice(1)));
+    const included = (view.includedMembers || [])
+      // A member behind a join alias belongs to an instance, not to a root
+      .filter((member: any) => !member.path)
+      .map((member: any) => member.memberPath.split('.')[0]);
+
+    return R.uniq(joinMap.map(path => path[0]).concat(included)).filter(name => !reached.has(name));
+  }
+
+  /**
    * Keep direct and view-mediated reads separate, even when they reach the same
    * member. Only the latter may bypass the underlying cube's member restrictions.
    */
@@ -4368,6 +4436,8 @@ export class BaseQuery {
             .filter(access => !joinKeys.has(access.name))
             .map(access => ({ name: access.name, viaView: access.viaView || viaView })),
           nested: R.uniq(nested.map(n => n.dimension)),
+          // The query reads the declaring cube itself and joins the sub-query back to it
+          cubeNames: subQuery.collectReadCubeNames().filter(name => name !== cubeName),
         });
         result.push(...nested);
       }
