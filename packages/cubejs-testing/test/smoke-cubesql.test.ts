@@ -543,6 +543,18 @@ describe('SQL API', () => {
       expect(res.rows).toMatchSnapshot('current_timestamp_push_down');
     });
 
+    test('date filter with Snowflake timestamp casts', async () => {
+      // Clients that know the warehouse is Snowflake write its type names
+      for (const cast of ['timestamp_tz', 'timestamp_ltz', 'timestamp_ntz']) {
+        const res = await connection.query(`
+          SELECT COUNT(*) AS cn
+          FROM Orders
+          WHERE createdAt >= '2024-01-02'::${cast} AND createdAt < CAST('2024-01-04' AS ${cast})
+        `);
+        expect(Number(res.rows[0].cn)).toBe(2);
+      }
+    });
+
     test('no limit for non matching count push down', async () => {
       const res = await connection.query(`
       select

@@ -873,3 +873,38 @@ async fn test_filter_long_or_of_and() {
         ])
     );
 }
+
+/// Snowflake spells its timestamp types `timestamp_tz`, `timestamp_ltz` and `timestamp_ntz`;
+/// a client that writes Snowflake SQL against the SQL API gets the same plan as with
+/// `timestamptz` instead of an "Unsupported SQL type" planning error.
+#[tokio::test]
+async fn test_filter_date_snowflake_timestamp_casts() {
+    init_testing_logger();
+
+    let sql = |cast: &str| {
+        format!(
+            r#"
+SELECT dim_str0
+FROM MultiTypeCube
+WHERE dim_date0 >= '2026-01-01'::{cast} AND dim_date0 < CAST('2027-01-01' AS {cast})
+GROUP BY dim_str0
+"#
+        )
+    };
+
+    let expected = convert_select_to_query_plan(sql("timestamptz"), DatabaseProtocol::PostgreSQL)
+        .await
+        .as_logical_plan()
+        .find_cube_scan()
+        .request;
+
+    for cast in ["timestamp_tz", "TIMESTAMP_LTZ", "timestamp_ntz"] {
+        let request = convert_select_to_query_plan(sql(cast), DatabaseProtocol::PostgreSQL)
+            .await
+            .as_logical_plan()
+            .find_cube_scan()
+            .request;
+
+        assert_eq!(request, expected, "cast to {cast}");
+    }
+}
