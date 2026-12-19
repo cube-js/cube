@@ -116,19 +116,36 @@ the request shows as **Merged** as well.
 ## Resolve conflicts
 
 A request conflicts when its branch and the deploy branch changed the same
-lines. Cube checks this each time either branch changes.
+lines, and you can't merge it until the conflicts are resolved. Cube checks
+for conflicts each time either branch changes.
 
 By default, the automation resolves conflicts on its own: when a change to
 the deploy branch conflicts with one of its open requests, a run merges the
-deploy branch in and resolves the conflict. While that run works, the
-request shows **Fixing conflicts** instead of **Merge**. Each fix counts as
-a run of the automation. To resolve conflicts yourself instead, turn off
-**Fix merge conflicts** in the automation's **Settings**. From code, set
-`limits.fixMergeConflicts` to `false` with
+deploy branch in and resolves the conflict. It does so even after people
+committed to the request. While that run works, the request shows **Fixing
+conflicts** instead of **Merge**. Each fix counts as a run of the
+automation, and its **Runs** list it as **Merge conflict in** and the
+request's number.
+
+To resolve conflicts yourself instead, turn off **Fix merge conflicts** in
+the automation's **Settings**. From code, set `limits.fixMergeConflicts` to
+`false` with
 [Update an automation](/api-reference/automations/update-an-automation)
 and [send its other limits along](#limit-how-many-requests-an-automation-opens).
 
 {/* TODO: screenshot — automation Settings with the Open change requests limit and the Fix merge conflicts switch */}
+
+To check how a run resolved the conflicts, open **Files changed** and pick
+the merge under **Show changes from** › **Commits**. The merge is a commit
+of its own, named after the two branches: **Merge main into** and the
+request's branch, when `main` is the deploy branch. It shows only the files
+that conflicted, compared with the deploy branch, so you see what the request
+still changes in them. An empty diff means that the run kept the deploy
+branch's version of those files and dropped the request's changes to them.
+The merge doesn't change the request's title or summary, which still
+describe what the automation proposed.
+
+{/* TODO: screenshot — Files changed on a merge commit, with the Conflicts resolved · compared with main note and one resolved file */}
 
 When no run is fixing the conflicts, the request shows **Resolve
 conflicts**. It opens a chat about the latest run that worked on the
