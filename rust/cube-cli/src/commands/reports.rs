@@ -105,7 +105,7 @@ enum Cmd {
         /// Report id
         report: i64,
     },
-    /// Re-run a report's query
+    /// Record that a report was refreshed, without running its query
     Refresh {
         /// Deployment id
         deployment: i64,
