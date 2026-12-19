@@ -1,6 +1,6 @@
 ---
 title: Cube for Excel
-description: "Build and refresh pivot-table explorations of Cube views in Excel on any platform with the Cube for Excel add-in."
+description: "Build and refresh pivot-table explorations of Cube views in Excel on Windows, Mac and the web with the Cube for Excel add-in."
 ---
 
 <Note>
@@ -10,12 +10,14 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 </Note>
 
 Cube for Excel lets you build pivot-table explorations of Cube views in a sheet and
-refresh them in place. It works with Excel on all operating
-systems, including macOS, and on all platforms, including web and mobile. It doesn't
-use the native [PivotTable][link-pivottable] in Excel but provides its own
-[pivot table](#create-explorations-via-pivot-table) UI. To use the native PivotTable
-in Excel on Windows, connect through the [MDX API](/reference/core-data-apis/mdx-api)
-instead.
+refresh them in place. You query your data model live from the workbook, so you
+work with current numbers without exporting CSV files. The add-in works in Excel on
+Windows, Mac and the web.
+
+Cube for Excel doesn't use the native [PivotTable][link-pivottable] in Excel but
+provides its own [pivot table](#create-explorations-via-pivot-table) UI. To use the
+native PivotTable in Excel on Windows, connect through the
+[MDX API](/reference/core-data-apis/mdx-api) instead.
 
 <iframe
   width="100%"
@@ -55,11 +57,15 @@ pane, then click **Log in to Cube**.
 </Frame>
 
 In the window that opens, sign in to Cube if asked and click **Authorize**. The
-window closes by itself. If you have access to more than one deployment, choose
-the one to work with in the pane. To switch deployments later, click the deployment name at
-the top of the pane.
+window closes by itself.
 
 {/* TODO: screenshot — the Authorize Cube for Excel to access Cube window with the Cancel and Authorize buttons */}
+
+If you have access to more than one deployment, choose the one to work with in the
+pane. To switch deployments later, click the deployment name at the top of the
+pane.
+
+{/* TODO: screenshot — the pane's Choose deployment list shown after authorizing, for a user with access to several deployments */}
 
 To sign out, open the menu at the top right of the pane and click **Sign out**.
 
@@ -67,23 +73,26 @@ To sign out, open the menu at the top right of the pane and click **Sign out**.
 
 To create an exploration, select the cell where it should start, click **+**
 (**Create new exploration**) at the top of the pane, then select a view. The
-add-in works only with [views][ref-views], not cubes.
-You build the exploration in the editor, on four tabs: **Pivot**, **Filters**, **Limit & Order**
-and **Display**.
+add-in works only with [views][ref-views], not cubes. You build the exploration in
+the editor, on four tabs: **Pivot**, **Filters**, **Limit & Order** and
+**Display**.
 
-If the view defines [`default_ui_filters`][ref-default-ui-filters], they are
-added to the exploration as soon as you select the view, the same way they are in
-Cube workbooks. You can change or remove them.
+If the view defines [`default_ui_filters`][ref-default-ui-filters], they are added
+to the exploration as soon as you select the view, the same way they are in Cube
+workbooks. You can change or remove them.
 
-On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or drag a member onto
-**Rows**, **Columns**, **Measures** or **Filters**. Drag members between zones to
-rearrange them, and click **×** to remove one. To filter by a member, choose
-**Filter** from its **⋮** menu, then set the value in the **Filters** tab. A
-filter without a value is greyed out and has no effect.
+On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or
+drag a member onto **Rows**, **Columns**, **Measures** or **Filters**. Drag members
+between zones to rearrange them, and click **×** to remove one.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/create-exploration-v2.png" alt="Cube for Excel pane with the Orders view in the member list and Status, Users City and Count in the Columns, Rows and Measures zones, next to the pivoted result on the sheet" />
 </Frame>
+
+To filter by a member, choose **Filter** from its **⋮** menu, then set the value
+in the **Filters** tab. A filter without a value is greyed out and has no effect.
+
+{/* TODO: screenshot — the Filters tab with a member filter and its value set, next to the filtered result on the sheet */}
 
 Use the **Limit & Order** tab to sort the data and limit the number of rows.
 
@@ -92,31 +101,28 @@ Use the **Limit & Order** tab to sort the data and limit the number of rows.
 </Frame>
 
 The add-in runs the query and updates the sheet after every change. Until the
-first run, the exploration follows your selection, so you can still change where
-it starts. If the cells it would cover already hold content, the add-in asks
-before overwriting them. To make the sheet update faster, serve the view's queries from [pre-aggregations][ref-pre-aggs].
+first run, the exploration follows your selection, so you can still change where it
+starts. If the cells it would cover already hold content, the add-in asks before
+overwriting them. To make the sheet update faster, serve the view's queries from
+[pre-aggregations][ref-pre-aggs].
 
-To move the exploration, select its new top-left cell, open the editor's **⋮** menu,
-and click **Move to selection**.
+To move the exploration, select its new top-left cell, open the editor's **⋮**
+menu, and click **Move to selection**.
 
 ### Run changes on demand
 
 To make several changes before the query runs, turn auto-run off: click the pause
-button next to **Run**. Your changes then wait until you click **Run**. Auto-run
-is on by default.
+button next to **Run**. Your changes then wait until you click **Run**. Auto-run is
+on by default.
 
 ### Save the exploration
 
-When the exploration is ready, click **Save** to add it to your workspace. To
-save it into a folder, pick one where you have
-[**Can edit**][ref-folder-permissions] or **Full access**: the folder's
-**Your access** on the
-[**Workspace** page][ref-workspace-columns] shows **Edit** or **Full**. The
-exploration keeps its query and its **Display** options, such as measure
-position and totals, on every **Refresh**. To discard an unsaved exploration instead,
-choose **Delete exploration** from the editor's **⋮** menu. On a saved
-exploration, **Delete exploration** deletes it permanently for everyone who can
-see it: it doesn't go to the [Trash][ref-trash].
+When the exploration is ready, click **Save** to add it to your
+[workspace][ref-explorations]. To save it into a folder, pick one whose
+**Your access** on the [**Workspace** page][ref-workspace-columns] shows **Edit**
+or **Full** (see [folder permissions][ref-folder-permissions]). The exploration
+keeps its query and its **Display** options, such as measure position and totals,
+on every **Refresh**.
 
 {/* TODO: screenshot — the Save exploration step of the Cube for Excel pane with the folder picker open */}
 
@@ -150,9 +156,9 @@ tab.
 To add a bold **Total** row at the bottom of the exploration, turn on **Column
 totals** on the **Display** tab. The row has one total per measure column, and
 each pivot column gets its own total. The switch needs a measure in the query.
-With measures on **Rows**, you get one **Total** row per measure. If there's also
-no dimension on **Rows**, you get no **Total** row, since each row already holds
-one measure's values.
+With measures and a dimension on **Rows**, you get one **Total** row per measure.
+With measures on **Rows** and no dimension there, each row already holds one
+measure's values, so you get no **Total** row.
 
 Each total comes from a separate query, not a sum of the cells on the sheet. So
 an average totals to the average over the whole result, and a count-distinct to
@@ -174,11 +180,9 @@ it needs a measure and a dimension on **Columns**. With measures on **Columns**,
 each measure gets its own total column. With measures on **Rows**, one total
 column covers them all.
 
-Row totals are computed like column totals: each comes from a separate query
-over the full result, measure filters don't apply, and calculations based on
-window functions get no total. With both switches on, the
-cell where the **Total** row and column meet holds the grand total of the whole
-result.
+Row totals are computed the same way as [column totals](#column-totals). With
+both switches on, the cell where the **Total** row and column meet holds the
+grand total of the whole result.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/row-totals.png" alt="Display tab of the Cube for Excel pane with Row totals on, next to a pivot of orders by status and gender with a bold Total column on the right" />
@@ -197,10 +201,7 @@ working after you rename its sheet or the workbook.
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/workbook-home-v2.png" alt="Workbook home of the Cube for Excel pane with the search field, Browse all explorations, and a saved exploration placed on Sheet1 with its range and last refresh time" />
 </Frame>
 
-Saved explorations also appear in your Cube workspace. See
-[Saving explorations][ref-explorations].
-
-### Find an exploration
+### Find and place an exploration
 
 To find any exploration in the deployment, type its name in the search field at
 the top of the home. Results show each exploration's folder. To browse
@@ -261,6 +262,8 @@ filtered column with "(filtered)" in its header. It does this when it places an
 exploration and on each **Refresh**, so refresh placed explorations to apply a
 change.
 
+{/* TODO: screenshot — a placed exploration with the applied-filters summary above the table and "(filtered)" in the filtered column headers */}
+
 Until you change that switch, it follows the default an admin sets for everyone
 under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
 
@@ -273,8 +276,7 @@ To override your setting for one exploration, wherever it's placed, set
 **Applied filters** on its **Display** tab to **Show** or **Hide**. To make the
 exploration follow your setting again, pick **Default**. Its label shows what the
 exploration then inherits: **Default (show)** or **Default (hide)**. The control is
-available once the exploration has filters. The exploration's choice wins over
-yours, and yours wins over the admin's default.
+available once the exploration has filters.
 
 ### Ask for access to a shared exploration
 
@@ -284,18 +286,28 @@ It doesn't show the exploration's title or data.
 
 {/* TODO: screenshot — the pane's note naming the owner of an exploration you can't access */}
 
+### Delete an exploration
+
+To discard an exploration you haven't saved, choose **Delete exploration** from the
+editor's **⋮** menu.
+
+On a saved exploration, **Delete exploration** deletes it permanently for everyone
+who can see it: it doesn't go to the [Trash][ref-trash]. To delete it so that you
+can still restore it, select **Move to Trash** in its row menu (**⋮**) on the
+**Workspace** page instead ([details][ref-move-to-trash]).
+
 ## Change add-in settings
 
 To change how the add-in behaves for you, open the menu at the top right of the
-pane and click **Settings**.
+pane and click **Settings**. Your settings apply in every workbook.
 
 - **Open exploration from the sheet:** selecting a cell in a placement opens its
   exploration in the pane. On by default.
 - **Go to the sheet when opening an exploration:** opening an exploration from
   the pane selects its data on the sheet. On by default.
-- **Show applied filters in reports:** your override of the admin's
+- **Show applied filters in reports:** overrides the admin's
   [default](#show-applied-filters-on-the-sheet). Click **Reset** to follow the
-  default again.
+  admin's default again.
 
 {/* TODO: screenshot — the add-in's Settings screen with the three switches and the Using the workspace default caption */}
 
@@ -307,15 +319,18 @@ The chat pane is currently in preview, and the tools it can call may still chang
 
 </Warning>
 
-The chat pane answers questions about your data and acts on the workbook. To
-open it, open the menu at the top right of the pane and click **New chat**. Ask it
-to run a query and place the result, place a saved exploration, or refresh,
-save, or clear a placement. It can read cells on the sheet and create, rename,
-or delete sheets. It can also organize your saved explorations into
-[folders][ref-folders]. Deleting a folder from chat moves it to the
-[Trash][ref-trash] with everything inside it, so you can restore it
-([details][ref-deleting-folders]). You can run your team's
-[skills][ref-skills] here the same way as in Analytics Chat.
+In the chat pane, the agent answers questions about your data and acts on the
+workbook. To open the chat pane, open the menu at the top right of the pane and
+click **New chat**. Ask the agent to run a query and place the result, place a
+saved exploration, or refresh, save, or clear a placement. It can read cells on the
+sheet and create, rename, or delete sheets. It can also organize your saved
+explorations into [folders][ref-folders]. Deleting a folder from chat moves it to
+the [Trash][ref-trash] with everything inside it, so you can restore it
+([details][ref-deleting-folders]).
+
+You can run your team's [skills][ref-skills] here the same way as in Analytics
+Chat. In the add-in, the agent can't build workbooks or dashboards or change the
+data model. It does the steps it can and tells you which steps need Cube.
 
 <iframe
   width="100%"
@@ -330,11 +345,11 @@ or delete sheets. It can also organize your saved explorations into
 To ask about an exploration, drag it from the workbook's home onto the chat
 composer. It's attached as context for your next question.
 
-The pane asks you to confirm before it writes over occupied cells, refreshes
-cells someone edited by hand, clears a placement, or renames or deletes a sheet.
-Folder actions run without confirmation. A query the pane places lands as an
-[unsaved exploration](#resume-an-unsaved-exploration). To keep it, open it from
-the workbook's home and click **Save**, or ask the pane to save it.
+The agent asks you to confirm before it writes over occupied cells, refreshes cells
+someone edited by hand, clears a placement, or renames or deletes a sheet. Folder
+actions run without confirmation. A query the agent places lands as an
+[unsaved exploration](#resume-an-unsaved-exploration). To keep it, open it from the
+workbook's home and click **Save**, or ask the agent to save it.
 
 Answers are tables, not charts.
 
@@ -350,6 +365,8 @@ history][ref-chats-history]**. In Cube, they don't appear in **Recent chats** in
 the main sidebar or in a chat panel's **Chat history**, but the
 [search dialog][ref-analytics-chat-history] finds them.
 
+{/* TODO: screenshot — the Chat History list in the pane */}
+
 ## Limitations
 
 - A placement is anchored to a fixed cell. When you insert rows or columns above
@@ -357,6 +374,9 @@ the main sidebar or in a chat panel's **Chat history**, but the
   refresh writes to the old cell. To fix it, open the exploration in the pane,
   select the data's new top-left cell, and click **Move to selection** in the
   editor's **⋮** menu.
+- The folder picker also lists folders you can only view. Saving an exploration
+  into one of them fails with "You do not have permission to access this folder".
+  Pick a folder as [Save the exploration](#save-the-exploration) describes.
 
 
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
@@ -373,6 +393,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
 [ref-trash]: /docs/organize-content/trash
+[ref-move-to-trash]: /docs/organize-content/trash#moving-to-the-trash
 [ref-skills]: /docs/explore-analyze/skills
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
