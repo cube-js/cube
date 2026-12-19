@@ -59,9 +59,11 @@ changes, whether or not the dashboard was ever published. The builder's header
 has the same **Download** button and dialog, and each chart on the canvas has
 its own [**Download** button](#download-a-single-chart).
 
-- Cube saves the draft before it makes a PNG or PDF, so an edit you made just
-  before clicking **Download** is in the file. If the save fails, nothing is
-  downloaded.
+- Cube saves the draft before it makes a PNG or PDF, so your latest edits are
+  in the file. If the save fails, nothing is downloaded.
+- A chart's dialog saves the draft when it makes the
+  [preview](#png-or-pdf-of-a-chart). If that save fails, the preview fails,
+  and **Download** tries the save once more.
 - **Current** takes the values of the builder's controls and the tab open in the
   builder. **Default**, and a **Custom** row on **Use default**, take the
   draft's defaults.
@@ -82,7 +84,7 @@ icon beside **⋮** at its top right. In the dialog, choose:
 
 The file always carries your current control selections and
 [cross-filters][ref-cross-filtering], so the dialog has no **Control values**
-row. A PNG or PDF captures only that chart and is named after its title.
+row.
 
 On a draft preview or a version in the version history, a chart downloads as
 CSV only. PNG and PDF need the published dashboard or the dashboard builder.
@@ -105,6 +107,25 @@ for example while live refresh reloads them.
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
+
+### PNG or PDF of a chart {#png-or-pdf-of-a-chart}
+
+With **PNG** or **PDF** picked, the dialog shows a **Preview** of the file, and
+**Download** saves the file the preview shows. Use it to check the file before
+you share it. The file captures only that chart and is named after its title.
+
+{/* TODO: screenshot — a chart's Download settings dialog on PDF, with the Preview frame and its page count */}
+
+- A PDF shows every page in a frame you can scroll, with the page count beside
+  **Preview**.
+- If the preview is still being made, **Download** waits for it.
+- Any change that could change the file, such as the format or the layout,
+  makes a new preview. Switching back to a format, or reopening the dialog on
+  the same chart, control values and cross-filters, shows the preview already
+  made.
+- If the preview fails, click **Retry** in the frame. **Download** still works:
+  Cube makes a new file when you click it. The exception is a print version
+  too large to export, described under [Limitations](#limitations).
 
 ## Choose the control values in a download {#control-values-in-a-download}
 
@@ -237,7 +258,8 @@ Automations and the API print the whole dashboard only.
 
 - You can make one PNG, PDF or print download of a dashboard at a time. While
   one is being prepared, **Download** is unavailable for PNG and PDF on the
-  dashboard and on its charts. CSV stays available.
+  dashboard and on its charts. A chart's dialog still shows its preview, and
+  CSV stays available.
 - A print version that is too large to export isn't downloaded: a message asks
   you to narrow the dashboard's filters.
 
