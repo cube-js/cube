@@ -5,9 +5,9 @@
  */
 
 /* eslint-disable import/first */
-import { vi } from 'vitest';
+import { expectTypeOf, vi } from 'vitest';
 
-import { CubeApi as CubeApiOriginal, CubeSqlParam, Query } from '../src/index.js';
+import { CubeApi as CubeApiOriginal, CubeSqlParam, CubeSqlResult, Query } from '../src/index.js';
 import HttpTransport from '../src/HttpTransport.js';
 import RequestError from '../src/RequestError.js';
 import {
@@ -893,6 +893,31 @@ describe('CubeApi cubeSql', () => {
       },
     });
     expect(schemaChunk?.lastRefreshTime).toBe('2026-02-24T00:34:01.594Z');
+  });
+
+  test('should yield each data chunk as an array of rows', async () => {
+    vi.spyOn(HttpTransport.prototype, 'requestStream').mockImplementation(() => ({
+      stream: async () => (async function* generate() {
+        yield new TextEncoder().encode(`${cubeSqlResponseBody}\n`);
+      }()),
+    }));
+
+    const cubeApi = new CubeApi('token', {
+      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    });
+
+    const batches: CubeSqlResult['data'][] = [];
+    for await (const chunk of cubeApi.cubeSqlStream('SELECT status FROM orders')) {
+      if (chunk.type === 'data') {
+        expectTypeOf(chunk.data).toEqualTypeOf<CubeSqlResult['data']>();
+        batches.push(chunk.data);
+      }
+    }
+
+    expect(batches).toEqual([
+      [['Cancelled', '27090'], ['Returned', '18232']],
+      [['Shipped', '45102']],
+    ]);
   });
 
   test('should emit usedPreAggregations when the schema arrives in the trailing buffer', async () => {

@@ -223,7 +223,8 @@ export type CubeSqlStreamChunk = ({
   schema: CubeSqlSchemaColumn[];
 } & CubeSqlResultMetadata) | {
   type: 'data';
-  data: (string | number | boolean | null)[];
+  /** The rows of one record batch; a result usually spans several `data` chunks. */
+  data: CubeSqlResult['data'];
 } | {
   type: 'error';
   error: string;
@@ -983,7 +984,7 @@ class CubeApi {
 
   /**
    * Execute a Cube SQL query against Cube SQL interface and return streaming results as an async generator.
-   * The server returns JSONL (JSON Lines) format with schema first, then data rows.
+   * The server returns JSONL (JSON Lines) format with schema first, then batches of data rows.
    */
   public async* cubeSqlStream(sqlQuery: string, options?: CubeSqlOptions): AsyncGenerator<CubeSqlStreamChunk> {
     if (!this.transport.requestStream) {
