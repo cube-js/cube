@@ -188,7 +188,13 @@
           {
             "group": "Organize content",
             "pages": [
-              "docs/organize-content/folders",
+              {
+                "group": "Folders",
+                "root": "docs/organize-content/folders",
+                "pages": [
+                  "docs/organize-content/finding-content"
+                ]
+              },
               "docs/organize-content/team-spaces",
               "docs/organize-content/labels",
               "docs/organize-content/sharing",

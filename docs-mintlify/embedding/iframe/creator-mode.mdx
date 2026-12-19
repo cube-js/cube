@@ -252,8 +252,8 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 Embed users work in Creator Mode much as in the full Cube app, with the same
 permissions. The actions each user sees depend on their access to an item:
-**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash:
-deleting a workbook, from its row or from its actions menu, can't be undone.
+**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash, so
+deleting can't be undone.
 
 The workspace home lists the user's workbooks and folders, and the items shared
 with them. Users can find an item with **Search**, start a workbook with
@@ -273,8 +273,10 @@ Each workbook row offers:
 Each folder row offers:
 
 - **Rename**, with **Can edit** or **Full access**.
-- **Share** and **Delete**, with **Full access**. Deleting a folder moves
-  everything in it to the workspace root.
+- **Share** and **Delete**, with **Full access**. Deleting a folder deletes
+  only the folder, after a confirmation, and its contents move to the
+  workspace root. A folder that holds subfolders can't be deleted until you
+  move or delete them.
 
 Folders shared from your main workspace offer none of these.
 
@@ -293,7 +295,7 @@ Click the workbook's name, or the chevron next to it, to open its actions menu:
 - **Unpublish dashboard**, with **Full access**, takes the published dashboard
   down: its link stops working, and its comments, reviews and schedules are
   deleted. The workbook and its draft stay, so it can be published again.
-- **Delete workbook**, with **Full access**. It can't be undone.
+- **Delete workbook**, with **Full access**.
 
 {/* TODO: screenshot — Creator Mode workbook header with the workbook actions menu open, showing Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook */}
 
