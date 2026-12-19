@@ -64,9 +64,8 @@ To connect a BI tool the same way, see [Visualization tools][ref-bi-tools].
 Apps query Cube Core through the [REST (JSON) API][ref-rest-api] or the
 [GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. To
 use the query you built in Playground in an app, copy it from the **REST API** tab
-or the **GraphQL API** tab. Each shows the query in the format of its API. Send the same
-measures and dimensions to the [`/v1/load` endpoint][ref-rest-load] of the REST
-(JSON) API:
+or the **GraphQL API** tab. Send the same measures and dimensions to the
+[`/v1/load` endpoint][ref-rest-load] of the REST (JSON) API:
 
 ```bash
 curl -G \
@@ -89,12 +88,14 @@ field of the response (other fields omitted):
 
 ## Connect an app
 
-To configure an app, copy the URLs of the REST (JSON) API, the GraphQL API and
-the WebSocket transport from the **Frontend Integrations** tab. When you
-configure the JavaScript SDK, drop the trailing `/load` from the REST (JSON) API
-URL: the SDK adds it to each request. The tab also shows code that connects to
-Cube Core with these URLs and a token that Playground issues. Outside development
-mode, every request needs a [token][ref-rest-auth] that your app generates.
+To configure an app, copy the URLs of the REST (JSON) API and the GraphQL API
+from the **Frontend Integrations** tab. The WebSocket URL on the tab works only
+after you [turn on the WebSocket transport][ref-rest-ws]. When you configure the
+JavaScript SDK, drop the trailing `/load` from the REST (JSON) API URL: the SDK
+adds the path of each endpoint it calls, such as `/load` or `/meta`. The tab
+also shows code that connects to Cube Core with these URLs and a token that
+Playground issues. Outside development mode, every request needs a
+[token][ref-rest-auth] that your app generates.
 
 - The `curl` commands on the **Terminal** tab query a measure of your data
   model, `orders.count` in this tutorial. You can run them as they are, and then
@@ -116,6 +117,7 @@ pre-aggregation][ref-add-a-pre-aggregation].
 [ref-bi-tools]: /admin/connect-to-data/visualization-tools
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-rest-auth]: /reference/core-data-apis/rest-api#authentication
+[ref-rest-ws]: /reference/core-data-apis/rest-api#websocket-transport
 [ref-rest-load]: /api-reference/data/json-query
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-js-sdk]: /reference/javascript-sdk
