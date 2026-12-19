@@ -165,7 +165,8 @@ cube data-model delete DEPLOYMENT_ID model/cubes/old_orders.yml model/views/old_
 
 ### `data-model rename`
 
-Renames or moves a file on a `dev-…` branch.
+Renames or moves a file on a `dev-…` branch. If the new path names a folder that
+doesn't exist yet, `rename` creates it.
 
 ```bash
 cube data-model rename DEPLOYMENT_ID model/cubes/orders.yml model/cubes/sales/orders.yml --branch "$DEV"
@@ -325,6 +326,3 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
   the branch it was forked from. Pass the shared branch with `--branch`, and `commit`
   your `dev-…` branch first.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch.
-- After `data-model rename`, `validate --dev-mode` and your development environment
-  stop picking up file changes. Run `data-model dev-mode` on the same shared branch
-  again: it reuses your `dev-…` branch and picks up the current files.
