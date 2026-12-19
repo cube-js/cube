@@ -383,8 +383,9 @@ that other users created stay theirs.
 A schedule that moves runs with the new owner's data access from then on,
 and still delivers to the recipients the previous owner chose. A schedule
 that was running keeps running, and a paused one stays paused. An
-[alert][ref-alerts-reset] that moves starts over, so its next check notifies
-if its condition holds.
+[alert][ref-alerts-reset] that moves starts over: it forgets its remembered
+values, whether its condition held and its last check. So its next check
+notifies if its condition holds.
 
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
