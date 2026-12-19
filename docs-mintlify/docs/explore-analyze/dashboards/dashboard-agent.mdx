@@ -194,6 +194,10 @@ How it works and what to expect:
   to *"show it by fiscal year"*, it sets the control to **Fiscal Year**. It
   never applies a granularity the data model
   [no longer defines][ref-granularities-no-longer-defined].
+- **A filter stays within its allowed operators.** If a time filter's
+  [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators)
+  leave out the operator your request needs, such as `between` for a range, the
+  agent leaves the filter as it is and tells you which operators it allows.
 - **A required filter keeps a value.** Asked to clear the filters, the agent
   clears the others and leaves each [required filter][ref-required-filters] on
   its value, together with any filter on the same field. It tells you which it
