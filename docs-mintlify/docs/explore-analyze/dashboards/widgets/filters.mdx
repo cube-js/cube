@@ -236,7 +236,10 @@ Make a filter required when the dashboard only makes sense with a value applied,
 
 Required applies only while viewers can change the filter. When the filter's [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**, or its default is [resolved from the data](#defaults-resolved-from-the-data), the switch keeps its setting but is unavailable. Such a filter is not a required filter, so nothing below applies to it. A parent preset offers **Clear** for it, and a link can empty it unless it is **Disabled**.
 
-{/* TODO: screenshot — Configure filter sidebar with the Required switch on, below Default value */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7ebcfe90-3bff-4775-92b0-d111352eff85/-/format/auto/-/quality/smart/required-filter-switch-light.png" alt="Dashboard builder with the Configure filter sidebar open for the Status filter and the Required switch, Require a value, turned on below Default value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3c6b8ec0-f52e-46a4-a42c-ca3f49bf7a58/-/format/auto/-/quality/smart/required-filter-switch-dark.png" alt="Dashboard builder with the Configure filter sidebar open for the Status filter and the Required switch, Require a value, turned on below Default value" />
+</Frame>
 
 On a required filter:
 
@@ -245,7 +248,10 @@ On a required filter:
 - In a value popover, such as a number filter's or a `contains` filter's, **Apply** is unavailable while the input is empty.
 - In the operator menu, an operator is unavailable when switching to it would leave the filter empty. On a **Status** filter at `is completed`, `is not null` stays available, since it applies without a value, and so do `top` / `bottom`, which pick a count. At `is not null`, `is` and the other operators that take a value are unavailable, since there is no value to keep. **Reset to default** brings back `is completed`. A required filter that is already empty offers every operator.
 
-  {/* TODO: screenshot — a required filter's operator menu at `is not null`, with `is` and the other operators that take a value unavailable */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0611d75a-075d-4dce-af91-8ff8965817b1/-/format/auto/-/quality/smart/required-filter-operators-light.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/50dd1573-758a-419e-822c-aee13d9f9442/-/format/auto/-/quality/smart/required-filter-operators-dark.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
+  </Frame>
 - Every other way of emptying a filter puts a required one back on the value it opens on for that viewer: their [user attribute](#user-attribute-default) value, or, when none resolves, the value saved on the widget. That covers a link that [clears it](/docs/explore-analyze/dashboards/widgets/control-values-in-links), a clear on another filter on the [same field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field), a [parent control's](/docs/explore-analyze/dashboards/widgets/parent-controls#children) preset set to **Clear**, a [dashboard delivery][ref-schedule-control-values] that clears it, and an embedding host's [`cube:action:set-filter`][ref-action-set-filter] with an empty value. Asked to clear the filters, the [Dashboard Agent][ref-dashboard-agent] leaves a required filter's value as it is.
 
 A parent preset and a download's [custom values][ref-downloads] don't offer **Clear** for a required filter. A preset that saved **Clear** for the filter before it became required keeps it, and on the published dashboard that **Clear** puts the filter on its default. Picking that preset in the dashboard builder works differently, as [Limitations](#limitations) describes.
