@@ -101,7 +101,9 @@ queries.
 </Frame>
 
 Click a row to go back to **All queries** with the **Query** filter set to it,
-so the list shows each request of that query.
+so the list shows each request of that query. To rank the SQL queries that Cube
+sent to your data sources, use [Top queries on the Database
+tab](#database-top-queries).
 
 ### Filter queries {#filtering}
 
@@ -275,16 +277,28 @@ it to find slow or failing queries on the data source side.
 </Frame>
 
 Its filters are **Search**, which matches text in the SQL, **Duration**, and
-**With error**. **Top queries** groups identical SQL queries by their key, with
-**Success count**, **Error count**, **Average duration** and **Total duration**.
-Click a row there to list its runs, filtered by **Query key**.
+**With error**.
 
-{/* TODO: screenshot — Database tab with Top queries selected, showing the Success count, Error count, Average duration and Total duration columns */}
-
-Click a query to open its page. Tiles show its **Total duration**, the
-**GB processed** if the data source reports it, and the **Queue** it ran in.
+Click a query to open its page. Tiles show how long it ran (**Total duration**),
+the **GB processed** if the data source reports it, and the **Queue** it ran in.
 
 {/* TODO: screenshot — database query page header with the Total duration, GB processed and Queue tiles */}
+
+### Find the SQL queries that take the most time {#database-top-queries}
+
+Pick **Top queries** to group identical SQL queries by their query key and rank
+them by **Total duration**, the sum over all their runs in the time range. The
+SQL queries that cost your data source the most time come first. Each row also
+shows **Success count**, **Error count** and **Average duration**. The list
+holds the top 50 queries.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50783bac-8b69-42f8-a773-d1b4833f6f75/-/format/auto/-/quality/smart/query-history-database-top-queries-light.png" alt="Database tab of Query History with Top queries selected, listing SQL queries by total duration with their success count, error count and average duration" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e98c25f4-c335-4683-b056-a879c420599e/-/format/auto/-/quality/smart/query-history-database-top-queries-dark.png" alt="Database tab of Query History with Top queries selected, listing SQL queries by total duration with their success count, error count and average duration" />
+</Frame>
+
+Click a row to go back to **All queries** with the **Query key** filter set to
+it, so the list shows each run of that SQL query.
 
 ### Query {#query-2}
 
