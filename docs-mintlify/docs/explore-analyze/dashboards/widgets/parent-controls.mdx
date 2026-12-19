@@ -53,6 +53,18 @@ A control you haven't touched on a tab still reads as one of these: the **first*
 
 While the parent's settings are open, the controls it drives are outlined on the canvas, so you can see the scope of the mapping at a glance.
 
+## Presets a control can't apply {#presets-a-control-cant-apply}
+
+A preset applies nothing to a control when it sets a value the control's settings leave out in one of these ways: a filter value outside the filter's [**Allowed values**](/docs/explore-analyze/dashboards/widgets/filters#allowed-values), a ranking measure unchecked in its [**Viewers can rank by**](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n), a granularity a [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities) doesn't allow, or a member a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches) no longer offers. Picking such a preset leaves that control as it is, and the control's [mapping status](#mapping-status-on-child-controls) counts the preset as not driving it. A preset whose operator the filter's [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators) leave out works differently, as described there.
+
+While a preset is in that state, the control's settings don't save. **Save** stays unavailable, and the settings name each such preset with its parent control and the value, up to three presets and a count of the rest. That includes a preset already in that state when you open the settings, such as after an edit through the API. Fix it in either place: let the control take the value again, or change the preset. [Unmapping](#driven-by-parent) the preset's parent in the control's settings also lets you save, since that parent then keeps the control as-is.
+
+On the preset's tab in the parent's settings, the control's **Set to** row shows the same message. A time granularity or field switcher row names the value as the message does, such as **Year**, and its picker lists that value greyed out, with the reason under it. Pick a value the control takes, or set the row to **Keep as-is**, **Clear** or **Reset to default**, and the message goes. The settings of [your own parent controls](#viewer-parent-controls) don't show it, since a viewer can't change the dashboard's controls.
+
+{/* TODO: screenshot — a parent's settings on its Second tab, with the Created at row set to Year and the message under it saying the preset sets Year, which is not an allowed granularity */}
+
+An edit through the API or the [workbook agent](/docs/explore-analyze/workbooks/workbook-agent) that leaves a preset in that state is saved as written. [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard) and [Replace text in the dashboard draft](/api-reference/workbooks/replace-text-in-the-dashboard-draft) list each preset the edit left applying nothing in `strandedPresets`, up to 20, and set `strandedPresetsHasMore` when there are more. A preset that already applied nothing before the edit isn't listed. The workbook agent is told the same, so it can name those presets to you.
+
 ## Several parents on one control
 
 A control can be driven by more than one parent control. Mapping it in a second parent adds that parent beside the first, and saving either parent changes only its own mappings: the other parent keeps the values it sets the control to on each of its presets, and keeps driving it.
@@ -73,10 +85,10 @@ Once a dashboard has at least one parent control, every filter, time granularity
 | Status | Meaning |
 |---|---|
 | **Fully driven** | Every parent driving this control drives it on all of its presets. |
-| **Partly driven** | At least one parent driving this control drives it on only some of its presets; that parent's other presets keep it as-is. The indicator is tinted as a warning. |
-| **Not driven** | No parent control drives this one: no parent has been saved since this control was added, every preset keeps it as-is, or it was [unmapped](#driven-by-parent) from every parent that drove it. The indicator is crossed out and tinted as a warning. |
+| **Partly driven** | At least one parent driving this control drives it on only some of its presets; that parent's other presets keep it as-is or [can't apply to it](#presets-a-control-cant-apply). The indicator is tinted as a warning. |
+| **Not driven** | No parent control drives this one: no parent has been saved since this control was added, every preset keeps it as-is or [can't apply to it](#presets-a-control-cant-apply), or it was [unmapped](#driven-by-parent) from every parent that drove it. The indicator is crossed out and tinted as a warning. |
 
-**Set to**, **Clear** and **Reset to default** all count as driving — each is something the preset does to the control; only **Keep as-is** doesn't.
+**Set to**, **Clear** and **Reset to default** all count as driving — each is something the preset does to the control. **Keep as-is** doesn't, and neither does a preset the control [can't apply](#presets-a-control-cant-apply).
 
 Saving the parent's settings fills in the **first** preset's tab: every row there with no mapping yet is written as the [**Reset to default** it displays](#children), and no later tab is touched. So a parent that still has only its first preset drives *every* control on the dashboard the moment you save it, each reading **Fully driven** before you have mapped anything by hand. Add a second preset and saving moves them the other way: it leaves untouched controls as-is, so those same controls read **Partly driven** until that preset drives them too.
 
