@@ -142,32 +142,39 @@ Items that aren't in a folder sit at the workspace root.
 ## Searching your workspace
 
 To find a workbook, dashboard, or exploration by name, however deeply it's
-nested, use the search box in the **Workspace** page toolbar. From the
-workspace root, results are grouped into **Team spaces**, **Folders**,
-**Workbooks** and **Explorations**, with [certified][ref-certification]
-workbooks first. Inside a folder, they're split into the open folder and
-**Everywhere else**, with [team spaces][ref-team-spaces-finding] first in
-each. Each result shows its folder location. When what you type is part of a
-label's name, the results start with a **Labels** section: pick a label to
-list everything that has it (see [Finding content by
-label][ref-labels-finding]).
+nested, use the search box in the **Workspace** page toolbar. Search looks
+through the whole workspace, whatever folder is open, and each result shows
+its folder location. From the workspace root, results are grouped into
+[**Team spaces**][ref-team-spaces-finding], **Folders**, **Workbooks** and
+**Explorations**.
+
+From inside a folder, search lists what's in that folder first. In the
+_Finance_ folder, for example, matches in _Finance_ and every folder nested in
+it come under **In Finance**, and the rest of the workspace comes under
+**Everywhere else**. Each of the two groups lists team spaces and folders,
+then workbooks, then explorations. Wherever you search from,
+[certified][ref-certification] workbooks come before the other workbooks.
+
+When what you type is part of a label's name, the results start with a
+**Labels** section: pick a label to list everything that has it (see [Finding
+content by label][ref-labels-finding]).
+
+{/* TODO: video — searching from a folder: the In and Everywhere else groups */}
 
 <iframe
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/P2Q_YzqJkhc"
-  title="Workspace Search Now Spans Your Entire Workspace"
+  title="Searching the workspace"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
 />
 
-Search looks through the whole workspace, whatever folder is open. The
-**Owner** and **Certified** [filters](#filtering-the-workspace) don't narrow
-it. The **Labels** filter does: while it's on, search lists only
-the items that have one of the picked labels. A folder
-hidden from you shows as **…** in a result's location, for example **Finance /
-… / Board pack**.
+The **Owner** and **Certified** [filters](#filtering-the-workspace) don't
+narrow search. The **Labels** filter does: while it's on, search lists only
+the items that have one of the picked labels. A folder hidden from you shows
+as **…** in a result's location, for example **Finance / … / Board pack**.
 
 To search from the Cube CLI or the Platform API:
 
