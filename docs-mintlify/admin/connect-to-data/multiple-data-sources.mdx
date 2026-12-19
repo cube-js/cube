@@ -252,10 +252,6 @@ own, with the `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` variables: see
   `CUBEJS_DB_*` connection variables of the default data source, so it can't
   have a connection of its own in environment variables. Make it the default
   data source, or return its connection options from `driver_factory`.
-- A named [Materialize][ref-materialize] data source reads
-  `CUBEJS_DB_MATERIALIZE_CLUSTER` and `CUBEJS_DB_SSL` without the prefix.
-  `CUBEJS_DB_SSL` is also the SSL setting of the default data source, so
-  setting it changes both.
 - Cube looks for the [pre-aggregation connection][ref-preagg-data-source] of
   some named data sources under the wrong variable names. This happens when a
   part of the name after an underscore is `db`, `jdbc`, `aws` or `firebolt`, or
@@ -270,4 +266,3 @@ own, with the `CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_*` variables: see
 [ref-env-datasources]: /reference/configuration/environment-variables#cubejs_datasources
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
 [ref-vertica]: /admin/connect-to-data/data-sources/vertica
-[ref-materialize]: /admin/connect-to-data/data-sources/materialize

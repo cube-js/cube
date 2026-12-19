@@ -15,6 +15,7 @@ import {
   StreamTableDataWithTypes,
   TableStructure
 } from '@cubejs-backend/base-driver';
+import { assertDataSource, getEnv, keyByDataSource } from '@cubejs-backend/shared';
 import { Readable } from 'stream';
 import semver from 'semver';
 
@@ -25,10 +26,17 @@ export type ReadableStreamTableDataWithTypes = StreamTableDataWithTypes & {
   rowStream: Readable;
 };
 
+export type MaterializeDriverConfiguration = PostgresDriverConfiguration & {
+  /**
+   * Cluster to set for the connection.
+   */
+  cluster?: string,
+};
+
 /**
  * Materialize driver class.
  */
-export class MaterializeDriver extends PostgresDriver {
+export class MaterializeDriver extends PostgresDriver<MaterializeDriverConfiguration> {
   /**
    * Returns default concurrency value.
    */
@@ -40,7 +48,7 @@ export class MaterializeDriver extends PostgresDriver {
    * Class constructor.
    */
   public constructor(
-    options: PostgresDriverConfiguration & {
+    options: MaterializeDriverConfiguration & {
       /**
        * Data source name.
        */
@@ -58,11 +66,6 @@ export class MaterializeDriver extends PostgresDriver {
       testConnectionTimeout?: number,
 
       /**
-       * Optional cluster name to set for the connection.
-       */
-      cluster?: string,
-
-      /**
        * SSL is enabled by default. Set to false to disable.
        */
       ssl?: boolean | { rejectUnauthorized: boolean },
@@ -74,8 +77,11 @@ export class MaterializeDriver extends PostgresDriver {
       application_name?: string,
     } = {},
   ) {
-    // Enable SSL by default if not set explicitly to false
-    const sslEnv = process.env.CUBEJS_DB_SSL;
+    const dataSource = options.dataSource || assertDataSource('default');
+
+    // Read raw: getEnv('dbSsl') maps an unset variable to false, but SSL is on by default here.
+    // A dedicated pre-aggregation connection shares the data source's SSL and cluster settings.
+    const sslEnv = process.env[keyByDataSource('CUBEJS_DB_SSL', dataSource)]?.toLowerCase();
     if (sslEnv === 'false') {
       options.ssl = false;
     } else if (sslEnv === 'true') {
@@ -89,15 +95,24 @@ export class MaterializeDriver extends PostgresDriver {
     super(options);
   }
 
+  protected override getInitialConfiguration(
+    dataSource: string,
+    preAggregations?: boolean,
+  ): Partial<MaterializeDriverConfiguration> {
+    return {
+      ...super.getInitialConfiguration(dataSource, preAggregations),
+      cluster: getEnv('materializeCluster', { dataSource }),
+    };
+  }
+
   protected async prepareConnection(
     conn: PgClient
   ) {
     await conn.query(`SET TIME ZONE '${this.config.storeTimezone || 'UTC'}'`);
     // Support for statement_timeout is still pending. https://github.com/MaterializeInc/materialize/issues/10390
 
-    // Set cluster to the CUBEJS_DB_MATERIALIZE_CLUSTER env variable if it exists
-    if (process.env.CUBEJS_DB_MATERIALIZE_CLUSTER) {
-      await conn.query(`SET CLUSTER TO ${process.env.CUBEJS_DB_MATERIALIZE_CLUSTER}`);
+    if (this.config.cluster) {
+      await conn.query(`SET CLUSTER TO ${this.config.cluster}`);
     }
   }
 
