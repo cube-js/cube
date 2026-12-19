@@ -1,12 +1,12 @@
 ---
 title: Table
-description: Show query results as a table you can pivot, group, total, style and share, with a menu on every cell for links, copying and drilling down.
+description: Show query results as a table you can pivot, group, total, style and share, with a menu on every cell for links, copying, drilling down and breaking out.
 ---
 
 A table chart shows query results as a grid built for sharing. Use it when viewers
 need exact values: pivot it into a cross-tab, group rows, add totals, style it, and
 highlight values with conditional formatting. Each cell has a menu for copying its value
-and, where they apply, links and drilling down.
+and, where they apply, links, drilling down and breaking out.
 
 <iframe
   width="100%"
@@ -299,6 +299,8 @@ Each cell has a menu to act on its value:
   [can take it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through),
   **Open in** and the target dashboard's title;
 - **Drill down**, where it applies;
+- [**Break out by**](#breaking-out-a-value), on a measure cell, for
+  [Explorers and above](/admin/users-and-permissions/roles-and-permissions#permissions-matrix);
 - **Copy value**;
 - on a published dashboard with
   [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on,
@@ -324,7 +326,7 @@ cell's menu:
 <kbd>Esc</kbd> closes the menu and clears the selection, and so does a click outside the
 table. A right-click on a link in a cell, or on text you selected in a cell, opens the
 browser's own menu. Cells open their menu the same way in the **Results** table, the
-drill-down dialog, [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) and the
+drill-down and break-out dialogs, [Source SQL tabs](/docs/explore-analyze/workbooks/source-sql-tabs) and the
 results of a chat. A click on a value in a chart opens the same menu; see
 [Clicking a value](/docs/explore-analyze/charts#clicking-a-value).
 
@@ -332,8 +334,8 @@ On a measure cell, the menu's title names the value: the title and value of each
 in the row, then the measure's title and value. A dimension cell and a range have no title.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/004c829b-0ce4-49b1-81c7-e2b909a55cdb/-/format/auto/-/quality/smart/table-cell-menu-light.png" alt="Table chart with the cell menu open on a Count value, its title listing the status, state and count, and the Copy value item" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5d3e4c16-e033-4075-8249-affcd242ba8b/-/format/auto/-/quality/smart/table-cell-menu-dark.png" alt="Table chart with the cell menu open on a Count value, its title listing the status, state and count, and the Copy value item" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7ca49898-8643-42a7-a3da-fc430243a0d3/-/format/auto/-/quality/smart/table-cell-menu-break-out-light.png" alt="Table chart with the cell menu open on a Count value, its title listing the year and the count, and the Break out by and Copy value items" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fb26ac26-8b74-40af-ac90-00af838a71f3/-/format/auto/-/quality/smart/table-cell-menu-break-out-dark.png" alt="Table chart with the cell menu open on a Count value, its title listing the year and the count, and the Break out by and Copy value items" />
 </Frame>
 
 ### Drilling down
@@ -366,8 +368,12 @@ The drill-down keeps the table's
 [period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
 that the finer granularity supports, and drops the others. For example, **Previous
 period** at Year, shown as **Count (1 year earlier)**, stays a 1-year comparison at Month
-and Day, and is dropped at Hour. **Explore from here** opens with the comparisons the
-drill-down shows.
+and Day, and is dropped at Hour.
+
+To keep working on what you drilled into, click **Explore from here** in the dialog. It opens
+the dialog's query in [Explore](/docs/explore-analyze/explore), with the comparisons the
+drill-down shows. Explorers and above get it outside an embed. Viewers and
+[embeds](/embedding/iframe/dashboards) can't open Explore, so they don't get it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
@@ -380,6 +386,59 @@ row's bucket, and so does a second drill in the dialog. The dialog's filter name
 those rows span, for example **Split Created at is Jan 1 – Jan 2**, and **Explore from
 here** opens with the same filter. If the data source can't say which rows the bucket
 holds, the dialog runs no drill and shows the data source's error.
+
+### Breaking out a value
+
+Break out a measure value to see it split by another dimension, without changing the
+table's query: how the orders of 2028 split by status, or one state's revenue by city.
+To break out a value, open the menu of a measure cell, point to **Break out by** and pick a
+dimension.
+
+{/* TODO: video — breaking out a value by another dimension from its menu (GTM-334) */}
+
+Explorers and above can break out a value; Viewers can't. In an embed, you get **Break out
+by** in [Creator Mode](/embedding/iframe/creator-mode), and with
+[private embedding](/embedding/iframe/auth/private) if your role is Explorer or above.
+Dashboards embedded with signed embedding don't show it.
+
+The list offers the dimensions of the query's view that the query doesn't group by:
+
+- **Suggested** comes first, with the next steps down from what the table shows: the finer
+  granularities of its time dimensions, such as **Created at (Month)** on a table by year, and
+  the next level of each [hierarchy](/reference/data-modeling/hierarchies) it uses.
+- **Time**, **Category**, **Number** and **Location** follow, with the rest of the view's
+  dimensions by type. A time dimension from **Time** splits the value by month.
+- With more than ten dimensions, the list has a **Search dimensions** field at the top.
+
+The list leaves out primary keys, [calculated fields](/docs/explore-analyze/workbooks/calculated-fields)
+and dimensions that a filter holds to one value.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b63b7fa5-43e1-4085-9f82-ffba3b60acd9/-/format/auto/-/quality/smart/table-break-out-picker-light.png" alt="Break out by open on the 2028 Count value, with Created at (Quarter), (Month) and (Day) under Suggested, Status, Users City and Users State under Category, and Users Age under Number" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3dbba660-79a7-44c6-befc-eff2bc5ba836/-/format/auto/-/quality/smart/table-break-out-picker-dark.png" alt="Break out by open on the 2028 Count value, with Created at (Quarter), (Month) and (Day) under Suggested, Status, Users City and Users State under Category, and Users Age under Number" />
+</Frame>
+
+The dialog shows the query's measures grouped by the dimension you picked, sorted by the
+measure you clicked, from the largest. It keeps the clicked row's values, the query's filters
+and, on a dashboard, the dashboard's filters and
+[cross-filters](/docs/explore-analyze/dashboards/cross-filtering), so it splits exactly the
+value you clicked. You can break out a value in the dialog again and, outside an embed,
+open the result with **Explore from here**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2bfb007-3edb-49ae-9cef-cc97d775af33/-/format/auto/-/quality/smart/table-break-out-dialog-light.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0a6d515d-04f5-4c67-9996-20298e4489c5/-/format/auto/-/quality/smart/table-break-out-dialog-dark.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
+</Frame>
+
+**Break out by** isn't offered on a
+[period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+column, a total or subtotal, a pivoted column of the **Results** table, or a measure that
+the break-out would drop, such as a
+[calculated field](/docs/explore-analyze/workbooks/calculated-fields) that needs a dimension
+the break-out no longer groups by.
+
+The same item is in the menu of a [chart value](/docs/explore-analyze/charts#clicking-a-value)
+and of the **Results** table in a workbook.
 
 ## Selecting and copying cells
 
@@ -434,3 +493,7 @@ A numeric column can draw a small trend chart in each cell. See
 Style cells by their values, for example to color counts above a target green or to add a
 color scale, in the **Formatting** tab. See
 [Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
+
+## Limitations
+
+- A break-out shows at most its first 5,000 rows. The dialog says when it cut the rest.
