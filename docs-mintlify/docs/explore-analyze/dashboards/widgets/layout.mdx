@@ -11,7 +11,7 @@ A spacer is an empty, resizable box. Use it to add deliberate whitespace between
 
 A spacer is only visible while you are editing in the [dashboard builder][ref-workbooks]. On the published dashboard (including [embedded views](/embedding/iframe/dashboards)) it renders as empty space, so it never draws a card or border for viewers.
 
-Cube adds a spacer for you where a widget would otherwise slide up out of the row you put it on: when you move a widget down into empty space, or click to add one in an empty spot with empty rows above it. The spacer fills those rows in the widget's columns, so the widget stays where you put it, on the dashboard and in a grid or a tab alike. Delete the spacer to let the widget move up.
+Cube adds a spacer for you where a widget would otherwise slide up out of the row you put it on: when you move a widget down into empty space, or [click to add one](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas) in a gap between widgets with empty rows above it. The spacer fills those rows in the widget's columns, so the widget stays where you put it, on the dashboard and in a grid or a tab alike. Delete the spacer to let the widget move up.
 
 <Frame>
   <img
@@ -57,34 +57,15 @@ A stack carries its children with it when you move, resize, or delete it ([what 
 
 A new stack has no title. Its gear menu (`⚙`) carries **Add title** — **Edit title** once it has one — and **Delete stack**; titles work as they do [on a grid](#grid).
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/stack-v2-light.png"
-    alt="Dashboard builder with a selected horizontal stack of three KPI charts, showing its delete button and resize grip"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/stack-v2-dark.png"
-    alt="Dashboard builder with a selected horizontal stack of three KPI charts, showing its delete button and resize grip"
-  />
-</Frame>
+{/* TODO: screenshot — selected untitled horizontal stack of three KPI charts, with the Move stack grip in the middle of its top edge and Add widget on its last row */}
 
 ## Grid
 
-A **grid** is a container that lays out its widgets by the same rules as the dashboard itself. Use it to keep a group of widgets together: each one keeps the cells and the size you give it, and moving the grid moves them all.
+A **grid** is a container that lays out its widgets by the same rules as the dashboard itself. Use it to keep a group of widgets together: moving the grid moves them all.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/VvR5tRz9bLE"
-  title="Grid containers in Cube Dashboards"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+{/* TODO: video — a grid in the dashboard builder: adding widgets by a click, a drag and Add widget, moving it by its grip, Add title in its gear menu, and narrowing it so its widgets wrap */}
 
-A new grid is as wide as the board or grid you place it in, with an empty body three rows tall that shows **Drag widgets here**. Add widgets to it the same ways as on the dashboard:
+A new grid is as wide as the board, grid or tab you place it in, with an empty body three rows tall that shows **Drag widgets here**. Add widgets to it the same ways as on the dashboard:
 
 - **Click or drag across empty cells** of the grid to [add a widget at that spot](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas).
 - **Drag one in** from the toolbar, the canvas, or another container. While you hold it, a dashed outline shows where it will land, and the widgets below that spot move down to make room.
@@ -94,20 +75,11 @@ A grid is always exactly as tall as what it holds. It grows with each widget you
 
 A grid with a title moves by its title strip. An untitled grid shows a grip in the middle of its top edge while you hover or select it: drag the grip to move the grid, or click it to select the grid.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/grid-v2-light.png"
-    alt="Dashboard builder with a grid titled Orders by state and status, holding two charts, and its gear menu open on Edit title, Resize, and Delete grid"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/grid-v2-dark.png"
-    alt="Dashboard builder with a grid titled Orders by state and status, holding two charts, and its gear menu open on Edit title, Resize, and Delete grid"
-  />
-</Frame>
+{/* TODO: screenshot — hovered untitled grid holding two charts, with the move grip in the middle of its top edge and Add widget on its last row */}
 
 A selected grid has a resize grip on its right edge, which changes only its width. Narrow the grid and its widgets wrap onto new rows to fit; widen it again and they return to the cells they had, unless you moved one in the meantime. A grid can't get narrower than 2 columns, or than the widest minimum among its widgets ([Widget size](/docs/explore-analyze/dashboards/widgets#widget-size)).
+
+{/* TODO: screenshot — selected grid with the width grip on its right edge, its two widgets wrapped one under the other after narrowing */}
 
 The grid's gear menu (`⚙`) carries **Add title** — **Edit title** once the grid has one — and **Delete grid** ([what that removes](#deleting-a-container)). A new grid has no title, and Cube doesn't suggest one. **Add title** opens a one-row title strip at the top of the grid, ready to type in: press <kbd>Enter</kbd> to keep the title, or <kbd>Esc</kbd> to discard it. To remove a title, clear it and press <kbd>Enter</kbd>. The title strip adds a row to the grid's height, and removing it takes that row away again; the widgets in the grid keep their size. An untitled grid draws no strip at all, so its widgets start at its top edge, in the builder and on the published dashboard.
 
@@ -123,17 +95,9 @@ A dashboard saved before grids and tabs followed these rules is converted when i
 
 A **tabs container** shows one tab at a time behind a row of tabs across the top of its card. Use it where a dashboard would otherwise run long: put each view of the data on its own tab and let viewers switch between them, instead of stacking every chart down the page.
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/X3k8wDYy3fk"
-  title="Tabs containers in Cube dashboards"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
+{/* TODO: video — a tabs container in the dashboard builder: adding several widgets to a tab, switching tabs as the container grows and shrinks, and renaming and deleting a tab from the strip */}
 
-Each tab is laid out like a [grid](#grid): it holds any widgets — charts, text, controls, spacers, dividers, containers — as many as you need, each at the cells and the size you give it. You add, move and delete them the same ways as in a grid:
+Each tab is laid out like a [grid](#grid): it holds any widgets — charts, text, controls, spacers, dividers, containers — as many as you need. You add, move and delete them the same ways as in a grid:
 
 - **Add a widget** — click or drag across empty cells of the tab, drag one in from the toolbar, the canvas or another container, or use **Add widget** on the tab's last row.
 - **Empty tab** — shows **Drag widgets here**.
@@ -168,7 +132,7 @@ Rename a tab to keep its title: Cube never changes a title that you gave it. Cub
 
 Click the empty part of the strip to select the container, and drag that same empty part to move it on the board. A selected tabs container has a resize grip on its right edge, which changes only its width: the widgets in every tab wrap to fit, the tabs not shown included, as [in a grid](#grid). It can't get narrower than 4 columns, or than the widest minimum among the widgets in its tabs. Its gear menu (`⚙`) carries **Delete tabs** ([what that removes](#deleting-a-container)).
 
-A new tabs container is added 6 columns wide, or as wide as the board or grid it goes into when that's narrower, with one empty tab. One dropped on a grid or a tab narrower than 4 columns is [added to the dashboard below instead](#when-a-container-refuses-a-widget).
+A new tabs container is added 6 columns wide, or as wide as the board, grid or tab it goes into when that's narrower, with one empty tab. One dropped on a grid or a tab narrower than 4 columns is [added to the dashboard below instead](#when-a-container-refuses-a-widget).
 
 A tabs container can sit on the canvas, inside a grid, or inside a tab, but not inside a stack ([nesting rules](#nesting-containers)).
 
@@ -205,6 +169,8 @@ Press <kbd>Esc</kbd> to select the container around the selected widget: a widge
 
 While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. It takes no room of its own: it lies over the container and is gone once you move away. Where containers are nested, the innermost one under the pointer shows it. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
 
+{/* TODO: screenshot — hovered grid with Add widget on its last row */}
+
 ## Nesting containers
 
 Containers nest inside one another up to **four levels deep**, counted from a container sitting directly on the canvas. The limit is on the chain as a whole, whatever the mix of kinds — a grid inside a grid inside a grid is as deep as a grid holding a tabs container holding a stack. A grid on the canvas, holding a tabs container, whose tab holds a grid, holding another grid, is at the limit: that innermost grid still takes charts and other widgets, but another container dropped into it is [added to the dashboard below instead](#when-a-container-refuses-a-widget), with the warning *Containers can't be nested more than 4 levels deep.*
@@ -215,18 +181,7 @@ Two placements are never allowed at any depth: a **grid** or a **tabs container*
 
 When a container refuses a widget for one of the reasons below, Cube doesn't send the widget back. It adds the widget to the dashboard itself, directly below the container, or below the outermost container holding it when the container is nested, and shows a warning that names the reason, followed by *Added to the dashboard below it instead.* This holds whether you drag the widget in from the toolbar or move it from elsewhere on the dashboard, including out of another container, and wherever over the container you release it.
 
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/refused-widget-light.png"
-    alt="Warning in the dashboard builder: Only a chart or a container can be placed in a tab. Added to the dashboard below it instead."
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/layout/refused-widget-dark.png"
-    alt="Warning in the dashboard builder: Only a chart or a container can be placed in a tab. Added to the dashboard below it instead."
-  />
-</Frame>
+{/* TODO: screenshot — warning in the dashboard builder: A grid can't be placed inside a stack. Added to the dashboard below it instead. */}
 
 | The widget dropped | Warning |
 | --- | --- |
@@ -240,7 +195,7 @@ Where it lands:
 
 - **Below the outermost container.** When the container that refuses sits inside another one, the widget goes below the container on the dashboard that holds it, never into the outer container. A grid dropped on a stack inside a tab, for example, lands below the tabs container.
 - **Aligned to its left edge.** The widget starts at that container's left edge, moved left only as far as it needs to fit within the dashboard's width. The widgets below move down to make room.
-- **At the size it gets on the dashboard.** A widget from the toolbar gets the size it is added at on the dashboard. A moved widget keeps its own size when it came from the dashboard or a grid, and gets its type's added size when it came from a stack — the same sizes as when you drag it out onto the canvas.
+- **At the size it gets on the dashboard.** A widget from the toolbar gets the size it is added at on the dashboard. A moved widget keeps its own size when it came from the dashboard, a grid or a tab, and gets its type's added size when it came from a stack — the same sizes as when you drag it out onto the canvas.
 
 A widget from the toolbar then opens as it would when dropped on the canvas: a control's settings sidebar opens, for example. One **Undo** reverses the whole drop, removing a widget from the toolbar or putting a moved widget back where it was.
 
