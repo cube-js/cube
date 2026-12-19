@@ -190,9 +190,9 @@ unless each session you generated for their `externalId` passed
 [`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then
 they can read only the dashboards those sessions named.
 
-The command fails with `403` while signed embedding isn't allowed on the
-dashboard. A token from a [Creator Mode](/embedding/iframe/creator-mode)
-session loads it anyway.
+Either way, the command fails with `403` while signed embedding isn't allowed
+on the dashboard, so a run as you tests that flag too. A token from a
+[Creator Mode](/embedding/iframe/creator-mode) session loads it anyway.
 
 ```bash
 cube embed dashboard PUBLIC_ID --token "$EMBED_TOKEN"
@@ -247,8 +247,8 @@ plan](https://cube.dev/pricing).
 
 </Note>
 
-List an embed tenant's own groups, with their IDs and member counts. Needs the
-Admin role. These are the groups that Creator Mode sessions define and reference.
+List an embed tenant's [tenant groups](/embedding/iframe/embed-tenants#groups),
+with their IDs and member counts. Needs the Admin role.
 
 ```bash
 cube embed tenant groups acme-corp --first 50
