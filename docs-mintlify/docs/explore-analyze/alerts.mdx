@@ -142,6 +142,11 @@ Slack channel. One that reaches no one, for example because the only recipient
 is a group with no members, doesn't count: the next run that finds the
 condition met tries again.
 
+An alert also starts over when it moves to a new owner, for example when
+someone [transfers its workbook][ref-transfer-ownership]. It forgets its
+[remembered values](#comparing-with-previous-checks), whether its condition
+held and its last check, so the next check notifies if the condition holds.
+
 A run whose alert doesn't notify only refreshes the dashboard: it makes no
 screenshot or [AI summary][ref-ai-summary], and sends nothing.
 
@@ -351,3 +356,4 @@ alert checks again on its next run.
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
 [ref-trash]: /docs/organize-content/trash
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
