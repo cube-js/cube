@@ -410,9 +410,17 @@ See [environment variables][ref-settings-env-vars].
 ## Suspend or resume a deployment
 
 Suspend a deployment to stop it from consuming resources right away, instead of
-waiting for [auto-suspension][ref-auto-sus]. Go to **Settings → General**. In the **Danger zone** section, find **Suspend deployment**, click
-**Suspend**, and confirm. You need the Admin or Developer role, **Manage
-deployments (account-wide)**, or **Edit deployment** on the deployment.
+waiting for [auto-suspension][ref-auto-sus]. You can suspend a Shared
+deployment, or a Dedicated one with [auto-suspension turned
+on][ref-auto-sus-config]. Turning it on also makes a Dedicated deployment
+suspend on its own after the threshold you set. On a Multi-cluster deployment,
+or a Dedicated one with auto-suspension off, **Suspend** has no effect.
+
+Go to **Settings → General**. In the **Danger zone** section, find **Suspend
+deployment**, click **Suspend**, and confirm. You need the Admin or Developer
+role, **Manage deployments (account-wide)**, or **Edit deployment** on the
+deployment. If the row isn't there, see [the Suspend deployment row is
+missing](#the-suspend-deployment-row-is-missing).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Suspend deployment, Trigger build & deploy and Delete deployment */}
 
@@ -535,10 +543,6 @@ flags][ref-settings-flags].
 
 - The **Resources** page doesn't show Cube Store logs. Export them with
   [Monitoring integrations][ref-monitoring-integrations].
-- **Suspend deployment** has no effect on a Multi-cluster deployment, or on a
-  Dedicated deployment with auto-suspension turned off. On a Dedicated
-  deployment, turn on **Enable auto-suspension (not recommended)** in
-  [configuration flags][ref-settings-flags] first.
 
 
 [ref-settings]: /admin/deployment/settings
@@ -552,6 +556,7 @@ flags][ref-settings-flags].
 [ref-cube-version-minimum]: /admin/deployment/cube-version#minimum-supported-version
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-auto-sus]: /admin/deployment/auto-suspension
+[ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
 [ref-auto-sus-check]: /admin/deployment/auto-suspension#checking-whether-a-deployment-is-suspended
 [ref-auto-sus-effects]: /admin/deployment/auto-suspension#effects-on-experience
