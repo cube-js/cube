@@ -109,7 +109,7 @@ either. Scheduled runs pick up again when you restore it.
 | **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
 | **Orphaned** | The owner was deactivated or deleted. An admin can reactivate a deactivated owner. Otherwise, replace the delivery with an automation. |
 | **Paused** | Scheduled runs are stopped. |
-| **Pausing…** | Cube is pausing the delivery. |
+| **Pausing…** | Cube is stopping scheduled runs. The status changes to **Paused** on its own. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
@@ -249,7 +249,7 @@ rather than shifting the other columns.
 
 ## Retries and failures
 
-This section covers deliveries. To fix a failed automation run, see
+To fix a failed automation run, see
 [Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
 
 Cube makes up to 5 attempts over about 7 minutes on temporary errors, such
