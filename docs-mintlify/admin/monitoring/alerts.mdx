@@ -142,8 +142,8 @@ and add the alert actions in the table below to its `Global` policy. The role
 builder doesn't offer them, but saving the role in the builder keeps them.
 `AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`,
 which opens **Alerts**. If the custom role is the teammate's only role, also
-add a [Base Role
-action](/admin/users-and-permissions/custom-roles#base-role-actions-global)
+add a [Base role
+action](/admin/users-and-permissions/custom-roles/cli-and-api#base-role-actions-global)
 (`AIBIView`, `AIBIExplore` or `AIBIDevelop`) and `SignIn` to the `Global`
 policy, as in this request body:
 
@@ -161,7 +161,7 @@ policy, as in this request body:
 ```
 
 Then [assign the role][ref-api-assign-role] to the teammate. See [Managing
-roles through the API][ref-custom-roles-api] for the details.
+custom roles from the CLI or API][ref-custom-roles-api] for the details.
 
 | Action | Lets the user |
 | --- | --- |
@@ -175,6 +175,6 @@ Administrators always have all four. The same actions also govern
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-custom-roles-api]: /admin/users-and-permissions/custom-roles#managing-roles-through-the-api
+[ref-custom-roles-api]: /admin/users-and-permissions/custom-roles/cli-and-api
 [ref-api-create-role]: /api-reference/roles/create-a-custom-role
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user

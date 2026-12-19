@@ -1,0 +1,269 @@
+---
+title: Managing custom roles from the CLI or API
+sidebarTitle: CLI and API
+description: Provision custom roles and assign them from a script or CI with the Cube CLI or the Platform API, and look up the API name of every permission.
+---
+
+<Note>
+
+Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+Provision custom roles from a script or CI with the [Cube CLI][ref-cli-roles]
+or the [Platform API][ref-api-roles]. For example, a pipeline that creates a
+deployment can grant a team access to it in the same run. To build a role by
+hand, use the [role builder][ref-custom-roles].
+
+## Prerequisites
+
+- An admin's [account-wide API key][ref-api-auth]. Only admins can manage roles
+  this way, and a key scoped to specific deployments gets `403`.
+- [`jq`](https://jqlang.org), for the CLI examples that read IDs from the
+  output.
+
+## How the API represents a role
+
+The API takes a flat list of policies instead of the role builder's cards:
+
+- One `Global` policy, with `"resources": ["All"]`, carries the [Base
+  role][ref-base-role] and the [global permissions][ref-global-permissions], by
+  their [API names](#action-catalog).
+- Each deployment policy card is one `Deployment` policy. Its `resources` hold
+  deployment IDs as strings, or `"All"` for every deployment.
+  `"actions": ["All"]` is **Full access**.
+
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
+[ref-global-permissions]: /admin/users-and-permissions/custom-roles#global-permissions
+[ref-console-access]: /admin/users-and-permissions/custom-roles#console-access
+[ref-auto-bump]: /admin/users-and-permissions/custom-roles#auto-bump-to-developer
+
+## Creating a role for a new deployment
+
+<Steps>
+  <Step title="Create the deployment">
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        DEPLOYMENT_ID=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
+        ```
+      </Tab>
+      <Tab title="API">
+        [`POST /build/api/v1/deployments`][ref-api-create-deployment]
+      </Tab>
+    </Tabs>
+
+    You get the new deployment with its numeric `id`.
+  </Step>
+  <Step title="Create a role scoped to it">
+    Give the role a Base role and `SignIn`. Neither is added for you, so a user
+    whose only role this is couldn't [sign in to the
+    console][ref-console-access]. In the CLI, `--tier` sets the Base role and
+    `--data` adds `SignIn` to the `Global` policy. In the API, both go in the
+    `Global` policy.
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        ROLE_ID=$(cube roles create \
+          --name team-analytics \
+          --tier develop \
+          --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}' \
+          --deployment "$DEPLOYMENT_ID" \
+          --action DeploymentRead \
+          --action SchemaRead | jq -r '.id')
+        ```
+      </Tab>
+      <Tab title="API">
+        [`POST /api/v1/roles`][ref-api-create-role] with:
+
+        ```json
+        {
+          "name": "team-analytics",
+          "policies": [
+            {
+              "resourceType": "Global",
+              "actions": ["AIBIDevelop", "SignIn"],
+              "resources": ["All"]
+            },
+            {
+              "resourceType": "Deployment",
+              "actions": ["DeploymentRead", "SchemaRead"],
+              "resources": ["1734"]
+            }
+          ]
+        }
+        ```
+      </Tab>
+    </Tabs>
+
+    You get the new role with its `id`.
+  </Step>
+  <Step title="Assign it">
+    For a user your script creates, take the `id` that `cube users create` or
+    [`POST /api/v1/users`][ref-api-create-user] returns. For an existing user,
+    find the ID by their email among the holders of a role they hold, then
+    assign the role. The list of holders is paginated with `first` and `after`,
+    so page through it in a large account. An admin who holds no other role
+    isn't listed; `cube whoami` shows your own ID.
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        # -4 is the built-in Explorer role; use any role the user holds
+        USER_ID=$(cube api GET /api/v1/roles/-4/users \
+          | jq -r '.items[] | select(.email == "ana@example.com") | .id')
+        cube roles assign "$ROLE_ID" "$USER_ID"
+        ```
+      </Tab>
+      <Tab title="API">
+        Take the `id` from
+        [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders], called for
+        a role they hold, from the user with the matching `email`. Pass it to
+        [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
+      </Tab>
+    </Tabs>
+  </Step>
+</Steps>
+
+## What the API checks
+
+The API checks the request, not the role builder's rules:
+
+- **Base role:** not required. A role with no Base role is valid beside another
+  role that carries one. A user whose only role has none has no license tier and
+  can't sign in.
+- **Tier:** not checked against the actions when you save the role. A lower
+  tier gates features but not the actions a policy grants (see [Base
+  role][ref-base-role]). Send `AIBIDevelop` when the role grants any deployment
+  action outside the [eleven the role builder allows at any
+  tier][ref-auto-bump], so the tier matches what the builder would
+  save. Otherwise, send the tier its holders need. The role builder shows the
+  tier you sent. If you then grant a Developer-only action in the builder, it
+  raises the tier to Developer.
+- **Policies:** a policy with no actions or no resources gets `400`. An
+  empty `policies` list is valid: the role grants nothing yet.
+- **Deployment IDs:** a slug or a name gets `400`.
+- **Names:** the API reserves `Admin`, `Developer`, `Guest`, `AIBIDeveloper`,
+  `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't
+  reserved. A name another role already has gets `409`.
+
+## Reading, changing and removing roles
+
+| Task | CLI | API |
+| --- | --- | --- |
+| List your custom roles | `cube roles list` | [`GET /api/v1/roles`][ref-api-roles] |
+| Read a role | `cube roles get "$ROLE_ID"` | [`GET /api/v1/roles/{roleId}`][ref-api-get-role] |
+| List the users holding a role | `cube api GET /api/v1/roles/"$ROLE_ID"/users` | [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders] |
+| List a user's roles | `cube api GET /api/v1/users/"$USER_ID"/roles` | [`GET /api/v1/users/{userId}/roles`][ref-api-user-roles] |
+| Update a role | `cube roles update "$ROLE_ID" --data '…'` | [`PUT /api/v1/roles/{roleId}`][ref-api-update-role] |
+| Delete a role | `cube roles delete "$ROLE_ID"` | [`DELETE /api/v1/roles/{roleId}`][ref-api-delete-role] |
+| Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
+
+- **Updating** changes only the fields you send. Sending policies replaces all
+  of the role's policies, the Base role included, so read the role first and
+  send the full set, as in [Adding a deployment to a
+  role][ref-cli-add-deployment]. With the CLI, `--tier`, `--deployment` and policies in
+  `--data` each send policies.
+- **Assigning** and taking a role away are idempotent, so a script can re-run
+  them after a failure.
+- **Taking a role away** removes only a direct assignment. A user who holds the
+  role through a [user group][ref-user-groups] keeps it until you remove the
+  role from that group. `GET /api/v1/roles/{roleId}/users` and
+  `GET /api/v1/users/{userId}/roles` mark each role a user holds with `direct`
+  and `groupIds`, so you can tell the two apart ([example
+  response][ref-role-holders-example]).
+- **Built-in roles:** reading, updating and deleting a role work on your
+  custom roles only: a built-in role's ID gets `404`. Listing a role's holders,
+  assigning a role and taking one away also work with built-in roles, by their
+  [fixed IDs][ref-built-in-role-ids]. Admin is the exception: its ID gets `404`
+  when you list its holders, and it can't be assigned this way.
+
+[ref-cli-roles]: /reference/cli/users-and-access#roles
+[ref-cli-add-deployment]: /reference/cli/users-and-access#adding-a-deployment-to-a-role
+[ref-api-roles]: /api-reference/roles/list-custom-roles
+[ref-api-auth]: /api-reference/authentication
+[ref-api-create-role]: /api-reference/roles/create-a-custom-role
+[ref-api-get-role]: /api-reference/roles/get-a-custom-role
+[ref-api-update-role]: /api-reference/roles/update-a-custom-role
+[ref-api-delete-role]: /api-reference/roles/delete-a-custom-role
+[ref-api-role-holders]: /api-reference/roles/list-the-users-holding-a-role
+[ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
+[ref-role-holders-example]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
+[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
+[ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
+[ref-api-create-user]: /api-reference/users-admin/create-user
+[ref-built-in-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
+[ref-api-create-deployment]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
+
+## Action catalog
+
+Use these API names for the permissions the role builder shows. The
+[audit log][ref-audit-log] shows the same names. The API accepts more: actions
+the builder doesn't show, and policies on resource types it has no card for,
+such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
+`resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
+full lists.
+
+[ref-audit-log]: /admin/monitoring/audit-log
+
+### Base role actions (Global)
+
+See [Base role][ref-base-role] for what each tier licenses.
+
+| API name        | Label     |
+| --------------- | --------- |
+| `AIBIView`      | Viewer    |
+| `AIBIExplore`   | Explorer  |
+| `AIBIDevelop`   | Developer |
+
+### Global actions
+
+| API name                       | Label                             |
+| ------------------------------ | --------------------------------- |
+| `SignIn`                       | Sign in to the console            |
+| `AuditLogManage`               | Manage audit log                  |
+| `BillingRead`                  | View billing                      |
+| `ChartPalettesManage`          | Manage chart palettes             |
+| `DashboardThemesManage`        | Manage dashboard themes           |
+| `OAuthIntegrationsManage`      | Manage OAuth integrations         |
+| `OAuthIntegrationsIssueTokens` | Issue OAuth tokens                |
+| `McpToolsManage`               | Manage MCP server and connectors  |
+| `DeploymentsManage`            | Manage deployments (account-wide) |
+| `SendEmailToSelf`              | Send email to yourself            |
+| `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
+
+### Deployment-scoped actions
+
+| API name                  | Label                                                       |
+| ------------------------- | ----------------------------------------------------------- |
+| `All`                     | Full access (every current and future deployment action)    |
+| `DeploymentRead`          | Access deployment                                           |
+| `DeploymentUpdate`        | Edit deployment                                             |
+| `DeploymentDelete`        | Delete deployment                                           |
+| `SecretsManage`           | Manage secrets                                              |
+| `SchemaRead`              | View data model                                             |
+| `SchemaUpdate`            | Edit data model                                             |
+| `SchemaUpdateDevBranches` | Edit data model on dev branches                             |
+| `SqlRunnerRead`           | Query data sources with SQL                                 |
+| `DeploymentAgentRead`     | Access AI agents                                            |
+| `ScheduledTasksCreate`    | Create scheduled tasks                                      |
+| `ScheduledTasksRead`      | View all scheduled tasks                                    |
+| `ScheduledTasksManage`    | Manage all scheduled tasks                                  |
+| `AutomationsCreate`       | Create automations                                          |
+| `AutomationsRead`         | View all automations                                        |
+| `AutomationsManage`       | Manage all automations                                      |
+| `APMRead`                 | Access query history                                        |
+| `ChatHistoryRead`         | Access chat history                                         |
+| `DownloadData`            | Download data                                               |
+| `PreAggregationRead`      | View pre-aggregations                                       |
+| `PreAggregationBuild`     | Build pre-aggregations                                      |
+
+## Limitations
+
+- The API has no lookup by name. To find a role's ID, for example after `POST
+  /api/v1/roles` gets `409` because the role exists, page through `GET
+  /api/v1/roles` and match on `name`.
+- A deployment policy can keep the ID of a deployment that has since been
+  deleted. The API accepts such an ID, and it grants nothing.
