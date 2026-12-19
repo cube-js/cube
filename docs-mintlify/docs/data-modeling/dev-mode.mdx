@@ -64,6 +64,9 @@ mode on the same branch again.
 To switch branches, use the branch picker in the top bar (see [Git
 integration][ref-ide-git]).
 
+To do this from a script, the Platform API can [enter][ref-api-enter-dev-mode]
+and [exit][ref-api-exit-dev-mode] development mode.
+
 ## Save changes
 
 To save your edits, click **Save all** above the editor. Cube compiles the
@@ -194,6 +197,9 @@ first. In the popover:
 When you publish, production switches to the new data model once its build
 finishes.
 
+To do this from a script, the Platform API can [commit][ref-api-commit],
+[merge][ref-api-merge] and [publish][ref-api-merge-to-default] changes.
+
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
 and merge on the **Change requests** screen in the **Model** menu.
@@ -240,6 +246,8 @@ to bring the changes into your branch.
 Commit or discard your changes first: **Pull from …** doesn't appear while you
 have saved changes that aren't committed, and it's disabled while you have
 unsaved edits.
+
+To do this from a script, use the Platform API's [pull][ref-api-pull] endpoint.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
@@ -318,3 +326,9 @@ Pick a branch to edit.
 [ref-generate-session]: /reference/embed-apis/generate-session
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-with-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-api-enter-dev-mode]: /api-reference/data-model/enter-dev-mode-switch-to-a-branch
+[ref-api-exit-dev-mode]: /api-reference/data-model/exit-dev-mode
+[ref-api-commit]: /api-reference/data-model/commit-and-push-the-active-branchs-pending-changes
+[ref-api-merge]: /api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge
+[ref-api-merge-to-default]: /api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch
+[ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
