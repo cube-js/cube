@@ -27,6 +27,30 @@ describe('responseFormat validation', () => {
   });
 });
 
+describe('cache mode', () => {
+  test.each([
+    ['the cacheMode argument', { cache: 'must-revalidate' }, 'no-cache', 'no-cache'],
+    ['query.cache', { cache: 'must-revalidate', cacheMode: 'no-cache' }, undefined, 'must-revalidate'],
+    ['query.cacheMode', { cacheMode: 'no-cache' }, undefined, 'no-cache'],
+    ['the default', {}, undefined, 'stale-if-slow'],
+    ['the default for an empty query.cache', { cache: '' }, undefined, 'stale-if-slow'],
+    ['the default for a null query.cache', { cache: null }, undefined, 'stale-if-slow'],
+  ])('takes %s', (_case, fields, cacheMode, expected) => {
+    const result = normalizeQuery({ ...baseQuery, ...fields } as any, false, cacheMode as any);
+    expect(result.cacheMode).toBe(expected);
+    expect(result.cache).toBeUndefined();
+  });
+
+  test('keeps the cache mode when the query is normalized again', () => {
+    const once = normalizeQuery({ ...baseQuery, cache: 'must-revalidate' }, false);
+    expect(normalizeQuery(once, false).cacheMode).toBe('must-revalidate');
+  });
+
+  test('rejects an unknown cache mode', () => {
+    expect(() => normalizeQuery({ ...baseQuery, cache: 'sometimes' as any }, false)).toThrow(/Invalid query format/);
+  });
+});
+
 describe('timezone validation', () => {
   test.each(['UTC', 'America/New_York', 'Europe/Berlin', 'Asia/Tokyo'])(
     'accepts valid IANA timezone %s',
