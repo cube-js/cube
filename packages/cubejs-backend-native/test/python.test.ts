@@ -264,3 +264,55 @@ template.add_variable('not_a_sequence', UserDict(a=1))
 `)).rejects.toThrow('Python error: TypeError: Unable to represent PySequence type as CLR from Python');
   });
 });
+
+suite('Python UserError', () => {
+  const message = 'Open Account, then Connected Accounts, and authorize the warehouse';
+
+  let config: PyConfiguration;
+
+  beforeAll(async () => {
+    config = await native.pythonLoadConfig(
+      `
+from cube import config, UserError
+
+@config('query_rewrite')
+def query_rewrite(query, ctx):
+    raise UserError('${message}')
+
+@config('check_auth')
+async def check_auth(req, authorization):
+    raise UserError('${message}')
+`,
+      { fileName: path.join(process.cwd(), 'test', 'user_error.py') }
+    );
+  });
+
+  // Apps tell a message meant for the user by this format, so a hook's error must keep it
+  test('a sync hook keeps its class name and message', async () => {
+    if (!config.queryRewrite) {
+      throw new Error('queryRewrite was not defined');
+    }
+
+    await expect(config.queryRewrite({}, {})).rejects.toThrow(`Python error: UserError: ${message}`);
+  });
+
+  test('an async hook keeps its class name and message', async () => {
+    if (!config.checkAuth) {
+      throw new Error('checkAuth was not defined');
+    }
+
+    await expect(config.checkAuth({}, 'token')).rejects.toThrow(`Python error: UserError: ${message}`);
+  });
+
+  test('a subclass is refused, as its class name would hide it from apps', async () => {
+    await expect(native.pythonLoadConfig(
+      `
+from cube import UserError
+
+class RegionMissing(UserError):
+    pass
+`,
+      { fileName: path.join(process.cwd(), 'test', 'user_error_subclass.py') }
+    )).rejects.toThrow('Python error: TypeError: UserError cannot be subclassed');
+  });
+});

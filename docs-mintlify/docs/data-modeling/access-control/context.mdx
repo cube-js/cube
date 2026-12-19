@@ -188,13 +188,16 @@ tenant's data is in its own schema or database, see [multitenancy][ref-multitena
 To reject or change a query based on what it asks for, use
 [`query_rewrite`][ref-config-queryrewrite]. Cube calls it with each query and
 the security context before it generates SQL. Return the query, with any filters
-you add, or raise an error to reject it. For example, to make every user except
+you add, or raise an error to reject it. In Python, raise a
+[`UserError`](/reference/data-modeling/cube-package#usererror-class) when the
+message is written for the user, so apps can show it to them. For example, to
+make every user except
 admins set a date range, so their queries don't scan all of history:
 
 <CodeGroup>
 
 ```python title="Python"
-from cube import config
+from cube import config, UserError
 
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
@@ -202,7 +205,7 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
   has_date_range = any('dateRange' in td for td in time_dimensions)
 
   if not ctx['securityContext'].get('is_admin') and not has_date_range:
-    raise Exception('Add a date range to the query')
+    raise UserError('Add a date range to the query')
 
   return query
 ```
