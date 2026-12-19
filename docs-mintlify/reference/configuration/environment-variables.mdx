@@ -3707,6 +3707,19 @@ imports have no timeout.
 | ------------------------- | ------------------ |
 | A whole number of seconds | `600` (10 minutes) |
 
+### `CUBESTORE_JOB_ORDER_BY_TABLE`
+
+If `true`, jobs of tables that are still being created run in the order the
+tables were created. Tables created at the same time then become ready one
+after another instead of all at once. Other jobs can wait for such tables, but
+no longer than the create-table timeout (twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout)). Jobs of
+streaming tables are never delayed by it.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
 ### `CUBESTORE_JOB_RUNNERS`
 
 The number of jobs, such as imports, compaction and repartitioning, that a
@@ -4050,6 +4063,27 @@ partition][ref-cubestore-partition-splits] into its child partitions:
 | Possible values                       | Default |
 | ------------------------------------- | ------- |
 | `per_chunk`, `per_partition`, `range` | `range` |
+
+### `CUBESTORE_SPLIT_AFTER_IMPORT`
+
+If `true`, Cube Store waits until all CSV imports of a new table are done
+before it [splits][ref-cubestore-partition-splits] the table's partitions. It
+then splits each partition into as many partitions as the whole table needs.
+If `false`, Cube Store splits partitions while the imports are still running,
+so partitions can be split again as more data arrives.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
+### `CUBESTORE_SPLIT_AFTER_IMPORT_MAX_PARTITIONS`
+
+The maximum number of partitions that one split of a new table creates when
+[`CUBESTORE_SPLIT_AFTER_IMPORT`](#cubestore_split_after_import) is `true`.
+
+| Possible values      | Default |
+| -------------------- | ------- |
+| A positive integer   | `128`   |
 
 ### `CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`
 
