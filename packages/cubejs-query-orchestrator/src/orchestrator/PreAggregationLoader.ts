@@ -1026,11 +1026,11 @@ export class PreAggregationLoader {
       isUnloadSupported: isDownloadTableCSVData(tableData)
     });
 
-    if (client.unloadFromQuery && 'rowStream' in tableData && tableData.rowStream) {
-      tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
-    }
-
     try {
+      if (client.unloadFromQuery && 'rowStream' in tableData && tableData.rowStream) {
+        tableData.rowStream = this.warnOnLargeStream(tableData.rowStream, queryOptions);
+      }
+
       await this.uploadExternalPreAggregation(tableData, newVersionEntry, saveCancelFn, queryOptions);
     } finally {
       await this.releaseTableData(tableData);
@@ -1043,7 +1043,7 @@ export class PreAggregationLoader {
    * Suggests an export bucket once a streamed build passes the row threshold.
    * Call it only for a driver that supports one.
    */
-  protected withLargeStreamWarning(rowStream: NodeJS.ReadableStream, queryOptions: QueryOptions): NodeJS.ReadableStream {
+  protected warnOnLargeStream(rowStream: NodeJS.ReadableStream, queryOptions: QueryOptions): NodeJS.ReadableStream {
     return withLargeStreamWarning(rowStream, this.preAggregation.preAggregationId, (msg) => {
       this.logger('Downloading external pre-aggregation warning', {
         ...queryOptions,
@@ -1164,7 +1164,7 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
+        tableData.rowStream = this.warnOnLargeStream(tableData.rowStream, queryOptions);
       }
     } else {
       tableData = await saveCancelFn(client.downloadTable(table, {
@@ -1202,7 +1202,7 @@ export class PreAggregationLoader {
       );
 
       if (client.unload) {
-        tableData.rowStream = this.withLargeStreamWarning(tableData.rowStream, queryOptions);
+        tableData.rowStream = this.warnOnLargeStream(tableData.rowStream, queryOptions);
       }
     } else {
       tableData = { rows: await saveCancelFn(client.query(sql, params, queryOptions)) };
