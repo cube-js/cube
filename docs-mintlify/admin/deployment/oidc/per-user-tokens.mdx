@@ -31,13 +31,7 @@ Cube.
 ## Set up your data source
 
 Your data source needs a user for each `sub` your config issues, with that
-person's own access. Where users build a pre-aggregation (see
-[Work without a user](#work-without-a-user)) that Cube writes to the data
-source, they also need the right to create tables in the pre-aggregations
-dataset or schema.
-Cube writes a pre-aggregation there when it's stored in the data source
-([`external: false`](/reference/data-modeling/pre-aggregations#external)). On
-BigQuery it can write others too: see [BigQuery](#bigquery).
+person's own access.
 
 ### Snowflake
 
@@ -64,9 +58,44 @@ GRANT USAGE ON WAREHOUSE <warehouse> TO ROLE <role>;
 GRANT USAGE ON DATABASE <database> TO ROLE <role>;
 GRANT USAGE ON ALL SCHEMAS IN DATABASE <database> TO ROLE <role>;
 GRANT SELECT ON ALL TABLES IN DATABASE <database> TO ROLE <role>;
+```
 
--- Only where users build pre-aggregations stored in Snowflake (external: false):
+These grants cover only the schemas and tables that exist when you run them, so
+run them again when your model starts to read new ones.
+
+For pre-aggregations stored in Snowflake ([`external: false`][ref-external], the
+default for `original_sql`), the role also needs access to the
+[pre-aggregations schema][ref-pre-agg-schema], `prod_pre_aggregations` by
+default. The grants below assume that a single role builds all of them (see
+[Limitations](#limitations)).
+
+If [users build them](#work-without-a-user), create the schema first, so that no
+user's role owns it. Then grant:
+
+```sql
+GRANT USAGE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
 GRANT CREATE TABLE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
+-- Cube runs CREATE SCHEMA IF NOT EXISTS before the first build, even if the schema exists:
+GRANT CREATE SCHEMA ON DATABASE <database> TO ROLE <role>;
+```
+
+If only the refresh worker builds them, its first build creates the schema. For
+that, the refresh worker's own role needs `CREATE SCHEMA` on the database. After
+the first build, let the users' role read the tables, including the ones later
+builds add:
+
+```sql
+GRANT USAGE ON SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
+GRANT SELECT ON ALL TABLES IN SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
+GRANT SELECT ON FUTURE TABLES IN SCHEMA <database>.<pre-aggregations-schema> TO ROLE <role>;
+```
+
+If [users build pre-aggregations](#work-without-a-user) through an
+[export bucket][ref-snowflake-export-bucket] with a storage integration, their
+role also needs `USAGE` on the integration:
+
+```sql
+GRANT USAGE ON INTEGRATION <integration> TO ROLE <role>;
 ```
 
 ### BigQuery
@@ -112,14 +141,22 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant each member `roles/bigquery.dataViewer` on each dataset your data
-model reads. To build a pre-aggregation stored in Cube Store, Cube writes it to a
-BigQuery table first, unless you turn on [read-only mode][ref-bq-read-only] or
-the pre-aggregation sets [`read_only: true`][ref-pre-agg-read-only]. Where users
-build a pre-aggregation that Cube writes to BigQuery, create the
-pre-aggregations dataset first, because `roles/bigquery.jobUser` can't create
-it. Then grant `roles/bigquery.dataEditor` on it. A dataset role for a federated
-member goes in the dataset's access list, as in the
-[GCP guide][ref-gcp-direct]. Export the dataset's metadata:
+model reads.
+
+If [users build pre-aggregations](#work-without-a-user), create the
+[pre-aggregations dataset][ref-pre-agg-schema] yourself, in the location of your
+datasets, because `roles/bigquery.jobUser` can't create it. Then grant
+`roles/bigquery.dataEditor` on it to each member, and to the deployment's own
+identity if it doesn't have it yet. In [read-only mode][ref-bq-read-only], only
+pre-aggregations stored in BigQuery need this.
+
+If only the refresh worker builds pre-aggregations, members need that dataset
+only for the ones stored in BigQuery ([`external: false`][ref-external], the
+default for `original_sql`). Once the dataset exists, grant each member
+`roles/bigquery.dataViewer` on it.
+
+A dataset role for a federated member goes in the dataset's access list, as in
+the [GCP guide][ref-gcp-direct]. Export the dataset's metadata:
 
 ```bash
 bq show --format=prettyjson <project-id>:<dataset> > dataset.json
@@ -135,8 +172,8 @@ keep the existing entries, because the update replaces the whole list:
 }
 ```
 
-For a pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role.
-Then apply the file:
+Where members need `roles/bigquery.dataEditor`, use it as the role. Then apply
+the file:
 
 ```bash
 bq update --source dataset.json <project-id>:<dataset>
@@ -270,8 +307,8 @@ users' credentials.
 
 For BigQuery, `driverFactory` passes the user's token to the driver as an
 `authClient`: a `google-auth-library` `IdentityPoolClient` whose `audience` is
-the `cube-users` provider from [Set up your data source](#bigquery), the same value as
-the config's **Custom audience**. This example is the Snowflake one with a
+the `cube-users` provider you created under [BigQuery](#bigquery), the same value
+as the config's **Custom audience**. This example is the Snowflake one with a
 BigQuery `driverFactory`, for a config named `bigquery-user`:
 
 ```javascript
@@ -323,15 +360,24 @@ that user's token. All environments of a deployment share pre-aggregation
 tables, so the production environment can serve a table that a user's query
 built in another environment.
 
-Queries served from pre-aggregations don't reach the data source, so its
-per-user policies don't apply to them. Such a query returns the data the
+A pre-aggregation is a copy of your data, so the data source's per-user policies
+don't apply to what a query reads from it. The query returns the data the
 pre-aggregation's builder could see, whoever runs it. Protect that data with
-[access policies][ref-access-policies].
+[access policies][ref-access-policies]. They apply only in Cube: users who can
+read the pre-aggregations schema or dataset can also query its tables directly.
 
 ## Limitations
 
 - [Embedded users][ref-embedding] get no per-user tokens. The examples refuse
   their queries.
+- With Snowflake, the grants on this page don't cover pre-aggregations stored in
+  Snowflake that several roles build. This happens when users have different
+  roles, or when the refresh worker builds in production and users build in a
+  staging or development environment. Keep rollups in Cube Store, which is the
+  default: to build those, users need no access to the pre-aggregations schema.
+  This doesn't help `original_sql` pre-aggregations, which are stored in
+  Snowflake by default, or rollups built from them with
+  [`use_original_sql_pre_aggregations`][ref-use-original-sql].
 - With BigQuery, users can't build pre-aggregations through a GCS export
   bucket. Cube Store downloads it through signed URLs, and only a service
   account can sign them. Where users build pre-aggregations (see
@@ -341,10 +387,13 @@ pre-aggregation's builder could see, whoever runs it. Protect that data with
 
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
-[ref-pre-agg-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
+[ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
+[ref-pre-agg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-oidc-snowflake]: /admin/connect-to-data/data-sources/snowflake#oidc-workload-identity
+[ref-snowflake-export-bucket]: /admin/connect-to-data/data-sources/snowflake#export-bucket
 [ref-gcp-pool]: /admin/deployment/oidc/gcp#step-1-create-a-workload-identity-pool-and-provider
 [ref-gcp-direct]: /admin/deployment/oidc/gcp#direct-federation
 [ref-gcp-prereqs]: /admin/deployment/oidc/gcp#prerequisites
