@@ -187,7 +187,7 @@ last CLI deploy, and the branch picker shows **Last CLI deploy**. These files ar
 read-only. To edit the model, click the deploy branch's name at the top of the branch
 picker, then enter development mode. Click **Last CLI deploy** to go back.
 
-### Open a pull request, reset or sync a branch
+### Sync a branch from Git {#open-a-pull-request-reset-or-sync-a-branch}
 
 <Note>
 
@@ -195,24 +195,9 @@ Visual Model is available on [Premium and above plans](https://cube.dev/pricing)
 
 </Note>
 
-The **Git** section of the **⋮** menu in the top right corner of [Visual
-Model][ref-visual-model] has three branch actions:
-
-- **Open pull request to …** is there when you aren't in development mode. It opens a
-  pull request on GitHub from the current shared branch to its parent branch. Once the
-  pull request exists, the item is **View pull request to …**. In the IDE, use **Create
-  pull request** in development mode instead (see [above](#git-integration)).
-- **Reset uncommitted changes** is there in development mode. It resets your personal
-  development branch to the branch you're working on, dropping every change you haven't
-  committed, saved or not. Confirm with **Revert**. In the IDE, the same action is
-  **Discard all changes** in the menu of the commit button (see [Commit, merge or publish
-  changes][ref-dev-mode-pr]).
-- **Force sync …** is there when you aren't in development mode. It pulls the current
-  branch from your Git repository again. Use it when a push to the repository doesn't
-  show up in Cube. Confirm with **Sync branch**, and Cube starts a new build if the
-  branch changed. The IDE has no such action.
-
-{/* TODO: screenshot — Visual Model ⋮ menu outside development mode, with the Git section showing Open pull request to … and Force sync … */}
+When a push to your Git repository doesn't show up in Cube, exit development mode and
+use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git]. The IDE
+has no such action.
 
 ## Generate data model files {#generating-data-model-files}
 
@@ -226,8 +211,8 @@ deployment][ref-creating-deployment].
 
 Generate cubes from the tables of your data source to start a data model, or to add
 tables to it. You can do it when [creating a new deployment][ref-creating-deployment] or
-later: go to [Visual Model][ref-visual-model] in development mode, click **⋮** in the
-top right corner, and select **Generate data model**.
+later: in [Visual Model][ref-visual-model], click **⋮** at the right of the tab bar
+and select **Generate data model**. On the deploy branch, enter development mode first.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
@@ -273,6 +258,7 @@ result in the [**Changes** view](#reviewing-changes):
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-visual-model]: /docs/data-modeling/visual-modeler
+[ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
