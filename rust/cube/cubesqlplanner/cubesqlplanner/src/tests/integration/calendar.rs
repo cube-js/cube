@@ -731,3 +731,75 @@ async fn test_view_without_prefix_count_by_calendar_year() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_to_date_by_day_keeps_days_without_facts() {
+    if let Some(result) = assert_view_matches_cubes(
+        "calendar_orders_view.custom_calendar_date_val.month",
+        indoc! {r#"
+            measures:
+              - calendar_orders_view.count_month_to_date
+            time_dimensions:
+              - dimension: calendar_orders_view.custom_calendar_date_val
+                granularity: day
+                dateRange:
+                  - "2024-02-29"
+                  - "2024-03-09"
+            order:
+              - id: calendar_orders_view.custom_calendar_date_val
+        "#},
+        indoc! {r#"
+            measures:
+              - calendar_orders.count_month_to_date
+            time_dimensions:
+              - dimension: custom_calendar.date_val
+                granularity: day
+                dateRange:
+                  - "2024-02-29"
+                  - "2024-03-09"
+            order:
+              - id: custom_calendar.date_val
+        "#},
+    )
+    .await
+    {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_week_and_month_to_date_share_one_series() {
+    if let Some(result) = assert_view_matches_cubes(
+        "calendar_orders_view.custom_calendar_date_val.month",
+        indoc! {r#"
+            measures:
+              - calendar_orders_view.count_week_to_date
+              - calendar_orders_view.count_month_to_date
+            time_dimensions:
+              - dimension: calendar_orders_view.custom_calendar_date_val
+                granularity: day
+                dateRange:
+                  - "2024-02-29"
+                  - "2024-03-09"
+            order:
+              - id: calendar_orders_view.custom_calendar_date_val
+        "#},
+        indoc! {r#"
+            measures:
+              - calendar_orders.count_week_to_date
+              - calendar_orders.count_month_to_date
+            time_dimensions:
+              - dimension: custom_calendar.date_val
+                granularity: day
+                dateRange:
+                  - "2024-02-29"
+                  - "2024-03-09"
+            order:
+              - id: custom_calendar.date_val
+        "#},
+    )
+    .await
+    {
+        insta::assert_snapshot!(result);
+    }
+}
