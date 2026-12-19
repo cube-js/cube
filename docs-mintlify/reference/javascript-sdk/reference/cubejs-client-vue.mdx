@@ -127,10 +127,11 @@ const initialQuery = { measures: ["orders.count"] }
 | `stateChangeHeuristics` | `(state, previousQuery, { meta, sessionGranularity }) => newState` | Replaces the default heuristics. It receives the incoming `{ query, chartType }`, the previous query, and the data model's metadata with the current granularity. It returns `{ query, chartType }`, and can add `pivotConfig` and `shouldApplyHeuristicOrder` to sort the query the default way. |
 
 The component also has the `default`, `empty` and `error` slots of
-[`QueryRenderer`](#queryrenderer). If you give only the `default` slot, it also
-gets the props of the `builder` slot once the metadata has loaded. It emits
-`vizStateChange` with the query, chart type and pivot configuration after each
-change.
+[`QueryRenderer`](#queryrenderer). Without an `empty` or `error` slot, the
+`default` slot renders all the time, as in `QueryRenderer`, even when you give
+a `builder` slot. Once the metadata has loaded, that `default` slot also gets
+the props of the `builder` slot. The component emits `vizStateChange` with the
+query, chart type and pivot configuration after each change.
 
 The `builder` slot renders once the metadata has loaded, and gets:
 
