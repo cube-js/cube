@@ -483,7 +483,7 @@ SYS PANIC WORKER;
 | Command | Does |
 | --- | --- |
 | `KILL ALL JOBS` | Deletes every job in [`system.jobs`](#system-tables), for example to clear a cluster stuck on a build. Cube Store then reschedules any repartitioning that partitions still need |
-| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On a partition that is still active, the repartition jobs this command schedules fail |
+| `REPARTITION` | Moves the rows left in a split partition into its child partitions. Cube Store schedules this itself after a split. Before you run it, check that the partition was split: `active` is `false` in `system.partitions`. Check that it still has active chunks in `system.chunks`. Check that `system.jobs` has no repartition job for it. On a partition that is still active, the command returns an error |
 | `DROP CACHE`, `DROP QUERY CACHE` | Both clear the in-memory cache of query results, `system.query_cache` |
 | `PANIC WORKER` | Makes a worker panic, to test how the cluster handles a failure |
 
