@@ -25,6 +25,28 @@ To open Evals, select **Model** → **Evals** in the sidebar. The **Evals** tab
 lists eval runs, and the **Questions** tab lists the questions on your current
 branch.
 
+Three deployment permissions decide what you can do in Evals. Each includes
+the ones before it:
+
+- **View evaluations:** see eval runs and their results.
+- **Run evaluations:** also start eval runs.
+- **Manage evaluations:** also delete eval runs.
+
+Admins, the built-in Developer role and custom roles with **Full access** have
+**Manage evaluations**. Explorers and Viewers have none of them. To give
+someone else access on the [Enterprise plan](https://cube.dev/pricing), grant
+one in a [custom role](/admin/users-and-permissions/custom-roles#actions). A
+custom role saved before these permissions existed holds [defaults that depend
+on its data model
+permissions](/admin/users-and-permissions/custom-roles#roles-saved-before-a-permission-was-added).
+
+To open Evals in Cube, you also need **View data model**, **Edit data model** or
+**Edit data model on dev branches** on the deployment. Granting any of these
+data model permissions in the role builder [raises the role to
+Developer](/admin/users-and-permissions/custom-roles#auto-bump-to-developer). A
+role of a lower tier can still use Evals through the [CLI or the
+API](#run-evals-from-ci), which don't need a data model permission.
+
 ## Writing benchmark questions {#authoring-benchmark-questions}
 
 Questions are files in your [data model repository](/admin/ai#agent-configuration),
@@ -216,17 +238,27 @@ To set up the workflow:
 
 1. [Create an API key](/admin/account-billing/api-keys#create-an-api-key) and
    store it as the `CUBE_API_KEY` secret. The key acts with its owner's
-   permissions: **Edit data model** (`SchemaUpdate`) to start a run, and
-   **View data model** (`SchemaRead`) or **Edit data model** to read runs and
-   results (see
-   [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
-   To [run under a security context](#running-an-eval-under-a-security-context)
-   or get the [rows each query returned](#results-in-the-cli-and-api), the
-   owner also needs **Edit deployment** (`DeploymentUpdate`) or **Manage
-   deployments (account-wide)** (`DeploymentsManage`), or the admin role.
+   permissions: **Run evaluations** (`EvaluationsRun`) to start a run and read
+   it, or **View evaluations** (`EvaluationsRead`) to only read runs and
+   results. To [run under a security
+   context](#running-an-eval-under-a-security-context) or get the [rows each
+   query returned](#results-in-the-cli-and-api), the owner also needs **Edit
+   deployment** (`DeploymentUpdate`) or **Manage deployments (account-wide)**
+   (`DeploymentsManage`), or the admin role.
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
    `CUBE_API_URL` variable, and the deployment ID, which
    `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.
+
+To run evals with a key that can't change the data model, use a key whose owner
+has no role that can edit it. Admins and the built-in Developer role can. On the
+[Enterprise plan](https://cube.dev/pricing), give the owner a [custom
+role](/admin/users-and-permissions/custom-roles) with **Access deployment** and
+**Run evaluations**. A custom role [only adds
+access](/admin/users-and-permissions/custom-roles#how-custom-roles-work), so it
+doesn't restrict an owner who can already edit the model. A key of a user who
+isn't an admin is a [personal
+key](/admin/account-billing/api-keys#personal-api-keys), so it works only while
+**Allow all users to create API keys** is on.
 
 The gate is all or nothing: there's no accuracy threshold, and a single
 question that doesn't return `pass` fails the job, `review` included. To keep
@@ -461,13 +493,14 @@ question recorded its tokens.
 ### Results in the CLI and API {#results-in-the-cli-and-api}
 
 The results endpoint and the CLI's `--json` output return the fields named in
-parentheses above and the fields listed below. The
-[CI workflows](#run-evals-from-ci) save them to `eval.json`, so when a question
-fails, you can compare the agent's rows with the ground truth's. Everyone who
-can open the workflow run can read those rows. To leave them out, add
-`?resultRows=0` to the results request in the API workflow. In either workflow,
-you can also use an API key whose owner doesn't have the access to rows
-described below, unless you run under a security context.
+parentheses above and the fields listed below. The [CI
+workflows](#run-evals-from-ci) save them to `eval.json`. If the API key's owner
+has the access to rows described below, the file includes the rows, so when a
+question fails, you can compare the agent's rows with the ground truth's.
+Everyone who can open the workflow run can read those rows. To leave them out,
+add `?resultRows=0` to the results request in the API workflow. In either
+workflow, you can also use an API key whose owner doesn't have that access,
+unless you run under a security context.
 
 `scoreReasons` holds the labels exactly as the UI shows them, or an empty array
 when there are none. New labels can appear, so base a CI gate on `verdict` and
@@ -509,8 +542,8 @@ The rows come from queries that ran under the run's security context, which
 can show data you can't query yourself. So the rows go only to callers with the
 access that
 [passing a security context](#running-an-eval-under-a-security-context)
-requires. Other callers, such as an API key whose owner has only **Edit data
-model**, get empty row lists with the counts. Every other field goes to
+requires. Other callers, such as an API key whose owner has only **Run
+evaluations**, get empty row lists with the counts. Every other field goes to
 everyone who can read the results.
 
 ## How grading works
@@ -546,9 +579,9 @@ products sell best?". There, `exact` would fail an answer with a different
 number of rows or without one of the ground truth's columns, though the
 question never asked for particular ones.
 
-Neither grader checks row order on its own: `exact` ignores it, and the judge
-runs only when `exact` fails. An answer with the right rows in the wrong order
-passes, even when the question asks for an order.
+Neither grader checks row order on its own: `exact` ignores it, and `ai` asks an
+LLM judge only when the `exact` comparison fails. An answer with the right rows
+in the wrong order passes, even when the question asks for an order.
 
 ```yaml
 eval_questions:

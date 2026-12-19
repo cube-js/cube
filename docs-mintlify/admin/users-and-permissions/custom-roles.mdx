@@ -65,9 +65,6 @@ they lose what it granted.
 Click **Create role**. Set the role's name, description and Base role on the
 left, and grant permissions on the cards on the right. Then click **Create**.
 
-When you edit a role, **Update** and **Discard** appear once you change
-something.
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -104,8 +101,8 @@ The tier gates features, such as creating a workbook (Explorer) or editing an
 agent (Developer). It doesn't gate deployment actions, such as **Edit data
 model**: an action a policy grants works at any tier. The role builder keeps
 the two in line by [raising the Base role to
-Developer](#auto-bump-to-developer) when you grant an action outside the eleven
-it allows at any tier.
+Developer](#auto-bump-to-developer) when you grant an action outside the
+fourteen it allows at any tier.
 
 <Frame>
   <img
@@ -133,7 +130,7 @@ built-in roles of the same names grant, for comparison:
 #### Auto-bump to Developer
 
 In the role builder, every deployment action requires the Developer Base role
-except these eleven, which you can grant at any tier:
+except these fourteen, which you can grant at any tier:
 
 - **Access deployment**, **Access AI agents** and **Download data**
 - **Access chat history** and **View pre-aggregations**
@@ -141,6 +138,7 @@ except these eleven, which you can grant at any tier:
   scheduled tasks**
 - **Create automations**, **View all automations** and **Manage all
   automations**
+- **View evaluations**, **Run evaluations** and **Manage evaluations**
 
 When you check any other action, such as **Edit deployment** or **Edit data
 model**, the role builder sets the Base role to **Developer** and locks Viewer
@@ -278,9 +276,12 @@ adds later, or check the actions you need:
 | AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. |
 | AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner's runs, download their files or see their change requests, use **Manage all automations**. |
 | AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
+| Evaluations | View evaluations                    | See [eval runs][ref-evals], their status, scores and results. In Cube, opening **Evals** also needs **View data model**, **Edit data model** or **Edit data model on dev branches**. |
+| Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
+| Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
+| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat and published dashboards; PNG or PDF files of dashboards, their charts and workbook reports; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
 | Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also shows what the agent answered in a run of your own [automation][ref-automation-runs] that someone else started with **Run now** or the Platform API. In Cube, **View all automations** and **Manage all automations** show that answer too. On the [MCP server][ref-mcp-server-automation-runs], `read_automation_run` returns the answer of a run that used someone else's access only with **Access chat history**. **View all automations** and **Manage all automations** don't count there. |
-| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat and published dashboards; PNG or PDF files of dashboards, their charts and workbook reports; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `build_pre_aggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
 
@@ -310,6 +311,7 @@ these actions (see [Base role](#base-role)).
 [ref-mcp-server-automation-runs]: /docs/integrations/mcp-server/tools#automation-runs
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server/tools#pre-aggregations
 [ref-mcp-server]: /docs/integrations/mcp-server
+[ref-evals]: /admin/ai/evals
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
@@ -375,8 +377,7 @@ For someone who consumes dashboards and chats but never edits anything.
 
 With all four actions checked, `Org Viewer` has the built-in Viewer's deployment
 access. To match its email access too, check **Send email to yourself** under
-**Global permissions**. From here, tailor the role: narrow **Scope** to specific
-deployments, or add global permissions the built-in Viewer doesn't have.
+**Global permissions**.
 
 ### An Explorer for one deployment
 
@@ -415,7 +416,7 @@ For a data engineer who edits the data model of one deployment and nothing else.
     Add a deployment policy, set **Scope** to **Specific deployments**, and pick
     the deployment. Check **Access deployment**, **View data model** and **Edit
     data model**. The builder sets the Base role to **Developer**, as it does
-    for any action outside the eleven it allows at any tier. To let the
+    for any action outside the fourteen it allows at any tier. To let the
     engineer own the deployment end to end, check **Full access** instead.
   </Step>
   <Step title="Save">
@@ -554,7 +555,7 @@ The API checks the request, not the role builder's rules:
 - **Tier:** not checked against the actions when you save the role. A lower
   tier gates features but not the actions a policy grants (see [Base
   role](#base-role)). Send `AIBIDevelop` when the role grants any deployment
-  action outside the [eleven the role builder allows at any
+  action outside the [fourteen the role builder allows at any
   tier](#auto-bump-to-developer), so the tier matches what the builder would
   save. Otherwise, send the tier its holders need. The role builder shows the
   tier you sent. If you then grant a Developer-only action in the builder, it
@@ -625,6 +626,7 @@ the role.
 | Send email to yourself | Holds it. |
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
 | View Usage Analytics | Doesn't hold it, unless the role grants every global action. |
+| View evaluations, Run evaluations, Manage evaluations | On each deployment where it has **Edit data model**, holds **Manage evaluations**. Where it has only **View data model** or **Edit data model on dev branches**, holds **View evaluations**, so its holders can see eval runs but not start or delete them. Elsewhere, holds none of them. |
 
 ## Reference: action catalog
 
@@ -633,7 +635,9 @@ accepts and the [audit log][ref-audit-log] shows. The API accepts more: actions
 the builder doesn't show, and policies on resource types it has no card for,
 such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
 `resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
-full lists.
+lists. The `actions` values there leave out `EvaluationsRead`, `EvaluationsRun`
+and `EvaluationsManage` while [Evals][ref-evals] is in preview, but the API
+accepts them.
 
 [ref-audit-log]: /admin/monitoring/audit-log
 
@@ -684,6 +688,9 @@ See [Base role](#base-role) for what each tier licenses.
 | `AutomationsCreate`       | Create automations                                          |
 | `AutomationsRead`         | View all automations                                        |
 | `AutomationsManage`       | Manage all automations                                      |
+| `EvaluationsRead`         | View evaluations                                            |
+| `EvaluationsRun`          | Run evaluations                                             |
+| `EvaluationsManage`       | Manage evaluations                                          |
 | `APMRead`                 | Access query history                                        |
 | `ChatHistoryRead`         | Access chat history                                         |
 | `DownloadData`            | Download data                                               |

@@ -711,7 +711,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Lists the branches you can query now, for example to test a branch through the [REST (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch and the shared branches, without the deploy branch. Your dev branch is listed while you're in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while someone has it selected in Cube, or at any time once its [staging environment](/admin/deployment/environments#keep-a-staging-environment-available) is enabled.\n\nQuery a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. Take `deploymentUrl` from [Get deployment](/api-reference/deployments/get-deployment).\n\nRequires **Edit data model** or **Edit data model on dev branches** on the deployment."],
     // The exceptions are listed once, on the custom roles page.
     ['/api/v1/roles/', 'post', /for\s+every\s+deployment\s+action\s+except\s+`DeploymentRead`,\s+`DeploymentAgentRead`,\s+`DownloadData`\s+and\s+`ChatHistoryRead`,\s+so/,
-      'for every deployment action outside the [eleven it allows at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so'],
+      'for every deployment action outside [those it allows at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so'],
     ['/api/v1/roles/', 'post', /unless\s+`ownQueryHistory`\s+limits\s+it\s+to\s+the\s+holder's\s+own:/,
       'unless `ownQueryHistory` limits it to the holder\'s own. For example, this role is scoped to one deployment:'],
     ['/build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge', 'post',

@@ -9125,8 +9125,8 @@ paths:
           calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
           it does not let its holders sign in to Cube. List `UIChatUse` there as well to show them
           the AI chat in the UI. Pick a tier that covers the deployment actions you grant: the UI
-          forces Developer (`AIBIDevelop`) for every deployment action outside the [eleven it allows
-          at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
+          forces Developer (`AIBIDevelop`) for every deployment action outside [those it allows at
+          any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
           tier here produces a role its role builder would not have let you save. `APMRead` opens
           Query History with every user's queries, unless `ownQueryHistory` limits it to the
           holder's own. For example, this role is scoped to one deployment:
