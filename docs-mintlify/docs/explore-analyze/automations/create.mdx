@@ -32,18 +32,10 @@ instructions. **Next required** takes you to the next empty one.
 | **Refresh a dashboard** | Refreshes a dashboard every day, so it opens with current data. |
 | **Deliver a dashboard** | Sends a dashboard as a PDF, a print-ready PDF, a PNG image, or a PDF and a PNG image, by email or to Slack, every week. |
 | **Alert when a metric changes** | Checks a metric on a dashboard chart every day and sends the dashboard when it meets your rule. See [Set up a metric alert](#set-up-a-metric-alert). |
-| **Deliver a report to Google Sheets** (preview) | Writes a report's results to a Google Sheets tab every day. See [Report deliveries](/docs/explore-analyze/report-deliveries#google-sheets-destination). |
+| **Deliver a report to Google Sheets** (preview) | Writes a report's results to a Google Sheets tab every day. See [Deliver a report to Google Sheets](#deliver-a-report-to-google-sheets). |
 | **Speed up slow queries** | Every night, proposes pre-aggregations for the past day's slowest queries. |
 | **Fill missing descriptions** | Every week, describes the most-used cubes, views and members that have no description. |
 | **Clean up the data model** | Every week, proposes removing unused cubes, members and dead code. |
-
-<Warning>
-
-**Deliver a report to Google Sheets** is in preview. Reach out to the
-[Cube support team](/admin/account-billing/support) to activate it for your
-account.
-
-</Warning>
 
 Data model templates propose their changes in a
 [change request](/docs/explore-analyze/automations/review-changes), so nothing
@@ -166,6 +158,44 @@ to see what it found.
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50028fbe-abc9-4c08-bb82-9963dca7c25e/-/format/auto/-/quality/smart/automations-alert-light.png" alt="Alert when a metric changes template with the dashboard, chart, metric and rule inputs in its instructions" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5ebd9a4e-4ecc-4751-9bea-f44adb724d62/-/format/auto/-/quality/smart/automations-alert-dark.png" alt="Alert when a metric changes template with the dashboard, chart, metric and rule inputs in its instructions" />
 </Frame>
+
+## Deliver a report to Google Sheets
+
+<Warning>
+
+**Deliver a report to Google Sheets** is in preview. Reach out to the
+[Cube support team](/admin/account-billing/support) to activate it for your
+account.
+
+</Warning>
+
+Use **Deliver a report to Google Sheets** to keep a spreadsheet filled with a
+report's current results. Pick the report, the spreadsheet, the tab, the start
+cell, and what each run does:
+**replace the previous results**, **add the new rows below the last filled
+row**, or **write to a new tab named after today's date**. These work like the
+**Overwrite**, **Append**, and **New tab**
+[write modes](/docs/explore-analyze/report-deliveries#write-modes) of a report
+delivery. Every run writes as the Google account of the automation's owner. If
+the spreadsheet input shows **Connect**, click it to
+[connect your Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account).
+
+{/* TODO: screenshot — Deliver a report to Google Sheets template with the report, spreadsheet, tab, start cell and mode inputs */}
+
+A run writes the way a
+[report delivery](/docs/explore-analyze/report-deliveries#google-sheets-destination)
+does, except:
+
+- A new tab is named after the run's date, such as `2026-12-19`, in the
+  schedule's time zone, or UTC without a schedule. A second run on the same day
+  writes to `2026-12-19 (2)`.
+- Every column of the report is written. You can't pick or rename columns.
+- A run that returns no rows writes nothing, so the sheet keeps the previous
+  results.
+- A run that someone starts with **Run now** or through the Platform API
+  queries the report with that person's
+  [data access](/docs/explore-analyze/automations/monitor-runs), not the
+  owner's.
 
 ## Connect a webhook
 
