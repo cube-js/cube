@@ -6,19 +6,17 @@ description: Label workbooks, dashboards, folders and explorations by topic, tea
 Labels mark workbooks, dashboards, folders and explorations with a topic, a
 team, or a process, such as **Month-end close** or **Executive**. An item sits
 in one folder, but it can have several labels, and the items with a label can
-be in any folder. You can
-use labels to find related content across folders: the **Labels** filter on the
-**Workspace** page lists everything with a label in one view.
+be in any folder. Use labels to find related content across folders: the
+**Labels** filter on the **Workspace** page lists everything with a label in
+one view.
 
-Your account has one list of labels, the same in every deployment. Anyone who
-can edit an item can label it, with an existing label or a new one. Admins
-rename, merge and delete labels. Anyone who can open the item sees its labels.
+Your account has one list of labels, the same in every deployment. A
+[team space][ref-team-spaces] is a folder, so it takes labels as well. A
+folder's labels belong to the folder alone: the items in it don't get them.
 
-A dashboard is the published version of a [workbook][ref-workbooks], so
-labeling a workbook labels its dashboard too. A [team space][ref-team-spaces]
-is a folder, so it takes labels as well. A folder's labels belong to the folder
-alone: the items in it don't get them. Labels show only on the **Workspace**
-page.
+Anyone who can open an item sees its labels on the **Workspace** page, except
+in [Creator Mode](#limitations). Labels don't show anywhere else: an open
+workbook or dashboard doesn't show them.
 
 <iframe
   width="100%"
@@ -33,12 +31,14 @@ page.
 ## Labeling an item
 
 To change an item's labels, you need **Can edit** on it (see
-[access levels][ref-access-levels]).
+[access levels][ref-access-levels]). A dashboard is the published version of
+its [workbook][ref-workbooks], so the two share one row on the **Workspace**
+page and one set of labels.
 
 1. On the **Workspace** page, open the row's action menu, or right-click the
    row. For a team space, right-click its card, or open the team space and
    click the arrow next to its name in the title.
-2. Hover **Label**. The item's labels are ticked, at the top of the list.
+2. Hover **Label**. The item's labels are ticked and listed first.
 3. Click a label to add it, or click a ticked label to remove it. Each click
    saves at once, and the menu stays open for the next one.
 
@@ -61,60 +61,67 @@ their names.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d1df3e2-4b98-4eac-9eaa-9113fe9ea307/-/format/auto/-/quality/smart/labels-chip-dark.png" alt="Workspace rows with their label chips, where Board pack shows one 3 labels chip in place of its labels" />
 </Frame>
 
-A duplicate of a workbook keeps its labels. So does the copy that **Copy to
-another deployment** creates the first time. Copying the workbook again
-updates that copy but leaves its labels as they are.
+A duplicate of a workbook keeps its labels. So does the copy that [**Copy to
+another deployment**][ref-promoting] makes. Copying the workbook again updates that copy, but
+doesn't change its labels.
 
 ### Labeling several items at once
 
-To add a label to many items, or take it off all of them, [select the
-items][ref-several-items] on the **Workspace** page and click
-**Label** in the bar at the bottom of the page. The menu shows which labels
-the selected items have:
+To add a label to many items at once, or take it off all of them, use the bar
+at the bottom of the **Workspace** page. You can select only items you have
+**Full access** to, so to label an item you can only edit, use its row's action
+menu.
+
+[Select the items][ref-several-items] and click **Label** in the bar. A
+selected folder gets the label, but the items in it don't. The menu shows which
+labels the selected items have:
 
 - A ticked label is on every selected item. Click it to remove it from all of
   them.
 - A label with a dash is on some of the items. Click it to add it to the rest.
 - Click any other label, or create one, to add it to every selected item.
 
+Each click saves at once, as in a row's menu.
+
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e1b0ca12-b83d-4825-aa3d-e74f10e2e626/-/format/auto/-/quality/smart/bulk-label-menu-v2-light.png" alt="Workspace page with five workbooks selected, the bar showing 5 selected, and the Label menu above it with Executive ticked and Draft and Finance marked with a dash" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5d57a935-c1c0-40f5-8f17-7a53d69b2fb7/-/format/auto/-/quality/smart/bulk-label-menu-v2-dark.png" alt="Workspace page with five workbooks selected, the bar showing 5 selected, and the Label menu above it with Executive ticked and Draft and Finance marked with a dash" />
 </Frame>
 
-You can select only items you have **Full access** to. To label an item
-you can only edit, use its row's action menu. If labeling fails on some of the
-items, the others still change, and a message names the items that kept their
-labels.
+If labeling fails on some of the items, the rest still change. A notification
+names the items that failed, or says how many when there are more than three.
+Click **Try again** in it to retry them.
 
 ## Finding content by label
 
 Pick one or more labels in the **Labels** filter in the **Workspace** page
-toolbar. The page lists the items that have any of them, from every folder you
-can open. Each item matches by its own labels, so a labeled folder's contents
-aren't listed for its labels. Team spaces with the labels come first, as rows.
-The **Location** column shows the folder each item is in, or **Workspace** for
-the workspace root.
+toolbar. The page lists every item you can open that has any of them, whatever
+folder it's in. Each item matches by its own labels, so a labeled folder's
+contents aren't listed for its labels. Team spaces with the labels come first,
+as rows. The **Location** column shows each item's folder path, or
+**Workspace** for the workspace root. A folder hidden from you shows as **…**
+in the path.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/46199c79-1eb9-471d-8f93-a364197d7680/-/format/auto/-/quality/smart/labels-filter-v2-light.png" alt="Workspace page with the Labels filter set to Executive, listing four workbooks from different folders with their label chips and the Location column" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/248fdb30-09a6-4e03-9717-255d59258266/-/format/auto/-/quality/smart/labels-filter-v2-dark.png" alt="Workspace page with the Labels filter set to Executive, listing four workbooks from different folders with their label chips and the Location column" />
 </Frame>
 
+To share the list, share the page's URL, which keeps the filter. Whoever opens
+the link sees only the items they can open. You can bookmark the URL as well.
+
 The filter covers the whole workspace, so picking labels inside a folder takes
 you to the workspace root. It works together with the other
-[filters][ref-filtering], which then narrow the labeled items from every
-folder: with **Me** picked in **Owner**, for example, the page lists only your
-items with the picked labels, wherever they are. The filter is kept in the page
-URL, so you can bookmark or share the filtered view.
+[filters][ref-filtering]: with **Me** picked in **Owner**, for example, the
+page lists only your items with the picked labels, wherever they are.
 
 You can also start from the search box in the toolbar. When what you type is
 part of a label's name, the results start with a **Labels** section. Pick a
 label there to set the **Labels** filter to it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8595a8f2-39b1-4217-b2d9-cf29bac230ea/-/format/auto/-/quality/smart/labels-search-light.png" alt="Workspace search box with re typed next to the Owner, Labels and Certified filters, and the results listing the Retention label under Labels, a folder under Folders and two workbooks under Workbooks" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dcbf953f-d446-4b79-844b-d9348d58dec3/-/format/auto/-/quality/smart/labels-search-dark.png" alt="Workspace search box with re typed next to the Owner, Labels and Certified filters, and the results listing the Retention label under Labels, a folder under Folders and two workbooks under Workbooks" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8595a8f2-39b1-4217-b2d9-cf29bac230ea/-/format/auto/-/quality/smart/labels-search-light.png" alt='Workspace search box with "re" typed in it, next to the Owner, Labels and Certified filters, and the results listing the Retention label under Labels, a folder under Folders and two workbooks under Workbooks' />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dcbf953f-d446-4b79-844b-d9348d58dec3/-/format/auto/-/quality/smart/labels-search-dark.png" alt='Workspace search box with "re" typed in it, next to the Owner, Labels and Certified filters, and the results listing the Retention label under Labels, a folder under Folders and two workbooks under Workbooks' />
 </Frame>
 
 While the **Labels** filter is on, search lists only the items that have one
@@ -123,10 +130,12 @@ of the picked labels.
 ## Managing labels
 
 Admins keep the list of labels short and consistent: they rename labels, give
-them colors, merge duplicates, and delete labels nobody needs. Go to **Admin →
-Labels** to see every label and, under **Items**, how many items outside the
-[Trash][ref-trash] have it. Only users with the Admin [role][ref-roles] can
-open this page.
+them colors, merge duplicates, and delete labels nobody needs. Only users with
+the Admin [role][ref-roles] can do this. Anyone who can label an item can
+also create a label in the **Label** menu.
+
+Go to **Admin → Labels** to see every label and, under **Items**, how many
+items outside the [Trash][ref-trash] have it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0e450c98-9db7-4d64-9c1f-e70f9b7cb8c5/-/format/auto/-/quality/smart/labels-admin-page-v2-light.png" alt="Admin Labels page with Create label, the Name and Items columns, and a label row's menu open, listing Edit, Merge into and Delete" />
@@ -135,15 +144,16 @@ open this page.
 
 ### Creating and editing labels
 
-1. Click **Create label**, or click a label's row to edit it.
-2. Enter a name, 1 to 30 characters long. No two labels can have the same
-   name, ignoring case. When you create a label, pick another name or use the
-   existing label. When you rename one, you can
-   [merge the two labels](#merging-labels) instead.
+1. Click **Create label**. To edit a label, open its action menu and select
+   **Edit**.
+2. Enter a name of 1 to 30 characters. Names must be unique, ignoring case,
+   so if the name is taken, pick another. When you rename a label to a taken
+   name, you can [merge the two labels](#merging-labels) instead.
 3. To change the colors, click the **Aa** chip under **Color**, and pick the
    text and background colors from a palette or as custom colors. With **Link
-   colors** on, picking one color picks its match on the other side.
-   **Reset** makes the label a neutral gray.
+   colors** on, picking a text color picks the matching background, and the
+   other way around. **Swap colors** swaps the two, and **Reset** makes the
+   label a neutral gray.
 4. Click **Create** or **Save**.
 
 <Frame>
@@ -151,17 +161,19 @@ open this page.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a7b64c31-2aa4-436b-a14b-c22a8743f044/-/format/auto/-/quality/smart/labels-edit-dialog-dark.png" alt="Edit label dialog with the Name field and the color picker open, showing the Default palette, the Text and Background colors, Reset, Swap colors and Link colors" />
 </Frame>
 
-A new label starts with the next color of the default palette. In the dark
-theme, Cube adjusts the colors so that labels stay readable.
+Every new label, including one created from an item's **Label** menu, starts
+with a color of the default palette that no other label uses yet. In the dark
+theme, labels use adjusted colors so that they stay readable.
 
 ### Merging labels
 
 When two labels mean the same thing, such as **Finance** and **finance-team**,
-merge one into the other: every item with the first label gets the second one,
-and the first label is deleted. An item that had both keeps the second one.
-You can't undo a merge.
+an admin can merge one into the other. Every item with the first label gets
+the second one, and the first label is deleted. An item that had both keeps
+the second one. The second label keeps its own name and color. You can't undo
+a merge.
 
-1. Open the first label's ⋯ menu and select **Merge into**.
+1. Open the first label's action menu and select **Merge into**.
 2. Pick the label to keep.
 3. Click **Merge label**.
 
@@ -172,9 +184,15 @@ You can't undo a merge.
 
 ### Deleting labels
 
-Deleting a label takes it off every item. Open the label's ⋯ menu, select
-**Delete**, and confirm. Before you confirm, Cube says how many items lose the
-label. You can't undo the deletion.
+Deleting a label takes it off every item. Open the label's action menu, select
+**Delete**, and confirm. The confirmation shows how many items lose the label.
+You can't undo the deletion.
+
+## Limitations
+
+- Labels aren't available in workspaces embedded with
+  [Creator Mode][ref-creator-mode]: rows show no labels, and the **Label**
+  actions and the **Labels** filter are hidden.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d0873a19-469a-4566-a2b1-e98d27d0eff3/-/format/auto/-/quality/smart/labels-delete-dialog-light.png" alt="Delete label dialog saying that 2 items lose Q4 planning and that you can't undo this, with the Cancel and Delete label buttons" />
@@ -188,3 +206,5 @@ label. You can't undo the deletion.
 [ref-filtering]: /docs/organize-content/folders#filtering-the-workspace
 [ref-trash]: /docs/organize-content/trash
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-promoting]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
