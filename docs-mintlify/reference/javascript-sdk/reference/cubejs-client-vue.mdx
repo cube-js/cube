@@ -128,8 +128,9 @@ const initialQuery = { measures: ["orders.count"] }
 
 The component also has the `default`, `empty` and `error` slots of
 [`QueryRenderer`](#queryrenderer). If you give only the `default` slot, it also
-gets the props of the `builder` slot. It emits `vizStateChange` with the query,
-chart type and pivot configuration after each change.
+gets the props of the `builder` slot once the metadata has loaded. It emits
+`vizStateChange` with the query, chart type and pivot configuration after each
+change.
 
 The `builder` slot renders once the metadata has loaded, and gets:
 
@@ -168,24 +169,25 @@ from no grouping (no `name`) to `year`. Use it to fill a granularity picker.
   the `default` slot, and use its `loading` and `error` props.
 - The `remove` functions, such as `removeMeasures`, remove the last member of
   their kind, not the one you pass, and `updateFilters` replaces the last
-  filter. `removeMeasures`, `removeDimensions` and `removeSegments` remove
-  nothing for a name that isn't in the data model.
-- To remove or change a specific member, call the matching `set` function with
+  filter. All `remove` functions except `removeFilters` remove nothing for a
+  name that isn't in the matching `available...` list, such as
+  `availableTimeDimensions` for `removeTimeDimensions`.
+
+  To remove or change a specific member, call the matching `set` function with
   the members you keep. Pass names, or objects shaped like the ones the `add`
   functions take. The items of `measures`, `filters` and the other lists don't
-  work: the `set` functions drop them or throw an error.
+  work: the `set` functions drop them or throw an error. In this example,
+  `filter` is the item of `filters` to remove:
 
   ```js
   setMeasures(measures.map((m) => m.name).filter((name) => name !== "orders.count"))
 
-  setFilters(
-    filters
-      .filter((f) => f !== filter)
-      .map((f) => ({ member: f.member.name, operator: f.operator, values: f.values }))
-  )
-  ```
+  const toFilter = (f) => (f.and || f.or
+    ? { and: f.and?.map(toFilter), or: f.or?.map(toFilter) }
+    : { member: f.member.name, operator: f.operator, values: f.values })
 
-  For a filter with `and` or `or`, rebuild each nested filter the same way.
+  setFilters(filters.filter((f) => f !== filter).map(toFilter))
+  ```
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
