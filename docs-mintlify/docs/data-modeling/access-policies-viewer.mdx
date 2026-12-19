@@ -108,19 +108,20 @@ everything that user can see. See [How policies combine][ref-policy-evaluation].
 ## Testing a policy
 
 To see what a group's members get, query as that group: in a workbook or in
-Explore, [apply a security context][ref-security-context] with **Custom**
-groups set to that group. To see what one user gets, set **Custom** groups to
-all of their groups. Then query the members of the cube or view whose policy
-you're testing. The query runs on the branch the viewer shows, so in development mode
-you can test a policy as soon as the viewer shows it.
+Explore, [apply a security context][ref-security-context] with **Custom** groups
+set to that group. To see what one user gets, set **Custom** groups to all of
+their groups. When a policy's conditions or row filters read user attributes or
+other claims, set those to the values of the user whose access you're checking
+(see [What you can override][ref-security-context-override]). Then query the
+members of the cube or view whose policy you're testing. The query runs on the
+branch the viewer shows, so in development mode you can test a policy as soon as
+the viewer shows it.
 
-Your query also gets every **All groups** policy, as the group's users do, and
-these policies combine with the group's (see [How policies
-combine][ref-policy-evaluation]). So the query can return members that this
-group's policies leave out, real values for members they mask, and rows that
-their row filters leave out. A query that selects a member that neither this
-group's policies nor the **All groups** policies grant fails with [You
-requested hidden member][ref-hidden-member].
+Your query also gets every **All groups** policy. So the query can return
+members that this group's policies leave out, real values for members they mask,
+and rows that their row filters leave out. A query that selects a member that
+neither this group's policies nor the **All groups** policies grant fails with
+[You requested hidden member][ref-hidden-member].
 
 To see who is in a group, go to [User groups][ref-user-groups].
 
@@ -138,3 +139,4 @@ To see who is in a group, go to [User groups][ref-user-groups].
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
+[ref-security-context-override]: /docs/explore-analyze/workbooks/security-context#what-you-can-override
