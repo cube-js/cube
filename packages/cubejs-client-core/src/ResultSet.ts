@@ -448,6 +448,13 @@ export default class ResultSet<T extends Record<string, any> = any> {
       normalizedPivotConfig.y.push('measures');
     }
 
+    // Axis values always carry the measure last, so the axis must list `measures` last too
+    const moveMeasuresLast = (axis: string[]) => (
+      axis.includes('measures') ? axis.filter(d => d !== 'measures').concat('measures') : axis
+    );
+    normalizedPivotConfig.x = moveMeasuresLast(normalizedPivotConfig.x);
+    normalizedPivotConfig.y = moveMeasuresLast(normalizedPivotConfig.y);
+
     if (dimensions.includes('compareDateRange') && !normalizedPivotConfig.y.concat(normalizedPivotConfig.x).includes('compareDateRange')) {
       normalizedPivotConfig.y.unshift('compareDateRange');
     }

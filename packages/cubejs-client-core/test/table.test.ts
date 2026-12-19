@@ -591,6 +591,164 @@ describe('resultSet tablePivot and tableColumns', () => {
         },
       ]);
     });
+
+    describe('`measures` before other members on an axis', () => {
+      test('a dimension missing from the config is added before `measures`', () => {
+        const pivotConfig = {
+          x: ['Users.gender', 'measures'],
+          y: [],
+        };
+
+        expect(resultSet.normalizePivotConfig(pivotConfig)).toMatchObject({
+          x: ['Users.gender', 'Users.country', 'measures'],
+          y: [],
+        });
+
+        const rows = resultSet.tablePivot(pivotConfig);
+
+        expect(rows).toHaveLength(8);
+        expect(rows.slice(0, 2)).toEqual([
+          {
+            'Users.gender': 'male',
+            'Users.country': 'Germany',
+            measures: 'Orders.count',
+            value: 10,
+          },
+          {
+            'Users.gender': 'male',
+            'Users.country': 'Germany',
+            measures: 'Orders.amount',
+            value: 11,
+          },
+        ]);
+      });
+
+      test('normalizePivotConfig moves `measures` to the end of its axis', () => {
+        expect(resultSet.normalizePivotConfig({
+          x: ['measures', 'Users.gender'],
+          y: ['Users.country'],
+        })).toMatchObject({
+          x: ['Users.gender', 'measures'],
+          y: ['Users.country'],
+        });
+
+        expect(resultSet.normalizePivotConfig({
+          x: [],
+          y: ['Users.country', 'measures', 'Users.gender'],
+        })).toMatchObject({
+          x: [],
+          y: ['Users.country', 'Users.gender', 'measures'],
+        });
+      });
+
+      test('on `x`, tablePivot keeps dimension values under their dimension', () => {
+        const pivotConfig = {
+          x: ['measures', 'Users.gender'],
+          y: ['Users.country'],
+        };
+
+        expect(resultSet.tablePivot(pivotConfig)).toEqual([
+          {
+            'Users.gender': 'male',
+            measures: 'Orders.count',
+            US: 5,
+            Germany: 10,
+          },
+          {
+            'Users.gender': 'male',
+            measures: 'Orders.amount',
+            US: 6,
+            Germany: 11,
+          },
+          {
+            'Users.gender': 'female',
+            measures: 'Orders.count',
+            US: 7,
+            Germany: 12,
+          },
+          {
+            'Users.gender': 'female',
+            measures: 'Orders.amount',
+            US: 8,
+            Germany: 13,
+          },
+        ]);
+      });
+
+      test('on `x`, tableColumns matches `measures` placed last', () => {
+        const columns = resultSet.tableColumns({
+          x: ['measures', 'Users.gender'],
+          y: ['Users.country'],
+        });
+
+        expect(columns.map(({ key }) => key)).toEqual(['Users.gender', 'measures', 'Germany', 'US']);
+        expect(columns).toEqual(resultSet.tableColumns({
+          x: ['Users.gender', 'measures'],
+          y: ['Users.country'],
+        }));
+      });
+
+      test('on `y`, tablePivot keys match the tableColumns data indexes', () => {
+        const pivotConfig = {
+          x: ['Users.country'],
+          y: ['measures', 'Users.gender'],
+        };
+
+        const rows = resultSet.tablePivot(pivotConfig);
+
+        expect(rows).toEqual([
+          {
+            'Users.country': 'Germany',
+            'male,Orders.count': 10,
+            'male,Orders.amount': 11,
+            'female,Orders.count': 12,
+            'female,Orders.amount': 13,
+          },
+          {
+            'Users.country': 'US',
+            'male,Orders.count': 5,
+            'male,Orders.amount': 6,
+            'female,Orders.count': 7,
+            'female,Orders.amount': 8,
+          },
+        ]);
+
+        const leafDataIndexes = resultSet.tableColumns(pivotConfig)
+          .flatMap((column) => (column.children ? column.children : [column]))
+          .map(({ dataIndex }) => dataIndex);
+
+        expect(leafDataIndexes).toEqual(['Users.country', ...Object.keys(rows[0]).slice(1)]);
+      });
+
+      test('on `y`, tableColumns titles each level with its own member', () => {
+        const columns = resultSet.tableColumns({
+          x: ['Users.country'],
+          y: ['measures', 'Users.gender'],
+        });
+
+        expect(columns[1]).toMatchObject({
+          key: 'male',
+          title: 'Users Gender male',
+          shortTitle: 'male',
+          children: [
+            { key: 'Orders.count', title: 'Orders Count', shortTitle: 'Count', dataIndex: 'male,Orders.count' },
+            { key: 'Orders.amount', title: 'Orders Amount', shortTitle: 'Amount', dataIndex: 'male,Orders.amount' },
+          ],
+        });
+        expect(columns).toEqual(resultSet.tableColumns({
+          x: ['Users.country'],
+          y: ['Users.gender', 'measures'],
+        }));
+      });
+
+      test('chartPivot and seriesNames are the same as with `measures` placed last', () => {
+        const first = { x: ['Users.country'], y: ['measures', 'Users.gender'] };
+        const last = { x: ['Users.country'], y: ['Users.gender', 'measures'] };
+
+        expect(resultSet.chartPivot(first)).toEqual(resultSet.chartPivot(last));
+        expect(resultSet.seriesNames(first)).toEqual(resultSet.seriesNames(last));
+      });
+    });
   });
 
   describe('it works with no data', () => {
