@@ -206,6 +206,9 @@ If a metric that an earlier pull imported can no longer be imported, the pull
 stops before writing any files, so a measure that dashboards use doesn't
 disappear. Its error lists the metrics. Make them importable in dbt, or delete
 their measures from the generated files, then pull again.
+[`cube dbt generate`](/reference/cli/dbt#generate-cubes-without-committing-them)
+stops the same way when a file it would overwrite in your working copy imports
+such a metric.
 
 The exception is a metric whose semantic model's dbt model no longer gets a
 cube, because you made it ephemeral or made a newer version the latest. The pull
