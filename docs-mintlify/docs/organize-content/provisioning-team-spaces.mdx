@@ -14,7 +14,9 @@ only the team spaces that are missing.
 - An admin's [API key][ref-api-keys] with **All deployments**, which listing
   groups requires. A key limited to specific endpoints needs **Get
   deployments**, **List groups**, **List folders**, **Create a folder** and
-  **Add or change a folder member**.
+  **Add or change a folder member**. With the CLI, log in with the key: `cube
+  login --api-key KEY --url https://TENANT.cubecloud.dev`, or set
+  `CUBE_API_URL` and `CUBE_API_KEY` (see [Log in][ref-cli-login]).
 - To add members to a team space that the script didn't create, the key's owner
   also needs **Full access** to that team space (see
   [Troubleshooting](#adding-a-member-fails-with-403)).
@@ -101,6 +103,7 @@ keys][ref-personal-api-keys].
 [ref-team-spaces]: /docs/organize-content/team-spaces
 [ref-leads]: /docs/organize-content/team-spaces#leads
 [ref-cli-api]: /reference/cli#find-and-call-api-endpoints
+[ref-cli-login]: /reference/cli#log-in
 [ref-platform-api]: /api-reference/introduction
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys

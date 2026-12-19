@@ -53,6 +53,9 @@ Explorer). See [Nesting team spaces](#nesting-team-spaces).
 You become the team space's owner, with **Full access**. It opens with its
 **Members** dialog, so that you can add the team right away.
 
+To create a team space for each group in your identity provider from a script,
+see [Provisioning team spaces][ref-provisioning].
+
 ## Choosing an icon and a color
 
 A team space's icon and color tell it apart from the others wherever it shows,
@@ -95,7 +98,10 @@ of the team spaces above it are members too. Access that comes from a team
 space above shows in the dialog with that team space's name, and you change it
 there.
 
-To manage the members of a team space or any folder from a script:
+To manage the members of a team space or any folder from a script, you need
+ids. `cube deployments list` shows your deployment's, and `cube workspace list
+DEPLOYMENT_ID --search NAME` finds a team space or a folder by name. The list
+of members shows each user's and group's `id`.
 
 <Tabs>
   <Tab title="CLI">
@@ -122,8 +128,7 @@ a [group][ref-api-member-delete-group].
 
 In the list, inherited access has an `inheritedFrom` field that names the
 folder it comes from. Change it there: a lower level or a removal is refused
-with the folder's name. To create a team space for each group in your identity
-provider, see [Provisioning team spaces][ref-provisioning].
+with the folder's name.
 
 Sharing a folder or an item inside a team space only adds access: it can't
 take away what the team space gives. To keep an item from some members, move
@@ -253,7 +258,7 @@ first in both the open folder's results and **Everywhere else**.
 A start page is where **Workspace** in the sidebar takes you: a team space, or
 the workspace root. Set a team space as your start page to land where you
 work, or [start a whole group there](#group-start-page). Each
-deployment has its own. The **Workspace** link above
+deployment has its own start page. The **Workspace** link above
 a team space's title always opens the root.
 
 Your start page shows [**Your favorites**][ref-favorites] above its folders and
@@ -351,7 +356,8 @@ Converting a team space to a folder also clears its [featured
 item](#featuring-a-dashboard), and **Undo** doesn't bring it back: choose it
 again after you undo.
 
-From a script, set `isTeamSpace` to `true` or `false`:
+From a script, set `isTeamSpace` to `true` or `false` (see [Adding
+members](#adding-members) for how to find the folder's id):
 
 <Tabs>
   <Tab title="CLI">
