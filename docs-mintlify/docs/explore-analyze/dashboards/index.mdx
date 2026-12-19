@@ -116,11 +116,16 @@ review][ref-requiring-review] can't be published this way.
 <Tabs>
 <Tab title="CLI">
 
-Run the [Cube CLI][ref-cli-publish]:
+Run the [Cube CLI][ref-cli-publish] with an [API key][ref-cli-login] in the
+pipeline's environment:
 
 ```bash
-cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
+CUBE_API_URL=https://TENANT.cubecloud.dev CUBE_API_KEY=sk-YOUR_API_KEY \
+  cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
 ```
+
+`cube deployments list` prints the deployment ID, and
+`cube workspace list DEPLOYMENT_ID --search NAME` prints the workbook ID.
 
 </Tab>
 <Tab title="API">
@@ -143,8 +148,8 @@ at the same access level:
 - **Can view** lets them open the published dashboard.
 - **Can edit** also lets them edit the draft in the dashboard builder and
   publish it.
-- **Full access** also lets them share it, unpublish it, move it, delete it
-  and transfer its ownership.
+- **Full access** also lets them share it, unpublish it, [deprecate
+  it][ref-deprecation], move it, delete it and transfer its ownership.
 
 An access level never grants more than the user's [role][ref-roles] allows. See
 [Sharing workbooks and dashboards][ref-sharing-workbooks] for the details.
@@ -397,6 +402,7 @@ doesn't change the dashboard's own link.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
 [ref-cli-publish]: /reference/cli/workspace#workbooks-publish
+[ref-cli-login]: /reference/cli#log-in
 [ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
 [ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
 [ref-automations]: /docs/explore-analyze/automations
