@@ -99,12 +99,13 @@ space above shows in the dialog with that team space's name, and you change it
 there.
 
 To manage the members of a team space or any folder from a script, you need
-ids. `cube deployments list` shows your deployment's, and `cube workspace list
-DEPLOYMENT_ID --search NAME` finds a team space or a folder by name. The list
-of members shows the `id` of each user and group already in it. To add a group,
-take its `id` from `cube api GET /api/v1/user-groups -q search=NAME` ([List
-groups][ref-api-groups]). To add a user, see [Users][ref-cli-user-ids] for where
-to find their `id`.
+ids. `cube deployments list` or [Get deployments][ref-api-deployments] shows
+your deployment's, and `cube workspace list DEPLOYMENT_ID --search NAME`, or
+`search` in [List workspace items][ref-api-list], finds a team space or a
+folder by name. [List folder members][ref-api-members] returns the `id` of each
+user and group already in the folder. To add a group, take its `id` from `cube
+api GET /api/v1/user-groups -q search=NAME` ([List groups][ref-api-groups]). To
+add a user, see [Users][ref-cli-user-ids] for where to find their `id`.
 
 <Tabs>
   <Tab title="CLI">
@@ -198,6 +199,10 @@ the team opens first every morning. To feature one, you need to be one of the
 team space's [leads](#leads). Admins who aren't leads can still feature an item
 they can open, from the item's action menu, but not in **Edit space**.
 
+You can feature the published dashboard or app of any workbook inside the team
+space, at any depth. Until a workbook's dashboard or app is published, **Set as
+featured** and **Feature in** are disabled on it.
+
 - When the item sits in one team space you can feature in, select **Set as
   featured** in its action menu. The item replaces the team space's current
   featured item. On the featured item, **Remove as featured** clears it.
@@ -212,6 +217,9 @@ they can open, from the item's action menu, but not in **Edit space**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d4d21079-d3c4-4a21-a7a8-f92512ba3047/-/format/auto/-/quality/smart/team-space-feature-in-dark.png" alt="Feature in submenu of a workbook's action menu, with a search field, listing the Marketing team space, which features Marketing overview, and the Brand team space, checked and featured here" />
 </Frame>
 
+You can also pick the item under **Featured** in **Edit space**, or **None** to
+clear it.
+
 The featured item shows as a link at the bottom of the team space's card and
 under its description in the header, and opens the published dashboard or app.
 The link shows only to people who can open the item, while it's published and
@@ -225,11 +233,6 @@ republish it.
 </Frame>
 
 In the list, the featured item keeps its place, with a flag after its name.
-
-You can also pick the item under **Featured** in **Edit space**, or **None** to
-clear it. You can feature the published dashboard or app of any workbook inside
-the team space, at any depth. Until a workbook's dashboard or app is published,
-**Set as featured** and **Feature in** are disabled on it.
 
 ## Finding team spaces
 
@@ -439,6 +442,8 @@ access changes (see [Moving content into folders][ref-moving]).
 [ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-api-update]: /api-reference/folders/update-a-folder
 [ref-api-groups]: /api-reference/user-groups/list-groups
+[ref-api-deployments]: /api-reference/deployments/get-deployments
+[ref-api-list]: /api-reference/workspace/list-workspace-items
 [ref-cli-user-ids]: /reference/cli/users-and-access#users
 [ref-api-members]: /api-reference/folder-members/list-folder-members
 [ref-api-member-put]: /api-reference/folder-members/add-or-change-a-folder-member
