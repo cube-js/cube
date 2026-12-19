@@ -172,7 +172,7 @@ credential, though the CLI must still be [signed in](/reference/cli#log-in).
 Exchanging the session uses it up, so an iframe needs a new one.
 
 ```bash
-cube embed token --session-id "$SESSION_ID"
+EMBED_TOKEN=$(cube embed token --session-id "$SESSION_ID")
 ```
 
 | Option | Description |
@@ -182,15 +182,16 @@ cube embed token --session-id "$SESSION_ID"
 ### `embed dashboard`
 
 Show a published dashboard as an embedded view loads it for a user, including
-its widgets. Use it to check what an embed user gets before you ship. Needs
-access to the dashboard: without `--token`, the command runs as you.
+its widgets. Use it to check what an embed user gets before you ship. The
+command loads the dashboard as you, or, with `--token`, as the embed user the
+token belongs to. That user needs access to the dashboard.
 
 The command fails with `403` while signed embedding isn't allowed on the
 dashboard. A token from a [Creator Mode](/embedding/iframe/creator-mode)
 session loads it anyway.
 
 ```bash
-cube embed dashboard PUBLIC_ID --token "$(cube embed token --session-id "$SESSION_ID")"
+cube embed dashboard PUBLIC_ID --token "$EMBED_TOKEN"
 ```
 
 | Option | Description |
@@ -277,8 +278,7 @@ cube embed tenant delete-group acme-corp GROUP_ID
 ## App configuration
 
 The app configuration is what the Cube console and embedded views load to
-style and set themselves up: the app theme, the embedding defaults and which
-features are on.
+style and set themselves up.
 
 ### `app config`
 
