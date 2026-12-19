@@ -1277,6 +1277,7 @@ export class BaseQuery {
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
+      defaultMasks: this.defaultMasks(),
       subQueryFilters: this.options.subQueryFilters,
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
@@ -1349,6 +1350,7 @@ export class BaseQuery {
       // A mask the pre-aggregation can't render rules it out, so the match
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
+      defaultMasks: this.defaultMasks(),
       // A rollup can't serve a sub-query dimension that has to apply these
       subQueryFilters: this.options.subQueryFilters,
       subqueryJoins: this.options.subqueryJoins,
@@ -4144,14 +4146,21 @@ export class BaseQuery {
     return groupFilter.filterToWhere();
   }
 
-  public defaultMaskSql(memberType: string) {
-    const envMasks: Record<string, string | undefined> = {
-      string: getEnv('accessPolicyMaskString'),
-      time: getEnv('accessPolicyMaskTime'),
-      boolean: getEnv('accessPolicyMaskBoolean'),
-      number: getEnv('accessPolicyMaskNumber'),
+  /**
+   * What a masked member with no `mask` of its own returns, by its type.
+   * `null` masks it as `NULL`.
+   */
+  public defaultMasks(): Record<string, string | null> {
+    return {
+      string: getEnv('accessPolicyMaskString') ?? null,
+      time: getEnv('accessPolicyMaskTime') ?? null,
+      boolean: getEnv('accessPolicyMaskBoolean') ?? null,
+      number: getEnv('accessPolicyMaskNumber') ?? null,
     };
-    const envMask = envMasks[memberType];
+  }
+
+  public defaultMaskSql(memberType: string) {
+    const envMask = this.defaultMasks()[memberType];
     if (envMask !== undefined && envMask !== null) {
       if (memberType === 'number') {
         return `${envMask}`;

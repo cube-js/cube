@@ -144,6 +144,17 @@ impl MemberSymbol {
         }
     }
 
+    /// The member's declared `type`. A view member has its cube member's type.
+    pub fn member_type(&self) -> Option<&str> {
+        match self {
+            Self::Dimension(d) => Some(d.dimension_type()),
+            Self::TimeDimension(td) => td.base_symbol().member_type(),
+            Self::Measure(m) => Some(m.measure_type()),
+            Self::Ref(r) => r.referenced_member().member_type(),
+            Self::MemberExpression(_) => None,
+        }
+    }
+
     pub fn alias(&self) -> String {
         self.compiled_path().alias().clone()
     }
