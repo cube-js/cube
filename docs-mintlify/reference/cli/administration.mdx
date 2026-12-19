@@ -1,11 +1,12 @@
 ---
 title: Administration commands
-description: Manage account settings, OIDC token configs, signed embedding and the app configuration from the command line.
+description: Manage account settings, OIDC token configs and signed embedding, and read the app configuration, from the command line.
 ---
 
 These commands configure your Cube account as a whole: its settings, the OIDC
-tokens Cube issues to your cloud accounts, signed embedding and the app
-configuration. Use them to script an account's setup, or to check it from CI.
+tokens Cube issues to your cloud accounts and signed embedding. They also show
+the app configuration. Use them to script an account's setup, or to check it
+from CI.
 Each command names the [role][ref-roles] it needs.
 
 When you run the `tenant`, `oidc` or `embed tenant` commands with an API key,
@@ -185,10 +186,12 @@ Show a published dashboard as an embedded view loads it for a user, including
 its widgets. Use it to check what an embed user gets before you ship. The
 command loads the dashboard as you, or, with `--token`, as the embed user the
 token belongs to. Needs no role, only access to the dashboard. As you, that
-means read access to its workbook. An embed user can read every dashboard,
-unless each session you generated for their `externalId` passed
-[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then
-they can read only the dashboards those sessions named.
+means read access to its workbook. A token from a session generated with
+`internalId` has that Cube user's own access, so the same rule applies. A token
+from a session generated with `externalId` can read every dashboard, unless
+each session you generated for that `externalId` passed
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then it
+can read only the dashboards those sessions named.
 
 Either way, the command fails with `403` while signed embedding isn't allowed
 on the dashboard, so a run as you tests that flag too. A token from a
