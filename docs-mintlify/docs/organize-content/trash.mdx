@@ -43,9 +43,9 @@ it or moved it to the Trash (see [Share content][ref-sharing]):
   workbooks, moving it to the Trash and deleting it permanently also need a
   role that can create and edit workbooks. Restoring it doesn't.
 - **Admins** see an item in the Trash only if it, or something in it, is
-  shared with them. The exception is a workbook without an owner: admins have
-  **Full access** to it, so any admin can restore it. See [Assigning an
-  owner][ref-assign-owner].
+  shared with them. The exception is a workbook without an owner that went to
+  the Trash on its own: admins have **Full access** to it, so any admin can
+  restore it. See [Assigning an owner][ref-assign-owner].
 
 ## Moving to the Trash
 
@@ -108,9 +108,10 @@ inside it out of these places too.
   don't run until you restore it or its workbook.
 - The [report deliveries][ref-report-deliveries] of an exploration or a
   workbook in the Trash don't run, even by hand, until you restore it.
-- An [automation][ref-automations] that uses an exploration, a workbook's tab
-  or its dashboard skips its runs while that item is in the Trash, or its
-  workbook is.
+- An [automation][ref-automations] that uses an exploration in the Trash, or a
+  tab of a workbook in the Trash, skips its runs until you restore it. An
+  automation doesn't send a dashboard in the Trash, or one whose workbook is in
+  the Trash.
 
 ## Deletes that skip the Trash
 
@@ -153,8 +154,8 @@ its own name, not by the names of the items inside it. Click a row to open the
 item.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7b39e4a1-151c-4400-a381-39592c3a760a/-/format/auto/-/quality/smart/trash-page-v2-light.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and a row menu open with Delete permanently" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9a7251df-7935-4e19-b3c4-f363694b7e7b/-/format/auto/-/quality/smart/trash-page-v2-dark.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and a row menu open with Delete permanently" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7b39e4a1-151c-4400-a381-39592c3a760a/-/format/auto/-/quality/smart/trash-page-v2-light.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and an action menu open with Delete permanently" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9a7251df-7935-4e19-b3c4-f363694b7e7b/-/format/auto/-/quality/smart/trash-page-v2-dark.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and an action menu open with Delete permanently" />
 </Frame>
 
 ## Restoring items
@@ -288,9 +289,8 @@ workbook][ref-api-delete-workbook] or [Delete report][ref-api-delete-report].
 
 To move an item to the Trash instead, pass `trash=true` to the API request. A
 workbook goes with its dashboard, and a folder goes with everything inside it,
-as on the **Workspace** page. In the API, explorations and workbook tabs are
-both reports. The CLI commands have no Trash option, so from the CLI, send the
-request with [`cube api`][ref-cli-api]:
+as on the **Workspace** page. The CLI commands have no Trash option, so from
+the CLI, send the request with [`cube api`][ref-cli-api]:
 
 <Tabs>
   <Tab title="CLI">
@@ -319,8 +319,9 @@ items][ref-folders-several].
   </Tab>
 </Tabs>
 
-A tab in a workbook can't go to the Trash on its own. A bulk delete deletes a
-tab permanently, even with `"trash": true`.
+A tab in a workbook can't go to the Trash on its own. In the API, a tab is a
+report, as an exploration is. A bulk delete deletes a tab permanently, even
+with `"trash": true`.
 
 Without `trash`, deleting a folder that's already in the Trash deletes
 everything inside it. A folder outside the Trash is deleted on its own, and its
