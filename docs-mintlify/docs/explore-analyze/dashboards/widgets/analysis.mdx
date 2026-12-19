@@ -3,11 +3,11 @@ title: Analysis
 description: Run an AI analysis of the dashboard's data on demand and keep it on the dashboard for every viewer.
 ---
 
-Analysis widgets show an AI analysis of the data on the dashboard. Write a prompt — for example, _"Summarize the key trends and call out anything unusual"_ — and the configured [AI agent][ref-agents] writes a Markdown analysis based on the current dashboard state, including the data behind every chart and the values of any active [controls][ref-controls].
+Analysis widgets show an AI analysis of the data on the dashboard. Write a prompt, for example _"Summarize the key trends and call out anything unusual"_, and the configured [AI agent][ref-agents] writes a Markdown analysis of the dashboard as it is: the data behind every chart and the values of any active [controls][ref-controls]. Use an Analysis widget to put an executive summary at the top of a dashboard, call out anomalies and notable changes, or explain the numbers to stakeholders who won't dig into the charts. A [dashboard delivery][ref-deliveries] shows the widget's last published analysis. For a summary of the data each delivery sends, turn on the delivery's [**Include AI summary**][ref-delivery-ai-summary] option.
 
-## Adding an Analysis widget
+## Add an Analysis widget
 
-In the [dashboard builder][ref-workbooks], choose **Analysis** from the **Other** menu in the toolbar, or from the [insert menu on the canvas][ref-insert-menu]. The new widget is titled **Analysis** and opens with a prompt box holding a starter prompt, the agent picker, and **Run**. Edit the prompt and click **Run** to run the first analysis.
+In the [dashboard builder][ref-workbooks], choose **Analysis** from the **Other** menu in the toolbar, or from the [insert menu on the canvas][ref-insert-menu]. Edit the starter prompt and click **Run** to run the first analysis.
 
 <Frame>
   <img
@@ -22,71 +22,98 @@ In the [dashboard builder][ref-workbooks], choose **Analysis** from the **Other*
   />
 </Frame>
 
-Until the first run, the widget's only action is **Delete analysis**, a red trash button that appears when you hover the widget.
+To remove the widget before its first run, hover it and click **Delete analysis**. After that, **Delete analysis** is in the widget's settings menu.
 
-## Use cases
+## Write a prompt
 
-- Add an executive summary at the top of a dashboard
-- Surface anomalies or notable changes since the last refresh
-- Explain numbers to stakeholders who want context without diving into the charts
-- Write a TL;DR for periodic dashboard distributions
+Brief the agent as you would brief an analyst: the audience, the angle you want, and anything to call out. The agent sees the whole dashboard, so you can refer to charts and controls by name.
 
-## Writing a prompt
+## Choose the agent
 
-Write the prompt as if you were briefing an analyst — describe the audience, the angle you want, and any specific things to call out. The agent has access to the full dashboard context, so you can reference charts and controls by name.
+By default, an Analysis widget uses the dashboard's agent. When an analysis needs a particular [agent's][ref-agents] tools, model or guardrails, pick that agent in the agent picker next to **Run**. See [Which agent answers][ref-which-agent].
 
-## Editing and refreshing
+## Edit and refresh an analysis
 
-Once an analysis has run, the widget shows a freshness leaf and a settings menu with **Edit analysis** and **Delete analysis**:
+Once an analysis has run, you can change its prompt or run it again from the widget:
 
-- **Edit analysis** reopens the prompt box. **Run** saves the edited prompt and runs it; **Cancel** keeps the prompt and the analysis as they were.
-- The leaf's color shows how long ago the analysis ran, as on chart widgets, and its tooltip says when, for example _Refreshed 5 minutes ago_. Its popover holds **Refresh**, which runs the saved prompt again against the dashboard as it is now.
+- To change the prompt, open the settings menu and click **Edit analysis**. **Run** saves the edited prompt and runs it.
+- To update the analysis, click the freshness leaf, then **Refresh**. It runs the saved prompt against the dashboard as it is now. On a published dashboard, hover the widget to see the leaf. Its color shows how long ago the analysis ran, as on chart widgets.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-menu-light.png" alt="Analysis widget in the dashboard builder with its freshness leaf and its settings menu open on Edit analysis and Delete analysis" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-menu-dark.png" alt="Analysis widget in the dashboard builder with its freshness leaf and its settings menu open on Edit analysis and Delete analysis" />
 </Frame>
 
-In the builder, the leaf is always shown and a run is saved to the dashboard's draft: viewers see it once you publish. On a published dashboard, the leaf appears when you hover the widget.
+### Who sees a new analysis
 
-### What re-runs an analysis
+When someone who can edit the workbook clicks **Run** or **Refresh** on the published dashboard, the new analysis replaces the one every viewer sees. In the builder, a run goes into the draft, and viewers see it once the dashboard is published. When anyone else clicks **Run** or **Refresh**, the new analysis shows only in their own browser tab, and other viewers keep the published one. In an embed, only a [Creator Mode][ref-creator-mode] session publishes a run.
 
-An analysis runs again only when someone clicks **Refresh** on the widget's own leaf or **Run** in its prompt box, or on a published dashboard with [live refresh][ref-auto-refresh] on:
+### Keep an analysis up to date
 
-- **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf refreshes the charts and leaves every Analysis widget as it is.
-- Each refresh that live refresh runs also re-runs every Analysis widget that has already run. The new analysis stays in that browser tab and is not published. A widget that has never run is not run by live refresh.
+To update the analysis every viewer sees, someone who can edit the workbook [runs it again](#who-sees-a-new-analysis) on the published dashboard, or runs it in the builder and then publishes the dashboard. To publish the draft's analysis without the draft's other changes, [point the widget at the draft's thread](#show-another-thread). Refreshing the dashboard's charts doesn't re-run an analysis: **Refresh all charts** on the dashboard's [freshness][ref-freshness] leaf leaves every Analysis widget as it is.
 
-## Outdated warning
+[Live refresh][ref-auto-refresh] is the exception. On a published dashboard, each live refresh also re-runs every Analysis widget that has already run, except where [nothing runs the widget](#control-what-viewers-see). The new analysis stays in that browser tab and isn't published.
 
-When the dashboard's control values, SQL parameters, or charts differ from the state the analysis ran against, a warning icon appears beside the leaf; on a published dashboard, it shows with the leaf when you hover the widget. Its tooltip reads _This analysis may not reflect the current filters, parameters, or charts. Refresh to update it._ The analysis stays on screen; click **Refresh** to run it against the dashboard as it is now.
+## Spot an outdated analysis
+
+A warning icon beside the leaf shows that the analysis may not match the dashboard's current controls, SQL parameters or charts. The analysis stays on screen. Click **Refresh** to run it against the dashboard as it is now. On a published dashboard, the icon shows with the leaf when you hover the widget.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/outdated-warning-light.png" alt="Analysis widget on a published dashboard with the warning icon beside its freshness leaf and the tooltip This analysis may not reflect the current filters, parameters, or charts" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/outdated-warning-dark.png" alt="Analysis widget on a published dashboard with the warning icon beside its freshness leaf and the tooltip This analysis may not reflect the current filters, parameters, or charts" />
 </Frame>
 
-## Choosing the agent
+## Control what viewers see
 
-By default, an Analysis widget uses the agent configured at the dashboard level. You can override the agent per widget when you need a particular [agent's][ref-agents] tooling, model, or guardrails for a specific analysis. Use the agent picker next to the **Run** button. See [Which agent answers][ref-which-agent].
-
-## What viewers see
-
-Each run of the widget creates an AI thread. When a run is saved, the widget keeps that thread's ID in `threadId` in its configuration. Viewers loading the published dashboard see the analysis of that thread without it running again. To point a published widget at another thread from the command line, use [`workbooks ai-thread`][ref-cli-ai-thread].
+Viewers loading the published dashboard see the last published analysis without it running again.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-light.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-dark.png" alt="Analysis widget on a published dashboard showing its stored analysis, with the freshness leaf shown on hover" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-light.png" alt="Analysis widget on a published dashboard showing its published analysis, with the freshness leaf shown on hover" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/analysis/analysis-published-dark.png" alt="Analysis widget on a published dashboard showing its published analysis, with the freshness leaf shown on hover" />
 </Frame>
 
-A widget with no stored analysis shows one of these instead:
+A widget with no published analysis shows that it has none. If the widget has a prompt, viewers can click **Run** to run it. Otherwise, someone who can edit the workbook has to write and run the prompt in the builder, then publish the dashboard.
 
-- With a prompt that has never run: _Analysis is not run yet_, with a **Run** button.
-- With no prompt: _No analysis available yet. Edit the dashboard to create one._
-- With no configuration at all: _No analysis available yet. Run the analysis in the dashboard editor and publish your changes._
+Nothing runs the widget in these places, so it shows only its published analysis:
 
-A viewer's **Refresh** or **Run** publishes the new analysis for everyone when that viewer can edit the workbook; in an embed, only a [Creator Mode][ref-creator-mode] session can. For any other viewer, the new analysis shows in their browser tab only, and everyone else keeps seeing the published one.
+- an embed with **Allow AI summary widgets in embeds** (`showAiWidgets`, see [Feature visibility][ref-feature-visibility]) turned off;
+- [PNG and PDF downloads][ref-downloads];
+- [dashboard deliveries][ref-deliveries].
 
-In an embed with **Allow AI summary widgets in embeds** (`showAiWidgets`, see [Feature visibility][ref-feature-visibility]) turned off, and in [PNG and PDF downloads][ref-downloads] and [deliveries][ref-deliveries], the widget shows its stored analysis with no **Run** or **Refresh**, and live refresh doesn't re-run it.
+### Show another thread
+
+To publish the analysis from the draft without publishing the draft's other changes, point the published widget at the draft widget's AI thread. Each run of an Analysis widget creates a thread, and the widget keeps that thread's ID in `threadId` in its configuration. You can use any thread that an Analysis widget of this workbook created, such as an earlier run's. Any other thread, such as one from [Analytics Chat][ref-analytics-chat], shows no analysis.
+
+<Tabs>
+
+<Tab title="CLI">
+
+```bash
+cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --thread-id THREAD_ID
+```
+
+See [`workbooks ai-thread`][ref-cli-ai-thread] in the CLI reference for where to find the widget and thread IDs.
+
+</Tab>
+
+<Tab title="API">
+
+Send `POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread` ([Update published dashboard AI widget thread][ref-api-ai-thread]):
+
+```json
+{
+  "widgetId": "WIDGET_ID",
+  "threadId": "THREAD_ID"
+}
+```
+
+To find the IDs, use [Get workbook][ref-api-get-workbook]. Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. A widget with a saved run holds that run's thread ID in `config.threadId`: under `dashboardDraft` for a run in the draft, and under `dashboardPublished` for the published dashboard.
+
+</Tab>
+
+</Tabs>
+
+Cube publishes a new version of the dashboard that changes only this widget, and leaves the draft's other changes unpublished.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-agents]: /admin/ai
@@ -99,4 +126,8 @@ In an embed with **Allow AI summary widgets in embeds** (`showAiWidgets`, see [F
 [ref-feature-visibility]: /embedding/iframe/feature-visibility#ai
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
+[ref-delivery-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
 [ref-cli-ai-thread]: /reference/cli/workspace#workbooks-ai-thread
+[ref-api-ai-thread]: /api-reference/workbooks/update-published-dashboard-ai-widget-thread
+[ref-api-get-workbook]: /api-reference/workbooks/get-workbook
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
