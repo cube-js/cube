@@ -853,6 +853,12 @@ impl SqlServiceImpl {
                 }
                 SystemCommand::Repartition { partition_id } => {
                     let partition = self.db.get_partition(partition_id).await?;
+                    if partition.get_row().is_active() {
+                        return Err(CubeError::user(format!(
+                            "Partition {} is active: only an inactive partition can be repartitioned",
+                            partition_id
+                        )));
+                    }
                     self.cluster.schedule_repartition(&partition).await?;
                     Ok(DataFrame::empty().into())
                 }
@@ -1999,7 +2005,7 @@ mod tests {
     use std::time::Duration;
     use std::{env, fs};
 
-    use crate::metastore::job::JobType;
+    use crate::metastore::job::{Job, JobType};
     use crate::store::compaction::CompactionService;
     use crate::table::parquet::CubestoreMetadataCacheFactoryImpl;
     use async_compression::tokio::write::GzipEncoder;
@@ -4878,6 +4884,89 @@ LIMIT 10000"#,
             })
             .start_test(async move |services| {
                 assert_repartition_drains_and_keeps_aggregate_data(&services).await
+            })
+            .await;
+        Ok(())
+    }
+
+    async fn repartition_jobs(services: &CubeServices) -> Result<Vec<IdRow<Job>>, CubeError> {
+        Ok(services
+            .meta_store
+            .all_jobs()
+            .await?
+            .into_iter()
+            .filter(|j| {
+                matches!(
+                    j.get_row().job_type(),
+                    JobType::Repartition | JobType::RepartitionChunk | JobType::RepartitionRange(_)
+                )
+            })
+            .collect())
+    }
+
+    #[tokio::test]
+    async fn repartition_skips_active_partition() -> Result<(), CubeError> {
+        Config::test("repartition_skips_active_partition")
+            .start_test(async move |services| {
+                let service = &services.sql_service;
+                service.exec_query("CREATE SCHEMA foo").await?;
+                service
+                    .exec_query("CREATE TABLE foo.numbers (num int)")
+                    .await?;
+                service
+                    .exec_query("INSERT INTO foo.numbers (num) VALUES (1), (2), (3)")
+                    .await?;
+
+                let partition = services
+                    .meta_store
+                    .get_active_partitions_by_index_id(1)
+                    .await?
+                    .into_iter()
+                    .next()
+                    .expect("active partition");
+
+                let err = service
+                    .exec_query(&format!("SYS REPARTITION {}", partition.get_id()))
+                    .await
+                    .expect_err("SYS REPARTITION must refuse an active partition");
+                assert!(err.message.contains("is active"), "{}", err.message);
+                assert!(repartition_jobs(&services).await?.is_empty());
+
+                services.cluster.schedule_repartition(&partition).await?;
+                services
+                    .injector
+                    .get_service_typed::<SchedulerImpl>()
+                    .await
+                    .schedule_repartition_if_needed(&partition)
+                    .await?;
+                assert!(repartition_jobs(&services).await?.is_empty());
+
+                // A repartition job left on an active partition must stay deleted: the
+                // scheduler's DeleteJob handler must not recreate it.
+                let chunk = services
+                    .meta_store
+                    .get_chunks_by_partition(partition.get_id(), false)
+                    .await?
+                    .into_iter()
+                    .next()
+                    .expect("chunk");
+                services
+                    .meta_store
+                    .add_job(Job::new(
+                        RowKey::Table(TableId::Chunks, chunk.get_id()),
+                        JobType::RepartitionChunk,
+                        services.cluster.server_name().to_string(),
+                    ))
+                    .await?;
+                service.exec_query("SYS KILL ALL JOBS").await?;
+                for _ in 0..40 {
+                    assert!(
+                        repartition_jobs(&services).await?.is_empty(),
+                        "repartition job recreated for an active partition"
+                    );
+                    Delay::new(Duration::from_millis(50)).await;
+                }
+                Ok::<(), CubeError>(())
             })
             .await;
         Ok(())
