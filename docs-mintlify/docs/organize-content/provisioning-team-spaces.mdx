@@ -12,9 +12,11 @@ only the team spaces that are missing.
 ## Prerequisites
 
 - An admin's [API key][ref-api-keys] with **All deployments**, which listing
-  groups requires, and **All endpoints** or the four endpoints below. To add
-  members to a team space that the script didn't create, the key's owner also
-  needs **Full access** to that team space (see
+  groups requires. A key limited to specific endpoints needs **Get
+  deployments**, **List groups**, **List folders**, **Create a folder** and
+  **Add or change a folder member**.
+- To add members to a team space that the script didn't create, the key's owner
+  also needs **Full access** to that team space (see
   [Troubleshooting](#adding-a-member-fails-with-403)).
 - The ID of the deployment whose workspace gets the team spaces. Run `cube
   deployments list`, or call [Get deployments][ref-api-deployments].
@@ -23,8 +25,8 @@ only the team spaces that are missing.
 
 For each department:
 
-1. Find its group's ID. List user groups with `search` set to the group's name,
-   and take the `id` of the group whose `name` matches exactly: `search`
+1. Find its group's ID. List groups with `search` set to the group's name, and
+   take the `id` of the group whose `name` matches exactly: `search`
    matches any part of a name, so `Sales` also returns `Sales Ops`. Groups that
    your identity provider syncs over SCIM have the same names in Cube.
 2. Find out whether its team space exists. List folders with `teamSpace=true`
@@ -54,7 +56,7 @@ cube api PUT /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID/members -d '{"g
   </Tab>
   <Tab title="API">
 
-1. [List user groups][ref-api-groups] with `search`.
+1. [List groups][ref-api-groups] with `search`.
 2. [List folders][ref-api-list-folders] with `teamSpace=true`.
 3. [Create a folder][ref-api-create]:
 
