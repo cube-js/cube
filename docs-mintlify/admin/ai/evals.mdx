@@ -107,7 +107,9 @@ On the **Evals** tab, click **Run eval** and choose what to test:
   deploy branch. It starts on the branch you have open.
 - **Questions:** **All questions**, or one question file, listed with its
   number of questions. It appears only when the branch's questions come from
-  more than one file.
+  more than one file. A run asks at most 500 questions. With more, it fails
+  without asking any, so [split a larger set across files](#authoring-benchmark-questions)
+  and pick one of 500 or fewer.
 - **Agent:** **Auto**, or one of the agents in the `agents` list of
   [`agents/config.yml`](/admin/ai/multi-agent). It appears only when that
   list has agents.
@@ -143,6 +145,12 @@ Click **Run**. The run continues in the background, and the list on the
 | **Accuracy** | The share of questions that passed, as `NN% (passed/total)`. |
 | **Created by** | Who started the run. |
 | **Last updated** | When the run finished, or when it started if it's still in progress. |
+
+Cube checks your [AI tokens](/admin/account-billing/ai-tokens) before it starts
+a run and before it grades each question. When they're used up or an
+[AI token budget](/admin/account-billing/ai-tokens#cap-ai-spend) is reached,
+**Run** doesn't start the run and shows why. A run that runs out partway ends
+**Failed** and keeps the results of the questions graded so far.
 
 Click a run to see its results. To remove a run and its results, select
 **Delete run** in its row's menu, then select **Delete run** again in the
@@ -229,8 +237,11 @@ To set up the workflow:
 The gate is all or nothing: there's no accuracy threshold, and a single
 question that doesn't return `pass` fails the job, `review` included. To keep
 questions that often get `review` out of the gate, put the questions you gate
-on in one file and the others in other files. In CI, run only the gated file
-with the CLI's `--file` or the API's `questionFile`.
+on in one file and the others in other files. In CI, run only the gated file,
+of at most 500 questions, with the CLI's `--file` or the API's `questionFile`.
+A run that runs out of AI tokens fails the job. So does a run that can't start
+for lack of them, and the CLI or API doesn't say why (see
+[Limitations](#limitations)).
 
 <Tabs>
 <Tab title="CLI">
@@ -548,3 +559,14 @@ A few more things to know about the judge:
   first 25 rows in query order and a sample of up to 50 rows, each block capped
   at 20,000 characters. It also gets the true row counts, so it decides on row
   count with the real numbers.
+
+## Limitations
+
+- A **Failed** run doesn't say why it failed. With no results, it may ask more
+  than 500 questions, or the branch's question files may not load: check the
+  counts in the **Questions** selector. With some results, it may have run out
+  of [AI tokens](/admin/account-billing/ai-tokens) partway. Its accuracy then
+  covers only the graded questions, so don't compare it with a full run.
+- When AI tokens are used up or a budget is reached, the CLI and the API refuse
+  to start a run without saying why: they answer `500` with `Unexpected error`.
+  To see the reason, start the run from the **Run eval** dialog.
