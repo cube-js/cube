@@ -105,7 +105,8 @@ your deployment's, and `cube workspace list DEPLOYMENT_ID --search NAME`, or
 folder by name. [List folder members][ref-api-members] returns the `id` of each
 user and group already in the folder. To add a group, take its `id` from `cube
 api GET /api/v1/user-groups -q search=NAME` ([List groups][ref-api-groups]). To
-add a user, see [Users][ref-cli-user-ids] for where to find their `id`.
+add a user, send their `id` as `userId` instead of `groupId`. See
+[Users][ref-cli-user-ids] for where to find it.
 
 <Tabs>
   <Tab title="CLI">
@@ -222,10 +223,9 @@ clear it.
 
 The featured item shows as a link at the bottom of the team space's card and
 under its description in the header, and opens the published dashboard or app.
-The link shows only to people who can open the item, while it's published and
-in the team space. So it's gone while the item is in the [Trash][ref-trash],
-moved out or unpublished, and comes back when you restore, move back or
-republish it.
+The link shows only to people who can open the item, and only while the item is
+published and in the team space. It comes back when you restore the item from
+the [Trash][ref-trash], move it back or republish it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f07a9da9-91a9-42a0-ba65-3ef70e1871bd/-/format/auto/-/quality/smart/team-space-featured-light.png" alt="Marketing team space with the Marketing overview link under its description, and the flag after Marketing overview in the list between the Campaign performance and Web traffic workbooks" />
