@@ -1,6 +1,6 @@
 ---
 title: Troubleshooting drill-through
-description: Find out why a chart offers no Open in item or a disabled one, or warns on its drill-through icon, and make the drill-through work again.
+description: Find out why a chart offers no Open in item or a disabled one, warns on its drill-through icon, or why its target shows Unable to filter by, and make the drill-through work again.
 ---
 
 A chart with a [drill-through][ref-drill-through] checks its target when the published dashboard opens. When the target can't take the drill-through, the chart offers no **Open in** item. When the viewer can't open the target, the item is disabled. Either way, the chart's drill-through icon is in the warning color, and its tooltip starts with "Drill-through unavailable:" and gives the reason.
@@ -22,8 +22,10 @@ To make the drill-through work again, open the chart's [drill-through dialog][re
 
 - **The target lacks a filter.** On a target you can edit, **Save** enables the missing filters. On one you can only view, or one that requires review, the dialog names the owner to ask.
 - **The target was never published.** **Save** changes only its draft, so the target also needs publishing.
-- **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask.
+- **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. When the dashboard you are editing has since taken the slug, the dialog keeps **Save** disabled, because a chart can't drill through to its own dashboard: pick another dashboard.
 - **The target was deleted.** Pick another dashboard, or remove the drill-through.
+
+When the target is a published app that you converted back into a dashboard in its draft, and you can edit it, the dialog checks that draft as a dashboard instead of the published app. It shows a box for each dimension the draft can't take, and **Save** adds those filters to the draft without publishing it.
 
 ## The Open in item is disabled
 
@@ -40,8 +42,23 @@ When the menu offers the item but it can't open the target, the item is shown di
 
 When the viewer can't open the target, or it couldn't be loaded, the drill-through icon is in the warning color too, and its tooltip gives the disabled item's reason after "Drill-through unavailable:", such as "Drill-through unavailable: you don't have access to the target dashboard".
 
+## The target shows Unable to filter by
+
+When the target dashboard opens with a value that it can't apply, it drops the value from the URL and shows "Unable to filter by" followed by the field's title, once for each such field. A value is dropped when none of the steps in [How the target applies the values][ref-applies-values] take it, or when the placed filters on its field can't apply it:
+
+- **The field has several filters.** The value goes to the enabled filters with its condition, as described in [Several filters on one field][ref-several-filters]. The message shows when none of those can apply it, even when a filter on the field with another condition could.
+- **The filter's allowed values exclude the value.** Its **Allowed values** keep none of what the link carries.
+- **The filter can't take the value's condition,** such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
+- **The filter is Disabled.** A filter whose [visibility][ref-visibility] is **Disabled** takes no value, so a field whose filters are all Disabled shows the message.
+
+To fix it, give the target a filter on the field that can take the value: place one, enable a Disabled one, or widen its **Allowed values**.
+
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-adding]: /docs/explore-analyze/dashboards/drill-through#adding-a-drill-through
 [ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-apps]: /docs/explore-analyze/apps
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
+[ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
+[ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
