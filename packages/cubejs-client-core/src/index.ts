@@ -18,6 +18,7 @@ import {
   Query,
   QueryOrder,
   QueryType,
+  TimeDimension,
   TransformedQuery,
   UsedPreAggregation
 } from './types.js';
@@ -86,6 +87,20 @@ export type QueryRecordType<T extends DeeplyReadonly<Query | Query[]>> =
   T extends DeeplyReadonly<Query[]> ? QueryArrayRecordType<T> :
     T extends DeeplyReadonly<Query> ? SingleQueryRecordType<T> :
       never;
+
+type QueryTimeDimension<T> = T extends { timeDimensions?: readonly (infer U)[]; } ? U : never;
+
+/**
+ * What `CubeApi.sql()` resolves with: a `SqlQuery` per query for an array or a `compareDateRange` query.
+ * Where the type can't show whether `compareDateRange` is set (a `Query` value, time dimensions from
+ * variables or a conditional), check `Array.isArray()` on the result.
+ */
+export type SqlQueryResult<T extends DeeplyReadonly<Query | Query[]>> =
+  0 extends (1 & T) ? SqlQuery :
+    T extends readonly unknown[] ? SqlQuery[] :
+      [Extract<QueryTimeDimension<T>, { compareDateRange: readonly unknown[] }>] extends [never] ? SqlQuery :
+        TimeDimension extends QueryTimeDimension<T> ? SqlQuery :
+          SqlQuery[];
 
 export interface UnsubscribeObj {
   /**
@@ -780,14 +795,27 @@ class CubeApi {
     ) as UnsubscribeObj;
   }
 
-  public sql(query: DeeplyReadonly<Query | Query[]>, options?: LoadMethodOptions): Promise<SqlQuery>;
+  public sql<QueryType extends DeeplyReadonly<Query | Query[]>>(
+    query: QueryType,
+    options?: LoadMethodOptions,
+  ): Promise<SqlQueryResult<QueryType>>;
 
-  public sql(query: DeeplyReadonly<Query | Query[]>, options?: LoadMethodOptions, callback?: LoadMethodCallback<SqlQuery>): UnsubscribeObj;
+  public sql<QueryType extends DeeplyReadonly<Query | Query[]>>(
+    query: QueryType,
+    options?: LoadMethodOptions,
+    callback?: LoadMethodCallback<SqlQueryResult<QueryType>>,
+  ): UnsubscribeObj;
 
   /**
-   * Get generated SQL string for the given `query`.
+   * Get the SQL that Cube generates for the given `query`. Resolves with a
+   * `SqlQuery`, or with an array of them for an array of queries or a query
+   * with `compareDateRange` (see `SqlQueryResult`).
    */
-  public sql(query: DeeplyReadonly<Query | Query[]>, options?: LoadMethodOptions, callback?: LoadMethodCallback<SqlQuery>): Promise<SqlQuery> | UnsubscribeObj {
+  public sql<QueryType extends DeeplyReadonly<Query | Query[]>>(
+    query: QueryType,
+    options?: LoadMethodOptions,
+    callback?: LoadMethodCallback<SqlQueryResult<QueryType>>,
+  ): Promise<SqlQueryResult<QueryType>> | UnsubscribeObj {
     return this.loadMethod(
       () => this.request('sql', {
         query,

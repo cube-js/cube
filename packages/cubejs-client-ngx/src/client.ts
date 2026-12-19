@@ -3,12 +3,13 @@ import { Observable, from, BehaviorSubject } from 'rxjs';
 import cube, {
   CubeApi,
   CubeApiOptions,
+  DeeplyReadonly,
   DryRunResponse,
   LoadMethodOptions,
   Meta,
   Query,
   ResultSet,
-  SqlQuery,
+  SqlQueryResult,
 } from '@cubejs-client/core';
 
 export type CubeConfig = {
@@ -67,10 +68,10 @@ export class CubeClient {
     return from(this.apiInstance().load(query, options) as Promise<ResultSet<any>>);
   }
 
-  public sql(
-    query: Query | Query[],
+  public sql<QueryType extends DeeplyReadonly<Query | Query[]>>(
+    query: QueryType,
     options?: LoadMethodOptions
-  ): Observable<SqlQuery> {
+  ): Observable<SqlQueryResult<QueryType>> {
     return from(this.apiInstance().sql(query, options));
   }
 
