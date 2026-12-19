@@ -262,13 +262,31 @@ on its card.
   />
 </Frame>
 
-You can attach up to 5 images and up to 5 other files to one message. Images
-can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each. If a file
-can't be uploaded, its card says **Upload failed**.
+You can attach up to 5 images and up to 5 other files to one message. JPEG,
+PNG, GIF, and WebP files count as images. Any other file, including an image in
+another format, can be up to 10 MB. The 10 MB limit in the **+** menu doesn't
+apply to files that count as images: Cube scales large ones down.
 
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
 instead.
+
+### When a file fails
+
+If a file fails for one of the reasons below, you see an error that names the
+file. A file that fails to upload when you send the message also shows
+**Upload failed** on its card.
+
+| Reason | What to do |
+| --- | --- |
+| The file is larger than 10 MB and isn't a JPEG, PNG, GIF, or WebP image | Compress or split it, then attach it again. |
+| The image is damaged, or still too large after Cube scales it down | If the image opens on your device, save a smaller copy as JPEG and attach that. If it doesn't open, attach an undamaged copy. |
+| The file is empty | Attach a file with content. |
+| It's a folder | Attach the files in the folder instead. |
+| The file can't be read, for example because it's stored only in the cloud | Save the file to your device, then attach it again. |
+| Too many uploads in the last hour | Try again later. |
+| Attachment storage is full | Start a new chat and attach the file there: each chat has its own limit. If the error comes back, you or your account reached the limit across all chats. Contact [Cube support](/admin/account-billing/support). |
+| The upload didn't go through | Check your connection and send again. |
 
 ## Queued messages
 
@@ -328,13 +346,13 @@ conversation, so you can continue in the same chat.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-light.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/c6e4a456-681e-4ff5-8925-009ea83d2ee8/-/format/auto/-/quality/smart/context-usage-light.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-dark.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/d371d135-4cd2-4f9f-b1f7-52efe4392337/-/format/auto/-/quality/smart/context-usage-dark.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
 </Frame>
 
