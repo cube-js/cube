@@ -7,7 +7,8 @@ You can make a dashboard match your brand or the app it's embedded in. From the
 **Theme** tab in the dashboard builder, set the dashboard's background, the cards of
 its widgets, their titles and text, and the look of its controls.
 
-Styling belongs to one dashboard. It applies to the dashboard in Cube and to its
+Each dashboard has its own styling: a theme, plus the changes you make on this dashboard.
+It applies to the dashboard in Cube and to its
 [embedded view](/embedding/iframe/dashboards), with [private](/embedding/iframe/auth/private)
 and [signed](/embedding/iframe/auth/signed) embedding alike.
 
@@ -39,7 +40,7 @@ mode, Cube turns light colors dark and dark colors light, so `#FFFFFF` cards bec
 dark cards.
 
 To reuse the styling on other dashboards, open the **⋮** menu next to the theme picker
-and choose **Save as...** (see [Create a custom theme][ref-themes-create]).
+and choose **Save as...** (see [Create a theme][ref-themes-create]).
 
 ## Go back to the theme's values
 
@@ -57,10 +58,9 @@ The dashboard canvas as a whole.
 | Background | Dashboard background color                  | `#F9F9FB` |
 | Padding    | Outer padding around the dashboard grid     | `16px`    |
 
-When neither the dashboard nor its theme sets a background, the canvas has the same
-background as Cube's own pages, such as **Home**. A new dashboard is one such case: it
-has no theme assigned, although its theme picker shows **Cube**. A dashboard with the
-built-in **Cube** theme assigned uses that theme's `#F9F9FB` instead.
+A new dashboard uses the built-in **Cube** theme, but its canvas has the same background
+as Cube's own pages, such as **Home**, instead of the theme's `#F9F9FB`. To change it, set
+**Background**.
 
 ### Widgets
 
