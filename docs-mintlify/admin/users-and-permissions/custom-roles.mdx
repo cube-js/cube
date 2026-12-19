@@ -98,11 +98,17 @@ role's license tier. A user's tier is the highest Base role among all of their r
 | Developer | Explorer's work, plus developer features, such as editing agents.     |
 
 The tier gates features, such as creating a workbook (Explorer) or editing an
-agent (Developer). It doesn't gate deployment actions, such as **Edit data
-model**: an action a policy grants works at any tier. The role builder keeps
-the two in line by [raising the Base role to
-Developer](#auto-bump-to-developer) when you grant an action outside the
-fourteen it allows at any tier.
+agent (Developer). It doesn't gate most deployment actions, such as **Edit data
+model**: they work at any tier once a policy grants them. Starting an
+automation run yourself or [asking a follow-up question about
+one](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run) is
+different: it also needs the Explorer or Developer tier, even with **Manage
+all automations**.
+
+The role builder [raises the Base role to Developer](#auto-bump-to-developer)
+when you grant an action outside the fourteen it allows at any tier. The
+automation actions are among those fourteen, so if the role's users should
+start runs, set the Base role to at least **Explorer** yourself.
 
 <Frame>
   <img
@@ -269,19 +275,19 @@ adds later, or check the actions you need:
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
 | Data model  | Query data sources with SQL         | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, [`run_source_query`][ref-mcp-server-run-source-query] on the MCP server, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in Explore, workbooks, drill-downs and chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. With **Edit data model**, also needed to start a [Snowflake semantic view][ref-snowflake-semantic-views] push or pull. With **Edit data model** and access to **Settings → Data sources**, also needed to see the button that [sets up Metric View sync for a data source that `driver_factory` serves][ref-databricks-metric-views-driver-factory]. Also needed to render Jinja templates when exporting to [Apache Ossie][ref-apache-ossie] or building [Databricks Metric Views][ref-databricks-metric-views]. |
-| AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
+| AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards. Also needed for an [automation run][ref-automation-runs] that uses the agent with your data access, and to ask about a run.                                                                                                       |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause and delete existing scheduled tasks across the deployment. Also run, pause and delete [report deliveries][ref-report-deliveries-manage]. Each runs with its owner's access. |
 | AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. |
 | AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner's runs, download their files or see their change requests, use **Manage all automations**. |
-| AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
+| AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. Starting a run or asking about one, even as the owner, also needs the Explorer or Developer [tier](#base-role), and **Access AI agents** if the automation runs an agent. To read the agent's conversation in a run that used someone else's access, you need **Access chat history**, unless that person shares the chat with you. Asking about such a run takes **Access chat history** even if the chat is shared with you. |
 | Evaluations | View evaluations                    | See [eval runs][ref-evals], their status, scores and results. In Cube, opening **Evals** also needs **View data model**, **Edit data model** or **Edit data model on dev branches**. |
 | Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
 | Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
 | Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
-| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also shows what the agent answered in a run of your own [automation][ref-automation-runs] that someone else started with **Run now** or the Platform API. In Cube, **View all automations** and **Manage all automations** show that answer too. On the [MCP server][ref-mcp-server-automation-runs], `read_automation_run` returns the answer of a run that used someone else's access only with **Access chat history**. **View all automations** and **Manage all automations** don't count there. |
+| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also lets you read the agent's conversation in an [automation run][ref-automation-runs] that used someone else's access, such as a run of your own automation that someone else started with **Run now**. The same goes for reading the run's answer with `read_automation_run` on the [MCP server][ref-mcp-server-automation-runs]. To open the run, you must also own the automation or have **Manage all automations**. To ask about the run, you also need **Access AI agents** and the Explorer or Developer [tier](#base-role). |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `build_pre_aggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
 
@@ -368,7 +374,9 @@ For someone who consumes dashboards and chats but never edits anything.
     Check **Access deployment** and **Download data**. To let the user chat with
     the agent and set up automations, also check **Access AI agents** and
     **Create automations**. The role builder [allows all four at any
-    tier](#auto-bump-to-developer), so the role stays a Viewer.
+    tier](#auto-bump-to-developer), so the role stays a Viewer. A Viewer can't
+    start an automation run or ask about one. For that, set the Base role to
+    **Explorer** instead.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -553,7 +561,7 @@ The API checks the request, not the role builder's rules:
   role that carries one. A user whose only role has none has no license tier and
   can't sign in.
 - **Tier:** not checked against the actions when you save the role. A lower
-  tier gates features but not the actions a policy grants (see [Base
+  tier gates features but not most of the actions a policy grants (see [Base
   role](#base-role)). Send `AIBIDevelop` when the role grants any deployment
   action outside the [fourteen the role builder allows at any
   tier](#auto-bump-to-developer), so the tier matches what the builder would

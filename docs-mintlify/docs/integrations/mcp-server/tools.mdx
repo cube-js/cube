@@ -493,10 +493,10 @@ cost or other details. `read_automation_run` can't read them either, just as Cub
 
 A run uses its owner's access, unless someone started it with **Run now** or the Platform
 API: then it uses theirs ([access to automations][ref-automation-access]).
-`read_automation_run` with `view: "result"` returns the answer of a run that used someone
-else's access only if you have **Access chat history** on the deployment. That includes a
-run of your own automation that someone else started. **View all automations** and **Manage
-all automations** don't count here, even where they show the answer in Cube.
+To get the answer of a run that used someone else's access with `view: "result"`, you need
+**Access chat history** on the deployment, unless that person shares the run's chat with you.
+The same goes for a run of your own automation that someone else started. **View all
+automations** and **Manage all automations** don't give you the answer, here or in Cube.
 
 ## Data model editing
 
