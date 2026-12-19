@@ -383,9 +383,11 @@ that other users created stay theirs.
 A schedule that moves runs with the new owner's data access from then on,
 and still delivers to the recipients the previous owner chose. A schedule
 that was running keeps running, and a paused one stays paused. An
-[alert][ref-alerts-reset] that moves starts over: it forgets its remembered
-values, whether its condition held and its last check. So its next check
-notifies if its condition holds.
+[alert][ref-alerts-reset] that moves starts over: it forgets its last check
+and whether its condition held, so its next check notifies if the condition
+holds. The alert also forgets its [remembered values][ref-alerts-remembered],
+so a **changes by** or **is unusual** alert on a chart without a time
+dimension compares only with checks made after the move.
 
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
@@ -614,6 +616,7 @@ Requests aren't available to embedded users.
 [ref-trash]: /docs/organize-content/trash
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
 [ref-alerts-reset]: /docs/explore-analyze/alerts#when-an-alert-notifies
+[ref-alerts-remembered]: /docs/explore-analyze/alerts#comparing-with-previous-checks
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-automations]: /docs/explore-analyze/automations
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
