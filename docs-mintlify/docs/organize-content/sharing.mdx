@@ -383,11 +383,11 @@ that other users created stay theirs.
 A schedule that moves runs with the new owner's data access from then on,
 and still delivers to the recipients the previous owner chose. A schedule
 that was running keeps running, and a paused one stays paused. An
-[alert][ref-alerts-reset] that moves starts over: it forgets its last check
-and whether its condition held, so its next check notifies if the condition
-holds. The alert also forgets its [remembered values][ref-alerts-remembered],
-so a **changes by** or **is unusual** alert on a chart without a time
-dimension compares only with checks made after the move.
+[alert][ref-alerts-reset] that moves starts over: it forgets its last check,
+its [remembered values][ref-alerts-remembered], and whether its condition
+held. Its next check notifies if the condition holds. On a chart without a
+time dimension, though, a **changes by** alert can notify only from its second
+check after the move, and an **is unusual** alert only from its ninth.
 
 [Automations][ref-automations] that use the dashboard and
 [report deliveries][ref-report-deliveries] to Google Sheets don't move with
