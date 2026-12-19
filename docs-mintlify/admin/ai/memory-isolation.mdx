@@ -176,11 +176,12 @@ agent change the org memory.
 ## Limitations
 
 - The `auto` space has no space page, so you can't delete Auto's query
-  memories. In the single-agent setup, set `memory_mode: disabled` at the root
-  of `agents/config.yml` in each deployment whose agent shouldn't use them. In
-  a multi-agent setup, Auto takes no properties: to keep users off its
-  memories, set a default agent and turn off **Let users choose Auto**, as
-  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
+  memories. Set `memory_mode: disabled` at the root of `agents/config.yml` in
+  each deployment whose Auto shouldn't use them. In a multi-agent setup, keep
+  the other agents and spaces in another file under `agents/`, since a file
+  can't mix root-level properties with `spaces` or `agents` lists. To keep
+  users off Auto instead, set a default agent and turn off **Let users choose
+  Auto**, as [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
   describes.
 - With `memory_mode: disabled`, agents can't change the files on the Memory
   page. To change them, switch the mode back first.

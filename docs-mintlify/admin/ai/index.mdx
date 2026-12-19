@@ -1,6 +1,6 @@
 ---
 description: Configure the agent that ships with every Cube deployment as code — its model, runtime, views, memory, query timeout and starter prompts.
-title: Overview
+title: Agent configuration
 ---
 
 Every Cube deployment ships with an agent that powers AI features such as
@@ -14,16 +14,14 @@ live in the same place.
 This page covers the single agent every deployment has, called **Auto**. To run
 several agents in one deployment, see [Multi-agent](/admin/ai/multi-agent).
 
-## Agent configuration
+## Where the configuration lives {#agent-configuration}
 
 Agent configuration lives in the `agents/` directory of your data model
 repository, next to your cubes and views. It's on for every deployment on Cube
 1.6.38 or later. On Cube 1.6.5 to 1.6.37, turn it on by setting the
-`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`.
-
-To turn it off, set the variable to `false`: the agent then ignores the
-`agents/` directory. To read the configuration from a directory other than
-`agents`, set `CUBE_CLOUD_AGENTS_CONFIG_PATH`.
+`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`. To read the
+configuration from a directory other than `agents`, set
+`CUBE_CLOUD_AGENTS_CONFIG_PATH`.
 
 Because the configuration is code, it goes through the same branches, reviews
 and deploys as your data model:
@@ -47,12 +45,6 @@ your-cube-project/
 The agent reads this configuration from the data model of its deployment. In
 [development mode](/docs/data-modeling/dev-mode), chats read it from your
 development branch, so you can try a change before you merge it.
-
-In a [multi-agent setup](/admin/ai/multi-agent), **Admin → Agents** and
-**Admin → Spaces** show the properties each agent and space has in the
-configuration, read-only. To change one, edit the configuration. Admin sets
-only what the configuration doesn't hold, such as a space's
-[scope](/admin/ai/multi-agent#space-scope).
 
 ## Configure the agent
 
@@ -78,10 +70,10 @@ spelling against the table below.
 | Property | Type | Default | Description |
 | --- | --- | --- | --- |
 | `llm` | string or object | `auto` | The [LLM](#llm): `auto`, a predefined model name, or a [BYOM](/admin/ai/bring-your-own-model) reference. |
-| `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5`, `gpt-6-luna`, or a BYOM reference. |
+| `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5` or `gpt-6-luna` (with hyphens, unlike `llm` names), or a BYOM reference. |
 | `embedding_llm` | string or object | `auto` | The [embedding model](#embedding-models): `auto`, a predefined model name, or a BYOM reference. |
 | `runtime` | string | `plain` | The [runtime](#runtime): `plain`, `reasoning` or `chassis`. |
-| `accessible_views` | array | _all views_ | Views the agent searches when it answers. Omitted or empty means all views. This guides the agent and isn't a security control: use [access policies](/docs/data-modeling/data-access-policies) to restrict data. |
+| `accessible_views` | array | _all public views_ | The [views the agent searches](#accessible-views). |
 | `memory_mode` | string | `space` | How the agent [remembers](#memory) past chats: `space`, `user` or `disabled`. |
 | `query_timeout_seconds` | integer | _none_ (120 seconds in chat) | The [query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. |
 | `suggestions` | array | _none_ | [Starter prompts](#suggestions) on the agent's empty chat screen. |
@@ -100,42 +92,11 @@ specific model.
 
 To pin a model, set `llm` to one of these names:
 
-**Anthropic Claude:**
-- `claude_3_5_sonnetv2`
-- `claude_3_7_sonnet`
-- `claude_3_7_sonnet_thinking`
-- `claude_4_sonnet`
-- `claude_4_5_sonnet`
-- `claude_4_5_haiku`
-- `claude_4_5_opus`
-- `claude_4_6_sonnet`
-- `claude_4_6_opus`
-- `claude_4_7_opus`
-- `claude_4_8_opus`
-- `claude_5_sonnet`
-- `claude_5_opus`
-- `claude_5_5_sonnet`
-- `claude_5_5_haiku`
-- `claude_5_5_opus`
-
-**OpenAI GPT:**
-- `gpt_4o`
-- `gpt_4_1`
-- `gpt_4_1_mini`
-- `gpt_5`
-- `gpt_5_mini`
-- `gpt_5_3`
-- `gpt_5_4`
-- `gpt_5_6_sol`
-- `gpt_5_6_terra`
-- `gpt_6_astra`
-- `gpt_6_1_sol`
-- `o3`
-- `o4_mini`
-
-**Fireworks:**
-- `glm_5_3`
-- `kimi_k3`
+| Provider | Models |
+| --- | --- |
+| Anthropic | `claude_3_5_sonnetv2`, `claude_3_7_sonnet`, `claude_3_7_sonnet_thinking`, `claude_4_sonnet`, `claude_4_5_sonnet`, `claude_4_5_haiku`, `claude_4_5_opus`, `claude_4_6_sonnet`, `claude_4_6_opus`, `claude_4_7_opus`, `claude_4_8_opus`, `claude_5_sonnet`, `claude_5_opus`, `claude_5_5_sonnet`, `claude_5_5_haiku`, `claude_5_5_opus` |
+| OpenAI | `gpt_4o`, `gpt_4_1`, `gpt_4_1_mini`, `gpt_5`, `gpt_5_mini`, `gpt_5_3`, `gpt_5_4`, `gpt_5_6_sol`, `gpt_5_6_terra`, `gpt_6_astra`, `gpt_6_1_sol`, `o3`, `o4_mini` |
+| Fireworks | `glm_5_3`, `kimi_k3` |
 
 To run the agent on a model from your own provider account, see
 [Bring your own model](/admin/ai/bring-your-own-model).
@@ -153,18 +114,55 @@ Memories saved with one embedding model aren't found with another, so changing
 
 ## Runtime
 
-The `runtime` property picks how the agent answers:
-
-- `plain`, the default, is optimized for speed and cost.
-- `reasoning` spends more time thinking before it answers.
-- `chassis`, on Cube 1.8.45 or later, is the newer runtime that succeeds `plain`
-  and `reasoning`. It places each
-  [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
-  the paragraph of the answer that discusses it.
+The `runtime` property picks how the agent works through a question and shows
+its answer. To use the `chassis` runtime, set:
 
 ```yaml agents/config.yml
-runtime: reasoning
+runtime: chassis
 ```
+
+`chassis` needs Cube 1.8.45 or later: earlier versions reject the value as a
+data model error.
+
+| Runtime | How it answers | Use it when |
+| --- | --- | --- |
+| `plain` | Default. Optimized for speed and cost. | Most questions are direct lookups, and you want quick, low-cost answers. |
+| `reasoning` | Spends more time thinking, and works through a question in more steps. | Questions take several steps of analysis. |
+| `chassis` | Folds the agent's tool calls into one line and places each [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in the paragraph that discusses it. | You want an answer that reads as a report, with each result next to the text about it. |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/87c24bd1-a0a1-49bd-80d9-a5c8e57d8ff6/-/format/auto/-/quality/smart/agent-chassis-runtime-answer-light.png" alt="An answer on the chassis runtime: a folded Ran 1 tool line, then a line chart result card between the paragraphs about it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/798bf4e3-1b87-417d-8e1f-d340d4957b55/-/format/auto/-/quality/smart/agent-chassis-runtime-answer-dark.png" alt="An answer on the chassis runtime: a folded Ran 1 tool line, then a line chart result card between the paragraphs about it" />
+</Frame>
+
+## Accessible views
+
+The `accessible_views` property is an allow-list of the views the agent
+searches when it looks for data to answer a question: it searches only the
+views you list. To keep the agent from searching a few views, list all the
+others. Leave the property out, or leave the list empty, and the agent searches
+all [public](/reference/data-modeling/view#public) views.
+
+Use it to point the agent at the views built for its users, so it doesn't pick
+a similar view meant for another audience:
+
+```yaml agents/config.yml
+accessible_views:
+  - orders_view
+  - customers_view
+```
+
+A view you add to the data model later isn't searched until you add it to the
+list.
+
+The list guides the agent's search and doesn't restrict access. The agent can
+still query a view that isn't listed, for example when a user names it in a
+question. To restrict what users can query, use
+[access policies](/docs/data-modeling/data-access-policies).
+
+A cube, a private view or a name that matches no view isn't an error, and the
+agent doesn't search it. A list that names no public view at all leaves the
+agent no views to search.
 
 ## Memory
 
@@ -175,19 +173,23 @@ chats. A memory can carry figures from earlier answers: see
 
 | Mode | Description |
 | --- | --- |
-| `space` | Default. All users of the agent share its memories, in every deployment of your account (see [how memories are isolated](/admin/ai/memory-isolation#how-memories-are-isolated)). In a [multi-agent setup](/admin/ai/multi-agent#spaces), all users of the agents in the same space share them. Use it when the agent serves one team. |
-| `user` | Each user has their own memories. Use it when users have private context. |
+| `space` | Default. All users of the agent share its query memories, in every deployment of your account (see [how memories are isolated](/admin/ai/memory-isolation#how-memories-are-isolated)). Use it when one team asks similar questions about the same data. |
+| `user` | Each user has their own memories. Use it when users see different data, such as with row-level security, or when you embed chat for several of your customers. |
 | `disabled` | The agent neither saves nor recalls memories. |
 
-`disabled` keeps the memories the agent already saved. To delete them, see
-[Deleting memories](/admin/ai/memory-isolation#deleting-memories).
+Changing the mode doesn't delete memories: switch back, and the agent uses them
+again. `user` and `space` mode don't read each other's query memories. To
+delete Auto's memories, see [Limitations](#limitations). For more on choosing a
+mode, see
+[Choosing a memory mode](/admin/ai/memory-isolation#choosing-a-memory-mode).
 
 ## Query timeout
 
 The `query_timeout_seconds` property sets how long a SQL query run for the
-agent can take, from `1` to `600` seconds. A query that runs longer fails with
-a timeout error. Raise it when the agent queries a slow data source. Lower it
-when a fast failure is better than a long wait, for example in an embedded chat.
+agent can take, from `1` to `600` seconds. Raise it when the agent queries a
+slow data source. Lower it when a fast failure is better than a long wait, for
+example in an embedded chat. A query that runs longer fails with a timeout
+error.
 
 ```yaml agents/config.yml
 query_timeout_seconds: 600
@@ -198,20 +200,17 @@ When the property isn't set, a SQL query the agent runs in chat times out after
 to 600 seconds. When it is set, even to `120`, every query runs with that
 timeout and the agent can't change it.
 
-The timeout also applies to:
+The deployment's own [query timeout](/docs/data-modeling/configuration#query-timeout),
+10 minutes by default, also limits each query to the data source, so the lower
+of the two applies.
+
+The property also sets the timeout for:
 
 - the data that [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
   in chat loads. Without the property, it gets 120 seconds and no retry.
 - SQL that an MCP client runs with the [MCP server](/docs/integrations/mcp-server)'s
-  `runQuery` tool. Without the property, it gets 300 seconds. `runQuery` uses
-  the timeout of the agent
-  [pinned for the session](/docs/integrations/mcp-server/tools#pin-an-agent-for-the-session),
-  or else of the deployment's
-  [default agent or Auto](/admin/ai/multi-agent#default-agent-and-auto). The
-  root of `agents/config.yml` configures Auto.
-
-In a [multi-agent setup](/admin/ai/multi-agent#agents), set the property on
-each agent. Auto then has none and gets the defaults above.
+  `runQuery` tool. Without the property, it gets 300 seconds. For which agent's
+  timeout applies, see [Timeouts](/docs/integrations/mcp-server/tools#timeouts).
 
 ## Suggestions
 
@@ -224,6 +223,8 @@ suggestions:
   - What were the top 5 products last quarter?
   - How many orders shipped yesterday?
 ```
+
+{/* TODO: screenshot — the agent's empty chat screen with the starter prompt buttons */}
 
 ## Customize the agent
 
@@ -254,7 +255,11 @@ suggestions:
   delete Auto's memories in Cube. Every deployment of your account shares that
   space. To keep Auto in a deployment from using them, set
   `memory_mode: disabled` at the root of `agents/config.yml` in that
-  deployment. In a multi-agent setup, Auto takes no properties: set a default
-  agent and turn off **Let users choose Auto**, as
+  deployment.
+- In a [multi-agent setup](/admin/ai/multi-agent), a file can't mix
+  root-level properties with `spaces` or `agents` lists. To configure Auto, keep
+  its properties at the root of `agents/config.yml` and declare the other agents
+  and spaces in another file under `agents/`, such as `agents/team.yml`. To keep
+  users off Auto, set a default agent and turn off **Let users choose Auto**, as
   [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
   describes.
