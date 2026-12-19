@@ -7,6 +7,7 @@ use crate::{
         wrapper_pullup_replacer, wrapper_pushdown_replacer, wrapper_replacer_context, ListPattern,
         ListType, ScalarFunctionExprFun,
     },
+    transport::SqlTemplates,
     var, var_iter,
 };
 use egg::Subst;
@@ -135,7 +136,7 @@ impl WrapperRules {
                 if Self::can_rewrite_template(
                     &data_source,
                     &meta,
-                    &format!("functions/{}", fun.to_string().to_uppercase()),
+                    &format!("functions/{}", SqlTemplates::scalar_function_name(&fun)),
                 ) {
                     return true;
                 }

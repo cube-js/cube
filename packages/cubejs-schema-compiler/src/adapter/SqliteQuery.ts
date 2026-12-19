@@ -114,6 +114,9 @@ export class SqliteQuery extends BaseQuery {
     delete templates.functions.STDDEV_POP;
     delete templates.functions.VAR_SAMP;
     delete templates.functions.VAR_POP;
+    // SQLite has no covariance aggregates
+    delete templates.functions.COVAR_POP;
+    delete templates.functions.COVAR_SAMP;
     // A compound select takes no parenthesised operands in SQLite, so the SQL API leaves
     // set operations to post processing here rather than pushing them down.
     delete templates.statements.union;
