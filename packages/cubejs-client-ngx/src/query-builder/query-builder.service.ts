@@ -138,9 +138,14 @@ export class QueryBuilderService {
     this.init();
   }
 
+  // The query is in state as `query`, and changes only through `setQuery`
+  protected isStateKey(key: string) {
+    return this[key] instanceof StateSubject && !(this[key] instanceof Query);
+  }
+
   private subscribe() {
     Object.getOwnPropertyNames(this).forEach((key) => {
-      if (this[key] instanceof StateSubject) {
+      if (this.isStateKey(key)) {
         this[key].subject.subscribe((value) => this.setPartialState({
           [key]: value,
         }));
@@ -161,12 +166,10 @@ export class QueryBuilderService {
     }
 
     Object.entries(state).forEach(([key, value]) => {
-      if (this[key] instanceof StateSubject) {
+      if (this.isStateKey(key)) {
         this[key].set(value);
       }
     });
-
-    this.subscribe();
   }
 
   public setPartialState(partialState) {
