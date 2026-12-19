@@ -117,11 +117,13 @@ members of the cube or view whose policy you're testing. The query runs on the
 branch the viewer shows, so in development mode you can test a policy as soon as
 the viewer shows it.
 
+{/* TODO: screenshot — Security context dialog with Groups set to Custom and a group picked */}
+
 Your query also gets every **All groups** policy. So the query can return
 members that this group's policies leave out, real values for members they mask,
 and rows that their row filters leave out. A query that selects a member that
-neither this group's policies nor the **All groups** policies grant fails with
-[You requested hidden member][ref-hidden-member].
+neither this group's policies nor the **All groups** policies grant or mask
+fails with [You requested hidden member][ref-hidden-member].
 
 To see who is in a group, go to [User groups][ref-user-groups].
 
