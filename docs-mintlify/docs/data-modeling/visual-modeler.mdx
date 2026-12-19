@@ -20,10 +20,11 @@ To open it, go to **Model › Visual Model**.
 
 ## Save and publish your changes
 
-Visual Model edits the same YAML files as the IDE. When you save a cube, view, member,
-join or access policy in its dialog, Visual Model writes the change to the file and
-compiles the data model right away. To save, your role needs the
-**Edit data model** or **Edit data model on dev branches**
+Visual Model edits the same YAML files as the IDE. When you save a cube, view, member
+or access policy in its dialog, Visual Model writes the change to the file and
+compiles the data model right away. A join you edit on a cube's **Relationships** tab
+is written when you save the cube (see [Join cubes](#join-cubes)). To save, your role
+needs the **Edit data model** or **Edit data model on dev branches**
 [permission][ref-custom-roles-actions].
 
 Saving needs [development mode][ref-dev-mode], and your first save enters it for
@@ -112,11 +113,12 @@ On the **Cubes** tab, you can add a cube in two ways:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/generate-cube-dialog-dark.png" alt="Generate Cube dialog, titled Add Cube, on the Tables step with the data source picker and a table selected" />
 </Frame>
 
+Visual Model saves a new cube to `cubes/<name>.yml` in your data model folder.
+
 To build cubes from several tables at once, with the joins between them, click **⋮**
 at the right of the tab bar and select **Generate data model** (see [Generate data
-model files][ref-ide-generate]). On the deploy branch, enter development mode first.
-
-Visual Model saves a new cube to `cubes/<name>.yml` in your data model folder.
+model files][ref-ide-generate]). On the deploy branch, [enter development
+mode][ref-dev-mode-enter] first.
 
 ## Edit a cube
 
@@ -160,10 +162,9 @@ table's columns for a dimension, and the cube's dimensions for a measure.
 To add one dimension or measure without opening the whole cube, click **Add ›
 Dimension** or **Add › Measure** in the cube's sidebar. Pick a **Column**: Visual Model
 fills in the name, title and type from it, and you can change them. Then set the
-**Format (optional)** and **Public?**, and click **Add**.
-
-The Add Dimension dialog also has **Primary key**: turn it on if the dimension is the
-cube's [primary key][ref-primary-key] (see [Limitations](#limitations)).
+**Format (optional)** and **Public?**. For a dimension, turn on **Primary key** if
+it's the cube's [primary key][ref-primary-key] (see [Limitations](#limitations)).
+Click **Add**.
 
 To set options that the dialog doesn't show, click **Add with YAML** and write the
 member in YAML. If Visual Model can't load the table's columns, the dialog opens in
@@ -233,8 +234,8 @@ every view option, see the [view reference][ref-view].
 
 [Access policies][ref-dap] control which members and rows each group of users can
 query. To add a policy to a cube, click **Add › Access policy** in its sidebar. To
-change one, click **Edit** in its row's menu under **Access policies**. In the
-dialog:
+change one, click **Edit** in its menu under **Access policies** in the sidebar. In
+the dialog:
 
 1. Pick the group the policy is for from the groups that already have policies, or
    type the name of another group. For a policy that applies to every user, type `*`.
@@ -324,6 +325,7 @@ your personal development branch to the branch you're working on. Confirm with
 [ref-ide]: /docs/data-modeling/data-model-ide
 [ref-ide-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-ship]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
