@@ -12,7 +12,8 @@ writing SQL.
 ## Starting a chat
 
 Click **New chat** at the top of the main sidebar, type a question in the message
-input, and press Enter. You can also [dictate](#voice-input) the question.
+input, and press Enter. You can also [dictate](#voice-input) the question, and
+type `@` to [add a dashboard, chart, or exploration](#adding-context) to it.
 
 On a new chat, buttons under the message input put one of your team's
 [skills](/docs/explore-analyze/skills) into the input, and the agent's
@@ -37,6 +38,48 @@ default agent, or on **Auto** when there is no default.
 
 Once you send the first message, the picker turns into the agent's name, which
 you can't change. To ask another agent, start a new chat.
+
+## Adding context
+
+Type `@` in the message input to add a dashboard, a chart, or an
+[exploration](/docs/explore-analyze/explore#saving-explorations) to your
+question, so the agent knows exactly what you mean. For example, add a
+dashboard and ask "Why did revenue drop in December?"
+
+{/* TODO: video — adding a dashboard, chart or exploration to any chat with @ (GTM-258) */}
+
+The menu lists your **Dashboards** and **Explorations**, and the agent's
+[**Skills**](/docs/explore-analyze/skills). You reach a chart through its
+dashboard. Type to search, move with the arrow keys, and press Enter to insert
+the highlighted item. What you insert shows in the message as a chip.
+
+In the chat panel of a dashboard or a workbook, its dashboard comes first under
+**Suggested**. For a workbook that isn't published yet, that's its draft
+dashboard.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ab5cbee3-e021-42d3-97fc-ad4dbadad21f/-/format/auto/-/quality/smart/add-context-light.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b3e6275a-11d6-45ad-84eb-52c35e856ba0/-/format/auto/-/quality/smart/add-context-dark.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+</Frame>
+
+To add part of a dashboard, open it in the menu:
+
+- Press → on a dashboard, or click **Charts** next to the suggested one, to
+  list its charts. **Whole dashboard** at the top still inserts all of it.
+- Press Enter on a chart to insert the whole chart, or press → on it to list
+  its metrics and dimensions and insert one of them.
+
+You can add context with `@` in Analytics Chat and in the chat panel of a
+dashboard, a workbook, and Explore, but not in an
+[embedded chat](/embedding/iframe/analytics-chat).
 
 ## What you can ask
 
@@ -208,7 +251,7 @@ instead.
 ## Queued messages
 
 You can send more messages while the agent is still answering, for example to
-narrow the question or add context it should take into account. These messages
+narrow the question or add details it should take into account. These messages
 wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
 reach it before the answer is done.
