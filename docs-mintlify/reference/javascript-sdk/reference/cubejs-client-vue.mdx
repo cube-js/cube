@@ -127,8 +127,11 @@ const initialQuery = { measures: ["orders.count"] }
 | `stateChangeHeuristics` | `(state, previousQuery, { meta, sessionGranularity }) => newState` | Replaces the default heuristics. It receives the incoming `{ query, chartType }`, the previous query, and the data model's metadata with the current granularity. It returns `{ query, chartType }`, and can add `pivotConfig` and `shouldApplyHeuristicOrder` to sort the query the default way. |
 
 The component also has the `default`, `empty` and `error` slots of
-[`QueryRenderer`](#queryrenderer). It emits `vizStateChange` with the query,
-chart type and pivot configuration after each change.
+[`QueryRenderer`](#queryrenderer). Without an `empty` or `error` slot, the
+`default` slot renders all the time, as in `QueryRenderer`, even when you give
+a `builder` slot. Once the metadata has loaded, that `default` slot also gets
+the props of the `builder` slot. The component emits `vizStateChange` with the
+query, chart type and pivot configuration after each change.
 
 The `builder` slot renders once the metadata has loaded, and gets:
 
@@ -143,9 +146,9 @@ The `builder` slot renders once the metadata has loaded, and gets:
 | `addFilters` | Adds a filter: `addFilters({ member: "orders.status", operator: "equals", values: ["completed"] })`. |
 | `setMeasures`, `setDimensions`, `setSegments`, `setTimeDimensions`, `setFilters` | Replace all members of a kind, with names or with objects shaped like the ones the `add` functions take. |
 | `updateMeasures`, `updateDimensions`, `updateSegments` | Replace one member with another: `updateMeasures("orders.count", "orders.total_amount")`. |
-| `updateFilters` | Replaces the last filter, whichever filter you pass as `filter`: `updateFilters(filter, { member, operator, values })`. See [Limitations](#limitations). |
+| `updateFilters` | Replaces a filter, an item of `filters`, with a new one: `updateFilters(filter, { member: "orders.status", operator: "equals", values: ["shipped"] })`. See [Limitations](#limitations). |
 | `updateTimeDimensions` | Changes a time dimension: `updateTimeDimensions({ dimension: "orders.created_at" }, { dimension: "orders.created_at", granularity: "week" })`. |
-| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove the last member of their kind: `removeMeasures("orders.count")`, or `removeFilters(filter)` with an item of `filters`. See [Limitations](#limitations). |
+| `removeMeasures`, `removeDimensions`, `removeSegments`, `removeTimeDimensions`, `removeFilters` | Remove a member by name, such as `removeMeasures("orders.count")` or `removeTimeDimensions("orders.created_at")`, or a filter, an item of `filters`, with `removeFilters(filter)`. See [Limitations](#limitations). |
 | `limit`, `setLimit`, `removeLimit` | The row limit, and functions to change it. Default: `10000`. |
 | `offset`, `setOffset`, `removeOffset` | The number of rows to skip, for pagination, and functions to change it. |
 | `order`, `orderMembers`, `setOrder`, `updateOrder` | The order, the members you can sort by, a function that sets the whole order, and an object with `set(memberName, order)`, `update(order)` and `reorder(fromIndex, toIndex)`. |
@@ -166,11 +169,26 @@ from no grouping (no `name`) to `year`. Use it to fill a granularity picker.
   `empty` or `error` slot, so `sqlQuery` never reaches your template. Give only
   the `default` slot, and use its `loading` and `error` props.
 - The `remove` functions, such as `removeMeasures`, remove the last member of
-  their kind, not the one you name. Except for `removeFilters`, they remove
-  nothing if the name isn't in the matching `available...` list.
-  `updateFilters` likewise replaces the last filter. To remove or change a
-  specific member, call the matching `set` function, such as `setMeasures`,
-  with the members you keep.
+  their kind, not the one you pass, and `updateFilters` replaces the last
+  filter. All `remove` functions except `removeFilters` remove nothing for a
+  name that isn't in the matching `available...` list, such as
+  `availableTimeDimensions` for `removeTimeDimensions`.
+
+  To remove or change a specific member, call the matching `set` function with
+  the members you keep. Pass names, or objects shaped like the ones the `add`
+  functions take. The items of `measures`, `filters` and the other lists don't
+  work: the `set` functions drop them or throw an error. In this example,
+  `filter` is the item of `filters` to remove:
+
+  ```js
+  setMeasures(measures.map((m) => m.name).filter((name) => name !== "orders.count"))
+
+  const toFilter = (f) => (f.and || f.or
+    ? { and: f.and?.map(toFilter), or: f.or?.map(toFilter) }
+    : { member: f.member.name, operator: f.operator, values: f.values })
+
+  setFilters(filters.filter((f) => f !== filter).map(toFilter))
+  ```
 
 
 [ref-core-cubeapi]: /reference/javascript-sdk/reference/cubejs-client-core#cubeapi
