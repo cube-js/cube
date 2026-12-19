@@ -92,7 +92,7 @@ curl -s "$TOKEN_URL" \
   -u "cube-api-key:$CUBE_API_KEY" \
   -d grant_type=client_credentials \
   --data-urlencode "resource=$MCP_URL" \
-  --data-urlencode "scope=mcp-agent-access tool:runQuery tool:searchDataModel"
+  --data-urlencode "scope=mcp-agent-access tool:run_query tool:search_data_model"
 ```
 
 - Cube doesn't check the names, so a misspelled tool is unavailable.
@@ -103,7 +103,7 @@ curl -s "$TOKEN_URL" \
 
 `tool:chat` gives the token everything the agent can do through
 [`chat`][ref-chat]: it can query any data the user can access, even if the scope leaves
-out `runQuery`. A `chat` turn is read-only, so it can't change anything in Cube.
+out `run_query`. A `chat` turn is read-only, so it can't change anything in Cube.
 
 ## Call the MCP server
 

@@ -293,9 +293,18 @@ The deployment is served by another endpoint than the one this connector signed 
 [Add a connector](#connect-to-more-than-one-endpoint) for the endpoint the message names.
 If the connector already uses that endpoint, reconnect it so it signs in there again.
 
+### A client refuses to call a Cube tool it saved earlier
+
+A client that saved Cube's tool list can keep a tool's older name, such as `runQuery` for
+`run_query`. Cube still runs a call by the older name, but a client that checks each call
+against its saved list refuses it before it reaches Cube. Refresh the connector's tools in
+the client, or remove the connector and add it again, so that the client lists the names
+on the [Tools][ref-tools] page.
+
 [ref-endpoints]: /docs/integrations/mcp-server#endpoints
 [ref-regions]: /docs/integrations/mcp-server#deployments-in-more-than-one-region
 [ref-deployment-access]: /docs/integrations/mcp-server#2-configure-deployment-access
 [ref-redirect-uris]: /docs/integrations/mcp-server#allow-other-oauth-clients
 [ref-select]: /docs/integrations/mcp-server/tools#select-a-deployment-and-agent
+[ref-tools]: /docs/integrations/mcp-server/tools
 [ref-api-keys]: /docs/integrations/mcp-server/api-keys
