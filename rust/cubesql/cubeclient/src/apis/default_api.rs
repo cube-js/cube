@@ -232,6 +232,7 @@ mod tests {
             .mount(&server)
             .await;
 
+        crate::install_default_crypto_provider();
         let reqwest_client = Client::builder().build().unwrap();
         let client = ClientBuilder::new(reqwest_client).build();
 

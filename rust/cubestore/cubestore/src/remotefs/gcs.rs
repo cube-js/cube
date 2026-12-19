@@ -108,6 +108,7 @@ impl GCSRemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        crate::util::install_default_crypto_provider();
         ensure_credentials_init();
         Ok(Arc::new(Self {
             dir,

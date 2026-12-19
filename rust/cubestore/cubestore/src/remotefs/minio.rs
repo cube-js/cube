@@ -49,6 +49,7 @@ impl MINIORemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        crate::util::install_default_crypto_provider();
         // Incorrect naming for ENV variables...
         let access_key = env::var("CUBESTORE_MINIO_ACCESS_KEY_ID").ok();
         let secret_key = env::var("CUBESTORE_MINIO_SECRET_ACCESS_KEY").ok();
