@@ -49,6 +49,17 @@ impl AggregateWrap<'_> {
     }
 }
 
+/// How a measure computes its value from the rows it reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RowCombination {
+    /// Aggregates the rows of each group into one value.
+    Aggregate,
+    /// Evaluates an expression on each row, aggregating nothing.
+    Expression,
+    /// Ranks each row within its partition.
+    Rank,
+}
+
 /// Form of a measure's aggregation, classified from the data-model
 /// `type`.
 ///
@@ -132,6 +143,19 @@ impl MeasureKind {
         matches!(self, Self::Calculated(_))
     }
 
+    /// How the kind computes its value from the rows it reads. `number_agg`
+    /// aggregates: its SQL holds the aggregates themselves.
+    pub fn row_combination(&self) -> RowCombination {
+        match self {
+            Self::Count(_)
+            | Self::MultipliedCount(_)
+            | Self::Aggregated(_)
+            | Self::AggregatedState(_) => RowCombination::Aggregate,
+            Self::Calculated(_) => RowCombination::Expression,
+            Self::Rank => RowCombination::Rank,
+        }
+    }
+
     /// True if the kind's aggregation distributes over row union.
     /// Counts are always additive; aggregated measures delegate to
     /// their `AggregationType`. Calculated and rank are not additive.
@@ -148,7 +172,19 @@ impl MeasureKind {
     /// that has one. Derived from [`Self::as_state`] so both answers cannot
     /// drift apart.
     pub fn is_stored_as_state(&self) -> bool {
-        matches!(self, Self::AggregatedState(_)) || self.as_state().is_some()
+        self.is_state_form() || self.as_state().is_some()
+    }
+
+    /// True when the kind aggregates the rows it reads straight into its final
+    /// value rather than into a mergeable state.
+    pub fn aggregates_rows_into_value(&self) -> bool {
+        self.row_combination() == RowCombination::Aggregate && !self.is_state_form()
+    }
+
+    /// True for the form [`Self::as_state`] builds: the kind renders a
+    /// mergeable intermediate state instead of its final value.
+    pub fn is_state_form(&self) -> bool {
+        matches!(self, Self::AggregatedState(_))
     }
 
     pub fn measure_type_str(&self) -> &str {

@@ -13,7 +13,7 @@ use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGro
 use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::planners::CommonUtils;
 use crate::planner::state::State;
-use crate::planner::symbols::{MeasureKind, MeasureTimeShifts};
+use crate::planner::symbols::MeasureTimeShifts;
 use crate::planner::time_dimension::{QueryDateTime, QueryDateTimeHelper};
 use crate::planner::JoinTree;
 use crate::planner::{CubeId, InputId, MemberId, MemberSymbol};
@@ -182,7 +182,7 @@ impl PreAggregationOptimizer {
             measure
                 .peel_refs()
                 .as_measure()
-                .map_or(true, |measure| !measure.is_additive())
+                .map_or(true, |measure| !measure.is_rollup_additive())
         })
     }
 
@@ -986,10 +986,7 @@ impl PreAggregationOptimizer {
                 .iter()
                 .filter_map(|measure| {
                     let measure = measure.peel_refs();
-                    let is_state = matches!(
-                        measure.as_measure().ok()?.kind(),
-                        MeasureKind::AggregatedState(_)
-                    );
+                    let is_state = measure.as_measure().ok()?.kind().is_state_form();
                     is_state.then(|| measure.id().clone())
                 })
                 .collect::<HashSet<_>>();

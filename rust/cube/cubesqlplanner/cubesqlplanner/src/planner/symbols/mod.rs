@@ -22,7 +22,7 @@ pub use factories::{
 };
 pub use measure_kinds::{
     AggregateWrap, AggregatedMeasure, CalculatedMeasure, CalculatedMeasureType, CountMeasure,
-    CountSql, MeasureKind, SingleRow,
+    CountSql, MeasureKind, RowCombination, SingleRow,
 };
 pub use measure_symbol::{
     DimensionTimeShift, MeasureRenderModifier, MeasureSymbol, MeasureTimeShifts,
