@@ -3,7 +3,7 @@ title: Troubleshooting drill-through
 description: Find out why a chart offers no Open in item or a disabled one, or warns on its drill-through icon, and make the drill-through work again.
 ---
 
-A chart with a [drill-through][ref-drill-through] checks its target, on the published dashboard and in the dashboard builder. When the drill-through is unavailable, the chart's drill-through icon is in the warning color, and its tooltip starts with "Drill-through unavailable:" and gives the reason. Depending on the reason, the chart [offers no **Open in** item](#the-chart-offers-no-open-in-item), or [the item is disabled](#the-open-in-item-is-disabled).
+A chart with a [drill-through][ref-drill-through] checks its target, on the published dashboard and in the dashboard builder. When the target can't take the drill-through, the chart [offers no **Open in** item](#the-chart-offers-no-open-in-item). When you can't open the target, or it couldn't be loaded, [the **Open in** item is disabled](#the-open-in-item-is-disabled). In both cases, the chart's drill-through icon is in the warning color, and its tooltip starts with "Drill-through unavailable:" and gives the reason.
 
 ## The chart offers no Open in item
 
@@ -11,21 +11,34 @@ When the target can't take the drill-through, the chart's points and cells offer
 
 | Tooltip | When |
 |---|---|
-| Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each, separated by commas. An [app][ref-apps] target needs no filters, so it never gets this tooltip. |
+| Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each. An [app][ref-apps] target needs no filters, so it never gets this tooltip. |
 | Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, or it was deleted. |
 
 {/* TODO: screenshot — a chart header with the drill-through icon in the warning color and its tooltip "Drill-through unavailable: the target dashboard has no filter for Status" */}
 
 To make the drill-through work again, open the chart's [drill-through dialog][ref-adding] in the dashboard builder:
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-light.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-dark.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+  />
+</Frame>
+
 - **The target lacks a filter.** On a target you can edit, press **Save** to enable the missing filters. **Save** publishes them on the target at once. On one you can only view, or one that requires review, ask the owner that the dialog names to enable them.
 - **The target was never published.** On a target you can edit, press **Save** to add the missing filters to its draft, then publish the target. On one you can only view, or one that requires review, ask the owner that the dialog names to enable the filters and publish it.
 - **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one. On one you can only view, or one that requires review, ask the owner that the dialog names to set one.
 - **The target was deleted.** Pick another dashboard, or press **Remove** to delete the drill-through.
 
-Viewers get a replaced or removed drill-through once you publish the dashboard.
+Storing the slug again, picking another dashboard and removing the drill-through change the dashboard you are editing, so viewers get them once you publish it.
 
-The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. In both cases, the rest of the value menu stays, with **Copy value** and the other items that apply.
+The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. In both cases, the rest of the value menu stays, with **Copy value** and the other items that apply. To keep **Open in** for every field a switcher offers, place a filter, or allow a dynamic filter, for each of them on the target: see [How the target applies the values][ref-applies-values].
 
 ## The Open in item is disabled
 
