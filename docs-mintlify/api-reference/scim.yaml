@@ -55,8 +55,15 @@ paths:
       summary: List users
       description: |
         Returns a paginated [ListResponse](https://datatracker.ietf.org/doc/html/rfc7644#section-3.4.2)
-        of users. Use the `filter` parameter to look a user up by `userName`,
-        for example `userName eq "jane@example.com"`.
+        of users. Use the `filter` parameter to look a user up by `userName` or
+        email. These filters are supported, with the value in double quotes:
+
+        - `userName eq "jane@example.com"`
+        - `emails.value eq "jane@example.com"`
+        - `emails[type eq "work"].value eq "jane@example.com"`
+
+        Any other filter returns a `400` error with `scimType` set to
+        `invalidFilter`.
       tags:
         - SCIM Users
       parameters:
@@ -88,6 +95,8 @@ paths:
                       - value: jane@example.com
                         primary: true
                     active: true
+        '400':
+          $ref: '#/components/responses/InvalidFilter'
     post:
       operationId: createUser
       summary: Create user
@@ -209,7 +218,9 @@ paths:
     get:
       operationId: listGroups
       summary: List groups
-      description: Returns a paginated ListResponse of groups.
+      description: |
+        Returns a paginated ListResponse of groups. Use the `filter` parameter to
+        look a group up by name, for example `displayName eq "Engineering"`.
       tags:
         - SCIM Groups
       parameters:
@@ -354,8 +365,8 @@ components:
       in: query
       required: false
       description: |
-        SCIM filter expression used to narrow results, for example
-        `userName eq "jane@example.com"`.
+        SCIM filter expression used to narrow results. The operation's
+        description lists the filters it supports.
       schema:
         type: string
     StartIndex:
@@ -383,6 +394,18 @@ components:
       schema:
         type: string
   responses:
+    InvalidFilter:
+      description: The filter is not supported.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            schemas:
+              - urn:ietf:params:scim:api:messages:2.0:Error
+            status: "400"
+            scimType: invalidFilter
+            detail: 'Unsupported filter. Supported filters: userName eq "…", emails.value eq "…" and emails[type eq "work"].value eq "…"'
     NotFound:
       description: The requested resource was not found.
       content:
@@ -557,3 +580,6 @@ components:
           type: string
         detail:
           type: string
+        scimType:
+          type: string
+          description: The SCIM error type, such as `invalidFilter`. Not every error has one.
