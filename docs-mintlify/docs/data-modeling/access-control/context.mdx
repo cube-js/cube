@@ -111,14 +111,21 @@ signed with your own JWT, put the user's groups and attributes in the token:
 }
 ```
 
-On the Cube cloud platform, a policy's `group` and `groups` match `cubeCloud.groups` only when the
-[authentication integration](#authentication-integration) is on. In a policy's
-[`conditions`][ref-dap-conditions], the `groups` variable reads
-`cubeCloud.groups` whether the integration is on or off. In Cube Core, a
-policy's `group` and `groups` match only `"*"` until you return the request's
-groups from [`context_to_groups`][ref-config-ctx-to-groups]. [This
-recipe][ref-recipe-cubecloud] shows policies that use these claims. On the Cube cloud
-platform, turn the integration on before you follow it.
+Whether a policy's `group` and `groups` match these groups depends on where you
+run Cube:
+
+- **Cube cloud platform:** `group` and `groups` match `cubeCloud.groups` only
+  when the [authentication integration](#authentication-integration) is on.
+  If you set [`context_to_groups`][ref-config-ctx-to-groups], they match the
+  groups it returns instead.
+- **Cube Core:** return the request's groups from
+  [`context_to_groups`][ref-config-ctx-to-groups]. Until you do, `group` and
+  `groups` match only `"*"`.
+
+On either platform, the `groups` variable in a policy's
+[`conditions`][ref-dap-conditions] always reads `cubeCloud.groups`, whether or
+not `group` and `groups` are checked against it. [This recipe][ref-recipe-cubecloud] shows policies
+that use these claims.
 
 Cube reserves `cubeCloud` for these values, so put your own claims at the top
 level of the payload.
@@ -267,9 +274,10 @@ view(`revenue`, {
 
 Users whose security context has `"is_finance": true` can query the view.
 Everyone else doesn't see it in the data model, and their queries to it fail
-with `You requested hidden member`. In development mode, such as in Playground,
-the view stays listed for everyone, and their queries to it return no rows
-instead of failing.
+with `You requested hidden member`. In Cube Core development mode, the view
+stays listed for everyone: see [Test a security
+context](#testing-during-development).
+
 Policies can also match [groups][ref-dap-groups] and hide single members: see
 [member-level security][ref-mls].
 
@@ -436,6 +444,10 @@ context][ref-workbooks-sec-ctx]).
 
 {/* TODO: screenshot — Security context dialog with the JSON and Token fields, Groups and User attributes */}
 
+Workbooks and Explore then list only what these claims, with your groups and
+user attributes, can see. A view that an access policy hides isn't listed, and
+a query to it fails.
+
 To see the security context that a real request used, open the request in
 [Query History][ref-query-history-sec-ctx]:
 
@@ -458,6 +470,10 @@ which runs in development mode:
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-light.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/playground/security-context-dialog-dark.png" alt="Security context dialog in Playground with the JSON editor, Groups, User attributes, and the Apply button" />
 </Frame>
+
+In development mode, Cube lists every view to everyone, including the views
+that an access policy hides. Queries to a hidden view return no data instead of
+failing with `You requested hidden member`.
 
 [ref-jwt]: /embedding/authentication/jwt
 [ref-rest-load]: /api-reference/data/json-query
