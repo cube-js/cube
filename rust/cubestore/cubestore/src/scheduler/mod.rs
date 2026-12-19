@@ -1072,7 +1072,23 @@ impl SchedulerImpl {
                 JobType::RepartitionChunk | JobType::RepartitionRange(_) => {
                     match job.get_row().row_reference() {
                         RowKey::Table(TableId::Chunks, c) => {
-                            let c = self.meta_store.get_chunk(*c).await?;
+                            let c = match job.get_row().job_type() {
+                                // A range boundary may be deleted by compaction; with neither
+                                // left, the periodic pending-repartitions pass re-slices.
+                                JobType::RepartitionRange(end) => {
+                                    match self
+                                        .meta_store
+                                        .get_chunks_out_of_queue(vec![*c, *end])
+                                        .await?
+                                        .into_iter()
+                                        .next()
+                                    {
+                                        Some(c) => c,
+                                        None => return Ok(()),
+                                    }
+                                }
+                                _ => self.meta_store.get_chunk(*c).await?,
+                            };
                             let p = self
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
@@ -1890,6 +1906,56 @@ mod tests {
     async fn chunk_ids(meta_store: &Arc<dyn MetaStore>) -> Vec<u64> {
         let chunks = meta_store.get_chunks_by_partition(1, true).await.unwrap();
         chunks.iter().map(|c| c.get_id()).collect()
+    }
+
+    #[tokio::test]
+    async fn delete_job_tolerates_removed_range_boundary() {
+        // A finished RepartitionRange job whose start boundary chunk was deleted by
+        // compaction must not fail the scheduler's DeleteJob handler.
+        let name = "delete_job_tolerates_removed_range_boundary";
+        let config = Config::test(name);
+        let (remote_fs, rocks) = RocksMetaStore::prepare_test_metastore(name);
+        let meta_store: Arc<dyn MetaStore> = rocks;
+        let mut cluster = crate::cluster::MockCluster::new();
+        cluster.expect_notify_job_runner().returning(|_| Ok(()));
+        // The surviving boundary resolves the partition, so the parent is re-sliced.
+        cluster
+            .expect_schedule_repartition()
+            .times(1)
+            .returning(|_| Ok(()));
+        let (_tx, rx) = broadcast::channel(16);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config.config_obj(),
+        );
+        let (active, inactive) = create_active_and_inactive_chunk(&meta_store).await;
+        meta_store.delete_chunk(inactive).await.unwrap();
+        let range_job = |start: u64, end: u64| {
+            MetaStoreEvent::DeleteJob(IdRow::new(
+                1,
+                Job::new(
+                    RowKey::Table(TableId::Chunks, start),
+                    JobType::RepartitionRange(end),
+                    "node".to_string(),
+                ),
+            ))
+        };
+
+        // The start is gone; the partition comes from the surviving end boundary.
+        scheduler
+            .process_event(range_job(inactive, active))
+            .await
+            .unwrap();
+        // Neither boundary exists any more.
+        scheduler
+            .process_event(range_job(inactive, inactive))
+            .await
+            .unwrap();
+
+        RocksMetaStore::cleanup_test_metastore(name);
     }
 
     #[tokio::test]
