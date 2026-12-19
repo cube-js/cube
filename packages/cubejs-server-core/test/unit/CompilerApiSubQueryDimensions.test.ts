@@ -430,7 +430,7 @@ describe.each([true, false])('CompilerApi access policies inside sub-query dimen
 
     if (!useNativeSqlPlanner) {
       const { sql } = await compilerApi.getSql(query);
-      expect(sql[0]).toMatch(/NULL "categories__total_sales"/);
+      expect(sql[0]).toMatch(/\(NULL\) "categories__total_sales"/);
     }
   });
 

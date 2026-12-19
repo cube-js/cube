@@ -4055,8 +4055,10 @@ export class BaseQuery {
       if (typeof mask === 'number') {
         return `${mask}`;
       }
+      // Keywords go in parentheses: a view member renders its cube member
+      // through autoPrefixWithCubeName, which takes a bare word for a column.
       if (typeof mask === 'boolean') {
-        return mask ? 'TRUE' : 'FALSE';
+        return mask ? '(TRUE)' : '(FALSE)';
       }
       if (typeof mask === 'string') {
         return this.paramAllocator.allocateParam(mask);
@@ -4157,11 +4159,11 @@ export class BaseQuery {
         return `${envMask}`;
       }
       if (memberType === 'boolean') {
-        return envMask.toLowerCase() === 'true' ? 'TRUE' : 'FALSE';
+        return envMask.toLowerCase() === 'true' ? '(TRUE)' : '(FALSE)';
       }
       return this.paramAllocator.allocateParam(envMask);
     }
-    return 'NULL';
+    return '(NULL)';
   }
 
   public escapeStringLiteral(str: string) {
