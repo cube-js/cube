@@ -279,9 +279,10 @@ when you start and stop impersonating.
 ## Hand a user's content to someone else {#transfer-content}
 
 When someone leaves your team or moves to another job, give their workbooks,
-schedules and folders to a colleague, so that someone can still manage them.
-On the user's page, **Content** shows how many workbooks, schedules, folders
-and [report deliveries][ref-deliveries] they own.
+saved explorations, schedules and folders to a colleague, so that someone can
+still manage them. On the user's page, **Content** shows how many workbooks,
+explorations, schedules, folders and [report deliveries][ref-deliveries] they
+own.
 
 {/* TODO: video — handing a user's content to someone else, and picking a new owner when deleting a user (GTM-393) */}
 
@@ -300,7 +301,9 @@ and [report deliveries][ref-deliveries] they own.
 </Frame>
 
 The transfer moves, in one step, the user's workbooks with their dashboards,
-including workbooks in the Trash, all of their schedules, and their folders.
+their saved explorations, all of their schedules, and their folders.
+Workbooks and explorations in the Trash move too, and each one stays in its
+folder.
 Schedules on the user's own workbooks run with the new owner's data access
 from then on: a running one keeps running, and a paused one stays paused.
 Schedules they set up on other people's dashboards move paused, because the
@@ -321,12 +324,12 @@ them. To keep one working, replace it with an
 [automation][ref-delivery-replace], then pause or delete the delivery, so both
 don't write to the spreadsheet.
 
-Automations and saved explorations don't move either. The user's automations
-stop running once they're deactivated or deleted, so
-[take over][ref-take-over] the ones that should keep running. Their saved
-explorations stay theirs, and are left without an owner when they're deleted.
-To give one to someone else, [transfer its ownership][ref-transfer-exploration],
-or [assign an owner][ref-assign-owner] to it once the user is deleted.
+Automations don't move either. The user's automations stop running once
+they're deactivated or deleted, so [take over][ref-take-over] the ones that
+should keep running.
+
+To give a single exploration to someone else instead, [transfer its
+ownership][ref-transfer-exploration].
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
@@ -335,8 +338,8 @@ can't sign in, and their open sessions end right away. Their account stays, so
 you can give access back later. A deactivated user stops counting as a
 [seat][ref-seats] from the next day.
 
-Their workbooks, schedules and folders stay theirs. To give them to a
-colleague, and to see what stops running, see
+Their workbooks, explorations, schedules and folders stay theirs. To give them
+to a colleague, and to see what stops running, see
 [Hand a user's content to someone else](#transfer-content).
 
 To deactivate a user, open the actions menu in their row and select
@@ -437,12 +440,12 @@ users](#deactivating-and-reactivating-users).
   />
 </Frame>
 
-When the user owns workbooks, schedules or folders, pick their **New owner**
-before you confirm. You're the default. The content moves as it does when you
-[hand it to someone else](#transfer-content). Pick **Leave without an owner**
-to delete the user without moving anything: their workbooks and folders stay
-without an owner, and their schedules stop. Either way, their saved
-explorations are left without an owner, and their report deliveries become
+When the user owns workbooks, explorations, schedules or folders, pick their
+**New owner** before you confirm. You're the default. The content moves as it
+does when you [hand it to someone else](#transfer-content). Pick
+**Leave without an owner** to delete the user without moving anything: their
+workbooks, explorations and folders stay without an owner, and their schedules
+stop. Either way, their report deliveries become
 [orphaned][ref-delivery-statuses]. You can [assign an owner][ref-assign-owner]
 to a workbook or an exploration later.
 
@@ -453,8 +456,8 @@ to a workbook or an exploration later.
 
 Deleting several users at once, or from a script, leaves their content without
 an owner, as **Leave without an owner** does. To give their workbooks,
-schedules and folders a new owner, [hand them to someone else](#transfer-content)
-first.
+explorations, schedules and folders a new owner,
+[hand them to someone else](#transfer-content) first.
 
 <Tabs>
   <Tab title="CLI">
