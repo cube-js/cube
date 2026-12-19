@@ -53,9 +53,14 @@ next to **Publish** (see [Requiring review][ref-requiring-review]).
 
 ### Go back to an earlier version {#revision-history}
 
-To go back to an earlier version, open the version history, select the version
-to preview it, and click **Restore this version**. It becomes your draft.
+To go back to an earlier version, click the version button next to **Publish**
+to open the version history. Select the version to preview it, click **Restore
+this version**, and confirm with **Restore**. The version becomes your draft.
 Publish again to make it the live version.
+
+<Warning>
+Work in the workbook that you haven't published is lost.
+</Warning>
 
 The version history lists every published version and the current draft. Each
 version shows its number, when it was published, by whom, and one line on what
@@ -105,8 +110,8 @@ on, every 10 minutes`. [Embedded dashboards][ref-embedded] have no version chip.
 ### Publish from a pipeline
 
 To publish a dashboard from a script or a CI/CD pipeline, publish its workbook's
-draft. It's the same operation as **Publish**, and a dashboard that requires
-review can't be published this way.
+draft. It's the same operation as **Publish**, and a dashboard that [requires
+review][ref-requiring-review] can't be published this way.
 
 <Tabs>
 <Tab title="CLI">
@@ -213,12 +218,12 @@ new name without a new publish, and Cube stops
 {/* TODO: video — renaming, unpublishing and moving to the Trash from a published dashboard's workbook menu */}
 
 For the workbook's other actions, click **Workbook actions**, the down arrow
-after the title. Users with the Viewer [role][ref-roles] don't have it. In
-parentheses, an action names the access level on the workbook it needs, or the
-role (see [Sharing][ref-sharing-workbooks]):
+after the title. Users with the Viewer [role][ref-roles] don't have it. In the
+list below, parentheses give the access level on the workbook, or the role,
+that each action needs (see [Sharing][ref-sharing-workbooks]):
 
-- **View all** opens the **Workspace** page.
-- **Create workbook** creates a new workbook and opens it.
+- **View all** (Can view) opens the **Workspace** page.
+- **Create workbook** (Can view) creates a new workbook and opens it.
 - **Rename** (Can edit) edits the title, as double-clicking it does.
 - **Duplicate** (Can view) copies the workbook and opens the copy's published
   dashboard (see [Duplicating workbooks][ref-duplicating-workbooks]).
