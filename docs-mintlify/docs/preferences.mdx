@@ -187,12 +187,6 @@ section, choose which ones also reach you by email. A switch saves as soon as
 you change it. Only admins see the **End of support**, **Model syncs** and **AI
 tokens** switches.
 
-By default, each email waits 5 minutes, and Cube skips it if you read the
-notification in your inbox first (see [Skip email if already
-read](#skip-email-if-already-read)).
-
-{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox */}
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-light.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-dark.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
@@ -205,7 +199,7 @@ read](#skip-email-if-already-read)).
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
 | **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. If you're an admin, also while a delivery owner's Google account can't open the delivery's spreadsheet, at most once a day | On |
-| **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
+| **Automations** | An [automation][ref-automations] starts failing, is paused after failed runs in a row, or works again, and its failure settings email you | On |
 | **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or has changes ready to review in a dbt project without a notification list | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
 | **Access requests** | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
@@ -246,13 +240,13 @@ choose **Mark read** in its **⋮** menu or choose **Mark all read**. Opening wh
 the notification is about from anywhere else, such as the comment or the
 automation, does not.
 
+{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox */}
+
 If Cube [deletes the notification][ref-inbox-deleted] during the wait, it
 doesn't send the email either. So when a report delivery or an automation fails
 and works again within 5 minutes, you get no failure email: working again
 deletes the failure notification. The email saying that it works again, if the
-delivery or automation sends one, waits its own 5 minutes. Publishing a review
-deletes its request, approval and change request notifications, so any of
-their emails still waiting don't go out.
+delivery or automation sends one, waits its own 5 minutes.
 
 Unlike the other switches, this one can't be turned off from the unsubscribe
 link in an email.
