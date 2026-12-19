@@ -170,7 +170,11 @@ A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s p
 
 {/* TODO: screenshot — a Status filter's edit sidebar with Allowed values checked to processing and returned, Save unavailable, and the line naming the preset Second of Presets, which sets completed */}
 
-Buttons show up to 5 values, so switching **Display** to **Buttons** checks values in **Allowed values** for you: the filter's own value first, then each value a preset sets, then the first values of the list. A preset value that doesn't fit is left unchecked, and the edit sidebar names its preset.
+A string filter on `is` also has **Display**, just above **Allowed values** in its edit sidebar. **Dropdown**, the default, shows the values in a list that opens on click. **Buttons** shows them side by side on the dashboard, each applied in one click, and takes 1 to 5 values: once 5 are checked, the other values in **Allowed values** can't be checked. Switching to **Buttons** while no value is checked in **Allowed values** checks up to 5 for you: the filter's own value first, then each value a preset sets, then the first values of the list.
+
+{/* TODO: screenshot — a Status filter's edit sidebar with Display set to Buttons, the five values it checked in Allowed values, and the filter on the dashboard as five buttons */}
+
+A preset value that doesn't fit among the 5 is left unchecked, so **Save** is unavailable and the edit sidebar names that preset, as for any value left unchecked. To save, uncheck another value and check the preset's, change the value in that preset's **Set to** row, or switch **Display** back to **Dropdown**: if you haven't changed the values **Buttons** checked, they are unchecked again and the filter offers every value.
 
 ## Default values
 
