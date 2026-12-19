@@ -49,6 +49,8 @@ The operators depend on the member's data type:
 | Time | is, is not, after, after or on, before, before or on, between, is null, is not null |
 | Boolean | is, is not, is null, is not null |
 
+{/* TODO: video — filter operators with whole weeks, months, quarters and years (GTM-399) */}
+
 <iframe
   width="100%"
   height="400"
@@ -109,7 +111,10 @@ and `≤`. **top** and **bottom** are offered on dimensions only; see
   rolls forward. The [dashboard filter][ref-time-filter-values] uses the same
   popover.
 
-  {/* TODO: screenshot — date value popover with the search field and the Presets, Relative and Fixed tabs */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c3a4da69-a193-412b-bf27-69fb6df6e822/-/format/auto/-/quality/smart/workbook-date-filter-months-light.png" alt="Created at filter popover in a workbook on the Fixed tab, with Months picked and the month picker open on November 2025" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4cdf1d13-77c8-4c31-8e26-72f66e76bb89/-/format/auto/-/quality/smart/workbook-date-filter-months-dark.png" alt="Created at filter popover in a workbook on the Fixed tab, with Months picked and the month picker open on November 2025" />
+  </Frame>
 
 - With a range set, the chip reads like *Created at* **between** *last month*,
   with the dates in a tooltip. A single date reads like *Created at* **before**
@@ -138,7 +143,10 @@ menu.
 
 Set these in the filter's popover, then click **Apply**:
 
-{/* TODO: screenshot — Top N filter popover with Number of values, Ranked by and Ranked within */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dedad7be-2c01-4b27-9fc7-e759f9fb071c/-/format/auto/-/quality/smart/workbook-top-n-filter-light.png" alt="Top N popover of a Status filter with Number of values set to 3, Ranked by set to Count and Ranked within set to Whole report" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ef685c25-f2cd-4a62-a7a2-a24c56c9cfc0/-/format/auto/-/quality/smart/workbook-top-n-filter-dark.png" alt="Top N popover of a Status filter with Number of values set to 3, Ranked by set to Count and Ranked within set to Whole report" />
+</Frame>
 
 
 - **Number of values** — N, a whole number of at least 1. It starts at 10.

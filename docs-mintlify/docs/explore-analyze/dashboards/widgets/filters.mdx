@@ -74,12 +74,17 @@ No tab offers a list of values: each field takes one, and a `between` filter's t
 
 On `is`, `is not` and `between`, the **Fixed** tab opens with a row of five choices: **Dates**, **Weeks**, **Months**, **Quarters** and **Years**. **Dates** picks calendar dates and is selected for a filter with no value or with a date. **Weeks**, **Months**, **Quarters** and **Years** swap the date field for a week, month, quarter or year picker of the same size, so nothing else in the popover moves:
 
+{/* TODO: video — whole-period dashboard date filters, allowed operators, periods with data and the latest-period default (GTM-400) */}
+
 - On `is`, the filter matches the whole period you pick, and on `is not`, everything outside it. The filter shows the period, such as **Nov 17 – 23, 2025**, **November 2025**, **Q4 2025** or **2025**.
 - On `between`, **From** and **to** each pick a period, and the range runs from the first day of the **From** period to the last day of the **to** period: September 2025 to November 2025 is Sep 1 – Nov 30, 2025. **to** has every period before **From** disabled, and **From** every period after **to**. **Up to now** ends the range now, as it does on **Dates**.
 
 A week runs from Monday to Sunday, and the week picker starts its rows on Monday in every language. Click any day to pick its week: Wednesday, Nov 19, 2025 picks Nov 17 – 23, 2025.
 
-{/* TODO: screenshot — a time filter's popover on the Fixed tab with Months selected in the Dates, Weeks, Months, Quarters and Years row and the month picker open */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/41311e7f-e0ea-41d7-8cc8-496ffe02904f/-/format/auto/-/quality/smart/filter-whole-periods-months-light.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/db2155ed-ce20-4f46-9e06-2ba70905ec05/-/format/auto/-/quality/smart/filter-whole-periods-months-dark.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+</Frame>
 
 Switching the row keeps the period that holds the date you drafted: Nov 5, 2025 reads November 2025 on **Months** and 2025 on **Years**. Reopening the filter selects the period it holds. A `between` range is stored as its two dates, so reopening selects the largest of **Years**, **Quarters**, **Months** and **Weeks** whose whole periods the range covers: Jan 1 – Mar 31, 2026 opens on **Quarters**, as Q1 2026 to Q1 2026, and Monday, Nov 17 to Sunday, Nov 30, 2025 opens on **Weeks**. With **Up to now**, only the start is read. Any other range opens on **Dates**.
 
@@ -95,9 +100,17 @@ The **in the month**, **in the quarter** and **in the year** operators and their
 
 In the dashboard builder, the **Fixed** tab of an `is` or `is not` filter has an **Allow to pick only periods with data** checkbox, under the field that picks the date or period. Checking it saves the setting on the filter. Viewers don't see the checkbox, and `between` doesn't have it.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae9748c7-1d58-4a65-ad42-8c1cf162dfc5/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-light.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d845a9cd-7b3d-42be-baeb-76ff52290349/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-dark.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+</Frame>
+
 While the setting is on, every date, week, month, quarter or year in which the filter's dimension has no rows is greyed out and can't be picked: in the dashboard builder, on the published dashboard and in embedded dashboards.
 
-{/* TODO: screenshot — the Fixed tab in the dashboard builder with Allow to pick only periods with data checked under the month field and the months with no rows greyed out in the month picker */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ea6c7dad-2492-4b6e-800d-4fe8c6562466/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d2541b22-7cf1-4726-a8cc-8ab6ffd63c6e/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-dark.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+</Frame>
 
 Each time a picker opens, Cube is asked which periods have data, by the choice selected in the row of **Dates**, **Weeks**, **Months**, **Quarters** and **Years**. On a [faceted filter](#faceted-filters), the query is narrowed by the filter's sources, as its value list is. A line under the checkbox says how the query went, in a space kept for it so nothing moves: *Checking which periods have data…* while it runs, when nothing is greyed out yet; *No periods have data.* when it finds none; and *Couldn't check which periods have data.* with **Retry** when it fails or gives no answer within 30 seconds. As with a chart's query, Cube can answer from its cache, so reopening the picker can still grey out a month that just gained rows. A dashboard refresh makes Cube check the data again, and the month can be picked after it.
 
@@ -107,7 +120,10 @@ The setting limits only what the picker offers: a default value you saved stays 
 
 Limit a time filter's operators to keep viewers to the kind of value you want, such as one month rather than a range. A time filter's edit sidebar has **Allowed operators**, which lists the operators of the filter's menu, all checked, and reads **All operators**. Uncheck an operator to take it out of the filter's menu, in the dashboard builder, on the published dashboard and in embedded dashboards. The filter's own operator can't be unchecked: its row stays checked and disabled. To offer another operator in the dashboard builder, check it here first. String, number and boolean filters don't have the setting.
 
-{/* TODO: screenshot — a time filter's edit sidebar with the Allowed operators list open, is checked and the filter's own operator checked and disabled */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5b385880-4efe-4ecf-a033-75970024f22f/-/format/auto/-/quality/smart/filter-allowed-operators-light.png" alt="Configure filter sidebar with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d39082a9-a19a-4213-9860-fc6e6b4dc819/-/format/auto/-/quality/smart/filter-allowed-operators-dark.png" alt="Configure filter sidebar with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
+</Frame>
 
 A filter left with one operator shows it on a disabled button. To offer more, check them in **Allowed operators**.
 
@@ -168,11 +184,17 @@ Limit a string filter on `is` to the values viewers should pick from with **Allo
 
 A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets the filter to a value you leave unchecked applies nothing, so the filter can't be saved that way either. While such a value is unchecked, **Save** is unavailable, and the edit sidebar names the preset, its parent control and the value. Check the value again, or change the value in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for a preset that is already in that state.
 
-{/* TODO: screenshot — a Status filter's edit sidebar with Allowed values checked to processing and returned, Save unavailable, and the line naming the preset Second of Presets, which sets completed */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/656027dc-a605-415d-9e2a-5f15221a6b10/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-light.png" alt="Configure filter sidebar for the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d728f718-9a6d-423d-af9e-a6c9466671ba/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-dark.png" alt="Configure filter sidebar for the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
+</Frame>
 
 A string filter on `is` also has **Display**, just above **Allowed values** in its edit sidebar. **Dropdown**, the default, shows the values in a list that opens on click. **Buttons** shows them side by side on the dashboard, each applied in one click, and takes 1 to 5 values: once 5 are checked, the other values in **Allowed values** can't be checked. Switching to **Buttons** while no value is checked in **Allowed values** checks up to 5 for you: the filter's own value first, then each value a preset sets, then the first values of the list.
 
-{/* TODO: screenshot — a Status filter's edit sidebar with Display set to Buttons, the five values it checked in Allowed values, and the filter on the dashboard as five buttons */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/81f81f6d-2090-4a57-b798-b6cf80dc386f/-/format/auto/-/quality/smart/filter-display-buttons-light.png" alt="Dashboard builder with the Status filter shown as completed, processing and shipped buttons, beside its Configure filter sidebar with Display set to Buttons and those three values in Allowed values" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/14aa246b-a59b-4e46-8b4c-efb282d88e2b/-/format/auto/-/quality/smart/filter-display-buttons-dark.png" alt="Dashboard builder with the Status filter shown as completed, processing and shipped buttons, beside its Configure filter sidebar with Display set to Buttons and those three values in Allowed values" />
+</Frame>
 
 A preset value that doesn't fit among the 5 is left unchecked, so **Save** is unavailable and the edit sidebar names that preset, as for any value left unchecked. To save, uncheck another value and check the preset's, change the value in that preset's **Set to** row, or switch **Display** back to **Dropdown**: if you haven't changed the values **Buttons** checked, they are unchecked again and the filter offers every value.
 
@@ -190,8 +212,8 @@ Where the default comes from is set by the **Default value** dropdown in the fil
 | **Max by**, **Min by** | The value of the filter's dimension with the highest or lowest value of a measure you pick, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24e144d6-460b-47d8-85c1-596d841bec65/-/format/auto/-/quality/smart/filter-default-value-v3-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fd9e2f2-41fc-4ba0-8b4c-cdfa99cf88e8/-/format/auto/-/quality/smart/filter-default-value-v3-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
 </Frame>
 
 <Warning>
@@ -288,7 +310,10 @@ On a time dimension, the phrase has a period dropdown: *Last value* ▾ *of Orde
 | `between` | The period's first day to its last day, such as Nov 1 – Nov 30, 2025 |
 | `after`, `after or on`, `before`, `before or on` | A date, as with **Date**: the period dropdown is disabled on **Date**, and a note under the phrase reads *A week, month, quarter or year applies only to is, is not and between.* |
 
-{/* TODO: screenshot — a time filter's edit sidebar with Default value on the Last value phrase and its period dropdown open on Date, Week, Month, Quarter and Year */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f6382d37-e9c4-41d0-842f-b57d24a86198/-/format/auto/-/quality/smart/filter-default-value-by-period-light.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/657f2285-12f6-4607-b3ac-b109cde570d0/-/format/auto/-/quality/smart/filter-default-value-by-period-dark.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
+</Frame>
 
 #### Changing a value the data picked
 
