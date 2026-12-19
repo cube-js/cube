@@ -213,10 +213,30 @@ wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
 reach it before the answer is done.
 
-To manage a queued message, use the buttons on its row:
+The queue starts folded, with the number of queued messages and the next one.
+Click the queue to see all of them. Each message fits on one row, so a long
+message is cut off: point to it to read the whole text.
 
-- **Edit** opens the message in the message input. Change it and press Enter
-  to save it in its place in the queue, or press Esc to cancel.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ec89931a-c973-4fd2-8af2-a3bf1feb20ad/-/format/auto/-/quality/smart/queued-messages-light.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/36b2df23-2845-4bd3-b455-2794a45a15b0/-/format/auto/-/quality/smart/queued-messages-dark.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+</Frame>
+
+To manage a queued message, use the buttons on its row. The first message
+always shows them. On the others, point to the message or move focus to it to
+see them.
+
+- **Edit** opens the message in the message input, and the queue stays open.
+  Change the message and press Enter to save it in its place in the queue, or
+  press Esc to cancel.
 - **Send now** stops the current answer and sends the message right away.
 - **Delete** removes the message from the queue.
 
@@ -224,7 +244,9 @@ With more than one message queued, drag a row by its handle to change the
 order in which the agent gets them. Once the agent takes a queued message,
 editing, moving, or deleting it has no effect.
 
-{/* TODO: screenshot — the queue above the message input with two queued messages, their drag handles, and the Edit, Send now and Delete buttons */}
+If you stop the answer, the queued messages stay in the queue. When you send a
+new message, the agent gets it first and then the queued messages. You can
+also click **Send now** on a queued message.
 
 ## Context usage
 
