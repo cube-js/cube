@@ -168,7 +168,7 @@ Exchange a session for the signed embed token, as an embedded iframe does when
 it loads, and print the token. Use it to call [Embed
 APIs](/reference/embed-apis) as that user from your own code, or to run
 `embed dashboard` as that user. Needs no role: the session ID is the
-credential, though the CLI must still be [signed in](/reference/cli#log-in).
+credential, though the CLI must still be [logged in](/reference/cli#log-in).
 Exchanging the session uses it up, so an iframe needs a new one.
 
 ```bash
@@ -184,7 +184,11 @@ EMBED_TOKEN=$(cube embed token --session-id "$SESSION_ID")
 Show a published dashboard as an embedded view loads it for a user, including
 its widgets. Use it to check what an embed user gets before you ship. The
 command loads the dashboard as you, or, with `--token`, as the embed user the
-token belongs to. That user needs access to the dashboard.
+token belongs to. Needs no role, only access to the dashboard. As you, that
+means read access to its workbook. An embed user gets access from the session:
+to every dashboard, or only to one if the session named it in
+`publicDashboardId` (see [Generate
+Session](/reference/embed-apis/generate-session)).
 
 The command fails with `403` while signed embedding isn't allowed on the
 dashboard. A token from a [Creator Mode](/embedding/iframe/creator-mode)
