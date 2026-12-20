@@ -84,7 +84,7 @@ Text with two common meanings gives two readings: "last 3 months" reads as
 **Past 3 months** and **Last 3 whole months**.
 
 When AI features are available for your account, Cube asks a model to read
-the text the rules above don't, such as "H1 2026", "since Black Friday" or
+text in other forms, such as "H1 2026", "since Black Friday" or
 "same 30 days last year". It uses the [small LLM][ref-small-llm] of the Auto
 agent, or of the [default agent][ref-default-agent] when Auto is turned off.
 The model gives up to two readings, listed like any other. A named period is saved
@@ -128,9 +128,7 @@ A week runs from Monday to Sunday. To pick a week, click any day in it.
 
 When you switch the row or the operator, the filter keeps the period you
 picked. For example, `is` November 2025 becomes `between` Nov 1 and Nov 30,
-2025. When you reopen a `between` range made of whole periods, it opens on the
-largest of them: Jan 1 – Mar 31, 2026 opens on **Quarters**. Any other range
-opens on **Dates**.
+2025.
 
 In [links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
 and in the `filters` of the [dashboard export
@@ -149,14 +147,16 @@ their **not** forms, opens as `is` or `is not` on that whole period.
 
 To keep viewers from picking a period with no data, check **Allow to pick only
 periods with data** on the **Fixed** tab of an `is` or `is not` filter, in the
-dashboard builder. Every date, week, month, quarter or year with no rows for
-the filter's dimension is then greyed out. This applies in the dashboard
-builder, on the published dashboard and in embedded dashboards.
+dashboard builder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae9748c7-1d58-4a65-ad42-8c1cf162dfc5/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-light.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d845a9cd-7b3d-42be-baeb-76ff52290349/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-dark.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
 </Frame>
+
+Every date, week, month, quarter or year with no rows for the filter's
+dimension is then greyed out. This applies in the dashboard builder, on the
+published dashboard and in embedded dashboards.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ea6c7dad-2492-4b6e-800d-4fe8c6562466/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
@@ -226,7 +226,8 @@ measure, such as the 10 cities with the most orders, on every chart the filter
 reaches. They work like the [Top N filter][ref-top-n-filter] in a workbook:
 every other filter applies before the ranking, ties go to the lower value of the
 dimension, and a value with no measure value is left out. They are offered on
-string and number dimensions of a semantic view that has a measure.
+string and number dimensions of a semantic view that has a measure, but not on
+a [workbook calculated dimension](#calculated-dimensions).
 
 <iframe
   width="100%"
@@ -399,8 +400,7 @@ For **First value** and **Last value**, choose the sort order:
 
 For **Max by** and **Min by**, pick the measure. The list offers the measures
 of the filter's view, then those of every other view that includes the same
-dimension, which is the same member of the same cube. For a measure of another
-view, Cube ranks the values in that view and applies the result to this
+cube member as the filter's dimension. For a measure of another view, Cube ranks the values in that view and applies the result to this
 filter. When no view has a measure, **Max by** and **Min by** aren't offered.
 
 If you change the filter's dimension, its default goes back to **Saved widget
@@ -579,8 +579,9 @@ published dashboard, in embeds and to values from links.
 {/* TODO: screenshot — a faceted filter's settings with a source on another semantic view, its Based on row and the Matching dimension picker */}
 
 Cube picks the match for you when there is one clear answer, such as a
-dimension of the same cube member. You can pick only a dimension of the same
-data type that can express the source's condition. A source you haven't
+dimension of this filter's view that is the same cube member as the source's.
+You can pick only a dimension of the same data type that can express the
+source's condition. A source you haven't
 matched doesn't narrow the list: match it, or uncheck it.
 
 ## Search the value list {#the-value-list}
@@ -834,8 +835,9 @@ source picker.
   **Natural** sort order instead.
 - **Allow to pick only periods with data** can grey out a period that just
   gained rows, because Cube can answer the check from its cache.
-- The check for periods with data fails after 30 seconds. Click **Retry** under
-  the checkbox to run it again.
+- The check for periods with data fails after 30 seconds. To run it again,
+  click **Retry** under the period field. Viewers get **Retry** too, on the
+  published dashboard and in embeds.
 - A string filter's value list loads up to 10,000 values as you scroll. To
   reach a value past that, search for it.
 - In the dashboard builder, a parent control's preset can keep a **Clear** for
