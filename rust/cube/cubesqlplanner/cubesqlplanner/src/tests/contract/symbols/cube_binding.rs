@@ -700,5 +700,16 @@ fn test_join() {
                 .collect::<Vec<_>>(),
             strings(expected.joined),
         );
+        let (_, tree) = JoinTreeBuilder::new(model.state().clone())
+            .build_for_hints(&hints)
+            .unwrap();
+        cells.eq(
+            "tree",
+            std::iter::once(tree.root().cube_id())
+                .chain(tree.joins().iter().map(|join| join.cube().cube_id()))
+                .map(|cube| cube.to_string())
+                .collect::<Vec<_>>(),
+            strings(expected.tree),
+        );
     });
 }
