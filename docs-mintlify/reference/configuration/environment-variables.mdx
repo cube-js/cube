@@ -1445,8 +1445,11 @@ responses.
 
 ### `CUBEJS_DB_CLICKHOUSE_READONLY`
 
-Set it to `true` when the ClickHouse user has read-only access (`readonly = 1`). Cube then doesn't change session settings and doesn't ask for compressed
-responses, which such a user isn't allowed to do.
+Set it to `true` when the ClickHouse user has read-only access (`readonly = 1`).
+Cube then doesn't change session settings and doesn't ask for compressed
+responses, which such a user isn't allowed to do. On the Cube cloud platform,
+set it with **Read-only user** in the [ClickHouse connection
+form](/admin/connect-to-data/data-sources/clickhouse#connection-form).
 
 | Possible values | Default |
 | --------------- | ------- |
