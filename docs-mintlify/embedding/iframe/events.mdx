@@ -566,8 +566,9 @@ a new session ID from your backend, and send it with
 [Generate Session](/reference/embed-apis/generate-session), which needs an API
 key that must never reach the browser.
 
-If the session you're renewing passed `publicDashboardId`, pass the same one:
-a session for another dashboard can't read the one on screen.
+If the session you're renewing passed
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session), pass
+the same one: a session for another dashboard can't read the one on screen.
 
 ```js
 const CUBE_ORIGIN = "https://your-account.cubecloud.dev";

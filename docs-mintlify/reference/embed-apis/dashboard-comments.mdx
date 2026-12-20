@@ -19,11 +19,12 @@ UI into your application and call these endpoints from it.
 
 <Warning>
 
-**A session that can read a dashboard can comment on it.** With `externalId`,
-a session generated with [`publicDashboardId`][ref-api-generate-session] can
-read only that dashboard, and one generated without it can read every
-dashboard. Either way, the dashboard must be published and allow signed
-embedding (see [Turn comments off for a dashboard](#turn-off)).
+**A session generated with `externalId` can comment on every dashboard it can read.**
+A session generated with [`publicDashboardId`][ref-api-generate-session] can
+read only the dashboard that `publicDashboardId` names, and one generated
+without it can read every dashboard. Either way, the dashboard must be
+published and allow signed embedding (see
+[Turn comments off for a dashboard](#turn-off)).
 To cut off a viewer who already holds a token, end their session with
 [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
