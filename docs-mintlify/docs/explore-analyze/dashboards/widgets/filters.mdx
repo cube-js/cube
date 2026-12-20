@@ -266,7 +266,7 @@ How many values each filter takes:
 
 | Filter | Values |
 |---|---|
-| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values** |
+| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too |
 | **Number** on `is` or `is not` | Several |
 | **Number** comparisons | One |
 | **Time** | One for each field: one date, or the two ends of a range. Only a hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) can give `is` or `is not` several dates. |
@@ -846,11 +846,10 @@ source picker.
   published dashboard and in embeds.
 - A string filter's value list loads up to 10,000 values as you scroll. To
   reach a value past that, search for it.
-- In the dashboard builder, a parent control's preset can keep a **Clear** for
-  a filter that was saved before you made the filter
-  [required](#required-filters). Picking that preset removes the filter's saved
-  value, because the dashboard builder saves the preset's result as each
-  child's default (see [Default
+- In the dashboard builder, a parent control's preset keeps a **Clear** you set
+  for a filter before you made the filter [required](#required-filters).
+  Picking that preset removes the filter's saved value, because the dashboard
+  builder saves the preset's result as each child's default (see [Default
   preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option)).
   To keep the value, set the preset's row for the filter to another state
   before you pick the preset.
