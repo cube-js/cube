@@ -56,11 +56,11 @@ The caller's embed user must also be able to read the dashboard, as [above](#bui
 
 ## Turn comments off for a dashboard {#turn-off}
 
-The comment endpoints answer only while the dashboard loads in the embed. To stop comments on one dashboard, turn off its **Allow signed embedding**: the endpoints then return `403`, as loading the dashboard does. A [Creator Mode](/embedding/iframe/creator-mode) session can still open the dashboard, so it can still comment.
+The comment endpoints answer only while the dashboard loads in a signed embed. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding], which also stops the dashboard from loading in a signed embed. The endpoints then return `403`, as loading the dashboard does. A [Creator Mode](/embedding/iframe/creator-mode) session can still open the dashboard, so it can still comment.
 
 An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
 
-No thread is deleted. The comments come back when you turn **Allow signed embedding** back on or publish the dashboard again.
+Neither step deletes a thread. The comments come back once the dashboard is published and allows signed embedding. **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish] is different: it deletes the dashboard, and publishing the workbook again doesn't bring its comments back.
 
 The **Allow comments on embedded dashboards** setting under **Admin → Embed → Settings** doesn't turn the endpoints off.
 
@@ -175,6 +175,8 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-app-comments]: /docs/explore-analyze/dashboards/comments#turn-it-on
 [ref-unpublish]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
+[ref-creator-mode-unpublish]: /embedding/iframe/creator-mode#folders-and-workbook-actions
 [ref-pagination]: /api-reference/introduction#pagination
 [ref-api-list]: /api-reference/embed/list-comment-threads-on-an-embeddable-dashboard
 [ref-api-post]: /api-reference/embed/post-a-comment-on-an-embeddable-dashboard
