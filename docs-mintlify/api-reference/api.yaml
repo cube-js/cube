@@ -7875,9 +7875,9 @@ paths:
 
           Sets the dashboard's "Allow signed embedding" flag (`allowEmbed`), which gates the
           customer-signed embedding path: with the flag off, embed sessions fetching `GET
-          /api/v1/embed/dashboard/{publicId}` receive `403`. Trusted cube-cloud session flows
-          (screenshoter, creator mode) and dashboards shared with all embed users are not affected
-          by this flag.
+          /api/v1/embed/dashboard/{publicId}` receive `403`. Creator Mode sessions, including ones
+          that reach the dashboard through a share with all embed users, and the screenshoter are
+          not affected by this flag.
 
 
           Note that the flag alone does not make a dashboard embeddable — it must also be published
@@ -22920,7 +22920,8 @@ components:
             Whether customer-signed embedding is allowed for this dashboard ("Allow signed
             embedding" in the UI). `true` lets embed sessions fetch the dashboard via `GET
             /api/v1/embed/dashboard/{publicId}`; `false` makes that fetch return `403`. Does not
-            affect creator-mode sessions or dashboards shared with all embed users.
+            affect Creator Mode sessions, including ones that reach the dashboard through a share
+            with all embed users, or the screenshoter.
           type: boolean
       required:
         - allowEmbed
