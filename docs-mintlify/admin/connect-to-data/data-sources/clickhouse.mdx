@@ -1,6 +1,6 @@
 ---
 title: ClickHouse
-description: Connect Cube to ClickHouse with the connection form or environment variables, and configure pre-aggregation builds, SSL, custom headers and query attribution.
+description: Connect Cube to ClickHouse with the connection form or environment variables, including as a read-only user, and configure pre-aggregation builds, SSL, custom headers and query attribution.
 ---
 
 [ClickHouse](https://clickhouse.com) is an [open-source](https://github.com/ClickHouse/ClickHouse)
@@ -20,8 +20,8 @@ them. Cube talks to ClickHouse over its HTTP interface.
 
 ### Connection form
 
-In Cube, the ClickHouse form is the same in the deployment wizard's **Set up a
-database connection** step and in **Settings → Data sources**:
+In Cube, connect ClickHouse with the form in the deployment wizard's **Set up a
+database connection** step or in **Settings → Data sources**:
 
 - **Hostname:** the host name or IP address of the server only, such as
   `abc123.us-east-1.aws.clickhouse.cloud`. Leave out the `https://` scheme and
@@ -32,29 +32,36 @@ database connection** step and in **Settings → Data sources**:
 - **Username** and **Password:** the credentials of the ClickHouse user. Leave
   **Password** empty for a user without a password.
 - **SSL:** check it to connect over HTTPS. See [SSL](#ssl).
+- **Read-only user:** check it if the ClickHouse user can't change settings,
+  such as a user with `readonly = 1`. See [Read-only users](#read-only-users).
 
-Every field except **Password** and **SSL** is required. The ClickHouse form
-has the same fields as the Postgres form below:
+Every field except **Password** is required. Both checkboxes are unchecked by
+default.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="Database connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="Database connection form with the Hostname, Port, Database, Username and Password fields and the SSL checkbox" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a00aa1b5-1a6a-49c4-9d51-40785034cce5/-/format/auto/-/quality/smart/clickhouse-connection-form-light.png" alt="ClickHouse connection form with the Hostname, Port, Database, Username and Password fields and the SSL and Read-only user checkboxes" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5f15b61f-c649-4c24-8076-cc1a322b784e/-/format/auto/-/quality/smart/clickhouse-connection-form-dark.png" alt="ClickHouse connection form with the Hostname, Port, Database, Username and Password fields and the SSL and Read-only user checkboxes" />
 </Frame>
 
 Cube tests the connection when you save the form, and stores the values as the
-[environment variables](#environment-variables) below. If your ClickHouse server
-has an IP allowlist, add Cube's IP addresses to it. You can copy them from
+[environment variables](#environment-variables) below.
+
+If your ClickHouse server has an IP allowlist, add Cube's IP addresses to it.
+You can copy them from
 **Allow queries from these IPs** in **Settings → Data sources**. The wizard's
 **Set up a database connection** step lists them too. On BYOC, allowlist your
 own [egress IP addresses](/admin/deployment/infrastructure#deployments)
 instead.
 
-{/* TODO: screenshot — Settings → Data sources with the Allow queries from these IPs list */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+</Frame>
 
 Set the variables the form doesn't cover, such as
-`CUBEJS_DB_CLICKHOUSE_READONLY`, `CUBEJS_DB_CLICKHOUSE_COMPRESSION` or the
-export bucket variables, in **Settings → Environment variables** of the
-deployment. See [Environment variables](/admin/deployment/settings#environment-variables).
+`CUBEJS_DB_CLICKHOUSE_COMPRESSION` or the export bucket variables, in
+**Settings → Environment variables** of the deployment. See [Environment
+variables](/admin/deployment/settings#environment-variables).
 
 ### Cube Core
 
@@ -78,7 +85,7 @@ CUBEJS_DB_PASS=**********
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The ClickHouse user. Default: `default` | A valid username | ❌ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The password of the ClickHouse user. Default: empty | A valid password | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS instead of HTTP. Default: `false` | `true`, `false` | ❌ |
-| [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) | Set to `true` if the user can't change settings, such as a user with `readonly = 1`. See [Read-only users](#read-only-users). Default: `false` | `true`, `false` | ❌ |
+| [`CUBEJS_DB_CLICKHOUSE_READONLY`](/reference/configuration/environment-variables#cubejs_db_clickhouse_readonly) | Set to `true` if the user can't change settings, such as a user with `readonly = 1`. In Cube, set it with **Read-only user** in the [connection form](#connection-form). See [Read-only users](#read-only-users). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_CLICKHOUSE_COMPRESSION`](/reference/configuration/environment-variables#cubejs_db_clickhouse_compression) | If `true`, Cube compresses its requests and asks ClickHouse to compress responses. Responses stay uncompressed when `CUBEJS_DB_CLICKHOUSE_READONLY` is `true`. Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for ClickHouse to answer a request before it fails the query. In Cube, set it with **Query timeout** in [Model configuration](/docs/data-modeling/configuration#query-timeout). Default: `10m` | A number in seconds or a duration string, such as `30s` or `2h` | ❌ |
 | [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of open connections to ClickHouse. Cube reads it only when `driver_factory` returns options besides `type`. See [Connection pooling][ref-connection-pooling]. Default: `10` | A valid number | ❌ |
@@ -91,10 +98,16 @@ CUBEJS_DB_PASS=**********
 
 ## Read-only users
 
-You can connect Cube as a ClickHouse user whose permissions are
+To give Cube read access only, connect it as a ClickHouse user
 [restricted][clickhouse-readonly] with `readonly = 1`. ClickHouse rejects any
-query that changes a setting for such a user, so set
-`CUBEJS_DB_CLICKHOUSE_READONLY` to `true`:
+query that changes a setting for such a user. So, in Cube, check **Read-only
+user** in the [connection form](#connection-form).
+
+If you leave **Read-only user** unchecked for such a user, the connection test
+fails with an error such as `Cannot modify 'join_use_nulls' setting in readonly
+mode`. Check **Read-only user** and save the form again.
+
+In Cube Core, set `CUBEJS_DB_CLICKHOUSE_READONLY` to `true`:
 
 ```dotenv
 CUBEJS_DB_CLICKHOUSE_READONLY=true
@@ -102,9 +115,12 @@ CUBEJS_DB_CLICKHOUSE_READONLY=true
 
 Cube then sends its queries with the user's own settings. By default, Cube sets
 `join_use_nulls = 1`, so that columns of unmatched rows in an outer join are
-`NULL`. With `CUBEJS_DB_CLICKHOUSE_READONLY` set to `true`, ClickHouse fills
-them with the column type's default value, such as `0` or an empty string,
-unless the user's profile sets `join_use_nulls`.
+`NULL`. With **Read-only user** checked, or `CUBEJS_DB_CLICKHOUSE_READONLY` set
+to `true`, ClickHouse fills them with the column type's default value, such as
+`0` or an empty string, unless the user's profile sets `join_use_nulls`.
+
+A read-only user can't build pre-aggregations with an [export
+bucket](#export-bucket). Use [batching](#batching), the default, instead.
 
 ## Boolean dimensions and segments
 
@@ -116,7 +132,7 @@ unless the user's profile sets `join_use_nulls`.
 A `boolean` dimension over a `String` column has to hold values that ClickHouse
 can read as booleans, such as `true`/`false`, `1`/`0`, or `yes`/`no`.
 Otherwise, the query fails with `CANNOT_PARSE_BOOL`. For any other values,
-compare the column in the dimension's `sql`, e.g., `{CUBE}.status = 'active'`.
+compare the column in the dimension's `sql`, such as `{CUBE}.status = 'active'`.
 
 ## Custom headers
 
@@ -381,8 +397,8 @@ Set both keys or neither: with only one of them, the export fails.
 
 ## SSL
 
-To encrypt the connection between Cube and ClickHouse, set `CUBEJS_DB_SSL` to
-`true`, or check **SSL** in the connection form. Cube then connects over HTTPS,
+To encrypt the connection between Cube and ClickHouse, check **SSL** in the
+connection form, or set `CUBEJS_DB_SSL` to `true`. Cube then connects over HTTPS,
 but the port stays `8123` unless you change it. Also set the port to the
 server's HTTPS port, such as `8443`, with **Port** in the connection form or
 `CUBEJS_DB_PORT`:
