@@ -85,9 +85,9 @@ Text with two common meanings gives two readings: "last 3 months" reads as
 
 When AI features are available for your account, Cube asks a model to read
 the text the rules above don't, such as "H1 2026", "since Black Friday" or
-"same 30 days last year". It uses the Auto agent's [small LLM][ref-small-llm],
-or the [default agent][ref-default-agent]'s model when Auto is turned off. The
-model gives up to two readings, listed like any other. A named period is saved
+"same 30 days last year". It uses the [small LLM][ref-small-llm] of the Auto
+agent, or of the [default agent][ref-default-agent] when Auto is turned off.
+The model gives up to two readings, listed like any other. A named period is saved
 as dates, so "Q3" typed in 2026 stays Q3 2026 next year. Without AI features,
 no text is sent to a model.
 
@@ -258,7 +258,7 @@ the same measure as the page.
 
 A string filter on `is` takes several values by default. To let viewers pick
 only one, turn off **Enable multiple values** under **Selection mode** in the
-filter's settings. The setting also applies when viewers switch to `is not`.
+filter's settings.
 
 How many values each filter takes:
 
@@ -835,13 +835,14 @@ source picker.
   the checkbox to run it again.
 - A string filter's value list loads up to 10,000 values as you scroll. To
   reach a value past that, search for it.
-- In the dashboard builder, picking a preset saved with **Clear** for a filter
-  before you made it [required](#required-filters) removes the filter's saved
+- In the dashboard builder, a parent control's preset can keep a **Clear** for
+  a filter that was saved before you made the filter
+  [required](#required-filters). Picking that preset removes the filter's saved
   value, because the dashboard builder saves the preset's result as each
-  child's default, as [Default
-  preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option)
-  describes. To keep the value, set that preset's row for the filter to another
-  state before you pick the preset.
+  child's default (see [Default
+  preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option)).
+  To keep the value, set the preset's row for the filter to another state
+  before you pick the preset.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
