@@ -52,7 +52,7 @@ import {
   type SqlFn,
 } from '../compiler/CubeSymbols';
 import type { Compilers } from '../compiler/PrepareCompiler';
-import type { FinishedJoinTree, JoinGraph, JoinHint } from '../compiler/JoinGraph';
+import type { FinishedJoinTree, JoinEdge, JoinGraph, JoinHint } from '../compiler/JoinGraph';
 import { JoinPathNotFoundError, UserError } from '../compiler/UserError';
 import { SqlParser } from '../parser/SqlParser';
 import { BaseDimension } from './BaseDimension';
@@ -74,6 +74,7 @@ import {
 import type { QueryCache } from './QueryCache';
 import type { QueryFactory } from './QueryFactory';
 import { compileMemberSql } from './MemberSqlTemplateCompiler';
+import { isFilterParamsPathStep } from '../compiler/utils';
 import type {
   FilterToWhere,
   GroupFilterInput,
@@ -125,6 +126,13 @@ export type QueryFrom = {
 // Marks a subquery's options, which come from a query that checked them. A symbol, so no request sets it
 const SUB_QUERY_OPTIONS = Symbol('subQueryOptions');
 
+export type SubQueryMemberAccesses = {
+  dimension: string;
+  accesses: { name: string; viaView: boolean }[];
+  // Sub-query dimensions computed inside this one's sub-query: a restriction on any of them affects it too
+  nested: string[];
+};
+
 export type BaseQueryOptions = {
   measures?: any[];
   dimensions?: any[];
@@ -141,6 +149,10 @@ export type BaseQueryOptions = {
   totalQuery?: boolean;
   contextSymbols?: Record<string, any>;
   maskedMembers?: MaskedMember[];
+  /** Filters the sub-queries of `sub_query` dimensions always apply, set by access policies */
+  subQueryFilters?: { dimension: string; filter: any }[];
+  /** The `sub_query` dimensions whose sub-queries enclose this query, outermost first */
+  subQueryDimensionPath?: string[];
   memberToAlias?: Record<string, string>;
   joinHints?: (string | string[])[];
   /** Planned for the same options without the dialect, see `plan()` */
@@ -334,6 +346,8 @@ export class BaseQuery {
 
   public _subQueryDimensions: string[] | undefined;
 
+  protected maskFilterSubQueryDimensions: string[] | undefined;
+
   public filtersWithoutSubQueriesValue: (BaseTimeDimension | BaseSegment | BaseFilter | BaseGroupFilter)[] | undefined;
 
   public evaluateSymbolContext!: any;
@@ -514,6 +528,7 @@ export class BaseQuery {
       subqueryJoins: this.options.subqueryJoins,
       joinHints: this.options.joinHints,
       maskedMembers: this.options.maskedMembers,
+      subQueryFilters: this.options.subQueryFilters,
     });
     this.from = this.options.from;
     this.multiStageQuery = this.options.multiStageQuery;
@@ -912,14 +927,44 @@ export class BaseQuery {
     // eslint-disable-next-line no-underscore-dangle
     if (!this._subQueryDimensions) {
       // eslint-disable-next-line no-underscore-dangle
-      this._subQueryDimensions = this.collectFromMembers(
-        false,
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
+      this._subQueryDimensions = this.subQueryDimensionsFrom(
+        (fn, methodName) => this.collectFromMembers(false, fn, methodName)
       );
     }
     // eslint-disable-next-line no-underscore-dangle
     return this._subQueryDimensions;
+  }
+
+  /**
+   * The `sub_query` dimensions to join for the members `collect` runs a collector over.
+   */
+  protected subQueryDimensionsFrom(
+    collect: (fn: (t: () => void) => string[], methodName: string) => string[]
+  ): string[] {
+    if (!this.maskFilterSubQueryDimensions) {
+      // A mask filter renders its members unmasked, and no member of the query may read them
+      const maskFilterMembers = R.uniq(this.collectFilterMemberPaths(Object.values(this.memberMaskFilters || {})))
+        .map((path): BaseDimension | BaseMeasure | undefined => {
+          if (this.cubeEvaluator.isDimension(path)) {
+            return this.newDimension(path);
+          }
+          return this.cubeEvaluator.isMeasure(path) ? this.newMeasure(path) : undefined;
+        })
+        .filter(member => !!member);
+      this.maskFilterSubQueryDimensions = this.collectFrom(
+        maskFilterMembers,
+        this.collectUnmaskedSubQueryDimensionsFor.bind(this),
+        'collectUnmaskedSubQueryDimensionsFor'
+      );
+    }
+    // The masked pass reads what a SQL mask references. Its result is kept
+    // across queries by member, whoever the member was masked for, so the
+    // members' own sub-query dimensions come from the unmasked pass.
+    return R.uniq([
+      ...collect(this.collectSubQueryDimensionsFor.bind(this), 'collectSubQueryDimensionsFor'),
+      ...collect(this.collectUnmaskedSubQueryDimensionsFor.bind(this), 'collectUnmaskedSubQueryDimensionsFor'),
+      ...this.maskFilterSubQueryDimensions,
+    ]);
   }
 
   public get asSyntaxTable() {
@@ -1232,6 +1277,7 @@ export class BaseQuery {
       disableExternalPreAggregations: !!this.options.disableExternalPreAggregations,
       convertTzForRawTimeDimension: !!this.options.convertTzForRawTimeDimension,
       maskedMembers: this.options.maskedMembers,
+      subQueryFilters: this.options.subQueryFilters,
       memberToAlias: this.options.memberToAlias,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
@@ -1303,6 +1349,8 @@ export class BaseQuery {
       // A mask the pre-aggregation can't render rules it out, so the match
       // must see the same masked members as the SQL build.
       maskedMembers: this.options.maskedMembers,
+      // A rollup can't serve a sub-query dimension that has to apply these
+      subQueryFilters: this.options.subQueryFilters,
       subqueryJoins: this.options.subqueryJoins,
       dataSource: this.options.dataSource ?? null,
     };
@@ -2132,6 +2180,8 @@ export class BaseQuery {
       // TODO do we need it?
       multiStageQuery: true, // !!fromDimensions.find(d => this.newDimension(d).isMultiStage())
       disableExternalPreAggregations: true,
+      subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: this.options.subQueryDimensionPath,
     });
 
     const measures = fromSubQuery && fromMeasures.map((m: string) => fromSubQuery.newMeasure(m));
@@ -2169,6 +2219,8 @@ export class BaseQuery {
         return type === 'rank' || CubeSymbols.isCalculatedMeasureType(type);
       }),
       disableExternalPreAggregations: true,
+      subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: this.options.subQueryDimensionPath,
     };
     const subQuery = this.newSubQuery(subQueryOptions);
 
@@ -2621,11 +2673,7 @@ export class BaseQuery {
   }
 
   public query() {
-    return this.from && this.joinSql([this.from]) || this.joinQuery(this.join!, this.collectFromMembers(
-      false,
-      this.collectSubQueryDimensionsFor.bind(this),
-      'collectSubQueryDimensionsFor'
-    ));
+    return this.from && this.joinSql([this.from]) || this.joinQuery(this.join!, this.subQueryDimensions);
   }
 
   public rewriteInlineCubeSql(cube: string, isLeftJoinCondition?: boolean): [string, string, string?] {
@@ -2698,6 +2746,12 @@ export class BaseQuery {
   }
 
   public subQueryJoin(dimension: string): JoinItem {
+    // A filter set by access policies may read the dimension it restricts
+    if (this.options.subQueryDimensionPath?.includes(dimension)) {
+      throw new UserError(
+        `Sub-query dimension ${dimension} can't be computed: its own sub-query needs a join that reads it`
+      );
+    }
     const { prefix, subQuery, cubeName } = this.subQueryDescription(dimension);
     const primaryKeys = this.cubeEvaluator.primaryKeys[cubeName];
     const subQueryAlias = this.escapeColumnName(this.aliasName(prefix));
@@ -2718,7 +2772,7 @@ export class BaseQuery {
   public get filtersWithoutSubQueries() {
     if (!this.filtersWithoutSubQueriesValue) {
       this.filtersWithoutSubQueriesValue = this.allFilters.filter(
-        f => this.collectFrom([f], this.collectSubQueryDimensionsFor.bind(this), 'collectSubQueryDimensionsFor').length === 0
+        f => this.collectFrom([f], this.collectUnmaskedSubQueryDimensionsFor.bind(this), 'collectUnmaskedSubQueryDimensionsFor').length === 0
       );
     }
     return this.filtersWithoutSubQueriesValue;
@@ -2751,6 +2805,11 @@ export class BaseQuery {
         f => f instanceof BaseSegment
       ).map(f => f.segment);
     }
+    // Set by access policies of the cubes the sub-query reads, so they apply
+    // whether or not the dimension propagates the query filters
+    const requiredFilters = (this.options.subQueryFilters || [])
+      .filter(f => f.dimension === dimension)
+      .map(f => f.filter);
     const subQuery = this.newSubQuery({
       cubeAliasPrefix: prefix,
       rowLimit: null,
@@ -2760,10 +2819,12 @@ export class BaseQuery {
         name
       }],
       dimensions: this.primaryKeyNames(cubeName),
-      filters,
+      filters: requiredFilters.length ? (filters || []).concat(requiredFilters) : filters,
       segments,
       timeDimensions,
-      order: []
+      order: [],
+      subQueryFilters: this.options.subQueryFilters,
+      subQueryDimensionPath: (this.options.subQueryDimensionPath || []).concat(dimension),
     });
     return { prefix, subQuery, cubeName };
   }
@@ -2779,11 +2840,11 @@ export class BaseQuery {
 
     const query = this.rewriteInlineWhere(() => this.joinQuery(
       this.join!,
-      this.collectFrom(
+      this.subQueryDimensionsFrom((fn, methodName) => this.collectFrom(
         (this.dimensionsForSelect() as any[]).concat(measures).concat(this.allFilters),
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
-      )
+        fn,
+        methodName
+      ))
     ), inlineWhereConditions);
 
     return `SELECT ${this.selectAllDimensionsAndMeasures(measures)} FROM ${query
@@ -2802,10 +2863,8 @@ export class BaseQuery {
     let keyCubeSql;
     let keyCubeAlias;
     let keyCubeInlineLeftJoinConditions;
-    const measureSubQueryDimensions = this.collectFrom(
-      measures,
-      this.collectSubQueryDimensionsFor.bind(this),
-      'collectSubQueryDimensionsFor'
+    const measureSubQueryDimensions = this.subQueryDimensionsFrom(
+      (fn, methodName) => this.collectFrom(measures, fn, methodName)
     );
 
     if (shouldBuildJoinForMeasureSelect) {
@@ -2936,11 +2995,11 @@ export class BaseQuery {
     const inlineWhereConditions: FilterToWhere[] = [];
     const query = this.rewriteInlineWhere(() => this.joinQuery(
       this.join!,
-      this.collectFrom(
+      this.subQueryDimensionsFrom((fn, methodName) => this.collectFrom(
         this.keyDimensions(primaryKeyDimensions),
-        this.collectSubQueryDimensionsFor.bind(this),
-        'collectSubQueryDimensionsFor'
-      )
+        fn,
+        methodName
+      ))
     ), inlineWhereConditions);
     return `SELECT DISTINCT ${this.keysSelect(primaryKeyDimensions)} FROM ${query
     } ${this.baseWhere(filters.concat(inlineWhereConditions))}`;
@@ -3240,14 +3299,18 @@ export class BaseQuery {
     const membersToCollectFrom = (memberFilter ?
       [{ getMembers: () => R.flatten(members.map(m => m.getMembers())).filter(memberFilter) }] :
       members)
-      .concat(includeJoins && this.join ? this.join.joins.map(j => ({
-        getMembers: () => [{
-          path: () => null,
-          cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
-          definition: () => j.join,
-        }]
-      })) : []);
+      .concat(includeJoins && this.join ? this.join.joins.map(j => this.joinConditionMember(j)) : []);
     return this.collectFrom(membersToCollectFrom, fn, methodName);
+  }
+
+  protected joinConditionMember(j: JoinEdge) {
+    return {
+      getMembers: () => [{
+        path: (): null => null,
+        cube: () => this.cubeEvaluator.cubeFromPath(j.originalFrom),
+        definition: () => j.join,
+      }]
+    };
   }
 
   public allMembersConcat(excludeTimeDimensions: boolean): Array<BaseMeasure | BaseDimension | BaseSegment> {
@@ -3291,6 +3354,12 @@ export class BaseQuery {
       fn,
       context
     );
+    return R.uniq(context.subQueryDimensions);
+  }
+
+  public collectUnmaskedSubQueryDimensionsFor(fn: () => void): Array<string> {
+    const context = { subQueryDimensions: [], skipMasking: true };
+    this.evaluateSymbolSqlWithContext(fn, context);
     return R.uniq(context.subQueryDimensions);
   }
 
@@ -3642,6 +3711,24 @@ export class BaseQuery {
     }
   }
 
+  /**
+   * The joins a member read through a view makes, as `from.to`: its join path, starting
+   * at the cube of the member that references it unless a view does. They end at the
+   * first join alias: a join below one reaches a cube instance, whose keys are not checked.
+   */
+  protected viewMemberJoins(cubeName: string, referencedBy?: string): string[] {
+    const joinHints = this.cubeEvaluator.joinHints();
+    const path = Array.isArray(joinHints) && joinHints.length ? joinHints : [cubeName];
+    const from = referencedBy?.split('.')[0];
+    const cubes = from && from !== path[0] && !this.cubeEvaluator.cubeFromPath(from).isView ? [from, ...path] : path;
+    const joins: string[] = [];
+
+    for (let i = 1; i < cubes.length && this.cubeEvaluator.joinsWithoutAlias(cubes[i - 1], cubes[i]); i++) {
+      joins.push(`${cubes[i - 1]}.${cubes[i]}`);
+    }
+    return joins;
+  }
+
   public pushMemberNameForCollectionIfNecessary(cubeName: string, name: string) {
     const context = this.safeEvaluateSymbolContext();
     if (context.memberAccesses && name) {
@@ -3650,6 +3737,7 @@ export class BaseQuery {
           this.instanceMemberName(context.memberInstance, cubeName, name) :
           this.cubeEvaluator.pathFromArray([cubeName, name]),
         viaView: !!context.memberAccessViaView,
+        viewJoins: context.memberAccessViaView ? this.viewMemberJoins(cubeName, context.currentMember) : [],
       });
     }
     // A member of a cube instance: the planner joins the instance itself, so
@@ -4208,27 +4296,99 @@ export class BaseQuery {
    * member. Only the latter may bypass the underlying cube's member restrictions.
    */
   public collectAllMemberAccesses(): { name: string; viaView: boolean }[] {
+    type Access = { name: string; viaView: boolean; viewJoins: string[] };
     const collect = (fn: () => void) => {
-      const context = { memberAccesses: [] as { name: string; viaView: boolean }[], memberAccessViaView: false };
+      const context = { memberAccesses: [] as Access[], memberAccessViaView: false };
       this.evaluateSymbolSqlWithContext(fn, context);
       return context.memberAccesses;
     };
     const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
     const instanceOf = (name: string) => this.cubeEvaluator.resolveMemberPath(name)?.instancePath || name.split('.')[0];
     const viewOnlyInstances = new Map<string, boolean>();
+    // The joins the view members of the query make: each read through a view carries the
+    // join path it adds to the join tree, so both come from the same reference
+    const viewJoins = new Set<string>();
+    const viewReadInstances = new Set<string>();
 
     for (const access of accesses) {
       const instance = instanceOf(access.name);
       viewOnlyInstances.set(instance, (viewOnlyInstances.get(instance) ?? true) && access.viaView);
+      access.viewJoins.forEach(join => viewJoins.add(join));
+      if (access.viaView) {
+        viewReadInstances.add(instance);
+      }
     }
 
-    // Join keys inherit view access only for instances read solely through views.
+    // A join key gets view access only in a join a view makes: one a view member adds, or one
+    // between cubes that both have reads through views. Its instance must have no direct reads.
     // Derive this after cache lookup so view-only queries cannot change later mixed queries' grants.
-    const joinAccesses = this.collectFromMembers(false, collect, 'collectAllMemberAccesses', () => false);
-    return R.uniq(accesses.concat(joinAccesses.map(access => ({
-      ...access,
-      viaView: access.viaView || viewOnlyInstances.get(instanceOf(access.name)) === true,
-    }))));
+    const joinAccesses = (this.join ? this.join.joins : []).flatMap((j) => {
+      const viewJoin = viewJoins.has(`${j.originalFrom}.${j.originalTo}`) ||
+        (viewReadInstances.has(j.originalFrom) && viewReadInstances.has(j.originalTo));
+
+      return this.collectFrom([this.joinConditionMember(j)], collect, 'collectAllMemberAccesses').map(access => ({
+        ...access,
+        viaView: access.viaView || (viewJoin && viewOnlyInstances.get(instanceOf(access.name)) !== false),
+      }));
+    });
+    return R.uniq(accesses.concat(joinAccesses).map(({ name, viaView }) => ({ name, viaView })));
+  }
+
+  /**
+   * The members read by the sub-query of each `sub_query` dimension the query
+   * reaches, nested ones included. The sub-query reads them apart from the
+   * query, so access policies are applied to each sub-query on its own.
+   */
+  public collectSubQueryMemberAccesses(
+    accesses: { name: string; viaView: boolean }[] = this.collectAllMemberAccesses()
+  ): SubQueryMemberAccesses[] {
+    return this.subQueryMemberAccesses(accesses, false, []);
+  }
+
+  protected subQueryMemberAccesses(
+    accesses: { name: string; viaView: boolean }[],
+    parentViaView: boolean,
+    path: string[],
+  ): SubQueryMemberAccesses[] {
+    const result: SubQueryMemberAccesses[] = [];
+
+    for (const dimension of this.subQueryDimensions) {
+      if (!path.includes(dimension)) {
+        // A view grants the members its own members are built from
+        const reads = accesses.filter(access => access.name === dimension);
+        const viaView = parentViaView || (reads.length > 0 && reads.every(access => access.viaView));
+        const { subQuery, cubeName } = this.subQueryDescription(dimension);
+        // The sub-query groups by the primary key only to be joined back by it
+        const joinKeys = new Set(this.primaryKeyNames(cubeName));
+        const subQueryAccesses = subQuery.collectAllMemberAccesses();
+        const nested = subQuery.subQueryMemberAccesses(subQueryAccesses, viaView, path.concat(dimension));
+        result.push({
+          dimension,
+          accesses: subQueryAccesses
+            .filter(access => !joinKeys.has(access.name))
+            .map(access => ({ name: access.name, viaView: access.viaView || viaView })),
+          nested: R.uniq(nested.map(n => n.dimension)),
+        });
+        result.push(...nested);
+      }
+    }
+    return result;
+  }
+
+  /**
+   * A rollup stores a sub-query dimension computed over all rows, so it can't
+   * serve one whose sub-query, or a sub-query nested in it, has to apply a
+   * filter of its own.
+   */
+  public readsFilteredSubQueryDimension(path: string[] = []): boolean {
+    const filtered = new Set((this.options.subQueryFilters || []).map(f => f.dimension));
+    if (filtered.size === 0) {
+      return false;
+    }
+    return this.subQueryDimensions.some(d => filtered.has(d) || (
+      !path.includes(d) &&
+      this.subQueryDescription(d).subQuery.readsFilteredSubQueryDimension(path.concat(d))
+    ));
   }
 
   protected collectAllMemberValues<T>(collect: (fn: () => void) => T[], cacheKey: string, includeJoins = true): T[] {
@@ -6012,7 +6172,9 @@ export class BaseQuery {
 
   public static emptyParametrizedContextSymbols(cubeEvaluator: CubeEvaluator, allocateParam: (param: unknown) => unknown) {
     return {
-      filterParams: BaseQuery.filterProxyFromAllFilters(null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter)),
+      filterParams: BaseQuery.filterProxyFromAllFilters(
+        null, cubeEvaluator, allocateParam, (filter) => new BaseGroupFilter(filter), getEnv('nativeSqlPlanner')
+      ),
       filterGroup: () => '1 = 1',
       sqlUtils: {
         convertTz: (field: string) => field,
@@ -6118,6 +6280,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      this.useNativeSqlPlanner,
     );
   }
 
@@ -6129,6 +6292,7 @@ export class BaseQuery {
       this.cubeEvaluator,
       this.paramAllocator.allocateParam.bind(this.paramAllocator),
       this.newGroupFilter.bind(this),
+      true,
     );
   }
 
@@ -6239,7 +6403,9 @@ export class BaseQuery {
     cubeEvaluator: CubeEvaluator,
     allocateParam: (param: unknown) => unknown,
     // `any`: called with the possibly null `allFilters` as group values
-    newGroupFilter: (filter: any) => any
+    newGroupFilter: (filter: any) => any,
+    // Paths through joins are a Tesseract feature; without it a path step reads as undefined.
+    followPathSteps: boolean,
   ) {
     return new Proxy({}, {
       get: (_target, name) => {
@@ -6248,44 +6414,49 @@ export class BaseQuery {
         }
         // allFilters is null whenever it's used to test if the member is owned by cube so it should always render to `1 = 1`
         // and do not check cube validity as it's part of compilation step.
-        const cubeName = allFilters && cubeEvaluator.cubeNameFromPath(name as string);
-        return new Proxy({ cube: cubeName as string | null }, {
-          get: (cubeNameObj, propertyName) => new Proxy({}, {
-            get: (memberTarget, prop) => {
-              if (prop === 'filter') {
-                return (column: unknown) => BaseQuery.filterProxyBinding(
-                  cubeNameObj.cube, propertyName as string, false, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
-                );
-              }
-              // A time shift is addressed only by the native planner. Here the
-              // binding still has to exist, so that a model written for it
-              // compiles and FILTER_GROUP can recover its member, but it
-              // restates nothing.
-              if (prop === 'time_shifts' || prop === 'timeShifts') {
-                return new Proxy({}, {
-                  get: (_shiftTarget, timeShiftName) => {
-                    // Under `time_shifts` every string reads as the name of a
-                    // shift, so string coercion and `filter` — the plain form
-                    // with `time_shifts.` inserted by mistake — are reserved.
-                    if (typeof timeShiftName !== 'string' || BaseQuery.NOT_SHIFT_NAMES.has(timeShiftName)) {
-                      return () => {
-                        throw new UserError(
-                          `FILTER_PARAMS.${cubeNameObj.cube}.${propertyName as string}.time_shifts needs the name of a time shift: ` +
-                          'FILTER_PARAMS.<cube>.<member>.time_shifts.<name>.filter(...)'
-                        );
-                      };
-                    }
-                    return {
-                      filter: (column: unknown) => BaseQuery.filterProxyBinding(
-                        cubeNameObj.cube, propertyName as string, true, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
-                      )
+        const cubeName = (allFilters && cubeEvaluator.cubeNameFromPath(name as string)) as string | null;
+        // `propertyName` is the member, or a path to it through join aliases.
+        const memberProxy = (propertyName: string): object => new Proxy({}, {
+          get: (memberTarget, prop) => {
+            if (prop === 'filter') {
+              return (column: unknown) => BaseQuery.filterProxyBinding(
+                cubeName, propertyName, false, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
+              );
+            }
+            // A time shift is addressed only by the native planner. Here the
+            // binding still has to exist, so that a model written for it
+            // compiles and FILTER_GROUP can recover its member, but it
+            // restates nothing.
+            if (prop === 'time_shifts' || prop === 'timeShifts') {
+              return new Proxy({}, {
+                get: (_shiftTarget, timeShiftName) => {
+                  // Under `time_shifts` every string reads as the name of a
+                  // shift, so string coercion and `filter` — the plain form
+                  // with `time_shifts.` inserted by mistake — are reserved.
+                  if (typeof timeShiftName !== 'string' || BaseQuery.NOT_SHIFT_NAMES.has(timeShiftName)) {
+                    return () => {
+                      throw new UserError(
+                        `FILTER_PARAMS.${cubeName}.${propertyName}.time_shifts needs the name of a time shift: ` +
+                        'FILTER_PARAMS.<cube>.<member>.time_shifts.<name>.filter(...)'
+                      );
                     };
                   }
-                });
-              }
-              return Reflect.get(memberTarget, prop);
+                  return {
+                    filter: (column: unknown) => BaseQuery.filterProxyBinding(
+                      cubeName, propertyName, true, column, allFilters, cubeEvaluator, allocateParam, newGroupFilter
+                    )
+                  };
+                }
+              });
             }
-          })
+            if (followPathSteps && isFilterParamsPathStep(prop)) {
+              return memberProxy(`${propertyName}.${prop}`);
+            }
+            return Reflect.get(memberTarget, prop);
+          }
+        });
+        return new Proxy({}, {
+          get: (_cubeTarget, propertyName) => memberProxy(propertyName as string)
         });
       }
     });

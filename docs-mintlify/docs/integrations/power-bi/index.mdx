@@ -1,14 +1,16 @@
 ---
 title: Microsoft Power BI
-description: "Microsoft Power BI is a popular business intelligence tool."
+description: "Connect Power BI Desktop and Power BI Service to Cube through the DAX API and build reports that query your data model live."
 hidden: true
 ---
 
-[Microsoft Power BI][link-powerbi] is a popular business intelligence tool.
-
-Cube works with both [Power BI Desktop and Power BI Service][link-powerbi-desktop-vs-service].
-If you're using Power BI Service, you need to set up an [on-premises data gateway][link-powerbi-gateway].
-[Power BI Report Builder][link-powerbi-report-builder] is not supported.
+[Microsoft Power BI][link-powerbi] connects to Cube through the [DAX API][ref-dax-api],
+as it would to SQL Server Analysis Services, from both [Power BI Desktop and Power BI
+Service][link-powerbi-desktop-vs-service]. Through the DAX API, Power BI reports use
+the measures and dimensions of the [views][ref-views] in your data model, not cubes.
+These reports use [live connection][link-powerbi-live] mode: each interaction with a
+report queries Cube. Without the DAX API, such as in Cube Core, Power BI can connect
+through the [SQL API](#connect-through-the-sql-api) instead.
 
 <iframe
   width="100%"
@@ -20,82 +22,182 @@ If you're using Power BI Service, you need to set up an [on-premises data gatewa
   allowFullScreen
 />
 
-## Connect to the DAX API
-
-The Cube cloud platform provides the [DAX API][ref-dax-api] for the native Power BI connectivity.
-
-
-In Power BI Desktop, choose the **SQL Server Analysis Services database** option
-when connecting to a data source. Then, enter the DAX API credentials and choose
-**Windows** authentication. It accommodates both [Kerberos][ref-kerberos] and
-[NTLM][ref-ntlm] methods.
-
-To find your DAX API credentials, go to the [Integrations][ref-integrations-apis] page,
-click **API credentials**, and choose the **DAX API** tab. Use the full DAX API URL,
-including the `/cubejs-api/v2/dax` path, as the server name — with a bare hostname, the
-client tries to reach an Analysis Services instance on TCP port 2383 and fails to
-connect.
-
-Authentication for the DAX API — the XMLA service account, NTLM credentials, and
-Kerberos assets — is configured on the **Settings → Power BI** page of your deployment.
-
-### Authentication methods
-
-Cube supports the following authentication methods for Power BI:
-
-| Application | Authentication | Notes |
-| --- | --- | --- |
-| Power BI Desktop | [NTLM][ref-ntlm-desktop] | 🟡 Works well for testing purposes |
-| Power BI Desktop | [Kerberos][ref-kerberos] | 🟢 Recommended for production |
-| Power BI Service | [NTLM][ref-ntlm] + [Kerberos][ref-kerberos] | 🟢 Recommended for production.<br/>Requires [on-premises data gateway][ref-opdg] |
-| Power BI Report Builder | — | 🔴 Not supported |
-
-### Connection methods
-
-Cube uses Power BI's [_live connection_][link-powerbi-live] mode. You compose
-queries using the Power BI UI, and they run against your Cube semantic model in
-real time, so you always work with up-to-date data and an up-to-date model.
-
-<Warning>
-
-Power BI's other connection methods, [_DirectQuery_][link-powerbi-directquery]
-and _import mode_, are not supported. Because writing your own DAX queries
-requires _DirectQuery_, custom DAX queries are not supported either.
-
-</Warning>
-
-## Connect to the SQL API
-
-You can connect a Cube deployment to Power BI using the [SQL API][ref-sql-api]
-as if Cube is a Postgres database. It would provide much more limited functionality
-than the DAX API. However, this is the only option when using Cube Core.
+## Prerequisites
 
 <Note>
 
-When Power BI aggregates a measure of the [`count_distinct`][ref-count-distinct]
-type, it generates SQL that counts `NULL` as one additional distinct value:
-`COUNT(DISTINCT measure) + MAX(CASE WHEN measure IS NULL THEN 1 ELSE 0 END)`.
-Cube does not support counting `NULL` as a distinct value, so it returns the
-distinct count of non-`NULL` values only. Any group that contains a `NULL` comes
-back one lower than Power BI asks for. Groups without `NULL` values are
-unaffected, and a group is never ranked above one with a genuinely higher count,
-so a sorted visual keeps its order except among groups that would otherwise tie.
+The DAX API is available on the [Enterprise plan](https://cube.dev/pricing), on
+deployments of the Performance M [deployment tier][ref-deployment-tiers].
 
 </Note>
+
+- Turn on **Enable DAX API and MDX API** and **Enable SQL API** in the deployment's
+  [configuration flags][ref-config-flags].
+- Set up an [authentication method](#choose-an-authentication-method) for Power BI
+  Desktop or Power BI Service.
+
+{/* TODO: screenshot — Settings → Configuration with Enable SQL API, Enable DAX API and MDX API, and Token-based authentication in DAX API and MDX API */}
+
+## Choose an authentication method
+
+Pick the method by where Power BI runs and whether you're testing or in production:
+
+| Power BI | Authentication | Use it for |
+| --- | --- | --- |
+| Power BI Desktop | [Kerberos][ref-kerberos] | Production, with users signing in with their Windows domain accounts |
+| Power BI Desktop | [Personal credentials](#connect-as-yourself) (preview) | Users connecting as themselves, without a Kerberos setup |
+| Power BI Desktop | [NTLM][ref-ntlm-testing] with the XMLA service account | Testing only |
+| Power BI Service | [NTLM][ref-ntlm-service] through the on-premises data gateway | Production |
+
+Set up Kerberos, and the **XMLA service account** that the NTLM testing flow and the
+on-premises data gateway sign in with, on the **Settings → Power BI** page of your
+deployment:
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-light.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-dark.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
+</Frame>
+
+{/* TODO: screenshot — Settings → Power BI, XMLA service account name and password */}
+
+## Connect Power BI Desktop
+
+<Steps>
+<Step title="Copy the endpoint">
+
+In Cube, open the **DAX API** tab of **Settings → API credentials** and copy the
+**XMLA endpoint**.
+
+{/* TODO: screenshot — the DAX API tab of Settings → API credentials with the XMLA endpoint */}
+
+</Step>
+<Step title="Connect live">
+
+In Power BI Desktop, choose the **SQL Server Analysis Services database** source,
+paste the endpoint as the server, and select **Connect live**. Keep the
+`/cubejs-api/v2/dax` path: with a bare host name, Power BI looks for Analysis
+Services on TCP port 2383 and fails to connect.
+
+When Power BI Desktop prompts for credentials, choose **Windows**, with Kerberos and
+with NTLM alike. For NTLM testing, start Power BI Desktop as the XMLA service account
+with `runas` first, as [NTLM authentication][ref-ntlm-testing] shows.
+
+Then, in the Navigator, select the database to build your report on.
+
+</Step>
+</Steps>
+
+### Connect as yourself
+
+<Warning>
+
+Personal credentials for Power BI Desktop are currently in preview, and the user
+experience may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+With personal credentials, you connect Power BI Desktop as yourself, with your own
+Cube permissions. Set them up in the **Connect Power BI Desktop** panel on the
+**DAX API** tab of **Settings → API credentials**. It offers two options:
+
+1. **Save your credential in Windows.** Start with this one:
+   1. Click **Copy command** to copy a command with your email and a personal secret. Run it
+      once per computer in Command Prompt, not PowerShell: PowerShell saves commands,
+      the secret included, to a history file.
+
+      ```text
+      cmdkey /add:<deployment host> /user:<your email> /pass:<secret>
+      ```
+
+   2. Fully restart Power BI Desktop.
+   3. Connect with the XMLA endpoint as above. If the endpoint ends in `?token=…`,
+      remove that part before you paste it. No sign-in prompt appears.
+
+   **Rotate** replaces your secret, and you run the new command on each computer.
+   **Revoke** stops Power BI Desktop from connecting as you on every computer. If Power
+   BI Desktop can't sign in, see [NTLM authentication][ref-ntlm-desktop] for what each
+   error message means.
+2. **Personal connection URL.** Use it when the first option doesn't work for you:
+   - `cmdkey` can't save the credential.
+   - Power BI Desktop still shows `This computer isn't set up for Power BI` after you
+     ran the command.
+   - You connect to a second deployment in the same AWS region. Deployments in a region
+     share one load balancer name, and Windows keeps one credential per name.
+
+   To make the option available, set **Token-based authentication in DAX API and MDX
+   API** to **Personal connection URLs** in the deployment's
+   [configuration flags][ref-config-flags]. Each URL you create with **Create connection
+   URL** is shown only once: copy it right away and paste it into Power BI Desktop as
+   the server. You can revoke a URL in the same panel. See
+   [Personal connection URLs][ref-personal-urls].
+
+{/* TODO: screenshot — the Connect Power BI Desktop panel on the DAX API tab of Settings → API credentials, with both options */}
+
+#### Resume a paused connection URL
+
+A connection URL works for 12 hours after you create or resume it, and pauses after
+that or once you sign out of Cube. When Power BI Desktop reports that a URL is paused,
+open the `/pbi` page that the error message names, click **Resume** next to the URL, and
+click **Retry** in Power BI Desktop. After 30 days without use, a URL is revoked and
+can't be resumed: create a new one.
+
+{/* TODO: screenshot — the Resume Power BI connection page on /pbi with a paused URL */}
+
+## Connect Power BI Service
+
+Power BI Service connects through an [on-premises data gateway][link-powerbi-gateway]
+that you install on a Windows Server machine. The gateway signs in to Cube with NTLM as
+the XMLA service account and passes on the user principal name of each Power BI user.
+Cube runs each report's queries as that user, who must exist as a Cube user.
+
+1. [Install the gateway][ref-ntlm-gateway] on a Windows Server machine joined to the
+   directory where your users have their accounts.
+2. In Power BI Service, add an [Analysis Services data source][link-powerbi-gateway-ssas]
+   to the gateway. Use the XMLA endpoint as **Server**, the database you selected in
+   Power BI Desktop's Navigator as **Database**, and the XMLA service account as
+   **Username** and **Password**.
+3. Publish your reports from Power BI Desktop.
+
+## Connect through the SQL API
+
+To connect Power BI to [Cube Core][ref-cube-core], which has no DAX API, or to a
+deployment without the DAX API, use the [SQL API][ref-sql-api]: Power BI connects to it
+as to a Postgres database. In Cube, copy the host, port, database, user name and
+password from the **SQL API** tab of **Settings → API credentials**. In Cube Core, set them in the
+[SQL API configuration][ref-sql-api-config]. Then, in Power BI, choose the
+**PostgreSQL database** source.
+
+{/* TODO: screenshot — the SQL API tab of Settings → API credentials */}
+
+## Limitations
+
+- [DirectQuery][link-powerbi-directquery] and import mode aren't supported through
+  the DAX API, and neither are custom DAX queries.
+- [Power BI Report Builder][link-powerbi-report-builder] isn't supported.
+- Through the SQL API, a [`count_distinct`][ref-count-distinct] measure leaves out
+  `NULL`, while Power BI's own distinct count includes it. So in a group that contains
+  `NULL`, Cube's count is one less. Groups without `NULL` are unaffected.
 
 
 [link-powerbi]: https://www.microsoft.com/en-gb/power-platform/products/power-bi/
 [link-powerbi-desktop-vs-service]: https://learn.microsoft.com/en-us/power-bi/fundamentals/service-service-vs-desktop
 [link-powerbi-gateway]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-onprem
+[link-powerbi-gateway-ssas]: https://learn.microsoft.com/en-us/power-bi/connect-data/service-gateway-enterprise-manage-ssas
 [link-powerbi-report-builder]: https://learn.microsoft.com/en-us/power-bi/paginated-reports/report-builder-power-bi
-[ref-count-distinct]: /reference/data-modeling/measures#type
-[ref-dax-api]: /reference/core-data-apis/dax-api
-[ref-integrations-apis]: /admin/connect-to-data/visualization-tools
-[ref-sql-api]: /reference/core-data-apis/sql-api
-[ref-sls]: /docs/integrations/semantic-layer-sync
-[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
-[ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
-[ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
 [link-powerbi-live]: https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-directquery-about#live-connections
 [link-powerbi-directquery]: https://learn.microsoft.com/en-us/power-bi/connect-data/desktop-directquery-about
-[ref-opdg]: /reference/core-data-apis/dax-api/ntlm#configuration
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-count-distinct]: /reference/data-modeling/measures#type
+[ref-cube-core]: /cube-core
+[ref-deployment-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-kerberos]: /reference/core-data-apis/dax-api/kerberos
+[ref-ntlm-desktop]: /reference/core-data-apis/dax-api/ntlm#power-bi-desktop
+[ref-ntlm-gateway]: /reference/core-data-apis/dax-api/ntlm#installing-the-gateway
+[ref-ntlm-service]: /reference/core-data-apis/dax-api/ntlm#power-bi-service
+[ref-ntlm-testing]: /reference/core-data-apis/dax-api/ntlm#without-personal-credentials
+[ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
+[ref-views]: /docs/data-modeling/views

@@ -3,6 +3,30 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+**Note:** Version bump only for package @cubejs-backend/testing-drivers
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+**Note:** Version bump only for package @cubejs-backend/testing-drivers
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **schema-compiler:** Keep the HLL sketch in a rolling window's leaf over Snowflake, BigQuery and Presto rollups ([#12935](https://github.com/cube-js/cube/issues/12935)) ([b83c855](https://github.com/cube-js/cube/commit/b83c85599ca1d9fda1d053db3be80657db424ab1))
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+- **tesseract:** Return no rows for a reversed date range on Pinot ([#13895](https://github.com/cube-js/cube/issues/13895)) ([0dc93a3](https://github.com/cube-js/cube/commit/0dc93a38a732a3c8522eca2166117c901e4e50f6))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-backend/testing-drivers
+
+## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
+
+**Note:** Version bump only for package @cubejs-backend/testing-drivers
+
 ## [1.8.40](https://github.com/cube-js/cube/compare/v1.8.39...v1.8.40) (2026-12-13)
 
 **Note:** Version bump only for package @cubejs-backend/testing-drivers

@@ -317,13 +317,30 @@ that are the same for every request with that app ID, such as the tenant ID.
 Branching on a user's role, for example, gives every user of the tenant the model
 rendered for whoever called first.
 
+<Warning>
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. The JSON escaping that templates apply (see [Insert strings without
+quotes](#escaping-unsafe-strings)) doesn't stop SQL injection. Check the value
+in [`extend_context`](/reference/configuration/config#extend_context) and in
+what
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+returns, unless your backend takes it from a source users can't change (see
+[`COMPILE_CONTEXT`][ref-compile-context-var]).
+
+</Warning>
+
 ## Call Python from templates {#python}
 
 You can declare Python functions and variables and use them in every template:
 to load definitions from an API, or to share logic that's easier to write in
 Python than in Jinja. Declare them in `model/globals.py` and register them in a
-`TemplateContext`. Cube reads only this file, and only from the root of the
-`model` folder. Functions in `cube.py` aren't available to templates. See the
+`TemplateContext`. Cube reads only `globals.py` at the root of the `model`
+folder. With [`repository_factory`][ref-repository-factory], it reads the first
+`globals.py` among the files the factory returns instead, such as
+`model/<tenant_id>/globals.py`. Functions in `cube.py` aren't available to
+templates. See the
 [`TemplateContext` reference][ref-cube-template-context] for every way to
 register functions, variables and filters.
 
@@ -480,7 +497,7 @@ always available, so don't list it.
 [ref-data-model-editor]: /docs/data-modeling/data-model-ide
 [ref-playground]: /docs/explore-analyze/playground
 [ref-visual-model]: /docs/data-modeling/visual-modeler
-[ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-meta-api]: /api-reference/data/load-metadata
 [ref-yaml-literal]: https://yaml.org/spec/1.2.2/#812-literal-style
 [ref-cube-package]: /reference/data-modeling/cube-package
 [ref-safe-string]: /reference/data-modeling/cube-package#safestring-class
@@ -489,5 +506,7 @@ always available, so don't list it.
 [ref-cube-with-dbt]: /recipes/data-modeling/dbt
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-compile-context]: /docs/data-modeling/access-control/context#using-compile_context
+[ref-compile-context-var]: /reference/data-modeling/context-variables#compile_context
 [ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-schema-version]: /reference/configuration/config#schema_version
+[ref-repository-factory]: /reference/configuration/config#repository_factory

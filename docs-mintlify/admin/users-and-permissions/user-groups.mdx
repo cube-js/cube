@@ -1,20 +1,26 @@
 ---
 title: User groups
-description: Organize Cube Cloud users into groups and tie those groups to data access policies instead of managing every account in isolation.
+description: Put users in groups to control their data access, share content and assign roles to many users at once.
 ---
 
-User groups allow you to organize users and manage access collectively. 
-Instead of assigning [user attributes][ref-user-attributes] to individual users, you can add users to groups for easier management at scale. 
-[Access policies][ref-dap] can be configured based on groups to control [row-level security][ref-rls].
+A user group is a named set of users, such as `marketing`. With groups, you
+manage access for a team once instead of for each user:
 
-## Creating groups
+- [Access policies][ref-dap] in your data model decide which rows and members
+  each group can see, for [row-level security][ref-rls].
+- You can [share][ref-sharing] workbooks, dashboards and folders with a group,
+  and send [dashboard deliveries][ref-deliveries] to it.
+- [Agent rules][ref-agent-rules] can apply to a group.
+- You can [assign roles](#assign-roles-to-a-group) to a group.
 
-To create a user group:
+## Create a group
 
-1. Navigate to **Admin → User Groups**
-2. Click **Create group**
-3. Enter a group name and optional description
-4. Add users to the group
+1. Go to **Admin → Groups**.
+2. Click **Create group**.
+3. Enter the group's **Name** and, optionally, a **Description**. `Admin`,
+   `Developer`, `Guest`, `None`, `All` and names that start with `system:` are
+   reserved.
+4. Click **Create**.
 
 <Frame>
   <img
@@ -29,7 +35,89 @@ To create a user group:
   />
 </Frame>
 
-## Assigning roles to groups
+You can't change a group's name later, and access policies refer to the group
+by its name. To rename a group, create one with the new name, move the members
+to it, and give it the old group's roles. Then point the access policies,
+shares, deliveries and agent rules that use the old group at the new one.
+
+The new group has no members. Add them, and edit its **Description**, on the
+group's page. Cube saves the description when you leave the field.
+
+You can also create groups, change their members and delete groups with the CLI
+or the API. Both go through [SCIM][ref-cli-scim], so they need the [Enterprise
+plan](https://cube.dev/pricing), **SCIM provisioning** turned on in **Admin →
+Settings**, and an API key.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups create --data '{"schemas": ["urn:ietf:params:scim:schemas:core:2.0:Group"], "displayName": "marketing"}'
+```
+
+The command prints the group with its SCIM `id`, which the commands below take
+as `SCIM_GROUP_ID`. `cube scim groups list` shows the IDs of existing groups.
+See [`scim groups create`][ref-cli-scim-create].
+
+  </Tab>
+  <Tab title="API">
+
+Send `displayName` to [Create group][ref-api-scim-create].
+
+  </Tab>
+</Tabs>
+
+## Add and remove members
+
+Click a group on **Admin → Groups** to open its page. To add users, click **Add
+users** under **Users in group** and pick the users. To remove a user, click
+the trash icon on their row and confirm.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/3b5c2cf9-0c22-4724-b4ec-aa97548136f4/-/format/auto/-/quality/smart/group-members-light.png"
+    alt="Users in group section of a group page with two members and the Add users button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/6c6c33b3-fea2-4772-ba33-558129502147/-/format/auto/-/quality/smart/group-members-dark.png"
+    alt="Users in group section of a group page with two members and the Add users button"
+  />
+</Frame>
+
+You can also change a user's groups on [their page][ref-manage-users].
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups patch SCIM_GROUP_ID --data '{
+  "schemas": ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+  "Operations": [
+    {"op": "add", "path": "members", "value": [{"value": "alice@example.com"}]},
+    {"op": "remove", "path": "members", "value": [{"value": "bob@example.com"}]}
+  ]
+}'
+```
+
+Each member's `value` is the user's email or their SCIM user `id`. See [`scim
+groups patch`][ref-cli-scim-patch].
+
+  </Tab>
+  <Tab title="API">
+
+Send `add` and `remove` operations on `members` to [Patch
+group][ref-api-scim-patch].
+
+  </Tab>
+</Tabs>
+
+With SCIM provisioning, your identity provider creates groups and manages their
+members for you: see the [Okta][ref-okta-scim] and [Microsoft Entra
+ID][ref-entra-scim] guides.
+
+## Assign roles to a group
 
 <Warning>
 
@@ -39,9 +127,9 @@ this feature for your account.
 
 </Warning>
 
-Open a group and click **Add roles** in the **Roles** section to assign [roles][ref-roles]
-to it. Every member of the group gains the access that role grants, and removing the role
-from the group revokes it from all members immediately.
+Give a group a [role][ref-roles] to give that role to every member. On the
+group's page, click **Add roles** in the **Roles** section and pick the roles.
+Removing a role from the group takes it away from every member at once.
 
 <Frame>
   <img
@@ -56,15 +144,95 @@ from the group revokes it from all members immediately.
   />
 </Frame>
 
-Roles only ever add permissions — there is no precedence and no deny. A user with a Viewer
-role who belongs to a group assigned Developer holds both, and is effectively a Developer.
-This includes Admin: anyone who can edit a group's roles can grant administrative access
-through it.
+Roles only add permissions: there is no order between them and no way to deny
+a permission. A Viewer who belongs to a group with the Developer role holds
+both roles, so they can do everything a Developer can. The same goes for Admin:
+anyone who can edit a group's roles can make its members admins.
 
-The **Effective access** section on a user's page lists the roles a user holds directly and
-the roles conferred by a group, with the group named.
+To see where a user's roles come from, open their page. The **Effective
+access** section lists the roles they hold directly and the roles they hold
+through a group, with the group's name.
 
-[ref-user-attributes]: /admin/users-and-permissions/user-attributes
-[ref-roles]: /admin/users-and-permissions/roles-and-permissions
-[ref-rls]: /docs/data-modeling/access-control/row-level-security
+{/* TODO: screenshot — Effective access section of a user page with a role held directly and a role held through a group */}
+
+## Set a group's start page {#start-pages}
+
+Give a group a start page so its members land in their [team
+space](/docs/organize-content/team-spaces) when they click **Workspace** in the
+sidebar. On the group's page, the **Start pages in Workspace** section (**Start
+page in Workspace** with one deployment) has a picker for each deployment where
+the group is a member of a team space. Pick the team space, or **None** to
+clear it. A group starts in at most one team space in each deployment.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a6140153-02a8-4bef-b08e-686b36a067a9/-/format/auto/-/quality/smart/group-start-page-light.png" alt="Start page in Workspace section of a group page, with the Sales team space picked for the Production deployment" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ff7f5656-3d9d-4b46-b486-2a3a161ba4ab/-/format/auto/-/quality/smart/group-start-page-dark.png" alt="Start page in Workspace section of a group page, with the Sales team space picked for the Production deployment" />
+</Frame>
+
+Admins with **Full access** to a team space can also pick the groups that start
+there, in the team space's **Edit space** dialog. A member's
+own start page wins over the group's, as [Team
+spaces](/docs/organize-content/team-spaces#start-page) explains. [System
+groups](#system-groups) have no start page.
+
+## Delete groups
+
+You can delete a group only after you remove all of its members. On the
+group's page, click **Delete group** under **Danger zone** and confirm.
+
+On **Admin → Groups**, you can also delete a group with **Delete** in its row's
+menu, or check several groups and click **Delete**. Cube skips the groups that
+still have members.
+
+Unlike the UI, the CLI and the API delete a group that still has members. The
+users stay in Cube and only leave the group.
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube scim groups delete SCIM_GROUP_ID
+```
+
+See [`scim groups delete`][ref-cli-scim-delete].
+
+  </Tab>
+  <Tab title="API">
+
+Call [Delete group][ref-api-scim-delete].
+
+  </Tab>
+</Tabs>
+
+## System groups
+
+In accounts with [embedding][ref-embedding], Cube maintains system groups that
+let you share content with embedded users:
+
+- **All embed users** holds every embedded user of your account.
+- Each embed tenant has its own group of its users.
+
+Cube manages their members, so you can only edit their descriptions, and you
+can't delete them. **Admin → Groups** lists only your own groups at first: pick
+**System groups** or **All groups** in the filter next to the search field to
+see them. See [Creator Mode][ref-default-dashboards] for sharing starter
+dashboards with all embedded users.
+
 [ref-dap]: /docs/data-modeling/data-access-policies
+[ref-rls]: /docs/data-modeling/access-control/row-level-security
+[ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
+[ref-agent-rules]: /admin/ai/rules
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-manage-users]: /admin/users-and-permissions/manage-users
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
+[ref-embedding]: /embedding/iframe/auth/signed
+[ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
+[ref-cli-scim]: /reference/cli/users-and-access#scim
+[ref-cli-scim-create]: /reference/cli/users-and-access#scim-users-create-scim-groups-create
+[ref-cli-scim-patch]: /reference/cli/users-and-access#scim-users-patch-scim-groups-patch
+[ref-cli-scim-delete]: /reference/cli/users-and-access#scim-users-delete-scim-groups-delete
+[ref-api-scim-create]: /api-reference/scim-groups/create-group
+[ref-api-scim-patch]: /api-reference/scim-groups/patch-group
+[ref-api-scim-delete]: /api-reference/scim-groups/delete-group

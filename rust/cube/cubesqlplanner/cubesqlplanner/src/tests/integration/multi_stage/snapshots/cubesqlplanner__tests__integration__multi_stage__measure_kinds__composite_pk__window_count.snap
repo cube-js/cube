@@ -1,0 +1,12 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/measure_kinds.rs
+expression: result
+---
+composite_pk__status | composite_pk__category | composite_pk__window_count
+---------------------+------------------------+---------------------------
+cancelled            | electronics            | 2                         
+completed            | books                  | 6                         
+completed            | clothing               | 6                         
+completed            | electronics            | 6                         
+pending              | books                  | 2                         
+pending              | clothing               | 2

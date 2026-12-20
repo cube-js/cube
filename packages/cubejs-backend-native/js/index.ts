@@ -6,6 +6,7 @@ import type { Request as ExpressRequest } from 'express';
 import { CacheMode } from '@cubejs-backend/shared';
 import { NativeQueryResultRef, ResultWrapper } from './ResultWrapper';
 import { ColumnarChunkBuilder } from './ColumnarChunkBuilder';
+import { pipeToWriter } from './pipe-to-writer';
 
 export * from './ResultWrapper';
 
@@ -16,6 +17,8 @@ export interface BaseMeta {
   apiType: string,
   // Application name, for example Metabase
   appName?: string,
+  // Database name from the client startup message (e.g. psql dbname parameter)
+  database?: string,
 }
 
 export interface LoadRequestMeta extends BaseMeta {
@@ -58,7 +61,7 @@ export interface CheckAuthPayload {
 }
 
 export interface CheckSQLAuthPayload {
-  request: Request<undefined>,
+  request: Request<BaseMeta>,
   user: string | null,
   password: string | null,
 }
@@ -149,8 +152,8 @@ export type SQLInterfaceOptions = {
   canSwitchUserForSession: (payload: CanSwitchUserPayload) => unknown | Promise<unknown>,
   // gateway options
   gatewayPort?: number,
-  /** Development mode as server-core resolved it; the native side can only read
-   * CUBEJS_DEV_MODE, which CreateOptions.devServer overrides */
+  /** Development mode as server-core resolved it (resolveDevMode); the native side can
+   * only read CUBEJS_DEV_MODE, which is not the whole rule */
   devServer?: boolean,
 };
 
@@ -373,10 +376,7 @@ function wrapNativeFunctionWithStream(
             callback(null);
           },
         });
-        response.stream.pipe(writable);
-        response.stream.on('error', (err: any) => {
-          writable.destroy(err);
-        });
+        pipeToWriter(response.stream, writable);
       } else if (response.error) {
         writerOrChannel.reject(errorString(response));
       } else if (response.isWrapper) { // Native wrapped result
@@ -642,6 +642,7 @@ export type NativeQueryOptions = {
   preAggregationId?: string | null;
   convertTzForRawTimeDimension?: boolean;
   maskedMembers?: unknown[];
+  subQueryFilters?: unknown[];
   memberToAlias?: Record<string, string>;
   /** The data source whose dialect builds the query: its compiled templates are cached under it. `null` doesn't cache. */
   dataSource?: string | null;

@@ -1,23 +1,29 @@
 ---
 title: Pre-aggregations
-description: "Options for defining a pre-aggregation: its type, members, partitioning, refresh and refresh groups."
+description: "Options for defining a pre-aggregation: its type, members, partitioning, refresh, refresh groups, storage and indexes."
 ---
 
-Each pre-aggregation needs a [name](#name). Its [type](#type) defaults to `rollup`.
-Pre-aggregations must include all dimensions and measures you will query with.
+A pre-aggregation stores the result of a query ahead of time, so that Cube can
+serve matching queries from it instead of the data source. You define
+pre-aggregations in a cube's `pre_aggregations`, and this page lists their
+parameters. To choose what to pre-aggregate, see [Using
+pre-aggregations][ref-pre-aggs].
 
-A pre-aggregation is typically placed in a cube that defines most of dimensions
-and measures that this pre-aggregation includes. If a pre-aggregation doesn't
-include any dimensions or measures from a cube it's defined in, this
-pre-aggregation is ignored.
+A rollup serves a query only when it includes every member the query uses (see
+[how Cube matches queries with pre-aggregations][ref-caching-preaggs-target]).
+Define a rollup in the cube whose members it uses most: Cube ignores a rollup
+that includes no member of the cube it's defined in. An
+[`original_sql`][self-originalsql] pre-aggregation isn't matched on members: it
+stands in for the cube's `sql`.
 
 ## Parameters
 
 ### `name`
 
-The `name` parameter serves as the identifier of a pre-aggregation. It must be
-unique among all pre-aggregations within a cube and follow the [naming
-conventions][ref-naming].
+The identifier of the pre-aggregation. It's unique among the pre-aggregations
+of a cube and follows the [naming conventions][ref-naming]. Cube names the
+pre-aggregation's tables after it and the cube's name (see
+[`sql_alias`](#sql_alias)).
 
 <CodeGroup>
 
@@ -42,12 +48,8 @@ cube(`orders`, {
 
   pre_aggregations: {
     orders_by_status: {
-      dimensions: [
-        status
-      ],
-      measures: [
-        count
-      ]
+      dimensions: [CUBE.status],
+      measures: [CUBE.count]
     }
   },
 
@@ -57,48 +59,30 @@ cube(`orders`, {
 
 </CodeGroup>
 
-This `name`, along with the name of the cube, will be used as a prefix for
-pre-aggregation tables created in the database.
-
 ### `type`
 
-Cube supports the following types of pre-aggregations:
+The kind of pre-aggregation. The default is `rollup`.
 
-- [`rollup`][self-rollup]
-- [`original_sql`][self-originalsql]
-- [`rollup_join`][self-rollupjoin]
-- [`rollup_lambda`][self-rolluplambda]
-
-The default type is `rollup`.
+| Type | Use it to |
+| --- | --- |
+| [`rollup`][self-rollup] | Summarize data by the members your queries use. Most pre-aggregations are rollups. |
+| [`original_sql`][self-originalsql] | Store the result of a cube's expensive `sql`, to build rollups from it or to serve queries that a rollup can't. |
+| [`rollup_join`][self-rollupjoin] | Join rollups of cubes from different data sources, or with different refresh cadences, in Cube Store. |
+| [`rollup_lambda`][self-rolluplambda] | Serve a rollup together with fresher data: rows from the data source, a rollup rebuilt more often, or a streaming rollup. |
 
 #### `rollup`
 
-A rollup pre-aggregation stores the cube's data summarized by the selected
-dimensions. It is the result of a [roll-up operation on an OLAP
-cube][wiki-olap-ops].
+A rollup stores the cube's data grouped by the dimensions you list, with the
+measures aggregated: a [roll-up operation on an OLAP cube][wiki-olap-ops]. It
+can include members of several cubes, joined by the usual [join
+rules][ref-joins].
 
-The most performant kind of rollup pre-aggregation is an **additive** rollup:
-all measures of which are based on [decomposable aggregate
-functions][wiki-composable-agg-fn]. Additive measure types are: `count`, `sum`,
-`min`, `max` or `count_distinct_approx`. The performance boost in this case is
-based on two main properties of additive rollup pre-aggregations:
-
-1.  A rollup pre-aggregation table usually contains many fewer rows than its
-    corresponding original fact table. The fewer dimensions that are selected
-    for roll-up means fewer rows in the materialized result. A smaller number of
-    rows therefore means less time to query rollup pre-aggregation tables.
-
-2.  If your query is a subset of dimensions and measures of an additive rollup,
-    then it can be used to calculate a query without accessing the raw data. The
-    more dimensions and measures are selected for roll-up, the more queries can
-    use this particular rollup.
-
-Rollup definitions can contain members from a single cube as well as from
-multiple cubes. In case of multiple cubes being involved, the join query will be
-built according to the standard rules of cubes joining.
-
-Cube matches a query to a rollup by the members, filters and granularity it
-uses. See [how Cube matches queries with pre-aggregations][ref-caching-preaggs-target].
+A rollup has fewer rows than the data it summarizes, so queries read less. It
+also serves queries that use only some of its dimensions, by aggregating its
+rows further, when every measure of the query is _additive_. Additive measures use
+[decomposable aggregate functions][wiki-composable-agg-fn]: `count`, `sum`,
+`min`, `max` and `count_distinct_approx`. See [how Cube matches queries with
+pre-aggregations][ref-caching-preaggs-target].
 
 <CodeGroup>
 
@@ -108,11 +92,13 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: orders_by_status
+      - name: orders_by_status_and_category
         measures:
-          - count
+          - CUBE.count
+          - CUBE.total_amount
         dimensions:
-          - status
+          - CUBE.status
+          - CUBE.category
 
     # ...
 ```
@@ -122,13 +108,9 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    orders_by_status: {
-      measures: [
-        count
-      ],
-      dimensions: [
-        status
-      ]
+    orders_by_status_and_category: {
+      measures: [CUBE.count, CUBE.total_amount],
+      dimensions: [CUBE.status, CUBE.category]
     }
   },
 
@@ -140,18 +122,16 @@ cube(`orders`, {
 
 #### `original_sql`
 
-An `original_sql` pre-aggregation persists the results of the cube's `sql`
-in the data source (rather than Cube Store). Use one when the cube's `sql` is
-expensive to run, such as one with nested subqueries, window functions or
-several joins, in two cases:
+An `original_sql` pre-aggregation stores the result of the cube's `sql`, by
+default in the data source (see [`external`](#external)). Use one when the
+cube's `sql` is expensive to run, such as one with nested subqueries, window
+functions or several joins:
 
-1.  With the [`use_original_sql_pre_aggregations`][self-origsql-preaggs] option
-    of `rollup` pre-aggregations.
+- to build rollups from it with
+  [`use_original_sql_pre_aggregations`][self-origsql-preaggs];
+- to serve queries that a rollup can't, such as [funnels][ref-recipe-funnels].
 
-2.  When a `rollup` pre-aggregation can't be used, such as for
-    [funnels][ref-recipe-funnels].
-
-For example, to pre-aggregate all completed orders, you could do the following:
+For example, to store all completed orders:
 
 <CodeGroup>
 
@@ -202,31 +182,24 @@ A `rollup_join` joins the rollups of several cubes in Cube Store at query time.
 Use it to join cubes from different [data sources][ref-schema-ref-cube-datasource],
 or cubes from one data source whose rollups need separate refresh cadences: see
 [Joining pre-aggregations with different refresh
-cadences][ref-recipe-mixed-refresh]. A rollup join takes one rollup for each
-cube on the join path, and each rollup holds the join keys of
+cadences][ref-recipe-mixed-refresh]. List one rollup for each cube on the join
+path in [`rollups`](#rollups). Each of these rollups includes the join keys of
 its cube, with an [index][self-indexes] that starts with them.
 
-Cube Store runs the join in batches of partitions of the rollup the join starts
-from, like `orders_rollup` in the example below. Every batch reads the rollup of
-each joined cube (the cube a join points to, like `users`) whole. A batch takes
-5 partitions by default, set by `CUBESTORE_MAX_JOINED_PARTITIONS`, and keeps
-one of them for the rollup the join starts from. So the joined rollups can have
-at most 4 active partitions between them. These are the physical partitions
-Cube Store splits a table into as it grows. Each
-[`partition_granularity`][self-partitiongranularity] partition is a separate
-table with at least one of them. A query over the limit fails with
-`Max number of joined partitions per batch limit is hit`. To stay under it,
-keep the joined rollups small, without `partition_granularity`. See [how Cube
-Store distributes a join][ref-cube-store-join-batches].
+A `rollup_join` has no tables of its own, so set the refresh options on the
+rollups it references. Setting [`scheduled_refresh`](#scheduled_refresh) to
+`true` on a `rollup_join` is an error.
 
-`rollup_join` is an ephemeral pre-aggregation that relies on referenced rollups
-when queries are executed. Set freshness controls on the referenced rollups.
-Setting [`scheduled_refresh`](#scheduled_refresh) to `true` on a `rollup_join`
-results in an error.
+A query fails with `Max number of joined partitions per batch limit is hit`
+when the rollups of the joined cubes, like `users_rollup` below, span more than
+4 Cube Store partitions between them by default. Keep those rollups small and
+without `partition_granularity`. See [the fix for this
+error][ref-joining-max-partitions] and [how Cube Store distributes a
+join][ref-cube-store-join-batches].
 
 In the following example, the `users` and `orders` cubes live in different data
-sources. The `orders_with_users_rollup` pre-aggregation lists their rollups,
-`users_rollup` and `orders_rollup`, in `rollups`:
+sources. The `orders_with_users_rollup` pre-aggregation joins their rollups,
+`users_rollup` and `orders_rollup`:
 
 <CodeGroup>
 
@@ -342,12 +315,11 @@ cube(`users`, {
     id: {
       sql: `id`,
       type: `number`,
-      // We need to set this field as the primary key for joins to work
       primary_key: true
     },
 
     name: {
-      sql: `first_name || last_name`,
+      sql: `${CUBE}.first_name || ${CUBE}.last_name`,
       type: `string`
     }
   }
@@ -370,7 +342,6 @@ cube(`orders`, {
       }
     },
 
-    // Here we add a new pre-aggregation of type `rollup_join`
     orders_with_users_rollup: {
       type: `rollup_join`,
       measures: [CUBE.count],
@@ -382,8 +353,6 @@ cube(`orders`, {
   joins: {
     users: {
       relationship: `many_to_one`,
-      // Make sure the join uses dimensions on the cube, rather than
-      // the column names from the underlying SQL
       sql: `${CUBE.user_id} = ${users.id}`
     }
   },
@@ -421,37 +390,104 @@ cube(`orders`, {
 
 </CodeGroup>
 
-When cubes in the same data source can share a refresh cadence, include the
-other cube's members in a regular rollup instead:
+For indexes that let Cube Store skip partitions of the joined rollup, see
+[indexing the joined rollup for partition pruning][ref-rollup-join-indexing].
+
+When cubes in the same data source can share a refresh cadence, use one
+`rollup` that includes the members of both cubes instead.
+
+#### `rollup_lambda`
+
+A [lambda pre-aggregation][ref-caching-lambda-preaggs] serves a query from
+several rollups at once and unions their results. Use it when queries need data
+newer than the last refresh of a rollup. List the rollups in
+[`rollups`](#rollups). The fresher data comes from a rollup rebuilt more often,
+a streaming rollup, or the data source (see
+[`union_with_source_data`](#union_with_source_data)).
+
+Define a `rollup_lambda` before the rollups it references. Cube uses the first
+pre-aggregation that matches a query, and those rollups match the same queries
+without the fresher data.
+
+In this example, `batch` is rebuilt daily and ends 14 days ago, and `hot`
+covers the last 16 days and is rebuilt every 10 minutes:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql_table: orders
+    # ...
 
     pre_aggregations:
-      - name: orders_rollup
+      - name: lambda
+        type: rollup_lambda
+        rollups:
+          - CUBE.batch
+          - CUBE.hot
+
+      - name: batch
         measures:
           - CUBE.count
-        dimensions:
-          - users.name
-          - CUBE.status
         time_dimension: CUBE.created_at
         granularity: day
+        partition_granularity: day
+        build_range_end:
+          sql: SELECT CURRENT_DATE - INTERVAL '14 days'
+        refresh_key:
+          every: 1 day
+
+      - name: hot
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.created_at
+        granularity: day
+        partition_granularity: day
+        build_range_start:
+          sql: SELECT CURRENT_DATE - INTERVAL '16 days'
+        build_range_end:
+          sql: SELECT CURRENT_DATE + INTERVAL '1 day'
+        refresh_key:
+          every: 10 minutes
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql_table: `orders`,
+  // ...
 
   pre_aggregations: {
-    orders_rollup: {
+    lambda: {
+      type: `rollup_lambda`,
+      rollups: [CUBE.batch, CUBE.hot]
+    },
+
+    batch: {
       measures: [CUBE.count],
-      dimensions: [users.name, CUBE.status],
       time_dimension: CUBE.created_at,
-      granularity: `day`
+      granularity: `day`,
+      partition_granularity: `day`,
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE - INTERVAL '14 days'`
+      },
+      refresh_key: {
+        every: `1 day`
+      }
+    },
+
+    hot: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `day`,
+      build_range_start: {
+        sql: `SELECT CURRENT_DATE - INTERVAL '16 days'`
+      },
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
+      },
+      refresh_key: {
+        every: `10 minutes`
+      }
     }
   }
 })
@@ -459,34 +495,13 @@ cube(`orders`, {
 
 </CodeGroup>
 
-<Info>
-
-For queries that also filter the joined rollup by a selective, single-value
-dimension, add a second index that puts that dimension before the join key, so
-that Cube Store can prune partitions. Keep the index that starts with the join
-key for queries without that filter. See [indexing the joined rollup for
-partition pruning][ref-rollup-join-indexing].
-
-</Info>
-
-#### `rollup_lambda`
-
-[Lambda pre-aggregations][ref-caching-lambda-preaggs] can be used to combine
-data from a data source and a pre-aggregation, or even from multiple
-pre-aggregations across different cubes that share the same dimensions and
-measures.
-
-<Info>
-
-`rollup_lambda` pre-aggregations must be defined before any other
-pre-aggregations in a cube.
-
-</Info>
+`hot` ends tomorrow, so it serves the current day as of its last rebuild.
+The rules the referenced rollups follow are on the [lambda pre-aggregations
+page][ref-caching-lambda-preaggs-recent].
 
 ### `measures`
 
-The `measures` property is an array of [measures from the
-cube][ref-schema-measures] that should be included in the pre-aggregation:
+The [measures][ref-schema-measures] that the pre-aggregation includes:
 
 <CodeGroup>
 
@@ -496,7 +511,7 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: users_rollup
+      - name: orders_count
         measures:
           - CUBE.count
 
@@ -510,7 +525,7 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    users_rollup: {
+    orders_count: {
       measures: [CUBE.count]
     }
   },
@@ -527,8 +542,7 @@ cube(`orders`, {
 
 ### `dimensions`
 
-The `dimensions` property is an array of [dimensions from the
-cube][ref-schema-dimensions] that should be included in the pre-aggregation:
+The [dimensions][ref-schema-dimensions] that the pre-aggregation groups by:
 
 <CodeGroup>
 
@@ -538,7 +552,7 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: users_rollup
+      - name: statuses
         dimensions:
           - CUBE.status
 
@@ -553,7 +567,7 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    users_rollup: {
+    statuses: {
       dimensions: [CUBE.status]
     }
   },
@@ -571,9 +585,11 @@ cube(`orders`, {
 
 ### `time_dimension`
 
-The `time_dimension` property can be any [`dimension`][ref-schema-dimensions] of
-type [`time`][ref-schema-types-dim-time]. All other measures and dimensions in
-the data model are aggregated.
+A [dimension][ref-schema-dimensions] of type [`time`][ref-schema-types-dim-time].
+A `rollup` groups by it at the [`granularity`][self-granularity] you set with
+it. An `original_sql` pre-aggregation is partitioned by it, with
+[`partition_granularity`][self-partitiongranularity]. To group a rollup by
+several time dimensions, use [`time_dimensions`][self-timedimensions] instead.
 
 <CodeGroup>
 
@@ -640,21 +656,19 @@ cube(`orders`, {
 
 </CodeGroup>
 
-A [`granularity`][self-granularity] **must** also be included in the
-pre-aggregation definition.
-
-<Info>
-
-To define multiple time dimensions for a single pre-aggregation, use the
-[`time_dimensions`][self-timedimensions] property instead.
-
-</Info>
-
 ### `granularity`
 
-The `granularity` property defines the time dimension granularity of data
-_within_ the pre-aggregation. If set to `week`, for example, then Cube will
-pre-aggregate the data by week and persist it to Cube Store.
+The granularity that a `rollup` groups its [`time_dimension`][self-timedimension]
+by, required with it. An `original_sql` pre-aggregation doesn't accept it. With `week`, for
+example, the pre-aggregation stores one row per week for each combination of
+its dimensions. It serves queries at this granularity. When every measure of
+the query is [additive][self-rollup], it also serves coarser granularities that
+its periods divide into: a `day` rollup serves `month` queries, but a `week`
+rollup serves only `week` queries. See [matching time
+dimensions][ref-matching-date-range].
+
+The value is one of `second`, `minute`, `hour`, `day`, `week`, `month`,
+`quarter` and `year`, or a [custom granularity][ref-custom-granularity].
 
 <CodeGroup>
 
@@ -664,13 +678,15 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: users_rollup_by_week
+      - name: orders_by_week
         measures:
           - CUBE.count
         dimensions:
           - CUBE.status
         time_dimension: CUBE.created_at
         granularity: week
+
+    # ...
 ```
 
 ```javascript title="JavaScript"
@@ -678,7 +694,7 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    users_rollup_by_week: {
+    orders_by_week: {
       measures: [CUBE.count],
       dimensions: [CUBE.status],
       time_dimension: CUBE.created_at,
@@ -692,18 +708,17 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The value can be either a default granularity (i.e., `second`, `minute`, `hour`,
-`day`, `week`, `month`, `quarter`, or `year`) or a [custom
-granularity][ref-custom-granularity]. This property is required when using
-[`time_dimension`][self-timedimension].
-
 ### `time_dimensions`
 
-The `time_dimensions` property allows you to define multiple time dimensions for
-a single pre-aggregation. Each time dimension is specified with its own
-granularity. This is useful when you need to pre-aggregate data based on
-multiple time columns. It is available only for pre-aggregations of the `rollup`
-type.
+Several time dimensions for a `rollup`, each with its own granularity. Use it
+when queries group or filter by more than one time column, such as the order
+date and the completion date. It replaces
+[`time_dimension`][self-timedimension] and [`granularity`][self-granularity],
+which you can't set with it.
+
+Only the first entry drives partitioning. In this example,
+[`partition_granularity`][self-partitiongranularity] and the build range apply
+to `created_at`:
 
 <CodeGroup>
 
@@ -780,18 +795,12 @@ cube(`orders`, {
 
 </CodeGroup>
 
-When using `time_dimensions`, you cannot use the [`time_dimension`][self-timedimension]
-or [`granularity`][self-granularity] properties, as each time dimension defines
-its own granularity.
-
-Only the first entry in `time_dimensions` drives partitioning. In the example
-above, [`partition_granularity`][self-partitiongranularity], the build range,
-and the refresh range all apply to `created_at`.
-
 ### `segments`
 
-The `segments` property is an array of [segments from the
-cube][ref-schema-segments] that can target the pre-aggregation:
+The [segments][ref-schema-segments] that the pre-aggregation includes. A rollup
+stores each segment as a column, so it serves queries with the segment. It
+also serves queries without the segment when every measure of the query is
+additive:
 
 <CodeGroup>
 
@@ -843,10 +852,22 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `rollups`
+
+The rollups that a [`rollup_join`][self-rollupjoin] joins or a
+[`rollup_lambda`][self-rolluplambda] unions, each referenced as
+`cube_name.pre_aggregation_name`, or `CUBE.pre_aggregation_name` for one of the
+same cube. Required for both types. See their sections for examples.
+
 ### `partition_granularity`
 
-The `partition_granularity` defines the granularity for each
-[partition][ref-caching-partitioning] of the pre-aggregation:
+The period each [partition][ref-caching-partitioning] of the pre-aggregation
+covers: `hour`, `day`, `week`, `month`, `quarter` or `year`. Partitions let Cube
+rebuild only some periods, such as the latest ones with an
+[`incremental`][self-incremental] refresh key. It needs a
+[`time_dimension`][self-timedimension] to partition by. A `rollup` also needs
+[`granularity`][self-granularity], or [`time_dimensions`][self-timedimensions]
+in place of both.
 
 <CodeGroup>
 
@@ -856,7 +877,7 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: users_rollup
+      - name: orders_by_month
         measures:
           - CUBE.count
         dimensions:
@@ -873,7 +894,7 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    users_rollup: {
+    orders_by_month: {
       measures: [CUBE.count],
       dimensions: [CUBE.status],
       time_dimension: CUBE.created_at,
@@ -888,49 +909,51 @@ cube(`orders`, {
 
 </CodeGroup>
 
-The value can be one of `hour`, `day`, `week`, `month`, `quarter`, `year`. A
-[`time_dimension`][self-timedimension] and [`granularity`][self-granularity],
-or [`time_dimensions`][self-timedimensions], **must** also be included in the
-pre-aggregation definition. This property is
-required when using [partitioned pre-aggregations][ref-caching-partitioning].
-
-Number of partitions to be built per cube is calculated as
-[build_range][self-buildrange] divided by `partition_granularity`. Number of
-partitions to be built per cube is multiplied by the count of time zones and
-tenants in case different tenants have different pre-aggregation SQL.
+A pre-aggregation has one partition for each `partition_granularity` period of
+its [build range][self-buildrange]. Cube builds this set of partitions for each
+time zone in
+[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
+`UTC` by default. It does so for each tenant too, when tenants get
+different SQL for the pre-aggregation.
 
 <Warning>
 
 Keep each pre-aggregation under 1,000 partitions: more can run Cube out of
-memory.
-In case of very long build ranges use [Lambda pre-aggregations][ref-caching-lambda-preaggs] to reduce partition count per pre-aggregation.
+memory. For a long build range, use a [lambda
+pre-aggregation][ref-caching-lambda-preaggs] to keep the partition count of
+each rollup down.
 
 </Warning>
 
 ### `refresh_key`
 
-Cube can also take care of keeping pre-aggregations up to date with the
-`refresh_key` property. Without it, a rollup is refreshed every hour
-(`every: '1 hour'`), and an `original_sql` pre-aggregation uses the
-[`refresh_key`][ref-cube-refreshkey] of its cube.
+When Cube rebuilds the pre-aggregation: on a schedule ([`every`][self-refreshkey-every]),
+when the result of a query changes ([`sql`][self-refreshkey-sql]), or both. For
+a partitioned pre-aggregation, Cube checks the refresh key of each partition
+separately.
 
-A rollup without `refresh_key` uses the refresh keys of the cubes it references
-instead in two cases: its own cube sets [`refresh_key`][ref-cube-refreshkey], or
-a referenced cube sets `refresh_key.sql`. A referenced cube without a
-`refresh_key` then adds the default cube refresh key, so the rollup is rebuilt
-every 10 seconds. On BigQuery, Snowflake, Athena, Presto, Trino, Databricks,
-Hive, Firebolt and Pinot, it is rebuilt every 2 minutes.
+Without `refresh_key`, a `rollup` is rebuilt every hour, as with
+`every: 1 hour`. Two cases change that, and then the rollup uses the refresh
+keys of the cubes it references instead:
 
-<Info>
+- its own cube sets [`refresh_key`][ref-cube-refreshkey];
+- a cube it references sets `refresh_key.sql`.
 
-When using [partitioned pre-aggregations][ref-caching-partitioning], the refresh
-key is evaluated for each partition separately.
+In these cases, a referenced cube without `refresh_key` adds the default cube
+refresh key, so the rollup is rebuilt every 10 seconds. On Athena, BigQuery,
+Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino, it is rebuilt
+every 2 minutes.
 
-</Info>
+An `original_sql` pre-aggregation without `refresh_key` uses the `refresh_key`
+of its cube. If the cube has none either, it is rebuilt every 10 seconds, or
+every 2 minutes on the data sources above.
 
 #### `sql`
 
-You can set up a custom refresh check strategy by using the `sql` property:
+A query whose result Cube checks: when the result changes, Cube rebuilds the
+pre-aggregation. Without [`every`][self-refreshkey-every], Cube runs the query
+every 10 seconds, or every 2 minutes on the data sources listed under
+[`refresh_key`][self-refreshkey].
 
 <CodeGroup>
 
@@ -968,18 +991,13 @@ cube(`orders`, {
 
 </CodeGroup>
 
-In the above example, [`every`][self-refreshkey-every] is not defined, so the
-refresh key SQL runs every 10 seconds, or every 2 minutes on the databases listed
-under [`refresh_key`][self-refreshkey]. If the results of the SQL
-refresh key differ from the last execution, then the pre-aggregation will be
-refreshed.
-
 #### `every`
 
-Use `every` to refresh pre-aggregations on a time interval. Without
-[`sql`][self-refreshkey-sql], `every` is required. With `sql`, `every` sets how
-often the SQL runs, and defaults to 10 seconds, or 2 minutes on the databases
-listed under [`refresh_key`][self-refreshkey]. For example:
+How often Cube rebuilds the pre-aggregation: an interval, such as `1 day`, or a
+cron string, to rebuild at a set time. For the values `every` accepts, see the
+cube's [`refresh_key`][ref-cube-refreshkey]. Without [`sql`][self-refreshkey-sql],
+`every` is required. Cube checks the refresh key at least once per interval,
+and can check it more often.
 
 <CodeGroup>
 
@@ -1017,16 +1035,11 @@ cube(`orders`, {
 
 </CodeGroup>
 
-To have a pre-aggregation rebuild at a specific time of day, you can use a CRON string with some limitations. For the values that `every` accepts, see
-[`refresh_key`][ref-cube-refreshkey].
-
-You can also use `every` with `sql`:
-
-<Info>
-
-Using CRON strings and `sql` is not supported and will result in a compilation error.
-
-</Info>
+With `sql`, `every` sets how often Cube runs the query, and takes only an
+interval: a cron string with `sql` is a compile error. Cube rebuilds the
+pre-aggregation only when the query returns a new result, so write it to return
+a new result only when the data changes. Here, Cube runs the query once an
+hour:
 
 <CodeGroup>
 
@@ -1042,6 +1055,8 @@ cubes:
         refresh_key:
           every: 1 hour
           sql: SELECT MAX(created_at) FROM orders
+
+    # ...
 ```
 
 ```javascript title="JavaScript"
@@ -1056,47 +1071,69 @@ cube(`orders`, {
         sql: `SELECT MAX(created_at) FROM orders`
       }
     }
-  }
+  },
+
+  // ...
 })
 ```
 
 </CodeGroup>
 
-<Info>
+#### `timezone`
 
-The `every` parameter guarantees that the refresh key will be executed at
-least once during the specified interval. However, it doesn't guarantee
-that it will be executed at most once. The refresh key may be checked more
-frequently.
+The [time zone][ref-time-zones] of a cron string in `every`, such as
+`America/Los_Angeles`. With an interval, it has no effect. With `sql`,
+it isn't accepted. Here, Cube rebuilds the pre-aggregation at 5:30 every
+morning in Los Angeles:
 
-When using `every` with `sql`, the purpose is to reduce the load from running
-the refresh key query itself, not to minimize the number of pre-aggregation
-refreshes. The refresh key SQL should be designed to return consistent results
-and only change when the underlying data needs to be updated, ensuring minimal
-refreshes even if the query is executed multiple times.
+<CodeGroup>
 
-</Info>
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - CUBE.count
+        refresh_key:
+          every: 0 30 5 * * *
+          timezone: America/Los_Angeles
+
+    # ...
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  pre_aggregations: {
+    main: {
+      measures: [CUBE.count],
+      refresh_key: {
+        every: `0 30 5 * * *`,
+        timezone: `America/Los_Angeles`
+      }
+    }
+  },
+
+  // ...
+})
+```
+
+</CodeGroup>
 
 #### `incremental`
 
-You can incrementally refresh partitioned rollups by setting
-`incremental: true`. This option defaults to `false`.
+Whether a scheduled refresh keeps rebuilding only the latest partitions of a
+partitioned pre-aggregation: the last one, or those within
+[`update_window`](#update_window). Use it so that partitions of older data,
+which no longer changes, are built once. Defaults to `false`.
 
-<Info>
-
-Partition tables are refreshed as a whole. When a new partition table is
-available, it replaces the old one. Old partition tables are collected by a
-garbage collection mechanism. Append is never used to add new rows to the
-existing tables.
-
-</Info>
-
-<Info>
-
-Because incremental refreshes generate their own SQL, you must not use the
-[`sql`](#refresh_key) property here.
-
-</Info>
+Cube rebuilds each partition as a whole and swaps the new table in for the old
+one: it never appends rows. `incremental` generates its own refresh key query,
+so it can't be combined with [`sql`](#sql).
 
 <CodeGroup>
 
@@ -1144,17 +1181,16 @@ cube(`orders`, {
 
 #### `update_window`
 
-The `incremental: true` flag generates a special `refresh_key` SQL query which
-triggers a refresh for partitions where the end date lies within the
-`update_window` from the current time.
+How far back from now an [`incremental`][self-incremental] refresh rebuilds
+partitions: it rebuilds each partition that ends within `update_window`. Set
+it to the period in which your data can still change. Without it, an
+incremental refresh rebuilds only the last partition.
 
-In the example below, it will refresh today's and the last 7 days of partitions
-once a day. Partitions before the `7 day` interval will not be refreshed
-once they are built unless the rollup SQL is changed. If the pre-aggregation's
-SQL reads `WATERMARKS`, directly, through a cube it joins, or through the
-`original_sql` pre-aggregation it's built from, each new value of the
-`watermark` of the [refresh group](/reference/data-modeling/cube#refresh_groups)
-it reads rebuilds them too, whether or not the pre-aggregation is in the group.
+In this example, Cube rebuilds the partitions of the last 7 days and today once
+a day. It doesn't rebuild an older partition after building it unless the
+pre-aggregation's SQL changes. The exception is a pre-aggregation that reads
+[`WATERMARKS`][ref-watermarks]: a new `watermark` value rebuilds all of its
+partitions (see [`refresh_group`](#refresh_group)).
 
 <CodeGroup>
 
@@ -1202,171 +1238,41 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Without `update_window`, an [`incremental`][self-incremental] refresh rebuilds
-only the last partition.
-
-### `allow_non_strict_date_range_match`
-
-The `allow_non_strict_date_range_match` parameter is used to allow queries to match a
-pre-aggregation even if a query contains a _non-strict date range_. It is set to `true`
-by default via the [`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`][ref-env-allow-non-strict]
-environment variable.
-
-If this flag is set to `false`, Cube would check if requested date range exactly matches
-pre-aggregation granularity. For example, if you're requesting half of a day or your date
-range filter is just one millisecond off for a pre-aggregation with the daily granularity,
-Cube would not use such a pre-aggregation.
-
-With this flag set to `true`, that strict check is lifted. It allows queries from BI tools
-to still match pre-aggregations at the cost of a slight potential data discrepancy.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: orders
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - CUBE.count
-        time_dimension: CUBE.created_at
-        granularity: day
-        partition_granularity: day
-        allow_non_strict_date_range_match: true
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `orders`,
-
-  pre_aggregations: {
-    main: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      partition_granularity: `day`,
-      allow_non_strict_date_range_match: true
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-### `use_original_sql_pre_aggregations`
-
-Cube supports multi-stage pre-aggregations by reusing original SQL
-pre-aggregations in rollups through the `use_original_sql_pre_aggregations`
-property. It is helpful in cases where you want to re-use a heavy SQL query
-calculation in multiple `rollup` pre-aggregations. Without
-`use_original_sql_pre_aggregations` enabled, Cube will always re-execute all
-underlying SQL calculations every time it builds new rollup tables.
-
-<Info>
-
-Store `original_sql` pre-aggregations in the data source. An `original_sql`
-pre-aggregation with `external: true` is used only when every cube in the query
-has one; otherwise the cube is read from the data source.
-
-</Info>
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql: |
-      SELECT * FROM orders1 UNION ALL SELECT * FROM orders2 UNION ALL SELECT *
-      FROM orders3
-
-    pre_aggregations:
-      - name: main
-        type: original_sql
-
-      - name: statuses
-        measures:
-          - CUBE.count
-        dimensions:
-          - CUBE.status
-        use_original_sql_pre_aggregations: true
-
-      - name: completed_orders
-        measures:
-          - CUBE.count
-        time_dimension: CUBE.completed_at
-        granularity: day
-        use_original_sql_pre_aggregations: true
-
-    # ...
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql: `
-    SELECT * FROM orders1
-    UNION ALL
-    SELECT * FROM orders2
-    UNION ALL
-    SELECT * FROM orders3
-  `,
-
-  pre_aggregations: {
-    main: {
-      type: `original_sql`
-    },
-
-    statuses: {
-      measures: [CUBE.count],
-      dimensions: [CUBE.status],
-      use_original_sql_pre_aggregations: true
-    },
-
-    completed_orders: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.completed_at,
-      granularity: `day`,
-      use_original_sql_pre_aggregations: true
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
 ### `scheduled_refresh`
 
-`scheduled_refresh` sets whether the refresh worker builds and refreshes the
-pre-aggregation. It defaults to `true`. With `false`, a query builds the
-pre-aggregation on demand on an instance that builds pre-aggregations, such as
-one in development mode or with `CUBEJS_PRE_AGGREGATIONS_BUILDER` set to
-`true`. Otherwise, trigger its builds through the
-[Orchestration API](/reference/orchestration-api). By
-default, Cube drops a table that nothing has touched within
-[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout)
-(see
+Whether the [refresh worker][ref-refreshing] builds and refreshes the
+pre-aggregation. Defaults to `true` for `rollup` and `original_sql`. A
+`rollup_join` and a `rollup_lambda` have no tables to refresh.
+
+On each run, the refresh worker checks the [`refresh_key`][self-refreshkey] of
+each partition, newest first, and rebuilds the partitions whose key changed.
+For a partitioned pre-aggregation, it covers the [build range][self-buildrange].
+Dedicated and Multi-cluster deployments in Cube run a refresh worker. A
+Shared deployment has none, so it builds a pre-aggregation only when a query
+needs it (see [deployment types][ref-deployment-types]). In Cube Core
+production, run a refresh worker with
+[`CUBEJS_REFRESH_WORKER`](/reference/configuration/environment-variables#cubejs_refresh_worker)
+set to `true` (see [Run a refresh worker][ref-refresh-worker]). An instance
+without `CUBEJS_REFRESH_WORKER` refreshes pre-aggregations unless `NODE_ENV` is
+`production`, which the Cube Docker images set.
+
+Set `scheduled_refresh: false` to build the pre-aggregation in one of two
+other ways:
+
+- A query builds it on demand, on an instance that builds pre-aggregations,
+  such as one in development mode or with
+  [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
+  set to `true`.
+- You trigger its builds through the
+  [Orchestration API](/reference/orchestration-api).
+
+When you use the Orchestration API, [trigger a build
+job](/api-reference/data/pre-aggregation-jobs) with
+`"force": false` in the `selector` for the pre-aggregation at least once per
+[`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`](/reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout).
+Such a job touches the table without rebuilding it when the table is current.
+By default, Cube drops a table that nothing touched within that timeout (see
 [`CUBEJS_DROP_PRE_AGG_WITHOUT_TOUCH`](/reference/configuration/environment-variables#cubejs_drop_pre_agg_without_touch)).
-A build job with `"force": false` in the `selector` touches the table even when
-it finds it current, without rebuilding it. So trigger such a build job for the
-pre-aggregation at least once per `CUBEJS_TOUCH_PRE_AGG_TIMEOUT`.
-
-Each time a scheduled refresh is run, it takes every pre-aggregation partition
-starting with most recent ones in time and checks if the
-[`refresh_key`][self-refreshkey] has changed. If a change was detected, then
-that partition will be refreshed. For a partitioned pre-aggregation, the refresh
-covers the [build range](#build_range_start-and-build_range_end): by default,
-from the minimum to the maximum value of its
-[`time_dimension`][self-timedimension].
-
-Outside production (`NODE_ENV` other than `production`), Cube runs the refresh
-worker by default and refreshes every pre-aggregation with
-`scheduled_refresh: true` (see
-[`scheduled_refresh_timer`](/reference/configuration/config#scheduled_refresh_timer)).
 
 <CodeGroup>
 
@@ -1412,56 +1318,56 @@ cube(`orders`, {
 
 ### `refresh_group`
 
-Puts the pre-aggregation into one [refresh group][ref-cube-refresh-groups] or a
-list of them. Once every partition of the group is current for the same
-`watermark` value, queries read the tables that every pre-aggregation of the
-group had for that value. A pre-aggregation in several groups is read this way only while all
-of its groups record the same tables for it. See [When queries read the latest
-tables](/docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables)
-for when queries read the latest tables instead.
+<Warning>
 
-In a cube with a [`refresh_group`][ref-cube-refresh-group], every `rollup` and
-`original_sql` pre-aggregation with scheduled refresh joins the cube's groups
-without this parameter. A pre-aggregation of that cube that sets
-`refresh_group` must list every group of the cube. Reference a group of the same cube by its name, or a group of
-another cube as `cube_name.group_name`. A cube that [extends][ref-cube-extends]
-another inherits its refresh groups, so a pre-aggregation it inherits with a
-group name alone joins the extending cube's group of that name.
+Refresh groups are currently in preview, and their data model parameters and
+behavior may still change.
 
-Only `rollup` and `original_sql` pre-aggregations can join a refresh group, and
-not when they set [`scheduled_refresh`][self-scheduled-refresh] to `false`.
-Streaming pre-aggregations, such as those on a ksqlDB data source, can't. The
-rollups a `rollup_join` references can join one.
-See [Limitations](#limitations) for `rollup_join` across data
-sources and `rollup_lambda`.
+</Warning>
+
+Use `refresh_group` so that queries read this pre-aggregation from the same
+completed refresh as the rest of a [refresh group][ref-refresh-groups-guide].
+Set it to one group or a list of them. Reference a group of the same cube by
+its name, or a group of another cube as `cube_name.group_name`.
+
+Each group is defined in a cube's [`refresh_groups`][ref-cube-refresh-groups]
+and has a `watermark`: a SQL query that returns how far its source data has
+got, such as the time of the last finished load. Queries switch to the group's
+new tables once every partition of the group is current for the same
+`watermark` value. For the cases where queries read a
+pre-aggregation's latest tables instead, see [When queries read the latest
+tables][ref-refresh-groups-latest].
+
+In this example, a rollup of the `customers` cube reads `orders.count` through a
+join to the `orders` cube, whose SQL reads the watermark of its `nightly_load`
+group. The rollup joins that group:
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: returns
+  - name: customers
     # ...
 
     pre_aggregations:
-      - name: returns_by_day
+      - name: orders_by_country
         measures:
-          - CUBE.count
-        time_dimension: CUBE.created_at
-        granularity: day
-        # nightly_load is defined in the orders cube, see refresh_groups
+          - orders.count
+        dimensions:
+          - CUBE.country
+        # nightly_load is defined in the refresh_groups of the orders cube
         refresh_group: orders.nightly_load
 ```
 
 ```javascript title="JavaScript"
-cube(`returns`, {
+cube(`customers`, {
   // ...
 
   pre_aggregations: {
-    returns_by_day: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      // nightly_load is defined in the orders cube, see refresh_groups
+    orders_by_country: {
+      measures: [orders.count],
+      dimensions: [CUBE.country],
+      // nightly_load is defined in the refresh_groups of the orders cube
       refresh_group: `orders.nightly_load`
     }
   }
@@ -1470,105 +1376,50 @@ cube(`returns`, {
 
 </CodeGroup>
 
+Which pre-aggregations can be in a group:
+
+- Only `rollup` and `original_sql` pre-aggregations with scheduled refresh. To
+  serve a `rollup_join` from a group, put the rollups it references in the
+  group.
+- Not streaming pre-aggregations, such as those on a ksqlDB data source.
+- Only pre-aggregations of cubes in the group's data source. A group in another
+  data source is a compile error.
+
+A cube with a [`refresh_group`][ref-cube-refresh-group] puts its pre-aggregations
+in its groups, so they need no `refresh_group` of their own. To put one of them
+in more groups too, list all of the cube's groups as well: leaving one out is a
+compile error. A cube that [extends][ref-cube-extends] another inherits its
+refresh groups. So an inherited pre-aggregation that names a group alone joins
+the extending cube's group of that name.
+
+A new `watermark` value rebuilds every partition of a pre-aggregation whose
+SQL reads [`WATERMARKS`][ref-watermarks], in the group or not, including
+partitions outside [`update_window`](#update_window). It also rebuilds every
+partition of a rollup built with
+[`use_original_sql_pre_aggregations`][self-origsql-preaggs] from such an
+`original_sql` pre-aggregation. Other partitions of the group are rebuilt only
+when their own refresh key changes: see [When partitions are
+rebuilt][ref-refresh-groups-rebuilt].
+
+A pre-aggregation in a refresh group whose SQL reads the watermark of another
+group, such as a rollup that joins a cube of that group, must list that group
+in its `refresh_group` too. Otherwise, queries it would serve fail
+with `Pre-aggregation '...' is built with the watermark of refresh group '...':
+add it to its refresh_group`.
+
 ### `build_range_start` and `build_range_end`
 
-<Info>
+The range of dates that a scheduled refresh builds partitions for. Each is a
+`sql` query that returns a timestamp. Use them to limit how much history the
+pre-aggregation holds. By default, the range runs from the earliest to the
+latest value of the [`time_dimension`][self-timedimension]. They have no effect
+without [`partition_granularity`][self-partitiongranularity].
 
-`build_range_start` and `build_range_end` have no effect on pre-aggregations
-without `partition_granularity`.
+Cube returns no data outside the build range. To serve rows newer than `build_range_end`, use a
+[`rollup_lambda`][self-rolluplambda].
 
-</Info>
-
-<Info>
-
-Cube doesn't return results outside of the defined build range: a query over
-other dates can return an empty result set. To query data outside the build
-range, use [Lambda pre-aggregations][self-rolluplambda].
-
-</Info>
-
-The build range defines what partitions should be built by a scheduled refresh.
-By default, the build range is defined as the minimum and maximum values
-possible for the [`time_dimension`][self-timedimension] used in the rollup.
-
-<Info>
-
-The SQL queries for the build range (as defined by the `sql` property) are
-executed based on the [`refresh_key`][self-refreshkey] settings of the
-pre-aggregation.
-
-If the [`refresh_key`][self-refreshkey] uses a small `update_window` or
-`FILTER_PARAMS`, and `build_range_end` is the current timestamp, the refresh key
-and the build range can depend on each other so that the partition never
-refreshes. To avoid this, set `build_range_end` in the future, such as one day
-after the current timestamp. How far ahead depends on how often the refresh key
-changes.
-
-On the other hand, if the current timestamp is used as `build_range_end`, it can trigger
-updates of the first and last partitions more frequently than the [`refresh_key`][self-refreshkey] does,
-since the build range boundaries change with each evaluation.
-For `build_range_start`, prefer expressions that change as rarely as your
-partitioning allows, e.g., `CURRENT_DATE` instead of `NOW()` for daily or
-coarser partitions.
-
-</Info>
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: orders
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - CUBE.count
-        time_dimension: CUBE.created_at
-        granularity: day
-        partition_granularity: month
-        build_range_start:
-          sql: SELECT CURRENT_DATE - INTERVAL '300 day'
-        build_range_end:
-          sql: SELECT NOW()
-
-    # ...
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `orders`,
-
-  pre_aggregations: {
-    main: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      partition_granularity: `month`,
-      build_range_start: {
-        sql: `SELECT CURRENT_DATE - INTERVAL '300 day'`
-      },
-      build_range_end: {
-        sql: `SELECT NOW()`
-      }
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-It can be used together with an [incremental][self-incremental] `refresh_key`
-to define granular update settings. Set `refresh_key.update_window` to the
-interval in which your data can change and `build_range_start` to the earliest
-point of time when history should be available.
-
-In the following example, the incremental refresh key has an `update_window` of
-`1 week`, and `build_range_start` is `SELECT CURRENT_DATE - INTERVAL '365 day'`.
-The scheduled refresh builds partitions for the last 365 days, and then rebuilds
-only the partitions that hold the last week of data, once a day.
+Cube runs these queries on the schedule of the pre-aggregation's
+[`refresh_key`][self-refreshkey].
 
 <CodeGroup>
 
@@ -1587,11 +1438,13 @@ cubes:
         build_range_start:
           sql: SELECT CURRENT_DATE - INTERVAL '365 day'
         build_range_end:
-          sql: SELECT NOW()
+          sql: SELECT CURRENT_DATE + INTERVAL '1 day'
         refresh_key:
           every: 1 day
           incremental: true
           update_window: 1 week
+
+    # ...
 ```
 
 ```javascript title="JavaScript"
@@ -1608,7 +1461,7 @@ cube(`orders`, {
         sql: `SELECT CURRENT_DATE - INTERVAL '365 day'`
       },
       build_range_end: {
-        sql: `SELECT NOW()`
+        sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
       },
       refresh_key: {
         every: `1 day`,
@@ -1624,13 +1477,35 @@ cube(`orders`, {
 
 </CodeGroup>
 
+Together with an [incremental][self-incremental] refresh key, the build range
+sets how much history is kept, and `update_window` sets how much of it is
+rebuilt. In this example, the scheduled refresh builds partitions for the last
+365 days, and then rebuilds only those that hold the last week of data, once a
+day.
+
+Choose the queries so that the build range changes as rarely as your
+partitions allow:
+
+- For `build_range_end`, use a point in the future that changes rarely, such
+  as `CURRENT_DATE + INTERVAL '1 day'`. An end at the current timestamp, such
+  as `NOW()`, also works, unless the `refresh_key` uses a small
+  `update_window` or `FILTER_PARAMS`. Then the last partition can stop
+  refreshing (see [Limitations](#limitations)).
+- For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
+  `NOW()` for daily or coarser partitions.
+
 ### `union_with_source_data`
 
-This option allows combining a pre-aggregation with fresh data retrieved from
-the data source. Use it when fresh data matters more than latency.
+Whether a [`rollup_lambda`][self-rolluplambda] adds rows from after the last
+partition of the last rollup in its `rollups`, read from the data source at
+query time. Use it when fresh data matters more
+than latency. Defaults to `false`.
 
-To configure a pre-aggregation to behave in this way, ensure the pre-aggregation
-is of type `rollup_lambda`, and then set `union_with_source_data` to `true`:
+The last rollup in `rollups` must be defined in the same cube as the
+`rollup_lambda`, and needs a
+[`partition_granularity`][self-partitiongranularity]: without partitions, Cube
+doesn't add source data. For how Cube reads the source rows, see [Add fresh
+data from the data source][ref-lambda-source-data].
 
 <CodeGroup>
 
@@ -1644,7 +1519,16 @@ cubes:
         type: rollup_lambda
         union_with_source_data: true
         rollups:
-          - orders.main
+          - CUBE.batch
+
+      - name: batch
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.created_at
+        granularity: day
+        partition_granularity: day
+        build_range_end:
+          sql: SELECT CURRENT_DATE
 ```
 
 ```javascript title="JavaScript"
@@ -1655,7 +1539,17 @@ cube(`orders`, {
     lambda: {
       type: `rollup_lambda`,
       union_with_source_data: true,
-      rollups: [orders.main]
+      rollups: [CUBE.batch]
+    },
+
+    batch: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `day`,
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE`
+      }
     }
   }
 })
@@ -1663,14 +1557,18 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### `indexes`
+### `allow_non_strict_date_range_match`
 
-This option allows to define [indexes][ref-indexes]. Indexes are used to
-fine-tune pre-aggregation performance when pre-aggregations have significant
-cardinality. (For [aggregating indexes][ref-aggregating-indexes], see the
-[`type` option](#type-2) below.)
+Whether a query whose date range isn't aligned with the pre-aggregation's
+granularity can use it, such as a query from 10:00 to 10:00 against a daily
+rollup. Defaults to `true`, unless
+[`CUBEJS_PRE_AGGREGATIONS_ALLOW_NON_STRICT_DATE_RANGE_MATCH`][ref-env-allow-non-strict]
+is `false`.
 
-Here's how you can define an index:
+With `true`, BI tools whose date ranges are off by a millisecond still get
+results from the pre-aggregation, and Cube reads the periods that start within
+the range. Set it to `false` when results must match the date range exactly.
+See [matching time dimensions][ref-matching-date-range].
 
 <CodeGroup>
 
@@ -1680,17 +1578,13 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: category_and_date
+      - name: main
         measures:
-          - count
-        dimensions:
-          - category
-        time_dimension: created_at
+          - CUBE.count
+        time_dimension: CUBE.created_at
         granularity: day
-        indexes:
-          - name: category_index
-            columns:
-              - category
+        partition_granularity: day
+        allow_non_strict_date_range_match: false
 
     # ...
 ```
@@ -1700,22 +1594,12 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    category_and_date: {
-      measures: [
-        count
-      ],
-      dimensions: [
-        category
-      ],
-      time_dimension: created_at,
+    main: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
       granularity: `day`,
-      indexes: {
-        category_index: {
-          columns: [
-            category
-          ]
-        }
-      }
+      partition_granularity: `day`,
+      allow_non_strict_date_range_match: false
     }
   },
 
@@ -1725,8 +1609,195 @@ cube(`orders`, {
 
 </CodeGroup>
 
-To reference a time dimension column with its granularity in the index,
-use the `CUBE.<time_dimension>.<granularity>` syntax:
+### `use_original_sql_pre_aggregations`
+
+Whether a `rollup` is built from the cube's [`original_sql`][self-originalsql]
+pre-aggregation instead of running the cube's `sql` again. Use it when the
+cube's `sql` is expensive and several rollups are built from it.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql: |
+      SELECT * FROM orders_2023
+      UNION ALL
+      SELECT * FROM orders_2024
+
+    pre_aggregations:
+      - name: main
+        type: original_sql
+
+      - name: statuses
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        use_original_sql_pre_aggregations: true
+
+      - name: completed_orders
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.completed_at
+        granularity: day
+        use_original_sql_pre_aggregations: true
+
+    # ...
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql: `
+    SELECT * FROM orders_2023
+    UNION ALL
+    SELECT * FROM orders_2024
+  `,
+
+  pre_aggregations: {
+    main: {
+      type: `original_sql`
+    },
+
+    statuses: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      use_original_sql_pre_aggregations: true
+    },
+
+    completed_orders: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.completed_at,
+      granularity: `day`,
+      use_original_sql_pre_aggregations: true
+    }
+  },
+
+  // ...
+})
+```
+
+</CodeGroup>
+
+### `external`
+
+Where Cube stores the pre-aggregation: in [Cube Store][ref-cube-store] with
+`true`, or in the data source with `false`. Defaults to `true` for `rollup`
+and `rollup_join`, and to `false` for `original_sql`.
+
+To store a rollup in the data source, set `external: false`. Cube then
+creates its tables in the data source, so the database user needs
+permission to create tables, and queries that the rollup serves run there.
+
+Keep `original_sql` pre-aggregations in the data source. With
+`external: true`, Cube uses one only when every cube in the query has an
+`original_sql` pre-aggregation in Cube Store. Otherwise, it reads the cube from
+the data source.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    pre_aggregations:
+      - name: orders_by_status
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        external: false
+
+    # ...
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  pre_aggregations: {
+    orders_by_status: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      external: false
+    }
+  },
+
+  // ...
+})
+```
+
+</CodeGroup>
+
+### `read_only`
+
+Whether Cube builds a pre-aggregation in Cube Store straight from the query
+result, without creating a temporary table in the data source first. Use it
+when the database user can't create tables. Defaults to `false`. Some data
+sources build this way without it, or with an option in their configuration:
+see [pre-aggregation build strategies][ref-build-strategies].
+
+On a ksqlDB data source, `read_only` changes how a streaming rollup is built:
+see [streaming pre-aggregations][ref-ksqldb-streaming].
+
+### `sql_alias`
+
+A shorter name for the pre-aggregation's tables, used instead of its
+[`name`](#name). Use it when a table name would exceed the length limit of the
+database, which can truncate the name or reject it. Cube also replaces the
+cube's name with the cube's [`sql_alias`][ref-cube-sql-alias], if set.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    pre_aggregations:
+      - name: orders_by_status_and_created_date
+        sql_alias: by_status
+        measures:
+          - CUBE.count
+        dimensions:
+          - CUBE.status
+        time_dimension: CUBE.created_at
+        granularity: day
+
+    # ...
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `orders`,
+
+  pre_aggregations: {
+    orders_by_status_and_created_date: {
+      sql_alias: `by_status`,
+      measures: [CUBE.count],
+      dimensions: [CUBE.status],
+      time_dimension: CUBE.created_at,
+      granularity: `day`
+    }
+  },
+
+  // ...
+})
+```
+
+</CodeGroup>
+
+### `indexes`
+
+The [indexes][ref-indexes] of the pre-aggregation's table, by name: in Cube
+Store, or in the data source with [`external: false`](#external). Cube Store
+sorts a copy of the table by each index's `columns`, so a
+query that filters or groups by them reads fewer rows. Use them on
+pre-aggregations with many rows.
+
+To index a time dimension, reference it with its granularity, as
+`CUBE.created_at.day`:
 
 <CodeGroup>
 
@@ -1748,6 +1819,7 @@ cubes:
             columns:
               - CUBE.category
               - CUBE.created_at.day
+
     # ...
 ```
 
@@ -1757,20 +1829,13 @@ cube(`orders`, {
 
   pre_aggregations: {
     category_and_date: {
-      measures: [
-        CUBE.count
-      ],
-      dimensions: [
-        CUBE.category
-      ],
+      measures: [CUBE.count],
+      dimensions: [CUBE.category],
       time_dimension: CUBE.created_at,
       granularity: `day`,
       indexes: {
         category_created_at_index: {
-          columns: [
-            CUBE.category,
-            CUBE.created_at.day
-          ]
+          columns: [CUBE.category, CUBE.created_at.day]
         }
       }
     }
@@ -1782,54 +1847,17 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Alternatively, you can reference the time dimension column as a string
-using the `<cube_name>__<time_dimension_name>_<granularity>` format:
+#### `type` {#index-type}
 
-<CodeGroup>
+Set `type: aggregate` to define an [aggregating index][ref-aggregating-indexes]:
+a copy of the table that keeps only the index's `columns` and the
+pre-aggregation's measures, aggregated by those columns. It's smaller than the
+table, so queries over these columns read fewer rows. The default type is
+`regular`.
 
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: category_and_date
-        # ...
-
-        indexes:
-          - name: category_created_at_index
-            columns:
-              - CUBE.category
-              - "{'orders__created_at_day'}"
-    # ...
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    category_and_date: {
-      // ...
-
-      indexes: {
-        category_created_at_index: {
-          columns: [
-            CUBE.category,
-            `orders__created_at_day`
-          ]
-        }
-      }
-    }
-  },
-
-  // ...
-})
-```
-
-</CodeGroup>
-
-The same approach works for `original_sql` pre-aggregations:
+A query uses an aggregating index only when every measure in it is
+[additive][self-rollup] and every dimension and filter in it is one of the
+index's `columns`. Other queries use another index.
 
 <CodeGroup>
 
@@ -1839,68 +1867,12 @@ cubes:
     sql_table: orders
 
     pre_aggregations:
-      - name: main
-        type: original_sql
-        indexes:
-          - name: timestamp_index
-            columns:
-              - timestamp
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  sql_table: `orders`,
-
-  pre_aggregations: {
-    main: {
-      type: `original_sql`,
-      indexes: {
-        timestamp_index: {
-          columns: [
-            `timestamp`
-          ]
-        }
-      }
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-#### `type`
-
-This option is used to define [aggregating indexes][ref-aggregating-indexes]
-that contain **only** dimensions and pre-aggregated measures from the
-pre-aggregation definition.
-
-<Note>
-
-A query can only target an aggregating index when every measure it uses is
-[additive](/docs/pre-aggregations/matching-pre-aggregations)
-(e.g. built on `sum`, `count`, `min`, `max`, or `count_distinct_approx`), and every
-dimension and filter in the query is one of the index's `columns`. Non-additive
-measures, such as `avg` or exact `count_distinct`, cannot use an aggregating index.
-Queries that don't qualify automatically fall back to a regular index.
-
-</Note>
-
-Here's how you can define an aggregating index:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    sql_table: orders
-
-    pre_aggregations:
-      - name: category_and_date
+      - name: status_and_category
         measures:
           - CUBE.count
         dimensions:
           - CUBE.status
-          - CUBE.product_category
+          - CUBE.category
         time_dimension: CUBE.created_at
         granularity: day
         indexes:
@@ -1917,21 +1889,14 @@ cube(`orders`, {
   sql_table: `orders`,
 
   pre_aggregations: {
-    category_and_date: {
-      measures: [
-        CUBE.count
-      ],
-      dimensions: [
-        CUBE.status,
-        CUBE.product_category
-      ],
+    status_and_category: {
+      measures: [CUBE.count],
+      dimensions: [CUBE.status, CUBE.category],
       time_dimension: CUBE.created_at,
       granularity: `day`,
       indexes: {
         aggregating_index: {
-          columns: [
-            CUBE.status
-          ],
+          columns: [CUBE.status],
           type: `aggregate`
         }
       }
@@ -1944,56 +1909,101 @@ cube(`orders`, {
 
 </CodeGroup>
 
+### `stream_offset`
+
+Where Cube Store starts reading a streaming source the first time: `latest`,
+the default, or `earliest`. See [streaming
+pre-aggregations][ref-ksqldb-streaming].
+
+### `unique_key_columns`
+
+The columns that identify a row of a streaming pre-aggregation, used to
+deduplicate rows. List them as strings by dimension name, such as `user_id`,
+not as members. Name the time dimension `<time_dimension>_<granularity>`, such
+as `created_at_second`. See [unique key columns and
+deduplication][ref-ksqldb-unique-key].
+
+### `output_column_types`
+
+The column types of a streaming pre-aggregation's table in Cube Store, each as
+a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
+
 ## Limitations
 
-- In some cases, indexes don't work with `original_sql` pre-aggregations
+- An index that references members on an `original_sql` pre-aggregation fails
+  to build. Cube names its columns after the cube's members, such as `orders__status`, but the table has
+  the columns of the cube's `sql`
   ([#7420](https://github.com/cube-js/cube/issues/7420)).
 - Rollups in different data sources need separate
   [refresh groups](#refresh_group), so a `rollup_join` across data sources can
   pair tables refreshed at different times.
+- When the build range ends at the current timestamp, the refresh key and the
+  build range can depend on each other, so that the last partition never
+  refreshes. This can happen with a small `update_window`, or with a refresh
+  key that uses `FILTER_PARAMS`. End the range in the future instead, such as
+  with `SELECT CURRENT_DATE + INTERVAL '1 day'`. The less often the refresh key
+  changes, the further ahead the end needs to be.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
+- When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
+  `rollup_lambda` with `union_with_source_data` fail: the source query can't
+  read a refresh group's watermark. Remove `union_with_source_data` from it.
 
+[ref-aggregating-indexes]: /docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-caching-lambda-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations
+[ref-caching-lambda-preaggs-recent]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-recent-data
 [ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-caching-preaggs-target]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
+[ref-cube-extends]: /reference/data-modeling/cube#extends
+[ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
+[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-cube-refreshkey]: /reference/data-modeling/cube#refresh_key
-[ref-production-checklist-refresh]: /cube-core/deployment#set-up-refresh-worker
+[ref-cube-sql-alias]: /reference/data-modeling/cube#sql_alias
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
 [ref-cube-store-join-batches]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
+[ref-env-allow-non-strict]: /reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match
+[ref-indexes]: /docs/pre-aggregations/indexing-pre-aggregations
+[ref-joining-max-partitions]: /docs/pre-aggregations/joining-pre-aggregations#max-number-of-joined-partitions-per-batch-limit-is-hit
+[ref-joins]: /docs/data-modeling/joins
+[ref-ksqldb-output-types]: /admin/connect-to-data/data-sources/ksqldb#output-column-types
+[ref-ksqldb-streaming]: /admin/connect-to-data/data-sources/ksqldb#streaming-pre-aggregations
+[ref-ksqldb-unique-key]: /admin/connect-to-data/data-sources/ksqldb#unique-key-columns-and-deduplication
+[ref-lambda-source-data]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-source-data
+[ref-matching-date-range]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
+[ref-naming]: /docs/data-modeling/concepts/syntax#naming
+[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-recipe-funnels]: /recipes/data-modeling/funnels
 [ref-recipe-mixed-refresh]: /recipes/pre-aggregations/mixed-refresh-cadences-rollup-join
-[ref-schema-ref-cube-datasource]: /reference/data-modeling/cube#data_source
+[ref-refresh-groups-guide]: /docs/pre-aggregations/refresh-groups
+[ref-refresh-groups-rebuilt]: /docs/pre-aggregations/refresh-groups#when-partitions-are-rebuilt
+[ref-refresh-groups-latest]: /docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables
+[ref-refresh-worker]: /docs/pre-aggregations/refreshing-pre-aggregations#run-a-refresh-worker
+[ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
+[ref-rollup-join-indexing]: /docs/pre-aggregations/joining-pre-aggregations#indexing-the-joined-rollup-for-partition-pruning
 [ref-schema-dimensions]: /reference/data-modeling/dimensions
 [ref-schema-measures]: /reference/data-modeling/measures
+[ref-schema-ref-cube-datasource]: /reference/data-modeling/cube#data_source
 [ref-schema-segments]: /reference/data-modeling/segments
 [ref-schema-types-dim-time]: /reference/data-modeling/dimensions#type
-[ref-naming]: /docs/data-modeling/concepts/syntax#naming
+[ref-time-zones]: /admin/time-zones
+[ref-watermarks]: /reference/data-modeling/context-variables#watermarks
+[self-buildrange]: #build_range_start-and-build_range_end
 [self-granularity]: #granularity
 [self-incremental]: #incremental
+[self-indexes]: #indexes
 [self-origsql-preaggs]: #use_original_sql_pre_aggregations
 [self-originalsql]: #original_sql
+[self-partitiongranularity]: #partition_granularity
 [self-refreshkey]: #refresh_key
 [self-refreshkey-every]: #every
 [self-refreshkey-sql]: #sql
 [self-rollup]: #rollup
 [self-rollupjoin]: #rollup_join
-[self-indexes]: #indexes
 [self-rolluplambda]: #rollup_lambda
 [self-timedimension]: #time_dimension
 [self-timedimensions]: #time_dimensions
-[self-partitiongranularity]: #partition_granularity
-[self-buildrange]: #build_range_start-and-build_range_end
+[wiki-composable-agg-fn]: https://en.wikipedia.org/wiki/Aggregate_function#Decomposable_aggregate_functions
 [wiki-olap-ops]: https://en.wikipedia.org/wiki/OLAP_cube#Operations
-[wiki-composable-agg-fn]:
-  https://en.wikipedia.org/wiki/Aggregate_function#Decomposable_aggregate_functions
-[ref-indexes]: /docs/pre-aggregations/indexing-pre-aggregations
-[ref-aggregating-indexes]: /docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes
-[ref-pre-aggs]: /docs/pre-aggregations/using-pre-aggregations
-[ref-ref-cubes]: /reference/data-modeling/cube
-[ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
-[ref-env-allow-non-strict]: /reference/configuration/environment-variables#cubejs_pre_aggregations_allow_non_strict_date_range_match
-[ref-rollup-join-indexing]: /docs/pre-aggregations/joining-pre-aggregations#indexing-the-joined-rollup-for-partition-pruning
-[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
-[ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
-[ref-cube-extends]: /reference/data-modeling/cube#extends
-[self-scheduled-refresh]: #scheduled_refresh

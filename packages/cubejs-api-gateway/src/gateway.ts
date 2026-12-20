@@ -10,6 +10,7 @@ import { graphqlHTTP } from 'express-graphql';
 import structuredClone from '@ungap/structured-clone';
 import {
   getEnv,
+  resolveDevMode,
   getRealType,
   parseUtcIntoLocalDate,
   QueryAlias,
@@ -359,9 +360,7 @@ class ApiGateway {
 
     this.queryRewrite = options.queryRewrite || (async (query) => query);
     this.subscriptionStore = options.subscriptionStore || new LocalSubscriptionStore();
-    // server-core resolves dev mode and passes it down; CUBEJS_DEV_MODE is the fallback
-    // for anyone constructing the gateway directly
-    this.devServer = options.devServer ?? getEnv('devMode');
+    this.devServer = resolveDevMode(options.devServer);
     // `||`, not `??`: master's semantics, where an explicit `false` cannot disable auth
     // outside dev mode. server-core never passes this key, so the `!devServer` default
     // is reached either way - `??` would only loosen it for direct gateway embedders
@@ -1089,6 +1088,7 @@ class ApiGateway {
           refreshGroups: partition.refreshGroups,
           partitionTableName: partition.tableName,
           structureVersion: versionEntriesResult.structureVersionsByTableName[partition.tableName],
+          versionEntries: versionEntriesResult.versionEntriesByTableName[partition.tableName] || [],
           timezone: partition.timezone,
           preAggregationsSchema: partition.sourcePreAggregationsSchema || partition.preAggregationsSchema,
         }))),
@@ -1781,6 +1781,10 @@ class ApiGateway {
         throw new UserError('maskedMembers cannot be provided in the query');
       }
 
+      if ((currentQuery as any).subQueryFilters) {
+        throw new UserError('subQueryFilters cannot be provided in the query');
+      }
+
       let normalizedQuery = await normalize(currentQuery, memberExpressions);
       if (hasExpressionsInQuery) {
         normalizedQuery = this.parseMemberExpressionsInQuery(normalizedQuery);
@@ -1822,6 +1826,8 @@ class ApiGateway {
           }
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
+          // Policy filters name members by path, so these hold no member expressions to parse
+          rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
 
           // applyRowLevelSecurity may add new filters which may contain raw member expressions
           // if that's the case, we should run an extra pass of parsing here to make sure
@@ -1945,7 +1951,7 @@ class ApiGateway {
   /**
    * Rewrites the filters of a SQL API query with exactly one of `add`, `set`,
    * `delete` or `replace`. The semantics live in cubesql's `sql_filters` and are
-   * documented at `reference/core-data-apis/rest-api/reference.mdx`.
+   * documented in `docs-mintlify/scripts/core-data-extra.yaml`.
    */
   protected async modifySqlFilters({
     query,

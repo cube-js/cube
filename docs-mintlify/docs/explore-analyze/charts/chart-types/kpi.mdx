@@ -239,7 +239,8 @@ Every block has **Alignment**:
   different heights, such as a Comparison block next to a taller Number block.
 
 A block that you don't align follows the [**Alignment**](#chart-layout) of the
-whole chart.
+whole chart. A Progress bar block in the **Circle** style is the exception: see
+[Limitations](#limitations).
 
 The colors and sizes on the **Style** tab depend on the block type. For the color
 picker, see [Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking).
@@ -255,12 +256,12 @@ The Sparkline block's line and area colors are on its **Data** tab.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/bde67202-3351-471f-94c2-844b267a0b12/-/format/auto/-/quality/smart/kpi-block-style-light.png"
+    src="https://lgo0ecceic.ucarecd.net/efd86c44-9533-4051-874d-e233b3b584e6/-/format/auto/-/quality/smart/kpi-block-style-light.png"
     alt="Style tab of a Comparison block with its Horizontal and Vertical alignment and the Change colors popover open on the Positive and Negative colors"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/52f76e5d-46ab-434b-8885-a335933ffaac/-/format/auto/-/quality/smart/kpi-block-style-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/2acab2fa-88d3-4cbd-a183-7ea30c54988f/-/format/auto/-/quality/smart/kpi-block-style-dark.png"
     alt="Style tab of a Comparison block with its Horizontal and Vertical alignment and the Change colors popover open on the Positive and Negative colors"
   />
 </Frame>
@@ -274,17 +275,18 @@ tile:
   side by side in a row (**Horizontal**).
 - **Alignment** places the blocks on the **Left** (the default), in the
   **Center** or on the **Right** of the tile. It also aligns the content of each
-  block that doesn't set its own [alignment](#style-a-block).
+  block that doesn't set its own [alignment](#style-a-block), except a Progress
+  bar block in the **Circle** style. See [Limitations](#limitations).
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/02d4bd7a-e1d4-43eb-9dc8-ea47efbcbdb3/-/format/auto/-/quality/smart/kpi-chart-layout-light.png"
+    src="https://lgo0ecceic.ucarecd.net/cd57ef09-db86-42f5-81aa-ecb9c8ab1056/-/format/auto/-/quality/smart/kpi-chart-layout-light.png"
     alt="KPI tile with a Number block and a Comparison block side by side on the right, and the Chart layout settings with Alignment set to Right and Blocks direction set to Horizontal"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/79fb5e7d-b73d-4f9a-a2b5-2ba2accfb3c6/-/format/auto/-/quality/smart/kpi-chart-layout-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/ba37cf54-b08e-4fdf-9869-ee0d10536a76/-/format/auto/-/quality/smart/kpi-chart-layout-dark.png"
     alt="KPI tile with a Number block and a Comparison block side by side on the right, and the Chart layout settings with Alignment set to Right and Blocks direction set to Horizontal"
   />
 </Frame>
@@ -310,10 +312,6 @@ because the tile can be dragged.
 
 ## Limitations
 
-- With **Center** or **Right** **Alignment** in **Chart layout**, a Number
-  block's label and an HTML block's text stay on the left. Set the block's
-  **Horizontal** alignment on its **Style** tab to **Center** or **Right**
-  instead.
 - A Progress bar block in the **Circle** style is centered until you set its
   **Horizontal** alignment, though its **Style** tab shows **Left**. To place it
   on the left, choose another option and then **Left**.

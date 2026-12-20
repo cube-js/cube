@@ -12,12 +12,12 @@ is exactly the copy the reviewers approved.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-approved-light.png"
+    src="https://lgo0ecceic.ucarecd.net/34ebb120-ec64-402d-8113-f52ca49cf5a9/-/format/auto/-/quality/smart/review-approved-light.png"
     alt="Review page with the Approved status and the review panel open on the Activity tab: the request, comments, and an approval"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/reviews/review-approved-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/c45c1e77-03d4-48b8-937e-a8ac162d78b8/-/format/auto/-/quality/smart/review-approved-dark.png"
     alt="Review page with the Approved status and the review panel open on the Activity tab: the request, comments, and an approval"
   />
 </Frame>
@@ -49,7 +49,7 @@ the requester picks the reviewers each time.
 
 <Info>
   A dashboard that requires review is published only from its review. Publishing
-  it through the [REST API][ref-publish-api], the [Workbook
+  it through the [Platform API][ref-publish-api], the [Workbook
   Agent][ref-workbook-agent] or a [workbook promotion][ref-promotion] is refused
   with the message "This dashboard requires review before publishing". The API
   answers `400`.
@@ -65,9 +65,8 @@ You need **Can edit** or **Full access** on the workbook to request a review.
    pick yourself, and **Send request** stays disabled until the request has at
    least one reviewer.
 4. Review the message under **Message (optional)**. When the dialog opens, AI
-   writes it in your language from what the draft changes. A spinner shows in
-   the field while it writes. Edit or clear the message as you like — typing
-   stops the writing.
+   writes it in your language from what the draft changes. Edit or clear the
+   message as you like — typing stops the writing.
 5. Click **Send request**.
 
 <Frame>
@@ -144,9 +143,9 @@ header to show or hide it. It opens on the first of its two tabs:
   revision 1** for an earlier one. An approval or change request also carries
   an **Approved** or **Changes requested** tag.
 - **Changes** lists the widgets the revision adds, updates and removes, whether
-  the layout moved, and each dashboard setting it changes with its new value,
-  compared with the version that is published now. Settings are worded as in
-  the [revision history][ref-revision-history], such as
+  the layout moved, and the dashboard settings it changes, compared with the
+  version that is published now. Settings are worded as in
+  the [version history][ref-revision-history], such as
   `Cross-filtering turned on`. A chart whose report was edited counts as
   updated. On a dashboard that was never published, every widget is listed as
   added.
@@ -240,30 +239,30 @@ bottom of a review email. The notifications still arrive in your inbox.
 
 ## Version history
 
-The builder's [revision history][ref-revision-history] lists the revisions of
+The builder's [version history][ref-revision-history] lists the revisions of
 each review next to the published versions, each with an **Open review** button
 that opens its review page. A review's latest revision shows the review's
 status: **In review**, **Published** or **Cancelled**. Every earlier revision
 shows **Superseded**.
 
 Each revision shows one line on what it changed since the previous revision, or
-since the published version for the first one. As with published versions,
-Cube writes that line in each viewer's language, and AI may replace it with a
-line in the language of the person who sent the revision. Older revisions may
+since the published version for the first one. Cube writes that line in each
+viewer's language, and AI may replace it with a line in the language of the
+person who sent the revision. Older revisions may
 have no line. Select a revision to preview the dashboard as that revision froze
 it, the same way you preview a published version. A revision can't be restored.
 
 ## Limitations
 
-Reviews are available in the Cube app only, not on [embedded
-dashboards][ref-embedding].
+- Reviews are available in the Cube app only, not on [embedded
+  dashboards][ref-embedding].
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-revision-history]: /docs/explore-analyze/dashboards#revision-history
 [ref-layout]: /docs/explore-analyze/dashboards/widgets/layout
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
-[ref-publish-api]: /api-reference/workbooks/publish-dashboard
+[ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-promotion]: /docs/explore-analyze/workbooks#promoting-workbooks-to-another-deployment
 [ref-embedding]: /embedding/iframe/dashboards

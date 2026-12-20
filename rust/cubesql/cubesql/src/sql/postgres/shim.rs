@@ -805,11 +805,11 @@ impl AsyncPostgresShim {
                 Ok(false)
             }
             Ok((user, auth_context)) => {
-                let database = parameters
-                    .get("database")
-                    .cloned()
-                    .unwrap_or("db".to_string());
-                self.session.state.set_database(Some(database));
+                // Unset stays unset, so that auth requests and request meta never report
+                // a database the client did not ask for; readers fall back to "db"
+                self.session
+                    .state
+                    .set_database(parameters.get("database").cloned());
                 self.session.state.set_user(Some(user.clone()));
                 self.session.state.set_original_user(Some(user));
                 self.session.state.set_auth_context(Some(auth_context));
@@ -2302,6 +2302,114 @@ mod tests {
         ));
 
         (client, handle)
+    }
+
+    fn startup_packet_with_database(database: &str) -> Vec<u8> {
+        let mut body = vec![0, 3, 0, 0];
+        body.extend_from_slice(b"user\0ovr\0database\0");
+        body.extend_from_slice(database.as_bytes());
+        body.extend_from_slice(b"\0\0");
+        let mut packet = ((body.len() + 4) as u32).to_be_bytes().to_vec();
+        packet.extend_from_slice(&body);
+        packet
+    }
+
+    fn frontend_message(tag: u8, payload: &[u8]) -> Vec<u8> {
+        let mut packet = vec![tag];
+        packet.extend_from_slice(&((payload.len() + 4) as u32).to_be_bytes());
+        packet.extend_from_slice(payload);
+        packet
+    }
+
+    async fn read_until_ready_for_query(client: &mut TcpStream) {
+        use tokio::io::AsyncReadExt;
+
+        let ready_for_query = [b'Z', 0, 0, 0, 5, b'I'];
+        let mut response = vec![];
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while !response.ends_with(&ready_for_query) {
+                let mut buf = [0u8; 1024];
+                let read = client.read(&mut buf).await.unwrap();
+                assert_ne!(read, 0, "server closed the connection");
+                response.extend_from_slice(&buf[..read]);
+            }
+        })
+        .await
+        .expect("server must become ready for a query");
+    }
+
+    /// Connects with the given startup packet, then switches the user, and returns
+    /// the database of every auth request: the startup one and the `SET USER` one.
+    async fn auth_request_databases(startup: Vec<u8>) -> Vec<Option<String>> {
+        use crate::sql::{
+            AuthenticateResponse, HttpAuthContext, SqlAuthService,
+            SqlAuthServiceAuthenticateRequest,
+        };
+
+        #[derive(Debug, Default)]
+        struct RecordingSqlAuth {
+            requests: std::sync::Mutex<Vec<SqlAuthServiceAuthenticateRequest>>,
+        }
+
+        #[async_trait::async_trait]
+        impl SqlAuthService for RecordingSqlAuth {
+            async fn authenticate(
+                &self,
+                request: SqlAuthServiceAuthenticateRequest,
+                _user: Option<String>,
+                password: Option<String>,
+            ) -> Result<AuthenticateResponse, CubeError> {
+                self.requests.lock().unwrap().push(request);
+
+                Ok(AuthenticateResponse {
+                    context: Arc::new(HttpAuthContext {
+                        access_token: "fake".to_string(),
+                        base_path: "fake".to_string(),
+                    }),
+                    password,
+                    skip_password_check: false,
+                })
+            }
+        }
+
+        let auth = Arc::new(RecordingSqlAuth::default());
+        let (mut client, handle) = run_shim_with_auth_timeout(10, auth.clone()).await;
+
+        client.write_all(&startup).await.unwrap();
+        client
+            .write_all(&frontend_message(b'p', b"pass\0"))
+            .await
+            .unwrap();
+        read_until_ready_for_query(&mut client).await;
+
+        client
+            .write_all(&frontend_message(b'Q', b"SET USER = 'good_user'\0"))
+            .await
+            .unwrap();
+        read_until_ready_for_query(&mut client).await;
+
+        drop(client);
+        handle.await.unwrap().unwrap();
+
+        let requests = auth.requests.lock().unwrap();
+        requests.iter().map(|r| r.database.clone()).collect()
+    }
+
+    #[tokio::test]
+    async fn test_auth_request_carries_startup_database() {
+        assert_eq!(
+            auth_request_databases(startup_packet_with_database("tenant_a")).await,
+            vec![Some("tenant_a".to_string()), Some("tenant_a".to_string())]
+        );
+    }
+
+    #[tokio::test]
+    async fn test_auth_request_without_database() {
+        // A later auth request must not gain a database the startup one did not have
+        assert_eq!(
+            auth_request_databases(startup_packet()).await,
+            vec![None, None]
+        );
     }
 
     #[tokio::test]

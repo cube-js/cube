@@ -425,7 +425,8 @@ Cube computes `orders.count` for each `users.id` in a subquery and joins its
 result to `users` on the primary key, so the cube with the subquery dimension
 needs one. Query filters apply outside the subquery; set
 [`propagate_filters_to_sub_query`][ref-propagate-filters] to apply them inside
-it too. A user with no orders gets `NULL`, not `0`, so `avg_order_count` skips
+it too. [Access policies][ref-dap-subquery] of `orders` apply inside it either way.
+A user with no orders gets `NULL`, not `0`, so `avg_order_count` skips
 that user. Write `COALESCE({order_count}, 0)` in the measure to count such users
 as `0`.
 
@@ -442,7 +443,10 @@ dashboard filtered by that value. You declare links once on the dimension, so
 every table that shows it offers them in the [cell menu][ref-cell-menu]: in
 dashboards, workbooks, embedded dashboards and Explore.
 
-{/* TODO: screenshot — table cell menu listing a dimension's links, with the primary link rendered inline on the cell value */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f1a1b0ac-79bd-41ad-a1db-f68553d32101/-/format/auto/-/quality/smart/dimension-links-cell-menu-light.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d38b0b46-e0a1-437e-9fe4-f52d31ba8cbe/-/format/auto/-/quality/smart/dimension-links-cell-menu-dark.png" alt="Table chart with Status values rendered as links and the cell menu open on a Status value, listing the Search the web and Open order details links above Copy value" />
+</Frame>
 
 <iframe
   width="100%"
@@ -690,5 +694,6 @@ view(`users_view`, {
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-format]: /reference/data-modeling/dimensions#format
 [ref-access-policies]: /docs/data-modeling/access-control/member-level-security
+[ref-dap-subquery]: /docs/data-modeling/data-access-policies#subquery-dimensions
 [ref-hierarchy-support]: /reference/core-data-apis#data-modeling
 [ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values

@@ -14,8 +14,8 @@ context][ref-security-context-testing]. To take the results out, see
 [Downloading results][ref-downloading-results].
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/workbook-semantic-query-dark.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/105713af-1ace-491a-8e5d-a4e71fb60601/-/format/auto/-/quality/smart/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a5c2d206-2241-4fc7-8e55-50b475f85800/-/format/auto/-/quality/smart/workbook-semantic-query-dark.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
 </Frame>
 
 ## Building a query
@@ -116,18 +116,18 @@ reason, turn it on for a tab with the auto-run button.
 
 To focus on the rows you need, filter the query on any member of the view: pick
 **Filter** in a member's menu or in a column's menu. See
-[Filtering][ref-filtering] for the operators, AND and OR groups, custom SQL
+[Filtering][ref-filtering] for the operators, AND and OR groups, SQL filters
 and default filters.
 
 ### Filter values {#values}
 
 What each operator takes, such as several values or a date range, is under
-[Values][ref-filtering-values] on the Filtering page.
+[Setting the value][ref-filtering-values] on the Filtering page.
 
 ### Top N and Bottom N
 
 To keep the N members with the highest or lowest value of a measure, use the
-**top** and **bottom** operators. See [Top N and Bottom
+**top** and **bottom** operators. See [Keeping the top or bottom
 N][ref-filtering-top-n].
 
 ## Sorting
@@ -173,8 +173,8 @@ the row count counts the rows fetched so far. If a block fails to load, click
 {/* TODO: video — paging past the row limit in workbook results (GTM-370) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/65f9f4c6-585d-4a80-857d-f8637a7724d0/-/format/auto/-/quality/smart/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/92988e70-f8e8-46ab-9bdd-a390f694718a/-/format/auto/-/quality/smart/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
 </Frame>
 
 Changing the query, its sort, filters or row limit, or running it again,
@@ -237,9 +237,9 @@ such as distinct counts and averages, and when the [row limit](#limiting) cuts
 the table. With **Column totals** on as well, the totals row shows a grand
 total for each pivot group.
 
-Subtotals apply to every pivot level at once. They aren't available in the
-[values-as-rows
-layout](/docs/explore-analyze/charts/chart-types/table#pivot-presets).
+Subtotals apply to every pivot level at once. A table chart draws them only with the
+measures across the top, so not in the
+[Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets) layout.
 
 ## Filling in missing rows
 
@@ -326,14 +326,27 @@ can [inspect it][ref-inspecting-queries].
 The second query takes the report's [row limit](#limiting) and any `OFFSET` in
 its [Semantic SQL][ref-editing-semantic-sql], so either can cut rows from
 the previous period: with a row limit of 10, the 10 rows of the previous month
-may not be the same 10 as this month's. Then a row with no partner shows empty
-comparison columns, not `0`, while rows that found theirs keep their values. In
-a report with several comparisons, only the comparisons whose period was cut
-get empty columns. The **Results** tab shows *Period comparison may be
-incomplete*, naming the limit or the `OFFSET`. On a [dashboard][ref-dashboards],
-the chart shows a warning icon with the same explanation; on a published
-dashboard, only while you hover over the chart. For a complete comparison,
-raise the row limit or remove the `OFFSET`.
+may not be the same 10 as this month's. The deployment's [**Maximum row
+limit**][ref-maximum-row-limit] caps the second query too, even when the
+Semantic SQL has no `LIMIT`, so a previous period with more rows than that is
+cut as well. Then a row with no partner shows empty comparison columns, not
+`0`, while rows that found theirs keep their values. In a report with several
+comparisons, only the comparisons whose period was cut get empty columns.
+
+The **Results** tab then shows *Period comparison may be incomplete*, naming
+the row limit, the **Maximum row limit** or the `OFFSET` that cut it. A
+shorter notice, which doesn't say which one, shows in three more places:
+
+- a workbook you preview in the [chat sidebar][ref-chat-sidebar], in the
+  tooltip of a warning badge next to the row count;
+- a [drill-down][ref-table-drilling-down], above its table;
+- an exploration in the [MCP server's interactive
+  views][ref-mcp-interactive-views], under its chart.
+
+A chart on a dashboard shows no notice, so check its report's **Results** tab.
+For a complete comparison, remove the `OFFSET` or raise the row limit. When the
+**Results** tab names the **Maximum row limit**, the row limit can't go higher, so
+narrow the query with [filters](#filtering).
 
 When you change the time dimension's granularity, each comparison keeps its
 preset: **Previous period** at month becomes the previous week at week. A
@@ -341,7 +354,7 @@ comparison the new granularity doesn't offer, such as **Same period previous
 quarter** at week, is removed. On a dashboard, [time granularity
 switchers][ref-time-granularity-period-comparisons] remap comparisons the same
 way, for the current view only, and show one the granularity doesn't offer as
-an empty *n/a* column. A [time drill-down][ref-table-cell-menu] doesn't remap:
+an empty *n/a* column. A [time drill-down][ref-table-drilling-down] doesn't remap:
 **Previous period** at year stays a 1-year comparison at month, and a
 comparison the finer granularity doesn't offer is dropped.
 
@@ -371,7 +384,7 @@ return these columns too.
   down**. Drill down opens a dialog with the rows behind a value, or the value
   at a finer time granularity. In that dialog, **Explore from here** opens its
   query in Explore. See [Cell menu][ref-table-cell-menu] for every item.
-- **Copy cells:** select a cell or a range and press **Cmd/Ctrl+C**; see
+- **Copy cells:** select a cell or a range and press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>; see
   [Selecting and copying cells][ref-table-copy].
 
 A value too long for its column is cut off with an ellipsis. Hover over the cell
@@ -482,7 +495,9 @@ context][ref-asking-agent-security-context].
 [ref-auto-run]: /reference/data-modeling/view#auto_run
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
+[ref-chat-sidebar]: /docs/explore-analyze/analytics-chat#chat-sidebar
 [ref-configuration]: /docs/data-modeling/configuration
+[ref-maximum-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
@@ -493,12 +508,14 @@ context][ref-asking-agent-security-context].
 [ref-filtering-values]: /docs/explore-analyze/workbooks/filtering#values
 [ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
-[ref-mcp-period-comparisons]: /docs/integrations/mcp-server#period-comparisons
+[ref-mcp-interactive-views]: /docs/integrations/mcp-server/tools#interactive-views
+[ref-mcp-period-comparisons]: /docs/integrations/mcp-server/tools#period-comparisons
 [ref-security-context-testing]: /docs/explore-analyze/workbooks/security-context
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
+[ref-table-drilling-down]: /docs/explore-analyze/charts/chart-types/table#drilling-down
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
-[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/controls#time-granularity-period-comparisons
+[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs

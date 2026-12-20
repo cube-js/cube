@@ -1,28 +1,103 @@
 ---
 title: Hightouch
-description: Hightouch is a composable customer data platform (CDP).
+description: Sync rows from your views in Cube to CRMs, ad platforms and other business tools with Hightouch through the SQL API.
 hidden: true
 ---
 
-[Hightouch](https://hightouch.com) is a composable customer data platform (CDP).
+Connect [Hightouch](https://hightouch.com) to Cube to sync rows from your views
+to business tools such as CRMs, ad platforms and email tools. For
+example, you can send each customer's lifetime value from a view to your CRM,
+calculated the same way as on your dashboards. Hightouch reads from Cube through
+the [SQL API][ref-sql-api] as if Cube were a PostgreSQL database, so you need
+the SQL API credentials first.
 
-## Connect from Cube Cloud
+## Connect from Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Hightouch** to get
-detailed instructions.
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+Hightouch. The database name differs for each [environment][ref-environments],
+so copy it from the environment you want Hightouch to sync from, usually
+production. Only users who can [manage the deployment's
+secrets][ref-custom-roles] see the password; others ask an admin for it. If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6003ce07-3045-4791-b797-efeb4eac1c4d/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3beb006d-b9c8-4497-a5a3-8f72c48a6d4a/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Hightouch using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is off by default. Turn it on and set its
+credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
+configuration][ref-sql-api-config]). Hightouch connects from its own cloud, so
+it must be able to reach the host where Cube runs.
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Hightouch.
+## Add Cube as a source in Hightouch
 
-## Connecting from Hightouch
+1. In Hightouch, go to **Integrations → Sources** and click **Create source**.
+2. Select **PostgreSQL**.
+3. Choose a direct connection. If Hightouch reaches Cube Core through a
+   bastion host, choose an SSH tunnel instead.
+4. Fill in the fields:
 
-Hightouch connects to Cube as to a Postgres database.
+   | Hightouch field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host** | **Host** | Host where Cube runs |
+   | **Port** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database** | **Database** | Any name, such as `cube` |
+   | **User** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
 
+5. Choose the **Basic engine**, which needs only read access. The **Lightning
+   engine** doesn't work with Cube: it creates the `hightouch_planner` and
+   `hightouch_audit` schemas in the database, and the SQL API is read-only.
+6. Let Hightouch test the connection, and finish creating the source.
+   Hightouch's tests can time out on the first attempt; if one does, click
+   **Test again**.
+
+## Choose the rows to sync
+
+A Hightouch model is the query that selects the rows a sync sends. Query a view
+with the SQL editor, so you choose exactly which measures and dimensions go to
+the destination.
+
+1. Go to **Models**, click **Add model**, and select the Cube source.
+2. Choose **SQL editor** and write a query against a view. Wrap each measure in
+   `MEASURE()`, and group by the dimensions:
+
+   ```sql
+   SELECT
+     customer_id,
+     email,
+     MEASURE(lifetime_value) AS lifetime_value
+   FROM customers
+   GROUP BY 1, 2
+   ```
+
+   See [query format][ref-sql-api-query-format] for what else the SQL API
+   accepts.
+3. Click **Preview results** to check the rows.
+4. Select the **primary key**. Hightouch matches rows to destination records by
+   this column, so its values must be unique and never null. Group by the
+   dimension that identifies each record, such as `customer_id` above, and use
+   it as the key.
+5. Name the model and finish creating it.
+
+## Sync the rows to a destination
+
+On the **Syncs** page, click **Add sync**, choose the model and a destination,
+and map the model's columns to the destination's fields. Click **Continue**,
+name the sync, pick a schedule, and click **Finish**. Each run queries Cube, and
+Hightouch sends only the rows that changed since the last run. See [Create your first
+sync](https://docs.hightouch.com/syncs/create-your-first-sync) in the Hightouch
+docs for the destination settings.
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-api-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials

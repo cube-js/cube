@@ -1,133 +1,246 @@
 ---
 title: Limits and quotas
-description: Cube Cloud implements limits on resource usage on account and deployment levels to ensure the best experience for all Cube Cloud users.
+description: Check how many deployments, instances, workers and queries your plan allows, and what to do when a deployment hits a limit or a quota.
 ---
 
-<Info>
-
-Applies to [all plans](https://cube.dev/pricing).
-
-</Info>
-
-## Limit types
-
-Each limit can be of one of the following types:
-
-- _Hard limit_ either has a threshold that can't be exceeded or prevents further
-  use of a resource when a threshhold is hit until a cool-down period passes
-  (e.g., until the next day starts) or the limit is increased (e.g., when a Cube
-  Cloud account upgrades to another tier).
-- _Soft limit_ may allow further use of a resource after a threshold is hit.
+Cube limits how much each account and deployment can use. Some limits depend on
+your plan, and some are quotas on how fast a deployment can send requests or
+process data. Use this page to size a deployment before you choose a plan, and
+to find out why queries or pre-aggregation builds fail with a limit error.
 
 ## Resources
 
-The following resources are subject to limits, depending on [deployment
-types][ref-deployment-types] and [product tiers][ref-pricing]:
+Your [plan][ref-pricing] and the [deployment type][ref-deployment-types] set
+these limits:
 
-| Resource                                                                            | Free Tier |  Starter  |  Premium  | Enterprise |
-| ----------------------------------------------------------------------------------- | :-------: | :-------: | :-------: | :--------: |
-| Number of deployments                                                               |     2     | Unlimited | Unlimited | Unlimited  |
-| Number of API instances per deployment                                              |     1     |    10     |    10     | [Contact us][cube-contact-us] |
-| Number of Cube Store workers per deployment                                         |     2     |    16     |    16     | [Contact us][cube-contact-us] |
-| Queries per day for each [Shared deployment][ref-dev-instance]                      |   1,000   |  10,000   | Unlimited | Unlimited  |
-| Queries per day for each [Dedicated deployment][ref-prod-cluster]                   |     —     |  50,000   | Unlimited | Unlimited  |
-| [Query History][ref-query-history] — retention period                               |   1 day   | Depends on the [tier][ref-query-history-tiers] | Depends on the [tier][ref-query-history-tiers] | Depends on the [tier][ref-query-history-tiers] |
-| [Query History][ref-query-history] — queries processed per day for each deployment  |   1,000   | Depends on the [tier][ref-query-history-tiers] | Depends on the [tier][ref-query-history-tiers] | Depends on the [tier][ref-query-history-tiers] |
-| [Audit Log][ref-audit-log] — retention period                                       |     —     |     —     |     —     | 30 days    |
-| [Audit Log][ref-audit-log] — events collected                                       |     —     |     —     |     —     | 10,000     |
-| [Monitoring Integrations][ref-monitoring-integrations] — exported data              |     —     |     —     |     —     | Depends on the [tier][ref-monitoring-integrations-tiers] |
+| Resource | Free | Starter | Premium | Enterprise |
+| --- | :---: | :---: | :---: | :---: |
+| [Deployments](#number-of-deployments) | 2 | Unlimited | Unlimited | Unlimited |
+| [API instances per deployment](#number-of-api-instances) | 1 | 10 | 10 | [Contact us][cube-contact-us] |
+| [Cube Store workers per deployment](#number-of-cube-store-workers) | 2 | 16 | 16 | [Contact us][cube-contact-us] |
+| [Clusters per Multi-cluster deployment](#clusters-per-multi-cluster-deployment) | — | — | 10 | [Contact us][cube-contact-us] |
+| [Queries per day](#queries-per-day), each [Shared deployment][ref-shared] | 1,000 for the account | 10,000 | Unlimited | Unlimited |
+| [Queries per day](#queries-per-day), each [Dedicated deployment][ref-dedicated] | — | 50,000 | Unlimited | Unlimited |
+| [Query History](#queries-processed-by-query-history-per-day) | 1,000 queries per day, 1 day retention | By [tier][ref-query-history-tiers] | By [tier][ref-query-history-tiers] | By [tier][ref-query-history-tiers] |
+| [Audit Log](#data-collected-and-retained-by-audit-log) | — | — | — | 365 days retention |
+| [Monitoring Integrations](#data-exported-via-monitoring-integrations) | — | — | — | By [tier][ref-monitoring-integrations-tiers] |
 
-### Number of deployments
+### Deployments {#number-of-deployments}
 
-This is a hard limit. Consider upgrading to [another tier][ref-pricing].
+On the Free plan, you can't create a third deployment: the deployment wizard
+offers an upgrade instead. Delete a deployment you no longer need, or upgrade to
+[another plan][ref-pricing].
 
-### Number of API instances
+### API instances {#number-of-api-instances}
 
-This is a hard limit. Consider upgrading to [another tier][ref-pricing].
+This is the largest maximum you can set for API instance
+[auto-scaling][ref-scalability-api] in a Dedicated deployment. A Shared
+deployment runs one API instance. For more instances, use a [Multi-cluster
+deployment][ref-multi-cluster], available on Premium and above plans. On the
+Enterprise plan, you can also [contact us][cube-contact-us] for a higher
+maximum.
 
-### Number of Cube Store workers
+### Cube Store workers {#number-of-cube-store-workers}
 
-This is a hard limit. Consider upgrading to [another tier][ref-pricing].
+This is the highest number of [Cube Store workers][ref-scalability-cube-store]
+you can choose for a deployment. A Shared deployment always runs 2 workers.
+On the Free plan, upgrade to [another plan][ref-pricing] for more. On the
+Enterprise plan, 32 workers are available in select regions: [contact
+us][cube-contact-us] for details.
 
-An option to use 32 Cube Store workers is subject to availability in select
-regions. Please [contact support][cube-contact-us] for more details.
+### Clusters per Multi-cluster deployment
+
+A [Multi-cluster deployment][ref-multi-cluster] runs 2 to 10 clusters, set
+with **Number of clusters**. On the Enterprise plan, [contact
+us][cube-contact-us] for more.
 
 ### Queries per day
 
-This is a hard limit. Usage is calculated per Cube Cloud account, i.e., in total
-for all deployments within an account.
+Only data queries count toward this limit. Requests that don't query data,
+such as loading the data model's metadata, don't count. The count resets at
+midnight UTC.
 
-When a threshold is hit, further queries will not be processed. In that case,
-consider upgrading a Shared deployment to a Dedicated deployment.
-Alternatively, consider upgrading to [another tier][ref-pricing].
+- **Free plan:** all deployments in the account share 1,000 queries per day.
+- **Starter plan:** each Shared deployment can run 10,000 queries per day,
+  and each Dedicated deployment 50,000.
 
-### Queries processed by Query History per day
+When the account or a deployment reaches its limit, Cube pauses its services
+until the count resets. On the Free plan, every deployment in the account
+pauses. On the Starter plan, only the deployment over its limit pauses, and
+you can see that the usage limit is reached on its **Status** page. Cube checks usage
+about once an hour, so a deployment can run some queries over the limit before
+it pauses.
 
-This is a soft limit. Usage is calculated per Cube Cloud account, i.e., in total
-for all deployments within an account.
+{/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
 
-When a threshold is hit, query processing will be stopped. Please [contact
-support][cube-contact-us] for further assistance.
+To keep querying on the Free plan, upgrade to the Starter plan, which counts
+queries per deployment, or to the Premium plan, which has no daily limit. On
+the Starter plan, you can also [switch][ref-switch-type] a Shared deployment to
+a Dedicated one, which allows more queries per day.
 
-### Data retained by Query History
+### Query History {#queries-processed-by-query-history-per-day}
 
-This is a soft limit. Usage is calculated per Cube Cloud account, i.e., in total
-for all deployments within an account.
+[Query History][ref-query-history] records up to a daily number of queries
+and keeps them for its retention period. On the Free plan, it records 1,000
+queries per day across the account and keeps them for 1 day. On paid plans,
+both depend on the deployment's [Query History tier][ref-query-history-tiers],
+and a Shared deployment always uses the XS tier.
 
-### Data collected and retained by Audit Log
+When the daily limit is reached, queries keep running, but Query History stops
+recording them until the next day and shows a **Query History limit exceeded**
+banner. To record more queries or keep them longer:
 
-This is a hard limit. Usage is calculated per Cube Cloud account, i.e., in total
-for all deployments within an account. Please [contact
-support][cube-contact-us] for further assistance.
+- **Dedicated deployment:** choose a larger **Query History Tier** in
+  **Settings → Configuration**. You can choose up to M yourself; for L and XL,
+  [contact support][ref-support].
+- **Shared deployment on a paid plan:** [switch][ref-switch-type] it to a
+  Dedicated deployment, then choose a larger tier.
+- **Free plan:** upgrade to [another plan][ref-pricing], which allows Dedicated
+  deployments.
 
-### Data exported via Monitoring Integrations
+{/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
 
-This is a hard limit. Usage is calculated per Cube Cloud deployment. [Contact
-support][cube-contact-us] for higher quotas.
+### Audit Log {#data-collected-and-retained-by-audit-log}
+
+[Audit Log][ref-audit-log] keeps events for 365 days. A CSV download, or an
+export through the [Export the audit log][ref-audit-log-export] endpoint,
+returns at most the 10,000 newest events in the date range. To export more,
+split the range into shorter ones, or narrow the export with the endpoint's
+`eventName` or `userEmail` filter.
+
+### Monitoring Integrations {#data-exported-via-monitoring-integrations}
+
+Each [Monitoring Integrations tier][ref-monitoring-integrations-tiers] allows a
+deployment to export up to a set volume of logs and metrics per month. You can
+check the volume on the [**Usage** card][ref-monitoring-integrations-usage].
+If a deployment needs more, choose a larger tier or [contact
+support][ref-support].
 
 ## Quotas
 
-The [REST (JSON)][ref-rest-api] and [GraphQL][ref-gql-api] APIs both have a standard
-quota of 100 requests per second per deployment; this can also go higher
-for short bursts of traffic. These limits can be raised on request,
-[contact support][cube-contact-us] for more details.
+Quotas limit how fast a deployment can use a resource. They refill
+continuously and allow short bursts, so a deployment that hits one recovers on
+its own once the load drops.
 
-When the quota is exceeded, the API will return a `429 Too Many Requests`
-response.
+### API requests
+
+The [REST (JSON) API][ref-rest-api] and [GraphQL API][ref-gql-api] accept
+about 100 requests per second per deployment, with short bursts above that. A
+Multi-cluster deployment gets this quota once for each cluster. Over the quota,
+the APIs return `429 Too Many Requests`. To raise it, [contact
+support][ref-support].
 
 ### Cube Store data processing
 
-Cube Store limits how much data each deployment can process, separately for
-each kind of work: queries, pre-aggregation builds, cache, and queue. The quota
-is shared by every workload in the deployment.
-
-The quota refills continuously and allows short bursts; it is not a daily
-budget. When a deployment uses it up, requests wait for capacity and then fail
-with an error like this:
+Cube Store limits how much data a deployment can process, separately for each
+kind of work: queries, pre-aggregation builds, cache, and queue. Every workload
+in the deployment shares each quota. That includes every cluster of a
+Multi-cluster deployment, even though the error suggests adding clusters. When
+a deployment uses one up, requests wait for capacity and then fail with an
+error like this:
 
 ```text
 This deployment has exhausted its Cube Store queue data processing quota, after
-waiting <N>s for capacity. The quota is shared by every workload in the
+waiting 90s for capacity. The quota is shared by every workload in the
 deployment; consider splitting it across a Multi-cluster deployment.
 ```
 
-The deployment recovers on its own as the quota refills. To get more headroom:
+The error names the quota that ran out: `select` for queries, `job` for
+pre-aggregation builds, `cache` or `queue`. To get more headroom:
 
-- Upgrade to a larger [Cube Store Worker tier][ref-cube-store-worker-tiers],
-  which raises the quota. Adding Cube Store workers does not raise it.
-- Split the workload across a [Multi-cluster deployment][ref-multi-cluster].
+- For `select` and `job`, upgrade to a larger [Cube Store Worker
+  tier][ref-cube-store-worker-tiers]. A larger tier doesn't raise the `cache`
+  and `queue` quotas.
+- For any of the four, turn on [Multi-router Cube Store][ref-multi-router]
+  and give each request a router id. Each router id, up to **Number of
+  clusters**, gets its own quotas. Multi-router Cube Store needs a
+  [Multi-cluster deployment][ref-multi-cluster], available on Premium and
+  above plans. On another deployment type, [switch][ref-switch-type]
+  to Multi-cluster first, and upgrade your [plan][ref-pricing] if you need to.
+
+### Cube Store requests
+
+Cube Store also limits how many requests per second a deployment can send to
+it, with one quota for queries and another for cache and queue requests. Over
+either quota, requests fail with one of these errors:
+
+```text
+You exceeded your Cube Store cluster queries rate limit. Please consider using multi-cluster deployment.
+You exceeded your Cube Store cluster cache & queue rate limit. Please consider using multi-cluster deployment.
+```
+
+As with [data processing](#cube-store-data-processing), all clusters of a
+[Multi-cluster deployment][ref-multi-cluster] share these quotas, and
+[Multi-router Cube Store][ref-multi-router] gives each router id its own.
+
+## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
+
+Cube Store caps how much pre-aggregation data each worker stores. The cap is
+on the total size of all partitions assigned to one worker, across every
+pre-aggregation in the deployment, not on the size of one partition or one
+table. When a newer build replaces a pre-aggregation, its old version still
+counts until Cube drops it. When a build would write to a worker that's over
+its cap, the build fails with an error that shows the cap:
+
+```text
+Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB
+allowed. Please consider changing pre-aggregations build range, reducing index
+count or pre-aggregations granularity.
+```
+
+To store less on each worker:
+
+- Narrow the pre-aggregation's [`build_range_start` and
+  `build_range_end`][ref-build-range], so that fewer partitions are kept.
+- Remove [indexes][ref-indexes] that queries don't need: each index stores
+  another copy of the data.
+- Use a coarser [`granularity`][ref-granularity], so that the pre-aggregation
+  stores fewer rows.
+- Remove pre-aggregations that you no longer need from the data model. The
+  refresh worker drops their tables once it hasn't touched them for a day.
+- Add [Cube Store workers][ref-scalability-cube-store], so that partitions are
+  spread over more workers. A Shared deployment always runs 2 workers: on a
+  paid plan, [switch][ref-switch-type] it to a Dedicated deployment first; on
+  the Free plan, upgrade to [another plan][ref-pricing].
+
+The space comes free a few minutes after Cube drops the old versions.
+[Exceeded available storage space][ref-troubleshooting-storage] explains the
+check in more detail.
+
+A build can also fail with this error:
+
+```text
+Limit of table partitions size is exceeded (<N> workers with <size> bytes per
+worker), consider to increase workers count
+```
+
+This limit is on the files that one build imports, and it grows with the
+number of workers. Add Cube Store workers, or make each partition smaller: use
+a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
+[`granularity`][ref-granularity].
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-gql-api]: /reference/core-data-apis/graphql-api
 [ref-deployment-types]: /admin/deployment/deployment-types
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-pricing]: /admin/account-billing/pricing
+[ref-support]: /admin/account-billing/support
 [ref-query-history]: /admin/monitoring/query-history
-[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
-[ref-dev-instance]: /admin/deployment/deployment-types#shared
-[ref-prod-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-shared]: /admin/deployment/deployment-types#shared
+[ref-dedicated]: /admin/deployment/deployment-types#dedicated
+[ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-multi-router]: /admin/deployment/deployment-types#multi-router-cube-store
+[ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
+[ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
 [cube-contact-us]: https://cube.dev/contact
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-monitoring-integrations-tiers]: /admin/account-billing/pricing#monitoring-integrations-tiers
+[ref-monitoring-integrations-usage]: /admin/monitoring/monitoring-integrations#check-the-exported-volume
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-audit-log-export]: /api-reference/audit-log/export-the-audit-log
 [ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
-[ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-granularity]: /reference/data-modeling/pre-aggregations#granularity
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-troubleshooting-storage]: /docs/pre-aggregations/using-pre-aggregations#exceeded-available-storage-space

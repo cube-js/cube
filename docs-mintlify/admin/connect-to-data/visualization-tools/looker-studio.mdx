@@ -1,48 +1,121 @@
 ---
-title: Looker Studio
-description: Looker Studio is a business intelligence and data visualization tool from Google.
+title: Data Studio
+description: Connect Google Data Studio (formerly Looker Studio) to Cube to build reports and dashboards on your cubes and views through the SQL API.
 hidden: true
 ---
 
-[Looker Studio](https://lookerstudio.google.com) is a business intelligence and
-data visualization tool from Google.
+Connect [Data Studio](https://datastudio.google.com), Google's reporting tool
+formerly called Looker Studio, to Cube to build reports and dashboards on your
+cubes and views through the [SQL API][ref-sql-api]. Data Studio treats Cube as
+a PostgreSQL database, so you need the SQL API credentials first.
 
-## Connect from Cube Cloud
+## Connect from Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Looker Studio** to get
-detailed instructions.
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+Data Studio. The database name differs for each [environment][ref-environments],
+so copy it from the environment you want Data Studio to query. Only users who
+can manage the deployment's secrets see the password; others ask an admin for
+it. If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Looker Studio using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is off by default. Turn it on and set its
+credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
+configuration][ref-sql-api-config]). Data Studio connects from Google's
+servers, not from your browser, so the host where Cube runs must accept
+connections from the internet on the SQL API port. If a firewall protects it,
+allow the [IP addresses that Google lists for Data Studio][link-ds-ips].
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Looker Studio.
+<Warning>
 
-## Connecting from Looker Studio
+The Cube Core SQL API doesn't support SSL, so the SQL API password and every
+query result cross the internet unencrypted.
 
-Looker Studio connects to Cube as to a Postgres database.
+</Warning>
 
-### Connecting a data source
+## Create the data source in Data Studio
 
-To connect to Cube, click **Add data** in the tool panel, choose
-**PostgreSQL** on the **Connect to data** tab, and enter the SQL API
-credentials:
+1. On the Data Studio home page, click **Create**, then **Data source**, and
+   select the **PostgreSQL** connector.
+2. On the **Basic** tab, fill in the connection fields:
+
+   | Data Studio field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Hostname or IP address** | **Host** | Host where Cube runs |
+   | **Port (Optional)** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database** | **Database** | Any name, such as `cube` |
+   | **Username** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
+
+3. For a Cube deployment, select **Enable SSL** to encrypt the connection.
+   Download the [ISRG Root X1 certificate][link-isrg-root-x1] and upload it
+   as the server certificate: Cube's SQL API endpoints have Let's Encrypt
+   certificates that chain to it. For Cube Core, leave **Enable SSL**
+   cleared (see [Connect from Cube Core](#connect-from-cube-core)).
+4. Click **Authenticate**, select a cube or view from the table list, and
+   click **Connect**. To filter or reshape the data before Data Studio sees
+   it, choose **Custom query** instead and write the query in the [Postgres
+   dialect][ref-sql-dialect] that the SQL API accepts.
+5. In the field list that opens, set the **Default aggregation** of each
+   measure. Data Studio shows a numeric measure as a **Number** field with
+   **Sum**, which doesn't work on every measure type: see
+   [Troubleshooting](#troubleshooting). Look up the measure's
+   [`type`][ref-measure-type] in your data model and pick the matching
+   aggregation: **Sum** for `sum`, `count` and `number`, **Average** for
+   `avg`, **Count Distinct** for `count_distinct` and `count_distinct_approx`,
+   **Min** for `min`, **Max** for `max`. Measures of type `string` and `time`
+   show up as **Text** fields, and `boolean` measures as **Boolean** fields.
+   The SQL API aggregates these only with `MIN` and `MAX`.
+
+## Build a report
+
+Click **Create report** in the data source, then drag fields from the
+**Data** panel to the chart's **Setup** panel: dimensions to **Dimension**,
+measures to **Metric**.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/looker-studio/79c7f7fa.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/looker-studio/789a135c.png" alt="Data Studio report editor with a table chart; the Setup panel uses the name dimension and a Record Count metric, and the Data panel lists the view's fields." />
 </Frame>
 
-### Querying data
+## Troubleshooting
 
-Drag columns from the **Data** side panel to the **Chart** side
-panle to build a report:
+### Charts fail with "Measure aggregation type doesn't match"
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/looker-studio/789a135c.png" />
-</Frame>
+The chart aggregates a measure with a function that doesn't match the
+measure's type. Data Studio sets **Sum** as the default aggregation of every
+numeric field, and the SQL API rejects **Sum** on `count_distinct` and
+`count_distinct_approx` measures. With [query pushdown][ref-query-pushdown]
+turned off, it rejects **Sum** on `avg`, `min` and `max` measures too. Open
+the data source and set the field's **Default aggregation** as in step 5 of
+[Create the data source in Data Studio](#create-the-data-source-in-data-studio).
+
+### Charts show wrong numbers for `avg`, `min` or `max` measures
+
+The field still has Data Studio's default **Sum** aggregation. With query
+pushdown on, which is the default, the SQL API doesn't reject **Sum** on an
+`avg`, `min` or `max` measure: it adds up the values the measure is defined
+over, so the chart shows a total instead of an average, a minimum or a maximum.
+Set the field's **Default aggregation** as in step 5 of [Create the data
+source in Data Studio](#create-the-data-source-in-data-studio).
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
+[ref-measure-type]: /reference/data-modeling/measures#type
+[ref-query-pushdown]: /reference/core-data-apis/sql-api/query-format#query-pushdown
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[link-ds-ips]: https://docs.cloud.google.com/looker/docs/studio/connect-to-postgresql#firewall_and_database_access
+[link-isrg-root-x1]: https://letsencrypt.org/certs/isrgrootx1.pem

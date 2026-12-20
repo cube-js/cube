@@ -8,7 +8,8 @@ An API key lets a script, a CI job or an integration call Cube's
 without signing in. Each key acts with its owner's permissions, and you can limit it to
 some deployments or to some endpoints, so a leaked key reaches only what its job
 needs. See [Authentication](/api-reference/authentication) for how to send a key
-with a request.
+to the Platform API, and [Chat API authentication](/reference/embed-apis/chat-api#api-key-authentication)
+for the Chat API.
 
 The **API keys** page lists each key with its owner, the last characters of
 the key, what it's limited to, and when it was last used, so you can find keys
@@ -104,7 +105,7 @@ The response carries the secret in `token`.
 
 ## Limit a key to some deployments {#deployment-scope}
 
-A key works with every deployment in your account by default (**All
+A key works with every deployment its owner can access by default (**All
 deployments**). To limit it, pick **Specific deployments** under
 **Deployments** and choose the deployments. Someone who isn't an admin can only
 pick deployments they have access to.
@@ -129,13 +130,46 @@ These endpoints act on the whole account, with no deployment to check the key
 against. They need a key with **All deployments** and reject any other key with
 `403 Forbidden`:
 
-- [getting an MCP server token](/docs/integrations/mcp-server#authenticate-with-an-api-key)
-- [exporting the audit log](/api-reference/audit-log/export-the-audit-log)
-- [managing users](/api-reference/users-admin/create-user): creating, updating,
-  and deleting users, and listing a user's roles
-- [managing roles](/api-reference/roles/list-custom-roles) and their assignments
-- [managing OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
-- [sending email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups)
+- **Users and access:**
+  - [users](/api-reference/users-admin/create-user): creating, updating and
+    deleting them,
+    [acting on many at once](/api-reference/users-admin/apply-an-action-to-many-users),
+    and listing a user's roles
+  - [your own settings](/api-reference/users/update-my-settings): updating them
+  - [roles](/api-reference/roles/list-custom-roles) and their assignments
+  - [user groups](/api-reference/user-groups/list-groups): listing them
+  - [user attributes](/api-reference/user-attributes/get-user-attributes) and
+    [their values](/api-reference/user-attribute-values/get-user-attribute-values)
+  - [SCIM](/api-reference/authentication#scim-api-apiscimv2): provisioning users
+    and groups
+  - [embed tenants](/api-reference/embed-tenants/list-embed-tenants), their users
+    and their groups
+  - API keys: [listing](/api-reference/api-keys/list-api-keys),
+    [getting](/api-reference/api-keys/get-api-key) and
+    [deleting](/api-reference/api-keys/delete-api-key) them
+  - [OIDC token configs](/api-reference/oidc-token-configs/list-oidc-token-configs)
+- **Account:**
+  - account settings: [getting](/api-reference/tenant-settings/get-tenant-settings)
+    and [updating](/api-reference/tenant-settings/update-tenant-settings) them
+  - automation settings:
+    [getting](/api-reference/automation-settings/get-automation-settings) and
+    [updating](/api-reference/automation-settings/update-automation-settings) them
+  - [regions](/api-reference/regions/list-regions): listing them
+  - [deployments](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build):
+    creating one
+  - [GitHub](/api-reference/github/whether-github-is-linked-plus-the-linkinstall-urls):
+    checking whether it's linked, and listing installations, repositories and
+    branches
+- **Tokens, exports and email:**
+  - [Usage Analytics token](/api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics)
+  - [MCP server token](/docs/integrations/mcp-server/api-keys)
+  - [audit log](/api-reference/audit-log/export-the-audit-log): exporting it
+  - [email](/api-reference/email/send-email-to-yourself-workspace-members-or-user-groups):
+    sending it
+
+A key limited to specific deployments can still [create API
+keys](/api-reference/api-keys/create-api-key), but each new key must be limited
+to deployments that the creating key covers.
 
 From the CLI or the API, set the scope with `deploymentIds`: a list of
 deployment IDs, which `cube deployments list` shows.
@@ -169,10 +203,16 @@ group, including endpoints added to it later. Checking no endpoints works like
 
 A request to an endpoint outside the key's scope is rejected with `403
 Forbidden`. The endpoint scope and the [deployment scope](#deployment-scope)
-apply together, so a request must pass both. Endpoints that return another
-credential, such as [getting an MCP server
-token](/docs/integrations/mcp-server#authenticate-with-an-api-key), reject
-every key limited to specific endpoints.
+apply together, so a request must pass both.
+
+A key limited to specific endpoints is refused for these requests, even when the
+endpoint is in its scope, because they return another credential or act as a
+Cube user with all of their permissions:
+
+- [getting an MCP server token](/docs/integrations/mcp-server/api-keys)
+- passing `internalId` to [Generate
+  Session](/reference/embed-apis/generate-session#authentication) or the [Chat
+  API](/reference/embed-apis/chat-api#api-key-authentication)
 
 The **Endpoints** column of the table shortens group names, such as **AuditLog
 (all)** for the whole **AuditLogPublicController** group.
@@ -209,12 +249,12 @@ made with a deleted key fail at once, and you can't undo the deletion.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/71d70037-19c3-4a07-9ac6-b1bae4e1a26f/-/format/auto/-/quality/smart/api-keys-bulk-delete-light.png"
+    src="https://lgo0ecceic.ucarecd.net/d589e2bc-2ec6-4ac4-8c8a-96667c3cb6c9/-/format/auto/-/quality/smart/api-keys-bulk-delete-light.png"
     alt="API keys page with two keys checked and the bar at the bottom with 2 selected and the Delete button"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/736564b7-0355-49ce-954e-e5fd2447f883/-/format/auto/-/quality/smart/api-keys-bulk-delete-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/4eb54473-2a36-4211-879d-e19712db1a44/-/format/auto/-/quality/smart/api-keys-bulk-delete-dark.png"
     alt="API keys page with two keys checked and the bar at the bottom with 2 selected and the Delete button"
   />
 </Frame>
@@ -271,9 +311,10 @@ admin. Turning the switch off doesn't delete personal keys, so they work again
 once you turn it on.
 
 Endpoints that act on behalf of someone else still require an admin's key:
-[generating an embed session](/reference/embed-apis/generate-session), and
-getting an [MCP server token that acts as another
-user](/docs/integrations/mcp-server#act-as-another-user).
+[generating an embed session](/reference/embed-apis/generate-session), calling
+the [Chat API](/reference/embed-apis/chat-api#api-key-authentication) with an
+API key, and getting an [MCP server token that acts as another
+user](/docs/integrations/mcp-server/api-keys#act-as-another-user).
 
 ## Limitations
 

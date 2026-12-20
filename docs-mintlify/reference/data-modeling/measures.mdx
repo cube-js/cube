@@ -398,8 +398,7 @@ cube(`orders`, {
 
 The value that people get instead of the measure's value when a
 [data masking][ref-data-masking] access policy masks it. Without `mask`, a
-masked measure returns `NULL`, unless an environment variable
-[changes the default][ref-data-masking].
+masked measure returns `NULL`.
 
 The mask is a number, a boolean, a string, or an object with `sql`. The SQL
 replaces the whole measure, aggregation included, so write it as an aggregate
@@ -866,13 +865,21 @@ filter of the query: see [share of total][ref-share-of-total].
 
 | Key | Description |
 |---|---|
-| `exclude` | Members whose filters the inner stage drops. |
-| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters. |
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that has one of them as a branch. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 | `mode` | How the change combines with the filters of a multi-stage measure that references this one: `relative`, the default, or `fixed`. |
 
 `exclude` and `keep_only` take dimensions and segments of the cube. They can't be
 combined, but each can be combined with `include` and `mode`.
+
+Dropping a filter never makes the inner stage stricter than the query. When a
+dropped filter is a branch of an `or` group, the inner stage drops the whole
+group, including its filters on other members. An `and` group whose filters are
+all dropped counts as one dropped filter; in any other `and` group, only the
+dropped filters go. For example, with `status = completed OR category = books`,
+both `exclude: [status]` and `keep_only: [status]` leave the inner stage with
+neither filter.
 
 Each `include` entry is a filter in the [query format][ref-filters-query]:
 `member`, `operator` and `values`. Name the member with its cube, such as
@@ -1564,8 +1571,10 @@ including subtotals and totals. `NULL` leaves the value unformatted.
 Cube adds a `<measure>___format` measure that evaluates this SQL. Like any other
 member, it's subject to [access policies][ref-access-policies], and views
 include it together with the measure. The [DAX API][ref-dax-api] uses it to
-format values in Power BI. When the format SQL combines members of different
-cubes, set `multi_stage: true` in the `format` object, next to its `sql`.
+format values in Power BI. [`/v1/meta`][ref-meta] returns `synthetic: true`
+for it, so that tools can tell it from the measures you define. When the format
+SQL combines members of different cubes, set `multi_stage: true` in the `format`
+object, next to its `sql`.
 
 <CodeGroup>
 
@@ -1914,8 +1923,9 @@ the primary key. Set `public: true` on those members. Members used only in
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `number_agg` measures, `rank` measures with `grain`, `case`
-  measures and custom granularities in a `to_date` window. It needs a date
-  range for rolling windows, and doesn't apply a SQL `mask` in ungrouped
+  measures and custom granularities in a `to_date` window. It ignores
+  [`filter`](#filter), so the inner stage gets every filter of the query. It
+  needs a date range for rolling windows, and doesn't apply a SQL `mask` in ungrouped
   queries, such as `SELECT *` through the SQL API.
 - A pre-aggregation can't store a measure with
   [conditions on the query](#conditions-on-the-query), or a measure that
@@ -1927,8 +1937,8 @@ the primary key. Set `public: true` on those members. Members used only in
 [ref-drilldowns]: /recipes/core-data-api/drilldowns
 [ref-public]: /reference/data-modeling/dimensions#public
 [ref-client-drilldown]: /reference/javascript-sdk/reference/cubejs-client-core#drilldown
-[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
-[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-meta]: /api-reference/data/load-metadata
+[ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground

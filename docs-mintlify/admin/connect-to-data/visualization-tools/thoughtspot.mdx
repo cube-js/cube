@@ -1,59 +1,70 @@
 ---
 title: ThoughtSpot
-description: "ThoughtSpot is an analytics platform that allows users to search and analyze data using a search interface."
+description: "Connect ThoughtSpot to Cube through the SQL API to search your cubes and views and build Liveboards on them."
 hidden: true
 ---
 
-[ThoughtSpot][thoughtspot] is an analytics platform that allows users to search and
-analyze data using a search interface.
+Connect [ThoughtSpot][thoughtspot], a search-based analytics platform, to Cube
+to search your cubes and views and build Liveboards on them. ThoughtSpot
+connects to the Cube [SQL API][ref-sql-api] as a PostgreSQL database.
 
-## Connect from Cube Cloud
+To publish your views to ThoughtSpot as tables and models, and keep them up to
+date as your data model changes, use [Semantic Layer Sync][ref-sls-thoughtspot]
+instead.
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **ThoughtSpot** to get
-detailed instructions.
+## Get the credentials in Cube
 
-## Connect from Cube Core
+In Cube, go to **Settings → API credentials** of your deployment and open the
+**SQL API** tab. It shows the **Host**, **Port**, **User**, **Password** and
+**Database**. Each one goes in the ThoughtSpot field of the same name.
 
-You can connect a Cube deployment to ThoughtSpot using the [SQL API][ref-sql-api].
-
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to ThoughtSpot.
-
-## Connecting from ThoughtSpot
-
-ThoughtSpot connects to Cube as an Amazon Redshift database.
-
-### Creating a connection
-
-In Thoughtspot, go to the Setup tab, then click **Connect now** to add a new
-data source:
+{/* TODO: screenshot — replace this pair with Settings → API credentials, SQL API tab with Host, Port, User, Password and Database */}
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/thoughtspot/85bd8325.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
-Enter a name for the data source, choose **Amazon Redshift** as the data
-warehouse and click **Continue** in the header.
+Each environment has its own database name, so copy the values while you're
+in the environment that ThoughtSpot should query, usually production. If you
+can't reveal the password, ask an admin for it. See [Find an environment's
+endpoints][ref-endpoints].
 
-Enter credentials from the previous step and click **Continue**:
+## Get the credentials in Cube Core
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/thoughtspot/bddba9ac.png" />
-</Frame>
+Outside development mode, the SQL API is off by default. Turn it on and set its
+credentials with environment variables, as [SQL API
+configuration][ref-sql-api-config] describes. Then enter these values in
+ThoughtSpot:
 
-Select columns from the desired cubes and click **Create Connection** on the
-next screen:
+| ThoughtSpot field | Value |
+| --- | --- |
+| **Host** | The host that Cube runs on |
+| **Port** | [`CUBEJS_PG_SQL_PORT`][ref-env-port], or `15432` in development mode if it isn't set |
+| **User** | [`CUBEJS_SQL_USER`][ref-env-user] |
+| **Password** | [`CUBEJS_SQL_PASSWORD`][ref-env-password] |
+| **Database** | Any string, such as `cube` |
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/thoughtspot/95692c63.png" />
-</Frame>
+## Create the connection in ThoughtSpot
 
-### Querying data
+1. In ThoughtSpot, go to **Data workspace** and open **Connections**.
+2. Click **Create connection**, select **PostgreSQL** and click **Next**.
+3. Name the connection, and fill in **Host**, **Port**, **User**, **Password**
+   and **Database** with the values from Cube.
+4. If you connect to Cube Core, open **Advanced Config** and add the key `ssl`
+   with the value `false`. Cube Core's SQL API accepts connections without SSL
+   only. Skip this step for Cube: its SQL API accepts SSL connections.
+5. Click **Next**, select the cubes and views to query and click **Create
+   connection**.
 
-Your cubes will be exposed as tables, where both your measures and dimensions
-are columns.
+Each cube and view appears as a table, and its measures and dimensions appear
+as columns.
 
-[ref-sql-api]: /reference/core-data-apis/sql-api
 [thoughtspot]: https://www.thoughtspot.com/
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sls-thoughtspot]: /docs/integrations/semantic-layer-sync/thoughtspot
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-env-port]: /reference/configuration/environment-variables#cubejs_pg_sql_port
+[ref-env-user]: /reference/configuration/environment-variables#cubejs_sql_user
+[ref-env-password]: /reference/configuration/environment-variables#cubejs_sql_password

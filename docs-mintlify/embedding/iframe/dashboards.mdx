@@ -12,13 +12,13 @@ Embed a published [dashboard](/docs/explore-analyze/dashboards) into your applic
 - **[Private embedding](/embedding/iframe/auth/private)** — for internal users with Cube accounts (e.g., embedding in Notion, Salesforce, internal tools)
 - **[Signed embedding](/embedding/iframe/auth/signed)** — for external/customer-facing applications using server-generated sessions
 
-[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, you can't copy embed code from its Share dialog.
+[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, the **Embed** section of its **Share** dialog has no embed code to copy. On a plan without iframe embedding, the section has none either, and shows **Upgrade your plan** to people who manage billing.
 
 ## Embed with private embedding
 
 To embed a dashboard for internal users:
 
-1. Open your dashboard in Cube
+1. Open your published dashboard in Cube
 2. Click **Share** → **Embed**
 3. Copy the generated iframe code
 
@@ -31,11 +31,11 @@ Then paste the iframe code into your application:
 
 ```html
 <iframe
-  title="Dashboard"
   src="https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID"
-  allow="microphone; fullscreen"
   width="100%"
-  height="800"
+  height="600"
+  frameborder="0"
+  allow="microphone; fullscreen"
 ></iframe>
 ```
 
@@ -45,16 +45,21 @@ Viewers sign in with their Cube account to see the dashboard. See [Private embed
 
 To embed a dashboard in a customer-facing application:
 
-1. Allow signed embedding on the dashboard: open it, click **Share** →
+1. Allow signed embedding on the published dashboard: open it, click **Share** →
    **Embed**, and turn on **Allow signed embedding**.
 
-   To turn it on or off from the [Cube CLI](/reference/cli#embedding-commands)
-   instead, run:
+   An admin can also turn it on or off without opening the dashboard. From the
+   [Cube CLI](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard),
+   run:
 
    ```bash
    cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
    cube embed disable-dashboard YOUR_DASHBOARD_PUBLIC_ID
    ```
+
+   From the API, call [Enable or disable signed embedding for a
+   dashboard](/api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard)
+   with `{ "allowEmbed": true }` in the body, or `false` to turn it off.
 
 2. Generate a session on your backend with the [Generate
    Session](/reference/embed-apis/generate-session) API, and pass its ID into
@@ -90,10 +95,10 @@ container](/docs/explore-analyze/dashboards/widgets/layout#tabs) opens on:
 | Widget | Parameter | Example |
 |---|---|---|
 | Filter | `f_<semantic_view>.<dimension>=<JSON>` | `f_orders_transactions.users_country={"value":"USA"}` |
-| [Filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter) | `p_<parameter>=<value>` | `p_min_orders=100` |
+| [Filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) | `p_<parameter>=<value>` | `p_min_orders=100` |
 | Time granularity switcher | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders_transactions.created_at=week` |
 | Field switcher | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders_transactions.status=users_city` |
-| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
+| Control added to the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders_transactions.users_country"}}` |
 | Tabs container | `tab_<widget_id>=<tab_id>` | `tab_tabs_container_widget_1737045120000=tab_1737045187000` |
 
 The quickest way to get these parameters is to copy them. On a published
@@ -113,11 +118,11 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 dashboard builder and on a published dashboard. A `tg_` or `ms_` that no
 control can take is ignored, and so is a granularity or member that the
 switcher doesn't offer. Write the semantic view and member by their names in
-the data model, not their display titles. [Controls → Sharing the current
-selection](/docs/explore-analyze/dashboards/widgets/controls#sharing-the-current-selection)
+the data model, not their display titles. [Control values in
+links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
 describes the filter JSON, the `p_` value format, the granularity values, and how a value lands on a
 field with [several
-filters](/docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field),
+filters](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field),
 with **Disabled** filters, or with no filter at all.
 
 A pre-set value sets what the dashboard opens on. It doesn't restrict the data
@@ -128,13 +133,16 @@ attributes](/embedding/iframe/auth/signed#user-attributes).
 ids, not titles, so copy them from the address bar as described above. A `tab_` that
 names a widget or tab the dashboard doesn't have is ignored, and the container
 opens on its default tab. A `dc_` adds a control to the Dynamic controls widget,
-as a viewer does with the widget's add button, if the widget allows that
-control type on that field. The control then takes the `f_`, `tg_` or `ms_` for
-its field.
+as a viewer does with the widget's add button. It adds nothing when the
+dashboard already has a control of that type on the field. It also adds nothing
+when the widget doesn't allow that control type on that field. The control it
+adds takes the `f_`, `tg_` or `ms_` for its field.
 
 To open a control cleared, pass an empty value: `f_` with `{"value":[]}`, or an
 empty `tg_` such as `tg_orders_transactions.created_at=`. The control's default
-doesn't fill it back in.
+doesn't fill it back in. A [required
+filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)
+opens on its default instead.
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
 has no controls. It ignores `tg_`, `ms_`, `dc_` and `tab_`, and applies each
@@ -146,7 +154,7 @@ page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
 ## Allow chart and dashboard export {#allow-csv-export}
 
 To let viewers download charts and the dashboard, add `allowExport=true` to the
-embed URL. Without it, an embedded dashboard has no download action:
+embed URL. Without it, the charts and the dashboard have no download action:
 
 ```text
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&allowExport=true
@@ -154,16 +162,19 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 
 `allowExport=true` adds **Download** to each chart and to the dashboard. They
 open the same dialogs as in Cube: [Download a single
-chart](/docs/explore-analyze/dashboards#download-a-single-chart) and [Download
-as PNG, PDF, or CSV](/docs/explore-analyze/dashboards#download-as-png-or-pdf),
-including the [print version](/docs/explore-analyze/dashboards#print-version).
+chart](/docs/explore-analyze/dashboards/downloads#download-a-single-chart) and [Download
+a dashboard as PNG or PDF](/docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf),
+including the [print version](/docs/explore-analyze/dashboards/downloads#print-version).
 On a published-dashboard embed, the dashboard's **Download** button sits in its
 own row above the dashboard. In [Creator Mode](/embedding/iframe/creator-mode),
 it sits in the header. `allowExport` grants every format at once: you can't
 allow one format and block another. It also adds **Download** to the Creator
 Mode report builder.
 
-{/* TODO: screenshot — embedded published dashboard with allowExport=true: the dashboard's Download button above it and a chart's Download settings dialog */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d4b56633-d145-4c09-887f-f978e23e2700/-/format/auto/-/quality/smart/embed-dashboard-download-light.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/74d418aa-7cec-4910-a160-f33df728e201/-/format/auto/-/quality/smart/embed-dashboard-download-dark.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />
+</Frame>
 
 To keep each chart's **Download** but hide the dashboard's, for an application
 with its own dashboard export, add `showDashboardExportMenu=false`:
@@ -175,14 +186,17 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 It does nothing without `allowExport=true`. On a published-dashboard embed,
 which has no header, `showDashboardHeader=false` doesn't hide this button.
 
-Inside an embed, `allowExport` decides whether download actions appear, not
-the viewer's Cube role. The account-wide **Allow data downloads** switch
-outranks it: see [Restricting data
+Inside an embed, `allowExport` decides whether chart and dashboard download
+actions appear, not the viewer's Cube role. It doesn't cover the AI chat:
+viewers can download and copy the results of a chat answer without it. The
+account-wide **Allow data downloads** switch outranks `allowExport`, and turning
+it off also removes chat answer downloads: see [Restricting data
 downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 
-A chart's CSV holds the rows the chart has already loaded, and downloading it
-doesn't run another query. Its **CSV settings** choose the headers and the
-value format: see [Downloading results as
+A chart's CSV holds the rows the chart loads, and downloading it doesn't run
+another query (see [CSV of a
+chart](/docs/explore-analyze/dashboards/downloads#csv-of-a-chart)). Its **CSV
+settings** choose the headers and the value format: see [Downloading results as
 CSV](/docs/explore-analyze/workbooks/downloading-results#download-as-csv).
 
 The print version's summary line states the value of every control, including
@@ -232,12 +246,12 @@ application has its own assistant, or for customers you don't offer AI to.
 You can control it in two ways:
 
 - **Account-wide, in the UI.** Toggle **Show AI chat on embedded dashboards**
-  under **Embed → Settings** in the Cube console. It applies to every embedded
+  under **Admin → Embed → Settings** in the Cube console. It applies to every embedded
   published dashboard.
 
   <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+    <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-light.png" alt="AI chat section under Admin → Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
+    <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-ai-dark.png" alt="AI chat section under Admin → Embed → Settings with the Allow AI features in embeds switch and the switches for each AI entry point" />
   </Frame>
 
 - **Per session, via the API.** Pass `settings.showDashboardChat` when you
@@ -268,14 +282,18 @@ features](/embedding/iframe/feature-visibility).
 
 ## Let viewers comment on a dashboard {#comments}
 
-An embedded dashboard has no comment panel, whether **Allow comments on
-embedded dashboards** under **Embed → Settings** is on or off. With signed
-embedding, you can build your own comment UI on the [Dashboard
+With signed embedding, you can build your own comment UI on the [Dashboard
 Comments](/reference/embed-apis/dashboard-comments) API, using a session
-generated with `externalId`. Threads are kept per embed tenant: pass a distinct
-`embedTenantName` for each customer when you generate the session, or your
-customers share one conversation. Viewers of a private embed can't comment on
-an embedded dashboard.
+generated with `externalId`. Cube shows no comment panel on an embedded
+dashboard, whether **Allow comments on embedded dashboards** under **Admin →
+Embed → Settings** is on or off.
+
+Threads are kept per embed tenant: pass a distinct `embedTenantName` for each
+customer when you generate the session, or your customers share one
+conversation. To [turn comments
+off](/reference/embed-apis/dashboard-comments#turn-off) for one dashboard, turn
+off its **Allow signed embedding**. This also stops its signed embeds from
+loading, except in Creator Mode. Its threads aren't deleted.
 
 ## Show or hide header controls
 
@@ -303,14 +321,14 @@ https://your-account.cubecloud.dev/embed/d/YOUR_DEPLOYMENT_ID/app?session=YOUR_S
 ```
 
 Every control is shown by default. You set these parameters only in the URL:
-the Generate Session `settings` don't take them, and **Embed → Settings** has
+the Generate Session `settings` don't take them, and **Admin → Embed → Settings** has
 no default for them. For the dashboard's **Download** button, see [Allow chart
 and dashboard export](#allow-csv-export).
 
 `showDashboardHeader=false` overrides the other four.
 `showDashboardEditButton` can only hide the Edit action. It never shows Edit to
 a viewer without edit permission. In Creator Mode, it also hides the [Dynamic
-controls](/docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls)
+controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls)
 widget's **Promote to dashboard** button.
 
 The Creator Mode workbook header, with the workbook name, tabs, **Publish** and
@@ -331,7 +349,7 @@ See [How values are parsed](/embedding/iframe/feature-visibility#parsing).
 
 Add `autoRefresh` to the embed iframe `src` to refresh the whole dashboard
 every few minutes while your page shows it, as
-[live refresh](/docs/explore-analyze/dashboards#auto-refresh) does in Cube:
+[live refresh](/docs/explore-analyze/dashboards/presentation-mode#auto-refresh) does in Cube:
 
 | Value | Refreshes |
 | --- | --- |

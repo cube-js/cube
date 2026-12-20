@@ -21,15 +21,15 @@ guide sets up the app registration and uses it for two targets:
 
 ## Prerequisites
 
-- OIDC is enabled for your Cube tenant (see the
+- OIDC is enabled for your Cube account (see the
   [OIDC overview][ref-oidc-overview]), and an `Azure` token config exists
   under **Admin → OIDC**.
 - In Microsoft Entra ID, you can create an app registration and add federated
   credentials to it.
 - In your Azure subscription, you can assign roles on the storage account.
-- The issuer URL of your tenant, shown under **Issuer and federation setup** in
-  **Admin → OIDC**. It is `https://<tenant-name>.cubecloud.dev`, where
-  `<tenant-name>` is the first part of your Cube URL.
+- Your account's issuer URL, shown under **Issuer and federation setup** in
+  **Admin → OIDC**. It's usually `https://<tenant-name>.cubecloud.dev`, where
+  `<tenant-name>` is your account's subdomain.
 
 Replace every placeholder in angle brackets, such as `<tenant-name>` and
 `<deployment-id>`, with your value before you run a command. Azure accepts a
@@ -82,16 +82,9 @@ You can also find both IDs in the Azure portal, under **Microsoft Entra ID →
 App registrations → Cube Deployment → Overview**. You can use an existing app
 registration instead, if it has a service principal.
 
-Roles belong to the app registration's service principal, not to a federated
-credential: every component that signs in as it gets all of its roles. If you
-set up both targets, Cube API signs in as the same app registration and gets
-the CSPS container's role too. To keep it out, repeat this step for a second app
-registration, and use its client ID throughout [Azure Blob Storage CSPS
-container](#azure-blob-storage-csps-bucket).
-
 ## Step 2: Set the subject claim format
 
-By default, the `sub` claim of every Cube token is
+By default, the `sub` claim of every deployment token is
 `cube:deployment:<deployment-id>`, the same for Cube API and Cube Store. Add the
 component to it, so that each federated credential admits only the component it
 is for:
@@ -148,7 +141,7 @@ account, because it can't sign in with Cube's tokens.
     | Field       | Value                                                                       |
     | ----------- | --------------------------------------------------------------------------- |
     | `name`      | A label to find the credential by. Letters, digits, dashes and underscores. |
-    | `issuer`    | Your tenant's issuer URL.                                                   |
+    | `issuer`    | Your account's issuer URL.                                                  |
     | `subject`   | The `sub` claim of the component's tokens, in the format from Step 2.       |
     | `audiences` | `["api://AzureADTokenExchange"]`, the audience of the `Azure` token config. |
   </Step>
@@ -165,6 +158,19 @@ account, because it can't sign in with Cube's tokens.
       <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
       <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
     </Frame>
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set <deployment-id> AZURE_TENANT_ID=<tenant-id> AZURE_CLIENT_ID=<client-id>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Use [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
   </Step>
   <Step title="Let the app registration read the container">
     Cube signs its downloads with a user delegation key, and Azure grants that
@@ -221,8 +227,23 @@ account, because it can't sign in with Cube's tokens.
 
 ## Azure Blob Storage CSPS container {#azure-blob-storage-csps-bucket}
 
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing) with the
+[Single-tenant infrastructure][ref-single-tenant] add-on. Reach out to the
+[Cube support team][ref-support] to make CSPS available for your account.
+
+</Note>
+
 With [CSPS][ref-csps], Cube Store keeps a deployment's pre-aggregations in a
 Blob Storage container that you own.
+
+Roles belong to the app registration's service principal, not to a federated
+credential. So if the
+export bucket and the container share an app registration, Cube API gets the
+container's role as well. To keep Cube API out, give Cube Store its own app
+registration, created as in [Step 1](#step-1-create-the-app-registration), and
+use its client ID below.
 
 <Steps>
   <Step title="Add a federated credential for Cube Store">
@@ -293,7 +314,7 @@ find the error on the [**Build History**][ref-build-history] tab of the
 | Error                                       | Cause and fix                                                                                                                                                       |
 | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `AADSTS70021`                               | No federated credential matches the token. Compare the credential's `issuer`, `subject` and `audiences` with your issuer URL and subject claim format. A new credential can take a few minutes to start matching, so retry before you change it. |
-| `AADSTS700211`                              | The credential's `issuer` differs from your tenant's issuer URL.                                                                                                     |
+| `AADSTS700211`                              | The credential's `issuer` differs from your account's issuer URL.                                                                                                    |
 | `AADSTS700213`                              | The credential's `subject` differs from the token's `sub` claim, even by one character. Check the deployment ID, the component, and the subject claim format from Step 2. |
 | `AADSTS90002`                               | No Microsoft Entra ID tenant has this ID. Check `AZURE_TENANT_ID`, or **Tenant ID** for CSPS.                                                                       |
 | `AADSTS700016`                              | The tenant has no app with this client ID. Check `AZURE_CLIENT_ID`, or **Client ID** for CSPS.                                                                      |
@@ -314,7 +335,11 @@ logs → Service principal sign-ins** and filter by the app registration.
 [ref-cube-cloud-region]: /admin/deployment/infrastructure#what-is-a-cube-cloud-region
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-csps]: /admin/deployment/oidc#cube-store-csps
+[ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
+[ref-support]: /admin/account-billing/support
 [ref-build-history]: /admin/monitoring/pre-aggregations#build-history
 [ref-snowflake-export-bucket]: /admin/connect-to-data/data-sources/snowflake#export-bucket
 [ref-databricks-export-bucket]: /admin/connect-to-data/data-sources/databricks-jdbc#export-bucket
 [snowflake-docs-azure]: https://docs.snowflake.com/en/user-guide/data-load-azure-config#option-1-configuring-a-snowflake-storage-integration
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database

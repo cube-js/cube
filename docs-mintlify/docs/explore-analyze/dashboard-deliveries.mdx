@@ -102,7 +102,8 @@ browser's time zone is.
 A run renders the published dashboard with the
 [control][ref-controls] values the schedule saved. A control with a saved
 value uses it, a cleared control stays unset, and every other control uses
-its published default. The saved values apply to the dashboard link and the
+its published default. A cleared [required filter][ref-required-filters]
+uses its default instead. The saved values apply to the dashboard link and the
 attachment of a notification, and to an alert's check. A refresh ignores the
 saved values and uses the published defaults.
 
@@ -174,7 +175,7 @@ schedule's card:
 | Action | Shown on | What it does |
 | --- | --- | --- |
 | **Send now** | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition, and leaves the alert's **Last check** as it was. |
-| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. On a paused alert, it sends each time it finds the condition met (see [Limitations](/docs/explore-analyze/alerts#limitations)). |
+| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. |
 | **Run now** | A refresh | Refreshes the dashboard now. It notifies nobody. |
 | **Delete** | Every schedule | Removes the schedule after you confirm. |
 
@@ -188,7 +189,7 @@ stays off.
 </Warning>
 
 Admins can also list, pause, and delete schedules from the
-[Cube CLI](/reference/cli#administration-commands) or the Platform API. To
+[Cube CLI](/reference/cli/workspace#dashboard-schedules) or the Platform API. To
 list a dashboard's schedules, pass its public id: the part of the dashboard's
 URL after `/dashboard/`. To pause or delete a schedule, pass the `id` that the
 list returns for it.
@@ -215,12 +216,17 @@ with `{"isEnabled": false}`, or
 
 ### Replace a schedule with an automation
 
-To change a schedule, such as its recipients, time, or control values, create
-an [automation](/docs/explore-analyze/automations/create) from the **Refresh a
+To change a schedule, such as its recipients or time, create an
+[automation](/docs/explore-analyze/automations/create) from the **Refresh a
 dashboard**, **Deliver a dashboard**, or
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 template. Then pause or delete the old schedule, so people don't get both
 notifications.
+
+An automation delivers the dashboard with the published defaults of its
+controls. To keep a schedule's control values, change those defaults or make a
+copy of the dashboard with its own (see
+[Send a dashboard on a schedule](/docs/explore-analyze/dashboards#send-on-a-schedule)).
 
 Cube moves some schedules for you and leaves the rest. It doesn't move alerts,
 or schedules that set control values, add an AI summary, email embed users, or
@@ -258,12 +264,12 @@ the calendar button on the published dashboard.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/f83e4e46-1aeb-42df-a816-fda53959b080/-/format/auto/-/quality/smart/all-schedules-tab-light.png"
+    src="https://lgo0ecceic.ucarecd.net/1ed5a0d7-3c21-4bed-b1c0-c8b7539051af/-/format/auto/-/quality/smart/all-schedules-tab-light.png"
     alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/dfdb8f06-162d-400b-a546-c3d55d72ab29/-/format/auto/-/quality/smart/all-schedules-tab-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/dff48940-00d0-4052-ade0-7abfafb0d53e/-/format/auto/-/quality/smart/all-schedules-tab-dark.png"
     alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
   />
 </Frame>
@@ -300,12 +306,12 @@ last check.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/c8ea6584-2a5b-4554-9f95-a6bf64686c17/-/format/auto/-/quality/smart/tasks-tab-light.png"
+    src="https://lgo0ecceic.ucarecd.net/bea49a00-204f-4118-a720-612af23c341f/-/format/auto/-/quality/smart/tasks-tab-light.png"
     alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/a62e02ce-2e4d-4478-8f13-d2efcd584a4c/-/format/auto/-/quality/smart/tasks-tab-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/40ea6e01-0276-4d99-aca8-a056048d6632/-/format/auto/-/quality/smart/tasks-tab-dark.png"
     alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
   />
 </Frame>
@@ -395,11 +401,12 @@ schedules.
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-following-alert]: /docs/explore-analyze/alerts#following-an-alert-in-the-sidebar
 [ref-inbox]: /docs/inbox
-[ref-auto-refresh]: /docs/explore-analyze/dashboards#auto-refresh
+[ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-trash]: /docs/organize-content/trash
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters

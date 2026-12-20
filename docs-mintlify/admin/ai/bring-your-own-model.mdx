@@ -47,13 +47,13 @@ models your agents run on and to pay your provider directly instead of using
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog-light.png"
-    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle and the API Key field"
+    src="https://lgo0ecceic.ucarecd.net/eecde84c-1449-4c6b-aca4-85db03a47292/-/format/auto/-/quality/smart/add-model-dialog-light.png"
+    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle, the Thinking effort select and the API Key field"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/add-model-dialog-dark.png"
-    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle and the API Key field"
+    src="https://lgo0ecceic.ucarecd.net/4afcb3de-e53e-485f-a839-9497816bc4b1/-/format/auto/-/quality/smart/add-model-dialog-dark.png"
+    alt="Add model dialog with the name, the LLM model type, the Anthropic provider, the Claude Opus 5.5 model, the Enable thinking toggle, the Thinking effort select and the API Key field"
   />
 </Frame>
 
@@ -106,7 +106,7 @@ model's row, you can:
 ## Small LLM
 
 The agent runs short tasks, such as chat titles, suggested questions, memory
-and [reading a typed date range](/docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type),
+and [reading a typed date range](/docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type),
 on a small LLM. Give the agent a small LLM of your own to keep these calls on
 your provider account, or to run them on a cheaper model than its LLM. The
 small LLM can come from a different provider or account than the LLM.
@@ -115,7 +115,7 @@ small LLM can come from a different provider or account than the LLM.
 
 To add one, select the **Small LLM (short tasks)** model type when you
 [add a model](#adding-a-model). A small LLM can use any chat model of its
-provider.
+provider. It has no [**Thinking effort**](#extended-thinking) setting.
 
 <Frame>
   <img
@@ -251,26 +251,50 @@ in the **AI Calls & Cost** view in [Usage Analytics][ref-usage-analytics].
 
 ### Extended thinking
 
-Anthropic, AWS Bedrock and GCP Vertex AI support extended thinking for Claude
-Sonnet 3.7 and later Claude models, and so does
-[Custom Anthropic-compatible](#custom-anthropic-compatible). GCP Vertex AI
-also supports it for Gemini models (see [GCP Vertex AI](#gcp-vertex-ai)). The
-**Enable thinking** toggle is on when you add a model. With thinking on, the
-agent's reasoning shows in the chat and in the Chat API's
-[`thinking` field][ref-chat-api-thinking].
+With extended thinking, the model reasons before it answers. Anthropic, AWS
+Bedrock and GCP Vertex AI support it for Claude Sonnet 3.7 and later Claude
+models, and so does [Custom Anthropic-compatible](#custom-anthropic-compatible).
+GCP Vertex AI also supports it for Gemini models (see
+[GCP Vertex AI](#gcp-vertex-ai)). The **Enable thinking** toggle is on when you
+add a model. With thinking on, the agent's reasoning shows in the chat and in
+the Chat API's [`thinking` field][ref-chat-api-thinking].
+
+**Thinking effort** sets how much the model reasons. Higher effort is slower
+and uses more of your provider's tokens, so lower it to get faster, cheaper
+answers, or raise it for harder questions. A model with the **Enable thinking**
+toggle shows **Thinking effort** while thinking is on. [OpenAI](#openai)
+reasoning models and [Custom OpenAI-compatible](#custom-openai-compatible)
+models have no toggle and always show it.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle-light.png"
-    alt="Add model dialog for a GCP Vertex AI model with the Region and Project ID fields and the Enable thinking toggle on"
+    src="https://lgo0ecceic.ucarecd.net/edf88db5-2c2f-4098-862c-d39c6ef6ddf0/-/format/auto/-/quality/smart/enable-thinking-toggle-light.png"
+    alt="Add model dialog for a Gemini model on GCP Vertex AI with the Region and Project ID fields, the Enable thinking toggle on and the Thinking effort select set to Default"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/enable-thinking-toggle-dark.png"
-    alt="Add model dialog for a GCP Vertex AI model with the Region and Project ID fields and the Enable thinking toggle on"
+    src="https://lgo0ecceic.ucarecd.net/038541e8-d179-428a-bc5d-964a2830d009/-/format/auto/-/quality/smart/enable-thinking-toggle-dark.png"
+    alt="Add model dialog for a Gemini model on GCP Vertex AI with the Region and Project ID fields, the Enable thinking toggle on and the Thinking effort select set to Default"
   />
 </Frame>
+
+**Low**, **Medium** and **High** set the model's effort or thinking level. On
+a Claude model with budgeted thinking, they set a thinking budget of 2,048,
+4,096 and 8,192 tokens. **Default** keeps Cube's setting for the model:
+
+| Model | With **Default** |
+| --- | --- |
+| Claude Haiku 5.5 on Anthropic, AWS Bedrock or GCP Vertex AI | The model's own default effort |
+| Other Claude models with adaptive thinking, such as Claude Opus 5.5 | High effort |
+| Claude with budgeted thinking, such as Claude Sonnet 4.6 | A thinking budget of 4,096 tokens |
+| Gemini | The high thinking level |
+| OpenAI and Custom OpenAI-compatible | No effort, so the model uses its own default |
+
+[Thinking mode](#custom-anthropic-compatible) lists which Claude models use
+adaptive and which use budgeted thinking.
+
+**Thinking effort** applies only to the agent's LLM: short tasks don't use it.
 
 ### Anthropic
 
@@ -279,6 +303,9 @@ Requires an **API Key**.
 ### OpenAI
 
 Requires an **API Key**.
+
+Every OpenAI LLM except `gpt-4.1`, `gpt-4.1-mini` and `gpt-5.3` is a
+reasoning model with a [**Thinking effort**](#extended-thinking) setting.
 
 ### AWS Bedrock
 
@@ -314,9 +341,10 @@ Requires a **Region**, a **Project ID** and one of two ways to authenticate:
 
 GCP Vertex AI serves Claude models and these Gemini models: Gemini 4 Carbon,
 Gemini 4 Neon, Gemini 4 Hydrogen, Gemini 4 Argon and Gemini 3.8 Flash. With
-**Enable thinking** on, Gemini uses its high thinking level and the agent's
-reasoning shows in the chat. With it off, Gemini still thinks, at its low
-level, and no reasoning shows.
+**Enable thinking** on, the agent's reasoning shows in the chat, and
+[**Thinking effort**](#extended-thinking) sets Gemini's thinking level. With
+**Enable thinking** off, Gemini still thinks, at its low level, and no
+reasoning shows.
 
 ### Databricks
 
@@ -353,6 +381,10 @@ as your own LLM gateway, for chat models. To use a gateway,
   can't be `Host`, `Content-Length`, `Expect`, or a hop-by-hop, forwarding or
   cloud metadata header, such as `Connection`, `X-Forwarded-For` or
   `Metadata-Flavor`.
+- **Thinking effort:** sent as `reasoning_effort` in the request. Leave it on
+  **Default**, which sends nothing, unless the model behind your endpoint
+  accepts `reasoning_effort` alongside tools (see
+  [Troubleshooting](#a-custom-openai-compatible-model-fails-with-a-400-error)).
 
 A header value can include placeholders that Cube fills in for each request:
 
@@ -381,8 +413,9 @@ happens for:
 ### Custom Anthropic-compatible
 
 Connects any endpoint that implements the Anthropic messages API. Its
-settings, and the rules for the base URL, redirects and custom headers, are
-those of [Custom OpenAI-compatible](#custom-openai-compatible).
+**Model**, **Base URL**, **API Key** and **Custom Headers** settings, and the
+rules for the base URL, redirects and custom headers, are those of
+[Custom OpenAI-compatible](#custom-openai-compatible).
 
 Requests go to `<base URL>/v1/messages`, so leave the version segment out of
 the base URL: use `https://gateway.acme.com`, not
@@ -400,18 +433,19 @@ endpoint:
 
 A mode that doesn't match the model makes every request fail. If the model
 doesn't support extended thinking, turn **Enable thinking** off. Short tasks
-run without thinking.
+run without thinking. [**Thinking effort**](#extended-thinking) works as on
+the other Claude models: in **Budgeted** mode, it sets the thinking budget.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode-light.png"
-    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker set to Adaptive"
+    src="https://lgo0ecceic.ucarecd.net/d28a0d4a-1173-47dc-8db0-971fb9055726/-/format/auto/-/quality/smart/custom-anthropic-thinking-mode-light.png"
+    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on, the Thinking mode picker set to Adaptive and the Thinking effort select"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/ai/bring-your-own-model/custom-anthropic-thinking-mode-dark.png"
-    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on and the Thinking mode picker set to Adaptive"
+    src="https://lgo0ecceic.ucarecd.net/86737ff2-3c0a-47c6-8474-453eab89e69c/-/format/auto/-/quality/smart/custom-anthropic-thinking-mode-dark.png"
+    alt="Add model dialog for a Custom Anthropic-compatible model with Enable thinking on, the Thinking mode picker set to Adaptive and the Thinking effort select"
   />
 </Frame>
 
@@ -423,6 +457,13 @@ Cube refuses a base URL or workspace that resolves to a private address, or
 that it can't resolve. Use a public host name. A custom endpoint on a private
 network can use a [private base URL](#private-base-url) instead. A Databricks
 workspace must be public. A base URL must start with `http://` or `https://`.
+
+### A Custom OpenAI-compatible model fails with a 400 error
+
+Some models refuse `reasoning_effort` in a request that also carries tools,
+and every agent request carries tools. Such a model fails at once with a
+`400` error when **Thinking effort** is **Low**, **Medium** or **High**. Set
+it to **Default**, which sends no `reasoning_effort`.
 
 ### Model not found
 
@@ -438,6 +479,6 @@ another account.
 
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-usage-analytics]: /admin/monitoring/usage-analytics
-[ref-chat-api-thinking]: /reference/embed-apis/chat-api#response-fields
+[ref-chat-api-thinking]: /api-reference/chat/stream-chat-state
 [ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
 [ref-oidc-gcp-vertex]: /admin/deployment/oidc/gcp#vertex-ai-for-bring-your-own-llm

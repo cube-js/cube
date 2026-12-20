@@ -494,6 +494,10 @@ export class QueryOrchestrator {
     return this.preAggregations.getQueueState(dataSource);
   }
 
+  public async getPreAggregationQueueQueryDefs(dataSource = 'default') {
+    return this.preAggregations.getQueueQueryDefs(dataSource);
+  }
+
   public async cancelPreAggregationQueriesFromQueue(queryKeys: string[], dataSource = 'default') {
     return this.preAggregations.cancelQueriesFromQueue(queryKeys, dataSource);
   }

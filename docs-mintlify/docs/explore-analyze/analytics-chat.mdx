@@ -12,7 +12,8 @@ writing SQL.
 ## Starting a chat
 
 Click **New chat** at the top of the main sidebar, type a question in the message
-input, and press Enter. You can also [dictate](#voice-input) the question.
+input, and press Enter. You can also [dictate](#voice-input) the question, and
+type `@` to [add a dashboard, chart, or exploration](#adding-context) to it.
 
 On a new chat, buttons under the message input put one of your team's
 [skills](/docs/explore-analyze/skills) into the input, and the agent's
@@ -38,6 +39,51 @@ default agent, or on **Auto** when there is no default.
 Once you send the first message, the picker turns into the agent's name, which
 you can't change. To ask another agent, start a new chat.
 
+## Adding context
+
+Type `@` in the message input to add a dashboard, a chart, or an
+[exploration](/docs/explore-analyze/explore#saving-explorations) to your
+question, so the agent knows exactly what you mean. For example, add a
+dashboard and ask "Why did revenue drop in December?"
+
+{/* TODO: video — adding a dashboard, chart or exploration to any chat with @ (GTM-258) */}
+
+The menu lists your **Dashboards** and **Explorations**, and the agent's
+[**Skills**](/docs/explore-analyze/skills). You reach a chart through its
+dashboard. Type to search, move with the arrow keys, and press Enter to insert
+the highlighted item. A dashboard, chart or exploration shows in the message as
+a chip. A skill puts its command, such as `/weekly-revenue-report`, into the
+message input, as the [slash menu](/docs/explore-analyze/skills#slash-menu)
+does.
+
+In the chat panel of a dashboard or a workbook, its dashboard comes first under
+**Suggested**. For a workbook that isn't published yet, that's its draft
+dashboard.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ab5cbee3-e021-42d3-97fc-ad4dbadad21f/-/format/auto/-/quality/smart/add-context-light.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b3e6275a-11d6-45ad-84eb-52c35e856ba0/-/format/auto/-/quality/smart/add-context-dark.png"
+    alt="The @ menu in the chat panel of the Revenue overview dashboard, with Revenue overview suggested first, the Insert and Charts actions, and the Dashboards, Explorations and Skills lists"
+  />
+</Frame>
+
+To add part of a dashboard, open it in the menu:
+
+- Press → on a dashboard, or click **Charts** next to the suggested one, to
+  list its charts. **Whole dashboard** at the top still inserts all of it.
+- Press Enter on a chart to insert the whole chart, or press → on it to list
+  its metrics and dimensions and insert one of them.
+
+You can add context with `@` in Analytics Chat and in the chat panel of a
+dashboard, a workbook, and Explore, but not in an
+[embedded chat](/embedding/iframe/analytics-chat).
+
 ## What you can ask
 
 Ask any question your semantic model can answer, such as "What was revenue by
@@ -61,15 +107,16 @@ You can also ask the agent to:
   you don't need a workbook.
 - **Organize your workspace:** save an exploration into a
   [folder](/docs/organize-content/folders), or list, create, rename, move, or
-  delete folders. Folder actions run at once. See
-  [Deleting folders](/docs/organize-content/folders#deleting-folders) for what
-  deleting a folder from chat removes.
+  delete folders. Folder actions run at once. Deleting a folder moves it to the
+  [Trash](/docs/organize-content/trash) with everything inside it, so you can
+  restore it (see
+  [Deleting folders](/docs/organize-content/folders#deleting-folders)).
 - **Link saved content** to the chat: an exploration, workbook, or dashboard
   that the agent created, edited, or found for you appears under **Artifacts**
   in the [chat sidebar](#chat-sidebar).
 - **Find or delete a dashboard's schedules:** with the Explorer role or higher,
   list a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
-  With **Edit** or **Manage** permission on its workbook, you can also delete
+  With **Can edit** or **Full access** on its workbook, you can also delete
   one. To schedule something new, create an
   [automation](/docs/explore-analyze/automations/create).
 - **Refresh a dashboard now:** depending on its configuration, the agent can
@@ -85,7 +132,15 @@ on the card to choose what it shows:
 
 - **Results:** the rows as a table. The card loads the first 100 rows. If the
   query returned more, click **Load all results**.
-- **Chart:** the result as a chart, when the agent made one.
+- **Chart:** the result as a chart, when the agent made one. Click a value to
+  open the [value menu](/docs/explore-analyze/charts#clicking-a-value), where you
+  can copy it and, where it applies, drill down into it. On a table chart,
+  double-click a cell to open its
+  [cell menu](/docs/explore-analyze/charts/chart-types/table#cell-menu) instead.
+  There, **Drill down** on a time dimension cell goes to a finer granularity and
+  keeps the result's period comparisons that the granularity supports. A
+  [drill-down](/docs/explore-analyze/charts/chart-types/table#drilling-down)
+  opens in a dialog over the chat. An HTML chart opens no menu.
 - **SQL:** the query the agent ran.
 - **Python:** the code of a Python analysis.
 
@@ -98,21 +153,34 @@ From the card, you can also:
 - Click **Explore** to open the result in [Explore](/docs/explore-analyze/explore)
   and keep working on it.
 - Click **Certify** to save the query as a
-  [certified query](/admin/ai/certified-queries). A certified query shows
-  **Certified** on its card.
+  [certified query](/admin/ai/certified-queries). When the agent runs a
+  certified query as it is, its card shows **Certified**.
 - Check which views and cubes the query used under **Sources**.
 
 Who can certify depends on the deployment's
-[agent configuration](/admin/ai#agent-configuration):
+[agent configuration](/admin/ai#agent-configuration). When it's on, anyone who
+can edit the data model can certify. **Certify** first shows the file it will add under
+`agents/certified_queries/`, on the development branch you're on in
+[development mode](/docs/data-modeling/dev-mode), or on a new one named after
+the file, such as `certify-quarterly-revenue`. You can edit the file's name and
+content before you save it. The file
+[belongs to the `auto` space](/admin/ai/certified-queries#attaching-a-certified-query-to-a-space),
+which only Auto uses in a multi-agent setup. See
+[Certifying a query from chat](/admin/ai/certified-queries#certifying-a-query-from-chat)
+for making it available to another agent.
 
-- When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, anyone
-  who can edit the data model can. **Certify** saves the query to a file under
-  `agents/certified_queries/` on a development branch.
-- Otherwise, admins can, on agents other than Auto. **Certify** adds the query
-  to the agent's [space](/admin/ai/multi-agent#spaces) in Cube. An agent whose
-  space is linked to the configuration doesn't use queries certified this way.
-  To make **Certify** save to the data model, an admin sets the variable to
-  `true` (see [Limitations](/admin/ai#limitations)).
+{/* TODO: screenshot — the Certify dialog in chat with the file name and the file content, before saving */}
+
+The confirmation names the branch, and **Open in IDE** opens the file there.
+Until you merge the branch, only chats in development mode on that branch use
+the query.
+
+{/* TODO: screenshot — the Certify confirmation in chat, naming the development branch, with Open in IDE */}
+
+When agent configuration is off, admins can certify, on agents other than Auto.
+**Certify** adds the query to the agent's
+[space](/admin/ai/multi-agent#spaces) in Cube. An agent whose space is linked to
+the configuration doesn't use queries certified this way.
 
 ## Copying and rating an answer
 
@@ -194,15 +262,35 @@ instead.
 ## Queued messages
 
 You can send more messages while the agent is still answering, for example to
-narrow the question or add context it should take into account. These messages
+narrow the question or add details it should take into account. These messages
 wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
 reach it before the answer is done.
 
-To manage a queued message, use the buttons on its row:
+The queue starts folded, with the number of queued messages and the next one.
+Click the queue to see all of them. Each message fits on one row, so a long
+message is cut off: point to it to read the whole text.
 
-- **Edit** opens the message in the message input. Change it and press Enter
-  to save it in its place in the queue, or press Esc to cancel.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/ec89931a-c973-4fd2-8af2-a3bf1feb20ad/-/format/auto/-/quality/smart/queued-messages-light.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/36b2df23-2845-4bd3-b455-2794a45a15b0/-/format/auto/-/quality/smart/queued-messages-dark.png"
+    alt="Open queue above the message input, with the 2 queued label, two messages with their drag handles, and the Edit, Send now and Delete buttons on the first message"
+  />
+</Frame>
+
+To manage a queued message, use the buttons on its row. The first message
+always shows them. On the others, point to the message or move focus to it to
+see them.
+
+- **Edit** opens the message in the message input, and the queue stays open.
+  Change the message and press Enter to save it in its place in the queue, or
+  press Esc to cancel.
 - **Send now** stops the current answer and sends the message right away.
 - **Delete** removes the message from the queue.
 
@@ -210,7 +298,9 @@ With more than one message queued, drag a row by its handle to change the
 order in which the agent gets them. Once the agent takes a queued message,
 editing, moving, or deleting it has no effect.
 
-{/* TODO: screenshot — the queue above the message input with two queued messages, their drag handles, and the Edit, Send now and Delete buttons */}
+If you stop the answer, the queued messages stay in the queue. When you send a
+new message, the agent gets it first and then the queued messages. You can
+also click **Send now** on a queued message.
 
 ## Context usage
 
@@ -269,11 +359,9 @@ use the key as part of another shortcut. The shortcut works while the Cube tab
 is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
-Linux. To change it, go to **Preferences → Voice input → Dictation shortcut**.
-You can pick Right Command (⌘) on macOS or Right Alt on Windows and Linux, or
-turn the shortcut off. The choice is stored in your browser.
-
-{/* TODO: screenshot — Preferences with the Voice input section and the Dictation shortcut picker open */}
+Linux. To pick another key or turn the shortcut off, use
+[**Dictation shortcut**](/docs/preferences#voice-input) on the **Preferences**
+page.
 
 ### Recording limit
 
@@ -297,8 +385,8 @@ can't click it. Allow microphone access in your browser settings.
 
 ### Availability
 
-Voice input is not available in the [Google Sheets](/docs/integrations/google-sheets)
-add-on and the [Microsoft Excel](/docs/integrations/microsoft-excel) add-in.
+Voice input is not available in [Cube for Sheets](/docs/integrations/google-sheets)
+and [Cube for Excel](/docs/integrations/microsoft-excel).
 In an [embedded chat](/embedding/iframe/analytics-chat#voice-input), an
 [embedded dashboard](/embedding/iframe/dashboards#iframe-permissions), or a
 [Creator Mode](/embedding/iframe/creator-mode#ai) embed, the host page has to
@@ -343,8 +431,7 @@ close the chat sidebar, click **Hide sidebar**.
 **Recent chats** in the main sidebar on the left lists your chats, the most recent first. A
 spinner next to a chat means the agent is still answering in it, and a branch
 icon means the chat has data model changes. Recent chats doesn't list chats
-from a workbook's chat panel, the Google Sheets add-on, or the Microsoft Excel
-add-in.
+from a workbook's chat panel, Cube for Sheets, or Cube for Excel.
 
 {/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
 
@@ -363,12 +450,10 @@ rename it.
 In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
 **Chat history** in the panel header to reopen an earlier chat. In a workbook
 or a dashboard, it lists the chats started there and the chats not tied to a
-workbook. In the Semantic Model IDE, it lists all your chats in the deployment
-except those from the Google Sheets add-on and the Microsoft Excel add-in.
-Chats from the Google Sheets add-on or the Microsoft Excel add-in are under
-**Chat History** in the
-[Google Sheets](/docs/integrations/google-sheets#chat) or
-[Microsoft Excel](/docs/integrations/microsoft-excel#chat) pane.
+workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
+Chats from Cube for Sheets or Cube for Excel aren't in either list. They're
+under **Chat History** in the [Cube for Sheets](/docs/integrations/google-sheets#chat)
+or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
 
 <Frame>
   <img
@@ -419,9 +504,9 @@ messages the next time they open it.
   allowFullScreen
 />
 
-Someone without access to the chat sees **Chat not available**, and can
-[request access](/docs/organize-content/sharing#requesting-access) from its
-link.
+Someone without access to the chat sees **Chat not available**. If your
+account has [access requests](/docs/organize-content/sharing#requesting-access)
+turned on, they can request access from there.
 
 ## Embedding
 

@@ -1,0 +1,39 @@
+# Members of the time dimension contract tables: a time dimension with one
+# granularity per way a granularity is declared, a proxy over it and a view.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col_time
+        type: time
+        sql: col_time
+        granularities:
+          - name: half_year
+            interval: 6 months
+            origin: "2024-01-01"
+          - name: half_year_from_march
+            interval: 6 months
+            origin: "2024-03-01"
+          - name: month_from_tenth
+            interval: 1 month
+            offset: 9 days
+          - name: own_sql_month
+            interval: 1 month
+            sql: "{CUBE}.month_start"
+          - name: quarter
+            sql: "{CUBE}.fiscal_quarter_start"
+      - name: proxy_time
+        type: time
+        sql: "{col_time}"
+        granularities:
+          - name: own_half_year
+            interval: 6 months
+            origin: "2024-01-01"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col_time
+          - proxy_time

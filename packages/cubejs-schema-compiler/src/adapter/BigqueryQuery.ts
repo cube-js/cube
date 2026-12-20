@@ -89,10 +89,17 @@ export class BigqueryQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const [intervalFormatted, timeUnit] = this.formatInterval(interval);
     const beginOfTime = this.dateTimeCast('\'1970-01-01T00:00:00\'');
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    const sourceTs = this.dateTimeCast(source);
+    // DATETIME_DIFF counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `DATETIME_DIFF(${sourceTs}, ${originTs}, ${timeUnit})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+        IF(DATETIME_ADD(${originTs}, INTERVAL ${boundariesCrossed} ${timeUnit}) > ${sourceTs}, 1, 0))`;
 
-    return `(${this.dateTimeCast(`'${origin}'`)} + INTERVAL ${intervalFormatted} *
+    return `(${originTs} + INTERVAL ${intervalFormatted} *
       CAST(FLOOR(
-        DATETIME_DIFF(${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)}, ${timeUnit}) /
+        ${wholeUnitsElapsed} /
         DATETIME_DIFF(${beginOfTime} + INTERVAL ${intervalFormatted}, ${beginOfTime}, ${timeUnit})
       ) AS INT64))`;
   }
@@ -341,6 +348,10 @@ export class BigqueryQuery extends BaseQuery {
 
   public hllMerge(sql: string) {
     return `HLL_COUNT.MERGE(${sql})`;
+  }
+
+  public hllMergeOnly(sql: string) {
+    return `HLL_COUNT.MERGE_PARTIAL(${sql})`;
   }
 
   public countDistinctApprox(sql: string) {

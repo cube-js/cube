@@ -1,35 +1,146 @@
 ---
 title: Add a pre-aggregation
-description: Hands-on walkthrough of accepting a Playground pre-aggregation suggestion, updating the data model, and rerunning an accelerated query.
+description: Speed up a query with a pre-aggregation that Playground suggests, check that the query uses it, and find where to go after the Cube Core tutorial.
 ---
 
-In this step, we'll add a pre-aggregation to optimize the performance of a
-specific query. Pre-aggregations are a caching technique that massively reduces
-query time from seconds to milliseconds. They are extremely useful for speeding
-up queries that are run frequently.
+A [pre-aggregation][ref-pre-aggregations] is a table of aggregated results that
+Cube Core builds from your data and keeps in Cube Store. A query that a
+pre-aggregation can answer reads from it instead of the database, so it returns
+faster and doesn't load the database. In development mode, Cube Store runs inside
+the Cube Core container.
 
-From the **Build** tab, execute a query:
+In this step, you add a pre-aggregation for the query from the previous step, and
+check that the query uses it.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/shared/aadc3670.png" alt="Cube Developer Playground Screen showing query results" />
-</Frame>
+## Get a suggested pre-aggregation
 
-Just above the results, click on **Query was not accelerated with
-pre-aggregation** to bring up the pre-aggregation suggestion:
-
-<Frame>
-  <img src="https://static.cube.dev/docs/cube-core/getting-started/add-a-pre-aggregation/0f5c4d2a.png" alt="Cube Developer Playground Screen showing pre-aggregation suggestion" />
-</Frame>
-
-A pre-aggregation will be automatically suggested for the query;
-click **Add to the Data Model** and then retry the query in the
-Playground. This time, the query should be accelerated with a pre-aggregation:
+Open the **Playground** tab. Playground keeps the query from the previous step,
+`count` and `status` of `orders`. Click **Run Query**. At the right end of the
+toolbar, Playground shows whether a pre-aggregation served the query. No
+pre-aggregation serves it yet, so click **Query was not accelerated with
+pre-aggregation**:
 
 <Frame>
-  <img src="https://static.cube.dev/docs/cube-core/getting-started/add-a-pre-aggregation/1cf669e6.png" alt="Cube Developer Playground Screen querying a pre-aggregation" />
+  <img src="https://lgo0ecceic.ucarecd.net/e9c4df1f-c393-4a53-89e0-f66b1cdb48a5/-/format/auto/-/quality/smart/cube-core-playground-query-results.png" alt="Playground tab with the query results, the Run Query button, and the Query was not accelerated with pre-aggregation link at the right end of the toolbar" />
 </Frame>
 
-And with that, we conclude our Getting Started with Cube guide. If you'd like to
-learn more about Cube, [check out this page][next].
+The **Rollup Designer** opens with a pre-aggregation that can serve the query. It
+holds the query's measures and dimensions, and you can add or remove members
+on the left.
 
-[next]: /cube-core/getting-started/learn-more
+Under **Data Model Format**, pick **YAML**, then click the copy icon next to the
+definition:
+
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/d12845bd-8e28-4b03-8dad-1db64fa9ce52/-/format/auto/-/quality/smart/cube-core-rollup-designer.png" alt="Rollup Designer with Orders Count and Orders Status selected, the YAML definition of the main rollup with its copy icon, and the Data Model Format switch set to YAML" />
+</Frame>
+
+## Add it to the data model
+
+Open `model/cubes/orders.yml` in the project folder and replace the comments
+under `pre_aggregations` with the definition you copied. The definition is one
+item of the `pre_aggregations` list, so start its first line with `- ` and indent
+the other lines to line up with `name`:
+
+```yaml title="model/cubes/orders.yml"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - orders.count
+        dimensions:
+          - orders.status
+```
+
+Save the file. In development mode, Cube Core picks up the change without a
+restart.
+
+## Run the query again
+
+Close the **Rollup Designer** and click **Run Query** again. Cube Core builds the pre-aggregation in Cube Store,
+then serves the query from it. Playground shows **Query was accelerated with
+pre-aggregation**:
+
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/118af5a2-912f-4685-a380-e0a1dc2ff951/-/format/auto/-/quality/smart/cube-core-playground-query-accelerated.png" alt="Playground tab with the query results, the Run Query button, and Query was accelerated with pre-aggregation at the right end of the toolbar" />
+</Frame>
+
+To see the query that Cube Core ran, open the **Generated SQL** tab. The query
+reads from the pre-aggregation table in Cube Store, not from the `orders` table:
+
+```sql
+SELECT
+  "orders__status" "orders__status",
+  sum("orders__count") "orders__count"
+FROM
+  dev_pre_aggregations.orders_main AS "orders__main"
+GROUP BY
+  1
+ORDER BY
+  2 DESC
+LIMIT
+  10000
+```
+
+To check it through the REST (JSON) API, run the `curl` command from the
+[previous step][ref-query-data] again. The response now has a
+`usedPreAggregations` field with `dev_pre_aggregations.orders_main`.
+
+This query has no time dimension. To pre-aggregate a metric over time and keep
+the pre-aggregation up to date, see [Getting started with
+pre-aggregations][ref-getting-started-pre-aggregations].
+
+## Stop Cube Core
+
+To stop Cube Core and remove its container, run this command in the project
+folder:
+
+```bash
+docker compose down
+```
+
+Your configuration and data model stay in the project folder. To start Cube Core
+again, run `docker compose up -d`.
+
+## Next steps
+
+From here, you can:
+
+- **Model your data:** add cubes, joins and views. See [Data
+  modeling][ref-data-modeling].
+- **Connect tools and apps:** use the [SQL API][ref-sql-api] with a [BI
+  tool][ref-bi-tools], or the [REST (JSON) API][ref-rest-api], the [GraphQL
+  API][ref-graphql-api] and the [JavaScript SDK][ref-js-sdk] in an app.
+- **Speed up queries:** learn how Cube Core [caches query
+  results][ref-pre-aggregations] and how to [design
+  pre-aggregations][ref-getting-started-pre-aggregations].
+- **Control access:** [authenticate requests][ref-jwt] to the REST (JSON) and
+  GraphQL APIs with JSON Web Tokens, and requests to the SQL API with
+  [`check_sql_auth`][ref-sql-api-auth]. Then [limit what each user can
+  see][ref-access-control].
+- **Deploy to production:** [run Cube Core with Docker][ref-deployment], with
+  development mode off.
+
+## Limitations
+
+- On a data model that Playground generated in YAML, **Add to the Data Schema**
+  in the **Rollup Designer** fails with `'pre_aggregations' must be a sequence`.
+  Copy the definition into the file instead, as shown above
+  ([#10331](https://github.com/cube-js/cube/issues/10331)).
+
+[ref-pre-aggregations]: /docs/pre-aggregations
+[ref-getting-started-pre-aggregations]: /docs/pre-aggregations/getting-started-pre-aggregations
+[ref-data-modeling]: /docs/data-modeling/overview
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-bi-tools]: /admin/connect-to-data/visualization-tools
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
+[ref-js-sdk]: /reference/javascript-sdk
+[ref-jwt]: /embedding/authentication/jwt
+[ref-sql-api-auth]: /reference/core-data-apis/sql-api/security
+[ref-access-control]: /docs/data-modeling/access-control
+[ref-deployment]: /cube-core/deployment
+[ref-query-data]: /cube-core/getting-started/query-data

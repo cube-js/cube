@@ -1,8 +1,38 @@
 ---
 title: Auto-suspension
-description: Available on Starter and above plans.
+description: Suspend a Dedicated deployment automatically while nobody queries it, so it stops consuming CCUs, and know what that does to the queries that wake it.
 hidden: true
 ---
+
+Auto-suspension stops a deployment's API instances and refresh worker after a
+period without [activity](#what-counts-as-activity), and starts them again on
+the next request. While a deployment is suspended, it doesn't consume
+[CCUs][ref-deployment-pricing] for them. Use it for Dedicated deployments that
+nobody queries around the clock, such as a staging or demo deployment.
+
+<Warning>
+
+Don't turn on auto-suspension for a production deployment. Queries that wake a
+suspended deployment are slow and can fail, and its pre-aggregations go stale
+while it's suspended. See [effects on experience](#effects-on-experience).
+
+</Warning>
+
+Whether a deployment auto-suspends depends on its
+[type][ref-deployment-types]:
+
+- A [Shared deployment][ref-deployment-shared] suspends after 10 or 30
+  minutes without activity, depending on the account. On some accounts, it
+  doesn't suspend at all, and on some, the threshold also depends on the
+  deployment's version; see [suspending a deployment
+  manually](#suspending-a-deployment-manually). You can't change the
+  threshold. If the deployment's [configuration
+  flags][ref-configuration-flags] include **Enable instance keep-alive**, turn it on to keep the deployment running.
+- A [Dedicated deployment][ref-deployment-dedicated] suspends only if you
+  [turn on auto-suspension](#configuration), after the threshold you set.
+- A [Multi-cluster deployment][ref-deployment-multi-cluster] never suspends.
+
+## Turn on auto-suspension {#configuration}
 
 <Note>
 
@@ -10,127 +40,81 @@ Available on [Starter and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Cube Cloud can automatically suspend deployments when not in use to reduce
-[resource consumption][ref-deployment-pricing], which helps manage your spend.
+1. Go to **Settings → Configuration** of a Dedicated deployment.
+2. In the **Configuration flags** section, turn on
+   **Enable auto-suspension (not recommended)**.
+3. Under **Auto-suspension threshold**, pick how long the deployment waits
+   without activity before it suspends: from 10 minutes to 8 hours. The default
+   is 1 hour. On some accounts, the threshold is a slider in minutes, from 10 to
+   1,440, with a default of 10.
+4. Click **Apply**.
 
-<Warning>
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/auto-suspension/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration with Enable auto-suspension (not recommended) turned on and the Auto-suspension threshold drop-down" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/auto-suspension/configuration-flags-dark.png" alt="Configuration flags in Settings → Configuration with Enable auto-suspension (not recommended) turned on and the Auto-suspension threshold drop-down" />
+</Frame>
 
-Auto-suspension is useful for deployments that are not used 24/7, such as
-staging deployments. However, **auto-suspension shall not be used for production
-deployments**. See [effects on experience][self-effects] for details.
+A short threshold saves more CCUs, but the deployment suspends between bursts
+of queries more often, and each first query after a pause is slow. Pick a
+threshold longer than the usual gap between your users' queries.
 
-</Warning>
-
-<Info>
-
-Auto-suspension is not avaiable for [Multi-cluster deployments][ref-prod-multi-cluster].
-
-</Info>
-
-Auto-suspension will hibernate the deployment when **no** API
-requests that [count as activity](#what-counts-as-activity) are received after
-a period of time, and automatically resume the deployment when API requests
-start coming in again:
-
-```mermaid actions={false}
-flowchart TB
-  accTitle: Auto-suspension flowchart
-  accDescr: If the deployment received no API requests that count as activity within the threshold period, it is suspended. Otherwise, nothing changes.
-  A(["<b>Begin auto-suspension check</b>"]):::start
-  Q{{"Has the deployment received<br/>any API requests that count as<br/>activity within the threshold period?"}}:::ask
-  Y["<b>No change to deployment</b>"]:::out
-  N["<b>Deployment is suspended</b>"]:::out
-  A -.-> Q
-  Q -.->|<b class=yes>Yes</b>| Y
-  Q -.->|<b class=no>No</b>| N
-```
-
-[Shared deployments][ref-deployment-dev-instance] are auto-suspended
-automatically when not in use for 30 minutes, whereas [Dedicated
-deployments][ref-deployment-prod-cluster] can auto-suspend after no API
-requests that count as activity were received within a configurable time period.
-
-During auto-suspension, resources are monitored in 5 minute intervals. This
-means that if a deployment was suspended 4 minutes ago, and a request comes in,
-the deployment will resume immediately and 5 minute of CCU usage will be billed.
+Cube measures CCU consumption in [5-minute intervals][ref-pricing-resources],
+so a deployment that resumes a few minutes after it suspended is billed for
+the whole interval.
 
 ## What counts as activity
 
 Only these requests count as activity and reset the idle timer:
 
 - Data queries through any API: [REST (JSON) API][ref-rest-api] load and
-subscribe requests, [GraphQL API][ref-graphql-api], [SQL API][ref-sql-api],
-[DAX API][ref-dax-api], and [MDX API][ref-mdx-api]. A query counts whether its
-result comes from cache or the query fails.
+  subscribe requests, [GraphQL API][ref-graphql-api], [SQL API][ref-sql-api],
+  [DAX API][ref-dax-api], and [MDX API][ref-mdx-api]. A query counts whether its
+  result comes from cache or the query fails.
 - Any request to the [Orchestration API][ref-orchestration-api] jobs endpoint
-(`/v1/pre-aggregations/jobs`), such as submitting or polling pre-aggregation
-build jobs.
+  (`/v1/pre-aggregations/jobs`), such as submitting or polling pre-aggregation
+  build jobs.
 
 These requests do **not** count as activity:
 
 - Metadata requests (`/v1/meta`).
 - SQL generation (`/v1/sql`), dry runs (`/v1/dry-run`), and other requests
-that don't run a query.
+  that don't run a query.
 - Pre-aggregation refreshes by the [refresh worker][ref-refresh-worker] on
-their schedule.
+  their schedule.
 
-<Tip>
-
-To keep a deployment awake during work that sends no data queries, send a
-lightweight data query periodically. On a Dedicated deployment, you can also
-raise **Auto-suspension threshold** or turn auto-suspension off.
-
-</Tip>
+To keep a deployment running during work that sends no data queries, send a
+lightweight data query periodically. On a Shared deployment, if its
+[configuration flags][ref-configuration-flags] include **Enable instance
+keep-alive**, turn it on instead. On a Dedicated deployment, you can also raise
+**Auto-suspension threshold** or turn auto-suspension off.
 
 ## Effects on experience
 
-If auto-suspension is enabled, the behavior of your Cube Cloud deployment will
-experience some notable changes.
+While a deployment is suspended:
 
-When a deployment is auto-suspended:
+- Its API instances are stopped, so the compiled [data model][ref-data-model]
+  is discarded.
+- Its [refresh worker][ref-refresh-worker] is stopped, so pre-aggregations
+  aren't refreshed and go stale.
+- Its [monitoring integrations][ref-monitoring] are stopped, so no metrics or
+  logs are exported.
 
-- [Data model][ref-data-model] compilation artifacts are discarded since the
-API instances are de-provisioned.
-- [Refresh worker][ref-refresh-worker] is suspended, which stops pre-aggregation
-builds and prevents the pre-aggregations from being kept up-to-date.
-- [Monitoring integrations][ref-monitoring] are also suspended, which prevents
-the export of metrics and logs.
+When the deployment [resumes](#resuming-a-suspended-deployment):
 
-When a deployment is [resumed](#resuming-a-suspended-deployment) from auto-suspension:
-
-- [Data model][ref-data-model] compilation would need to be done from scratch.
-It applies to all tenants in case [multitenancy][ref-multitenancy] is set up.
-Consequently, one or more requests served after a deployment is resumed from
-auto-suspension are likely to have suboptimal performance.
-- [Refresh worker][ref-refresh-worker] would need to refresh all
-pre-aggregations that became stale during the suspension, competing for the
-query queue with API instances and compromising the end-user experience.
-- Until the deployment is fully resumed, the requests will be served by transient,
-on-demand API instances with limited performance. There are no guarantees for the
-[version][ref-cube-version] of Cube these API instances will be running.
-
-## Configuration
-
-To enable auto-suspension, navigate to **Settings → Configuration**
-of your Cube Cloud deployment and ensure that **Enable auto-suspension**
-is turned on:
-
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/auto-suspension/configuration-flags-light.png" alt="Configuration flags in Settings → Configuration with Enable auto-suspension turned on and the Auto-suspension threshold drop-down" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/auto-suspension/configuration-flags-dark.png" alt="Configuration flags in Settings → Configuration with Enable auto-suspension turned on and the Auto-suspension threshold drop-down" />
-</Frame>
-
-To configure how long Cube Cloud should wait before suspending
-the deployment, adjust **Auto-suspension threshold**. For best experience,
-it's not recommended to choose anything below 1 hour.
-
-The deployment will temporarily become unavailable for reconfiguration; this
-usually takes less than a minute.
+- Cube compiles the data model from scratch, for every tenant if you use
+  [multitenancy][ref-multitenancy]. The first requests after the resume are
+  slower.
+- The refresh worker refreshes every pre-aggregation that went stale. These
+  refreshes compete with API requests for the query queue, so queries can be
+  slower for a while.
+- Until the deployment's own API instances are ready, temporary API instances
+  with limited performance serve requests. They may run a different
+  [Cube version][ref-update-channels] than the deployment.
 
 ## Checking whether a deployment is suspended
 
 Go to **Admin → Deployments**. The **Status** column shows whether each
-deployment is currently suspended, without opening it.
+deployment is suspended right now.
 
 <Frame>
   <img
@@ -145,59 +129,69 @@ deployment is currently suspended, without opening it.
   />
 </Frame>
 
-<Warning>
+Opening a deployment in Cube resumes it, so check the **Status** column
+instead of opening the deployment.
 
-Opening a deployment in Cube resumes it, so browsing to a deployment is not a
-way to check whether it was suspended. The Deployments page reads stored state
-and leaves the deployment alone.
+A Multi-cluster deployment, or a Dedicated deployment with auto-suspension
+turned off, shows **Always on**. A Shared deployment shows **Active** while it
+runs, even on an account where it doesn't suspend.
 
-</Warning>
+To find deployments that nobody uses, rather than ones suspended right now, go
+to **Billing → Cost and usage** and, on the **Cost explorer** tab, set
+**Group by** to **Deployments**. This works for deployments that suspend:
+they consume CCUs only for the hours they run, so a low number means a
+deployment was rarely used. A deployment that doesn't suspend, e.g., a
+Dedicated one with auto-suspension turned off, consumes CCUs whether anyone
+queries it or not, so its row can't tell you that. This page doesn't resume
+deployments either.
 
-A deployment shows **Always on** when it never auto-suspends: a
-[Multi-cluster deployment][ref-prod-multi-cluster], or a
-[Dedicated deployment][ref-deployment-prod-cluster] with auto-suspension turned
-off.
+{/* TODO: screenshot — Cost explorer tab of Billing → Cost and usage with Group by set to Deployments */}
 
-To find deployments that are unused, rather than merely suspended right now, go
-to **Billing → Cost and usage** and group by deployment: for a
-[Shared deployment][ref-deployment-dev-instance],
-[CCU][ref-deployment-pricing] corresponds to the hours it was allocated. Like
-the Deployments page, this reads stored data and resumes nothing.
+## Resuming a suspended deployment {#resuming-a-suspended-deployment}
 
-## Resuming a suspended deployment
+A suspended deployment resumes when it receives a query through an API, or when
+you open it in Cube.
 
-To resume a suspended deployment, send a query to Cube using the API or by
-navigating to the deployment in Cube Cloud.
+It usually resumes in under 30 seconds. A large data model, with many cubes and
+views, takes longer to compile, and complex queries take longer to run, so the
+first query can take much longer. Resuming isn't guaranteed to finish within a
+set time, and the first query can fail. Retry it in your client, as you would
+any transient network error.
 
-<Warning>
+## Suspending a deployment manually
 
-Currently, Cube Cloud's auto-suspension feature cannot guarantee a 100% resume
-rate on the first query or a specific time frame for resume. While in most
-cases, deployment resumes within several seconds of the first query, there is
-still a possibility that it may take longer to resume your deployment. This can
-potentially lead to an error response code for the initial query.
+To suspend a deployment right away, e.g., one you won't use for a while, go to
+its **Settings → General**, find **Suspend deployment** in the **Danger zone**
+section, and click **Suspend**. To start it again, click **Resume** in the
+same row, which then reads **Resume deployment**.
 
-</Warning>
+Suspending works on Shared deployments, and on Dedicated deployments with
+auto-suspension turned on. On other deployments, **Suspend** has no effect: to
+suspend a Dedicated deployment manually, first [turn on
+auto-suspension](#configuration).
 
-Deployments typically resume in under 30 seconds, but can take significantly
-longer in certain situations depending on two major factors:
+Some Shared deployments don't have the **Suspend deployment** row, because
+Cube already stops them after 10 minutes without activity: those whose
+[version Cube manages][ref-managed-versions] and, on some accounts, those that
+run the newest version in their update channel. If one of them keeps
+running, see [the Suspend deployment row is missing][ref-missing-suspend-row].
 
-- **Data model:** How many cubes and views are defined.
-- **Query complexity:** How complicated the queries being sent to the API are
+{/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 
-Complex data models take more time to compile, and complex queries can cause
-response times to be significantly longer than usual.
-
-[ref-deployment-dev-instance]: /admin/deployment/deployment-types#shared
-[ref-deployment-prod-cluster]: /admin/deployment/deployment-types#dedicated
-[ref-prod-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-deployment-types]: /admin/deployment/deployment-types
+[ref-deployment-shared]: /admin/deployment/deployment-types#shared
+[ref-deployment-dedicated]: /admin/deployment/deployment-types#dedicated
+[ref-deployment-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-deployment-pricing]: /admin/account-billing/pricing
+[ref-pricing-resources]: /admin/account-billing/pricing#resources
 [ref-monitoring]: /admin/monitoring/monitoring-integrations
 [ref-data-model]: /docs/data-modeling/overview
 [ref-multitenancy]: /embedding/multitenancy
-[self-effects]: #effects-on-experience
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
-[ref-cube-version]: /admin/deployment#cube-version
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
+[ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
+[ref-missing-suspend-row]: /admin/deployment#the-suspend-deployment-row-is-missing
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api

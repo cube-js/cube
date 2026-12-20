@@ -1,29 +1,136 @@
 ---
 title: Qlik Sense
-description: Qlik Sense is a data visualization and business intelligence tool.
+description: Connect Qlik Sense to Cube to load data from your cubes and views into Qlik Sense apps through the SQL API.
 hidden: true
 ---
 
-[Qlik Sense](https://www.qlik.com/us/products/qlik-sense) is a data visualization
-and business intelligence tool.
+Connect [Qlik Sense](https://www.qlik.com/us/products/qlik-sense) to Cube to
+load data from your cubes and views into Qlik Sense apps through the [SQL
+API][ref-sql-api]. Qlik Sense treats Cube as a PostgreSQL database, so you need
+the SQL API credentials first. The steps work in Qlik Cloud and in
+client-managed Qlik Sense; steps that apply only to Qlik Cloud say so.
 
-## Connect from Cube Cloud
+## Connect from Cube
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Qlik Sense** to get
-detailed instructions.
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**, and open the **SQL API** tab. It shows the
+**Host**, **Port**, **Database**, **User** and **Password** that you enter in
+Qlik Sense. The database name differs for each [environment][ref-environments],
+so copy it from the environment you want Qlik Sense to query. Only users who can
+manage the deployment's secrets see the password; others ask an admin for it.
+If the tab shows no credentials, see
+[Troubleshooting][ref-sql-api-no-credentials].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+</Frame>
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Qlik Sense using the [SQL API][ref-sql-api].
+In Cube Core, the SQL API is off by default. Turn it on and set its
+credentials with the `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and
+`CUBEJS_SQL_PASSWORD` environment variables (see [SQL API
+configuration][ref-sql-api-config]).
 
-In Cube Core, the SQL API is disabled by default. Enable it and [configure
-the credentials](/reference/core-data-apis/sql-api#configuration) to
-connect to Qlik Sense.
+Qlik Sense must be able to reach the host and port where Cube Core runs. If you
+use Qlik Cloud and Cube Core runs in a private network, install a [Qlik Data
+Gateway - Direct Access][qlik-direct-access], and connect through it in step 3
+below.
 
-## Connecting from Qlik Sense
+## Create the connection in Qlik Sense
 
-Qlik Sense connects to Cube as to a Postgres database.
+1. Open your app in the **Data load editor** and click **Create new
+   connection**.
+2. In Qlik Cloud, select the **Space** that the connection belongs to.
+3. Select **PostgreSQL**. In Qlik Cloud, to connect through a [Direct Access
+   gateway][qlik-direct-access], select the PostgreSQL connector marked **via
+   Direct Access gateway** instead, and pick the gateway in **Direct Gateway**.
+4. Fill in the fields:
+
+   | Qlik Sense field | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host name** | **Host** | Host where Cube runs |
+   | **Port** | **Port** | `CUBEJS_PG_SQL_PORT` |
+   | **Database** | **Database** | Any name, such as `cube` |
+   | **Username** | **User** | `CUBEJS_SQL_USER` |
+   | **Password** | **Password** | `CUBEJS_SQL_PASSWORD` |
+
+5. Set **SSL Authentication setting**. On Cube, choose `require`. On Cube Core,
+   choose `disable`: the Cube Core SQL API doesn't accept TLS connections.
+6. Enter a **Name**, such as `Cube`, and click **Create**.
+
+## Load data from Cube
+
+Load each table with an aggregated query: wrap each measure in `MEASURE()`,
+and group by the dimensions your charts show. Qlik Sense loads the result into
+the app when the load script runs, and charts aggregate the loaded rows again.
+A count or a sum still adds up correctly in a chart that shows fewer dimensions
+than you loaded. An average or a distinct count doesn't, so load it in its own
+table, grouped by exactly the dimensions of the chart that shows it.
+
+Cube returns at most the [maximum row limit][ref-row-limit] (50,000 rows by
+default) for each query and drops the rest without an error. If a query can
+return more rows, raise **Maximum row limit** in [Model
+configuration][ref-max-row-limit] on Cube, or `CUBEJS_DB_QUERY_LIMIT` on Cube
+Core. To return every row of a query without a `LIMIT`, whatever its count, turn
+on [streaming mode][ref-sql-api-streaming] instead. It applies to the whole
+deployment, and streamed queries don't read pre-aggregations in Cube Store.
+
+For example, this load script loads the order count by status and month from
+an `orders` view:
+
+```text
+LIB CONNECT TO 'Cube';
+
+Orders:
+LOAD *;
+SQL SELECT
+  status,
+  DATE_TRUNC('month', created_at) AS created_month,
+  MEASURE(count) AS order_count
+FROM orders
+GROUP BY 1, 2;
+```
+
+`LIB CONNECT TO` takes the connection name you entered. For a connection in a
+shared space in Qlik Cloud, prefix it with the space name: `'Sales:Cube'`.
+Click **Load data** to run the script, then build sheets on the `Orders`
+table.
+
+Your cubes and views appear as tables, and their measures and dimensions as
+columns. To look up column names, click **Select data** on the connection.
+It inserts a query without `GROUP BY`, which Cube runs
+[ungrouped][ref-ungrouped] and returns one row per primary key. Add the
+`MEASURE()` calls and the `GROUP BY` clause before you load it.
+
+## Troubleshooting
+
+### Qlik Sense says the connection has been disabled
+
+Cube versions before v1.7.33 close the connection when Qlik Sense lists a
+table's columns. Upgrade Cube Core to v1.7.33 or later. On Cube, check the
+**Version** field under **Settings → General** (see [Cube
+version][ref-cube-version]). If it's older than v1.7.33, choose v1.7.33 or
+later in the **Version** drop-down and save. If the drop-down doesn't list one,
+switch to the regular [update channel][ref-update-channels].
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Update channel switch, the Version drop-down and the Auto-upgrade toggle" />
+</Frame>
 
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-environments]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-sql-api-no-credentials]: /admin/deployment/environments#the-sql-api-tab-shows-no-credentials
+[ref-ungrouped]: /reference/core-data-apis/sql-api/query-format#aggregated-and-non-aggregated-queries
+[ref-cube-version]: /admin/deployment/cube-version
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-row-limit]: /reference/core-data-apis/queries#row-limit
+[ref-max-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[qlik-direct-access]: https://help.qlik.com/en-US/cloud-services/Subsystems/Hub/Content/Sense_Hub/Gateways/direct-access-gateway.htm

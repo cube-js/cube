@@ -1,212 +1,353 @@
 ---
-title: Snowflake Semantic Views Integration
-sidebarTitle: Snowflake Semantic Views
-description: Snowflake Semantic Views integration is available in Cube on the Enterprise plan.
+title: Snowflake Semantic Views
+description: Pull Snowflake semantic views into your Cube data model, or push Cube views to Snowflake as semantic views.
 ---
 
 <Warning>
 
-Snowflake Semantic Views integration is in preview. Reach out to the [Cube support team](/admin/account-billing/support) to activate it for your account.
+Snowflake semantic view sync is currently in preview, and the user experience
+may still change. Reach out to the [Cube support
+team](/admin/account-billing/support) to activate this feature for your account.
 
 </Warning>
 
 <Note>
 
-Snowflake Semantic Views integration is available in Cube on the [Enterprise plan](https://cube.dev/pricing).
+Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-Cube supports bi-directional integration with Snowflake Semantic Views. This integration enables you to author views in Cube and use them in Snowflake, or work with Snowflake semantic views directly in Cube. This ensures consistency between your Cube definitions and Snowflake's semantic layer, allowing teams to work in their preferred environment.
+Cube syncs your data model with [Snowflake semantic
+views](https://docs.snowflake.com/en/user-guide/views-semantic/overview) in both
+directions:
 
-## Overview
+- **Pull** turns semantic views defined in Snowflake into cubes and views. Use
+  it to start a Cube data model from definitions that already exist in
+  Snowflake.
+- **Push** creates Snowflake semantic views from Cube views. Use it to give
+  people and tools that work in Snowflake the same measures and dimensions as
+  Cube.
 
-The Snowflake Semantic Views integration provides two-way synchronization between Cube and Snowflake:
+Each pull or push is a one-off run: Cube doesn't sync on its own. You start a
+run in the IDE, from **Integrations → Snowflake semantic views**, or through the
+[Platform API](#automate-with-the-platform-api).
 
-- **Pull integration**: Pull semantic views from Snowflake and turn them into cubes and views in Cube
-- **Push integration**: Push Cube views into Snowflake as native semantic views
+{/* TODO: screenshot — IDE header with the Integrations menu open and the Snowflake semantic views submenu showing Push and Pull */}
 
-This bi-directional approach ensures that your semantic layer definitions remain consistent across both platforms, regardless of where they are authored.
+## Prerequisites
 
-## Pull Integration
+- The deployment has a [Snowflake data source][ref-snowflake]. The **Snowflake
+  semantic views** item appears in the **Integrations** menu only when it does.
+- In the IDE, you're in [development mode][ref-dev-mode]. Outside it, the item
+  is disabled. A pull writes files to your development branch, and a push reads
+  the views defined on it.
+- You have the **Edit data model** and **Query data sources with SQL**
+  [permissions][ref-custom-roles] on the deployment, in the IDE and through the
+  API alike.
+- The data source's Snowflake role, set with
+  [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the database and
+  the schema you pull from or push to, and on the warehouse set with
+  [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse].
+- For a pull, the role has a privilege on each semantic view you pull, such as
+  `REFERENCES`, so that it can list and describe the view.
 
-From the IDE, users can pull semantic views from Snowflake and turn them into cubes and views in Cube. The pull integration generates code files with cube and view definitions in your Cube repository, making it easy to work with existing Snowflake semantic views.
+A push also needs:
 
-### How it works
+- **Enable DDL operations in SQL**, a [configuration flag][ref-config-flags]
+  under **Settings → Configuration**. Until you turn it on, **Push** is disabled
+  in the menu, and a push request through the API returns HTTP `400`.
+- These privileges for the role: `CREATE SEMANTIC VIEW` on the schema you push
+  to, and `SELECT` on the tables the views read. If a pushed view includes a
+  [cube defined with `sql`](#cubes-defined-with-sql), the role also needs
+  `CREATE VIEW` on the schema.
 
-1. In the IDE, enter dev mode, then open **Integrations** → **Snowflake semantic views** → **Pull**
-2. Enter the Snowflake **Schema** that contains the semantic views
-3. In **Views**, list the semantic views to pull, separated by commas, where `*` matches any characters. Leave it empty to pull every semantic view in the schema. Cube then skips any semantic view it can't describe or convert into cubes, and pulls the rest
-4. Optionally, change the **Path** for the generated files and the **Name prefix** and **Title prefix** of the generated cubes and views. If the deployment has more than one Snowflake data source, pick one under **Data source**
-5. Click **Start pull**. Cube generates the corresponding cube and view definitions and adds the files to your branch
+## Pull semantic views into Cube
+
+A pull generates YAML files with cubes and views from the semantic views in one
+Snowflake schema, and adds them to your development branch.
+
+1. In the IDE, open **Integrations → Snowflake semantic views → Pull**.
+2. In **Schema**, enter the Snowflake schema that holds the semantic views, as
+   Snowflake shows it. It starts as the deployment's
+   [`CUBEJS_DB_SCHEMA`][ref-env-schema], or `PUBLIC`.
+3. In **Views**, list the semantic views to pull, separated by commas. `*`
+   matches any characters, as in `SALES_*`. Leave it empty to pull every
+   semantic view in the schema.
+4. Optionally, change where the files go (**Path**, `/model/views` by default)
+   and the prefixes of the generated names (**Name prefix**, `snow_sv_`) and
+   titles (**Title prefix**, `(SF) `). If the deployment has more than one
+   Snowflake data source, choose one under **Data source**.
+5. Click **Start pull**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-light.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-dark.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
 </Frame>
 
-This allows you to leverage existing Snowflake semantic views in Cube without manual conversion, ensuring consistency between your Snowflake and Cube definitions.
+The pull runs in the background. Each semantic view becomes one file, named
+from the **Name prefix**, the view's name in lower case and `_view`: `ORDERS`
+becomes `snow_sv_orders_view.yml`. The file holds a cube for each of the
+semantic view's tables, joined as its relationships say, and a view over them
+titled with the **Title prefix**. Pulling the same semantic view again
+overwrites its file.
 
-## Push Integration
+When **Views** is empty, Cube skips any semantic view it can't describe or
+convert, and pulls the rest. To see which ones it skipped, list the pull's runs
+through the API (see [Run history](#run-history)). When you list views or
+patterns, the pull fails if it can't pull one of the views they match, and
+writes nothing.
 
-Alternatively, you can push Cube views into Snowflake as native semantic views. The push integration creates DDL from Cube's definitions and executes it in Snowflake, creating Snowflake Semantic Views that match your Cube schema.
+## Push Cube views to Snowflake
 
-### How it works
+A push creates a Snowflake semantic view for each Cube view you choose. Push
+again after you change a view: Cube replaces the semantic view and keeps the
+grants on it.
 
-1. In the IDE, enter dev mode, then open **Integrations** → **Snowflake semantic views** → **Push**
-2. Select the Cube views you want to push, then set the Snowflake **Schema** and the **Prefix** for the semantic view names
-3. Click **Next**. Cube generates DDL statements from your Cube view definitions and validates them. Each view is marked as valid or not valid, and you can click a view to preview its DDL or see why it can't be pushed
-4. Click **Push to Snowflake**. Cube executes the DDL for the valid views in your Snowflake account, creating native Snowflake Semantic Views that match your Cube views
+1. In the IDE, open **Integrations → Snowflake semantic views → Push**.
+2. Select the views to push. In **Schema**, enter the Snowflake schema to create
+   the semantic views in. In **Prefix**, set the prefix of their names, `CUBE_`
+   by default. If the deployment has more than one Snowflake data source, choose
+   one under **Data source**.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-light.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-dark.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
-</Frame>
+   {/* TODO: screenshot — Push to Snowflake semantic views dialog, first step, with view checkboxes and the Schema and Prefix fields */}
 
-This enables you to use Cube-authored views directly in Snowflake, maintaining consistency across both platforms.
+3. Click **Next**. Cube converts each view without changing anything in
+   Snowflake, and marks it valid or not valid. Click a view to see its DDL, or
+   why it can't be pushed (see [What can be pushed](#what-can-be-pushed)).
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-light.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/push-validation-dark.png" alt="Push to Snowflake semantic views dialog with the validation summary, the DDL preview of a valid view, and one view flagged as not valid" />
+   </Frame>
+
+4. Click **Push to Snowflake**. Cube runs the DDL of the valid views in the
+   background.
+
+A semantic view's name is the prefix and the view's name in upper case: with
+the `CUBE_` prefix, the `orders_view` view becomes `CUBE_ORDERS_VIEW` in the
+schema you chose.
+
+Snowflake can't roll back what a push has already created. When Snowflake fails
+a push partway, for example on a missing grant, the semantic views and the
+[helper views](#cubes-defined-with-sql) created before the failure stay in
+Snowflake. Fix the cause and push again: Cube replaces them.
 
 ### Cubes defined with `sql`
 
-When a cube uses the `sql` property with a plain SQL string, Cube creates a helper
-Snowflake view named `CUBE_SV_SRC_<CUBENAME>` in a configurable schema (defaults to
-`PUBLIC`) and uses that view as the source for the semantic view. For example:
-`sql: "SELECT id, status FROM raw.orders"`.
+When a cube in a pushed view reads from a SQL query, such as `sql: SELECT id,
+status FROM raw.orders`, Cube creates a helper view from that query in the
+schema you push to. Its name is `CUBE_SV_SRC_` and the cube's name in upper
+case. The semantic view reads from it. A cube that reads a table with
+`sql_table`, such as `sql_table: raw.orders`, needs no helper view.
 
-Note that if you're simply referencing a table, use `sql_table` instead, as it's the
-recommended approach for straightforward table access (e.g., `sql_table: MY_SCHEMA.MY_TABLE`).
+### What can be pushed
 
-### Prerequisites
+The views below are marked not valid when you click **Next**.
+They keep working in Cube: change them, or leave them out of the push.
 
-The push integration executes DDL statements in Snowflake. To successfully create
-semantic views, ensure the following:
+- **JavaScript models.** The view and its cubes must be defined in YAML files.
+- **Templated `sql` in a cube.** Cube makes a helper view only from literal
+  Snowflake SQL, not from Jinja, `{CUBE}` references or other templating.
+- **Joins other than column equality.** A join must compare one column of each
+  cube with `=`, as in `{orders}.user_id = {users}.id`. Function calls, other
+  operators, `OR` and constant conditions such as `1 = 1` don't convert.
+- **Some measures.** A measure converts when its type is `count`,
+  `count_distinct`, `count_distinct_approx`, `sum`, `avg`, `min` or `max`. A
+  `number`, `string`, `time` or `boolean` measure converts when its `sql`
+  aggregates columns or references other measures of the same cube.
+  Multi-stage measures and references to another cube's measures don't
+  convert. A `count` measure without `sql` needs a primary key on a plain
+  column.
+- **Dimensions that reference a measure.** Only measures can reference
+  measures.
 
-- **Enable DDL operations in SQL** for your Cube deployment. In the Cube UI, go to
-  the deployment's **Settings** → **Configuration** and turn on **Enable DDL
-  operations in SQL** under **Configuration flags**. Without this setting, Cube
-  rejects the DDL statements that the push integration generates.
-- The Snowflake role configured for your Cube data source (via [`CUBEJS_DB_SNOWFLAKE_ROLE`](/reference/configuration/environment-variables#cubejs_db_snowflake_role))
-  has privileges to create semantic views in the target database and schema
-  (`CREATE SEMANTIC VIEW` on the schema, plus `USAGE` on the parent database and schema).
-  If any cube uses a plain SQL string in its `sql` property, the role also needs
-  `CREATE VIEW` privileges on the schema where helper views are created (which defaults to `PUBLIC`).
-- The role has `USAGE` on the warehouse specified by [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse)
-  and `SELECT` on the underlying tables referenced by the view.
-- [`CUBEJS_DB_SNOWFLAKE_QUOTED_IDENTIFIERS_IGNORE_CASE`](/reference/configuration/environment-variables#cubejs_db_snowflake_quoted_identifiers_ignore_case)
-  is set consistently with how identifiers are defined in your Cube data model. The
-  default value is `false`.
+Segments, hierarchies, custom granularities, access policies and
+pre-aggregations have no Snowflake counterpart, and the push leaves them out.
 
-If a push fails with a permissions error, verify that **Enable DDL operations in SQL** is
-turned on in the deployment's **Settings** → **Configuration** and that the configured role has the
-required privileges listed above. See [Snowflake data source configuration](/admin/connect-to-data/data-sources/snowflake)
-for the full list of relevant environment variables.
+## Automate with the Platform API
 
-### Limitations
-
-Cube's data modeling layer is broader than what can be expressed natively in
-Snowflake Semantic Views today, so not every Cube view can be pushed as-is. Views
-that rely on the features below will continue to work in Cube, and the push
-wizard will flag them during validation so you can adjust them or keep them in
-Cube only.
-
-When pushing a Cube view to Snowflake, the following are currently not supported:
-
-- **Cubes with templated `sql`.** If a cube's `sql` property uses template
-  expressions (e.g., Jinja or dbt `{{ source(...) }}` syntax), it can't be
-  pushed. See [Cubes defined with `sql`](#cubes-defined-with-sql) for details on
-  what SQL patterns are supported.
-- **Cubes without a single-column primary key.** Every cube needs a
-  `primary_key` dimension that resolves to a single physical column. Composite
-  primary keys and primary keys defined as SQL expressions aren't supported.
-- **Non-equi joins and expression-based joins.** Joins must be simple equality
-  joins between columns. Function calls (e.g., `LOWER({CUBE}.user_id) = {users.id}`),
-  inequality operators, `OR` conditions, and other expression-based join
-  conditions can't be translated.
-- **Joins that don't reference a primary key.** The referenced side of every
-  join must be the primary key of the target cube. Snowflake Semantic Views
-  requires referenced columns to be a primary or unique key.
-- **Measure types beyond the basic aggregates.** Snowflake Semantic Views
-  natively supports `count`, `count_distinct`, `sum`, `avg`, `min`, and `max`.
-  Cube measures that combine other measures, apply per-measure filters, or use
-  rolling windows don't have a direct equivalent and can't be pushed.
-- **Advanced Cube features without a Snowflake equivalent.** Segments, access
-  policies, hierarchies, time-dimension granularities, view-level filters, and
-  pre-aggregations are skipped during the push.
-
-We're working closely with Snowflake to expand coverage as Snowflake Semantic
-Views evolves.
-
-## Use the Platform API
-
-You can start a push or pull through the [Platform API](/api-reference/introduction) and poll its progress. Use your tenant URL (`https://<tenant>.cubecloud.dev`), deployment ID, and an API key in the `Authorization: Api-Key <key>` header. You can also use `Authorization: Bearer <oauth-token>` with the `deployment.write` scope. Starting a push or pull requires schema-update and SQL Runner read access to the deployment; checking progress and listing runs require schema-read or schema-update access; cancelling a run requires schema-update access. Push additionally requires [DDL operations](#prerequisites) to be enabled.
+Through the [Platform API][ref-platform-api] you can start pushes and pulls from
+a script or CI, follow their progress, and list or cancel runs. Send requests to
+your tenant URL, `https://<tenant>.cubecloud.dev`, with an API key, or an
+OAuth token with the `deployment.write` scope, in the `Authorization: Bearer
+<token>` header (see [authentication][ref-api-auth]). The [Cube CLI][ref-cli]
+sends the same requests with `cube api`, using the credentials you saved with
+`cube login`. Each path takes the deployment's ID, `{deploymentId}` in the
+table and `DEPLOYMENT_ID` in the examples. Copy it from the deployment's
+settings, or list it with `cube deployments list` (see [find a
+deployment][ref-find-deployment]).
 
 | Action | Push | Pull |
 | --- | --- | --- |
-| Start | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
-| Check progress | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
-| Get result | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result` |
-| List runs | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs` | `GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls` |
-| Cancel | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}` | `DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}` |
+| Start | [`POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs`][api-push-start] | [`POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls`][api-pull-start] |
+| Check progress | [`GET …/snowflake-semantic-view-syncs/{syncJobId}`][api-push-status] | [`GET …/snowflake-semantic-view-pulls/{syncJobId}`][api-pull-status] |
+| Get the result | [`GET …/snowflake-semantic-view-syncs/{syncJobId}/result`][api-push-result] | [`GET …/snowflake-semantic-view-pulls/{syncJobId}/result`][api-pull-result] |
+| List runs | [`GET …/snowflake-semantic-view-syncs`][api-push-runs] | [`GET …/snowflake-semantic-view-pulls`][api-pull-runs] |
+| Cancel | [`DELETE …/snowflake-semantic-view-syncs/{syncJobId}`][api-push-cancel] | [`DELETE …/snowflake-semantic-view-pulls/{syncJobId}`][api-pull-cancel] |
 
-Set the start-request fields for the direction you need:
+Starting a run needs the permissions in [Prerequisites](#prerequisites).
+Following and listing runs needs **View data model**, and cancelling one needs
+**Edit data model** (see [custom roles][ref-custom-roles]).
 
-- **Push:** Send `schema`, a `prefix` for the Snowflake semantic view names, and an array of Cube `viewNames`.
-- **Pull:** Send `schema` and a repository-relative `outputPath`. Optionally specify Snowflake semantic `viewNames` (including `*` patterns), or omit them to pull every semantic view in the schema that Cube can describe and convert. The run then ends as `PARTIAL` if it skips any.
-- **Branch:** Either request accepts `branchName`, which defaults to the deployment's deploy branch. A pull commits generated files to that branch, so use an existing review branch to inspect the changes first.
-- **Retries:** Either request accepts an optional UUID `idempotencyKey`. Retry with the same key and inputs to get the original job; use a new key when the inputs change.
+A push or pull start request runs against `branchName`, which defaults to the
+deployment's deploy branch. A pull commits its files to that branch, so set
+`branchName` to an existing review branch to check the files before they're
+deployed. The pull doesn't create the branch: a name that matches none fails
+the request.
 
-For example, start a push with:
+To retry a request safely, send the same UUID `idempotencyKey` with the same
+inputs: you get the original run back instead of a new one.
+
+A push request takes the Snowflake `schema`, the `prefix` of the semantic view
+names, and the Cube `viewNames`:
+
+<Tabs>
+<Tab title="CLI">
 
 ```bash
-curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-syncs" \
-  -H "Authorization: Api-Key <api-key>" \
+cube api POST /api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-syncs \
+  -d '{"schema":"ECOMMERCE","prefix":"CUBE_","viewNames":["orders_view"]}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-syncs" \
+  -H "Authorization: Bearer <api-key>" \
   -H "Content-Type: application/json" \
   -d '{"schema":"ECOMMERCE","prefix":"CUBE_","viewNames":["orders_view"]}'
 ```
 
-Or pull a semantic view into a review branch:
+</Tab>
+</Tabs>
+
+Unlike the IDE, the API doesn't let you leave out the views that can't be
+converted before a push. Cube converts every view you name before it changes
+anything in Snowflake. If one can't be converted, the run fails with
+`UNSUPPORTED_MODEL` and pushes nothing.
+
+A pull request takes the Snowflake `schema` and the repository-relative
+`outputPath`. Add semantic `viewNames`, `*` patterns included, or leave them out
+to pull the whole schema. `namePrefix` and `titlePrefix` default to `snow_sv_`
+and `(SF) `, as in the IDE:
+
+<Tabs>
+<Tab title="CLI">
 
 ```bash
-curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/<deploymentId>/snowflake-semantic-view-pulls" \
-  -H "Authorization: Api-Key <api-key>" \
-  -H "Content-Type: application/json" \
-  -d '{"schema":"ECOMMERCE","outputPath":"model/snowflake","viewNames":["ORDERS_VIEW"],"branchName":"review-snowflake-views"}'
+cube api POST /api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-pulls \
+  -d '{"schema":"ECOMMERCE","outputPath":"model/views","viewNames":["ORDERS_VIEW"],"branchName":"review-snowflake-views"}'
 ```
 
-Each start request returns HTTP `202` with a `syncJobId` and `workflowId`. Use the `syncJobId` on the corresponding status endpoint above. Its `progress` object contains `stage` and `percentComplete`; `COMPLETED` and `FAILED` are terminal statuses. If a job fails, inspect its `error`. After `COMPLETED`, request the result endpoint. The result returns `viewCount`, `completedAt`, and `durationMs`; pull results also include `generatedFiles` with their paths.
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/snowflake-semantic-view-pulls" \
+  -H "Authorization: Bearer <api-key>" \
+  -H "Content-Type: application/json" \
+  -d '{"schema":"ECOMMERCE","outputPath":"model/views","viewNames":["ORDERS_VIEW"],"branchName":"review-snowflake-views"}'
+```
+
+</Tab>
+</Tabs>
+
+A start request returns HTTP `202` with a `syncJobId`. Poll the status endpoint
+with it. It returns the `progress`, with the `stage` and `percentComplete`, a
+top-level `status`, and the run's record as `run`. Poll until `run.status` is one
+of the final statuses in [Run history](#run-history). When `run.status` is
+`COMPLETED`, or `PARTIAL` for a pull, the result endpoint returns `viewCount`,
+`completedAt` and `durationMs`, and for a pull, the paths of the
+`generatedFiles`.
 
 ### Run history
 
-Every push and pull is recorded as a run, including runs started from the IDE. The status endpoint returns it as `run` (`null` for runs started before run history was available), and the list endpoints return the deployment's runs newest first as `items` with `pageInfo`. Page through them with the `first` (default `25`, maximum `100`) and `after` query parameters, passing the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
+Cube records every push and pull as a run, including the ones started in the
+IDE. The list endpoints return the deployment's runs, newest first, as
+`items`. To page through them, pass `first` (25 by default, at most 100) and
+the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
 
-- `status`: `QUEUED`, `RUNNING`, or `CANCELLING` while active; `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED` once ended. `PARTIAL` is a whole-schema pull that left out views it could not describe or convert. The top-level `status` reads `COMPLETED` for a `PARTIAL` run and `FAILED` for a cancelled one, so use `run.status` to tell them apart.
-- `trigger`: `manual` for a run started in the IDE, `api` for every other run; `client`: `ide` for a run started in the IDE, `console` for one started elsewhere in the Cube UI (`trigger` is then `api`), `cli` for the Cube CLI, and `api` for other API calls.
-- `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt`, and `durationMs`.
-- `views`: each view's `viewName` and `outcome` (`pushed`, `pulled`, or `skipped`). Pushed views include `ddlSha256`, a hash of the DDL that ran, so you can tell whether a view changed between runs.
-- `error`: set when the run failed, as `code`, `message`, and a `hint` with the next step (`null` for `UNKNOWN`).
+- `status`: `QUEUED`, `RUNNING` or `CANCELLING` while it's active; `COMPLETED`,
+  `PARTIAL`, `FAILED` or `CANCELLED` once it ends. `PARTIAL` is a whole-schema
+  pull that skipped some semantic views. The top-level `status` reads
+  `COMPLETED` for a partial run and `FAILED` for a cancelled one, so check
+  `run.status` to tell them apart.
+- `trigger` and `client`: where the run started. `manual` and `ide` for the
+  IDE. Otherwise `trigger` is `api`, and `client` is `console` for a request
+  signed in with a Cube session, `cli` for one sent with the Cube CLI's
+  `cube api` command, or `api` for any other.
+- `createdAt`, `startedAt`, `completedAt`, `cancelRequestedAt` and `durationMs`.
+- `views`: each view's `viewName` and its `outcome`: `pushed`, `pulled` or
+  `skipped`. A pushed view also has `ddlSha256`, a hash of its DDL, so you can
+  tell whether it changed between runs.
+- `error`: why the run failed, as a `code`, a `message` and a `hint` (see [Fix a
+  failed run](#fix-a-failed-run)).
 
-| Error code | Meaning |
-| --- | --- |
-| `TIMEOUT` | The run ran out of time. Retry it, or sync fewer views at once. |
-| `UNSUPPORTED_MODEL` | In a push, a selected view uses something a Snowflake semantic view cannot express. See [Limitations](#limitations). In a pull, Cube cannot convert a semantic view into cubes: one the pull selects by name or pattern, or every semantic view in the schema. |
-| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema. |
-| `VIEW_NOT_MATCHED` | A requested view name matched no semantic view in the schema. |
-| `DESCRIBE_FAILED` | Snowflake could not describe a semantic view the pull selected. |
-| `VIEW_NAME_COLLISION` | A pull would write two semantic views to the same file: their names differ only in case or in characters other than letters, digits, and underscores. Rename one of them in Snowflake, or leave one out of the pull. |
-| `NOT_FOUND_OR_UNAUTHORIZED` | The schema does not exist, or the data source's Snowflake role cannot use it. |
-| `INSUFFICIENT_PRIVILEGES` | The Snowflake role lacks a privilege the run needs. See [Prerequisites](#prerequisites). |
-| `AUTH_FAILED` | Snowflake rejected the data source's credentials. |
-| `NO_CURRENT_DATABASE` | Snowflake ran the run's statement in a session with no current database. Set a database on the data source with [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name). |
-| `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statement in a session with no active warehouse. Set a warehouse on the data source with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`](/reference/configuration/environment-variables#cubejs_db_snowflake_warehouse), and check that the data source's Snowflake role has `USAGE` on it. |
-| `UNKNOWN` | Any other failure; `message` has the details. |
+### Cancel a run
 
-To cancel an active run, send `DELETE` to its status endpoint. It returns HTTP `202` with the `syncJobId`; poll the status endpoint until `run.status` is `CANCELLED`, or another terminal status if the run ended first. Cancelling a run that has already ended returns HTTP `409`, and one that is not this deployment's returns HTTP `404`. Semantic views already pushed stay in Snowflake, and files already committed stay on the branch.
+To stop an active run, send `DELETE` to its status endpoint. Cube returns HTTP
+`202`; poll the status endpoint until `run.status` is `CANCELLED`, or another
+final status if the run ended first. A run that has already ended returns HTTP
+`409`. A cancelled push keeps the semantic views and helper views it has already
+created, and a cancelled pull keeps the files it has already committed to the
+branch.
 
-See the [Snowflake Semantic View Sync API reference](/api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views) for request and response schemas, including optional fields.
+## Fix a failed run
 
-## Benefits
+When a run you started in the IDE fails, click **View details** on the error
+to read the full message. You also get a
+[notification][ref-inbox] in your inbox when a run finishes or fails.
 
-The Snowflake Semantic Views integration provides several advantages:
+{/* TODO: screenshot — Snowflake pull failed error toast with the View details button */}
 
-- **Consistency**: Keep your semantic layer definitions synchronized between Cube and Snowflake
-- **Flexibility**: Work in your preferred environment—author in Cube or Snowflake
-- **Efficiency**: Automatically generate definitions without manual conversion
-- **Collaboration**: Enable teams to work in their preferred tools while maintaining consistency
+A push that Snowflake fails partway leaves the semantic views it has already
+created. Fix the cause and push again to replace them (see [Push Cube views to
+Snowflake](#push-cube-views-to-snowflake)).
+
+Through the API, a failed run's `error.code` says what went wrong:
+
+| Code | Cause | What to do |
+| --- | --- | --- |
+| `TIMEOUT` | The run ran out of time. | Retry it, or push or pull fewer views at once. |
+| `UNSUPPORTED_MODEL` | A pushed view uses something a semantic view can't express, a pull can't convert a semantic view you named, or a whole-schema pull can't convert any. | For a push, see [What can be pushed](#what-can-be-pushed). For a pull that names semantic views, the `message` says why one failed but not which, so pull them one at a time to find it, and leave it out. If a whole-schema pull converted none, no semantic view in that schema can be pulled. |
+| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema, or the schema name matches several schemas that differ only in case. | Check the schema name, typed as Snowflake shows it, and that the role can see the semantic views in it. |
+| `VIEW_NOT_MATCHED` | A name or pattern in a pull's `viewNames` matched no semantic view. | Compare it with the semantic views that the `message` lists. |
+| `DESCRIBE_FAILED` | Snowflake couldn't describe a semantic view the pull selected. | Check that the role can describe it, or leave it out of the pull. |
+| `VIEW_NAME_COLLISION` | A pull would write two semantic views to the same file: their names differ only in case or in characters other than letters, digits and underscores. | Rename one of them in Snowflake, or leave one out of the pull. |
+| `NOT_FOUND_OR_UNAUTHORIZED` | The schema doesn't exist, or the role can't use it. | Check the schema name and the role's `USAGE` on it. |
+| `INSUFFICIENT_PRIVILEGES` | The role lacks a privilege the run needs. | Grant the privileges in [Prerequisites](#prerequisites). |
+| `AUTH_FAILED` | Snowflake rejected the data source's credentials. | Check the [data source's credentials][ref-snowflake]. |
+| `NO_CURRENT_DATABASE` | Snowflake ran the run's statements with no current database. | Set a database on the data source with [`CUBEJS_DB_NAME`][ref-env-db-name]. |
+| `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statements with no active warehouse. | Set a warehouse with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse], and check that the role has `USAGE` on it. |
+| `UNKNOWN` | Any other failure. | Read the `message`. |
+
+## Limitations
+
+- A push doesn't convert a measure's `filters` or `rolling_window`: the
+  semantic view's metric aggregates every row, with no window. Leave such
+  measures out of the views you push.
+
+[ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-env-role]: /reference/configuration/environment-variables#cubejs_db_snowflake_role
+[ref-env-warehouse]: /reference/configuration/environment-variables#cubejs_db_snowflake_warehouse
+[ref-env-schema]: /reference/configuration/environment-variables#cubejs_db_schema
+[ref-env-db-name]: /reference/configuration/environment-variables#cubejs_db_name
+[ref-platform-api]: /api-reference/introduction
+[ref-api-auth]: /api-reference/authentication
+[ref-cli]: /reference/cli
+[ref-find-deployment]: /admin/deployment#list-of-deployments
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-inbox]: /docs/inbox#notification-types
+[api-push-start]: /api-reference/snowflake-semantic-view-sync/push-cube-views-to-snowflake-semantic-views
+[api-push-status]: /api-reference/snowflake-semantic-view-sync/get-snowflake-semantic-view-push-status
+[api-push-result]: /api-reference/snowflake-semantic-view-sync/get-the-result-of-a-completed-snowflake-semantic-view-push
+[api-push-runs]: /api-reference/snowflake-semantic-view-sync/list-snowflake-semantic-view-push-runs
+[api-push-cancel]: /api-reference/snowflake-semantic-view-sync/cancel-a-snowflake-semantic-view-push
+[api-pull-start]: /api-reference/snowflake-semantic-view-sync/pull-snowflake-semantic-views-into-cube
+[api-pull-status]: /api-reference/snowflake-semantic-view-sync/get-snowflake-semantic-view-pull-status
+[api-pull-result]: /api-reference/snowflake-semantic-view-sync/get-the-result-of-a-completed-snowflake-semantic-view-pull
+[api-pull-runs]: /api-reference/snowflake-semantic-view-sync/list-snowflake-semantic-view-pull-runs
+[api-pull-cancel]: /api-reference/snowflake-semantic-view-sync/cancel-a-snowflake-semantic-view-pull

@@ -1,0 +1,384 @@
+---
+title: Embed tenants
+description: Review and manage the customers and users your signed embeds create, group a customer's users, and preview what one of them sees before you ship.
+---
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+An embed tenant holds one of your customers in [signed
+embedding][ref-signed]: their embed users, their tenant groups and, in [Creator
+Mode][ref-creator-mode], the content they build. Under **Admin → Embed**, you
+can see every embed tenant and its users, organize a customer's users into
+groups, remove a customer or a user, and preview an embed as one of a
+customer's users sees it. Only admins see **Admin → Embed**.
+
+Cube creates an embed tenant the first time your backend generates a session
+with its `embedTenantName`, and an embed user on each user's first session. A
+session without `embedTenantName` goes into the default embed tenant, which is
+named after your account. Creator Mode uses one embed tenant per customer to
+[keep each customer's content apart][ref-embed-tenant-scoping].
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/yZHcUJq7MkY"
+  title="Cube Cloud Embed: Manage Embed Tenants and Preview Embedded Experiences"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+## See your embed tenants
+
+**Admin → Embed → Tenants** lists every embed tenant with its number of users
+and the date it was created. The default embed tenant has the **Default** tag.
+Click a tenant to open its **Profile**, **Users**, **Groups** and **Preview**
+pages.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9affb526-1e22-4d88-bfb5-8a14354c8fba/-/format/auto/-/quality/smart/embed-tenants-list-light.png" alt="Admin → Embed → Tenants listing the acme-corp embed tenant and the default embed tenant with the Default tag, with Create embed tenant" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fcaf3dc-d0e4-494e-8c80-832c6885c32f/-/format/auto/-/quality/smart/embed-tenants-list-dark.png" alt="Admin → Embed → Tenants listing the acme-corp embed tenant and the default embed tenant with the Default tag, with Create embed tenant" />
+</Frame>
+
+To get the same list from a script, use [List embed
+tenants][ref-api-list-tenants].
+
+A tenant's **Profile** page shows its name, which you can copy but not change,
+and its display name. Edit **Display name** to change how the tenant appears
+under **Admin → Embed**. A session that passes
+`embedTenantProfile.displayName` (see [Generate Session][ref-generate-session])
+replaces the display name you set here.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62839574-6f50-4fc7-adea-24d33685a1ed/-/format/auto/-/quality/smart/embed-tenant-profile-light.png" alt="Profile page of an embed tenant with Name, Display name and Delete under Danger zone" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5d926e2e-ebc6-4a92-9293-16463b592ea5/-/format/auto/-/quality/smart/embed-tenant-profile-dark.png" alt="Profile page of an embed tenant with Name, Display name and Delete under Danger zone" />
+</Frame>
+
+## Create an embed tenant before its first session {#create-an-embed-tenant}
+
+<Note>
+
+Creating embed tenants other than the default one under **Admin → Embed** needs
+Creator Mode, which is available on the [Enterprise
+plan](https://cube.dev/pricing). Ask the [Cube support team][ref-support] to
+turn it on.
+
+</Note>
+
+Create a customer's embed tenant ahead of time to set it up before any of
+their users signs in: create its tenant groups, or share starter dashboards with
+it from your main workspace (see [Share content from your main
+workspace](#share-content-from-your-main-workspace)).
+
+Click **Create embed tenant** and enter:
+
+- **Display name**: a readable name, such as `Acme Corp`, shown only in
+  **Admin → Embed**.
+- **Name (ID)**: the `embedTenantName` your backend passes, such as
+  `acme-corp`. Cube suggests one from the display name. The name is 2–36
+  characters long and contains only lowercase letters, digits and hyphens. It
+  starts with a letter and ends with a letter or digit.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f2138f4-052e-4a68-bb09-9dcca2467f42/-/format/auto/-/quality/smart/create-embed-tenant-light.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a724f378-b253-4f63-9d38-324eb0b0fff7/-/format/auto/-/quality/smart/create-embed-tenant-dark.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
+</Frame>
+
+Without Creator Mode, **Create embed tenant** creates only the default embed
+tenant, and is unavailable once it exists. Sessions still create embed tenants
+from their `embedTenantName`.
+
+## Delete an embed tenant when a customer leaves {#delete-an-embed-tenant}
+
+Before you delete a customer's embed tenant, stop your backend from generating
+sessions for them. A request that names a deleted embed tenant creates a new,
+empty one, including a request from one of their embeds that is still open.
+
+To delete the embed tenant, click **Delete** under **Danger
+zone** on its **Profile** page, or in its row on the list. To delete several,
+select them on the list and click **Delete**. Type `delete` to confirm.
+
+<Warning>
+
+Deleting an embed tenant deletes everything in it: its users, tenant groups,
+group memberships, user attribute values, sharing policies and content, such as
+the workbooks and dashboards its users built. It also deletes the tenant's system
+group. It can't be undone.
+
+</Warning>
+
+You can also delete an embed tenant from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube embed tenant delete acme-corp
+```
+
+See [`embed tenant delete`][ref-cli-tenant-delete].
+
+</Tab>
+<Tab title="API">
+
+Call [Delete embed tenant][ref-api-delete-tenant] with an admin's [API
+key][ref-api-keys]:
+
+```bash
+curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp" \
+  -H "Authorization: Api-Key YOUR_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## Review and remove a customer's users
+
+A tenant's **Users** page lists its embed users with their email, external ID
+and last session, the last time your backend generated a session for them.
+Search by email or external ID to find a user. To get the same list from a
+script, use [List embed users][ref-api-list-users].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d8c31f48-ff74-4ce3-a86a-945ec4e72f43/-/format/auto/-/quality/smart/embed-tenant-users-light.png" alt="Users page of an embed tenant with the Email, External ID and Last session columns" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ae1cd258-2178-49b3-b533-f3b04c781412/-/format/auto/-/quality/smart/embed-tenant-users-dark.png" alt="Users page of an embed tenant with the Email, External ID and Last session columns" />
+</Frame>
+
+Click a user to open their page, where you can change the **Display name**
+that Cube shows for them. A session that passes `userProfile.displayName` (see
+[Generate Session][ref-generate-session]) replaces the display name you set
+here.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e8d2e9d3-a5b8-468b-8738-e8d8d56984b0/-/format/auto/-/quality/smart/embed-user-light.png" alt="Embed user page with Display name, Email, Username, External ID, Last session and Delete user" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4ea454b4-c46d-45d1-a390-dd48d3ba1f37/-/format/auto/-/quality/smart/embed-user-dark.png" alt="Embed user page with Display name, Email, Username, External ID, Last session and Delete user" />
+</Frame>
+
+Delete a user who should no longer have access: click **Delete user** on their
+page, click **Delete** in their row on the list, or select several users and
+click **Delete**. Deleting a user removes their group memberships, user attribute
+values and access to items shared with them, and can't be undone. Their
+workbooks and dashboards stay in the tenant. If your backend generates another
+session for them, Cube creates them as a new user, without access to their old
+content.
+
+To add users before their first session, such as to put them in tenant groups,
+use [Provision an embed user][ref-api-provision-user] or [Provision embed users
+in bulk][ref-api-provision-users].
+
+## Group a customer's users {#groups}
+
+<Note>
+
+Tenant groups are used by Creator Mode, which is available on the [Enterprise
+plan](https://cube.dev/pricing).
+
+</Note>
+
+A tenant's **Groups** page lists its tenant groups. Creator Mode users share
+workbooks, dashboards and folders with these groups. They aren't your
+account's [user groups][ref-user-groups]: use user groups to control data
+access, and tenant groups to share content.
+
+Click **Create group** and enter a name and an optional description. A name
+can't start with `system:`. From a script, use [Create an embed
+group][ref-api-create-group].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0e03d533-4144-4ef0-a727-02cb3903bc21/-/format/auto/-/quality/smart/embed-tenant-groups-light.png" alt="Groups page of an embed tenant with the Name, Description and Members columns and Create group" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a6d74f-7492-4b05-8186-e81ae86b3f04/-/format/auto/-/quality/smart/embed-tenant-groups-dark.png" alt="Groups page of an embed tenant with the Name, Description and Members columns and Create group" />
+</Frame>
+
+Click a group to manage its members. **Add users** adds users of the tenant,
+and the remove button in a member's row takes them out of the group. You can
+also edit the description. A group's name can't be changed. From a script, use
+[List embed group members][ref-api-list-members], [Add embed group
+members][ref-api-add-members], [Remove embed group
+members][ref-api-remove-members] and [Update an embed
+group][ref-api-update-group].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5ed2bc93-6347-44a9-9173-053c478e9fd9/-/format/auto/-/quality/smart/embed-tenant-group-light.png" alt="Tenant group page with Description and Users in group, with Add users" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1c3a2a1a-bc59-408e-ae21-3a0ba7aa703e/-/format/auto/-/quality/smart/embed-tenant-group-dark.png" alt="Tenant group page with Description and Users in group, with Add users" />
+</Frame>
+
+Sessions assign users to tenant groups too, with `tenantGroups` (see [Assign
+groups and user attributes][ref-assign-groups]). A session that passes
+`tenantGroups` replaces the user's tenant group memberships with exactly those
+groups, including the memberships you set here. A session that omits it keeps them.
+
+The **Groups** page doesn't delete groups. To delete one, remove its members,
+then delete it from a script. Get the group's ID from the list of the tenant's
+groups first:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube embed tenant groups acme-corp
+cube embed tenant delete-group acme-corp GROUP_ID
+```
+
+See [`embed tenant delete-group`][ref-cli-delete-group].
+
+</Tab>
+<Tab title="API">
+
+Call [List embed groups][ref-api-list-groups] to get the ID, then [Delete an
+embed group][ref-api-delete-group]:
+
+```bash
+curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp/groups/GROUP_ID" \
+  -H "Authorization: Api-Key YOUR_API_KEY"
+```
+
+</Tab>
+</Tabs>
+
+## Share content from your main workspace
+
+To put a workbook, exploration or folder from your main workspace into the
+workspace of every Creator Mode user, or of one customer's users, share it with
+one of Cube's system groups. To [preview](#preview) a dashboard, its workbook
+needs this share too.
+
+- **All embed users** includes every embed user in every embed tenant.
+- Each embed tenant's system group includes every user of that tenant. The
+  share dialog shows it as **Embed tenant:** followed by the tenant's name,
+  such as **Embed tenant: acme-corp**.
+
+Both groups get **Can view** access only. See [Give every embed user starter
+dashboards][ref-default-dashboards] for what users see. To share a workbook's
+published dashboard from a script, use [Update a dashboard's embed
+access][ref-api-embed-access].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e3af25fb-b893-4834-a3c9-05f0b7550f69/-/format/auto/-/quality/smart/share-embed-tenant-light.png" alt="Share dialog of a workbook with Embed tenant: acme-corp added at Can view" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7813db65-9ef7-437b-9617-8b119d5277ca/-/format/auto/-/quality/smart/share-embed-tenant-dark.png" alt="Share dialog of a workbook with Embed tenant: acme-corp added at Can view" />
+</Frame>
+
+Cube adds members to these groups automatically, so you can't add or remove
+any. Cube creates **All embed users** when embedding is turned on for your
+account, and each tenant's group with the tenant. You find them under **Admin →
+User Groups**, not on a tenant's **Groups** page.
+
+## Preview what a customer's user sees {#preview}
+
+Before you ship an embed, generate a real session with the settings your
+backend will pass, and open the embed as that user. You see the data, the
+features and the language they get. When the embed looks right, copy the
+integration code for your backend.
+
+An **External id** you preview with becomes an embed user of the tenant, as
+with any session. Settings you leave empty aren't sent, so an existing user
+keeps their groups and user attributes.
+
+Open **Admin → Embed → Preview** and pick the **Embed tenant** to preview, or
+open a tenant's **Preview** page.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cf123957-8ca7-4795-ae3f-e1a854f1adb9/-/format/auto/-/quality/smart/embed-preview-form-light.png" alt="Preview form with Embed type, Dashboard, AI features, AI chat, External id, Groups, Tenant groups and User attributes, above Generate session & embed, iframe code and Integration code" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/392b5c87-74b6-48c7-a3d8-a4f5d7e7c362/-/format/auto/-/quality/smart/embed-preview-form-dark.png" alt="Preview form with Embed type, Dashboard, AI features, AI chat, External id, Groups, Tenant groups and User attributes, above Generate session & embed, iframe code and Integration code" />
+</Frame>
+
+Choose the session's settings. The Generate Session field or embed URL
+parameter that each one sets is in parentheses:
+
+| Setting | What it sets |
+| --- | --- |
+| **Deployment** | The deployment to embed (`deploymentId`). |
+| **Language** | The UI language (the `locale` URL parameter). **Tenant default** uses the account-wide language under **Admin → Embed → Settings**. See [Localization][ref-localization]. |
+| **Embed type** | **Chat** embeds [Analytics Chat][ref-analytics-chat], **Dashboard** a [dashboard][ref-dashboards], and **Creator Mode** the [Creator Mode][ref-creator-mode] workspace (`creatorMode`). **Creator Mode** shows only when Creator Mode is turned on for your account, and internal users can't preview it. |
+| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. To preview a dashboard, publish it, turn on **Allow signed embedding**, and share its workbook with this embed tenant or with **All embed users** (see [Share content from your main workspace](#share-content-from-your-main-workspace)). The list shows why a dashboard is unavailable. The embed in your app needs only the first two. |
+| **AI features** | Allows or denies AI for this session (`settings.allowAi`). **Account default** uses **Admin → Embed → Settings**. **Deny** also makes the other AI settings unavailable. |
+| **AI chat** | Shows or hides the AI chat on the dashboard (`settings.showDashboardChat`), for the **Dashboard** embed type. |
+| **Workspace AI chat** | Shows or hides the workspace's AI chat (`settings.showWorkbookChat`), for the **Creator Mode** embed type. |
+| **AI summary widgets** | Allows or stops adding and refreshing Analysis widgets (`settings.showAiWidgets`), for the **Creator Mode** embed type. |
+| **User type** | **External user** previews an embed user by **External id** (`externalId`). **Internal user** previews one of your Cube users, with their own permissions (`internalId`). Only the default embed tenant offers **Internal user**. |
+| **Groups** | Your account's user groups (`groups`), which your data access policies use. External users only. |
+| **Tenant groups** | This tenant's [tenant groups](#groups) (`tenantGroups`), for the **Creator Mode** embed type. External users only. |
+| **User attributes** | Values of your account's [user attributes][ref-user-attributes] (`userAttributes`). External users only. |
+
+The AI settings take effect as described in [Session settings][ref-ai-settings].
+
+To set user attributes, click **Edit** next to **User attributes** and enter a
+value for each attribute the user needs. For a list attribute, separate the
+values with commas.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e529aee8-472b-48e3-bb34-d5d439058edd/-/format/auto/-/quality/smart/user-attributes-dialog-light.png" alt="User attributes dialog with Region set to EMEA and an empty Product categories list" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/11eb0497-edbb-4359-bf1c-ac5eae78b0bb/-/format/auto/-/quality/smart/user-attributes-dialog-dark.png" alt="User attributes dialog with Region set to EMEA and an empty Product categories list" />
+</Frame>
+
+Click **Generate session & embed** to open the embed full screen as that user.
+A session works only once, so **Refresh** at the bottom of the preview
+generates a new session and reloads the embed.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ef16f641-e14a-4d90-bff0-646e4f09d6a8/-/format/auto/-/quality/smart/embed-preview-fullscreen-light.png" alt="Dashboard preview opened full screen as a user of the acme-corp embed tenant, with Refresh at the bottom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/011be772-76c1-4d40-82d4-a1678e1217b3/-/format/auto/-/quality/smart/embed-preview-fullscreen-dark.png" alt="Dashboard preview opened full screen as a user of the acme-corp embed tenant, with Refresh at the bottom" />
+</Frame>
+
+To test the embed in your app, click **iframe code**. It generates a session
+and shows its ID with an `<iframe>` snippet that loads it. The session works
+once, and only within 5 minutes, so paste the snippet into your app right away.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4b9e36ea-f104-40f4-96e6-edab896007c6/-/format/auto/-/quality/smart/embed-preview-iframe-code-light.png" alt="Embed iframe code dialog with the session ID and an iframe snippet that loads the session" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1fb4d688-61f7-40cb-8954-4162e0448947/-/format/auto/-/quality/smart/embed-preview-iframe-code-dark.png" alt="Embed iframe code dialog with the session ID and an iframe snippet that loads the session" />
+</Frame>
+
+To build the embed into your backend, click **Integration code**. It shows a
+complete HTML page that generates a session with these settings and loads the
+embed. Replace `YOUR_API_KEY` with an admin's [API key][ref-api-keys], and move
+the session request to your backend so the key never reaches the browser.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae5d9dee-3d98-43e6-b237-963154e7033b/-/format/auto/-/quality/smart/embed-preview-integration-code-light.png" alt="Integration code dialog with a generated HTML page that creates a session and loads the embed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/02548d82-3a7b-4b07-81df-892baf2a30fe/-/format/auto/-/quality/smart/embed-preview-integration-code-dark.png" alt="Integration code dialog with a generated HTML page that creates a session and loads the embed" />
+</Frame>
+
+To go back to a session you generated earlier, click **Restore session** next
+to the title and pick it. It refills the form with that session's settings.
+The list holds the last 10 sessions you generated in this browser. On **Admin
+→ Embed → Preview**, it holds the sessions of every embed tenant and switches
+to the tenant of the one you pick.
+
+A **Dashboard** preview turns on downloads with `allowExport=true`. Your embed
+shows the same download controls only if its URL passes that parameter too (see
+[Dashboards][ref-dashboard-downloads]).
+
+[ref-signed]: /embedding/iframe/auth/signed
+[ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-embed-tenant-scoping]: /embedding/iframe/creator-mode#embed-tenant-scoping
+[ref-assign-groups]: /embedding/iframe/creator-mode#assign-groups-and-user-attributes
+[ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
+[ref-analytics-chat]: /embedding/iframe/analytics-chat
+[ref-dashboards]: /embedding/iframe/dashboards
+[ref-dashboard-downloads]: /embedding/iframe/dashboards#allow-csv-export
+[ref-localization]: /embedding/iframe/localization
+[ref-ai-settings]: /embedding/iframe/feature-visibility#ai
+[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-cli-tenant-delete]: /reference/cli/administration#embed-tenant-delete
+[ref-cli-delete-group]: /reference/cli/administration#embed-tenant-delete-group
+[ref-api-list-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-api-delete-tenant]: /api-reference/embed-tenants/delete-embed-tenant
+[ref-api-list-groups]: /api-reference/embed-tenants/list-embed-groups
+[ref-api-delete-group]: /api-reference/embed-tenants/delete-an-embed-group
+[ref-api-create-group]: /api-reference/embed-tenants/create-an-embed-group
+[ref-api-update-group]: /api-reference/embed-tenants/update-an-embed-group
+[ref-api-list-members]: /api-reference/embed-tenants/list-embed-group-members
+[ref-api-add-members]: /api-reference/embed-tenants/add-embed-group-members
+[ref-api-remove-members]: /api-reference/embed-tenants/remove-embed-group-members
+[ref-api-list-users]: /api-reference/embed-tenants/list-embed-users
+[ref-api-embed-access]: /api-reference/dashboard-embed-access/update-a-dashboards-embed-access
+[ref-support]: /admin/account-billing/support
+[ref-api-provision-user]: /api-reference/embed-tenants/provision-an-embed-user
+[ref-api-provision-users]: /api-reference/embed-tenants/provision-embed-users-in-bulk

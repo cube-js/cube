@@ -1,47 +1,78 @@
 ---
 title: Semantic Layer Sync with Preset
 sidebarTitle: Preset
-description: This page details the support for Preset in Semantic Layer Sync.
+description: Publish the cubes and views of your Cube data model to a Preset workspace as datasets with Semantic Layer Sync.
 hidden: true
 ---
 
-This page details the support for [Preset](https://preset.io)
-in [Semantic Layer Sync](/docs/integrations/semantic-layer-sync).
+A [Semantic Layer Sync](/docs/integrations/semantic-layer-sync) with
+[Preset](https://preset.io) publishes the cubes and views of your data model to
+a Preset workspace. You can use it so that people build charts in Preset on the
+measures and dimensions defined in Cube, without modeling them again in Preset.
 
-## Configuration
+In the workspace, the sync creates a database named after the **Database
+name** you enter, which connects to the Cube [SQL API][ref-sql-api], and a
+dataset for each cube and view. Each run updates them, as
+[What gets synced](#what-gets-synced) describes.
 
-To create a new sync, choose **Preset**:
+## Prerequisites
+
+- **A Preset API key.** Cube signs in to the [Preset API][preset-api] with an
+  API key. Generate one in your [user settings][preset-user-settings] in
+  Preset: you get an API token and an API secret. The user who owns the key
+  needs the **Workspace Admin** [role][preset-user-roles] in the workspace,
+  because only workspace admins can add databases.
+- **Network access.** Preset must be able to reach the deployment's SQL API on
+  port 5432.
+- **The SQL API.** Preset queries Cube through the SQL API, so the deployment's
+  **Enable SQL API** [configuration flag][ref-config-flags] must be on. It's on
+  by default.
+
+## Create a sync
+
+Go to **IDE → Integrations → Semantic Layer Sync** and click **Create sync**. A
+sync lives in your configuration file, so you create it in
+[development mode][ref-dev-mode]. If you aren't in development mode yet, Cube
+asks you to pick a branch first. Then choose **Preset**:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-light.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/semantic-layer-sync/create-sync-dialog-dark.png" alt="Create sync dialog on the BI step with Preset, Apache Superset, Tableau Server, Tableau Cloud, Tableau Desktop and ThoughtSpot" />
 </Frame>
 
-Data model is synchronized via [Preset API][preset-api] which uses API keys for
-authentication.
+Then enter a **Name** for the sync and fill in these fields. Each one is a key
+in the sync's `config`:
 
-You can generate a new API key in your [user
-settings][preset-user-settings] in Preset to obtain an `api_token` and an
-`api_secret`. You can also copy a `workspace_url` at any page of your Preset
-workspace. Note that your use should have the [workspace
-role][preset-user-roles] of `Workspace Admin`.
+| Field | Key | Description |
+| --- | --- | --- |
+| **Database name** | `database` | Name of the database that the sync creates and updates in the workspace. The wizard fills in a name based on your deployment. |
+| **API token** | `api_token` | The API token of the key. |
+| **API secret** | `api_secret` | The API secret of the key. |
+| **Workspace URL** | `workspace_url` | Address of the workspace, such as `12345678.us1a.app.preset.io`. Copy the host name from the address bar on any page of the workspace. |
 
-Example confguration for Preset:
+{/* TODO: screenshot — Create sync wizard, Configuration step for Preset with the Name, Database name, API token, API secret and Workspace URL fields */}
+
+Cube tests the API token and secret with Preset, then shows the configuration
+it adds to your configuration file. Cube doesn't write the token and secret to
+the file: it stores them as encrypted environment variables of the deployment,
+such as `CUBE_SLS_PRESET_API_TOKEN` and `CUBE_SLS_PRESET_API_SECRET`, and the
+configuration reads them from there:
 
 <CodeGroup>
 
 ```python title="Python"
 from cube import config
+import os
 
 @config('semantic_layer_sync')
 def semantic_layer_sync(ctx: dict) -> list[dict]:
   return [
     {
       'type': 'preset',
-      'name': "Preset Sync",
+      'name': 'Preset Sync',
       'config': {
-        'api_token': '07988f63-c200-499e-97c9-ba137d8918aa',
-        'api_secret': 'c19fbab4fd4945899795d32898f2e1165bef8e5ee653499e92f083b3d088aecb',
+        'api_token': os.environ['CUBE_SLS_PRESET_API_TOKEN'],
+        'api_secret': os.environ['CUBE_SLS_PRESET_API_SECRET'],
         'workspace_url': '12345678.us1a.app.preset.io',
         'database': 'Cube: production-deployment'
       }
@@ -57,8 +88,8 @@ module.exports = {
         type: "preset",
         name: "Preset Sync",
         config: {
-          api_token: "07988f63-c200-499e-97c9-ba137d8918aa",
-          api_secret: "c19fbab4fd4945899795d32898f2e1165bef8e5ee653499e92f083b3d088aecb",
+          api_token: process.env.CUBE_SLS_PRESET_API_TOKEN,
+          api_secret: process.env.CUBE_SLS_PRESET_API_SECRET,
           workspace_url: "12345678.us1a.app.preset.io",
           database: "Cube: production-deployment"
         }
@@ -70,7 +101,86 @@ module.exports = {
 
 </CodeGroup>
 
+{/* TODO: screenshot — Create sync wizard, review step with the generated configuration */}
 
+Click **Create sync** to add the sync to the file. Then commit it and
+[merge or publish it][ref-dev-mode-publish] to the deploy branch to make the
+sync [run on each build][ref-sls-running]. To write a sync in the configuration
+file yourself, and for the options shared by all syncs, such as
+`scheduleInterval`, see [Configuration][ref-sls-config].
+
+## What gets synced
+
+Each run creates the database if it doesn't exist, then creates or updates a
+dataset named after each public cube and view that the sync can see under
+[data access policies][ref-sls-dap]:
+
+- Each dimension becomes a column, and each measure becomes a metric that
+  queries the measure with `MEASURE()`. Segments aren't synced.
+- Columns and metrics get the titles and descriptions of their members. Time
+  dimensions become temporal columns.
+- If dataset folders are on in your workspace, the [folders][ref-view-folders]
+  of a view become folders in its dataset. The members of a nested folder go
+  into its top-level folder, and a member in several folders appears only in the
+  first one. Otherwise, the sync skips folders.
+
+Each run overwrites the dataset's description, the columns and metrics that
+it synced, and the dataset's folders, so define titles, descriptions and
+folders in the data model. Calculated columns and metrics that you add to a
+synced dataset in Preset stay.
+
+## Control access
+
+The synced database connects to the SQL API as the user on the **SQL API** tab
+of **Settings → API credentials**. So every chart in Preset queries Cube as that
+user, whoever builds it. That user has no groups and no user attributes.
+
+{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+
+Cube checks access only on cubes and views that have
+[data access policies][ref-dap], so the others need nothing. In each cube or
+view that has policies, grant the members that Preset users may query in a policy
+with `group: "*"` whose `conditions` and row-level filters don't use the
+security context or user attributes. Such a policy grants these members to
+everyone who queries Cube, not only to Preset, so move members that only some
+groups may see to a separate view that Preset doesn't need.
+
+Policies for named groups, and conditions or row-level filters that use the
+security context or user attributes, don't work for the SQL API user:
+
+- A query to a member that only policies for named groups, or policies with
+  such conditions, grant is denied and returns no rows. The sync can still
+  publish that member, as [Data access policies][ref-sls-dap] describes, so its
+  charts come back empty.
+- A row-level filter that uses the security context or user attributes gets no
+  value for the SQL API user, so the charts don't return the rows you expect.
+
+To decide who can open the synced datasets, use
+[workspace roles][preset-user-roles] and data access roles in Preset.
+
+## Limitations
+
+- Cube doesn't check **Workspace URL** when it tests the connection, so a wrong
+  URL makes the sync fail only when it runs. Before you commit the sync, click
+  **Start sync** next to it and check its [history][ref-sls-history] for
+  errors.
+- When you remove or rename a cube, view or member, the sync doesn't delete its
+  dataset, column or metric. Delete it in Preset. [**Delete synced
+  assets**][ref-sls-cleanup] deletes the whole database with all of its
+  datasets, including ones you built on it yourself.
+
+
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-sls-running]: /docs/integrations/semantic-layer-sync#running-syncs
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-sls-config]: /docs/integrations/semantic-layer-sync#configuration
+[ref-sls-dap]: /docs/integrations/semantic-layer-sync#data-access-policies
+[ref-sls-history]: /docs/integrations/semantic-layer-sync#viewing-history
+[ref-sls-cleanup]: /docs/integrations/semantic-layer-sync#cleaning-up
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-view-folders]: /reference/data-modeling/view#folders
 [preset-api]: https://api-docs.preset.io
 [preset-user-settings]: https://manage.app.preset.io/app/user
 [preset-user-roles]: https://docs.preset.io/docs/role-based-access-security-rbac#change-user-access-to-a-workspace

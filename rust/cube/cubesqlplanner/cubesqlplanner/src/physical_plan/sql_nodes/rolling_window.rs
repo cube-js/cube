@@ -2,15 +2,15 @@ use super::SqlNode;
 use crate::physical_plan::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
-use crate::planner::symbols::{AggregationType, MeasureKind};
+use crate::planner::symbols::AggregateWrap;
 use crate::planner::MemberSymbol;
 use cubenativeutils::CubeError;
 use std::any::Any;
 use std::rc::Rc;
 
 /// Merges the partial values a rolling window produces over `input`.
-/// Aggregation types that have no merge form are delegated to
-/// `default_processor`, which renders them as a plain aggregation.
+/// Kinds whose partials do not merge are delegated to `default_processor`,
+/// which renders them as a plain aggregation.
 pub struct RollingWindowNode {
     input: Rc<dyn SqlNode>,
     default_processor: Rc<dyn SqlNode>,
@@ -58,28 +58,22 @@ impl SqlNode for RollingWindowNode {
                 templates,
             )
         };
-        Ok(match m.kind() {
-            MeasureKind::Count(_) => format!("sum({})", render_input()?),
-            // A state form holds the same aggregation as its
-            // plain counterpart, stored unmerged, so it merges
-            // the same way.
-            MeasureKind::Aggregated(a) | MeasureKind::AggregatedState(a) => match a.agg_type() {
-                AggregationType::CountDistinctApprox => {
-                    templates.hll_cardinality_merge(render_input()?)?
-                }
-                AggregationType::Sum => {
-                    format!("sum({})", render_input()?)
-                }
-                AggregationType::Min | AggregationType::Max => {
-                    format!("{}({})", a.agg_type().as_str(), render_input()?)
-                }
-                AggregationType::Avg
-                | AggregationType::CountDistinct
-                | AggregationType::NumberAgg => delegate()?,
-            },
-            MeasureKind::MultipliedCount(_) | MeasureKind::Calculated(_) | MeasureKind::Rank => {
-                delegate()?
+        Ok(match m.kind().partial_merge() {
+            Some(AggregateWrap::Function(name)) => format!("{}({})", name, render_input()?),
+            Some(AggregateWrap::CountDistinctApprox) => {
+                templates.hll_cardinality_merge(render_input()?)?
             }
+            Some(
+                AggregateWrap::PassThrough
+                | AggregateWrap::CountDistinct
+                | AggregateWrap::CountDistinctApproxState,
+            ) => {
+                return Err(CubeError::internal(format!(
+                    "Unexpected partial merge for rolling window measure {}",
+                    node.full_name()
+                )))
+            }
+            None => delegate()?,
         })
     }
 

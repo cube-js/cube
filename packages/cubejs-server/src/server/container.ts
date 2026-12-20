@@ -8,6 +8,7 @@ import { parse as semverParse, SemVer, compare as semverCompare } from 'semver';
 import {
   displayCLIWarning,
   getEnv,
+  resolveDevMode,
   isDockerImage, isNativeSupported,
   markDevModeResolvedByCaller,
   dropPreAggregationsSchemaPin,
@@ -290,7 +291,7 @@ export class ServerContainer {
       // Scoped to the value written above, so a `cube.js` that chose its own NODE_ENV keeps it
       if (
         wroteNodeEnv &&
-        !(config.devServer ?? getEnv('devMode')) &&
+        !resolveDevMode(config.devServer) &&
         process.env.NODE_ENV === 'development'
       ) {
         if (nodeEnv === undefined) {

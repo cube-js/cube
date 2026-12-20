@@ -179,10 +179,10 @@ encoding = { codec = "json" }
 healthcheck = { enabled = false }
 ```
 
-Cube decodes the value, mounts it into the Vector agent as a file named after
-the sink, and points the sink's `credentials_path` at that file, replacing any
-value you set. If the value doesn't decode to JSON, Cube mounts no file, and the
-sink falls back to credentials that have no access to your project. With the
+Cube decodes the value, mounts it into the Vector agent as a file, and points
+the sink's `credentials_path` at that file, replacing any value you set. If the
+value is empty or doesn't decode to JSON, Cube mounts no file, and the sink
+falls back to credentials that have no access to your project. With the
 healthcheck off, as in the example, the sink still starts but writes nothing, so
 check it as described in [Nothing arrives in the bucket][ref-gcs-troubleshooting].
 
@@ -748,9 +748,9 @@ Check the following:
 - For logs and metrics, you are checking the production environment. Query
   History, chat history, and pre-aggregation build records cover every
   environment.
-- A sink that uses `credentials_base64` has a name with only lowercase letters,
-  numbers, and dashes, and its variable holds a Base64-encoded JSON key. See
-  [Nothing arrives in the bucket][ref-gcs-troubleshooting].
+- The `credentials_base64` value, or the variable it references, is a
+  Base64-encoded JSON key. See [Nothing arrives in the
+  bucket][ref-gcs-troubleshooting].
 - The [Vector agent's logs](#vector-agent-logs) show no error from the sink.
 
 ## Limitations
@@ -758,9 +758,6 @@ Check the following:
 - Cube drops a name in `inputs` that isn't an input. If none of the names is an
   input, the sink gets the same inputs as a sink without `inputs`, Query History
   included. Check the spelling of every input name.
-- A sink that uses `credentials_base64` gets no credentials file unless its name
-  has only lowercase letters, numbers, and dashes. Name it, e.g., `query-history-gcs`,
-  not `query_history_gcs`.
 
 
 [ref-autosuspend]: /admin/deployment/auto-suspension#effects-on-experience

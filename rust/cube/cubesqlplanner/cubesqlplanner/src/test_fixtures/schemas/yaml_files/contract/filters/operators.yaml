@@ -1,0 +1,63 @@
+# Members the operator tables filter on: one member per cast type, and the
+# measure kinds whose values are or are not held to a number.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: col_number
+        type: number
+        sql: col_number
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: col_bool
+        type: boolean
+        sql: col_bool
+      - name: col_time_text
+        type: time
+        field_type: string
+        sql: col_time_text
+    measures:
+      - name: count
+        type: count
+      - name: col_sum
+        type: sum
+        sql: col_number
+      - name: number_measure
+        type: number
+        sql: "{col_sum} / {count}"
+      - name: bool_measure
+        type: boolean
+        sql: "{count} > 0"
+      - name: string_measure
+        type: string
+        sql: "max(col)"
+      - name: time_measure
+        type: time
+        sql: "max(col_time)"
+      - name: col_min
+        type: min
+        sql: col
+      - name: col_max
+        type: max
+        sql: col
+    segments:
+      - name: segment
+        sql: "{CUBE}.col IS NOT NULL"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - col_number
+          - col_time
+          - col_bool
+          - col_time_text
+          - count
+          - string_measure
+          - col_min

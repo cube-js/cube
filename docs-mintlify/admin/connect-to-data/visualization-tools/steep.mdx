@@ -1,16 +1,20 @@
 ---
 title: Steep
-description: Pair Steep with Cube using Cloud integration steps or Core’s REST (JSON) API endpoint and API secret inside Steep’s data source form.
+description: Connect Steep to Cube to browse and chart your metrics through the REST (JSON) API.
 hidden: true
 ---
 
-[Steep](https://steep.app) is a modern analytics platform powered by and
-specifically built for semantic layers. It features modern, user-friendly
-UI as well as web, desktop, and mobile applications.
+[Steep](https://steep.app) is a metrics platform for the web, desktop and
+mobile. Connect it to Cube to turn the measures of your views into Steep
+metrics, so everyone in Steep charts the same definitions you keep in the data
+model.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/1303c503.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/1303c503.png" alt="Steep desktop and mobile apps showing an Order volume metric as a line chart, with Segment, Targets and Compare to options" />
 </Frame>
+
+Steep connects through the [REST (JSON) API][ref-rest-api] and needs two
+values from Cube: the endpoint and the API secret.
 
 <Info>
 
@@ -19,35 +23,98 @@ to do BI: Cube + Steep](https://cube.dev/events/a-new-way-to-do-bi-cube-steep).
 
 </Info>
 
-## Connect from Cube Cloud
+<Warning>
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Steep** to get
-detailed instructions.
+Steep signs its own tokens with the API secret. Cube trusts any token signed
+with the API secret, whatever security context the token carries, so Steep can query
+everything in your data model. Share the API secret only with a Steep workspace
+you trust as much as your backend.
 
-## Connect from Cube Core
+</Warning>
 
-You can connect a Cube deployment to Steep using the [REST (JSON) API](/reference/core-data-apis/rest-api).
+## Get the endpoint and API secret in Cube
 
-## Connecting from Steep
-
-### Creating a data source
-
-Copy **REST (JSON) API endpoint** and **API secret** and paste them into Steep form for
-creating the Cube data source:
-
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/bde0cacf.png" />
-</Frame>
-
-Hit&nbsp;**Continue** for your connection to be established and your
-Cube metrics to be synced into Steep:
+Click **API credentials** on the deployment's **Status** page, or go to
+**Settings → API credentials**. On the **REST API** tab, copy the
+**Endpoint**. Copy it on the deploy branch, outside development mode, so Steep
+queries the production environment. See [Find an environment's
+endpoints][ref-endpoints].
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/eecf1cc4.png" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
-### Defining and syncing metrics
+Then go to **Settings → Environment variables**. Under **General variables**,
+click **Show variables**, then **Reveal all values**, and copy the value of
+[`CUBEJS_API_SECRET`][ref-api-secret]. If the list also has
+[`CUBEJS_API_SECRETS`][ref-api-secrets], Cube ignores `CUBEJS_API_SECRET`:
+copy the new secret from `CUBEJS_API_SECRETS` instead, the one that stays after
+the [rotation][ref-rotate]. The rotation steps list it last. Only users who can
+[manage the deployment's secrets][ref-custom-roles] see these values; others
+ask an admin for them.
 
-See [Steep documention](https://help.steep.app/integrations/cube) for
-guidance on defining and synchronizing metrics from Cube to Steep.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page; the General variables list has the Show variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page; the General variables list has the Show variables and Reveal all values buttons and CUBEJS_API_SECRET with a masked value" />
+</Frame>
+
+## Get the endpoint and API secret in Cube Core
+
+The endpoint is your Cube Core URL, followed by the REST (JSON) API [base
+path][ref-base-path] and `/v1`, e.g., `https://cube.example.com/cubejs-api/v1`.
+Steep must be able to reach it over the internet. The API secret is the value
+of [`CUBEJS_API_SECRET`][ref-api-secret]. If you set
+[`CUBEJS_API_SECRETS`][ref-api-secrets], use the new secret in that list, the
+one that stays after the [rotation][ref-rotate].
+
+## Create the connection in Steep
+
+In Steep, create a Cube data source. Paste the endpoint into **Cube API url**
+and the API secret into **Cube API secret**:
+
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/bde0cacf.png" alt="Steep's Cube connection form with the Cube API url and Cube API secret fields and the Continue button" />
+</Frame>
+
+Click **Continue**. Steep connects and syncs your metrics from Cube:
+
+<Frame>
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/steep/eecf1cc4.png" alt="Steep's Data source page showing Data source connected and Metrics synced, with the Cube data source, its metric count and the Sync button" />
+</Frame>
+
+## Sync data model changes
+
+Steep doesn't pick up data model changes on its own. After you deploy a change,
+click **Sync** on the Cube data source under **Settings → Data sources** in
+Steep. To sync from your deploy pipeline instead, set up **API sync** on the
+same page.
+
+## Choose which views become metrics
+
+Steep makes metrics only from [views][ref-views] that have exactly one time
+dimension. A view with one measure becomes one metric, and a view with several
+measures becomes one metric per measure.
+
+You can set a metric's category, owners and visibility in `meta`: the view's
+`meta` for a view with one measure, and each measure's `meta` for a view with
+several. See [Steep's Cube guide](https://help.steep.app/integrations/cube) for
+the keys.
+
+## Limitations
+
+- A deployment that [accepts tokens from an identity provider][ref-jwks] or
+  verifies them against one key in `CUBEJS_JWT_KEY` rejects tokens signed with
+  the API secret, so Steep can't connect to it. To accept Steep's tokens as
+  well, verify tokens in a [custom `check_auth`][ref-check-auth].
+
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-api-secret]: /reference/configuration/environment-variables#cubejs_api_secret
+[ref-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-rotate]: /embedding/authentication/jwt#rotate-the-api-secret
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-base-path]: /reference/configuration/config#base_path
+[ref-views]: /docs/data-modeling/views
+[ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
+[ref-check-auth]: /embedding/authentication/jwt#verify-tokens-your-own-way

@@ -1,0 +1,5 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/measure_kinds.rs
+expression: message
+---
+Multi stage member 'composite_pk.multi_stage_count' doesn't reference other members.

@@ -25,12 +25,14 @@ database connection** step and in **Settings → Data sources**. Pick **Trino**,
 fields:
 
 - **Hostname:** the host name or IP address of the Trino coordinator.
-- **Port:** the coordinator's HTTP port. The form fills in `8080`.
+- **Port:** enter the coordinator's HTTPS port if you select **SSL**. Otherwise,
+  enter its HTTP port. The form fills in `8080`.
 - **Username** and **Password:** the Trino user and its password. To connect
   with a token instead, see [Token authentication](#token-authentication).
 - **Catalog:** the Trino catalog to query.
 - **Schema:** the schema within that catalog.
-- **SSL:** select it to connect over HTTPS (see [SSL](#ssl)).
+- **SSL:** select it to connect over HTTPS. Cube then accepts any certificate
+  the coordinator presents. To verify the certificate, see [SSL](#ssl).
 
 {/* TODO: screenshot — Trino connection form with Hostname, Port, Username, Password, Catalog, Schema and the SSL checkbox */}
 
@@ -40,12 +42,15 @@ IPs**.
 
 ### Cube Core
 
-Add the following to a `.env` file in your Cube project:
+Add the connection settings to a `.env` file in your Cube project. This example
+uses HTTPS on port `8443`. Replace it with your coordinator's HTTPS port.
 
 ```dotenv
 CUBEJS_DB_TYPE=trino
 CUBEJS_DB_HOST=my.trino.host
-CUBEJS_DB_PORT=8080
+CUBEJS_DB_PORT=8443
+CUBEJS_DB_SSL=true
+CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
 CUBEJS_DB_USER=trino_user
 CUBEJS_DB_PASS=**********
 CUBEJS_DB_PRESTO_CATALOG=my_trino_catalog
@@ -57,19 +62,19 @@ CUBEJS_DB_NAME=my_trino_schema
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the Trino coordinator | A valid host name or IP address | ✅ |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTP port, such as `8080`. Set it unless `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` is `true` (see [Limitations](#limitations)). | A valid port number | ✅ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTPS port when [SSL](#ssl) is enabled, or its HTTP port otherwise. Set it unless `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` is `true` (see [Limitations](#limitations)). | A valid port number | ✅ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The Trino user that runs the queries | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
-| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query | A valid catalog name | ✅ |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. Default: `default`. | A valid schema name | ❌ |
+| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets the catalog, and this variable overrides it. | A valid catalog name | ✅ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets the schema, and this variable overrides it. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
-| `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
-| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with. Takes effect only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
-| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
-| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate. Takes effect only when `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM key or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with (see [Use your own certificate authority](#use-your-own-certificate-authority)). Takes effect only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_CERT`](/reference/configuration/environment-variables#cubejs_db_ssl_cert) | The client certificate to present to the coordinator. Takes effect only when Cube connects over HTTPS. | A PEM certificate or a path to one | ❌ |
+| [`CUBEJS_DB_SSL_KEY`](/reference/configuration/environment-variables#cubejs_db_ssl_key) | The private key of the client certificate. Takes effect only when Cube connects over HTTPS. | A PEM key or a path to one | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query. When the time runs out, Cube cancels the query on the coordinator and returns an error. In Cube, set it with [**Query timeout**][ref-query-timeout]. Default: `10m`. | A number of seconds or a duration, such as `30s` or `10m` | ❌ |
-| `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/info` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
+| [`CUBEJS_DB_USE_SELECT_TEST_CONNECTION`](/reference/configuration/environment-variables#cubejs_db_use_select_test_connection) | If `true`, Cube checks the connection with a `SELECT 1` query instead of a request to the coordinator's `/v1/info` endpoint. Use it when Cube can't reach that endpoint. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The type of the [export bucket](#export-bucket) | `s3`, `gcs` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The name of the [export bucket](#export-bucket) | A valid bucket name | ❌ |
@@ -94,9 +99,9 @@ request. Leave `CUBEJS_DB_PASS` unset: with both set, the connection fails with
 `Both user/password and auth token are set`.
 
 In Cube, the connection form has no token field. On the deployment's
-[**Environment variables**][ref-env-vars-page] page, set
-`CUBEJS_DB_PRESTO_AUTH_TOKEN` and every variable marked required under
-[Environment variables](#environment-variables), and delete `CUBEJS_DB_PASS`.
+[**Environment variables**][ref-env-vars-page] page, add
+`CUBEJS_DB_PRESTO_AUTH_TOKEN` and delete `CUBEJS_DB_PASS`. Keep the other
+variables that the connection form set.
 
 ## Query attribution
 
@@ -269,15 +274,15 @@ through its connection to Trino. For large pre-aggregations, use an export bucke
 With an export bucket, the pre-aggregation data doesn't pass through Cube:
 Trino writes it to cloud storage as CSV files, and Cube Store loads them from
 there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
-'CSV')` in the pre-aggregation schema of the catalog from
-`CUBEJS_DB_PRESTO_CATALOG`, then drops the table. Trino writes the
-files with the catalog's own storage credentials; Cube's credentials below
-need to list and read them and, on GCS, to sign URLs for them.
+'CSV')` in the pre-aggregation schema of the catalog it queries, then drops the
+table. That catalog is `CUBEJS_DB_PRESTO_CATALOG` if you set it, or **Catalog**
+in the connection form otherwise. Trino writes the files with the catalog's own
+storage credentials. Cube's credentials below need to list and read the files
+and, on GCS, to sign URLs for them.
 
 Before the first build, make sure that:
 
-- the catalog from `CUBEJS_DB_PRESTO_CATALOG` supports external tables, as the
-  Hive connector does;
+- the catalog supports external tables, as the Hive connector does;
 - the Trino user can create and drop tables in it;
 - the pre-aggregation schema exists in that catalog: `prod_pre_aggregations` by
   default, `dev_pre_aggregations` in development mode. Cube doesn't create it.
@@ -324,12 +329,35 @@ fails with `Cannot sign data without client_email`.
 
 ## SSL
 
-To encrypt the connection between Cube and Trino, select **SSL** in the
-connection form or set `CUBEJS_DB_SSL` to `true`. Cube then connects over HTTPS
-but accepts any certificate. To verify the coordinator's certificate, also set
-`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`; in Cube, on the deployment's
-[**Environment variables**][ref-env-vars-page] page. To use your own CA or a client
-certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
+To connect over HTTPS and verify the coordinator's certificate:
+
+1. Select **SSL** in the connection form and set **Port** to the coordinator's
+   HTTPS port. In Cube Core, set `CUBEJS_DB_SSL` to `true` and
+   `CUBEJS_DB_PORT` to that port.
+2. Set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true` on the deployment's
+   [**Environment variables**][ref-env-vars-page] page or in your `.env` file.
+
+To present a client certificate to the coordinator, see [Using SSL connections
+to a data source][ref-recipe-enable-ssl].
+
+### Use your own certificate authority
+
+If your own certificate authority signed the coordinator's certificate, set
+`CUBEJS_DB_SSL_CA` to the authority's certificate in PEM format, and
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. In Cube, paste the contents of
+the PEM file as the value. In Cube Core, set a path to the file that includes
+its directory, such as `/certs/ca.pem` or `./ca.pem`, or put its contents in
+double quotes:
+
+```dotenv
+CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
+CUBEJS_DB_SSL_CA="-----BEGIN CERTIFICATE-----
+...
+-----END CERTIFICATE-----"
+```
+
+The dbt integration ignores `CUBEJS_DB_SSL_CA`, so for dbt, the coordinator
+needs a publicly trusted certificate (see [Limitations](#limitations)).
 
 ## Limitations
 
@@ -346,10 +374,16 @@ certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl]
   pre-aggregation build with the simple strategy.
 - Trino sees `nodejs-client` as the source. To change it, return `source` from
   `driver_factory`, not an `X-Trino-Source` header.
+- The [dbt integration](/docs/integrations/dbt#limitations) ignores
+  `CUBEJS_DB_SSL_CA`. With `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` unset, dbt
+  verifies the coordinator's certificate and Cube doesn't. For dbt, give the
+  coordinator a publicly trusted certificate that matches its host name.
+  Setting `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `false` turns verification off
+  for both Cube and dbt.
 
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-[ref-env-vars-page]: /admin/deployment#environment-variables
+[ref-env-vars-page]: /admin/deployment/settings#environment-variables
 [ref-app-id]: /reference/configuration/config#context_to_app_id
 [ref-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-multitenancy]: /embedding/multitenancy

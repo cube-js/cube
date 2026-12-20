@@ -1,16 +1,8 @@
 use super::super::deps::{symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
+use super::QueryNodeContext;
 use crate::planner::filter::FilterItem;
-use crate::{
-    cube_bridge::{
-        base_tools::BaseTools,
-        case_context_definition::CaseContextDefinition as NativeCaseContextDefinition,
-        case_switch_definition::CaseSwitchDefinition as NativeCaseSwitchDefinition,
-        case_variant::CaseVariant, member_sql::MemberSql, query_context::QueryContextData,
-        string_or_sql::StringOrSql,
-    },
-    planner::{
-        symbols::transforms::find_value_restriction, Compiler, CubeId, MemberSymbol, SqlCall,
-    },
+use crate::planner::{
+    symbols::transforms::find_value_restriction, MemberSymbol, QueryContextCondition, SqlCall,
 };
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -139,35 +131,19 @@ symbol_deps! {
 }
 
 impl CaseSwitchDefinition {
-    pub fn try_new(
-        cube_id: &CubeId,
-        definition: Rc<dyn NativeCaseSwitchDefinition>,
-        compiler: &mut Compiler,
-    ) -> Result<Self, CubeError> {
-        let switch_sql = compiler.compile_sql_call(&cube_id, definition.switch()?)?;
-        let switch = if let Some(member) = switch_sql.resolve_direct_reference() {
-            CaseSwitchItem::Member(member)
-        } else {
-            CaseSwitchItem::Sql(switch_sql)
-        };
-
-        let items = definition
-            .when()?
-            .iter()
-            .map(|item| -> Result<_, CubeError> {
-                let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
-                let value = item.static_data().value.clone();
-                Ok(CaseSwitchWhenItem { sql, value })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let else_sql = compiler.compile_sql_call(&cube_id, definition.else_sql()?.sql()?)?;
-        let mut res = CaseSwitchDefinition {
+    /// Drops the branches the switch member's declared values can never reach.
+    pub fn new(
+        switch: CaseSwitchItem,
+        items: Vec<CaseSwitchWhenItem>,
+        else_sql: Option<Rc<SqlCall>>,
+    ) -> Self {
+        let mut res = Self {
             switch,
             items,
-            else_sql: Some(else_sql),
+            else_sql,
         };
         res.remove_unreachable_branches();
-        Ok(res)
+        res
     }
 
     pub fn is_single_value(&self) -> bool {
@@ -270,11 +246,11 @@ impl CaseSwitchDefinition {
     }
 }
 
-/// A `case.when` branch guarded by a QUERY_CONTEXT condition: a JS function the
-/// planner runs against the query node, not a row value.
+/// A `case.when` branch guarded by a QUERY_CONTEXT condition: checked against the query
+/// node, not a row value.
 #[derive(Clone)]
 pub struct CaseContextWhenItem {
-    pub condition: Rc<dyn MemberSql>,
+    pub condition: QueryContextCondition,
     pub sql: Rc<SqlCall>,
 }
 
@@ -299,40 +275,10 @@ symbol_deps! {
 }
 
 impl CaseContextDefinition {
-    pub fn try_new(
-        cube_id: &CubeId,
-        definition: Rc<dyn NativeCaseContextDefinition>,
-        compiler: &mut Compiler,
-    ) -> Result<Self, CubeError> {
-        let items = definition
-            .when()?
-            .iter()
-            .map(|item| -> Result<_, CubeError> {
-                Ok(CaseContextWhenItem {
-                    condition: item.context()?,
-                    sql: compiler.compile_sql_call(cube_id, item.sql()?)?,
-                })
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        let else_sql = compiler.compile_sql_call(cube_id, definition.else_sql()?.sql()?)?;
-        Ok(Self { items, else_sql })
-    }
-
-    /// The branch the node described by `query_context` takes: the first condition
-    /// that holds, else the `else` branch.
-    pub fn resolve(
-        &self,
-        cube_name: &str,
-        query_context: &QueryContextData,
-        base_tools: &dyn BaseTools,
-    ) -> Result<Rc<SqlCall>, CubeError> {
+    /// The branch `node` takes: the first condition that holds, else the `else` branch.
+    pub fn resolve(&self, node: &QueryNodeContext) -> Result<Rc<SqlCall>, CubeError> {
         for item in self.items.iter() {
-            let holds = base_tools.evaluate_query_context_condition(
-                item.condition.clone(),
-                cube_name.to_string(),
-                query_context.clone(),
-            )?;
-            if holds {
+            if item.condition.holds(node)? {
                 return Ok(item.sql.clone());
             }
         }
@@ -371,48 +317,6 @@ pub enum Case {
 }
 
 impl Case {
-    pub fn try_new(
-        cube_id: &CubeId,
-        definition: CaseVariant,
-        compiler: &mut Compiler,
-    ) -> Result<Self, CubeError> {
-        let res = match definition {
-            CaseVariant::Case(case_definition) => {
-                let items = case_definition
-                    .when()?
-                    .iter()
-                    .map(|item| -> Result<_, CubeError> {
-                        let sql = compiler.compile_sql_call(&cube_id, item.sql()?)?;
-                        let label = match item.label()? {
-                            StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                            StringOrSql::MemberSql(sql_struct) => {
-                                let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                                CaseLabel::Sql(sql)
-                            }
-                        };
-                        Ok(CaseWhenItem { sql, label })
-                    })
-                    .collect::<Result<Vec<_>, _>>()?;
-
-                let else_label = match case_definition.else_label()?.label()? {
-                    StringOrSql::String(s) => CaseLabel::String(s.clone()),
-                    StringOrSql::MemberSql(sql_struct) => {
-                        let sql = compiler.compile_sql_call(&cube_id, sql_struct.sql()?)?;
-                        CaseLabel::Sql(sql)
-                    }
-                };
-                Case::Case(CaseDefinition { items, else_label })
-            }
-            CaseVariant::CaseSwitch(case_definition) => Case::CaseSwitch(
-                CaseSwitchDefinition::try_new(cube_id, case_definition.clone(), compiler)?,
-            ),
-            CaseVariant::CaseContext(case_definition) => Case::CaseContext(
-                CaseContextDefinition::try_new(cube_id, case_definition.clone(), compiler)?,
-            ),
-        };
-        Ok(res)
-    }
-
     pub fn case_switch_dimension(&self) -> Option<Rc<MemberSymbol>> {
         if let Case::CaseSwitch(case) = &self {
             if let CaseSwitchItem::Member(member) = &case.switch {

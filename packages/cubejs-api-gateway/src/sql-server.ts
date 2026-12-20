@@ -22,7 +22,7 @@ import {
   SqlParamsResponse,
 } from '@cubejs-backend/native';
 import type { ShutdownMode, SqlResponseFormat, SqlResponseStream } from '@cubejs-backend/native';
-import { displayCLIWarning, getEnv, CacheMode } from '@cubejs-backend/shared';
+import { displayCLIWarning, getEnv, CacheMode, resolveDevMode } from '@cubejs-backend/shared';
 
 import * as crypto from 'crypto';
 import type { ApiGateway } from './gateway';
@@ -55,16 +55,15 @@ export class SQLServer {
 
   protected readonly gatewayPort: number | undefined;
 
-  // The native side can only read CUBEJS_DEV_MODE, and CreateOptions.devServer beats it,
-  // so the resolved value is kept here and handed to registerInterface below. Without it
-  // the SQL API would redact query logs in a process the Node side logs in full
+  // Native reads only CUBEJS_DEV_MODE, so registerInterface gets the resolved value; else the
+  // SQL API redacts logs that the Node side prints in full
   protected readonly devServer: boolean;
 
   public constructor(
     protected readonly apiGateway: ApiGateway,
     options: SQLServerConstructorOptions,
   ) {
-    this.devServer = options.devServer ?? getEnv('devMode');
+    this.devServer = resolveDevMode(options.devServer);
 
     setupLogger(
       ({ event }) => apiGateway.log(event),
@@ -418,9 +417,11 @@ export class SQLServer {
     let allowedUser: string | null = options.sqlUser || getEnv('sqlUser');
     let allowedPassword: string | null = options.sqlPassword || getEnv('sqlPassword');
 
-    // Deliberately the env var, not the gateway's resolved devServer: `pgSqlPort` keys
-    // the SQL API's default port off the same variable, so the two stay in step
-    if (!getEnv('devMode')) {
+    // Both, not either: the env var also opens the default port (`pgSqlPort`), and the
+    // resolved value keeps `devServer: false` from leaving that port open to any password
+    const devMode = this.devServer && getEnv('devMode');
+
+    if (!devMode) {
       if (!allowedUser) {
         allowedUser = 'cube';
 
@@ -446,17 +447,20 @@ export class SQLServer {
       return {
         password: allowedPassword,
         securityContext: {},
-        skipPasswordCheck: getEnv('devMode') && !allowedPassword
+        skipPasswordCheck: devMode && !allowedPassword
       };
     };
   }
 
   protected async contextByNativeReq(req: NativeRequest<LoadRequestMeta>, securityContext, requestId: string): Promise<ExtendedRequestContext> {
     const context = await this.apiGateway.contextByReq(<any> req, securityContext, requestId);
+    // The database name is chosen by the client, so it stays on req.meta: on the context
+    // it would override a `database` that extendContext returned.
+    const { database: _database, ...meta } = req.meta;
 
     return {
       ...context,
-      ...req.meta,
+      ...meta,
     };
   }
 

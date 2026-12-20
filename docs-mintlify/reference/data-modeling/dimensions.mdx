@@ -3,27 +3,30 @@ title: Dimensions
 description: Look up dimension parameters, their values and defaults — types, primary keys, formats, links, subqueries and custom granularities.
 ---
 
-You can use the `dimensions` parameter within [cubes][ref-ref-cubes] to define dimensions.
+A dimension is an attribute of a cube's rows that people group and filter by,
+such as an order's status or the date it was created. You define dimensions
+under the `dimensions` parameter of a [cube][ref-ref-cubes], and you can
+organize them into [hierarchies][ref-ref-hierarchies]. To learn how to model
+dimensions, see [Dimensions][ref-dimensions-guide].
 
-Every dimension needs a [`name`](#name) and a [`type`](#type). It also needs
-[`sql`](#sql), except one that uses [`case`](#case) or has the `switch` or `geo`
-type.
-
-Dimensions can also be organized into [hierarchies][ref-ref-hierarchies].
+Every dimension needs a [`name`](#name) and a [`type`](#type). Most also need
+[`sql`](#sql).
 
 ## Parameters
 
 ### `name`
 
-The `name` parameter serves as the identifier of a dimension. It must be unique
-among all dimensions, measures, and segments within a cube and follow the
-[naming conventions][ref-naming].
+The identifier of the dimension. It must be unique among the dimensions,
+measures, segments, hierarchies and pre-aggregations of the cube, and follow the
+[naming conventions][ref-naming]. A name used twice fails with
+`<name> defined more than once`.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: products
+    sql_table: products
 
     dimensions:
       - name: price
@@ -33,12 +36,12 @@ cubes:
       - name: brand_name
         sql: brand_name
         type: string
-
-
 ```
 
 ```javascript title="JavaScript"
 cube(`products`, {
+  sql_table: `products`,
+
   dimensions: {
     price: {
       sql: `price`,
@@ -55,106 +58,10 @@ cube(`products`, {
 
 </CodeGroup>
 
-### `case`
-
-The `case` statement is used to define dimensions based on SQL conditions.
-
-The `when` parameters declares a series of `sql` conditions and `labels`
-that are returned if the condition is truthy. The `else` parameter declares
-the default `label` that would be returned if there's no truthy `sql`
-condition.
-
-The following example will create a `size` dimension with values
-`xl`, `xxl`, and `Unknown`:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: products
-    # ...
-
-    dimensions:
-      - name: size
-        type: string
-        case:
-          when:
-            - sql: "{CUBE}.size_value = 'xl-en'"
-              label: xl
-            - sql: "{CUBE}.size_value = 'xl'"
-              label: xl
-            - sql: "{CUBE}.size_value = 'xxl-en'"
-              label: xxl
-            - sql: "{CUBE}.size_value = 'xxl'"
-              label: xxl
-          else:
-            label: Unknown
-```
-
-```javascript title="JavaScript"
-cube(`products`, {
-  // ...
-
-  dimensions: {
-    size: {
-      type: `string`,
-      case: {
-        when: [
-          { sql: `${CUBE}.size_value = 'xl-en'`, label: `xl` },
-          { sql: `${CUBE}.size_value = 'xl'`, label: `xl` },
-          { sql: `${CUBE}.size_value = 'xxl-en'`, label: `xxl` },
-          { sql: `${CUBE}.size_value = 'xxl'`, label: `xxl` }
-        ],
-        else: { label: `Unknown` }
-      }
-    }
-  }
-})
-
-```
-
-</CodeGroup>
-
-The `label` property can be defined dynamically as an object with a `sql`
-property in JavaScript models:
-
-```javascript
-cube(`products`, {
-  // ...
-
-  dimensions: {
-    size: {
-      type: `string`,
-      case: {
-        when: [
-          {
-            sql: `${CUBE}.meta_value = 'xl-en'`,
-            label: { sql: `${CUBE}.english_size` }
-          },
-          {
-            sql: `${CUBE}.meta_value = 'xl'`,
-            label: { sql: `${CUBE}.euro_size` }
-          },
-          {
-            sql: `${CUBE}.meta_value = 'xxl-en'`,
-            label: { sql: `${CUBE}.english_size` }
-          },
-          {
-            sql: `${CUBE}.meta_value = 'xxl'`,
-            label: { sql: `${CUBE}.euro_size` }
-          }
-        ],
-        else: { label: `Unknown` }
-      }
-    }
-  }
-})
-```
-
 ### `title`
 
-You can use the `title` parameter to change a dimension's displayed name,
-which Cube otherwise humanizes from the dimension's name:
+The name that tools show for the dimension. Defaults to a title made from
+[`name`](#name).
 
 <CodeGroup>
 
@@ -188,10 +95,10 @@ cube(`products`, {
 
 ### `description`
 
-This parameter provides a human-readable description of a dimension.
-It is shown in the dimension's tooltip in
-[workbooks and Explore][ref-member-tooltip] and in [Playground][ref-playground],
-and exposed to data consumers via [APIs and integrations][ref-apis].
+A description of the dimension for the people who query it. It's shown in the
+dimension's tooltip in [workbooks and Explore][ref-member-tooltip] and in
+[Playground][ref-playground], and [APIs and integrations][ref-apis] pass it on
+to their tools.
 
 <CodeGroup>
 
@@ -202,7 +109,7 @@ cubes:
 
     dimensions:
       - name: comment
-        description: Comments for orders
+        description: Comment that the customer left on the order
         sql: comments
         type: string
 ```
@@ -213,7 +120,7 @@ cube(`products`, {
 
   dimensions: {
     comment: {
-      description: `Comments for orders`,
+      description: `Comment that the customer left on the order`,
       sql: `comments`,
       type: `string`
     }
@@ -225,9 +132,16 @@ cube(`products`, {
 
 ### `public`
 
-The `public` parameter is used to manage the visibility of a dimension. When set
-to `false`, this dimension cannot be queried through the API. Defaults to
-`true`, except on a [primary key](#primary_key), where it defaults to `false`.
+Whether the dimension is listed in [`/v1/meta`][ref-meta-api], so that tools
+show it. Defaults to `true`, except on a [primary key](#primary_key), where it
+defaults to `false`. Set it to `false` for a dimension that only feeds other
+members, such as a URL that a [link](#links) reads. The REST (JSON) API then
+rejects a query that selects the dimension, and the SQL API doesn't show it. A
+view that includes the dimension still lists it and lets people query it, so
+leave the dimension out of the view's [`includes`][ref-view-includes], or list
+it in `excludes`. When [`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in
+Playground, the dimension stays listed and queryable, so you can test it. To
+show a dimension only to some people, see [Access control][ref-access-control].
 
 <CodeGroup>
 
@@ -259,54 +173,11 @@ cube(`products`, {
 
 </CodeGroup>
 
-### `format`
+### `meta`
 
-`format` is an optional parameter. It controls how dimension values are
-displayed to data consumers. The available formats depend on the dimension type.
-
-For `string` dimensions:
-
-| Format | Description |
-|--------|-------------|
-| `imageUrl` | Display the value as an image, using the value itself as the image URL |
-| `link` | Display the value as a hyperlink, using the value itself as the URL |
-
-The `link` format also accepts an object form — `format: { type: link, label: … }` — so the
-cell shows a label instead of the raw URL (see `crm_link` in the example below).
-
-In [Workbooks][ref-workbooks], a `link`-formatted value renders as a clickable link in
-table cells. Values that aren't `http`, `https`, or `mailto` URLs render as plain text.
-
-In [Workbooks][ref-workbooks], an `imageUrl`-formatted value renders as an inline
-thumbnail in table cells, with no chart configuration needed. Height, shape, and fit can
-be adjusted per column on the chart's Style tab. Values that aren't `https` or
-`data:image/*` URLs render as plain text.
-
-<Info>
-
-Images at `https` URLs are fetched directly by the viewer's browser, so they must be
-publicly reachable — Cube does not proxy or cache them. `data:image/*` values are
-rendered inline and need no network access.
-
-</Info>
-
-A thumbnail is clickable only where the dimension also declares [`links`](#links). The
-`imageUrl` format makes a value an image source, not a destination.
-
-For `number` dimensions, you can use the same named formats and custom
-[d3-format][link-d3-format] specifiers as [measures](/reference/data-modeling/measures#format):
-
-| Format | Description | Example | Output |
-|--------|-------------|---------|--------|
-| `number` / `number_N` | Grouped fixed-point | `number` | 1,234.57 |
-| `percent` / `percent_N` | Percentage | `percent_1` | 12.5% |
-| `currency` / `currency_N` | Currency with grouping | `currency_0` | $1,235 |
-| `abbr` / `abbr_N` | SI prefix (k, M, G, …) | `abbr` | 1.2k |
-| `accounting` / `accounting_N` | Negatives in parentheses | `accounting_2` | (1,234.57) |
-| `id` | Raw integer, no grouping | `id` | 12345 |
-
-For `time` dimensions, you can use [POSIX strftime][link-strftime] format strings
-with [d3-time-format][link-d3-time-format] extensions (e.g., `%Y-%m-%d %H:%M:%S`).
+Custom metadata, passed as is to tools through [`/v1/meta`][ref-meta-api]. Use
+the `ai_context` key to give the [AI agent][ref-ai-context] context about the
+dimension without showing it to people.
 
 <CodeGroup>
 
@@ -316,27 +187,525 @@ cubes:
     # ...
 
     dimensions:
+      - name: status
+        sql: status
+        type: string
+        meta:
+          owner: sales_ops
+          ai_context: The fulfillment status. Delivered orders are completed.
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    status: {
+      sql: `status`,
+      type: `string`,
+      meta: {
+        owner: `sales_ops`,
+        ai_context: `The fulfillment status. Delivered orders are completed.`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `sql`
+
+The SQL expression that gives the dimension's value for each row. It can
+[reference][ref-references] columns and other members. Every dimension needs it,
+except one that uses [`case`](#case) or has the `switch` or `geo`
+[type](#type). See [`type`](#type) for what the expression returns for each
+type. In a [multi-stage](#multi_stage) dimension, it references only other
+members.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `type`
+
+The type of the dimension's values. Required.
+
+| Type | Description |
+|------|-------------|
+| `time` | A timestamp, for time series. Cast other date and time types to `TIMESTAMP` in `sql`. See [this recipe][ref-string-time-dims] for dates stored as strings. |
+| `string` | Text. |
+| `number` | A number. |
+| `boolean` | A boolean, or a value that can be cast to one. |
+| `switch` | One of the values listed under `values`, with no column behind it. People pick a value with a filter, and [`case`](#case) dimensions and [`case` measures][ref-case-measures] switch on it. It takes only `name`, `type` and `values`: no `sql`, and no other parameters, such as `title` or `public`. [`/v1/meta`][ref-meta-api] returns it with `type: string` and its values, in order, under `values`, also through a view. [Pre-aggregations][ref-matching-switch-dimensions] don't need to include it. |
+| `geo` | Geographic coordinates, set with `latitude` and `longitude`, each an object with `sql`, instead of `sql`. |
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    dimensions:
+      - name: completed_at
+        sql: completed_at
+        type: time
+
+      - name: full_name
+        sql: "CONCAT({CUBE}.first_name, ' ', {CUBE}.last_name)"
+        type: string
+
+      - name: amount
+        sql: amount
+        type: number
+
+      - name: is_enabled
+        sql: is_enabled
+        type: boolean
+
+      - name: growth_window
+        type: switch
+        values:
+          - 3m
+          - 6m
+          - 12m
+
+      - name: location
+        type: geo
+        latitude:
+          sql: "{CUBE}.latitude"
+        longitude:
+          sql: "{CUBE}.longitude"
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    completed_at: {
+      sql: `completed_at`,
+      type: `time`
+    },
+
+    full_name: {
+      sql: `CONCAT(${CUBE}.first_name, ' ', ${CUBE}.last_name)`,
+      type: `string`
+    },
+
+    amount: {
+      sql: `amount`,
+      type: `number`
+    },
+
+    is_enabled: {
+      sql: `is_enabled`,
+      type: `boolean`
+    },
+
+    growth_window: {
+      type: `switch`,
+      values: [`3m`, `6m`, `12m`]
+    },
+
+    location: {
+      type: `geo`,
+      latitude: {
+        sql: `${CUBE}.latitude`
+      },
+      longitude: {
+        sql: `${CUBE}.longitude`
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `primary_key`
+
+Marks the dimension as the cube's primary key, the value that identifies each
+row. Defaults to `false`. When a [join][ref-schema-ref-joins] repeats the cube's
+rows, Cube uses the primary key to count each row once, so define one in every
+cube that takes part in a join (see [Primary keys][ref-primary-keys-guide]).
+Unlike other dimensions, it isn't [public](#public) by default.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: products
+    # ...
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+```
+
+```javascript title="JavaScript"
+cube(`products`, {
+  // ...
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+If no single column is unique, build one key from several columns, with a
+separator between them:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: order_items
+    # ...
+
+    dimensions:
+      - name: id
+        sql: "CONCAT({CUBE}.order_id, '-', {CUBE}.product_id)"
+        type: string
+        primary_key: true
+```
+
+```javascript title="JavaScript"
+cube(`order_items`, {
+  // ...
+
+  dimensions: {
+    id: {
+      sql: `CONCAT(${CUBE}.order_id, '-', ${CUBE}.product_id)`,
+      type: `string`,
+      primary_key: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `key`
+
+The dimension that holds this dimension's key, such as `id` for a product's
+`name`. [`/v1/meta`][ref-meta-api] returns it as `key`, so that tools can group
+and filter by the key while they show this dimension. Reference the key
+dimension with `CUBE`, as `CUBE.id`. Make the key dimension
+[public](#public), so that tools can query it: a primary key isn't public by
+default.
+
+The key dimension must be in the same cube, and can't have a `key` of its own.
+A [view][ref-view-includes] that includes this dimension must include its key
+dimension too; `/v1/meta` then returns the key as the view's member.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: products
+    sql_table: products
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+        public: true
+
+      - name: name
+        sql: name
+        type: string
+        key: CUBE.id
+```
+
+```javascript title="JavaScript"
+cube(`products`, {
+  sql_table: `products`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true,
+      public: true
+    },
+
+    name: {
+      sql: `name`,
+      type: `string`,
+      key: CUBE.id
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `case`
+
+Makes the dimension take its value from the first of several SQL conditions
+that holds, as a SQL `CASE` expression does. Use it to map raw values to
+categories, such as size codes to size names. A dimension with `case` takes no
+[`sql`](#sql). `case` takes:
+
+- `when`: a list of entries. Each has `sql`, a condition, and `label`, the value
+  when the condition holds. `label` is a string, or an object with `sql` for a
+  value computed from columns.
+- `else`, required: the `label` when no condition holds.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: products
+    sql_table: products
+
+    dimensions:
+      - name: size
+        type: string
+        case:
+          when:
+            - sql: "{CUBE}.size_value IN ('xl', 'xl-en')"
+              label: xl
+            - sql: "{CUBE}.size_value IN ('xxl', 'xxl-en')"
+              label: xxl
+          else:
+            label: Unknown
+
+      - name: local_size
+        type: string
+        case:
+          when:
+            - sql: "{CUBE}.size_system = 'us'"
+              label:
+                sql: "{CUBE}.us_size"
+            - sql: "{CUBE}.size_system = 'eu'"
+              label:
+                sql: "{CUBE}.eu_size"
+          else:
+            label: Unknown
+```
+
+```javascript title="JavaScript"
+cube(`products`, {
+  sql_table: `products`,
+
+  dimensions: {
+    size: {
+      type: `string`,
+      case: {
+        when: [
+          { sql: `${CUBE}.size_value IN ('xl', 'xl-en')`, label: `xl` },
+          { sql: `${CUBE}.size_value IN ('xxl', 'xxl-en')`, label: `xxl` }
+        ],
+        else: { label: `Unknown` }
+      }
+    },
+
+    local_size: {
+      type: `string`,
+      case: {
+        when: [
+          {
+            sql: `${CUBE}.size_system = 'us'`,
+            label: { sql: `${CUBE}.us_size` }
+          },
+          {
+            sql: `${CUBE}.size_system = 'eu'`,
+            label: { sql: `${CUBE}.eu_size` }
+          }
+        ],
+        else: { label: `Unknown` }
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+Instead of conditions, `case` can pick the SQL expression by the value of a
+`switch` [dimension](#type), so that people choose the value with a filter. For
+example, a product name can be shown in the language that a query filters by.
+This form takes:
+
+- `switch`: a reference to the `switch` dimension.
+- `when`: a list of entries. Each has `value`, a value of the `switch`
+  dimension, and `sql`, the expression to use for that value.
+- `else`, required: the `sql` for any other value.
+
+Filter the `switch` dimension to one value. Otherwise, the query returns a row
+for each of its values.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: products
+    sql_table: products
+
+    dimensions:
+      - name: language
+        type: switch
+        values:
+          - en
+          - de
+          - fr
+
+      - name: product_name
+        type: string
+        case:
+          switch: "{CUBE.language}"
+          when:
+            - value: de
+              sql: "{CUBE}.name_de"
+            - value: fr
+              sql: "{CUBE}.name_fr"
+          else:
+            sql: "{CUBE}.name_en"
+```
+
+```javascript title="JavaScript"
+cube(`products`, {
+  sql_table: `products`,
+
+  dimensions: {
+    language: {
+      type: `switch`,
+      values: [`en`, `de`, `fr`]
+    },
+
+    product_name: {
+      type: `string`,
+      case: {
+        switch: `${CUBE.language}`,
+        when: [
+          { value: `de`, sql: `${CUBE}.name_de` },
+          { value: `fr`, sql: `${CUBE}.name_fr` }
+        ],
+        else: {
+          sql: `${CUBE}.name_en`
+        }
+      }
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `format`
+
+How tools display the dimension's values. The formats a dimension takes depend
+on its [type](#type).
+
+`string` and `boolean` dimensions take:
+
+| Format | Description |
+|--------|-------------|
+| `imageUrl` | The value as an image, with the value as the image URL |
+| `link` | The value as a link, with the value as the URL |
+| `type: link` with `label` | A link with `label` as its text instead of the URL, as `crm_link` in the example below |
+| `number`, `percent`, `currency` | The value as a number, a percentage or a currency amount. These formats take no `_N` suffix. |
+| `id` | The value as a whole number with no separators |
+
+In [workbook][ref-workbooks] tables, a `link` value renders as a link, and an
+`imageUrl` value as a thumbnail: see [inline links][ref-table-links] and
+[images][ref-table-images] for which values render and how.
+
+`number` dimensions take the named formats below, or a
+[d3-format][link-d3-format] specifier, such as `$,.2f` or `+.1%`, for full
+control. Named formats other than `id` take an optional `_N` suffix, from 0 to
+6, for the maximum number of decimal places, or of significant digits for
+`abbr`. `abbr_0` shows one significant digit, the same as `abbr_1`. Trailing zeros are trimmed, so `N` is an upper bound. Without the
+suffix, the maximum is 2. To show the symbol of a currency other than the US
+dollar, set [`currency`](#currency).
+
+| Format | Description | Example | Output |
+|--------|-------------|---------|--------|
+| `number` / `number_N` | Number with thousands separators | `number` | 1,234.57 |
+| `percent` / `percent_N` | Percentage of a fraction | `percent_1` | 12.5% |
+| `currency` / `currency_N` | Currency amount with thousands separators | `currency_0` | $1,235 |
+| `abbr` / `abbr_N` | Number with an SI prefix (k, M, G, …) | `abbr` | 1.2k |
+| `accounting` / `accounting_N` | Number with negative values in parentheses | `accounting` | (1,234.57) |
+| `id` | Whole number with no separators, for IDs. Takes no suffix. | `id` | 1235 |
+
+`time` dimensions take a [strftime][link-strftime] format string with
+[d3-time-format][link-d3-time-format] extensions, such as `%Y-%m-%d %H:%M:%S`.
+The string must contain at least one specifier, and a specifier outside this set
+fails validation: `%a`, `%A`, `%b`, `%B`, `%c`, `%d`, `%e`, `%f`, `%g`, `%G`,
+`%H`, `%I`, `%j`, `%L`, `%m`, `%M`, `%n`, `%p`, `%q`, `%Q`, `%s`, `%S`, `%t`,
+`%u`, `%U`, `%V`, `%w`, `%W`, `%x`, `%X`, `%y`, `%Y`, `%Z`. Write `%%` for a
+literal percent sign. Other characters are shown as they are.
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: orders
+
+    dimensions:
       - name: total
         sql: amount
         type: number
         format: currency
 
+      - name: margin
+        sql: margin
+        type: number
+        format: "+.1%"
+
       - name: image
-        sql: "CONCAT('https://img.example.com/id/', {id})"
+        sql: "CONCAT('https://img.example.com/id/', {CUBE}.id)"
         type: string
         format: imageUrl
 
       - name: order_link
-        sql: "'http://mywebsite.com/orders/' || id"
+        sql: "'https://example.com/orders/' || {CUBE}.id"
         type: string
         format: link
 
       - name: crm_link
-        sql: "'https://na1.salesforce.com/' || id"
+        sql: "'https://crm.example.com/orders/' || {CUBE}.id"
         type: string
         format:
           type: link
-          label: View in Salesforce
+          label: View in CRM
 
       - name: created_at
         sql: created_at
@@ -346,7 +715,7 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  // ...
+  sql_table: `orders`,
 
   dimensions: {
     total: {
@@ -355,24 +724,30 @@ cube(`orders`, {
       format: `currency`
     },
 
+    margin: {
+      sql: `margin`,
+      type: `number`,
+      format: `+.1%`
+    },
+
     image: {
-      sql: `CONCAT('https://img.example.com/id/', ${id})`,
+      sql: `CONCAT('https://img.example.com/id/', ${CUBE}.id)`,
       type: `string`,
       format: `imageUrl`
     },
 
     order_link: {
-      sql: `'http://mywebsite.com/orders/' || id`,
+      sql: `'https://example.com/orders/' || ${CUBE}.id`,
       type: `string`,
       format: `link`
     },
 
     crm_link: {
-      sql: `'https://na1.salesforce.com/' || id`,
+      sql: `'https://crm.example.com/orders/' || ${CUBE}.id`,
       type: `string`,
       format: {
         type: `link`,
-        label: `View in Salesforce`
+        label: `View in CRM`
       }
     },
 
@@ -387,7 +762,7 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Common time format examples:
+Common time formats:
 
 | Format string | Example output |
 |---------------|----------------|
@@ -402,12 +777,11 @@ Common time format examples:
 
 ### `currency`
 
-The optional `currency` parameter specifies the [ISO 4217][link-iso-4217]
-currency code for a `number`-type dimension. Other types fail validation. Use it
-alongside `format: currency` to indicate which currency the values represent.
-
-The value is a 3-letter currency code (e.g., `USD`, `EUR`, `GBP`) and is
-case-insensitive.
+The currency of a `number` dimension's values, so that tools show its symbol
+with the `currency` and `currency_N` [formats](#format). It's a 3-letter
+[ISO 4217][link-iso-4217] code, such as `USD`, `EUR` or `GBP`, in upper or lower case.
+Dimensions of other types fail validation with `currency`, though `string` and
+`boolean` dimensions take the `currency` [format](#format).
 
 <CodeGroup>
 
@@ -443,7 +817,7 @@ cube(`orders`, {
 
 ### `links`
 
-The `links` parameter lets viewers open a web page or another dashboard from the
+Links that let viewers open a web page or another dashboard from the
 dimension's value in a table, such as a web search for a customer's name or a
 dashboard about a country. It is a list, so a dimension can have several links.
 Every link is available from a table's [cell menu][ref-cell-menu]. See
@@ -460,7 +834,7 @@ Each link has either a `url` or a `dashboard`, never both:
   can [reference][ref-references] columns and dimensions, like the [`sql`
   parameter](#sql). In a YAML model, it can only reference a dimension, such as
   `{google_search_url}`: build the address in that dimension, as in the example
-  below.
+  below (see [Limitations](#limitations)).
 - `dashboard` is the [slug][ref-dashboard-slug] of a dashboard in the same
   deployment. The link's address is `/dashboard/<dashboard>`, with
   [`params`](#params) as its query string.
@@ -572,9 +946,9 @@ cube(`users`, {
 
 #### `params`
 
-The optional `params` parameter is a list of `key` and `value` pairs that the link
-passes on. Each `value` is a SQL expression, like `url`, with the same
-restriction in YAML: it can only reference a dimension there.
+A list of `key` and `value` pairs that the link passes on. Each `value` is a SQL
+expression, like `url`, with the same restriction in YAML: it can only reference
+a dimension there.
 
 - For a `url` link, each pair is added to the address as a query parameter, with
   `key` as its name. The first pair starts the query string with `?`, so use
@@ -584,10 +958,9 @@ restriction in YAML: it can only reference a dimension there.
   on that dimension (see [How the target applies the
   values][ref-drill-through-apply]).
 
-Cube escapes `%`, `&`, `=`, `+` and spaces in each value. On Databricks, Presto,
-Trino and Amazon Athena, it URL-encodes the whole value. Elsewhere, other
-characters pass through unchanged, so a `#` cuts the value off there (see
-[Limitations][ref-links-limitations]).
+Cube escapes `%`, `&`, `=`, `+` and spaces in each value, and on Databricks,
+Presto, Trino and Amazon Athena it URL-encodes the whole value (see
+[Limitations](#limitations)).
 
 <CodeGroup>
 
@@ -634,57 +1007,89 @@ cube(`users`, {
 
 #### Link dimensions {#synthetic-dimensions}
 
-For each link, Cube adds a link dimension, a [synthetic](#synthetic) dimension
-that holds the link's address, named `<dimension_name>___link_<link_name>_url`.
-It is in a query's result only when the query asks for it; tables add it to
-their queries for you.
-It's public unless the dimension with the link sets `public: false`. On a primary
-key, which is hidden by default, set `public: false` explicitly to hide its link
-dimensions too. [Member-level security][ref-member-level-security] treats a link
-dimension as a member of its own: list it next to its dimension in `includes`
-and `excludes`. A view that includes the dimension gets its link dimensions too.
-Excluding the dimension from a view doesn't exclude them (see
-[Limitations][ref-links-limitations]).
+For each link, Cube adds a link dimension that holds the link's address, named
+`<dimension_name>___link_<link_name>_url`. It is in a query's result only when
+the query asks for it; tables add it to their queries for you.
+[`/v1/meta`][ref-meta-api] returns `synthetic: true` for it, so that tools can
+tell it from the dimensions you define. You can't set `synthetic` in a data
+model.
 
-### `meta`
+A link dimension is public unless the dimension with the link sets
+`public: false`.
+[Member-level security][ref-member-level-security] treats a link dimension as a
+member of its own: list it next to its dimension in `includes` and `excludes`. A
+view that includes the dimension gets its link dimensions too (see
+[Limitations](#limitations)).
 
-The `meta` parameter allows you to attach arbitrary information to a dimension.
-It can be consumed and interpreted by supporting tools.
+### `mask`
 
-You can also use the `ai_context` key to provide context to the
-[AI agent][ref-ai-context] without exposing it in the user interface.
+The value that people get instead of the dimension's value when a
+[data masking][ref-data-masking] access policy masks it. Without `mask`, a
+masked dimension returns `NULL`.
+
+The mask is a number, a boolean, a string, or an object with `sql`, a SQL
+expression that can keep part of the value. In YAML, a string mask is read as
+an expression, so quote a literal string twice: `"'hidden'"`.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: products
+  - name: orders
     # ...
 
     dimensions:
-      - name: users_count
-        sql: "{users.count}"
+      - name: secret_code
+        sql: secret_code
+        type: string
+        mask:
+          sql: "CONCAT('***', RIGHT({CUBE}.secret_code, 3))"
+
+      - name: email
+        sql: email
+        type: string
+        mask: "'hidden'"
+
+      - name: revenue
+        sql: revenue
         type: number
-        meta:
-          any: value
-          ai_context: >
-            This is a subquery dimension. Use it to get the
-            number of users associated with each product.
+        mask: -1
+
+      - name: is_vip
+        sql: is_vip
+        type: boolean
+        mask: false
 ```
 
 ```javascript title="JavaScript"
-cube(`products`, {
+cube(`orders`, {
   // ...
 
   dimensions: {
-    users_count: {
-      sql: `${users.count}`,
-      type: `number`,
-      meta: {
-        any: "value",
-        ai_context: `This is a subquery dimension. Use it to get the
-          number of users associated with each product.`
+    secret_code: {
+      sql: `secret_code`,
+      type: `string`,
+      mask: {
+        sql: `CONCAT('***', RIGHT(${CUBE}.secret_code, 3))`
       }
+    },
+
+    email: {
+      sql: `email`,
+      type: `string`,
+      mask: `hidden`
+    },
+
+    revenue: {
+      sql: `revenue`,
+      type: `number`,
+      mask: -1
+    },
+
+    is_vip: {
+      sql: `is_vip`,
+      type: `boolean`,
+      mask: false
     }
   }
 })
@@ -694,12 +1099,9 @@ cube(`products`, {
 
 ### `order`
 
-The `order` parameter specifies the default sort order for a dimension. Valid
-values are `asc` (ascending) and `desc` (descending).
-
-When set, the dimension's default sort order is exposed via
-[APIs and integrations][ref-apis]. Consuming applications, such as BI tools
-and custom frontends, can use it to sort dimension values by default.
+The default sort order of the dimension's values: `asc` or `desc`.
+[`/v1/meta`][ref-meta-api] returns it, so that tools, such as BI tools and
+custom front ends, can sort by it when a query sets no order. It has no default.
 
 <CodeGroup>
 
@@ -742,15 +1144,49 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### `primary_key`
+### `suggest_filter_values`
 
-Specify if a dimension is a primary key for a cube. The default value is
-`false`.
+Whether tools suggest the dimension's values when people filter by it.
+[`/v1/meta`][ref-meta-api] returns it as `suggestFilterValues`. Defaults to
+`true`. Set it to `false` for a dimension with too many distinct values to
+suggest, such as a free-text comment.
 
-When a [join][ref-schema-ref-joins] repeats the cube's rows, Cube uses the
-primary key to count each row once.
+<CodeGroup>
 
-A primary key isn't [public](#public) unless you set `public: true`.
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    dimensions:
+      - name: comment
+        sql: comment
+        type: string
+        suggest_filter_values: false
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  dimensions: {
+    comment: {
+      sql: `comment`,
+      type: `string`,
+      suggest_filter_values: false
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+### `sub_query`
+
+Set `sub_query: true` to reference a measure of another cube in the
+dimension's [`sql`](#sql). Cube computes the measure in a subquery and joins its
+result to this cube, so that you can group and filter by it. Defaults to
+`false`. See [Subquery dimensions][ref-subquery].
 
 <CodeGroup>
 
@@ -760,10 +1196,10 @@ cubes:
     # ...
 
     dimensions:
-      - name: id
-        sql: id
+      - name: users_count
+        sql: "{users.count}"
         type: number
-        primary_key: true
+        sub_query: true
 ```
 
 ```javascript title="JavaScript"
@@ -771,58 +1207,25 @@ cube(`products`, {
   // ...
 
   dimensions: {
-    id: {
-      sql: `id`,
+    users_count: {
+      sql: `${users.count}`,
       type: `number`,
-      primary_key: true
+      sub_query: true
     }
   }
 })
 ```
 
 </CodeGroup>
-
-If no single column is unique, build one key from several columns, with a
-separator between them:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: order_items
-    # ...
-
-    dimensions:
-      - name: id
-        sql: "CONCAT({CUBE}.order_id, '-', {CUBE}.product_id)"
-        type: string
-        primary_key: true
-```
-
-```javascript title="JavaScript"
-cube(`order_items`, {
-  // ...
-
-  dimensions: {
-    id: {
-      sql: `CONCAT(${CUBE}.order_id, '-', ${CUBE}.product_id)`,
-      type: `string`,
-      primary_key: true
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-Don't mark several dimensions as `primary_key: true` instead. When a join repeats
-the cube's rows, Cube counts distinct keys and joins their values without a
-separator, so keys such as `(1, 12)` and `(11, 2)` count as one row.
 
 ### `propagate_filters_to_sub_query`
 
-When set to `true`, the filters applied to the query will be
-passed to the [subquery][self-subquery].
+Whether the query's filters also apply inside the subquery of a
+[`sub_query`](#sub_query) dimension. Defaults to `false`, so the query's filters
+don't narrow the rows the measure counts. [Access policies][ref-dap-subquery] of
+the cubes the subquery reads apply either way. Set it to `true` when the measure must
+count only the rows that the query's filters select, such as the users from the
+country that a query filters by.
 
 <CodeGroup>
 
@@ -856,233 +1259,104 @@ cube(`products`, {
 
 </CodeGroup>
 
-<Info>
+### `multi_stage`
 
-A filter that needs a join whose condition reads this dimension itself can't be
-evaluated inside its subquery, so it isn't passed there; the query still applies
-it. If the subquery needs such a join even without filters, the query fails with
-an error.
+Set `multi_stage: true` to compute the dimension from measures, in a separate
+stage of the query, so that you can group and filter by a measure's value. For
+example, you can put customers into tiers by their total amount and count the
+orders of each tier. Defaults to `false`.
 
-</Info>
+The dimension's [`sql`](#sql) or [`case`](#case) references measures and other
+members, not columns. The inner stage computes those measures grouped by the
+query's dimensions and applies the query's filters. Each row of the cube then
+gets the value from the inner-stage row that matches it on those dimensions.
 
-### `sql`
-
-`sql` is the SQL expression of the dimension. Every dimension needs it, except
-one that uses [`case`](#case) or has the `switch` or `geo` [type](#type). It can
-take any valid SQL expression depending on the `type` of the dimension. See
-[`type`](#type) for what `sql` takes for each type.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    dimensions:
-      - name: created_at
-        sql: created_at
-        type: time
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  dimensions: {
-    created_at: {
-      sql: `created_at`,
-      type: `time`
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-### `mask`
-
-The optional `mask` parameter defines the replacement value used when the
-dimension is masked by a [data masking][ref-data-masking] access policy.
-
-The mask can be a static value (number, boolean, or string) or a SQL expression:
+With `sql`, [`add_group_by`](#add_group_by) adds dimensions to the inner stage's
+grouping, and [`filter`](#filter) changes its filters. Both take effect only
+with `multi_stage: true`. A dimension with `case` fails validation with either
+of them. See [multi-stage calculations][ref-multi-stage] for
+multi-stage measures.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    # ...
+    sql_table: orders
 
     dimensions:
-      - name: secret_code
-        sql: secret_code
-        type: string
-        mask:
-          sql: "CONCAT('***', RIGHT({CUBE}.secret_code, 3))"
-
-      - name: revenue
-        sql: revenue
+      - name: id
+        sql: id
         type: number
-        mask: -1
-```
+        primary_key: true
 
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  dimensions: {
-    secret_code: {
-      sql: `secret_code`,
-      type: `string`,
-      mask: {
-        sql: `CONCAT('***', RIGHT(${CUBE}.secret_code, 3))`
-      }
-    },
-
-    revenue: {
-      sql: `revenue`,
-      type: `number`,
-      mask: -1
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-If no `mask` is defined, the default mask value is `NULL`. See
-[data masking][ref-data-masking] for more details.
-
-### `sub_query`
-
-The `sub_query` statement allows you to reference a measure in a dimension. See
-[Subquery dimensions][ref-subquery].
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: products
-    # ...
-
-    dimensions:
-      - name: users_count
-        sql: "{users.count}"
+      - name: customer_id
+        sql: customer_id
         type: number
-        sub_query: true
-```
 
-```javascript title="JavaScript"
-cube(`products`, {
-  // ...
-
-  dimensions: {
-    users_count: {
-      sql: `${users.count}`,
-      type: `number`,
-      sub_query: true
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-### `type`
-
-`type` is a required parameter.
-
-| Type | Description |
-|------|-------------|
-| `time` | Timestamp column for time series data. The target column should be `TIMESTAMP`; cast other temporal types in `sql`. See [this recipe][ref-string-time-dims] for string-based datetimes. |
-| `string` | Text fields containing letters or special characters. |
-| `number` | Numeric or integer fields. |
-| `boolean` | Boolean fields or data coercible to boolean. |
-| `switch` | Predefined set of allowed values (enum-like). Takes only a `values` sub-parameter — no `sql`, and no other parameters such as `title` or `public`. Useful for [`case` measures][ref-case-measures]. [Pre-aggregations][ref-matching-switch-dimensions] don't need to include it. Tesseract only. |
-| `geo` | Geographic coordinates. Requires `latitude` and `longitude` sub-parameters instead of `sql`. |
-
-The [`/v1/meta` API endpoint][ref-meta-api] reports a `switch` dimension with
-`type: string` and lists its declared values, in declaration order, under `values`.
-This also applies when the dimension is exposed through a view.
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    dimensions:
-      - name: completed_at
-        sql: completed_at
-        type: time
-
-      - name: full_name
-        sql: "CONCAT({first_name}, ' ', {last_name})"
+      - name: status
+        sql: status
         type: string
 
-      - name: amount
+      - name: customer_tier
+        multi_stage: true
+        sql: "CASE WHEN {total_amount} >= 1000 THEN 'high' ELSE 'low' END"
+        type: string
+        add_group_by:
+          - customer_id
+        filter:
+          exclude:
+            - status
+
+    measures:
+      - name: count
+        type: count
+
+      - name: total_amount
         sql: amount
-        type: number
-
-      - name: is_enabled
-        sql: is_enabled
-        type: boolean
-
-      - name: growth_window
-        type: switch
-        values:
-          - 3m
-          - 6m
-          - 12m
-
-      - name: location
-        type: geo
-        latitude:
-          sql: "{CUBE}.latitude"
-        longitude:
-          sql: "{CUBE}.longitude"
+        type: sum
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  // ...
+  sql_table: `orders`,
 
   dimensions: {
-    completed_at: {
-      sql: `completed_at`,
-      type: `time`
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
     },
 
-    full_name: {
-      sql: `CONCAT(${first_name}, ' ', ${last_name})`,
-      type: `string`
-    },
-
-    amount: {
-      sql: `amount`,
+    customer_id: {
+      sql: `customer_id`,
       type: `number`
     },
 
-    is_enabled: {
-      sql: `is_enabled`,
-      type: `boolean`
+    status: {
+      sql: `status`,
+      type: `string`
     },
 
-    growth_window: {
-      type: `switch`,
-      values: [`3m`, `6m`, `12m`]
-    },
-
-    location: {
-      type: `geo`,
-      latitude: {
-        sql: `${CUBE}.latitude`
-      },
-      longitude: {
-        sql: `${CUBE}.longitude`
+    customer_tier: {
+      multi_stage: true,
+      sql: `CASE WHEN ${total_amount} >= 1000 THEN 'high' ELSE 'low' END`,
+      type: `string`,
+      add_group_by: [customer_id],
+      filter: {
+        exclude: [status]
       }
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    total_amount: {
+      sql: `amount`,
+      type: `sum`
     }
   }
 })
@@ -1090,80 +1364,90 @@ cube(`orders`, {
 
 </CodeGroup>
 
-### `synthetic`
+A query for `count` by `customer_tier` that filters by `status` counts the
+orders with that status. It puts each customer in a tier by the total amount of
+all their orders, because `filter` drops the `status` filter from the inner
+stage.
 
-The `synthetic` parameter can't be set by a user directly. It is used to mark dimensions
-that are automatically created by Cube, e.g., for [links](#links).
+### `add_group_by`
 
-You can check if a dimension is synthetic via the [`/v1/meta` API endpoint][ref-meta-api].
+The dimensions that the inner stage of a [multi-stage](#multi_stage) dimension
+groups by, on top of the query's dimensions. They set what the dimension's value
+is computed for: with `customer_id`, the tier above is computed for each
+customer. Without `add_group_by`, the inner stage groups only by the query's
+dimensions. It needs the dimension's [`sql`](#sql): a dimension with `case`
+can't have it.
+
+### `filter`
+
+Changes the filters that the inner stage of a [multi-stage](#multi_stage)
+dimension gets from the query. By default, it gets every filter of the query.
+It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
+
+| Key | Description |
+|---|---|
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that has one of them as a branch. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
+| `include` | Filters that the inner stage adds, whatever the query filters by. |
+
+`exclude` and `keep_only` take dimensions and segments of the cube, and treat
+`or` groups as the [`filter`][ref-measure-filter] of measures does. They can't be
+combined, but each can be combined with `include`. Each `include` entry is a
+filter in the [query format][ref-filters-query], with the member named with its
+cube, such as `orders.status`.
 
 ### `granularities`
 
-By default, the following granularities are available for time dimensions:
-`year`, `quarter`, `month`, `week` (starting on Monday), `day`, `hour`, `minute`,
-`second`.
+Custom granularities of a `time` dimension, such as a week that starts on
+Sunday or a fiscal year that starts in April. People can then group the
+dimension by them, as by the default granularities: `year`, `quarter`, `month`,
+`week` (starting on Monday), `day`, `hour`, `minute` and `second`. See [this
+recipe][ref-custom-granularity-recipe] for more examples.
 
-You can use the `granularities` parameter with any dimension of the [type
-`time`][ref-time-dimensions] to define one or more custom granularities, such as
-a *week starting on Sunday* or a *fiscal year*.
+Each custom granularity has a `name` and these parameters:
 
-See [this recipe][ref-custom-granularity-recipe] for more custom granularity
-examples.
-
-Custom granularities are supported for the following [data sources][ref-data-sources]:
-Amazon Athena, Amazon Redshift, DuckDB, Databricks, Google BigQuery, ClickHouse, Microsoft SQL Server, MySQL, Postgres, and Snowflake.
-[File an issue](https://github.com/cube-js/cube/issues) if you need support for another data source.
-
-Custom granularities can be queried by name via the [REST (JSON) API][ref-rest-api].
-However, neither the [SQL API][ref-sql-api] nor the [GraphQL
-API][ref-graphql-api] can address them by name: the SQL API only supports the
-default granularities in `DATE_TRUNC`, and the GraphQL schema only exposes
-fields for the default granularities. To query a custom granularity via the SQL
-API, the GraphQL API, or a BI tool, use a [proxy
-dimension][ref-proxy-granularity] that references it.
-
-For each custom granularity, the `interval` parameter is required. It specifies
-the duration of the time interval and has the following format:
-`quantity unit [quantity unit...]`, e.g., `5 days` or `1 year 6 months`. The only
-exception is a granularity that overrides a default granularity with `sql`, described
-[below](#calendar-cubes).
+| Parameter | Description |
+|---|---|
+| `interval` | Required, except for a granularity that [overrides a default one](#calendar-cubes) with `sql`. The length of each period, as `quantity unit [quantity unit ...]`, such as `15 minutes` or `1 year 6 months`. Units are `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` and `year`, or their plurals. |
+| `offset` | How far the periods are shifted from the start of each unit, in the format of `interval`. Quantities can be negative, as in `-1 day` or `1 month -10 days`. |
+| `origin` | A date that one of the periods starts on, as an ISO 8601 [date time string][link-date-time-string], such as `2024-01-02` or `2024-01-02T12:00:00.000Z`. |
+| `title` | The name that tools show for the granularity. |
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
 
 - any number of years;
-- months that divide 12, or quarters that divide 4, e.g., `3 months`;
+- months that divide 12, or quarters that divide 4, such as `3 months`;
 - `1 week` or `1 day`;
-- hours that divide 24, or minutes or seconds that divide 60, e.g., `15 minutes`.
+- hours that divide 24, or minutes or seconds that divide 60, such as
+  `15 minutes`.
 
-Any other interval, such as `5 days` or `1 year 6 months`, needs `origin`, and `offset`
-doesn't work with it.
+Any other interval, such as `5 days` or `1 year 6 months`, needs `origin`.
+`offset` and `origin` can't be combined.
 
-Optionally, a custom granularity can use the `offset` parameter to specify how
-the time interval is shifted forward or backward in time. It has the same
-format as `interval`, however, you can also provide negative quantities, e.g.,
-`-1 day` or `1 month -10 days`.
+You can query a custom granularity by name through the [REST (JSON)
+API][ref-rest-api], but not through the [SQL API][ref-sql-api] or the [GraphQL
+API][ref-graphql-api]: the SQL API
+supports only the default granularities in `DATE_TRUNC`, and the GraphQL schema
+has fields only for the default granularities. To query a custom granularity
+through them or a BI tool, use a [proxy dimension][ref-proxy-granularity] that
+references it.
 
-Alternatively, instead of `offset`, you can provide the `origin` parameter.
-When `origin` is provided, time intervals will be shifted in a way that one of
-them will match the provided origin. It accepts an ISO 8601-compliant [date time
-string][link-date-time-string], e.g., `2024-01-02` or `2024-01-02T12:00:00.000Z`.
-
-Optionally, a custom granularity can have the `title` parameter with a
-human-friendly description.
+Custom granularities work with these [data sources][ref-data-sources]: Amazon
+Athena, Amazon Redshift, ClickHouse, Databricks, DuckDB, Google BigQuery,
+Microsoft SQL Server, MySQL, Postgres and Snowflake.
+[File an issue](https://github.com/cube-js/cube/issues) if you need another data
+source.
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql: |
-      SELECT '2025-01-01T00:12:00.000Z'::TIMESTAMP AS time UNION ALL
-      SELECT '2025-02-01T00:15:00.000Z'::TIMESTAMP AS time UNION ALL
-      SELECT '2025-03-01T00:18:00.000Z'::TIMESTAMP AS time
+    sql_table: orders
 
     dimensions:
-      - name: time
-        sql: time
+      - name: created_at
+        sql: created_at
         type: time
 
         granularities:
@@ -1177,21 +1461,17 @@ cubes:
           - name: fiscal_year_starting_on_april_01
             title: Corporate and government fiscal year in the United Kingdom
             interval: 1 year
+            # Quote the date, so that YAML reads it as a string
             origin: "2025-04-01"
-            # You have to use quotes here to make `origin` a valid YAML string 
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql: `
-    SELECT '2025-01-01T00:12:00.000Z'::TIMESTAMP AS time UNION ALL
-    SELECT '2025-02-01T00:15:00.000Z'::TIMESTAMP AS time UNION ALL
-    SELECT '2025-03-01T00:18:00.000Z'::TIMESTAMP AS time
-  `,
+  sql_table: `orders`,
 
   dimensions: {
-    time: {
-      sql: `time`,
+    created_at: {
+      sql: `created_at`,
       type: `time`,
       granularities: {
         quarter_hour: {
@@ -1214,17 +1494,16 @@ cube(`orders`, {
 
 </CodeGroup>
 
-#### Calendar cubes
+#### Overriding default granularities {#calendar-cubes}
 
-The `granularities` parameter can also override the default granularities by mapping
-them to pre-calculated columns with the `sql` parameter. This works in any cube and
-is most useful in [calendar cubes][ref-calendar-cubes], for modeling custom calendars
-such as fiscal calendars.
+A granularity with `sql` instead of `interval` overrides a default granularity:
+`sql` maps each date to the start of its period, read from a precomputed column.
+This works in any cube and is most useful in [calendar
+cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
 
 A granularity defined with `sql` must be named after a default granularity, in
 lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
-Use `sql` to change what an existing unit of time means,
-not to introduce a new one. A granularity under a name of your own, such as
+A granularity under a name of your own, such as
 `fiscal_week`, must be defined with `interval` instead. See [overriding
 granularities][ref-calendar-cubes-granularities] for when to use each style.
 
@@ -1261,7 +1540,6 @@ cubes:
 
           - name: year
             sql: "{CUBE}.start_of_year"
-
 ```
 
 ```javascript title="JavaScript"
@@ -1306,21 +1584,19 @@ cube(`fiscal_calendar`, {
 </CodeGroup>
 
 A pre-aggregation serves an overridden granularity only if it declares that
-granularity. A rollup at another granularity doesn't match those queries.
+granularity.
 
 ### `time_shift`
 
-The `time_shift` parameter maps each date of a time dimension in a [calendar
-cube][ref-calendar-cubes] to another date, so that [time-shift measures][ref-time-shift]
-of the cubes joined to it shift by the calendar instead of by an interval. It takes
-effect only in cubes where the [`calendar` parameter][ref-cube-calendar] is set to
-`true`.
+Maps each date of a time dimension in a [calendar cube][ref-calendar-cubes] to
+another date, so that [time-shift measures][ref-time-shift] of the cubes joined
+to it shift by the calendar instead of by an interval. It takes effect only in
+cubes where [`calendar`][ref-cube-calendar] is `true`.
 
-The `time_shift` parameter accepts an array of time shift definitions. Each definition
-uses the `type`, `interval`, and `name` parameters of the
-[`time_shift` parameter][ref-measure-time-shift] of time-shift measures, and the `sql`
-parameter, a SQL expression that returns the mapped date. Each definition has one of
-these combinations:
+`time_shift` is a list of entries. Each entry uses the `type`, `interval` and
+`name` parameters of the [`time_shift`][ref-measure-time-shift] of measures, and
+`sql`, a SQL expression that returns the mapped date. It takes no
+`time_dimension`. Each entry has one of these combinations:
 
 - `type`, `interval`, and `sql`: a measure with the same `type` and `interval` reads
   the mapped date from `sql`.
@@ -1420,22 +1696,52 @@ cube(`fiscal_calendar`, {
       ]
     }
   }
-});
+})
 ```
 
 </CodeGroup>
 
+## Limitations
+
+- The legacy SQL planner, used with
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
+  broken SQL for `switch` dimensions, for `case` with `switch`, and for
+  [multi-stage](#multi_stage) dimensions. Leave the variable at its default to
+  use them.
+- With several `primary_key: true` dimensions, Cube joins their values without
+  a separator when it counts distinct rows, so keys such as `(1, 12)` and
+  `(11, 2)` count as one row. Build one key from the columns, with a separator,
+  as in the [`primary_key`](#primary_key) example.
+- If a join's condition references a
+  [`propagate_filters_to_sub_query`](#propagate_filters_to_sub_query) dimension,
+  filters that need that join apply only outside the subquery. If the subquery
+  needs that join even without filters, the query fails.
+- In a YAML model, a link's `url` and each `params` value can only reference a
+  dimension, such as `{google_search_url}`. A SQL function, an operator or a
+  column that isn't a dimension fails to compile: `url: "CONCAT(...)"` fails
+  with `CONCAT is not defined`. Build the address in a separate dimension and
+  reference it, as [`links`](#links) shows, or use the JavaScript form.
+- Except on Databricks, Presto, Trino and Amazon Athena, Cube escapes only `%`,
+  `&`, `=`, `+` and spaces in `params` values. A value that contains `#` arrives
+  cut off at the `#`.
+- A primary key is hidden by default, but its link dimensions are public. Set
+  `public: false` on the primary key to hide them too.
+- A view that excludes a dimension with links still includes its link
+  dimensions, and their addresses can contain the excluded value. List them in
+  the view's `excludes` too.
+- A view doesn't pass on the [`order`](#order) and
+  [`suggest_filter_values`](#suggest_filter_values) of the dimensions it
+  includes: [`/v1/meta`][ref-meta-api] returns no order and
+  `suggestFilterValues: true` for them.
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-ref-cubes]: /reference/data-modeling/cube
 [ref-schema-ref-joins]: /reference/data-modeling/joins
 [ref-subquery]: /docs/data-modeling/dimensions#subquery-dimensions
-[self-subquery]: #sub_query
 [ref-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-playground]: /docs/explore-analyze/playground
 [ref-member-tooltip]: /docs/explore-analyze/workbooks/querying-data
 [ref-apis]: /reference
-[ref-time-dimensions]: #type
 [link-date-time-string]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date#date_time_string_format
 [ref-custom-granularity-recipe]: /recipes/data-modeling/custom-granularity
 [ref-rest-api]: /reference/core-data-apis/rest-api
@@ -1455,7 +1761,7 @@ cube(`fiscal_calendar`, {
 [link-d3-time-format]: https://d3js.org/d3-time-format
 [ref-case-measures]: /reference/data-modeling/measures#case
 [ref-matching-switch-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-switch-dimensions
-[ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-meta-api]: /api-reference/data/load-metadata
 [ref-string-time-dims]: /recipes/data-modeling/string-time-dimensions
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [link-target]: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#target
@@ -1466,6 +1772,17 @@ cube(`fiscal_calendar`, {
 [ref-dashboard-slug]: /docs/explore-analyze/dashboards#dashboard-slug
 [ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
-[ref-links-limitations]: /docs/data-modeling/dimensions#limitations
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
 [ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts
+[ref-dimensions-guide]: /docs/data-modeling/dimensions
+[ref-view-includes]: /reference/data-modeling/view#includes-and-excludes
+[ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
+[ref-access-control]: /docs/data-modeling/access-control
+[ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
+[ref-filters-query]: /reference/core-data-apis/rest-api/query-format#filters-format
+[ref-measure-filter]: /reference/data-modeling/measures#filter
+[ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
+[ref-primary-keys-guide]: /docs/data-modeling/dimensions#primary-keys
+[ref-table-links]: /docs/explore-analyze/charts/chart-types/table/columns#inline-links
+[ref-table-images]: /docs/explore-analyze/charts/chart-types/table/columns#images
+[ref-dap-subquery]: /docs/data-modeling/data-access-policies#subquery-dimensions

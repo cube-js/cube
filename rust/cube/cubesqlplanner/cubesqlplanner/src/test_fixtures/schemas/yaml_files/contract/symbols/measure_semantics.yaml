@@ -1,0 +1,192 @@
+# Members of the measure semantics tables: one measure per aggregation type,
+# then one per symbol-level case on top of a plain sum.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+    measures:
+      - name: count
+        type: count
+      - name: count_sql
+        type: count
+        sql: col
+      - name: sum
+        type: sum
+        sql: val
+      - name: avg
+        type: avg
+        sql: val
+      - name: min
+        type: min
+        sql: val
+      - name: max
+        type: max
+        sql: val
+      - name: count_distinct
+        type: count_distinct
+        sql: col
+      - name: count_distinct_approx
+        type: count_distinct_approx
+        sql: col
+      - name: number_agg
+        type: number_agg
+        sql: "sum(val)"
+      - name: number
+        type: number
+        sql: "{sum} / {count}"
+      - name: string
+        type: string
+        sql: "max(col)"
+      - name: time
+        type: time
+        sql: "max(col_time)"
+      - name: boolean
+        type: boolean
+        sql: "bool_or(flag)"
+      - name: rank
+        type: rank
+
+      - name: rolling
+        type: sum
+        sql: val
+        rolling_window:
+          trailing: 7 day
+      - name: multi_stage
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+      - name: multi_stage_number
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+      - name: multi_stage_rank
+        type: rank
+        multi_stage: true
+        order_by:
+          - sql: "{sum}"
+            dir: desc
+      - name: multi_stage_rolling
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        rolling_window:
+          trailing: 7 day
+
+      - name: shifted
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_sum
+        type: sum
+        multi_stage: true
+        sql: "{sum}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_count_distinct
+        type: count_distinct
+        multi_stage: true
+        sql: "{count_distinct}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_approx
+        type: number
+        multi_stage: true
+        sql: "{count_distinct_approx}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_shifted
+        type: number
+        multi_stage: true
+        sql: "{shifted}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_rolling
+        type: number
+        multi_stage: true
+        sql: "{rolling}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_expression
+        type: number
+        multi_stage: true
+        sql: "{sum} * 2"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_grain
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        reduce_by:
+          - col
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: shifted_filtered
+        type: number
+        multi_stage: true
+        sql: "{sum}"
+        filters:
+          - sql: "{col} = 'a'"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+      - name: filtered
+        type: sum
+        sql: val
+        filters:
+          - sql: "{col} = 'a'"
+          - sql: "{col} = 'b'"
+      - name: drill_filtered
+        type: sum
+        sql: val
+        drill_filters:
+          - sql: "{col} = 'a'"
+      - name: ordered
+        type: sum
+        sql: val
+        order_by:
+          - sql: "{col}"
+            dir: asc
+          - sql: "{col_time}"
+            dir: desc
+
+  - name: no_pk
+    sql_table: no_pk
+    measures:
+      - name: count
+        type: count
+
+  - name: composite_pk
+    sql_table: composite_pk
+    dimensions:
+      - name: id_a
+        type: number
+        sql: id_a
+        primary_key: true
+      - name: id_b
+        type: number
+        sql: id_b
+        primary_key: true
+    measures:
+      - name: count
+        type: count

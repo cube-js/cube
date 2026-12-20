@@ -1,3 +1,4 @@
+use crate::config::slim_select_plans;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{Chunk, IdRow, Index, Partition};
 use crate::queryplanner::panic::PanicWorkerNode;
@@ -216,11 +217,66 @@ pub struct PreSerializedPlan {
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
+    /// Sent as one byte string when `slim_select_plans()` is on: serialized element by element,
+    /// flexbuffers builds a value per byte, which costs tens of times the plan size for every
+    /// worker a select fans out to. Read in both encodings.
+    #[serde(serialize_with = "serialize_plan_bytes")]
+    #[serde(deserialize_with = "deserialize_plan_bytes")]
     logical_plan: Arc<Vec<u8>>,
     schema_snapshot: Arc<SchemaSnapshot>,
     partition_ids_to_execute: Vec<(u64, RowFilter)>,
     inline_table_ids_to_execute: Vec<InlineTableId>,
     trace_obj: Option<String>,
+}
+
+fn serialize_plan_bytes<S: serde::Serializer>(
+    bytes: &Arc<Vec<u8>>,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    write_plan_bytes(bytes.as_slice(), slim_select_plans(), serializer)
+}
+
+fn write_plan_bytes<S: serde::Serializer>(
+    bytes: &[u8],
+    as_blob: bool,
+    serializer: S,
+) -> Result<S::Ok, S::Error> {
+    if as_blob {
+        serializer.serialize_bytes(bytes)
+    } else {
+        serializer.collect_seq(bytes)
+    }
+}
+
+/// Also reads the element-by-element sequence older nodes send.
+fn deserialize_plan_bytes<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Arc<Vec<u8>>, D::Error> {
+    struct PlanBytes;
+    impl<'de> serde::de::Visitor<'de> for PlanBytes {
+        type Value = Vec<u8>;
+
+        fn expecting(&self, f: &mut Formatter) -> std::fmt::Result {
+            f.write_str("plan bytes")
+        }
+
+        fn visit_bytes<E: serde::de::Error>(self, v: &[u8]) -> Result<Vec<u8>, E> {
+            Ok(v.to_vec())
+        }
+
+        fn visit_byte_buf<E: serde::de::Error>(self, v: Vec<u8>) -> Result<Vec<u8>, E> {
+            Ok(v)
+        }
+
+        fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Vec<u8>, A::Error> {
+            let mut v = Vec::with_capacity(seq.size_hint().unwrap_or(0));
+            while let Some(b) = seq.next_element()? {
+                v.push(b);
+            }
+            Ok(v)
+        }
+    }
+    deserializer.deserialize_bytes(PlanBytes).map(Arc::new)
 }
 
 #[derive(Clone, Serialize, Deserialize, Debug)]
@@ -1534,6 +1590,7 @@ mod tests {
     use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
 
     use crate::config::DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT;
+    use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
 
     /// The shape Cube Store gets from a chain of multi-stage stages: a CTE body inlined at each
     /// reference, so one stage becomes a projection under a subquery alias.
@@ -1830,5 +1887,107 @@ mod tests {
             "message must name depth as the cause, got: {}",
             err
         );
+    }
+
+    /// `SerializedPlan` with the legacy element-by-element encoding of its plan bytes.
+    #[derive(Serialize)]
+    struct SerializedPlanBefore {
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
+    fn write_blob<S: serde::Serializer>(bytes: &Arc<Vec<u8>>, s: S) -> Result<S::Ok, S::Error> {
+        write_plan_bytes(bytes.as_slice(), true, s)
+    }
+
+    /// `SerializedPlan` with its plan bytes as a blob whatever the switch says.
+    #[derive(Serialize)]
+    struct SerializedPlanBlob {
+        #[serde(serialize_with = "write_blob")]
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
+    fn to_flexbuffers<T: serde::Serialize>(v: &T) -> Vec<u8> {
+        let mut ser = flexbuffers::FlexbufferSerializer::new();
+        serde::Serialize::serialize(v, &mut ser).unwrap();
+        ser.take_buffer()
+    }
+
+    fn from_flexbuffers(buf: &[u8]) -> SerializedPlan {
+        serde::Deserialize::deserialize(flexbuffers::Reader::get_root(buf).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn plan_bytes_are_a_blob_and_read_both_encodings() {
+        // Wide and shallow: plan size without recursion depth, which debug builds overflow on.
+        let rows = (0..2_000i64).map(|i| vec![lit(i)]).collect::<Vec<_>>();
+        let values = LogicalPlanBuilder::values(rows).unwrap().build().unwrap();
+        let plan = pre_serialized(values).to_serialized_plan().unwrap();
+        let before = SerializedPlanBefore {
+            logical_plan: plan.logical_plan.clone(),
+            schema_snapshot: plan.schema_snapshot.clone(),
+            partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
+            inline_table_ids_to_execute: plan.inline_table_ids_to_execute.clone(),
+            trace_obj: plan.trace_obj.clone(),
+        };
+        let plan_bytes = plan.logical_plan.len();
+
+        let mut blob = flexbuffers::FlexbufferSerializer::new();
+        write_plan_bytes(plan.logical_plan.as_slice(), true, &mut blob).unwrap();
+        let blob = blob.take_buffer();
+        assert!(
+            blob.len() < plan_bytes + 64,
+            "{} plan bytes encoded into {}",
+            plan_bytes,
+            blob.len()
+        );
+
+        let encoded_blob = to_flexbuffers(&SerializedPlanBlob {
+            logical_plan: plan.logical_plan.clone(),
+            schema_snapshot: plan.schema_snapshot.clone(),
+            partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
+            inline_table_ids_to_execute: plan.inline_table_ids_to_execute.clone(),
+            trace_obj: plan.trace_obj.clone(),
+        });
+        let encoded = to_flexbuffers(&plan);
+        let encoded_before = to_flexbuffers(&before);
+        assert!(encoded_before.len() > 2 * plan_bytes);
+        if slim_select_plans() {
+            assert!(encoded.len() < plan_bytes + 1024);
+        } else {
+            assert_eq!(encoded, encoded_before);
+        }
+
+        assert!(encoded_blob.len() < plan_bytes + 1024);
+        for buf in [&encoded_blob, &encoded, &encoded_before] {
+            let read = from_flexbuffers(buf);
+            assert_eq!(read.logical_plan, plan.logical_plan);
+            read.logical_plan(
+                HashMap::new(),
+                HashMap::new(),
+                NoopParquetMetadataCache::new(),
+            )
+            .unwrap();
+        }
+
+        let mut legacy = flexbuffers::FlexbufferSerializer::new();
+        write_plan_bytes(plan.logical_plan.as_slice(), false, &mut legacy).unwrap();
+        assert_eq!(
+            legacy.take_buffer(),
+            to_flexbuffers(plan.logical_plan.as_ref()),
+            "with slim plans off, plan bytes are encoded as before"
+        );
+
+        let ipc = bincode::serialize(&plan).unwrap();
+        assert_eq!(ipc, bincode::serialize(&before).unwrap());
+        let read: SerializedPlan = bincode::deserialize(&ipc).unwrap();
+        assert_eq!(read.logical_plan, plan.logical_plan);
     }
 }

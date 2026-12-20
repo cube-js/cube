@@ -1,0 +1,311 @@
+---
+title: Administration commands
+description: Manage account settings, OIDC token configs and signed embedding, and read the app configuration, from the command line.
+---
+
+These commands configure your Cube account as a whole: its settings, the OIDC
+tokens Cube issues to your cloud accounts and signed embedding. They also show
+the app configuration. Use them to script an account's setup, or to check it
+from CI.
+Each command names the [role][ref-roles] it needs.
+
+When you run the `tenant`, `oidc` or `embed tenant` commands with an API key,
+use one that isn't scoped to specific deployments: a scoped key gets `403`.
+
+## Account settings
+
+Account settings switch account-wide features on and off, such as the [audit
+log](/admin/monitoring/audit-log) and the [OIDC
+issuer](/admin/deployment/oidc#enabling-oidc-for-your-tenant).
+
+### `tenant settings`
+
+Show the account's settings. Needs the Admin role.
+
+```bash
+cube tenant settings
+```
+
+```json
+{
+  "aiTokensAutoPurchaseEnabled": false,
+  "aiTokensAutoPurchaseThreshold": 5,
+  "auditLogEnabledCurrent": false,
+  "hasSupportAccess": true,
+  "maintenanceWindowEnabled": false,
+  "oidcEnabled": true
+}
+```
+
+### `tenant update`
+
+Change account settings. Needs the Admin role. The body is the request body of [Update
+tenant settings](/api-reference/tenant-settings/update-tenant-settings);
+settings you leave out keep their values.
+
+```bash
+cube tenant update --data '{"oidcEnabled": true}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The settings to change. |
+
+## OIDC token configs
+
+<Note>
+
+Available on the [Enterprise plan](https://cube.dev/pricing).
+
+</Note>
+
+With an OIDC token config, Cube issues a short-lived token for an audience
+you choose, so your deployments can reach a cloud account or a data source such as
+Snowflake without a stored secret. See [OIDC workload
+identity](/admin/deployment/oidc#token-configs) for the fields and how the
+other side trusts the token.
+
+### `oidc list`
+
+List the token configs with their IDs, names, audiences, whether they're
+enabled, and their target environment variables. Needs the Admin or Developer
+role.
+
+```bash
+cube oidc list
+```
+
+### `oidc get`
+
+Show a token config. Needs the Admin or Developer role.
+
+```bash
+cube oidc get CONFIG_ID
+```
+
+### `oidc create`
+
+Create a token config. Needs the Admin or Developer role. The body is the
+request body of [Create OIDC token
+config](/api-reference/oidc-token-configs/create-oidc-token-config). This one
+is the Snowflake config from [Snowflake](/admin/connect-to-data/data-sources/snowflake):
+
+```bash
+cube oidc create --data '{
+  "audienceType": "custom",
+  "name": "snowflake",
+  "customAudience": "https://ACCOUNT_IDENTIFIER.snowflakecomputing.com",
+  "customClaims": {"scp": "session:role-any"},
+  "targetEnvVar": "CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH"
+}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The token config to create. |
+
+### `oidc update`
+
+Change a token config. Needs the Admin or Developer role. The body is the request body of [Update OIDC token
+config](/api-reference/oidc-token-configs/update-oidc-token-config); fields
+you leave out keep their values.
+
+```bash
+cube oidc update CONFIG_ID --data '{"subFormat": "cube:deployment:{deployment_id}:region:{region}"}'
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The fields to change. |
+
+### `oidc delete`
+
+Delete a token config. Needs the Admin or Developer role.
+
+```bash
+cube oidc delete CONFIG_ID
+```
+
+## Embedding
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+These commands support [signed embedding](/embedding/iframe/auth/signed):
+they mint sessions for your users, control which dashboards can be embedded,
+and manage [embed tenants](/embedding/iframe/embed-tenants), which hold each
+of your customers' embed users.
+
+### `embed generate-session`
+
+Create an embed session for a user of your application and print its ID.
+Needs the Admin role. An API key scoped to specific deployments must cover
+`deploymentId`. The body is the request body of [Generate
+Session](/reference/embed-apis/generate-session). Within 5 minutes, pass the ID
+as the `session` parameter of the embed URL, such as
+`https://TENANT.cubecloud.dev/embed/dashboard/PUBLIC_ID?session=SESSION_ID`
+(see [Dashboards](/embedding/iframe/dashboards#embed-with-signed-embedding)).
+The ID works once.
+
+```bash
+SESSION_ID=$(cube embed generate-session --data '{
+  "deploymentId": DEPLOYMENT_ID,
+  "externalId": "alice",
+  "email": "alice@example.com",
+  "embedTenantName": "acme-corp"
+}')
+```
+
+| Option | Description |
+| --- | --- |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The session to create. |
+
+### `embed token`
+
+Exchange a session for the signed embed token, as an embedded iframe does when
+it loads, and print the token. Use it to call [Embed
+APIs](/reference/embed-apis) as that user from your own code, or to run
+`embed dashboard` as that user. Needs no role: the session ID is the
+credential, though the CLI must still be [logged in](/reference/cli#log-in).
+Exchanging the session uses it up, so an iframe needs a new one.
+
+```bash
+EMBED_TOKEN=$(cube embed token --session-id "$SESSION_ID")
+```
+
+| Option | Description |
+| --- | --- |
+| `--session-id ID` | Required. The session ID that `embed generate-session` printed. |
+
+### `embed dashboard`
+
+Show a published dashboard as an embedded view loads it for a user, including
+its widgets. Use it to check what an embed user gets before you ship. The
+command loads the dashboard as you, or, with `--token`, as the embed user the
+token belongs to. Needs no role, only access to the dashboard. As you, that
+means read access to its workbook. A token from a session generated with
+`internalId` has that Cube user's own access, so the same rule applies. A token
+from a session generated with `externalId` can read every dashboard, unless
+each session you generated for that `externalId` passed
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then it
+can read only the dashboards those sessions named.
+
+Either way, the command fails with `403` while signed embedding isn't allowed
+on the dashboard, so a run as you tests that flag too. A token from a
+[Creator Mode](/embedding/iframe/creator-mode) session loads it anyway.
+
+```bash
+cube embed dashboard PUBLIC_ID --token "$EMBED_TOKEN"
+```
+
+| Option | Description |
+| --- | --- |
+| [`--token`](/reference/cli#global-options) | The embed token that `embed token` printed, to load the dashboard as that embed user. |
+
+### `embed enable-dashboard`, `embed disable-dashboard`
+
+Allow or stop signed embedding of a dashboard, as **Allow signed embedding**
+in its **Share → Embed** dialog does. Needs the Admin role. `PUBLIC_ID` is the
+`publicId` that `cube workbooks publish` prints. See
+[Dashboards](/embedding/iframe/dashboards#embed-with-signed-embedding) for the
+rest of the setup.
+
+```bash
+cube embed enable-dashboard PUBLIC_ID
+cube embed disable-dashboard PUBLIC_ID
+```
+
+### `embed tenant delete`
+
+Delete an embed tenant. Needs the Admin role. Stop generating sessions for
+the customer first (see [Delete an embed tenant when a customer
+leaves](/embedding/iframe/embed-tenants#delete-an-embed-tenant)). The name must
+match exactly, in lowercase. Deleting a name that has no tenant also succeeds,
+so check the name first with [List embed
+tenants](/api-reference/embed-tenants/list-embed-tenants): `cube api GET
+/api/v1/embed-tenants`.
+
+<Warning>
+
+Deleting an embed tenant deletes everything in it: its users, tenant groups,
+group memberships, user attribute values, sharing policies and content, such as
+the workbooks and dashboards its users built. It also deletes the tenant's
+system group. It can't be undone.
+
+</Warning>
+
+```bash
+cube embed tenant delete acme-corp
+```
+
+### `embed tenant groups`
+
+<Note>
+
+Tenant groups are used by Creator Mode, which is available on the [Enterprise
+plan](https://cube.dev/pricing).
+
+</Note>
+
+List an embed tenant's [tenant groups](/embedding/iframe/embed-tenants#groups),
+with their IDs and member counts. Needs the Admin role.
+
+```bash
+cube embed tenant groups acme-corp --first 50
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the groups. |
+
+### `embed tenant delete-group`
+
+<Note>
+
+Tenant groups are used by Creator Mode, which is available on the [Enterprise
+plan](https://cube.dev/pricing).
+
+</Note>
+
+Delete one of an embed tenant's groups. Needs the Admin role. A group that still has
+members can't be deleted. Find its members with [List embed group
+members](/api-reference/embed-tenants/list-embed-group-members), then remove
+them with [Remove embed group
+members](/api-reference/embed-tenants/remove-embed-group-members):
+
+```bash
+cube api GET /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users
+cube api DELETE /api/v1/embed-tenants/acme-corp/groups/GROUP_ID/users --data '{"members": [{"externalId": "alice"}, {"externalId": "bob"}]}'
+cube embed tenant delete-group acme-corp GROUP_ID
+```
+
+## App configuration
+
+The app configuration is what the Cube console and embedded views load to
+style and set themselves up.
+
+### `app config`
+
+Show the account's app configuration: the [app
+theme](/admin/customization/app-theme), the [embedding
+defaults](/embedding/iframe/feature-visibility#account-settings) from **Admin →
+Embed → Settings**, and which features are on. Use it to check from a script
+what embeds get after you change these settings. Any user can run it.
+
+```bash
+cube app config
+```
+
+### `app theme`
+
+Show only the [app theme](/admin/customization/app-theme): its colors, logo
+and fonts. Any user can run it.
+
+```bash
+cube app theme
+```
+
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions

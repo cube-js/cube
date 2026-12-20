@@ -1,41 +1,30 @@
 ---
 title: Configuration
-description: Configure a Cube deployment with environment variables and configuration options, manage its Python and Node.js dependencies, and run it in development mode.
+description: Configure a Cube deployment with environment variables and configuration options, manage its Python and Node.js dependencies, and run Cube Core in development mode.
 ---
 
 import DevModeWarning from '/snippets/dev-mode-warning.mdx';
 
-Cube is configured via [environment variables][link-env-vars] and
-[configuration options][link-config] in a configuration file.
+You configure a Cube deployment with [environment variables][link-env-vars]
+and with [configuration options][link-config] in a configuration file.
 
 ## Environment variables
 
-Environment variables are mostly used for configuration that is defined
-statically and is not supposed to change while a Cube deployment is running.
+Use environment variables for settings that stay fixed while the deployment
+runs. For example,
+[`CUBEJS_DATASOURCES`](/reference/configuration/environment-variables#cubejs_datasources)
+lists the data sources to connect to, and a change to it takes a restart. To
+read environment variables in the data model or the configuration file, see
+[Referencing environment variables][ref-env-var-recipe].
 
-<Info>
+### Set environment variables in Cube Core
 
-For example, [`CUBEJS_DATASOURCES`](/reference/configuration/environment-variables#cubejs_datasources) defines a list of data sources to connect
-to; changing that list would require the deployment to restart.
+Set environment variables in any way [Docker supports][link-docker-env-vars],
+such as a `.env` file or the `environment` option in `docker-compose.yml`.
 
-</Info>
+### Set environment variables in Cube {#cube-cloud}
 
-<Info>
-
-See [this recipe][ref-env-var-recipe] if you'd like to reference environment variables
-in code.
-
-</Info>
-
-### Cube Core
-
-You can set environment variables in any way [supported by
-Docker][link-docker-env-vars], e.g., a `.env` file or the `environment`
-option in the `docker-compose.yml` file.
-
-### Cube Cloud
-
-You can set environment variables in **Settings → Environment variables**:
+Set environment variables in **Settings → Environment variables**:
 
 <Frame>
   <img
@@ -50,25 +39,25 @@ You can set environment variables in **Settings → Environment variables**:
   />
 </Frame>
 
+To set variables from a script, use [`cube variables set`][ref-cli-variables-set]
+or the [API][ref-api-set-env-vars]. See [Environment
+variables][ref-deployment-env-vars] for who can change them and what happens
+when you save.
+
 ## Configuration options
 
-Configuration options are mostly used for configuration that is defined
-programmatically and applied dynamically while a Cube deployment is running.
+Use configuration options for settings that you compute in code or that change
+per request. For example,
+[`query_rewrite`](/reference/configuration/config#query_rewrite) lets you
+inspect, modify, or restrict every query that Cube processes.
 
-<Info>
-
-For example, [`query_rewrite`](/reference/configuration/config#query_rewrite)
-provides a way to inspect, modify, or restrict every query that is being
-processed by Cube.
-
-</Info>
-
-Configuration options take precedence over environment variables.
+Configuration options take precedence over environment variables, except where
+an option's reference entry says otherwise.
 
 ### `cube.py` and `cube.js` files
 
-Configuration options can be defined either using Python, in a `cube.py` file,
-or using JavaScript, in a `cube.js` file in the root folder of a Cube project.
+Define configuration options in Python, in a `cube.py` file, or in JavaScript,
+in a `cube.js` file, in the root folder of a Cube project.
 
 <CodeGroup>
 
@@ -112,51 +101,53 @@ module.exports = {
 
 </CodeGroup>
 
-Both ways are equivalent; when in doubt, use Python.
+Both files accept the same options, except a few that work only in `cube.js`.
+Each of these has an environment variable you can set instead: `apiSecrets`
+([`CUBEJS_API_SECRETS`][ref-env-api-secrets]), `serverHeadersTimeout`
+([`CUBEJS_SERVER_HEADERS_TIMEOUT`][ref-env-headers-timeout]),
+`serverKeepAliveTimeout`
+([`CUBEJS_SERVER_KEEP_ALIVE_TIMEOUT`][ref-env-keep-alive-timeout]) and
+`allowUngroupedWithoutPrimaryKey`
+([`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`][ref-env-allow-ungrouped]). Use
+Python unless your project already uses JavaScript.
 
-Here is a minimal correct `cube.py` file. Note that the [`config`
-object][ref-cube-package-config] must be imported:
-
-```python
-from cube import config
-
-# Configuration goes here...
-```
-
-Here is a minimal correct `cube.js` file. Note that the `module.exports` object must be defined:
-
-```javascript
-module.exports = {
-  // Configuration goes here...
-}
-```
+A `cube.py` file must import the `config` object, so the smallest one is
+`from cube import config`. The smallest `cube.js` file is `module.exports = {}`.
 
 See the [`config` object reference][ref-cube-package-config] for how to set
 options in `cube.py`, and the [configuration options reference][link-config]
 for all options.
 
-### Cube Core
+### Mount the configuration file in Cube Core
 
-When using Docker, ensure that the configuration file and your [data model
-folder][ref-folder-structure] are mounted to `/cube/conf` within the
-Docker container.
+Mount your project folder, with the configuration file and the [`model`
+folder][ref-folder-structure], to `/cube/conf` in the Docker container, as
+`.:/cube/conf` does in [Deploying Cube Core with Docker][ref-core-deployment].
+If your [custom Docker image][ref-custom-docker-image] runs `npm install`, mount
+the `model` folder and the configuration file separately instead, so the
+image's `node_modules` stays visible.
 
-### Cube Cloud
+### Edit the configuration file in Cube
 
-You can edit the configuration file in the [Semantic Model
-IDE][ref-data-model] in **Development mode**.
+Edit the configuration file in the [Semantic Model IDE][ref-data-model]. To
+make changes, go to **Model → IDE** and click **Dev mode** to work on a
+development branch (see [Enter and exit development mode][ref-ide-dev-mode]):
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+</Frame>
 
 ## Runtimes and dependencies
 
-Cube uses Python and Node.js as runtime environments for the code of
-configuration and [dynamic data models][ref-dynamic-data-models]. You can look
-current versions up on GitHub: [Python][link-current-python-version],
+Cube runs your configuration file and [dynamic data
+models][ref-dynamic-data-models] with Python or Node.js. You can look up the current versions on GitHub: [Python][link-current-python-version],
 [Node.js][link-current-nodejs-version].
 
 List Python packages in `requirements.txt` and npm packages in
 `package.json`.
 
-### Cube Core
+### Install dependencies in Cube Core
 
 Cube Core doesn't install the Python packages listed in `requirements.txt`.
 To use them, install them in a [custom Docker image][ref-custom-docker-image].
@@ -175,31 +166,63 @@ You can also run `npm install` on your machine and mount `node_modules` under
 A [custom Docker image][ref-custom-docker-image] can install npm packages
 too.
 
-### Cube Cloud
+### Install dependencies in Cube
 
-Cube Cloud automatically installs dependencies from `requirements.txt` and
-`package.json` files.
+Cube installs the packages listed in `requirements.txt` and `package.json` when
+it builds the deployment.
 
 ## Development mode
 
+Run Cube Core in development mode on your machine to try queries in
+[Playground][link-dev-playground] while you build the data model. This is a
+different setting from the IDE's **Dev mode** in Cube.
+
+Set
+[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
+or the [`dev_server`](/reference/configuration/config#dev_server) option to
+`true`, or start Cube with `cubejs-server dev-server`, to turn it on. The
+`cubejs-dev-server` command turns it on too, but it doesn't read `cube.py` or
+`cube.js`. Set `CUBEJS_DEV_MODE` to `false` to keep it off whatever else is
+set. The `CUBEJS_DEV_MODE` entry lists which setting wins when they disagree.
+
 <DevModeWarning />
 
-Cube can be run in an insecure, development mode by setting the
-[`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode) environment variable to `true`. Putting Cube in development
-mode does the following:
+Development mode does the following:
 
-- Disables [member-level access control][ref-mls] when listing the data model.
-- Enables Cube Store in single instance mode.
-- Allows another log level to be set (`trace`).
-- Enables [Playground][link-dev-playground] on `http://localhost:4000`.
-- Logs incorrect/invalid configuration for `externalRefresh` /`waitForRenew`
-  instead of throwing errors.
+- Accepts requests to the REST (JSON) and GraphQL APIs with a missing or
+  invalid token, unless a custom
+  [`check_auth`](/reference/configuration/config#check_auth) rejects them.
+- Generates an API secret at startup if you don't set one.
+- Lists every cube and member in the data model, including ones hidden with
+  `public: false` or by [member-level security][ref-mls].
+- Starts a built-in Cube Store on port `3030`, unless you point Cube at your own
+  with `CUBEJS_CUBESTORE_HOST`.
+- Enables Playground, on port `4000` by default, and GraphiQL for the
+  [GraphQL API][ref-graphql-api].
+- Reloads the data model when its files change.
+- Returns stack traces in API error responses.
+- Writes logs as human-readable text instead of JSON.
+- By default, keeps query values, such as filter values and SQL parameters, in
+  the logs instead of redacting them. To redact them in development mode, set
+  [`CUBEJS_LOG_REDACTION`](/reference/configuration/environment-variables#cubejs_log_redaction)
+  to `true`.
+- Uses `dev_pre_aggregations` instead of `prod_pre_aggregations` as the default
+  [pre-aggregations schema](/reference/configuration/config#pre_aggregations_schema).
+  If you don't set the schema, turning development mode on or off makes Cube
+  build the pre-aggregations again in the other schema.
 
-Two other behaviors depend on `NODE_ENV`, not on development mode. When
+Some behaviors depend on `NODE_ENV`, not on development mode. For example, when
 `NODE_ENV` isn't `production`, Cube refreshes [scheduled
 pre-aggregations][link-scheduled-refresh] in the background by default and uses
-`memory` as the default cache and queue driver. The official Docker images set
-`NODE_ENV` to `production`.
+`memory` as the default cache and queue driver. How Cube starts decides
+`NODE_ENV`:
+
+- `cubejs-server`, which the official Docker images run, sets it to `production`
+  whatever you set, or to `development` when `CUBEJS_DEV_MODE=true` turns
+  development mode on. The `dev_server` option alone leaves it at `production`.
+- `cubejs-server dev-server` sets it to `development` while development mode is
+  on, and otherwise keeps your value.
+- `cubejs-dev-server` keeps your value.
 
 [ref-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
 [link-config]: /reference/configuration/config
@@ -210,8 +233,18 @@ pre-aggregations][link-scheduled-refresh] in the background by default and uses
 [ref-custom-docker-image]: /cube-core/deployment#extend-the-docker-image
 [link-docker-env-vars]: https://docs.docker.com/compose/environment-variables/set-environment-variables/
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
+[ref-graphql-api]: /reference/core-data-apis/graphql-api
 [link-current-python-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L31
 [link-current-nodejs-version]: https://github.com/cube-js/cube/blob/master/packages/cubejs-docker/latest.Dockerfile#L1
 [ref-data-model]: /docs/data-modeling/data-model-ide
+[ref-ide-dev-mode]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-cube-package-config]: /reference/data-modeling/cube-package#config-object
 [ref-env-var-recipe]: /recipes/configuration/environment-variables
+[ref-deployment-env-vars]: /admin/deployment/settings#environment-variables
+[ref-env-api-secrets]: /reference/configuration/environment-variables#cubejs_api_secrets
+[ref-env-headers-timeout]: /reference/configuration/environment-variables#cubejs_server_headers_timeout
+[ref-env-keep-alive-timeout]: /reference/configuration/environment-variables#cubejs_server_keep_alive_timeout
+[ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
+[ref-core-deployment]: /cube-core/deployment#configuration
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database

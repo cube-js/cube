@@ -14,6 +14,7 @@ import { generateAuthToken } from './utils';
 import {
   preAggregationsResultFactory,
   preAggregationPartitionsResultFactory,
+  preAggregationVersionEntriesResultFactory,
   compilerApi,
   RefreshSchedulerMock,
   DataSourceStorageMock,
@@ -123,6 +124,13 @@ describe('enforceSecurityChecks resolution', () => {
 
     expect(build({ devServer: true }).securityChecksEnforced).toBe(false);
     expect(build({ devServer: false }).securityChecksEnforced).toBe(true);
+  });
+
+  test('does not let devServer: true override an explicit CUBEJS_DEV_MODE=false', () => {
+    // Code that builds ApiGateway directly, without server-core resolving dev mode first
+    process.env.CUBEJS_DEV_MODE = 'false';
+
+    expect(build({ devServer: true }).securityChecksEnforced).toBe(true);
   });
 
   test('falls back to CUBEJS_DEV_MODE when devServer is not supplied', () => {
@@ -1177,6 +1185,59 @@ describe('API Gateway', () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], dimensions: [sqlFunction] })).toStrictEqual(notAllowed('dimensions[0]'));
     });
 
+    test('rejects sub-query filters, which only access policies set', async () => {
+      expect(await postError('/cubejs-api/v1/load', {
+        measures: ['Foo.bar'],
+        subQueryFilters: [{ dimension: 'Foo.id', filter: { member: 'Foo.id', operator: 'equals', values: ['1'] } }],
+      })).toStrictEqual('subQueryFilters cannot be provided in the query');
+    });
+
+    test('hands the sub-query filters of access policies to the compiler past queryRewrite', async () => {
+      const subQueryFilters = [{ dimension: 'Foo.id', filter: { member: 'Foo.time', operator: 'equals', values: ['1'] } }];
+      const queries: any[] = [];
+      const policyCompilerApi = async (ctx: any) => {
+        const api = await compilerApi(ctx);
+        return {
+          ...api,
+          applyRowLevelSecurity: async (query: any) => ({ query: { ...query, subQueryFilters }, denied: false }),
+          getSql: (query: any) => {
+            queries.push(query);
+            return api.getSql();
+          },
+        };
+      };
+      const apiGateway = new ApiGateway(API_SECRET, policyCompilerApi, async () => new AdapterApiMock(), testLogger, {
+        standalone: true,
+        dataSourceStorage: new DataSourceStorageMock(),
+        basePath: '/cubejs-api',
+        refreshScheduler: {},
+        // A fresh object, as a rewrite that builds its query from the fields it knows
+        queryRewrite: async (query: Query) => ({
+          measures: query.measures,
+          dimensions: query.dimensions,
+          filters: query.filters,
+          timezone: query.timezone,
+        }),
+      });
+      const app = express();
+      app.use(express.json());
+      apiGateway.initApp(app);
+
+      const res = await request(app)
+        .post('/cubejs-api/v1/load')
+        .set('Content-type', 'application/json')
+        .set('Authorization', TOKEN)
+        .send({ query: { measures: ['Foo.bar'], dimensions: ['Foo.id'] } })
+        .expect(200);
+
+      expect(res.body.error).toBeUndefined();
+      expect(queries.length).toBeGreaterThan(0);
+
+      for (const query of queries) {
+        expect(query.subQueryFilters).toEqual(subQueryFilters);
+      }
+    });
+
     test('rejects an object-form member expression in /load segments', async () => {
       expect(await postError('/cubejs-api/v1/load', { measures: ['Foo.bar'], segments: [sqlFunction] })).toStrictEqual(notAllowed('segments[0]'));
     });
@@ -1815,6 +1876,37 @@ describe('API Gateway', () => {
         ]);
       } finally {
         partitionsSpy.mockRestore();
+      }
+    });
+    test('pre-aggregations/partitions passes each partition\'s tables, to report what its newest one is built for', async () => {
+      const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions')
+        .mockImplementation(async () => preAggregationPartitionsResultFactory().map(p => ({
+          ...p,
+          partitions: [{
+            tableName: 'dev_pre_aggregations.usage_usages20210430',
+            refreshGroups: [{ id: 'usage.etl', invalidateKeyQueries: [['SELECT 1', []]], version: 'v1' }],
+            timezone: 'UTC',
+          }],
+        })));
+      const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
+
+      try {
+        const { app, token } = await appPrepareFactory(['']);
+
+        await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
+          .set('Content-type', 'application/json')
+          .set('Authorization', `Bearer ${token}`)
+          .send({ query: { preAggregations: [{ id: 'cube.preAggregationName' }], expand: ['partitions.refreshGroupSnapshots'] } })
+          .expect(200);
+
+        expect(statusesSpy).toHaveBeenCalledWith([expect.objectContaining({
+          partitionTableName: 'dev_pre_aggregations.usage_usages20210430',
+          structureVersion: 'osacmcoe',
+          versionEntries: preAggregationVersionEntriesResultFactory().versionEntriesByTableName['dev_pre_aggregations.usage_usages20210430'],
+        })]);
+      } finally {
+        partitionsSpy.mockRestore();
+        statusesSpy.mockRestore();
       }
     });
     test('pre-aggregations/partitions reads no refresh group snapshots unless they are expanded', async () => {

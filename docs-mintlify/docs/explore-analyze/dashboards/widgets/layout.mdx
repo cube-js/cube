@@ -156,7 +156,7 @@ A tabs container can sit on the canvas, inside a grid, or inside a tab, but not 
 
 A tab you haven't opened yet isn't rendered at all, so its charts never query. Once you open it, it stays loaded: switching back to it costs no new queries, and it keeps up with a control or a refresh alongside the tabs already open.
 
-To give a tab controls of its own, put a grid or a stack in the tab and place the controls in it. A control placed in a tab applies only to that tab's charts, and keeps its own value when a control in another tab is on the same field ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab)). A control on the dashboard itself still applies to the charts on every tab.
+To give a tab controls of its own, put a grid or a stack in the tab and place the controls in it. A control placed in a tab applies only to that tab's charts, and keeps its own value when a control in another tab is on the same field ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). A control on the dashboard itself still applies to the charts on every tab.
 
 ### Tabs on a published dashboard
 
@@ -175,7 +175,7 @@ On a published dashboard — including [embedded views](/embedding/iframe/dashbo
   />
 </Frame>
 
-Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a link you copy reopens on the tab you were reading; only the containers you actually switched are written into that link. Switching a tab also rewrites the values of the controls you changed in the link to those the shown tab's controls hold ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/controls#filters-on-one-field-in-different-tabs)). You can also [set that parameter by hand](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url) to open a published or embedded dashboard on a particular tab. [Downloading the dashboard](/docs/explore-analyze/dashboards#download-as-png-or-pdf) with the **Snapshot** layout captures the tab each container is currently showing; the [print version](/docs/explore-analyze/dashboards#print-version) prints every tab's widgets instead, each tab's under a heading with the tab's title, the values of the controls placed in it and the [cross-filters](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs) set on its charts.
+Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a link you copy reopens on the tab you were reading; only the containers you actually switched are written into that link. Switching a tab also rewrites the values of the controls you changed in the link to those the shown tab's controls hold ([Filters on one field in different tabs](/docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs)). You can also [set that parameter by hand](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url) to open a published or embedded dashboard on a particular tab. [Downloading the dashboard](/docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf) with the **Snapshot** layout captures the tab each container is currently showing; the [print version](/docs/explore-analyze/dashboards/downloads#print-version) prints every tab's widgets instead, each tab's under a heading with the tab's title, the values of the controls placed in it and the [cross-filters](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs) set on its charts.
 
 ## Nesting containers
 
@@ -207,7 +207,7 @@ When a container refuses a widget for one of the reasons below, Cube doesn't sen
 | A text, Analysis widget, control, spacer or divider on a tab | *Only a chart or a container can be placed in a tab.* |
 | A grid on a stack | *A grid can't be placed inside a stack.* |
 | A tabs container on a stack | *Tabs can't be placed inside a stack.* |
-| The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/controls#setting-up-dynamic-controls) widget on any container | *Dynamic controls can't be placed inside a container.* |
+| The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#setting-up-dynamic-controls) widget on any container | *Dynamic controls can't be placed inside a container.* |
 | A container that would end up more than [four levels deep](#nesting-containers) | *Containers can't be nested more than 4 levels deep.* |
 
 Where it lands:

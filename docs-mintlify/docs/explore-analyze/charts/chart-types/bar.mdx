@@ -161,22 +161,24 @@ the Top N field's **⋮** menu, choose **Edit Top N…** and set **Ranked within
 
 ## Label the bars
 
-To print each value on the chart, turn on **Data labels** on the **Style** tab. Stacked bars get
-one label with the total of each stack. Side by side bars get one label for each bar. Next to the
-toggle, choose **Inside the bar end** or **Outside the bar end**, the number format and the font
-size. See [data labels](/docs/explore-analyze/charts/configuration/data-labels) and
+To read exact numbers without reading them off the axis, print each bar's value on the chart:
+click **Show data labels** in the **Data labels** section of the **Style** tab. Stacked bars get one
+label with the total of each stack, and their segments get no labels of their own. Side by side
+bars get one label for each bar. Labels sit outside the bar end by default. In the same section,
+pick **Inside the bar end** to put them inside, and set the number format and the font size. See
+[data labels](/docs/explore-analyze/charts/configuration/data-labels) and
 [number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-light.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/bar/data-labels-dark.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/984019c3-2245-4e0b-b398-44235371800f/-/format/auto/-/quality/smart/data-labels-light.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c152f3fa-4262-4f4c-9e43-bd2be7a797ac/-/format/auto/-/quality/smart/data-labels-dark.png" alt="Stacked bar chart with a total above each stack, beside the Style tab with data labels on and the Outside the bar end position" />
 </Frame>
 
 ## Order the bars
 
 To put the bars in another order, pick a **Sort** under **Dimension** on the **Fields** tab, such
-as **Y-axis descending** to put the largest bar first. It's **Ascending** by default, which sorts by
-the dimension's values, or **None** for a [Top N field](#top-n-with-other). See
+as **Y-axis descending** to put the largest bar first. By default, it's **Ascending**, which sorts
+by the dimension's values. For a [Top N field](#top-n-with-other), it's **None**. See
 [choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
 for every order. Bars over a time dimension are always in time order.
 

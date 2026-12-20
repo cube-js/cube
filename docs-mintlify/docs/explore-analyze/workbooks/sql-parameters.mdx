@@ -43,13 +43,18 @@ To create a parameter in a workbook report:
 - Or, once the workbook has a parameter or the report's SQL uses a `:name`,
   click **+** in the **Parameters** section of the data pane.
 
+The **Parameters** section lists each parameter by its title, with its `:name`
+next to it, or by `:name` alone when it has no title. Hover over a row to see
+the parameter's title, `:name` and description. Click the section's header to
+collapse or expand it.
+
 The **Create parameter** panel has these fields:
 
 | Field | Description |
 |---|---|
 | **Identifier** | The name you write in SQL after a colon, such as `start_date`. Letters, digits and underscores, not starting with a digit, up to 63 characters. Two parameters can't have identifiers that differ only in case. |
 | **Title** | Optional. Shown instead of `:name` on the report's chip and in a dashboard filter, and next to `:name` in the **Parameters** section. |
-| **Description** | Optional. Shown when you hover the parameter in the **Parameters** section. |
+| **Description** | Optional. Shown on the chip's popover and when you hover the parameter in the **Parameters** section. |
 | **Type** | **String**, **Number**, **Date**, **Boolean** or **SQL expression**. See [Types](#types). |
 | **Default value** | The value a report uses until it sets its own. Up to 1000 characters. Only a **String** default can be empty. |
 
@@ -59,13 +64,13 @@ a valid value for the type.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-parameter-panel-light.png"
-    alt="Create parameter panel beside the data pane, with the Identifier, Title, Description, Type and Default value fields"
+    src="https://lgo0ecceic.ucarecd.net/b23aac8d-68ec-4945-826a-ada6f4bd8fbb/-/format/auto/-/quality/smart/create-parameter-panel-light.png"
+    alt="Create parameter panel beside the data pane, with the Identifier, Title, Description, Type and Default value fields, and the Minimum orders and Start date rows in the Parameters section"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/create-parameter-panel-dark.png"
-    alt="Create parameter panel beside the data pane, with the Identifier, Title, Description, Type and Default value fields"
+    src="https://lgo0ecceic.ucarecd.net/dbb6e301-4d36-46df-9810-a276242389b1/-/format/auto/-/quality/smart/create-parameter-panel-dark.png"
+    alt="Create parameter panel beside the data pane, with the Identifier, Title, Description, Type and Default value fields, and the Minimum orders and Start date rows in the Parameters section"
   />
 </Frame>
 
@@ -221,7 +226,7 @@ Write `:name` anywhere the SQL takes a value: in a `WHERE` or `HAVING`
 condition, in `LIMIT`, in a select expression, or inside a CTE. Parameters work
 in reports built on a semantic view and in [advanced semantic
 queries][ref-advanced-queries]. [Edit the Semantic SQL][ref-edit-sql] to add
-one. The editor highlights each placeholder.
+one.
 
 ```sql
 SELECT
@@ -232,6 +237,23 @@ GROUP BY 1
 ORDER BY 2 DESC
 LIMIT :top_customers
 ```
+
+The editor highlights each placeholder. Hover over one to see the parameter's
+title, its type and the value the report runs with, such as *Number · runs with
+“50”*. A `:name` that the workbook doesn't declare shows *Not defined yet*.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/533b8003-1db1-436a-8da6-068308eca757/-/format/auto/-/quality/smart/sql-parameter-hint-light.png"
+    alt="Semantic SQL editor with the hint over :min_orders showing Minimum orders and Number · runs with “50”"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1d1d4727-26a7-4030-92e9-1eb5cd321434/-/format/auto/-/quality/smart/sql-parameter-hint-dark.png"
+    alt="Semantic SQL editor with the hint over :min_orders showing Minimum orders and Number · runs with “50”"
+  />
+</Frame>
 
 - The name is case-sensitive: `:Start` doesn't match a parameter named `start`.
 - A `:name` inside a string literal, a quoted identifier or a comment is left as
@@ -305,12 +327,12 @@ the report's own value also has a ⋮ menu with **Reset to default**.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/parameter-chip-popover-light.png"
+    src="https://lgo0ecceic.ucarecd.net/e1b4ff14-8f5d-4b35-bc4e-44e547fb2055/-/format/auto/-/quality/smart/parameter-chip-popover-light.png"
     alt="Report with parameter chips in the filter row and the Minimum orders chip's popover open with Reset to default and Apply"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/workbooks/sql-parameters/parameter-chip-popover-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/d13a761c-2310-4030-9be1-c0d06dc217f2/-/format/auto/-/quality/smart/parameter-chip-popover-dark.png"
     alt="Report with parameter chips in the filter row and the Minimum orders chip's popover open with Reset to default and Apply"
   />
 </Frame>
@@ -350,11 +372,11 @@ parameter](#sql-expression-parameters).
 [ref-function-reference]: /docs/explore-analyze/workbooks/querying-data#function-reference
 [ref-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
 [ref-auto-run]: /docs/explore-analyze/workbooks/querying-data#running-queries
-[ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/controls#operators-by-dimension-type
+[ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
-[ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/controls#filling-a-sql-parameter
-[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls#parameter-filters
-[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
+[ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
+[ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-api-list-parameters]: /api-reference/workbooks/list-workbook-parameters
 [ref-api-create-parameter]: /api-reference/workbooks/create-a-workbook-parameter
 [ref-api-update-parameter]: /api-reference/workbooks/update-a-workbook-parameter

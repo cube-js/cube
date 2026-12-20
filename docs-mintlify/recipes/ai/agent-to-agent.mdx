@@ -43,7 +43,10 @@ text.
 - The **Chat API URL** of the Cube agent. Copy it from its settings in
   **Admin → Agents**.
 
-  {/* TODO: screenshot — agent settings in Admin → Agents with the Chat API URL field */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c1c65d1-4a76-4356-bc7f-a4dcf8558806/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-light.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9952e190-0141-495b-86c5-3b61c50c82bf/-/format/auto/-/quality/smart/chat-api-agent-chat-api-url-dark.png" alt="Agent settings, Chat API section with the Chat API URL field" />
+  </Frame>
 - An [API key][ref-api-keys] of an admin user, scoped to all deployments or to
   the Cube agent's deployment. The Chat API acts on behalf of other users, so a
   non-admin user's key is rejected.
@@ -66,11 +69,18 @@ in the environment before you run it.
 ```python
 import json
 import os
+import threading
+import time
+from collections import defaultdict
+from contextlib import nullcontext
 
 import requests
 
 CUBE_CHAT_API_URL = os.environ["CUBE_CHAT_API_URL"]
 CUBE_API_KEY = os.environ["CUBE_API_KEY"]
+
+# One lock per chat, so a chat gets one question at a time
+chat_locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)
 
 
 def query_cube_agent(
@@ -80,35 +90,61 @@ def query_cube_agent(
     chat_api_url: str = CUBE_CHAT_API_URL,
 ) -> tuple[str, str]:
     """Ask the Cube agent a question. Return its answer and the chat ID."""
-    payload = {"input": question, "sessionSettings": session_settings}
+    message_id = f"{int(time.time() * 1000)}-message"
+    payload = {
+        "input": question,
+        "messageId": message_id,
+        "sessionSettings": session_settings,
+    }
     if chat_id:
         payload["chatId"] = chat_id
 
-    response = requests.post(
-        chat_api_url,
-        headers={"Authorization": f"Api-Key {CUBE_API_KEY}"},
-        json=payload,
-        stream=True,
-    )
-    response.raise_for_status()
+    with chat_locks[chat_id] if chat_id else nullcontext():
+        response = requests.post(
+            chat_api_url,
+            headers={"Authorization": f"Api-Key {CUBE_API_KEY}"},
+            json=payload,
+            stream=True,
+        )
+        response.raise_for_status()
+        lines = list(response.iter_lines())
 
     answer = ""
     in_current_turn = False
-    for line in response.iter_lines():
+    for line in lines:
         if not line:
             continue
         message = json.loads(line)
-        if message.get("error"):
+        # Skip errors from earlier turns in the replay. Raise on the current
+        # turn's errors, and on error lines and authentication errors, whose
+        # `id` is missing or null
+        if message.get("error") and (in_current_turn or message.get("id") is None):
             raise RuntimeError(f"Cube agent error: {message['error']}")
+        if message.get("id") == "__queued__":
+            raise RuntimeError(
+                "The Cube agent is busy with another question in this chat. "
+                "Ask this question in a new chat, without chat_id."
+            )
         if message.get("id") == "__cutoff__":
             chat_id = message["state"]["chatId"]
             in_current_turn = True
+        elif (
+            in_current_turn
+            and message.get("role") == "user"
+            and message.get("id") != message_id
+        ):
+            raise RuntimeError(
+                "Another question reached this chat while the Cube agent "
+                "answered, so the answer can't be told apart. "
+                "Ask this question in a new chat, without chat_id."
+            )
         elif (
             in_current_turn
             and message.get("role") == "assistant"
             and message.get("content")
             and not message.get("isDelta")
             and not message.get("toolCall")
+            and not message.get("isStructuredResponse")
         ):
             answer = message["content"]
 
@@ -127,7 +163,16 @@ function reads it like this:
   keeps the last full reply.
 - **Failures arrive in the stream.** The response status is `200` even when
   authentication fails or the run stops before it finishes. A line with an
-  `error` field reports it, so the function raises an exception.
+  `error` field reports it, so the function raises an exception. An error
+  from an earlier turn in the replay, such as an interrupted run, is skipped.
+- **A chat answers one question at a time.** A question sent while the chat's
+  turn is still running is queued. Its response has a `__queued__` line and no
+  answer, and the answer can stream on the earlier question's response, where
+  the function would return it as that question's answer. So the function sends
+  a chat one question at a time. It raises an exception on a `__queued__` line,
+  and on another question that reaches the turn, which arrives as a
+  `role: "user"` message after `__cutoff__`. Another process using the same chat
+  can still cause both.
 
 See the [Chat API reference][ref-chat-api-response] for every field in the
 stream.
@@ -223,8 +268,9 @@ If [the security context in the request body][ref-body-security-context] is
 enabled for your account, you can send the security context in
 `sessionSettings.securityContext` instead. The token then needs
 `chat-security-context` in its `scope` as well as `chat`. Of the other
-`sessionSettings` fields, the Chat API reads only `timezone`, and ignores the
-rest, such as `externalId` and `userAttributes`.
+`sessionSettings` fields, the Chat API reads only `timezone` and
+`settings.timezone`, and ignores the rest, such as `externalId` and
+`userAttributes`.
 
 ### Ask follow-up questions
 
@@ -299,8 +345,8 @@ can tell the user.
 
 
 [ref-chat-api]: /reference/embed-apis/chat-api
-[ref-chat-api-response]: /reference/embed-apis/chat-api#response-format
-[ref-chat-api-request]: /reference/embed-apis/chat-api#request-body
+[ref-chat-api-response]: /api-reference/chat/stream-chat-state
+[ref-chat-api-request]: /api-reference/chat/stream-chat-state
 [ref-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-body-security-context]: /reference/embed-apis/chat-api#security-context-in-the-request-body
 [ref-api-keys]: /admin/account-billing/api-keys

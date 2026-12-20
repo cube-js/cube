@@ -194,6 +194,14 @@ How it works and what to expect:
   to *"show it by fiscal year"*, it sets the control to **Fiscal Year**. It
   never applies a granularity the data model
   [no longer defines][ref-granularities-no-longer-defined].
+- **A filter stays within its allowed operators.** If a time filter's
+  [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators)
+  leave out the operator your request needs, such as `between` for a range, the
+  agent leaves the filter as it is and tells you which operators it allows.
+- **A required filter keeps a value.** Asked to clear the filters, the agent
+  clears the others and leaves each [required filter][ref-required-filters] on
+  its value, together with any filter on the same field. It tells you which it
+  kept, and that you can switch a required filter to another value.
 - **A field switcher can only be set to one of its offered
   members.** The agent picks from the same
   [**Alternatives**][ref-field-switcher] a viewer could pick from by hand.
@@ -215,9 +223,11 @@ How it works and what to expect:
   changing a control by hand: reflected in the dashboard's URL — so you can
   share or bookmark the filtered view — but **not** saved to the dashboard. They
   don't affect what other viewers see, and the author's saved defaults are left
-  untouched. A preset you ask it to save is kept, for you alone; see [Your own
-  presets](#your-own-presets). The controls you added can also be moved into
-  the dashboard's draft; see [Promoting the controls you
+  untouched. A filter the agent clears is recorded in the URL as cleared, as
+  one you clear yourself is, so reloading the page keeps it empty instead of
+  bringing back its default. A preset you ask it to save is kept, for you
+  alone; see [Your own presets](#your-own-presets). The controls you added can
+  also be moved into the dashboard's draft; see [Promoting the controls you
   added](#promoting-the-controls-you-added).
 
 This works the same way on both published dashboards and
@@ -242,6 +252,11 @@ presets the same way. It can also save and rename them:
 - _"Rename my Presets to EMEA views."_ or _"Rename Preset 2 to Q3."_ The agent
   renames your parent control or one of its presets, as **Save** in its
   settings would, and a reload shows the new name.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+</Frame>
 
 It can't delete a preset or a parent control, since that can't be undone: use
 the parent control's ⚙ menu. Asked to save to or rename a parent control the
@@ -381,14 +396,15 @@ read-only.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls#controls-in-a-tab
-[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
-[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
-[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
+[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
-[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/controls#several-filters-on-one-field
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
-[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/controls#promoting-added-controls
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-creator-mode]: /embedding/iframe/creator-mode
@@ -398,5 +414,5 @@ read-only.
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
-[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/controls#allowed-granularities
-[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/controls#granularities-no-longer-defined
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined

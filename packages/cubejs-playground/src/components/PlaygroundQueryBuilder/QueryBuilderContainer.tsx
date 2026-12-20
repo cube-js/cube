@@ -121,7 +121,7 @@ type QueryTabsRendererProps = {
 >
   & Pick<QueryTabsProps, 'onTabChange'>;
 
-function QueryTabsRenderer({
+export function QueryTabsRenderer({
   apiUrl,
   token,
   onQueryChange,
@@ -170,7 +170,7 @@ function QueryTabsRenderer({
         setQuery(tab.query);
       }}
     >
-      {({ id, query: tabQuery, chartType }, saveTab) => (
+      {({ id, query: tabQuery, chartType }, saveTab, isActive) => (
         <Panel key={id} height="(100vh - 12.5x) (100vh - 12.5x)" fill="#white">
           <QueryBuilder
             apiUrl={apiUrl}
@@ -184,7 +184,11 @@ function QueryTabsRenderer({
             onSchemaChange={props.onSchemaChange}
             onQueryChange={(data) => {
               saveTab(data);
-              onQueryChange?.(data);
+              // Builders of inactive tabs stay mounted and can report changes too
+              if (isActive) {
+                setQuery(data.query);
+                onQueryChange?.(data);
+              }
             }}
           />
         </Panel>

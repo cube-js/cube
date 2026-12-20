@@ -1,18 +1,42 @@
 use super::query_properties::QueryProperties;
 use super::symbols::transforms;
-use super::{MemberId, MemberSymbol, RefSymbol};
+use super::{CubeId, MemberId, MemberSymbol, RefSymbol};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
+
+// A remap target, equal to another by role: one dimension reached along two
+// join paths, without join aliases, shares its id but is two roles.
+#[derive(Clone)]
+struct RemapTarget {
+    id: MemberId,
+    path: Vec<CubeId>,
+    symbol: Rc<MemberSymbol>,
+}
+
+impl RemapTarget {
+    fn of(target: &Rc<MemberSymbol>) -> Self {
+        Self {
+            id: target.id().clone(),
+            path: target.compiled_path().path().clone(),
+            symbol: target.clone(),
+        }
+    }
+}
+
+impl PartialEq for RemapTarget {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id && self.path == other.path
+    }
+}
 
 /// The shared dimensions of a query, each with the dimension it stands for:
 /// the remaps of a view member whose shared dimension the query uses.
 /// Ordered by dimension, so equal sets compare equal.
 #[derive(Clone, Default)]
 pub struct AppliedRemaps {
-    items: Vec<(MemberId, MemberId)>,
-    targets: Vec<Rc<MemberSymbol>>,
+    items: Vec<(MemberId, RemapTarget)>,
 }
 
 impl PartialEq for AppliedRemaps {
@@ -31,18 +55,13 @@ impl AppliedRemaps {
         let Ok(reference) = member.as_ref_symbol() else {
             return Self::default();
         };
-        let (items, targets) = reference
+        let items = reference
             .dimension_remap()
             .iter()
             .filter(|o| used.contains(&o.dimension))
-            .map(|o| {
-                (
-                    (o.dimension.clone(), o.target.id().clone()),
-                    o.target.clone(),
-                )
-            })
-            .unzip();
-        Self { items, targets }
+            .map(|o| (o.dimension.clone(), RemapTarget::of(&o.target)))
+            .collect();
+        Self { items }
     }
 
     /// `query` with each shared dimension standing for its remap,
@@ -50,7 +69,7 @@ impl AppliedRemaps {
     pub fn apply(&self, query: &QueryProperties) -> Result<Rc<QueryProperties>, CubeError> {
         let used = used_dimensions(query);
         let mut replacements = HashMap::new();
-        for ((dimension, _), target) in self.items.iter().zip(&self.targets) {
+        for (dimension, target) in &self.items {
             let Some(symbol) = used
                 .iter()
                 .find(|symbol| symbol.id() == dimension && is_shared(symbol))
@@ -59,7 +78,7 @@ impl AppliedRemaps {
             };
             let replacement = MemberSymbol::new_ref(RefSymbol::new_member(
                 symbol.compiled_path().clone(),
-                target.clone(),
+                target.symbol.clone(),
             ));
             replacements.insert(dimension.clone(), replacement);
         }
@@ -213,22 +232,18 @@ pub fn are_remaps_applied(measures: &[Rc<MemberSymbol>], dimensions: &[Rc<Member
         .collect::<HashSet<_>>();
     measures.iter().all(|measure| {
         let remaps = AppliedRemaps::for_member(measure, &used);
-        remaps
-            .items
-            .iter()
-            .zip(&remaps.targets)
-            .all(|((dimension, _), target)| {
-                dimensions
-                    .iter()
-                    .filter(|symbol| symbol.id() == dimension)
-                    .all(|symbol| {
-                        symbol
-                            .as_ref_symbol()
-                            .ok()
-                            .and_then(|reference| reference.target_member().cloned())
-                            .is_some_and(|member| member.id() == target.id())
-                    })
-            })
+        remaps.items.iter().all(|(dimension, target)| {
+            dimensions
+                .iter()
+                .filter(|symbol| symbol.id() == dimension)
+                .all(|symbol| {
+                    symbol
+                        .as_ref_symbol()
+                        .ok()
+                        .and_then(|reference| reference.target_member().cloned())
+                        .is_some_and(|member| RemapTarget::of(&member) == *target)
+                })
+        })
     })
 }
 
@@ -340,7 +355,10 @@ fn dimension_only_remaps(
             .flat_map(|reference| reference.dimension_remap().to_vec())
             .filter(|remap| &remap.dimension == dimension.id());
         for remap in remaps {
-            if !targets.iter().any(|t| t.id() == remap.target.id()) {
+            if !targets
+                .iter()
+                .any(|t| RemapTarget::of(t) == RemapTarget::of(&remap.target))
+            {
                 targets.push(remap.target);
             }
         }
@@ -352,17 +370,28 @@ fn dimension_only_remaps(
                 )))
             }
             [target] => {
-                result.items.push((dimension.id().clone(), target.id().clone()));
-                result.targets.push(target.clone());
+                result
+                    .items
+                    .push((dimension.id().clone(), RemapTarget::of(target)));
             }
             _ => {
                 return Err(CubeError::user(format!(
                     "Shared dimension {} stands for different dimensions in the includes of the query's dimensions: {}",
                     dimension.full_name(),
-                    targets.iter().map(|t| t.full_name()).join(", ")
+                    targets.iter().map(remap_path).join(", ")
                 )))
             }
         }
     }
     Ok(result)
+}
+
+// A remap target as the view writes it: its join path and name.
+fn remap_path(target: &Rc<MemberSymbol>) -> String {
+    let path = target.compiled_path();
+    path.path()
+        .iter()
+        .map(|cube| cube.segment())
+        .chain([path.name().as_str()])
+        .join(".")
 }

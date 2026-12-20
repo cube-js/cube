@@ -10,7 +10,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 </Note>
 
 [dbt pull](/docs/integrations/dbt) converts dbt models into cubes. The
-[Cube CLI](/reference/cli#dbt-sync) runs it from any pipeline: it uploads the
+[Cube CLI](/reference/cli/dbt#dbt-sync) runs it from any pipeline: it uploads the
 `target/manifest.json` your dbt job produced, so Cube needs no access to your dbt
 repository.
 
@@ -41,7 +41,7 @@ Give every dbt project its own output folder and name prefix, and pull each one 
 the manifest its own pipeline produced. A pull deletes the files directly in its output folder
 that aren't models of its manifest, so projects that share a folder delete each
 other's cubes. Cube names must be unique, so the prefix keeps models with the same name
-apart. See [Multiple dbt projects](/docs/integrations/dbt#multiple-dbt-projects) for
+apart. See [Multiple dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects) for
 details.
 
 When each project has its own repository and pipeline, add a job like this to each
@@ -126,7 +126,7 @@ gh pr create --fill   # needs contents: write and pull-requests: write
 Run it from the root of your data model repository: `--out .` is the project root, and
 `--output-path` is relative to it.
 
-For the dbt project that uses the deployment's saved **Output path**
+For the dbt project that uses the deployment's saved **Path**
 (`model/cubes/dbt` here), leave out `--output-path` and `--name-prefix`. Clear only
 the files directly in that folder, as a pull does, so the subfolders of other projects
 survive:
@@ -158,13 +158,13 @@ fi
 ```
 
 Clearing the folder first is what makes this catch a cube left behind by a deleted dbt
-model. [`generate --check`](/reference/cli#generate-cubes-without-committing-them)
+model. [`generate --check`](/reference/cli/dbt#generate-cubes-without-committing-them)
 writes nothing, but it only compares the files the run generated, so it misses those.
 
 ## CLI-mode deployments
 
 A deployment in CLI deploy mode takes its data model from
-[`cube deploy`](/reference/cli#deploy-a-project) rather than from Git. Switch the
+[`cube deploy`](/reference/cli/deployments#deploy-a-project) rather than from Git. Switch the
 deployment to CLI deploy mode once:
 
 ```bash
@@ -227,8 +227,10 @@ gate.
 </Warning>
 
 Give the job its own API key: dev mode is per credential, so concurrent runs that share
-a key can switch each other's dev-mode session. The key needs `SchemaUpdate`,
-`SchemaRead`, `SchemaUpdateDevBranches`, and `DeploymentRead` on the deployment.
+a key can switch each other's dev-mode session. The key needs **Edit data model**
+(`SchemaUpdate`), **View data model** (`SchemaRead`), **Edit data model on dev branches**
+(`SchemaUpdateDevBranches`), and **Access deployment** (`DeploymentRead`) on the
+deployment.
 
-To compile and query the generated cubes before merging, see [dbt sync as a CI
-test gate](/reference/cli#dbt-sync-as-a-ci-test-gate).
+To compile and query the generated cubes before merging, see [Test dbt changes in
+CI before they merge](/reference/cli/dbt#dbt-sync-as-a-ci-test-gate).

@@ -1,11 +1,18 @@
 ---
 title: Certifying workbooks and dashboards
 sidebarTitle: Certification
-description: Certify a workbook and its dashboard so that everyone can tell which content your company trusts.
+description: Certify a workbook and its dashboard so that everyone can tell which content your company trusts, and review what's certified and what a data model change broke.
 ---
 
-Admins can certify a workbook and its dashboard to show that the company trusts
-it. Certification doesn't change who can open or edit the workbook.
+Admins can certify a workbook to show that the company trusts it. Everyone
+in the Cube console sees a marker on certified content, with who certified it
+and when, and finds it first in search. Certification doesn't change who can
+open or edit the workbook. To keep certifications current, admins can
+[review the certified dashboards][self-reviewing] of a deployment in one place,
+with their viewers and whether a data model change broke them.
+
+A dashboard is the published version of a [workbook][ref-workbooks], so
+certifying a workbook also certifies its dashboard.
 
 <iframe
   width="100%"
@@ -17,9 +24,6 @@ it. Certification doesn't change who can open or edit the workbook.
   allowFullScreen
 />
 
-A dashboard is the published version of a [workbook][ref-workbooks], so
-certifying a workbook also certifies its dashboard.
-
 ## Certifying a workbook
 
 Only admins can certify: users with the Admin [role][ref-roles], given to them
@@ -30,47 +34,46 @@ menu items below.
    - On the **Workspace** page, the row's action menu.
    - The **Workbook actions** menu, the down arrow after the title, on the
      workbook's tabs, in the dashboard builder or on the published dashboard
-     (see [Renaming, unpublishing and moving to the Trash][ref-workbook-menu]).
+     (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
 2. Select **Certify**.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/4ef878a5-0317-478d-92b1-f0191f364250/-/format/auto/-/quality/smart/certify-row-menu-v2-light.png"
-    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+    src="https://lgo0ecceic.ucarecd.net/9fe26cb3-be94-4c01-9241-9a005e05bd66/-/format/auto/-/quality/smart/certify-row-menu-v4-light.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/ff5ce8b5-76a5-43b6-8e30-26c828f91c4d/-/format/auto/-/quality/smart/certify-row-menu-v2-dark.png"
-    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+    src="https://lgo0ecceic.ucarecd.net/d3f84fa8-9c81-4ae9-939e-b8c653e5192b/-/format/auto/-/quality/smart/certify-row-menu-v4-dark.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
   />
 </Frame>
 
-A notification confirms with **Certified**. **Certify** is inactive until the
-workbook's dashboard is published, and hovering it says "Publish the dashboard
-to certify it". A deprecated workbook and a workbook in the [Trash][ref-trash]
-can't be certified.
+A certification covers the published dashboard, so **Certify** is inactive
+until the workbook's dashboard is published. A deprecated workbook and a
+workbook in the [Trash][ref-trash] can't be certified.
 
 To take the certification back, select **Remove certification** in the same
-menus. A notification confirms with **Certification removed**.
+menus, or on the [**Certified content**][self-reviewing] page.
 
 ## What everyone sees
 
 **A marker after the name.** A green shield follows the workbook's name on the
 **Workspace** page, in workspace search, on Home, in the search dialog
 (**Ctrl+K** or **⌘K**) and in **Favorites** in the sidebar. Hover it to see who
-certified the workbook and when: "Certified by _name_ on _date_".
+certified the workbook and when.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/c46e37ff-b5db-48e0-a101-372c92ccfe26/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-light.png"
-    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 9, 2026"
+    src="https://lgo0ecceic.ucarecd.net/c92c4ff6-c8fe-4fad-8bfb-5f21406fbdc0/-/format/auto/-/quality/smart/workspace-marker-tooltip-v4-light.png"
+    alt="Workspace page with a green shield after the Revenue overview workbook's name and its tooltip, Certified by Igor Lukanin on Dec 18, 2026"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/2380fd53-49a0-4fc0-b7ab-08075c3f6b97/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-dark.png"
-    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 9, 2026"
+    src="https://lgo0ecceic.ucarecd.net/0241cfd2-c966-465d-b05b-205c9aa82a1c/-/format/auto/-/quality/smart/workspace-marker-tooltip-v4-dark.png"
+    alt="Workspace page with a green shield after the Revenue overview workbook's name and its tooltip, Certified by Igor Lukanin on Dec 18, 2026"
   />
 </Frame>
 
@@ -78,13 +81,32 @@ certified the workbook and when: "Certified by _name_ on _date_".
 published dashboard show the shield and **Certified** after the workbook's
 name.
 
-**A marker in apps.** An [app][ref-apps] shows the marker next to its title in
-presentation mode, where the dashboard's header is hidden. In downloads and
-notifications, except those for embed users, it reads "Certified by _name_ on
-_date_" in full.
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b85c0a72-f3fc-4fb5-a7f1-2cb4e03ef7c7/-/format/auto/-/quality/smart/workbook-menu-v4-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9c1f1b0c-7f17-47e5-bc83-36473cdd4355/-/format/auto/-/quality/smart/workbook-menu-v4-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+</Frame>
+
+**A marker in apps.** An [app][ref-apps] in a certified workbook shows its
+certification only if the app's code places the certification marker. With the
+marker, the app shows **Certified** next to its title in presentation mode,
+which hides the dashboard's header. Its downloaded and delivered files, except
+files for embed users, show who certified the workbook and when. If an app
+shows no marker, ask the agent to add it.
 
 **Certified workbooks first.** Workspace search, the search dialog and **For
 you** on Home list certified workbooks before the others.
+
+**Only certified workbooks.** Click **Certified** in the **Workspace** page
+toolbar to list only the certified workbooks directly in the open folder. See
+[Filtering the Workspace][ref-filtering].
 
 [Embedded dashboards][ref-embedded-dashboards] show no certification: no
 marker, no header label and no menu items.
@@ -98,23 +120,26 @@ previous one:
 - A change to only the layout, the title or the description keeps the
   certification.
 - Any other change, such as adding, editing or removing a widget, keeps the
-  certification when an admin publishes it, or when an admin approved the
-  latest revision of its [review][ref-reviews]. The certification is renewed in
-  that admin's name and with the new date.
+  certification only with an admin behind it. The certification is then
+  renewed in that admin's name and with the new date. An admin is behind it
+  when:
+  - an admin publishes the change, or
+  - an admin approved the latest revision of its [review][ref-reviews].
 - Otherwise, publishing removes the certification, and only an admin can
   certify the dashboard again.
 
-Before a publish that would remove the certification, Cube asks **Publish and
-remove certification?** and says who certified the dashboard and when.
-**Publish** publishes the changes and removes the certification. **Cancel**
-publishes nothing. Cube asks in all these places:
+Before a publish that would remove the certification, Cube asks you to confirm
+and says who certified the dashboard and when. Cube asks in all these places:
 
 - In the dashboard builder, when you click **Publish**.
-- On the review page, when someone who isn't an admin publishes an approved
-  review that changes more than the layout, the title or the description, and
-  no admin approved its latest revision.
-- When you save a [drill-through][ref-drill-through] whose target is a
-  certified dashboard, since saving republishes the target.
+- On the review page, when you publish an approved review.
+- When you save a [drill-through][ref-drill-through] that enables filters on a
+  certified target dashboard, since saving then republishes the target.
+
+The [Workbook Agent][ref-workbook-agent] doesn't show this dialog. When it adds
+a drill-through whose target lacks a filter, it asks in the chat before it
+publishes the target with the new filter, and says that publishing can remove
+the target's certification.
 
 <Frame>
   <img
@@ -129,17 +154,111 @@ publishes nothing. Cube asks in all these places:
   />
 </Frame>
 
-Unpublishing the dashboard removes its certification. Publishing the workbook
-again doesn't bring it back: an admin has to certify it again.
+Unpublishing a dashboard in the Cube console moves it to the [Trash][ref-trash]
+and keeps its certification, but the dashboard leaves the
+[**Certified content**][self-reviewing] list. Restoring the dashboard from the
+Trash brings it back certified. Publishing the workbook again brings it back
+certified under the rules above. Deleting the dashboard from the Trash for
+good removes the certification. So does unpublishing it in Creator Mode or
+through the API, which deletes the dashboard permanently instead of moving it
+to the Trash.
 
 ## Certification and deprecation
 
-Deprecating a certified workbook removes its certification. The **Deprecate
-workbook** dialog says so: "This removes its certification."
+Deprecating a certified workbook removes its certification.
 
 Only an admin can deprecate a certified workbook. For other users, **Deprecate…**
-is inactive on a certified workbook, and hovering it says "Only an admin can
-deprecate a certified item".
+is inactive on a certified workbook.
+
+## Reviewing certified dashboards and workbooks
+
+To see the certified content of a deployment, go to **Admin → Certified
+content**, pick the deployment at the top, and open the **Dashboards
+and workbooks** tab. Use it to find certified dashboards that nobody opens
+anymore or that a data model change broke, and to remove certifications that
+no longer hold. Only admins can open this page. Its other tab, **Queries**,
+lists the agent's [certified queries][ref-certified-queries] and shows which
+are [broken or unused][ref-broken-queries].
+
+{/* TODO: video — Admin → Certified content, Dashboards and workbooks tab: find a certified dashboard, see its viewers, remove its certification, and find broken ones (GTM-369) */}
+
+The tab lists the certified workbooks you can open, the most recently
+certified first. A workbook whose dashboard is in the Trash isn't listed.
+Click a row to open its dashboard.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/dc7fc64b-6c09-4a7f-9311-bb41c9ce2a71/-/format/auto/-/quality/smart/certified-content-dashboards-tab-light.png"
+    alt="Certified content page, Dashboards and workbooks tab, with the Deployment picker, the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/bd308abc-9fdf-4998-ab67-d26bebb6a343/-/format/auto/-/quality/smart/certified-content-dashboards-tab-dark.png"
+    alt="Certified content page, Dashboards and workbooks tab, with the Deployment picker, the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
+  />
+</Frame>
+
+| Column | What it tells you |
+| --- | --- |
+| **Name** | The workbook and its dashboard. |
+| **Location** | The folder the workbook is in, or **Workspace** for the top level. |
+| **Status** | Empty when the workbook's reports still work on the data model (**Valid**), otherwise **Broken** or **Not checked** (see [Broken dashboards and workbooks](#broken-dashboards-and-workbooks)). |
+| **Viewers (30d)** | How many people opened the workbook or its dashboard in the last 30 days. Hover the number to see the latest view. |
+| **Certified by** | The admin who certified the workbook, or in whose name the certification was last [renewed](#publishing-a-certified-dashboard). |
+| **Certified** | When the workbook was certified or the certification was last renewed. |
+
+Search by name, or narrow the list with the **Location** filter and the
+**Status** filter, which offers **Valid** and **Broken**.
+
+To take a certification back, select **Remove certification** in the row's ⋯
+menu. **Undo** in the notification certifies the workbook again, in your name
+and with today's date.
+
+### Broken dashboards and workbooks
+
+A data model change can break a certified dashboard, for example when it
+removes or renames a member that a chart uses. After you deploy such a change,
+set the **Status** filter to **Broken** to find the workbooks it broke. Cube
+checks every listed workbook against the data model on the production branch
+each time you open the tab, so a fix shows as soon as you reload the page. To
+see what a change breaks before you deploy it, use the Content Validator on its
+branch (see [Comparing a branch with production][ref-content-validator-branch]).
+
+A workbook is **Broken** when one of its reports uses a member or a view that
+the data model no longer has. Cube checks both the draft reports in the
+workbook and the charts on its published dashboard, which keep their own copy
+until the dashboard is published again. Hover **Broken** to see what's
+missing. A measure or dimension hidden with
+[`public: false`][ref-member-public] still exists, so it doesn't make a
+workbook broken.
+
+To fix a broken workbook, select **Open Content Validator** in the row's ⋯
+menu. The [Content Validator][ref-content-validator-fixing] lists each broken
+reference and lets you replace it. Then publish the dashboard again: as an
+admin, you keep the certification, renewed in your name. The menu item is
+there only if you can open the
+[Content Validator][ref-content-validator-prerequisites].
+
+**Not checked** means Cube couldn't check the workbook. Hover it to see why:
+
+- A report's query can't be fully read, such as an
+  [advanced semantic query][ref-advanced-queries] with a `WITH` clause, a join
+  or a subquery. Cube checks only the views such a query names: a missing view
+  makes the row **Broken**, but a missing field goes unnoticed. Open that report
+  in the workbook, or its chart on the dashboard, and check it yourself. If
+  something else in the workbook is broken, the row shows **Broken** instead.
+- The data model on the production branch doesn't compile or can't be loaded.
+  Then every row is **Not checked**, and an alert above the table says why.
+  Click **Open the data model** in the alert to fix the model.
+
+{/* TODO: screenshot — Certified content, Dashboards and workbooks tab with every row Not checked and the data model alert with Open the data model */}
+
+## Limitations
+
+- The **Dashboards and workbooks** tab lists at most 500 certified workbooks
+  per deployment, the most recently certified. Search and the filters work
+  only on those.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
@@ -149,4 +268,14 @@ deprecate a certified item".
 [ref-embedded-dashboards]: /embedding/iframe/dashboards
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-apps]: /docs/explore-analyze/apps#certified-workbooks
+[ref-certified-queries]: /admin/ai/certified-queries
+[ref-broken-queries]: /admin/ai/certified-queries#finding-broken-and-unused-certified-queries
+[ref-content-validator-fixing]: /docs/data-modeling/content-validator#fixing-broken-references
+[ref-content-validator-prerequisites]: /docs/data-modeling/content-validator#prerequisites
+[ref-content-validator-branch]: /docs/data-modeling/content-validator#comparing-with-production-in-dev-mode
+[ref-member-public]: /reference/data-modeling/dimensions#public
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[self-reviewing]: #reviewing-certified-dashboards-and-workbooks
+[ref-filtering]: /docs/organize-content/folders#filtering-the-workspace

@@ -1,52 +1,354 @@
 ---
 title: React Embed SDK
-description: React Embed SDK is currently in public preview. The API may change in future releases.
+description: Query a Cube deployment and draw its charts inside your own React UI with the components and hooks of the React Embed SDK.
 ---
 
-<Info>
-  React Embed SDK is currently in **public preview**. The API may change in future releases.
-</Info>
+<Warning>
 
-The React Embed SDK provides React components for embedding Cube analytics directly into your React applications. It offers tighter integration with React's component model, giving you more control over styling, theming, and user interactions compared to iframe embedding.
+React Embed SDK is currently in preview, and its API may still change between
+releases. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
 
-## Installation
+</Warning>
+
+<Note>
+  Available on [Premium and above plans](https://cube.dev/pricing).
+</Note>
+
+The React Embed SDK is a set of React components and hooks that query a Cube
+deployment for one of your users and draw the results as charts. You build the
+layout and the controls in your own design system; the SDK lists the views your
+user can query, runs the queries, and renders the charts. Use it when an
+[iframe][ref-iframe] doesn't fit your UI, but you don't want to build querying
+and charting yourself on the [Core Data APIs][ref-core-data-apis].
+
+## Prerequisites
+
+- A React 18 or 19 application that uses
+  [TanStack Query](https://tanstack.com/query) 5.
+- A backend that holds an admin's API key, as for [signed
+  embedding][ref-api-key].
+- Views in your data model: the SDK queries [views][ref-views], not cubes.
+
+## Install the SDK
+
+Install the package with its `@tanstack/react-query` and `vega-lite` peer
+dependencies:
 
 ```bash
-npm install @cube-dev/embed-sdk
-# or
-yarn add @cube-dev/embed-sdk
+npm install @cube-dev/embed-sdk@0.0.11 @tanstack/react-query vega-lite
 ```
 
-## Quick Start
+The command pins version 0.0.11: see [Limitations](#limitations).
 
-The SDK requires [TanStack Query](https://tanstack.com/query) as a peer dependency. Wrap your application with `QueryClientProvider`, then add `CubeEmbedProvider` inside it:
+## Get credentials for a user
+
+The SDK needs two values for each user: your deployment's REST (JSON) API URL
+and a Cube API token for that user. Get both on your backend, so the API key
+never reaches the browser:
+
+1. Call [Generate Session][ref-generate-session-api] with the API key, the
+   deployment ID and the user's `externalId`, as in [signed
+   embedding][ref-generate-session]. The deployment ID is the number in the
+   deployment's URL, such as `32` in `https://your-account.cubecloud.dev/d/32`.
+   Pass the user's [user attributes][ref-user-attributes] and `groups` here
+   too: the token inherits them, so your data access policies apply to every
+   query the SDK runs. Generate Session rejects an attribute that doesn't exist
+   in your account, so create each one under **Admin → Attributes** first.
+2. Exchange the `sessionId` for an embed token with [Exchange a session for an
+   embed token][ref-session-token].
+3. With the embed token, get the deployment's URL from [Get
+   deployment][ref-get-deployment] and a Cube API token from [Deployment
+   token][ref-deployment-token].
+
+```javascript
+const CUBE_URL = "https://your-account.cubecloud.dev";
+const DEPLOYMENT_ID = 32;
+
+async function cube(path, { auth, body } = {}) {
+  const response = await fetch(`${CUBE_URL}${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { "Content-Type": "application/json", ...(auth && { Authorization: auth }) },
+    body: body && JSON.stringify(body),
+  });
+  if (!response.ok) throw new Error(`${path}: ${response.status}`);
+  return response.json();
+}
+
+// Returns the `apiUrl` and `token` that EmbedProvider takes
+export async function getCubeCredentials(user) {
+  const { sessionId } = await cube("/api/v1/embed/generate-session", {
+    auth: `Api-Key ${process.env.CUBE_API_KEY}`,
+    body: {
+      deploymentId: DEPLOYMENT_ID,
+      externalId: user.id,
+      // Create `city` under Admin → Attributes first
+      userAttributes: [{ name: "city", value: user.city }],
+    },
+  });
+
+  const { token: embedToken } = await cube("/api/v1/embed/session/token", {
+    body: { sessionId },
+  });
+
+  const auth = `Bearer ${embedToken}`;
+  const { deploymentUrl } = await cube(`/api/v1/deployments/${DEPLOYMENT_ID}`, { auth });
+  const { cubeApiToken } = await cube(`/api/v1/deployments/${DEPLOYMENT_ID}/token`, {
+    auth,
+    body: {},
+  });
+
+  return { apiUrl: `${deploymentUrl}/cubejs-api/v1`, token: cubeApiToken };
+}
+```
+
+The Cube API token lasts 24 hours, or less if you pass `expiresIn` to
+[Deployment token][ref-deployment-token]. Before it expires, run
+`getCubeCredentials()` again and pass the new token to `EmbedProvider`.
+
+## Show a chart
+
+Wrap the part of your app that shows Cube data in `QueryClientProvider` and
+`EmbedProvider`. `EmbedProvider` holds one report: a [Semantic
+SQL][ref-semantic-sql] query, its results and its chart. You keep the report in
+your state, and the SDK sends you every change through `onReportUpdate`:
 
 ```jsx
+import { useMemo, useState } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { CubeEmbedProvider } from "@cube-dev/embed-sdk";
+import {
+  EmbedProvider,
+  createDefaultReport,
+  useReportContext,
+  useChartBuilderContext,
+  VegaChart,
+  canApplyTemplate,
+  applyChartTemplate,
+  blankVegaSpec,
+} from "@cube-dev/embed-sdk";
 
 const queryClient = new QueryClient();
 
-function App() {
+export function App({ apiUrl, token }) {
+  const [report, setReport] = useState(() =>
+    createDefaultReport({
+      sqlQuery: "SELECT orders.status, MEASURE(orders.count) FROM orders GROUP BY 1",
+    }),
+  );
+
   return (
     <QueryClientProvider client={queryClient}>
-      <CubeEmbedProvider
-        apiUrl="https://your-account.cubecloud.dev"
-        sessionId="YOUR_SESSION_ID"
+      <EmbedProvider
+        apiUrl={apiUrl}
+        token={token}
+        report={report}
+        onReportUpdate={(update) => setReport((prev) => ({ ...prev, ...update }))}
       >
-        {/* Your embedded analytics components go here */}
-      </CubeEmbedProvider>
+        <OrdersChart />
+      </EmbedProvider>
     </QueryClientProvider>
+  );
+}
+
+function OrdersChart() {
+  const { report } = useReportContext();
+  const { chartColumns } = useChartBuilderContext();
+
+  const spec = useMemo(
+    () =>
+      canApplyTemplate("grouped_bar", chartColumns)
+        ? applyChartTemplate("grouped_bar", blankVegaSpec, chartColumns)
+        : null,
+    [chartColumns],
+  );
+
+  if (report?.error) {
+    return <p>{report.error}</p>;
+  }
+
+  return (
+    <div style={{ height: 400 }}>
+      <VegaChart
+        data={report?.result?.data}
+        schema={chartColumns}
+        vegaSpecProp={spec}
+        isLoading={report?.isLoading}
+      />
+    </div>
   );
 }
 ```
 
-## Authentication
+A report that has a query but no results runs the query as soon as the
+provider mounts. The results land in `report.result`, and a failed query puts
+its message in `report.error`. To write the query, build it in a workbook and
+copy it from the workbook's [SQL panel][ref-semantic-sql].
 
-The React Embed SDK uses the same session-based authentication as [signed embedding](/embedding/iframe/auth/signed). Generate a session using the [Generate Session API](/reference/embed-apis/generate-session) and pass the `sessionId` to the provider.
+`applyChartTemplate` turns the result columns into a [Vega-Lite][vega-lite]
+spec for a chart type, here a bar chart (`grouped_bar`), and
+`canApplyTemplate` tells you whether the columns fit that type. To offer your
+users a choice of charts, show the types for which `canApplyTemplate` returns
+`true`: `grouped_bar`, `stacked_bar`,
+`percent_stacked_bar`, `horizontal_grouped_bar`, `horizontal_stacked_bar`,
+`percent_horizontal_stacked_bar`, `line`, `area`, `circle`, `scatter`,
+`heatmap`, `arc`, `arc-donut`, `boxplot` and `composite`. `VegaChart` draws the
+spec in Cube's chart style and fills its parent element, so give the parent a
+height.
 
-A session expires after about 23 hours. SDK embedding talks to Cube's APIs directly rather than through an iframe, so the `postMessage` renewal contract in [Keeping a signed session alive](/embedding/iframe/events#keeping-a-signed-session-alive) — including the `autoRenewSession` helper — applies to iframe embedding only. With the React Embed SDK, mint a new `sessionId` before the current one expires and re-render the provider with it.
+<Frame>
+  <img src="https://lgo0ecceic.ucarecd.net/61861909-4a0e-450b-891d-8c6f970854eb/-/format/auto/-/quality/smart/react-embed-sdk-vegachart.png" alt="React app page with the OrdersChart example: a VegaChart bar chart of order count by status" />
+</Frame>
 
-## Example
+## Let users build a query
 
-For a complete working implementation, see the [antd-cube-embed-sdk example](https://github.com/cubedevinc/cube-agent-examples/tree/main/examples/antd-cube-embed-sdk) on GitHub.
+To let users pick what to query, list the views and their members from
+`useDataAssetsContext()`, and pass the user's picks to
+`updateLogicalQueryAndRunQuery()` from `useReportContext()`. The SDK writes the
+Semantic SQL into the report and runs it. Call it from an event handler, such
+as a button's `onClick`, not while the component renders:
+
+```jsx
+import { useDataAssetsContext, useReportContext } from "@cube-dev/embed-sdk";
+
+function ViewList() {
+  // Each view has `name`, `title`, `measures` and `dimensions`
+  const { semanticViews } = useDataAssetsContext();
+
+  return (
+    <ul>
+      {semanticViews.map((view) => (
+        <li key={view.name}>{view.title}</li>
+      ))}
+    </ul>
+  );
+}
+
+function MonthlyOrdersButton() {
+  const { updateLogicalQueryAndRunQuery } = useReportContext();
+
+  return (
+    <button
+      onClick={() =>
+        updateLogicalQueryAndRunQuery({
+          semanticView: "orders",
+          measures: [{ name: "count" }],
+          dimensions: [{ name: "created_at", grain: "month" }],
+        })
+      }
+    >
+      Orders by month
+    </button>
+  );
+}
+```
+
+Render both inside `EmbedProvider`, next to the chart.
+
+This query runs as:
+
+```sql
+SELECT
+  DATE_TRUNC('month', orders.created_at) AS created_at_month,
+  MEASURE(orders.count)
+FROM
+  orders
+GROUP BY
+  1
+```
+
+To update the query without running it, pass `false` as the second argument
+of `updateLogicalQueryAndRunQuery()`, then call `runQuery()` from
+`useReportContext()` when the user is ready.
+
+### Show only some views
+
+To list only some views, pass their names to `EmbedProvider` in
+`agent={{ accessibleViews: ["orders"] }}`. This changes only the list in
+`useDataAssetsContext()`: a query can still read any view the token allows. To
+restrict what a user can query, use [data access policies][ref-access-policies].
+
+## Reference
+
+### `EmbedProvider`
+
+Provides the API client, the views, the report and the chart builder to the
+components inside it.
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `apiUrl` | `string` | The deployment's REST (JSON) API URL, ending in `/cubejs-api/v1`. Required. |
+| `token` | `string` | The user's Cube API token. Required. |
+| `report` | `Report` | The report to query and chart. Create one with `createDefaultReport()`. Required. |
+| `onReportUpdate` | `(update: Partial<Report>) => void` | Called with every change to the report, including query results. Merge the update into your state. Required. |
+| `agent` | `{ accessibleViews?: string[] }` | The views to list in `useDataAssetsContext()`. Omit it, or pass an empty list, to list every view the user can access. It doesn't restrict queries. |
+| `isAutoRunEnabled` | `boolean` | Whether `updateLogicalQueryAndRunQuery()` and the filter functions run the query after they change it. Defaults to `true`. |
+
+`EmbedProvider` nests four providers that the package also exports:
+`CubeApiContextProvider` (`apiUrl`, `token`), `DataAssetsContextProvider`
+(`agent`), `ReportProvider` (`report`, `onReportUpdate`, `isAutoRunEnabled`)
+and `ChartBuilderProvider`. Compose them yourself to show several reports from
+one API client: put one `ReportProvider` with its own `ChartBuilderProvider`
+around each chart. The `useReport()` hook takes the same props as
+`ReportProvider` and returns what `useReportContext()` returns, without the
+context. Use it to keep a report in one component; it still needs
+`CubeApiContextProvider` and `DataAssetsContextProvider` above it.
+
+### Hooks
+
+| Hook | Returns |
+| --- | --- |
+| `useReportContext()` | The report and the functions that change it: `runQuery(sql?, forceRefresh?)`, `updateLogicalQueryAndRunQuery(query, run?)`, `updateReport(update)`, `clearReport()`, filter functions such as `addFilterForColumn(columnId)` and `removeFilterByColumnId(columnId)`, and `tableData`, the results as table rows and columns. |
+| `useDataAssetsContext()` | The views: `semanticViews`, with their measures and dimensions, plus `dataAssetsLoading` and `dataAssetsError`. |
+| `useChartBuilderContext()` | `chartColumns`: the report's result columns, each marked as a measure or a dimension, for `VegaChart` and the chart templates. |
+
+### `VegaChart`
+
+Draws a Vega-Lite spec over the report's results.
+
+| Prop | Type | Description |
+| --- | --- | --- |
+| `data` | `any[]` | The rows to draw, usually `report.result.data`. |
+| `schema` | `ChartColumn[]` | The columns, usually `chartColumns` from `useChartBuilderContext()`. |
+| `vegaSpecProp` | `object \| string` | The Vega-Lite spec, such as the result of `applyChartTemplate()`. |
+| `isLoading` | `boolean` | Shows a loading state while the query runs. |
+| `onDrillDown` | `(context) => void` | Called when the user clicks a data point, with `memberName` (the clicked column), `value` and `chartData` (the clicked point's data). Needs `schema`. |
+
+### Utilities
+
+| Function | Description |
+| --- | --- |
+| `createDefaultReport(overrides?)` | Creates an empty report. Pass `sqlQuery` to start it with a query. |
+| `canApplyTemplate(type, columns)` | Whether a chart type fits the columns. |
+| `applyChartTemplate(type, spec, columns)` | Builds a Vega-Lite spec of a chart type for the columns. Start from `blankVegaSpec`. |
+| `prepareTableData(options)` | Turns `report.result` into table rows and titled, formatted columns, with your own column widths, formats and order. |
+| `generateSemanticSql(query)` | Writes the Semantic SQL for a query object, as `updateLogicalQueryAndRunQuery()` does. |
+| `parseSemanticSql(sql, semanticViews)` | Reads a Semantic SQL query back into a query object. |
+
+## Example application
+
+For a complete application with a view browser, a SQL editor, a results table
+and a chart picker, see the [antd-cube-embed-sdk
+example](https://github.com/cubedevinc/cube-agent-examples/tree/main/examples/antd-cube-embed-sdk)
+on GitHub.
+
+## Limitations
+
+- Versions 0.0.12 and 0.0.13 of `@cube-dev/embed-sdk` fail to load in a browser
+  bundle, with an error about a dynamic `require` of `react`. Install version
+  0.0.11, which has the API this page documents.
+- `VegaChart` takes no theme, language or time zone: charts use Cube's
+  default chart style.
+
+[ref-iframe]: /embedding/iframe/dashboards
+[ref-core-data-apis]: /reference/core-data-apis
+[ref-api-key]: /embedding/iframe/auth/signed#get-your-api-key
+[ref-generate-session]: /embedding/iframe/auth/signed#generate-an-embed-session
+[ref-user-attributes]: /embedding/iframe/auth/signed#user-attributes
+[ref-views]: /docs/data-modeling/views
+[ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
+[ref-session-token]: /api-reference/embed/exchange-a-session-for-an-embed-token
+[ref-get-deployment]: /api-reference/deployments/get-deployment
+[ref-deployment-token]: /api-reference/deployments/deployment-token
+[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[vega-lite]: https://vega.github.io/vega-lite/

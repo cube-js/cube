@@ -3,16 +3,16 @@ title: Audit Log
 description: Turn on Audit Log, review security events across all deployments, and download them for compliance reviews.
 ---
 
-Audit Log collects, stores, and displays security-related events across all
-deployments in your account: sign-ins, user and role changes, deployment and
-data model changes, and more. Use it to find out who changed what and when, and
-to keep a record of activity for compliance.
-
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
+
+Audit Log collects, stores, and displays security-related events across all
+deployments in your account: sign-ins, user and role changes, deployment and
+data model changes, and more. Use it to find out who changed what and when, and
+to keep a record of activity for compliance.
 
 ## Turn on Audit Log {#configuration}
 
@@ -66,8 +66,9 @@ Admins can open the audit log, and so can users whose [custom
 role][ref-custom-roles] has the **Manage audit log** permission. Those users
 click **Account** in the sidebar, then **Audit log**.
 
-Events arrive in the audit log with a delay of up to a few hours. For how long
-events are kept and how many are collected, see [Limits][ref-limits].
+Events arrive in the audit log with a delay of up to a few hours, and are kept
+for 365 days. For how many you can export at once, see
+[Limitations](#limitations).
 
 ## Find events {#viewing-events}
 
@@ -79,12 +80,12 @@ and deployment are blank for events that don't have one.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/3cccf140-16ab-4b1d-8256-d56a1ea37e59/-/format/auto/-/quality/smart/table-view-v3-light.png"
     alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/audit-log/table-view-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/c1ada423-48a3-4fe5-be90-595da9539665/-/format/auto/-/quality/smart/table-view-v3-dark.png"
     alt="Audit log page with the table of events, showing each event's timestamp, user email, event name, and deployment name, and the filters on the right"
   />
 </Frame>
@@ -122,12 +123,12 @@ event's deployment, click **Open deployment** next to its name.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v3-light.png"
+    src="https://lgo0ecceic.ucarecd.net/a9629f8c-555d-43e7-8ae9-d68946764720/-/format/auto/-/quality/smart/extended-view-v4-light.png"
     alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/audit-log/extended-view-v3-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/ae812b39-5276-434a-9410-40d42d7746f5/-/format/auto/-/quality/smart/extended-view-v4-dark.png"
     alt="Event details dialog with the timestamp, user email, event name, deployment name, IP address, and event attributes, where environment variable values are hidden and redacted"
   />
 </Frame>
@@ -165,6 +166,23 @@ filtered by **User email** if you picked one.
 To feed events into a log aggregation or SIEM tool, or to download only some
 events, export them as CSV with the [Export the audit log][ref-api-export]
 endpoint. Filter them with `eventName`, `userEmail`, or `search`.
+
+Set `eventName` to a name from [Event types](#event-types), URL-encoded. The
+name must match the one the audit log shows exactly. For example, this request
+exports the `Logged in` events of the first two weeks of December. SAML sign-ins
+are a separate event, `Logged in via SAML`, so this request doesn't export them:
+
+```bash
+curl "https://your-tenant.cubecloud.dev/api/v1/audit-logs/export?start=2026-12-01&end=2026-12-14&eventName=Logged%20in" \
+  -H "Authorization: Bearer <api-key>" \
+  -o sign-ins.csv
+```
+
+Replace `<api-key>` with an [API key][ref-api-keys] that works with **All
+deployments**, and `your-tenant.cubecloud.dev` with your account's host. The
+key's owner must be an admin or have the **Manage audit log** permission. A key
+limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
+[limit the key][ref-api-keys-endpoint-scope] to this endpoint only.
 
 ## Event types
 
@@ -209,16 +227,20 @@ belongs to.
 - **CSV** ignores the search text and the **Event name** and **Deployment
   name** filters. To download events filtered by search or event name, use the
   [Export the audit log][ref-api-export] endpoint with `search` or `eventName`.
-  Neither **CSV** nor the endpoint can filter events by deployment.
+- Neither **CSV** nor the endpoint can export the events of a single
+  deployment.
+- **CSV** and the endpoint return at most the 10,000 newest events in the date
+  range. To export more, split the range into shorter ones, or narrow the
+  export with the endpoint's `eventName` or `userEmail` filter.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-cli]: /reference/cli
 [ref-api-export]: /api-reference/audit-log/export-the-audit-log
 [ref-support]: /admin/account-billing/support
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-tiers]: /admin/account-billing/pricing#audit-log-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-limits]: /admin/deployment/limits
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-embed-comments]: /reference/embed-apis/dashboard-comments
 [ref-embed-tenant]: /reference/embed-apis/dashboard-comments#a-conversation-lives-inside-a-single-embed-tenant

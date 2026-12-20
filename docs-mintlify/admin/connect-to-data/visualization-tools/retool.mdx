@@ -1,88 +1,191 @@
 ---
 title: Retool
-description: Retool is the fast way to build internal tools. It lets you visually design apps that interface with any database or API.
+description: Connect Retool to Cube to build internal apps on your cubes and views through the SQL API or the REST (JSON) API.
 hidden: true
 ---
 
-[Retool](https://retool.com/) is the fast way to build internal tools. It lets
-you visually design apps that interface with any database or API.
+Connect [Retool](https://retool.com/) to Cube to build internal apps on your
+cubes and views. Retool can query Cube in two ways:
 
-Here's a short video guide on how to connect Retool to Cube.
+- through the [SQL API][ref-sql-api], as a PostgreSQL database, with SQL
+  queries: see [Query Cube with SQL](#query-cube-with-sql).
+- through the [REST (JSON) API][ref-rest-api], with queries in the [JSON query
+  format][ref-rest-query-format]: see [Query Cube with JSON
+  queries](#query-cube-with-json-queries).
 
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.loom.com/embed/e0f5584068a44df0981372ceac85a21f"
-  title="Loom video"
-  frameBorder="0"
-  allowFullScreen
-/>
+## Connect from Cube
 
-## Connect from Cube Cloud
+Retool connects to Cube with your [personal Core Data API
+token][ref-personal-token], and the same token works with both APIs. Retool
+runs every query with your token, so every user of your Retool app sees what
+you can see in Cube: your [groups][ref-groups], [user
+attributes][ref-user-attributes] and [data access policies][ref-dap] apply.
 
-Navigate to the [Integrations](/admin/connect-to-data/visualization-tools)
-page, click **Connect to Cube**, and choose **Retool** to get
-detailed instructions.
+1. Go to **Preferences → Personal Core Data API token** and click **Generate
+   token**. Copy the token right away: the page shows it only once.
+2. Under **Connection instructions**, select the deployment you want Retool to
+   query.
+   - **SQL API connection** shows the host, port, database and user name (your
+     Cube email).
+   - **REST API connection** shows a sample request. The URL before
+     `/cubejs-api/v1/meta` is your deployment URL.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
+</Frame>
+
+The token expires after 365 days. When you regenerate it, the old token stops
+working at once, so paste the new one into each Retool resource that uses it.
 
 ## Connect from Cube Core
 
-You can connect a Cube deployment to Retool using the [REST (JSON) API](/reference/core-data-apis/rest-api).
+- **SQL API:** it's off by default. Turn it on and set its credentials with
+  `CUBEJS_PG_SQL_PORT`, `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD` (see [SQL API
+  configuration][ref-sql-api-config]).
+- **REST (JSON) API:** authenticate with a [JSON Web Token][ref-jwt-generate]
+  signed with `CUBEJS_API_SECRET`.
 
-## Connecting from Retool
+Retool Cloud connects from [Retool's IP addresses][link-retool-ips]. Allow them
+to reach the host where Cube runs, for example in your firewall.
 
-### Create a new resource in Retool
+## Query Cube with SQL
 
-Create a new "REST API" resource in Retool.
+In the SQL API, each cube and view is a table, and its measures and dimensions
+are columns (see the [SQL query format][ref-sql-query-format]).
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/8a07d9ac.png" />
-</Frame>
+### Create the PostgreSQL resource in Retool
 
-Next, copy and paste Cube's REST (JSON) API URL and the Authorization token.
+1. In Retool, go to **Resources**, click **Create new**, then **Resource**.
+2. Search for **PostgreSQL** and click its tile. Enter a name for the resource.
+3. Fill in the connection settings. Set **Authentication** to **Username and
+   password**:
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/fdab9eaa.png" />
-</Frame>
+   | Retool | Cube | Cube Core |
+   | --- | --- | --- |
+   | **Host** | Host from **SQL API connection** | Host where Cube runs |
+   | **Port** | Port from **SQL API connection** | `CUBEJS_PG_SQL_PORT` |
+   | **Database name** | Database from **SQL API connection** | Any name, such as `cube` |
+   | User name | Your Cube email | `CUBEJS_SQL_USER` |
+   | Password | Your personal Core Data API token | `CUBEJS_SQL_PASSWORD` |
 
-### Create a POST request in Retool
+4. Under **Advanced options**, set **SSL/TLS**. On Cube, turn it on. On Cube
+   Core, leave it off: the Cube Core SQL API doesn't accept TLS connections.
+5. Click **Test connection**, then **Create resource**.
 
-Get your Cube query in the JSON
-[query format](/reference/core-data-apis/rest-api/query-format) ready. You can
-copy it from Cube’s Playground or compose manually.
+### Write a SQL query
 
-Create a POST request, paste the JSON query in the **Body**. Make sure to add a
-`query` parameter for your JSON query.
+1. In your Retool app, open the **Code** tab, click **+**, select **Resource
+   query**, and choose the resource.
+2. Write the query. Wrap each measure in `MEASURE()` and group by the
+   dimensions:
 
-Because the Cube REST (JSON) API has the format of `HOST/cubejs-api/v1`, don't forget
-to add the `/load` endpoint to the end of the data source API.
+   ```sql
+   SELECT
+     status,
+     MEASURE(count) AS orders
+   FROM orders
+   GROUP BY 1
+   ```
 
-Next, hit Run.
+3. Click **Test** to see the result.
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/59b0b8a3.png" />
-</Frame>
+### Show the SQL result in a table
 
-### Display the data in Retool
-
-Retool has an amazing feature where you can drag and drop UI components into the
-dashboard. You can use this to add a tables, bar charts, and much more.
-
-Because the name of the Retool query in the example is `OrdersByMonth`, using
-the data binding curly brackets will populate the charts with data from the
-REST (JSON) API.
+Drag a **Table** component onto the app and set its **Data** to the query's
+data. If the query is named `ordersByStatus`:
 
 ```handlebars
-{{OrdersByMonth.data.data}}
+{{ ordersByStatus.data }}
 ```
 
-Reference the name of the query in your Retool charts.
+## Query Cube with JSON queries
+
+With the REST (JSON) API, Retool sends a JSON query to the
+[`/v1/load`][ref-load] endpoint, and Cube returns the rows under `data` in the
+response.
+
+### Create the REST API resource in Retool
+
+1. In Retool, go to **Resources**, click **Create new**, then **Resource**.
+2. Search for **REST API** and click its tile. Enter a name for the resource.
+3. Set **Base URL** to your deployment URL followed by `/cubejs-api/v1/`, for
+   example `https://example.cubecloudapp.dev/cubejs-api/v1/`. On Cube Core, use
+   `http://<cube-host>:4000/cubejs-api/v1/`.
+4. Set **Authentication** to **Bearer token** and paste your personal Core Data
+   API token. On Cube Core, paste the JSON Web Token.
+5. Click **Create resource**.
+
+### Write a JSON query
+
+1. In your Retool app, open the **Code** tab, click **+**, select **Resource
+   query**, and choose the resource.
+2. Set **Action type** to **POST**. In **URL**, enter `load` after the base URL.
+3. Set **Body** to **JSON**. Add a `query` key, and paste your query object as
+   its value:
+
+   ```json
+   {
+     "measures": ["orders.count"],
+     "timeDimensions": [
+       {
+         "dimension": "orders.created_at",
+         "granularity": "month"
+       }
+     ],
+     "order": {
+       "orders.created_at": "asc"
+     }
+   }
+   ```
+
+4. Set the query to **Run query automatically when inputs change**. Retool
+   runs a POST query only when something triggers it, so without this the
+   components that use it stay empty when the app opens.
+5. Click **Test** to see the result.
 
 <Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/1b5e577a.png" />
+  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/59b0b8a3.png" alt="Retool query editor with Action type set to POST, load after the base URL, and Body set to JSON with a query key holding a JSON query" />
 </Frame>
 
-Get nicely rendered charts.
+### Chart the JSON result
 
-<Frame>
-  <img src="https://static.cube.dev/docs/admin/connect-to-data/visualization-tools/retool/0bb0b430.png" />
-</Frame>
+Drag a **Line Chart** component onto the app and set its **Data source** to the
+rows. If the query is named `ordersByMonth`:
+
+```handlebars
+{{ ordersByMonth.data.data }}
+```
+
+Then set **X data** to `orders.created_at.month` and **Y data** to
+`orders.count`.
+
+## Troubleshooting
+
+### A JSON query returns `Continue wait` instead of rows
+
+Cube returns [`Continue wait`][ref-continue-wait] when a query doesn't finish
+within 10 seconds, the default [`continueWaitTimeout`][ref-orchestrator-options],
+because it's slow or because it's waiting in the queue behind other queries.
+Cube keeps the query running only while it's requested again, so run the query
+again right away. To make it finish sooner, add a
+[pre-aggregation][ref-pre-aggregations]. If queries are waiting in the queue,
+increase the [concurrency][ref-concurrency].
+
+
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-sql-api-config]: /reference/core-data-apis/sql-api#configuration
+[ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
+[ref-rest-api]: /reference/core-data-apis/rest-api
+[ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
+[ref-load]: /api-reference/data/json-query
+[ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
+[ref-orchestrator-options]: /reference/configuration/config#orchestrator_options
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-jwt-generate]: /embedding/authentication/jwt#generating-json-web-tokens
+[ref-groups]: /admin/users-and-permissions/user-groups
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-dap]: /docs/data-modeling/data-access-policies
+[ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
+[ref-concurrency]: /admin/connect-to-data/concurrency
+[link-retool-ips]: https://docs.retool.com/data-sources/reference/ip-allowlist-cloud-orgs

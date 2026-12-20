@@ -244,10 +244,9 @@ shows its [cache type](#cache-type), and **Top queries** ranks queries by the
 total time they take. Cube Core doesn't have Query History: use Playground and
 the API response below.
 
-{/* TODO: screenshot — Query History list without the Cache filter, with a No cache bolt icon */}
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-light.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-history-dark.png" alt="Query History page with the request charts, the list of queries, and the Filters panel with Cache set to No cache" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/adc15c8d-29f3-4fbb-ba4d-2d95af295031/-/format/auto/-/quality/smart/query-history-light.png" alt="Query History page with the request charts, the list of queries with the No cache bolt next to each duration, and the Filters panel" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f774d5df-273f-4c6d-bd5e-0470412636d8/-/format/auto/-/quality/smart/query-history-dark.png" alt="Query History page with the request charts, the list of queries with the No cache bolt next to each duration, and the Filters panel" />
 </Frame>
 
 Click a query to see its details: the generated SQL, the pre-aggregation that
@@ -255,16 +254,16 @@ served it, and where the time went. See [Query History][ref-query-history] for
 each tab.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-light.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/pre-aggregations/index/query-details-dark.png" alt="Query details with the Request time, Duration and Cache status badges, and the Generated SQL tab open next to the Pre-Aggregation, Queue graph and Flame graph tabs" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89be4dbb-f9a2-40e2-a8fd-a74399f411a3/-/format/auto/-/quality/smart/query-details-light.png" alt="Request page in Query History with the Request time, Duration and Cache status tiles, and the Generated SQL tab open" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/520624af-1db7-4eab-8a9b-ec03554e6d10/-/format/auto/-/quality/smart/query-details-dark.png" alt="Request page in Query History with the Request time, Duration and Cache status tiles, and the Generated SQL tab open" />
 </Frame>
 
 To see every pre-aggregation of a deployment in Cube, when each was last built and
 which queries it serves, open the [Pre-Aggregations][ref-preaggs-page] page.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/27284c7c-d5cc-4c9a-92f0-fc2609be4286/-/format/auto/-/quality/smart/pre-aggregations-list-light.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a35a79c2-66e0-48af-abcf-c9759fb5fea2/-/format/auto/-/quality/smart/pre-aggregations-list-dark.png" alt="Pre-Aggregations page listing pre-aggregations with their last build time, duration, partition size and partitions" />
 </Frame>
 
 In [Playground][ref-playground], run a query and look next to **Run query**. In
@@ -328,7 +327,7 @@ Insights][ref-perf-insights] charts.
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-rest-cache-control]: /reference/core-data-apis/rest-api#cache-control
-[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-load]: /api-reference/data/json-query
 [ref-sql-cache-control]: /reference/core-data-apis/sql-api#cache-control
 [ref-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage
 [ref-streaming-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-streaming-data

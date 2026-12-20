@@ -216,6 +216,7 @@
     "querying custom granularities ECommerce: count by three_months_by_march + no dimension",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
 
     "---------------------------------------",
@@ -225,6 +226,7 @@
     "querying custom granularities ECommerce: count by fiscal_year_by_1st_april + no dimension",
     "querying custom granularities ECommerce: count by fiscal_year_by_15th_april + no dimension",
     "querying custom granularities ECommerce: count by monthly_from_15th + no dimension",
+    "querying custom granularities RetailCalendar: monthly_from_31st + day",
     "querying BigECommerce: rolling window by 2 day without date range",
     "querying BigECommerce: rolling window by 2 month without date range",
     "querying BigECommerce: rolling window YTD without date range",
@@ -318,6 +320,7 @@
     "querying BigECommerce: rolling window by 2 week",
     "querying BigECommerce: time series in rolling window",
     "querying BigECommerce: rolling window YTD (month)",
+    "querying BigECommerce: rolling window YTD with reversed date range",
     "querying BigECommerce: rolling window YTD (month + week)",
     "querying BigECommerce: rolling window YTD (month + week + no gran)",
     "querying BigECommerce: rolling window YTD (month + week + day)",
@@ -334,6 +337,7 @@
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading without date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
 
     "---------------------------------------",

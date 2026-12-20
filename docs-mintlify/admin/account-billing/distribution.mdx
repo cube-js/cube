@@ -1,95 +1,90 @@
 ---
 title: Distribution
-description: Compares Cube Core versus Cube Cloud packaging, release artifacts, versioning, and long-term support policy.
+description: Pick a Cube Core Docker image and tag, plan upgrades between versions, and choose a long-term support release.
 ---
 
-This page explains the difference between [Cube Core and Cube Cloud](#cube-core-and-cube-cloud),
-provides links to ready-to-use [artifacts](#artifacts), and explains the
-[versioning model](#versions) and the release cycle, including the [long-term
-support](#long-term-support) (LTS).
+Use this page to pick a Cube Core [image and tag](#artifacts), plan
+[upgrades](#versions) between versions, and choose a
+[long-term support](#long-term-support) (LTS) release.
 
-## Cube Core and Cube Cloud
+## Cube Core and Cube {#cube-core-and-cube-cloud}
 
-_Cube Core_ is the universal semantic layer, developed by [Cube Dev][link-company]
-and the community in open source under a permissive [Apache License 2.0][link-license].
-You can find its [source code][link-repo] on GitHub.
+_Cube Core_ is the open-source semantic layer, developed by [Cube Dev][link-company]
+and the community under the [Apache License 2.0][link-license]. You can find its
+[source code][link-repo] on GitHub.
 
-_Cube Cloud_ is the managed platform for Cube Core, developed by Cube Dev as a
-[commercial product][link-pricing]. It includes everything from Cube Core and
-provides additional semantic layer features, [managed infrastructure][ref-infrastructure]
-and development tools such as the [data model IDE][ref-workspace].
+_Cube_ (the Cube cloud platform) is the [commercial product][link-pricing] that Cube
+Dev builds on Cube Core. It includes everything in Cube Core and adds semantic layer
+features, [managed infrastructure][ref-infrastructure] and development tools such as
+the [Semantic Model IDE][ref-workspace].
 
-_Cube_ can be used to refer to both products if the distinction is not important
-in a particular case.
-
-You can [sign up for Cube Cloud][link-sign-up] for free, or [self-host][ref-deployment]
+You can [sign up for Cube][link-sign-up] for free, or [self-host][ref-deployment]
 Cube Core.
 
 ## Artifacts
 
-Cube Core is packaged and distributed as Docker images that you can run in a
-containerized environment. You can find images for [Cube][link-dockerhub-cube]
-and [Cube Store][link-dockerhub-cubestore] on Docker Hub.
+Cube Core ships as Docker images for [Cube][link-dockerhub-cube] and
+[Cube Store][link-dockerhub-cubestore], published on Docker Hub.
+
+### Tags
+
+Pick a tag by how far you want an image pull to move your deployment:
+
+- **Minor tags,** such as `v1.8`, point to the most recently published stable
+  release within that minor version. Pin one to stay on a release line and still get its
+  patch releases.
+- **Version tags,** such as `v1.8.40`, point to a single release. Pin one when every
+  pull must return the same image.
+- **`latest`** points to the highest stable release. A patch release of an older
+  minor version, such as v1.6.78, or a pre-release doesn't move it.
+- **`dev`** for Cube and **`edge`** for Cube Store point to images built from the
+  `master` branch. Use them to try changes that aren't released yet.
+
+Two image variants add a suffix to the version and minor tags, e.g.,
+`cubejs/cube:v1.8.40-jdk` or `cubejs/cubestore:v1.8-non-avx`:
+
+- `-jdk` Cube images include Java, which JDBC drivers such as
+  [Databricks (JDBC)][ref-databricks-jdbc] need.
+- `-non-avx` Cube Store images run on x86-64 CPUs without AVX2. The other Cube Store
+  images for `linux/amd64` need AVX2.
+
+Instead of `latest`, the variants have their own `jdk` and `non-avx` tags, which move
+the same way. `dev` and `edge` have no variants.
+
+Images from v1.8.36 on carry signed build provenance and an SBOM, so you can
+[verify where they came from][ref-verifying-images] before you run them. Earlier
+releases, v1.6 LTS releases included, have none.
+
+### Architectures
 
 Cube images, and Cube Store images from v1.8.22 on, support both `linux/amd64` and
 `linux/arm64`, so they run natively on Mac computers with
 [Apple silicon][link-apple-silicon]. The `dev` and `-jdk` Cube images and the
-`-non-avx` Cube Store images are built for `linux/amd64` only. For Cube Store
-releases before v1.8.22, use the `-arm64v8` tag, e.g.,
-`cubejs/cubestore:v1.6.0-arm64v8`.
+`-non-avx` Cube Store images are built for `linux/amd64` only.
 
-The following tags are used with Docker images:
-- `v1.1.0` and similar, one tag per released version, and `v1.1` and `v1`, pointing
-to the most recently published release within that minor and major version. An LTS
-patch release also moves the major tag, so pin a minor version, e.g., `v1.8`, to stay
-on a release line.
-- `latest`, pointing to the latest release from the main release line. LTS patch
-releases don't move it, or the `jdk` and `non-avx` tags.
-- `dev` for Cube and `edge` for Cube Store, always pointing to the bleeding-edge
-image built for the latest commit.
-- `-jdk` for Cube and `-non-avx` for Cube Store, appended to the version tags for
-the image variants, e.g., `cubejs/cube:v1.1.0-jdk`. The `jdk` and `non-avx` tags
-point to the latest main-line release of each variant.
-
-Images carry signed build provenance and an SBOM; see
-[Verifying Cube images](/cube-core/verifying-images).
+For Cube Store releases before v1.8.22, v1.6 LTS releases included, use the
+`-arm64v8` tag on `linux/arm64`, e.g., `cubejs/cubestore:v1.6-arm64v8`.
 
 ## Versions
 
-Cube is actively developed, and new versions are released frequently.
+Versions follow [SemVer][link-semver], except that breaking changes can come in
+both _major_ and _minor_ versions. Before you upgrade, check the
+[release notes][link-releases] on GitHub, read the [changelog entries][link-changelog]
+in the blog, and check the list of [deprecated features][link-github-deprecation].
 
-Versions mostly follow [SemVer][link-semver] principles, with the only exception
-that breaking changes can happen both in _major_ and _minor_ versions. Before
-upgrading, check the [release notes][link-releases] on GitHub and read
-[changelog entries][link-changelog] in the blog.
-
-<Warning>
-
-You can find a list of currently [deprecated features][link-github-deprecation] on GitHub.
-Usually, there are also deprecation notices in the documentation that look similar to this one.
-
-</Warning>
-
-Additionally, Cube Cloud provides **LTS** or **Regular** [update
-channels][ref-update-channels].
+In Cube, a deployment gets new versions through the **LTS** or **Regular**
+[update channel][ref-update-channels] instead of an image tag.
 
 ### Long-term support
 
-To provide guarantees for the long-term support of Cube Core, some minor releases
-are designated as _long-term support (LTS) releases_.
-
-<Info>
-
-Check the [long-term support announcement][link-lts-accouncement] in the blog.
-
-</Info>
-
-For 12 months after being marked as LTS, these releases receive fixes for defects
-that significantly impact stability and functionality as well as the security
-fixes for critical vulnerabilities. Use the latest patch version within an LTS
-release.
-
-List of LTS releases:
+Some minor releases of Cube Core are designated as _long-term support (LTS)
+releases_ ([announcement][link-lts-announcement]). For 12 months after being marked
+as LTS, these releases receive fixes for defects that significantly impact stability
+and functionality, as well as security fixes for critical vulnerabilities. To run an
+LTS release, pick an active one from the table and pin its minor tag, e.g., `v1.6`,
+so you always get its latest patch release. For Cube Store on `linux/arm64`, pin the
+`-arm64v8` minor tag instead, e.g., `cubejs/cubestore:v1.6-arm64v8` (see
+[Architectures](#architectures)).
 
 | Version | Status | End-of-life date |
 | --- | --- | --- |
@@ -99,22 +94,21 @@ List of LTS releases:
 
 ### Documentation
 
-The documentation at [docs.cube.dev](https://docs.cube.dev) always reflects the
-latest released version.
-
-To read the documentation for a specific version, clone the [GitHub
-repository](https://github.com/cube-js/cube) at that version's tag and start a
+[docs.cube.dev](https://docs.cube.dev) is built from the `master` branch, so it can
+describe changes that aren't released yet. To read the documentation for your
+version, clone the [GitHub repository][link-repo] at that version's tag and start a
 local documentation server:
 
-```sh
-git clone --depth 1 --branch v1.8.39 https://github.com/cube-js/cube.git
+```bash
+git clone --depth 1 --branch v1.8.40 https://github.com/cube-js/cube.git
 cd cube/docs-mintlify
 yarn && yarn dev
-open http://localhost:3002
 ```
 
-Releases before v1.6.39 have no `docs-mintlify` folder: use the `docs` folder and
-port 3000 instead.
+Then open [http://localhost:3002](http://localhost:3002).
+
+Releases before v1.6.39 can't serve `docs-mintlify` locally. Run the same commands
+in the `docs` folder instead, and open [http://localhost:3000](http://localhost:3000).
 
 
 [link-repo]: https://github.com/cube-js/cube
@@ -124,7 +118,7 @@ port 3000 instead.
 [link-pricing]: https://cube.dev/pricing
 [link-sign-up]: https://cubecloud.dev/auth/signup
 [link-changelog]: https://cube.dev/blog/category/changelog
-[link-lts-accouncement]: https://cube.dev/blog/introducing-long-term-support-lts-for-cube-core
+[link-lts-announcement]: https://cube.dev/blog/introducing-long-term-support-lts-for-cube-core
 [link-dockerhub-cube]: https://hub.docker.com/r/cubejs/cube/tags
 [link-dockerhub-cubestore]: https://hub.docker.com/r/cubejs/cubestore/tags
 [link-apple-silicon]: https://support.apple.com/en-us/116943
@@ -133,4 +127,6 @@ port 3000 instead.
 [ref-infrastructure]: /admin/deployment/infrastructure
 [ref-workspace]: /docs/data-modeling/data-model-ide
 [ref-deployment]: /cube-core/deployment
-[ref-update-channels]: /admin/deployment#update-channels
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-databricks-jdbc]: /admin/connect-to-data/data-sources/databricks-jdbc
+[ref-verifying-images]: /cube-core/verifying-images

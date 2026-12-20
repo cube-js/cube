@@ -1,0 +1,159 @@
+# Members of the cube binding contract tables, each named after the case it
+# stands for.
+cubes:
+  - name: base
+    sql_table: base
+    joins:
+      - name: sql_alias_cube
+        sql: "{CUBE}.other_id = {sql_alias_cube}.id"
+        relationship: many_to_one
+      - name: alias_target
+        alias: via_alias
+        sql: "{CUBE}.target_id = {via_alias}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: cube_ref
+        type: string
+        sql: "UPPER({CUBE}.col)"
+      - name: calc
+        type: string
+        sql: "{col} || '!'"
+      - name: proxy
+        type: string
+        sql: "{col}"
+      - name: proxy_multi_stage
+        type: string
+        multi_stage: true
+        sql: "{col}"
+      - name: proxy_case
+        type: string
+        sql: "{col}"
+        case:
+          when:
+            - sql: "{col} = 'a'"
+              label: A
+          else:
+            label: Other
+      - name: proxy_switch
+        type: switch
+        sql: "{col}"
+        values:
+          - a
+          - b
+      - name: proxy_measure_sub_query
+        type: number
+        sql: "{CUBE.count}"
+        sub_query: true
+      - name: proxy_time
+        type: time
+        sql: "{col_time}"
+        granularities:
+          - name: own_sql_month
+            interval: 1 month
+            sql: "{CUBE}.month_start"
+    measures:
+      - name: count
+        type: count
+      - name: col_sum
+        type: sum
+        sql: col
+      - name: sum_of_member
+        type: sum
+        sql: "{col}"
+      - name: calc_measure
+        type: number
+        sql: "{col_sum} / {count}"
+      - name: proxy_measure_filtered
+        type: number
+        sql: "{col_sum}"
+        filters:
+          - sql: "{col} = 'a'"
+      - name: proxy_measure_multi_stage
+        type: number
+        multi_stage: true
+        sql: "{col_sum}"
+      - name: count_filtered_by_cube_ref
+        type: count
+        filters:
+          - sql: "{CUBE}.col IS NOT NULL"
+      - name: count_drill_filtered_by_cube_ref
+        type: count
+        drill_filters:
+          - sql: "{CUBE}.col IS NOT NULL"
+    segments:
+      - name: segment_cube_ref
+        sql: "{CUBE}.col IS NOT NULL"
+      - name: segment_proxy
+        sql: "{cube_ref}"
+
+  - name: sql_alias_cube
+    sql_table: sql_alias_cube
+    sql_alias: custom_alias
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: Leading_capital
+        type: string
+        sql: leading_capital
+
+  - name: alias_target
+    sql_table: alias_target
+    joins:
+      - name: second_hop
+        alias: via_alias_2
+        sql: "{CUBE}.hop_id = {via_alias_2}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: cube_ref
+        type: string
+        sql: "UPPER({CUBE}.col)"
+    measures:
+      - name: count
+        type: count
+
+  - name: second_hop
+    sql_table: second_hop
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+
+views:
+  - name: view
+    dimensions:
+      - name: view_proxy
+        type: string
+        sql: "{col}"
+      - name: view_calc
+        type: string
+        sql: "{col} || '!'"
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - col_time
+          - count
+      - join_path: base.sql_alias_cube
+        prefix: true
+        includes:
+          - Leading_capital
+      - join_path: base.via_alias
+        prefix: true
+        includes:
+          - col
+
+  - name: view_of_view
+    cubes:
+      - join_path: view
+        includes:
+          - col

@@ -19,9 +19,7 @@ several agents in one deployment, see [Multi-agent](/admin/ai/multi-agent).
 Agent configuration lives in the `agents/` directory of your data model
 repository, next to your cubes and views. It's on for every deployment on Cube
 1.6.38 or later. On Cube 1.6.5 to 1.6.37, turn it on by setting the
-`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`. Also set it
-to `true` explicitly if users certify queries from chat (see
-[Limitations](#limitations)).
+`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`.
 
 To turn it off, set the variable to `false`: the agent then ignores the
 `agents/` directory. To read the configuration from a directory other than
@@ -51,7 +49,7 @@ The agent reads this configuration from the data model of its deployment. In
 development branch, so you can try a change before you merge it.
 
 In a [multi-agent setup](/admin/ai/multi-agent), **Admin → Agents** and
-**Admin → Spaces** show the properties each agent and space has in the
+**Admin → Agent spaces** show the properties each agent and space has in the
 configuration, read-only. To change one, edit the configuration. Admin sets
 only what the configuration doesn't hold, such as a space's
 [scope](/admin/ai/multi-agent#space-scope).
@@ -82,7 +80,7 @@ spelling against the table below.
 | `llm` | string or object | `auto` | The [LLM](#llm): `auto`, a predefined model name, or a [BYOM](/admin/ai/bring-your-own-model) reference. |
 | `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5`, `gpt-6-luna`, or a BYOM reference. |
 | `embedding_llm` | string or object | `auto` | The [embedding model](#embedding-models): `auto`, a predefined model name, or a BYOM reference. |
-| `runtime` | string | `plain` | The [runtime](#runtime): `plain` or `reasoning`. |
+| `runtime` | string | `plain` | The [runtime](#runtime): `plain`, `reasoning` or `chassis`. |
 | `accessible_views` | array | _all views_ | Views the agent searches when it answers. Omitted or empty means all views. This guides the agent and isn't a security control: use [access policies](/docs/data-modeling/data-access-policies) to restrict data. |
 | `memory_mode` | string | `space` | How the agent [remembers](#memory) past chats: `space`, `user` or `disabled`. |
 | `query_timeout_seconds` | integer | _none_ (120 seconds in chat) | The [query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. |
@@ -155,10 +153,14 @@ Memories saved with one embedding model aren't found with another, so changing
 
 ## Runtime
 
-The runtime decides how the agent works through a question:
+The `runtime` property picks how the agent answers:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
+- `chassis`, on Cube 1.8.45 or later, is the newer runtime that succeeds `plain`
+  and `reasoning`. It places each
+  [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
+  the paragraph of the answer that discusses it.
 
 ```yaml agents/config.yml
 runtime: reasoning
@@ -203,7 +205,7 @@ The timeout also applies to:
 - SQL that an MCP client runs with the [MCP server](/docs/integrations/mcp-server)'s
   `runQuery` tool. Without the property, it gets 300 seconds. `runQuery` uses
   the timeout of the agent
-  [pinned for the session](/docs/integrations/mcp-server#pin-an-agent-for-the-session),
+  [pinned for the session](/docs/integrations/mcp-server/tools#pin-an-agent-for-the-session),
   or else of the deployment's
   [default agent or Auto](/admin/ai/multi-agent#default-agent-and-auto). The
   root of `agents/config.yml` configures Auto.
@@ -248,17 +250,7 @@ suggestions:
 
 ## Limitations
 
-- In chat, **Certify** saves a query to `agents/certified_queries/` only when
-  the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true` explicitly.
-  Without the variable, a chat with Auto shows no **Certify**. In a multi-agent
-  setup, admins see it on agents other than Auto, and it saves the query to the
-  agent's space in Cube. An agent whose space is linked to the configuration
-  doesn't use queries certified this way.
-- Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
-  delete Auto's memories in Cube. Every deployment of your account shares that
-  space. To keep Auto in a deployment from using them, set
-  `memory_mode: disabled` at the root of `agents/config.yml` in that
-  deployment. In a multi-agent setup, Auto takes no properties: set a default
-  agent and turn off **Let users choose Auto**, as
-  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
-  describes.
+- Auto's `auto` space has no page in **Admin → Agent spaces**, so you can't
+  delete its query memories, which every deployment of your account shares.
+  To keep Auto from using them, see
+  [Memories](/admin/ai/memory-isolation#limitations).
