@@ -75,6 +75,11 @@ To embed a dashboard in a customer-facing application:
    ></iframe>
    ```
 
+   Pass the dashboard's public ID as
+   [`publicDashboardId`](/api-reference/embed/generate-an-embed-session) so
+   that the session can read only that dashboard. To show another dashboard,
+   generate a session for it: this session gets `403` on any other dashboard.
+
 See [Signed embedding](/embedding/iframe/auth/signed) for the full session generation flow, API key setup, and a complete working example.
 
 ## Allow full screen and dictation {#iframe-permissions}
