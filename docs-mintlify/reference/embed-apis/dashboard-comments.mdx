@@ -58,16 +58,16 @@ The caller's embed user must also be able to read the dashboard, as [above](#bui
 
 The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment. Sharing the dashboard with **All embed users** doesn't keep comments on for other sessions: that share gives access only to Creator Mode sessions.
 
-An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
+A dashboard in the Trash returns `404`, for every session. It gets there when you [unpublish it][ref-unpublish] in the Cube app, or when you move its workbook, or a folder that holds its workbook, to the [Trash][ref-trash].
 
-Neither turning off **Allow signed embedding** nor unpublishing the dashboard in the Cube app deletes a thread. Unpublishing in the Cube app moves the dashboard to the Trash. To bring it back with its comments, [restore it][ref-trash-restore] from the Trash or publish the workbook again, then make sure it allows signed embedding.
+None of this deletes a thread. To bring the comments back, [restore][ref-trash-restore] what you moved to the Trash: the dashboard, its workbook, or the folder. You can also publish the workbook again to bring back a dashboard you unpublished. Then make sure the dashboard allows signed embedding.
 
 Anything that deletes the dashboard permanently deletes its comments, and publishing the workbook again doesn't bring them back. That includes:
 
 - **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish], or the [Unpublish a workbook's dashboard][ref-api-unpublish] endpoint
 - [Deleting the dashboard permanently][ref-trash-delete] from the Trash
 - Deleting its workbook permanently: from the Trash, with **Delete** on its row or **Delete workbook** in its actions menu in Creator Mode, or with the CLI or the API without `trash=true` (see [Trash][ref-trash])
-- Deleting a folder that holds its workbook permanently: from the Trash, or with the CLI or the API while the folder is in the Trash
+- Permanently deleting a folder that holds its workbook: from the Trash, or with the CLI or the API while the folder is in the Trash
 
 The **Allow comments on embedded dashboards** setting under **Admin → Embed → Settings** doesn't turn the endpoints off.
 
