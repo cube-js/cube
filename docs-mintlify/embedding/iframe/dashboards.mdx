@@ -48,13 +48,18 @@ To embed a dashboard in a customer-facing application:
 1. Allow signed embedding on the published dashboard: open it, click **Share** →
    **Embed**, and turn on **Allow signed embedding**.
 
-   To turn it on or off from the [Cube CLI](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard)
-   instead, run:
+   An admin can also turn it on or off without opening the dashboard. From the
+   [Cube CLI](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard),
+   run:
 
    ```bash
    cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
    cube embed disable-dashboard YOUR_DASHBOARD_PUBLIC_ID
    ```
+
+   From the API, call [Enable or disable signed embedding for a
+   dashboard](/api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard)
+   with `{ "allowEmbed": true }` in the body, or `false` to turn it off.
 
 2. Generate a session on your backend with the [Generate
    Session](/reference/embed-apis/generate-session) API, and pass its ID into
@@ -274,13 +279,18 @@ features](/embedding/iframe/feature-visibility).
 
 ## Let viewers comment on a dashboard {#comments}
 
-An embedded dashboard has no comment panel, whether **Allow comments on
-embedded dashboards** under **Admin → Embed → Settings** is on or off. With signed
-embedding, you can build your own comment UI on the [Dashboard
+With signed embedding, you can build your own comment UI on the [Dashboard
 Comments](/reference/embed-apis/dashboard-comments) API, using a session
-generated with `externalId`. Threads are kept per embed tenant: pass a distinct
-`embedTenantName` for each customer when you generate the session, or your
-customers share one conversation.
+generated with `externalId`. Cube shows no comment panel on an embedded
+dashboard, whether **Allow comments on embedded dashboards** under **Admin →
+Embed → Settings** is on or off.
+
+Threads are kept per embed tenant: pass a distinct `embedTenantName` for each
+customer when you generate the session, or your customers share one
+conversation. To [turn comments
+off](/reference/embed-apis/dashboard-comments#turn-off) for one dashboard, turn
+off its **Allow signed embedding**. This also stops its signed embeds from
+loading, except in Creator Mode. Its threads aren't deleted.
 
 ## Show or hide header controls
 
