@@ -74,10 +74,11 @@ see [Keeping the top or bottom N](#top-n-and-bottom-n).
 
 What a filter takes as its value depends on the operator:
 
-- **is** and **is not** take several values, except on a time member: **is**
-  keeps the rows that match any of them, and **is not** drops those rows. On a string member, the value
-  picker lists and searches the member's own values, so you pick from what the
-  data contains. When the member has null rows, the list ends with **(null)**.
+- **is** and **is not** take several values, except on a time member. **is**
+  keeps the rows that match any of the values, and **is not** drops those rows.
+  On a string member, the value picker lists and searches the member's own
+  values, so you pick from what the data contains. When the member has null
+  rows, the list ends with **(null)**.
   Pick it with **is** to keep the null rows, or with **is not** to drop them.
   If you don't pick **(null)**, **is not** keeps the null rows.
 
@@ -122,6 +123,11 @@ or "Q1 2026". When AI features are available for your account, you can type
 ranges such as "Q3" or "since Black Friday" too. The popover is the same as on
 a [dashboard filter][ref-time-filter-values], whose page lists the phrases it
 reads.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-light.png" alt="Date range popover of an Order date between filter, with Q3 typed in the search field above the Presets, Relative and Fixed tabs, and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-dark.png" alt="Date range popover of an Order date between filter, with Q3 typed in the search field above the Presets, Relative and Fixed tabs, and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025" />
+</Frame>
 
 To end or start the range at the current moment instead of at midnight, check
 **Up to now** or **From now**.
