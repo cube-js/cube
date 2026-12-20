@@ -12,8 +12,14 @@ to the Platform API, and [Chat API authentication](/reference/embed-apis/chat-ap
 for the Chat API.
 
 The **API keys** page lists each key with its owner, the last characters of
-the key, what it's limited to, and when it was last used, so you can find keys
-that nobody uses anymore.
+the key, what it's limited to, when it was last used and when it expires, so
+you can find keys that nobody uses anymore or that are about to expire. The
+**Expires** column shows the date and time a key expires, **Never** for a key
+without an expiry, or **Expired** with the date once that has passed. Requests
+made with an expired key fail, but the key stays in the list until you [delete
+it](#delete-api-keys).
+
+{/* TODO: screenshot — API keys table with the Expires column, one key with a date and one with Never */}
 
 <Frame>
   <img
