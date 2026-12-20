@@ -19,12 +19,11 @@ UI into your application and call these endpoints from it.
 
 <Warning>
 
-**A session that can read a dashboard can comment on it.** A session
-generated with `externalId` can read and post comments on every dashboard it
-can read, as long as the dashboard is published and allows signed embedding
-(see [Turn comments off for a dashboard](#turn-off)). A session generated with
-[`publicDashboardId`][ref-api-generate-session] can read only that dashboard.
-A session generated without it can read every dashboard.
+**A session that can read a dashboard can comment on it.** With `externalId`,
+a session generated with [`publicDashboardId`][ref-api-generate-session] can
+read only that dashboard, and one generated without it can read every
+dashboard. Either way, the dashboard must be published and allow signed
+embedding (see [Turn comments off for a dashboard](#turn-off)).
 To cut off a viewer who already holds a token, end their session with
 [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
@@ -78,7 +77,7 @@ The **Allow comments on embedded dashboards** setting under **Admin → Embed �
 | Delete a comment | Author | Author |
 | Resolve or re-open a thread | Author, or a workbook editor | Author |
 
-Reading is wider than writing — but only inside one embed tenant. Every embed user of the caller's own embed tenant who can read the dashboard sees the whole conversation, including threads they did not start.
+Reading is wider than writing — but only inside one embed tenant. Within the caller's own embed tenant, any session that can read the dashboard sees the whole conversation, including threads its embed user did not start.
 
 ## A conversation lives inside a single embed tenant
 
