@@ -58,17 +58,14 @@ The dashboard canvas as a whole.
 | Background | Dashboard background color                  | `#F9F9FB` |
 | Padding    | Outer padding around the dashboard grid     | `16px`    |
 
-A new dashboard uses the built-in **Cube** theme, but its canvas has the same background
-as Cube's own pages, such as **Home**, instead of the theme's `#F9F9FB`. Once you pick a
-theme for the dashboard, the canvas takes that theme's background. The canvas gets `#F9F9FB`
-when:
+The canvas takes the color you set in **Background**. Without it, the canvas takes the
+background of the dashboard's theme: `#F9F9FB` for the built-in **Cube** theme, which is also
+what a dashboard falls back to when its theme is deleted.
 
-- you switch the dashboard back to **Cube (built-in)** from another theme;
-- the dashboard's theme is deleted, so it falls back to the **Cube** theme;
-- you save a new dashboard as a theme with **Save as...**, which saves `#F9F9FB` into the
-  theme.
-
-To pick the color yourself, set **Background**.
+A new dashboard is the exception. It uses the built-in **Cube** theme, but until you set
+**Background** or pick a theme, its canvas has the same background as Cube's own pages, such
+as **Home**, instead of the theme's `#F9F9FB`. If you save such a dashboard as a theme with
+**Save as...**, the theme gets `#F9F9FB`, and so does the canvas.
 
 ### Widgets
 
