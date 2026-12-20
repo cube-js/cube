@@ -21,8 +21,8 @@ UI into your application and call these endpoints from it.
 
 **An embed user who can read a dashboard can comment on it.** A session
 generated with `externalId` can read and post comments on every dashboard its
-embed user can read, as long as the dashboard loads in a signed embed (see
-[Turn comments off for a dashboard](#turn-off)). The embed user can read every
+embed user can read, as long as the dashboard is published and allows signed
+embedding (see [Turn comments off for a dashboard](#turn-off)). The embed user can read every
 dashboard, unless each session you have generated for that `externalId` passed
 [`publicDashboardId`][ref-api-generate-session]. Then the embed user can read
 only the dashboards those sessions named. One session generated without
@@ -56,7 +56,7 @@ The caller's embed user must also be able to read the dashboard, as [above](#bui
 
 ## Turn comments off for a dashboard {#turn-off}
 
-The comment endpoints answer only while the dashboard loads in a signed embed. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding], which also stops the dashboard from loading in a signed embed. The endpoints then return `403`, as loading the dashboard does. A [Creator Mode](/embedding/iframe/creator-mode) session can still open the dashboard, so it can still comment.
+The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment.
 
 An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
 
