@@ -327,7 +327,7 @@ the widget. Switching back to **Saved widget value** doesn't restore it, so pick
 the value in the filter again.
 
 A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
-preset replaces the default. So does a value in the
+preset that sets the filter to a value replaces the default. So does a value in the
 [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
 viewer opened, unless the filter is **Disabled**. When a preset clears the
 filter, the default doesn't fill it again, and the charts are unfiltered. A
@@ -770,13 +770,15 @@ that set it, if any:
 
 ### A parent control's preset doesn't apply to the filter
 
-A preset can rank a Top N filter by a measure the filter doesn't accept, such
-as after an edit through the API. Picking that preset then leaves the filter as
-it is. You can see that preset in the filter's settings, and in the preset's
-row in the parent control's settings, as [Presets a control can't
+A preset applies nothing to the filter when it sets a value unchecked in
+**Allowed values**, or ranks the filter by a measure unchecked in **Viewers can
+rank by**, such as after an edit through the API. Picking that preset then
+leaves the filter as it is. You can see that preset in the filter's settings,
+and in the preset's row in the parent control's settings, as [Presets a control
+can't
 apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply)
-describes. To fix it, check the measure in **Viewers can rank by** and save
-the filter.
+describes. To fix it, check the value or the measure and save the filter, or
+change the preset's **Set to** row.
 
 ### A Top N filter ranks by a removed measure
 
@@ -820,7 +822,8 @@ A filter on a `switch` dimension is never narrowed: it always lists every
 declared value.
 
 The facet icon's tooltip doesn't list a source you haven't matched. A source with `is not` on a fixed date or on
-several dates, or with `"caseSensitive": true`, is listed, but it narrows only the charts. A source
+several dates, or with `not contains`, `not starts with` or `not ends with` and
+`"caseSensitive": true`, is listed, but it narrows only the charts. A source
 you picked that can no longer narrow the list shows a warning icon in the
 source picker.
 
