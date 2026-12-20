@@ -40,8 +40,11 @@ Verify the version tag your image points to, such as `v1.8.41`, and pin the Git
 tag it was built from with `--source-ref`. For a `-jdk` or `-non-avx` image, keep
 the suffix on the image tag only. For example, if `cubejs/cube:v1.8-jdk` has the
 label `v1.8.41`, verify `cubejs/cube:v1.8.41-jdk` with
-`--source-ref refs/tags/v1.8.41`. Verify these images by tag: only the tag
-carries attestations, and their `linux/amd64` digest fails verification.
+`--source-ref refs/tags/v1.8.41`. These images cover `linux/amd64` only. Verify
+them by tag, or by the digest the tag points to, which
+`docker buildx imagetools inspect` prints on its `Digest:` line. The digest of
+their `linux/amd64` image has no attestations and fails with
+`HTTP 404: Not Found`.
 
 Minor tags, `latest`, `jdk` and `non-avx` move as new releases are published.
 Read the version your image points to from its label, which has no `-jdk` or
