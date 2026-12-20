@@ -827,9 +827,10 @@ A source doesn't narrow the list when:
 A filter on a `switch` dimension is never narrowed: it always lists every
 declared value.
 
-The facet icon's tooltip doesn't list a source you haven't matched. A source with `is not` on a fixed date or on
-several dates, or with `not contains`, `not starts with` or `not ends with` and
-`"caseSensitive": true`, is listed, but it narrows only the charts. A source
+The facet icon's tooltip doesn't list a source you haven't matched. It does
+list a source with `is not` on a fixed date or on several dates, though that
+source narrows only the charts. The same goes for a source with `not contains`,
+`not starts with` or `not ends with` and `"caseSensitive": true`. A source
 you picked that can no longer narrow the list shows a warning icon in the
 source picker.
 
