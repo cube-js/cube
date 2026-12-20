@@ -74,8 +74,8 @@ see [Keeping the top or bottom N](#top-n-and-bottom-n).
 
 What a filter takes as its value depends on the operator:
 
-- **is** and **is not** take several values: **is** keeps the rows that match
-  any of them, and **is not** drops those rows. On a string member, the value
+- **is** and **is not** take several values, except on a time member: **is**
+  keeps the rows that match any of them, and **is not** drops those rows. On a string member, the value
   picker lists and searches the member's own values, so you pick from what the
   data contains. When the member has null rows, the list ends with **(null)**.
   Pick it with **is** to keep the null rows, or with **is not** to drop them.
@@ -88,8 +88,9 @@ What a filter takes as its value depends on the operator:
 
 - **contains**, **starts with**, **ends with** and their negations match a
   substring, prefix or suffix, ignoring case.
-- **between** includes both bounds, except a date range of whole periods, such
-  as **Last month**; see [Filtering on a date range](#filtering-on-a-date-range).
+- **between** includes both bounds. A date range of whole periods, such as
+  **Last month**, stops where the next period starts; see [Filtering on a date
+  range](#filtering-on-a-date-range).
 - **is null**, **is not null**, **is empty** and **is not empty** take no
   value. Empty means the empty string, which is not null.
 
@@ -110,10 +111,11 @@ time member, pick **between**, and pick the range in the value's popover:
 
 A preset or relative range resolves each time the query runs, so the window
 rolls forward. A range of whole periods stops where the next period starts, so
-**Last month** doesn't include the 1st of this month. Other ranges include both
-their bounds. The [`default_ui_filters`][ref-default-ui-filters] reference
-gives the exact rule for which ranges are whole periods. To see the exact dates
-a range covers, hover over the filter's chip.
+**Last month** doesn't include the 1st of this month, and Q1 to Q3 2025 on the
+**Fixed** tab runs from Jan 1 to Sep 30, 2025. Other ranges include both their
+bounds. The [`default_ui_filters`][ref-default-ui-filters] reference gives the
+exact rule for which preset and relative ranges are whole periods. To see the
+exact dates a range covers, hover over the filter's chip.
 
 You can also type a range in the popover's search field, such as "past 5 years"
 or "Q1 2026". When AI features are available for your account, you can type
@@ -175,9 +177,10 @@ Set these in the filter's popover, then click **Apply**:
 - **Number of values** — N, a whole number of at least 1. It starts at 10.
 - **Ranked by** — the measure to rank by. It's filled in when the view has one
   measure.
-- **Ranked within** — left empty, it ranks across the whole report. Pick other
-  dimensions of the report, time dimensions at their granularity included, to
-  keep N members in each group, such as the top 3 products in each city.
+- **Ranked within** — leave it on **Whole report** to rank across the whole
+  report, or pick other dimensions of the report, time dimensions at their
+  granularity included, to keep N members in each group, such as the top 3
+  products in each city.
 
 Members are ranked among the rows the report shows: every other filter in the
 bar, measure filters included, applies first. Ties go to the lower member
