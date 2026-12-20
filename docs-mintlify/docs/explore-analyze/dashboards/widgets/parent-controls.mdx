@@ -57,11 +57,16 @@ While the parent's settings are open, the controls it drives are outlined on the
 
 A preset applies nothing to a control when it sets a value the control's settings leave out in one of these ways: a filter value outside the filter's [**Allowed values**](/docs/explore-analyze/dashboards/widgets/filters#allowed-values), a ranking measure unchecked in its [**Viewers can rank by**](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n), a granularity a [time granularity switcher](/docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities) doesn't allow, or a member a [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches) no longer offers. Picking such a preset leaves that control as it is, and the control's [mapping status](#mapping-status-on-child-controls) counts the preset as not driving it. A preset whose operator the filter's [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators) leave out works differently, as described there.
 
+{/* TODO: video — presets a control can't apply: the refused Save and the preset's row message (GTM-401) */}
+
 While a preset is in that state, the control's settings don't save. **Save** stays unavailable, and the settings name each such preset with its parent control and the value, up to three presets and a count of the rest. That includes a preset already in that state when you open the settings, such as after an edit through the API. Fix it in either place: let the control take the value again, or change the preset. [Unmapping](#driven-by-parent) the preset's parent in the control's settings also lets you save, since that parent then keeps the control as-is.
 
 On the preset's tab in the parent's settings, the control's **Set to** row shows the same message. A time granularity or field switcher row names the value as the message does, such as **Year**, and its picker lists that value greyed out, with the reason under it. Pick a value the control takes, or set the row to **Keep as-is**, **Clear** or **Reset to default**, and the message goes. The settings of [your own parent controls](#viewer-parent-controls) don't show it, since a viewer can't change the dashboard's controls.
 
-{/* TODO: screenshot — a parent's settings on its Second tab, with the Created at row set to Year and the message under it saying the preset sets Year, which is not an allowed granularity */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/50597b0c-d542-4bd8-8344-9de52412f269/-/format/auto/-/quality/smart/parent-preset-cant-apply-light.png" alt="Configure parent sidebar for the Presets parent control on its Second tab, with the Created at row set to Year and the message: The preset “Second” of Presets sets “Year”, which is not an allowed granularity. Allow it, or change that preset." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0f5502f2-0322-4fe9-99ac-1117b471efc0/-/format/auto/-/quality/smart/parent-preset-cant-apply-dark.png" alt="Configure parent sidebar for the Presets parent control on its Second tab, with the Created at row set to Year and the message: The preset “Second” of Presets sets “Year”, which is not an allowed granularity. Allow it, or change that preset." />
+</Frame>
 
 An edit through the API or the [workbook agent](/docs/explore-analyze/workbooks/workbook-agent) that leaves a preset in that state is saved as written. [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard) and [Replace text in the dashboard draft](/api-reference/workbooks/replace-text-in-the-dashboard-draft) list each preset the edit left applying nothing in `strandedPresets`, up to 20, and set `strandedPresetsHasMore` when there are more. A preset that already applied nothing before the edit isn't listed. The workbook agent is told the same, so it can name those presets to you.
 
@@ -70,6 +75,11 @@ An edit through the API or the [workbook agent](/docs/explore-analyze/workbooks/
 A control can be driven by more than one parent control. Mapping it in a second parent adds that parent beside the first, and saving either parent changes only its own mappings: the other parent keeps the values it sets the control to on each of its presets, and keeps driving it.
 
 A second parent never starts driving a control by accident. On every preset's tab, a control another parent drives starts on **Keep as-is**, and a save writes nothing for a row left there. The parent drives the control only once you set its row to **Set to**, **Clear** or **Reset to default** on at least one preset. Each such row carries a note naming the other parents that drive the control, such as *Also driven by Region presets.*, on every tab and in every state.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d7971e88-947f-41bb-ad31-43949f350535/-/format/auto/-/quality/smart/parent-also-driven-by-light.png" alt="Configure parent sidebar for the Time presets parent control on its Quarterly tab, with Created at set to Quarter, and the note Also driven by Region presets. under each row" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd970c6e-0bcf-4dce-8d47-4546592ada83/-/format/auto/-/quality/smart/parent-also-driven-by-dark.png" alt="Configure parent sidebar for the Time presets parent control on its Quarterly tab, with Created at set to Quarter, and the note Also driven by Region presets. under each row" />
+</Frame>
 
 When parents share a control, picking a preset in one changes the control's value, and each other parent sharing it follows. It keeps its preset while the controls still hold what that preset sets. Otherwise it switches to the one preset of its own that they do hold, or shows its placeholder, **Pick a preset**, when none of its presets matches or more than one does. Take a **Region presets** parent whose **Default** preset sets an **Order date** granularity switcher to `Quarter`, and a **Time presets** parent whose **Yearly** preset sets it to `Year` and whose **Quarterly** preset sets it to `Quarter`. Picking **Yearly** puts **Region presets** on **Pick a preset**, since none of its presets sets `Year`. Picking **Default** in **Region presets** then puts **Time presets** back on **Quarterly**. This works the same in the builder and on the published dashboard, and when a viewer changes the control by hand.
 
@@ -148,6 +158,11 @@ To configure it:
    Select the [user attribute][ref-user-attributes] to resolve. Only attributes defined in your account appear in the picker.
  </Step>
 </Steps>
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8a3dbff3-04be-4b5b-8073-27bac6e9077f/-/format/auto/-/quality/smart/parent-user-attribute-default-light.png" alt="Configure parent sidebar with Default value set to From user attribute, its explanation, an empty attribute picker with the note Pick an attribute — otherwise the saved value is kept., and Visibility below" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/febe21ad-a7ed-4fd6-a41e-3bf6181238a7/-/format/auto/-/quality/smart/parent-user-attribute-default-dark.png" alt="Configure parent sidebar with Default value set to From user attribute, its explanation, an empty attribute picker with the note Pick an attribute — otherwise the saved value is kept., and Visibility below" />
+</Frame>
 
 The attribute value is matched against the **preset labels**, ignoring case and surrounding spaces — an attribute reading `quarter` selects the preset labelled `Quarter`. Give the presets the labels your attribute already uses, or adjust the attribute values to match.
 
@@ -248,11 +263,19 @@ A viewer's parent control works like one you place: picking a preset applies its
 
 Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. If the save fails, the toast *Couldn't save your changes* appears, and the settings stay open with the changes in them.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b90c3b01-aed9-43d1-b2ac-ca497bf8064d/-/format/auto/-/quality/smart/viewer-parent-control-menu-light.png" alt="A viewer's My presets parent control with its ⚙ menu open on Edit control and Delete control" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eecb3261-fdd5-401a-a651-decce4d1a741/-/format/auto/-/quality/smart/viewer-parent-control-menu-dark.png" alt="A viewer's My presets parent control with its ⚙ menu open on Edit control and Delete control" />
+</Frame>
+
 <Warning>
 **Delete control** opens a confirmation dialog, titled **Delete Parent control?**, whose text names the parent control and counts its presets, such as *Presets and its preset will be deleted for you. This can't be undone.* Its **Delete** button removes them for good, and the controls keep the values they hold; **Cancel** keeps the parent control and its presets. If the delete fails, the toast *Couldn't delete your Parent control* appears, and the parent control stays.
 </Warning>
 
-{/* TODO: screenshot — a viewer's parent control with its ⚙ menu open on Edit control and Delete control, and the Delete Parent control? dialog */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/43d8202e-2e41-4036-8cce-553048d2cff3/-/format/auto/-/quality/smart/viewer-parent-control-delete-light.png" alt="Delete Parent control? dialog saying My presets and its 2 presets will be deleted for you, with the Cancel and Delete buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/461dff39-2041-4ce9-918b-4e66553ca470/-/format/auto/-/quality/smart/viewer-parent-control-delete-dark.png" alt="Delete Parent control? dialog saying My presets and its 2 presets will be deleted for you, with the Cancel and Delete buttons" />
+</Frame>
 
 ### What's kept, and for whom {#viewer-parent-controls-storage}
 

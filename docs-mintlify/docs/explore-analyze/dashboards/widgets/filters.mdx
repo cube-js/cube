@@ -182,6 +182,8 @@ Filters can allow either a single value or multiple values. The filter's edit si
 
 Limit a string filter on `is` to the values viewers should pick from with **Allowed values** in its edit sidebar. Check those values, and the filter offers only them. With none checked, it offers every value. A value added to the data later isn't offered. The filter's own value must be one of the checked values: until it is, **Save** is unavailable, so allow the value or pick another default value.
 
+{/* TODO: video — button filters, allowed values and long value lists on dashboards (GTM-319) */}
+
 A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets the filter to a value you leave unchecked applies nothing, so the filter can't be saved that way either. While such a value is unchecked, **Save** is unavailable, and the edit sidebar names the preset, its parent control and the value. Check the value again, or change the value in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for a preset that is already in that state.
 
 <Frame>
@@ -239,6 +241,11 @@ To configure it:
    Select the [user attribute][ref-user-attributes] whose value should be used as the default. Only attributes defined in your account appear in the picker. Until you pick one, the sidebar reads *Pick an attribute — otherwise the saved value is kept.*, and saving without one keeps the filter on **Saved widget value**.
  </Step>
 </Steps>
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/baad006c-4167-4358-83f4-e5cdb172f75f/-/format/auto/-/quality/smart/filter-user-attribute-default-light.png" alt="Configure filter sidebar with Default value set to From user attribute, its explanation, and an empty attribute picker with the note Pick an attribute — otherwise the saved value is kept." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/10cdc4ae-1697-4f19-ace7-51598bfb4baa/-/format/auto/-/quality/smart/filter-user-attribute-default-dark.png" alt="Configure filter sidebar with Default value set to From user attribute, its explanation, and an empty attribute picker with the note Pick an attribute — otherwise the saved value is kept." />
+</Frame>
 
 How the attribute value is matched to the filter:
 
