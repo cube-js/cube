@@ -19,15 +19,12 @@ UI into your application and call these endpoints from it.
 
 <Warning>
 
-**An embed user who can read a dashboard can comment on it.** A session
-generated with `externalId` can read and post comments on every dashboard its
-embed user can read, as long as the dashboard is published and allows signed
-embedding (see [Turn comments off for a dashboard](#turn-off)). The embed user can read every
-dashboard, unless each session you have generated for that `externalId` passed
-[`publicDashboardId`][ref-api-generate-session]. Then the embed user can read
-only the dashboards those sessions named. One session generated without
-`publicDashboardId` is enough to grant read access to every dashboard, and
-later sessions don't take that access back.
+**A session generated with `externalId` can comment on every dashboard it can read.**
+A session generated with [`publicDashboardId`][ref-api-generate-session] can
+read only the dashboard that `publicDashboardId` names, and one generated
+without it can read every dashboard. Either way, the dashboard must be
+published and allow signed embedding (see
+[Turn comments off for a dashboard](#turn-off)).
 To cut off a viewer who already holds a token, end their session with
 [Revoke an embed session][ref-revoke-session].
 Without that, the token keeps working until it expires, up to 24 hours later.
@@ -42,17 +39,17 @@ endpoints.
 
 ## Authentication
 
-Every comment endpoint requires a **signed embed session scoped to an embed tenant**. Mint one with [Generate Session][ref-generate-session] using `externalId`. `embedTenantName` is optional and the endpoints answer either way, but it is what separates one customer's conversation from another's — see [A conversation lives inside a single embed tenant](#a-conversation-lives-inside-a-single-embed-tenant).
+Every comment endpoint requires a **signed embed session scoped to an embed tenant**. Generate one with [Generate Session][ref-generate-session] using `externalId`. `embedTenantName` is optional and the endpoints answer either way, but it is what separates one customer's conversation from another's — see [A conversation lives inside a single embed tenant](#a-conversation-lives-inside-a-single-embed-tenant).
 
-A session minted with `internalId` cannot comment. Such a session carries no embed tenant, so the comment endpoints reject it with `403 Forbidden`. A [Cube API key][ref-api-keys] and a console session are rejected the same way.
+A session generated with `internalId` cannot comment. Such a session carries no embed tenant, so the comment endpoints reject it with `403 Forbidden`. A [Cube API key][ref-api-keys] and a console session are rejected the same way.
 
-Send the session's embed token in the `Authorization` header, as `Embed-Token YOUR_EMBED_TOKEN`. To get the token, exchange the `sessionId` from Generate Session with [Exchange a session for an embed token][ref-session-token], which needs no `Authorization` header of its own: the session ID is the credential. A session ID is single-use and expires 5 minutes after it is minted, so exchange it at once; the token it returns lasts 24 hours.
+Send the session's embed token in the `Authorization` header, as `Embed-Token YOUR_EMBED_TOKEN`. To get the token, exchange the `sessionId` from Generate Session with [Exchange a session for an embed token][ref-session-token], which needs no `Authorization` header of its own: the session ID is the credential. A session ID is single-use and expires 5 minutes after it is generated, so exchange it at once; the token it returns lasts 24 hours.
 
-If the same page embeds the dashboard, mint a second session for your own calls: the iframe redeems the session ID it was loaded with, and a redeemed ID returns `401`, as does an invalid or expired token.
+If the same page embeds the dashboard, generate a second session for your own calls: the iframe redeems the session ID it was loaded with, and a redeemed ID returns `401`, as does an invalid or expired token.
 
 The calling embed user is taken from the session; no endpoint accepts an author in the request body.
 
-The caller's embed user must also be able to read the dashboard, as [above](#build-your-own-comment-ui). A dashboard that doesn't exist returns `404`, and one the caller may not read returns `403`.
+The caller's session must also be able to read the dashboard, as [above](#build-your-own-comment-ui). A dashboard that doesn't exist returns `404`, and one the caller may not read returns `403`.
 
 ## Turn comments off for a dashboard {#turn-off}
 
@@ -81,7 +78,7 @@ The **Allow comments on embedded dashboards** setting under **Admin → Embed �
 | Delete a comment | Author | Author |
 | Resolve or re-open a thread | Author, or a workbook editor | Author |
 
-Reading is wider than writing — but only inside one embed tenant. Every embed user of the caller's own embed tenant who can read the dashboard sees the whole conversation, including threads they did not start.
+Reading is wider than writing — but only inside one embed tenant. Within the caller's own embed tenant, any session that can read the dashboard sees the whole conversation, including threads its embed user did not start.
 
 ## A conversation lives inside a single embed tenant
 
@@ -89,7 +86,7 @@ Threads are stored per embed tenant, and [listing the threads][ref-api-list] ret
 
 <Warning>
 
-**`embedTenantName` is what creates the separation.** Pass a distinct one per customer when you [generate a session](#authentication). It is optional, and a session that omits it falls back to your own account's tenant name — so **every session minted without it shares one embed tenant**, and therefore one conversation. Embed the same dashboard for two customers that way and each reads the other's threads, and each sees the other's users in [mentionable users](#mentionable-users).
+**`embedTenantName` is what creates the separation.** Pass a distinct one per customer when you [generate a session](#authentication). It is optional, and a session that omits it falls back to your own account's tenant name — so **every session generated without it shares one embed tenant**, and therefore one conversation. Embed the same dashboard for two customers that way and each reads the other's threads, and each sees the other's users in [mentionable users](#mentionable-users).
 
 </Warning>
 

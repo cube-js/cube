@@ -188,10 +188,10 @@ command loads the dashboard as you, or, with `--token`, as the embed user the
 token belongs to. Needs no role, only access to the dashboard. As you, that
 means read access to its workbook. A token from a session generated with
 `internalId` has that Cube user's own access, so the same rule applies. A token
-from a session generated with `externalId` can read every dashboard, unless
-each session you generated for that `externalId` passed
-[`publicDashboardId`](/api-reference/embed/generate-an-embed-session). Then it
-can read only the dashboards those sessions named.
+from a session generated with `externalId` can read only the dashboard that
+the session named with
+[`publicDashboardId`](/api-reference/embed/generate-an-embed-session), or every
+dashboard when the session didn't pass it.
 
 Either way, the command fails with `403` while signed embedding isn't allowed
 on the dashboard, so a run as you tests that flag too. A token from a
