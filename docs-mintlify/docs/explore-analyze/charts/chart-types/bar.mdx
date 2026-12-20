@@ -24,8 +24,9 @@ to show what makes up each total.
 2. On the **Chart** tab, pick **Bar** in the chart type picker. If the chart already has a type,
    click **Design** to open the configuration panel, then click the chart type button at the top
    of it to open the picker.
-3. On the **Fields** tab, check the fields Cube picked: the measure in **Measure** and the
-   dimension in **Dimension**. If the query has a second dimension, Cube puts it in
+3. On the **Fields** tab, check the fields Cube picked: each measure of the query in its own
+   **Measure** section, numbered when there are several, and the dimension in **Dimension**.
+   If the query has a second dimension, Cube puts it in
    **Break down by** and places the bars side by side (see [stacking](#stacking)).
 
 <Frame>
@@ -110,11 +111,13 @@ Y axis, and the measures go along the X axis.
 To show a rate over a volume, such as the average price over the order count, draw a second
 measure as a line:
 
-1. On the **Fields** tab, click **⋮** next to **Measure** and choose **Add measure**. Pick the
-   second measure in the new **Measure 2** section.
-2. In the mark type menu next to it, choose **Line**. The chart type changes to **Composite**,
-   since the chart mixes bars and a line.
-3. If the measure has a different scale, click the **Right axis** icon next to the mark type.
+1. Add the second measure to the query, such as `Average price`. Cube draws it as bars too, in
+   a new **Measure 2** section on the **Fields** tab.
+2. In the mark type menu of **Measure 2**, choose **Line**. The chart type changes to
+   **Composite**, since the chart mixes bars and a line.
+3. Check the axis icons next to the mark type. Cube puts the measure on the right axis by
+   itself when its largest absolute value is 10 or more times larger or smaller than the first
+   measure's. Otherwise, click **Right axis** if the scales still differ.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8bc60825-0842-456e-a6e9-09a929b235a7/-/format/auto/-/quality/smart/composite-light.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />

@@ -41,14 +41,18 @@ To compare series, such as orders of each status, add the dimension to the query
 `Status`. Then pick it in the measure's **Break down by** field on the **Fields** tab. The chart
 draws one line for each value. Lines don't stack, so a line measure has no placement icons.
 
-To plot another measure, click **⋮** next to **Measure** and choose **Add measure**. Each measure
-draws its own line. If its values are on another scale, put it on the
-[right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis).
-
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f24fe191-60c3-4b9b-9ed4-86d4f5da6385/-/format/auto/-/quality/smart/multi-series-light.png" alt="Line chart of weekly order count with one line per status" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ec8d13fb-0474-4d2c-bb87-e3a3505a35d4/-/format/auto/-/quality/smart/multi-series-dark.png" alt="Line chart of weekly order count with one line per status" />
 </Frame>
+
+## Plot another measure
+
+To compare two measures, such as the order count and the completed order count, add the second
+measure to the query. Cube draws it as its own line, in a new **Measure 2** section on the
+**Fields** tab. If its values are on another scale, Cube may have put it on the
+[right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
+already. If not, click the **Right axis** icon next to its mark type.
 
 ## Style the lines
 
