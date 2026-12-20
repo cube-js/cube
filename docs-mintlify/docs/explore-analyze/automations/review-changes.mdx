@@ -106,9 +106,15 @@ usual reasons:
   merges the branch as of its latest commit, so switch **Show changes from**
   to **All commits** and review the full diff first.
 
-If a new commit lands on the branch while you review, Cube refuses the
-merge. Cube also refuses it when the deploy branch changed after the
-conflict check. In both cases, review the request again, then merge.
+Other reasons show only after you select **Merge**: Cube refuses the merge
+and says why.
+
+- A new commit landed on the branch while you reviewed, or the deploy branch
+  changed after the conflict check. Review the request again, then merge.
+- The deploy branch takes changes only [through a pull
+  request](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). Use
+  **Copy branch name**, then open a pull request from that branch to the
+  deploy branch in your Git repository.
 
 If someone merges the request's branch into the deploy branch from the IDE,
 the request shows as **Merged** as well.
@@ -190,10 +196,3 @@ merge one, use
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
 with the deploy branch and your resolutions.
-
-## Limitations
-
-- If the deploy branch [takes changes only through a pull
-  request](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request),
-  **Merge** fails with a general error. Use **Copy branch name** and open a
-  pull request from that branch in your Git repository instead.
