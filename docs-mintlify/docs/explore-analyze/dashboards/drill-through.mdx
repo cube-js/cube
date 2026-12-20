@@ -3,7 +3,7 @@ title: Drill-through
 description: Let viewers click a chart's data on a published dashboard to open another dashboard filtered by what they clicked.
 ---
 
-A drill-through links a chart to another dashboard in the same deployment. A viewer of the published dashboard clicks a bar, a point or a map marker, or opens a table cell's menu, chooses **Open in** and the target dashboard's title, and the target opens filtered by the values they clicked. Use it to build overview → detail flows from any chart, without defining [links on a dimension][ref-dimension-links] in the data model.
+A drill-through links a chart to another dashboard in the same deployment, so that viewers can go from an overview to the detail behind any value on it. On the published dashboard, a viewer clicks a bar, a point, a map marker or a table cell, chooses **Open in** and the target dashboard's title, and the target opens filtered by the values they clicked. Unlike a [link on a dimension][ref-dimension-links], a drill-through needs no change to the data model.
 
 <iframe
   width="100%"
@@ -15,14 +15,21 @@ A drill-through links a chart to another dashboard in the same deployment. A vie
   allowFullScreen
 />
 
-## Adding a drill-through
+## Add a drill-through {#adding-a-drill-through}
 
-In the dashboard builder, open the chart's **⋮** menu and choose **Add drill-through**. A chart inside a stack, a grid or a tab gets the same item. The dialog lists every dashboard in the deployment that you can see, except the one you are editing, from A to Z by name. A chart never drills through to its own dashboard, whether it sits on the dashboard itself or in a tab, and adding such a drill-through through the Workbook Agent or the API is refused. A dashboard with a [slug][ref-slug] is shown as its slug in brackets followed by its name, such as `[order-details] · Order details`, and a dashboard without one by its name alone. Type in the search field to narrow the list by name or slug.
+Bar, line, area, scatter, pie and composite charts, maps and tables can have a drill-through: the chart types that can start a [cross-filter][ref-cross-filtering]. On a heatmap, box plot, funnel, KPI, Sankey or HTML chart, the **Add drill-through** item is disabled: these chart types don't support drill-through.
 
-Picking a dashboard shows, below the list, what it needs for this chart: its **Slug**, which the drill-through stores, and an **Enable a filter for** box for each of the chart's dimensions that the target can't [take](#how-the-target-applies-the-values) yet through a placed [filter][ref-filter] or its [Dynamic controls][ref-dynamic-controls] widget. An [app][ref-apps] target needs no filters, so it gets no boxes, and **Save** writes nothing to it but its slug. An app you converted back into a dashboard in its draft is the exception, described below **Save**'s steps. What you can do there depends on your access to the target:
+1. In the dashboard builder, open the chart's **⋮** menu and choose **Add drill-through**. A chart inside a stack, a grid or a tab has the same item.
+2. Pick the target dashboard. The list holds every dashboard in the deployment that you can see, except the one you are editing: a chart can't drill through to its own dashboard. Type in the search field to find a dashboard by name or by [slug][ref-slug]. A dashboard with a slug shows it in brackets before its name, such as `[order-details] · Order details`.
+3. Check what the target needs, below the list: its **Slug**, which the drill-through stores, and an **Enable a filter for** box for each of the chart's dimensions that the target can't [take](#how-the-target-applies-the-values) yet through a placed [filter][ref-filter] or its [Dynamic controls][ref-dynamic-controls] widget.
+4. Press **Save**.
 
-- **You can edit the target, and it doesn't require [review][ref-reviews].** The slug is editable. A target without a slug gets one made from the first three words of its title, with `-2`, `-3` and so on added while another dashboard holds it. Every box starts checked. **Save** stays disabled while the slug is empty or a box is unchecked.
-- **You can only view the target, or it requires review.** The slug and the boxes are read-only and show the target as it is: an empty slug when it has none, and the boxes unchecked. A warning names the target's owner, with their email, and asks you to have them set what is missing, such as "Ask Dana (dana@example.com) to set a slug and enable filters for Status in this dashboard's settings." **Save** stays disabled until the target has a slug and takes every dimension; then it stores the drill-through and changes nothing on the target.
+What you can change in step 3 depends on your access to the target:
+
+- **You can edit the target, and it doesn't require [review][ref-reviews].** You can edit the slug. A target without a slug gets one made from the first three words of its title, with `-2`, `-3` and so on added while another dashboard holds it. Every box starts checked. **Save** needs a slug and every box checked.
+- **You can only view the target, or it requires review.** The slug and the boxes are read-only, and the dialog names the target's owner, with their email: ask them to set a slug and enable the missing filters. Once the target has both, **Save** stores the drill-through and changes nothing on the target.
+
+An [app][ref-apps] target needs no filters, so it gets no boxes, and **Save** writes nothing to it but its slug. For an app you converted back into a dashboard in its draft, see [Troubleshooting drill-through][ref-troubleshooting-no-item].
 
 <Frame>
   <img
@@ -37,34 +44,49 @@ Picking a dashboard shows, below the list, what it needs for this chart: its **S
   />
 </Frame>
 
-When you can edit the target, **Save** readies it first, in this order, and stores the drill-through only once every step succeeds:
+When you can edit the target and it doesn't require review, **Save** readies it first, in this order, and stores the drill-through only once every step succeeds:
 
-1. A changed slug is saved, after the same checks as the **Slug** field in the target's dashboard options: see [Changing the target's slug](#changing-the-targets-slug). Cancelling there writes nothing to the target.
-2. The checked dimensions are added to the filters the Dynamic controls widget in the target's draft allows. A draft without the widget gets one at its top.
-3. The same change is published at once, as a new version of the target built from the version its viewers see now, so the target's other unpublished changes stay unpublished. When publishing would remove the target's [certification][ref-certification], **Save** asks **Publish and remove certification?** before this step: **Cancel** there publishes nothing and stores no drill-through, but the slug and the draft change from steps 1 and 2 stay saved.
+1. It saves a changed slug, after the same checks as the **Slug** field in the target's dashboard options (see [Change the target's slug](#changing-the-targets-slug)). If you press **Cancel** or **Keep current slug** there, nothing is written to the target.
+2. It adds the checked dimensions to the filters that the Dynamic controls widget in the target's draft allows. A draft without the widget gets one at its top.
+3. It publishes that change at once, as a new version built from the version the target's viewers see now, so the target's other unpublished changes stay unpublished. When publishing would remove the target's [certification][ref-certification], **Save** asks you first. For what cancelling leaves on the target, see [Limitations](#limitations).
 
-A target that was never published gets its slug and the draft change only, and the dialog says that viewers can open it from this chart once it is published. If you converted an app back into a dashboard in its draft and can edit it, the dialog judges that draft. It shows a box for each dimension the draft can't take, and **Save** adds those filters to the draft without publishing it. When a step fails, a message names what wasn't saved, the dialog stays open, and the drill-through isn't stored.
+A target that was never published gets the slug and the draft change only: viewers can open it from the chart once it's published. When a step fails, the dialog stays open, says what wasn't saved, and stores no drill-through.
 
 <Warning>
-The dialog's **Cancel** and **Esc** change nothing on the target. **Save** changes the target's slug and its published filters straight away, before you publish the dashboard you are editing. **Undo** in the dashboard builder reverts only the chart's drill-through, not the target's slug or filters.
+**Save** changes the target's slug and publishes its filters straight away, before you publish the dashboard you are editing. **Undo** in the dashboard builder reverts only the chart's drill-through, not the target's slug or filters.
 </Warning>
 
-Once a chart has a drill-through, the item in its **⋮** menu reads **Edit drill-through**, and the chart's header shows the drill-through icon: click it to open the same dialog. Its tooltip reads "Drill-through enabled" while the drill-through works. When the drill-through is [unavailable][ref-troubleshooting], the icon is in the warning color and its tooltip says why, as on the published dashboard. Once **Save** publishes the filters on the target, the icon reads "Drill-through enabled" again without a reload. The dialog opens on the stored target: pick another dashboard and press **Save** to replace it, or press **Remove** to delete the drill-through. **Cancel** or **Esc** closes the dialog and changes nothing; with text in the search field, the first **Esc** clears the search and the next closes the dialog. Storing, replacing and removing the drill-through are each one step that **Undo** reverts. Viewers get the change once you publish the dashboard.
+### Add a drill-through with the Workbook Agent
 
-When no dashboard holds the stored slug any more (its slug was changed or cleared, or it was deleted), the **Edit drill-through** dialog says so above the list and selects nothing. When the target still exists, pick it again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. Otherwise, pick another dashboard, or remove the drill-through. When the stored slug is now the slug of the dashboard you are editing, for example after it [took over the slug](#changing-the-targets-slug), the dialog says that a chart can't drill through to the dashboard it is on, and **Save** stays disabled until you pick another dashboard.
+You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*. It can also remove one, or tell you where a chart drills through to. The agent finds the target by its name, and it needs the target to have a slug: for a dashboard without one, it tells you to set one in that dashboard's options first.
 
-Bar, line, area, scatter, pie and composite charts, maps and tables can have a drill-through: the chart types that can start a [cross-filter][ref-cross-filtering]. On a heatmap, box plot, funnel, KPI, Sankey or HTML chart the item is disabled, with the tooltip "This chart type doesn't support drill-through".
+Before it adds a drill-through, the agent checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart. An [app][ref-apps] target needs no filters, so the agent adds a drill-through to a published app right away. When a filter is missing, the agent names the dimensions the target lacks and adds nothing yet:
 
-You can also ask the [Workbook Agent][ref-workbook-agent] in the dashboard builder to add a drill-through, for example *"when I click a bar on Orders by status, open the Order details dashboard"*, to remove one, or to tell you where a chart drills through to. The agent finds the target by its name. For a dashboard without a slug, it adds no drill-through and tells you to set a slug in that dashboard's settings first. Before it adds a drill-through, the agent checks that the target's published version has a filter, placed or allowed by its Dynamic controls widget, for every dimension of the chart; an [app][ref-apps] target needs no filters, so the agent adds a drill-through to a published app without asking and changes nothing on the app. When a filter is missing, the agent adds nothing yet and names the dimensions the target lacks:
+- **The target has no unpublished changes.** The agent offers to allow the filters in the target's Dynamic controls widget and publish the target, and notes that publishing can remove the target's [certification][ref-certification]. When you agree, it allows the filters, adding the widget at the top when there is none, publishes the target and adds the drill-through.
+- **The target has unpublished changes, or was never published.** The agent changes neither dashboard and sends you to the chart's [drill-through dialog](#adding-a-drill-through) to add the filters.
 
-- **The target has no unpublished changes.** The agent asks whether to add filters for them to the target and publish it, and notes that publishing can remove the target's [certification][ref-certification]. When you agree, it allows the filters in the target's Dynamic controls widget, adding the widget at the top when there is none, publishes the target and then adds the drill-through. When you can't edit the target, the agent changes neither dashboard, adds no drill-through and says why. When the target requires [review][ref-reviews], which the agent can't publish, the agent adds no drill-through and says why, but the filters it allowed stay in the target's draft, unpublished.
-- **The target has unpublished changes.** The agent changes nothing on either dashboard and sends you to the chart's [drill-through dialog](#adding-a-drill-through) to add the filters. A target that was never published counts as one with unpublished changes.
+When you can't edit the target, or it requires [review][ref-reviews], the agent adds no drill-through and says why. For what it leaves on a target that requires review, see [Limitations](#limitations).
 
-## Opening the target
+{/* TODO: screenshot — the Workbook Agent naming the dimensions the target lacks and offering to allow the filters and publish the target */}
 
-On the published dashboard, a chart with a drill-through shows the drill-through icon when you hover the chart, with the tooltip "Drill-through enabled", or in the warning color with the reason when the drill-through is [unavailable][ref-troubleshooting]. It is a button like the others in the chart's header: it sits after the freshness leaf and any notices, and before the chart's other buttons, such as **Explore**, **Download** and **⋮**. It only marks the chart: clicking it does nothing. On a touch screen, tap the chart to show the icon and those buttons. Over the bars, points, lines, areas and slices of such a chart the pointer is a hand, as on a chart with cross-filtering on, even where the dashboard has cross-filtering off.
+## Edit or remove a drill-through
 
-Clicking a data point opens the chart's [value menu][ref-value-menu]; on a table, open the cell's [menu][ref-cell-menu] instead. On a chart with a drill-through whose target can take it, the menu lists **Open in** followed by the target dashboard's title in its first section, under the menu's title. **Drill down**, **Copy value**, the [cross-filter][ref-cross-filtering] items and the comment items (**Comment on this point** and **Comment on whole chart**) follow it. The **Open in** item appears even on a dashboard with cross-filtering off. Choose **Open in** to open the target in the same tab; **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) on it opens the target in a new tab. The browser's **Back** button returns to the dashboard you came from, with its controls and cross-filters as you left them.
+A chart with a drill-through shows the drill-through icon in its header in the dashboard builder, and its **⋮** menu has **Edit drill-through** instead of **Add drill-through**. Click either to open the dialog on the stored target:
+
+- To change the target, pick another dashboard and press **Save**.
+- To delete the drill-through, press **Remove**.
+
+{/* TODO: screenshot — a chart header in the dashboard builder with the drill-through icon, and the Edit drill-through dialog with the Remove button */}
+
+**Undo** reverts storing, replacing or removing a drill-through. Viewers get the change once you publish the dashboard.
+
+The icon warns when the drill-through is unavailable, and the dialog selects nothing when no dashboard holds the stored slug any more. [Troubleshooting drill-through][ref-troubleshooting] says how to fix each case.
+
+## Open the target {#opening-the-target}
+
+On the published dashboard, hover a chart to see its drill-through icon in the chart's header; on a touch screen, tap the chart. The icon only marks the chart: clicking it does nothing.
+
+To open the target, click a data point to open the chart's [value menu][ref-value-menu], or open a table cell's [menu][ref-cell-menu], and choose **Open in** and the target dashboard's title. It's in the menu's first section, even on a dashboard with cross-filtering off. In a table, it comes after the links that the column's [data model][ref-dimension-links] defines. The target opens in the same tab; **Cmd**+click (macOS) or **Ctrl**+click (Windows and Linux) opens it in a new tab. The browser's **Back** button returns to the dashboard you came from, with its controls and cross-filters as you left them.
 
 <Frame>
   <img
@@ -81,21 +103,25 @@ Clicking a data point opens the chart's [value menu][ref-value-menu]; on a table
 
 The target opens with one [filter parameter][ref-url-params] for each dimension of the point you clicked:
 
-- a bar, a line or area point, or a pie slice carries its category, plus its color or series value on a stacked, grouped or multi-series chart, and a scatter point carries every dimension it has;
-- a table cell of a dimension column carries that value, and a cell of a measure column carries every dimension value in its row. In a pivot table, a value cell carries its row's and its column's values. A group row offers no **Open in** item;
-- a map marker carries its row's dimension values, and a map region carries the region. A cluster of markers offers no **Open in** item.
+- A bar, a line or area point, or a pie slice carries its category. On a stacked, grouped or multi-series chart, it also carries its color or series value.
+- A scatter point carries every dimension it has.
+- A table cell of a dimension column carries that value, and a cell of a measure column carries every dimension value in its row. A group row offers no **Open in** item.
+- A pivot table's value cell carries its row's and its column's values.
+- A map marker carries its row's dimension values, and a map region carries the region. A cluster of markers offers no **Open in** item.
 
-Each value is an `is` filter, except a date shown at a granularity, which is a `between` filter over the period you clicked: the March 2024 bar of a monthly chart opens the target filtered from `2024-03-01T00:00:00.000` to `2024-03-31T23:59:59.999`. At a [custom granularity][ref-custom-granularities], such as a fiscal year, the filter covers exactly the rows the chart grouped into the bucket you clicked: it runs from the first of those rows' times up to, but not including, one millisecond after the last, for example `{"type":"between","value":["2026-01-01T00:00:00.000","2026-01-02T00:00:00.001"],"startInclusive":true,"endInclusive":false}`. The target's date filter names the days that range includes, **Jan 1 – Jan 2**. In a table, **Open in** comes after the links that the column's [data model][ref-dimension-links] defines.
+Each value is an `is` filter, except a date shown at a granularity, which is a `between` filter over the period you clicked: the March 2024 bar of a monthly chart opens the target filtered from `2024-03-01T00:00:00.000` to `2024-03-31T23:59:59.999`. At a [custom granularity][ref-custom-granularities], such as a fiscal year, the filter covers exactly the rows the chart grouped into the bucket you clicked, from the first of those rows' times to the last.
 
 Drill-through works on published dashboards in Cube and on [embedded dashboards][ref-embedding], with private and signed embedding alike. An embedded dashboard opens the embedded target, inside the embed. In a signed embed, the item always opens the target in the same tab, **Cmd**/**Ctrl**+click included. In the dashboard builder, the version history and a review's preview, a click on a chart does what it does on a chart with no drill-through.
 
-When the menu offers the item but it can't open the target, the item is shown disabled, with the reason under its label, such as "Loading the target dashboard" while the target's title loads. [Troubleshooting drill-through][ref-troubleshooting] lists every reason. The title is read from the slug when the dashboard opens, so once another dashboard takes over the slug, the item names and opens that dashboard.
+When the menu offers the item but it can't open the target, the item is disabled, with the reason under its label. [Troubleshooting drill-through][ref-troubleshooting] lists every reason.
 
 ### When the target can't take the drill-through {#when-the-target-cant-take-the-drill-through}
 
 When the dashboard opens, each chart with a drill-through checks the target's published version. When the target has no filter for one of the chart's dimensions, or no published dashboard holds the slug, the chart offers no **Open in** item, and its drill-through icon is in the warning color, with a tooltip that says why. [Troubleshooting drill-through][ref-troubleshooting] lists each reason and how to make the drill-through work again.
 
 ## How the target applies the values
+
+To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it.
 
 The target dashboard applies each value it arrives with, in this order:
 
@@ -116,15 +142,17 @@ The target dashboard applies each value it arrives with, in this order:
   />
 </Frame>
 
-A value that none of these take is dropped from the URL, and the dashboard shows the message "Unable to filter by" followed by the field's title, once for each such field. So does a value that the placed filters on its field can't apply. When the field has several filters, the value goes to the enabled ones with its condition, as described in [Several filters on one field][ref-several-filters], and the message shows when none of those can apply it: their **Allowed values** keep none of the value, or they can't take the value's condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions]. The message shows even when a filter on the field with another condition could take the value. A filter whose [visibility][ref-visibility] is **Disabled** takes no value, so a field whose filters are all Disabled shows the message too. The message names a calculated dimension by its title. To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it: a chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
+A value that none of these steps take is dropped from the URL, and the dashboard shows the message "Unable to filter by" followed by the field's title, once for each such field. [Troubleshooting drill-through][ref-troubleshooting-unable] lists the filters that can't take a value.
 
 The same applies to every link that opens a published dashboard with filter parameters, such as a `dashboard:` [link on a dimension][ref-dimension-links] or a link you write by hand. The target decides once, when it opens. [Downloads][ref-downloads], the print version, [dashboard deliveries][ref-dashboard-deliveries] and [alerts][ref-alerts] render the URL as it is, without these steps: a value that no control on the dashboard takes is left out, without a message. A download of a target you opened through a drill-through keeps the filters the drill-through added.
 
 An [app][ref-apps] target doesn't go through the steps above and shows no "Unable to filter by" message. It opens with the values as filter parameters, and Cube applies each value to every report the app reads, as it applies an [embedding page's filters][ref-app-host-filters]: a report that can't take one fails to load instead of showing unfiltered numbers.
 
-## Changing the target's slug
+## Change the target's slug {#changing-the-targets-slug}
 
-The dashboard builder warns you before you change or clear a slug that drill-throughs use. Changing it in the **Slug** field of the dashboard options opens a dialog listing the dashboards whose charts drill through to the slug, in their draft or published version. Dashboards you can't open are counted, not named. **Change anyway** saves the new slug: those drill-throughs then open no dashboard until someone edits them. **Keep current slug** leaves the slug as it is. A drill-through is never rewritten for you.
+A drill-through stores the target's slug, and the target's title is read from the slug each time the dashboard opens. So once you change a target's slug, its drill-throughs open no dashboard, and once another dashboard takes over the slug, they open that one. A drill-through is never rewritten for you.
+
+The dashboard builder warns you before you change or clear a slug that drill-throughs use. Changing it in the **Slug** field of the dashboard options opens a dialog listing the dashboards whose charts drill through to the slug, in their draft or published version. Dashboards you can't open are counted, not named. **Change anyway** saves the new slug, and **Keep current slug** leaves it as it is. When you take over a slug another dashboard holds, the dialog says that the charts drilling through to that slug will then open your dashboard.
 
 <Frame>
   <img
@@ -139,7 +167,10 @@ The dashboard builder warns you before you change or clear a slug that drill-thr
   />
 </Frame>
 
-When you take over a slug another dashboard holds, the dialog says that the charts drilling through to that slug will then open your dashboard.
+## Limitations
+
+- When you cancel **Publish and remove certification?** while saving a drill-through, Cube publishes nothing and stores no drill-through, but the target keeps the new slug and the filters added to its draft. Remove them in the target's dashboard builder if you don't need them.
+- When the Workbook Agent can't publish a target because it requires [review][ref-reviews], it adds no drill-through, but the filters it allowed stay in the target's draft, unpublished. Remove them in the target's dashboard builder if you don't need them.
 
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
@@ -153,11 +184,9 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
-[ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
-[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
-[ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
-[ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
 [ref-troubleshooting]: /docs/explore-analyze/dashboards/drill-through/troubleshooting
+[ref-troubleshooting-no-item]: /docs/explore-analyze/dashboards/drill-through/troubleshooting#the-chart-offers-no-open-in-item
+[ref-troubleshooting-unable]: /docs/explore-analyze/dashboards/drill-through/troubleshooting#the-target-shows-unable-to-filter-by
 [ref-certification]: /docs/organize-content/certification
 [ref-apps]: /docs/explore-analyze/apps
 [ref-app-host-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
