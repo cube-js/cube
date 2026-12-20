@@ -56,11 +56,11 @@ The caller's embed user must also be able to read the dashboard, as [above](#bui
 
 ## Turn comments off for a dashboard {#turn-off}
 
-The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment. That covers a dashboard shared with **All embed users** too: that share grants access only to Creator Mode sessions.
+The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment. Sharing the dashboard with **All embed users** doesn't keep comments on for other sessions: that share gives access only to Creator Mode sessions.
 
 An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
 
-Neither step deletes a thread. The comments come back once the dashboard is published and allows signed embedding. **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish] is different: it deletes the dashboard, and publishing the workbook again doesn't bring its comments back.
+Neither turning off **Allow signed embedding** nor unpublishing the dashboard in the Cube app deletes a thread. The comments come back once the dashboard is published and allows signed embedding. Three actions delete the dashboard with its comments, and publishing the workbook again doesn't bring them back: **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish], the [Unpublish a workbook's dashboard][ref-api-unpublish] endpoint, and [deleting the dashboard permanently][ref-trash-delete] from the Trash.
 
 The **Allow comments on embedded dashboards** setting under **Admin → Embed → Settings** doesn't turn the endpoints off.
 
@@ -177,6 +177,8 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 [ref-unpublish]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
 [ref-creator-mode-unpublish]: /embedding/iframe/creator-mode#folders-and-workbook-actions
+[ref-api-unpublish]: /api-reference/workbook-dashboards/unpublish-a-workbooks-dashboard
+[ref-trash-delete]: /docs/organize-content/trash#deleting-permanently
 [ref-pagination]: /api-reference/introduction#pagination
 [ref-api-list]: /api-reference/embed/list-comment-threads-on-an-embeddable-dashboard
 [ref-api-post]: /api-reference/embed/post-a-comment-on-an-embeddable-dashboard
