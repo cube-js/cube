@@ -60,7 +60,13 @@ The comment endpoints answer a session only while that session can open the dash
 
 An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
 
-Neither turning off **Allow signed embedding** nor unpublishing the dashboard in the Cube app deletes a thread. The comments come back once the dashboard is published and allows signed embedding. Three actions delete the dashboard with its comments, and publishing the workbook again doesn't bring them back: **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish], the [Unpublish a workbook's dashboard][ref-api-unpublish] endpoint, and [deleting the dashboard permanently][ref-trash-delete] from the Trash.
+Neither turning off **Allow signed embedding** nor unpublishing the dashboard in the Cube app deletes a thread. Unpublishing in the Cube app moves the dashboard to the Trash. To bring it back with its comments, [restore it][ref-trash-restore] from the Trash or publish the workbook again, then make sure it allows signed embedding.
+
+Deleting the dashboard permanently deletes its comments, and publishing the workbook again doesn't bring them back. These actions delete it permanently:
+
+- **Unpublish dashboard** in [Creator Mode][ref-creator-mode-unpublish], or the [Unpublish a workbook's dashboard][ref-api-unpublish] endpoint
+- [Deleting the dashboard permanently][ref-trash-delete] from the Trash
+- Deleting its workbook permanently: from the Trash, with **Delete workbook** in Creator Mode, or with the CLI or the API without `trash=true` (see [Trash][ref-trash])
 
 The **Allow comments on embedded dashboards** setting under **Admin → Embed → Settings** doesn't turn the endpoints off.
 
@@ -179,6 +185,8 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 [ref-creator-mode-unpublish]: /embedding/iframe/creator-mode#folders-and-workbook-actions
 [ref-api-unpublish]: /api-reference/workbook-dashboards/unpublish-a-workbooks-dashboard
 [ref-trash-delete]: /docs/organize-content/trash#deleting-permanently
+[ref-trash-restore]: /docs/organize-content/trash#restoring-items
+[ref-trash]: /docs/organize-content/trash
 [ref-pagination]: /api-reference/introduction#pagination
 [ref-api-list]: /api-reference/embed/list-comment-threads-on-an-embeddable-dashboard
 [ref-api-post]: /api-reference/embed/post-a-comment-on-an-embeddable-dashboard
