@@ -38,13 +38,13 @@ endpoints.
 
 ## Authentication
 
-Every comment endpoint requires a **signed embed session scoped to an embed tenant**. Mint one with [Generate Session][ref-generate-session] using `externalId`. `embedTenantName` is optional and the endpoints answer either way, but it is what separates one customer's conversation from another's — see [A conversation lives inside a single embed tenant](#a-conversation-lives-inside-a-single-embed-tenant).
+Every comment endpoint requires a **signed embed session scoped to an embed tenant**. Generate one with [Generate Session][ref-generate-session] using `externalId`. `embedTenantName` is optional and the endpoints answer either way, but it is what separates one customer's conversation from another's — see [A conversation lives inside a single embed tenant](#a-conversation-lives-inside-a-single-embed-tenant).
 
-A session minted with `internalId` cannot comment. Such a session carries no embed tenant, so the comment endpoints reject it with `403 Forbidden`. A [Cube API key][ref-api-keys] and a console session are rejected the same way.
+A session generated with `internalId` cannot comment. Such a session carries no embed tenant, so the comment endpoints reject it with `403 Forbidden`. A [Cube API key][ref-api-keys] and a console session are rejected the same way.
 
-Send the session's embed token in the `Authorization` header, as `Embed-Token YOUR_EMBED_TOKEN`. To get the token, exchange the `sessionId` from Generate Session with [Exchange a session for an embed token][ref-session-token], which needs no `Authorization` header of its own: the session ID is the credential. A session ID is single-use and expires 5 minutes after it is minted, so exchange it at once; the token it returns lasts 24 hours.
+Send the session's embed token in the `Authorization` header, as `Embed-Token YOUR_EMBED_TOKEN`. To get the token, exchange the `sessionId` from Generate Session with [Exchange a session for an embed token][ref-session-token], which needs no `Authorization` header of its own: the session ID is the credential. A session ID is single-use and expires 5 minutes after it is generated, so exchange it at once; the token it returns lasts 24 hours.
 
-If the same page embeds the dashboard, mint a second session for your own calls: the iframe redeems the session ID it was loaded with, and a redeemed ID returns `401`, as does an invalid or expired token.
+If the same page embeds the dashboard, generate a second session for your own calls: the iframe redeems the session ID it was loaded with, and a redeemed ID returns `401`, as does an invalid or expired token.
 
 The calling embed user is taken from the session; no endpoint accepts an author in the request body.
 
@@ -85,7 +85,7 @@ Threads are stored per embed tenant, and [listing the threads][ref-api-list] ret
 
 <Warning>
 
-**`embedTenantName` is what creates the separation.** Pass a distinct one per customer when you [generate a session](#authentication). It is optional, and a session that omits it falls back to your own account's tenant name — so **every session minted without it shares one embed tenant**, and therefore one conversation. Embed the same dashboard for two customers that way and each reads the other's threads, and each sees the other's users in [mentionable users](#mentionable-users).
+**`embedTenantName` is what creates the separation.** Pass a distinct one per customer when you [generate a session](#authentication). It is optional, and a session that omits it falls back to your own account's tenant name — so **every session generated without it shares one embed tenant**, and therefore one conversation. Embed the same dashboard for two customers that way and each reads the other's threads, and each sees the other's users in [mentionable users](#mentionable-users).
 
 </Warning>
 

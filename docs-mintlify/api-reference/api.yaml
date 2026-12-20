@@ -18400,9 +18400,10 @@ components:
             `publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards)
             carries. The session can read only that dashboard, even if an earlier session for the
             same `externalId` could read more. Omit it to let the session read every dashboard. In
-            [Creator Mode](/embedding/iframe/creator-mode), a session that passes it still reads the
-            workbooks the embed user owns and the dashboards shared with **All embed users**. Used
-            only with `externalId`.
+            [Creator Mode](/embedding/iframe/creator-mode), a session that passes it still reads
+            every workbook the embed user can read on their own: the ones they own, and the ones
+            shared with them, their embed tenant, their tenant groups or **All embed users**,
+            directly or through a folder. Used only with `externalId`.
         securityContext:
           oneOf:
             - type: object
