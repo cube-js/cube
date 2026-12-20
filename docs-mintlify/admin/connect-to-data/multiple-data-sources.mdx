@@ -5,8 +5,8 @@ description: Connect one deployment to several databases, so that each cube read
 ---
 
 Connect one deployment to several databases, so that each cube reads from the
-database its data lives in. A deployment has at most one **default** data
-source and any number of **named** ones. A cube reads from the default data source unless
+database its data lives in. A deployment has one **default** data source and
+any number of **named** ones. A cube reads from the default data source unless
 its [`data_source`](/reference/data-modeling/cube#data_source) parameter names
 another one.
 
@@ -45,14 +45,27 @@ Click **Add data source**, then select the type of your database.
 <Step title="Name the data source">
 
 Enter a **Source name**: you reference the data source by this name in the
-`data_source` parameter of your cubes. Click **Continue**.
+`data_source` parameter of your cubes. The name can hold lowercase letters,
+digits and underscores, and starts with a letter. `default` is reserved.
 
-The name can hold lowercase letters, digits and underscores, and starts with a
-letter. `default` is reserved. If the deployment has no default data source
-yet, click **Use as default (no prefix)** instead, to make this one the
-default.
+If the deployment has no default data source, click **Use as default (no
+prefix)** to make this one the default: the Cube API needs a default data
+source to start. You can skip it only when
+[`driver_factory`](/reference/configuration/config#driver_factory) in
+`cube.py` provides the default data source. Otherwise, click **Continue**.
 
-{/* TODO: screenshot — Name the data source step with the Source name field and the Use as default (no prefix) and Continue buttons */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/4331e69b-fa81-47ba-997e-4cbff7031bca/-/format/auto/-/quality/smart/name-data-source-light.png"
+    alt="Name the data source step with the Source name field, the hint to choose Use as default (no prefix) to start the Cube API, and the Use as default (no prefix) and Continue buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/3e6bb6b9-6eaf-46ed-805e-281fa96bdf46/-/format/auto/-/quality/smart/name-data-source-dark.png"
+    alt="Name the data source step with the Source name field, the hint to choose Use as default (no prefix) to start the Cube API, and the Use as default (no prefix) and Continue buttons"
+  />
+</Frame>
 
 </Step>
 
@@ -116,16 +129,33 @@ list holds only the data sources set up on this page.
 To change a data source's connection, click **Edit** on its row, change the
 fields, and click **Test & save**. Cube tests the connection the same way as
 when you add one. You can't change a data source's name or type: delete it and
-add it again instead. So, to make a database of another type the default,
-delete the default data source and add the new one with **Use as default (no
-prefix)**.
+add it again instead.
 
 To delete a data source, click the delete icon on its row and confirm.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/dd561225-2830-41ef-a5aa-80e1d1bdb454/-/format/auto/-/quality/smart/delete-default-data-source-light.png"
+    alt="Delete data source dialog for the default data source, warning that the Cube API will not start without a default data source, with the Cancel and Delete buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/91fc8f22-1ab3-44ab-9d8e-a59e94df384b/-/format/auto/-/quality/smart/delete-default-data-source-dark.png"
+    alt="Delete data source dialog for the default data source, warning that the Cube API will not start without a default data source, with the Cancel and Delete buttons"
+  />
+</Frame>
 
 - Deleting a named data source removes all its environment variables.
 - Deleting the default data source removes only its connection settings.
   Settings that apply to the whole deployment, such as the query timeout, stay.
-  Cubes without `data_source` fail until you add a new default data source.
+
+The Cube API needs a default data source to start, unless
+[`driver_factory`](/reference/configuration/config#driver_factory) in
+`cube.py` provides one. So, after you delete the default data source, add a
+new one with **Use as default (no prefix)**. Until you do, the deployment
+shows **We couldn't load Core Data API** with an **Open data sources** button,
+which opens this page.
 
 When you edit the default data source, you can also connect a dbt project to
 it: see [dbt](/docs/integrations/dbt).
