@@ -56,7 +56,7 @@ The caller's embed user must also be able to read the dashboard, as [above](#bui
 
 ## Turn comments off for a dashboard {#turn-off}
 
-The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment.
+The comment endpoints answer a session only while that session can open the dashboard. To stop comments on one dashboard, turn off its [**Allow signed embedding**][ref-signed-embedding]. The dashboard then stops loading for embed users, and the comment endpoints return `403`, as loading the dashboard does. [Creator Mode](/embedding/iframe/creator-mode) is the exception: a Creator Mode session can still open the dashboard, so it can still comment. That covers a dashboard shared with **All embed users** too: that share grants access only to Creator Mode sessions.
 
 An [unpublished][ref-unpublish] dashboard returns `404`, for every session.
 
