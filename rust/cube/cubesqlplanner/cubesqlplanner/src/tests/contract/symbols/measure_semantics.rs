@@ -4,7 +4,7 @@
 
 use super::{kind, modifier_name, owned, strings, sym, wrap, Model};
 use crate::planner::symbols::transforms::{into_multiplied, measures_as_state};
-use crate::planner::symbols::{MeasureRenderModifier, SingleRow};
+use crate::planner::symbols::{MeasureRenderModifier, RowCombination, SingleRow};
 use crate::planner::{MeasureSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
@@ -400,10 +400,86 @@ fn test_aggregation_forms() {
     );
 }
 
+/// How each kind turns the rows it reads into its value.
+struct RowReading {
+    row_combination: RowCombination,
+    is_state_form: bool,
+    aggregates_rows_into_value: bool,
+}
+
+const AGGREGATE: RowReading = RowReading {
+    row_combination: RowCombination::Aggregate,
+    is_state_form: false,
+    aggregates_rows_into_value: true,
+};
+
+const EXPRESSION: RowReading = RowReading {
+    row_combination: RowCombination::Expression,
+    is_state_form: false,
+    aggregates_rows_into_value: false,
+};
+
+const RANK: RowReading = RowReading {
+    row_combination: RowCombination::Rank,
+    is_state_form: false,
+    aggregates_rows_into_value: false,
+};
+
+const ROW_READINGS: &[(&str, RowReading)] = &[
+    ("base.count", AGGREGATE),
+    ("composite_pk.count", AGGREGATE),
+    ("no_pk.count", AGGREGATE),
+    ("base.count_sql", AGGREGATE),
+    ("base.sum", AGGREGATE),
+    ("base.avg", AGGREGATE),
+    ("base.min", AGGREGATE),
+    ("base.max", AGGREGATE),
+    ("base.count_distinct", AGGREGATE),
+    ("base.count_distinct_approx", AGGREGATE),
+    ("base.number_agg", AGGREGATE),
+    ("base.number", EXPRESSION),
+    ("base.string", EXPRESSION),
+    ("base.time", EXPRESSION),
+    ("base.boolean", EXPRESSION),
+    ("base.rank", RANK),
+    ("into_multiplied(base.count)", AGGREGATE),
+    (
+        "as_state(base.count_distinct_approx)",
+        RowReading {
+            is_state_form: true,
+            aggregates_rows_into_value: false,
+            ..AGGREGATE
+        },
+    ),
+];
+
+#[test]
+fn test_row_readings() {
+    let mut model = Model::new("measure_semantics");
+    check_table("row readings", ROW_READINGS, |row, expected, cells| {
+        let measure_kind = measure_form(&mut model, row).kind().clone();
+        cells.eq(
+            "row_combination",
+            measure_kind.row_combination(),
+            expected.row_combination,
+        );
+        cells.eq(
+            "is_state_form",
+            measure_kind.is_state_form(),
+            expected.is_state_form,
+        );
+        cells.eq(
+            "aggregates_rows_into_value",
+            measure_kind.aggregates_rows_into_value(),
+            expected.aggregates_rows_into_value,
+        );
+    });
+}
+
 /// What the measure as a whole answers, on top of its kind: a multi-stage
 /// measure, a rolling window and a time-shift proxy change the answers.
 struct MeasureAnswers {
-    is_additive: bool,
+    is_rollup_additive: bool,
     is_calculated: bool,
     is_rolling_window: bool,
     time_shift_proxy_target: Option<&'static str>,
@@ -411,7 +487,7 @@ struct MeasureAnswers {
 }
 
 const PLAIN_SUM: MeasureAnswers = MeasureAnswers {
-    is_additive: true,
+    is_rollup_additive: true,
     is_calculated: false,
     is_rolling_window: false,
     time_shift_proxy_target: None,
@@ -419,7 +495,7 @@ const PLAIN_SUM: MeasureAnswers = MeasureAnswers {
 };
 
 const NUMBER_OVER_SUM: MeasureAnswers = MeasureAnswers {
-    is_additive: false,
+    is_rollup_additive: false,
     is_calculated: true,
     rollup_kind: "number · as is",
     ..PLAIN_SUM
@@ -438,6 +514,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.rolling",
         MeasureAnswers {
+            is_rollup_additive: false,
             is_rolling_window: true,
             ..PLAIN_SUM
         },
@@ -445,7 +522,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.multi_stage",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             ..PLAIN_SUM
         },
     ),
@@ -453,7 +530,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.multi_stage_rolling",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             is_rolling_window: true,
             ..PLAIN_SUM
         },
@@ -469,7 +546,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.shifted_count_distinct",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             rollup_kind: "countDistinct · count distinct",
             ..PLAIN_SUM
         },
@@ -493,7 +570,7 @@ const MEASURES: &[(&str, MeasureAnswers)] = &[
     (
         "base.shifted_rolling",
         MeasureAnswers {
-            is_additive: false,
+            is_rollup_additive: false,
             time_shift_proxy_target: Some(r#"Measure("base.rolling")"#),
             ..SHIFTED_SUM
         },
@@ -508,7 +585,11 @@ fn test_measures() {
     let mut model = Model::new("measure_semantics");
     check_table("measures", MEASURES, |member, expected, cells| {
         let measure = model.member(member).as_measure().unwrap();
-        cells.eq("is_additive", measure.is_additive(), expected.is_additive);
+        cells.eq(
+            "is_rollup_additive",
+            measure.is_rollup_additive(),
+            expected.is_rollup_additive,
+        );
         cells.eq(
             "is_calculated",
             measure.is_calculated(),
