@@ -212,10 +212,10 @@ curl -X POST \
 
 The first request lists the regions you can use; pass a region's `name` as
 `region`. Keep `cloudProvider`, `isManaged` and `creationStep` as in the
-example: they create a deployment that Cube runs. For such a deployment, Cube
-sets `targetPlatform` from the region's `provider`, whatever the request
-passes. The response to the second request is the new deployment, with its
-`id`. See [List regions][ref-api-regions] and
+example: they create a deployment that Cube runs. The request needs
+`targetPlatform`, but for such a deployment Cube sets it from the region's
+`provider`, whatever value you pass. The response to the second request is
+the new deployment, with its `id`. See [List regions][ref-api-regions] and
 [Create a deployment][ref-api-create] in the API reference.
 
 </Tab>
