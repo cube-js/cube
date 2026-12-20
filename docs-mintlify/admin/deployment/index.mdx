@@ -188,9 +188,8 @@ cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.examp
 cube deploy DEPLOYMENT_ID --directory ./my-cube-project
 ```
 
-`cube regions` lists the regions you can use, with their `NAME` and
-`PROVIDER`. `--target-platform` defaults to `aws`: for a region on another
-provider, set it to the region's `PROVIDER`. `deployments create` prints the new deployment; use its `id`
+`cube regions` lists the regions you can use; pass a region's `NAME` to
+`--region`. `deployments create` prints the new deployment; use its `id`
 as `DEPLOYMENT_ID`. The `update` command switches the deployment to CLI deploy
 mode, so that `cube deploy` can upload your project to it. `variables set`
 connects a data source before the first deploy; see your [data source's
@@ -211,10 +210,12 @@ curl -X POST \
   "https://YOUR_CUBE_HOST/build/api/v1/deployments"
 ```
 
-The first request lists the regions you can use, each with its `name` and
-`provider`. Set `targetPlatform` to the region's `provider`. Keep `cloudProvider`, `isManaged` and `creationStep` as in the
-example: they create a deployment that Cube runs. The response to the second
-request is the new deployment, with its `id`. See [List regions][ref-api-regions] and
+The first request lists the regions you can use; pass a region's `name` as
+`region`. Keep `cloudProvider`, `isManaged` and `creationStep` as in the
+example: they create a deployment that Cube runs. The request needs
+`targetPlatform`, but for such a deployment Cube sets it from the region's
+`provider`, whatever value you pass. The response to the second request is
+the new deployment, with its `id`. See [List regions][ref-api-regions] and
 [Create a deployment][ref-api-create] in the API reference.
 
 </Tab>
