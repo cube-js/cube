@@ -50,9 +50,12 @@ in the sync's `config`:
 | **Database name** | `database` | Name of the database that the sync creates and updates in Superset. The wizard fills in a name based on your deployment. |
 | **User name** | `user` | The Superset user from the [prerequisites](#prerequisites). |
 | **Password** | `password` | The user's password. |
-| **URL** | `url` | Address of your Superset instance, such as `superset.example.com`. The sync connects over HTTPS on port 443. For another port, a path, a `www.` host or plain HTTP, see [Limitations](#limitations). |
+| **URL** | `url` | Address of your Superset instance, such as `https://superset.example.com`. If Superset runs on another port or under a path, include them, such as `http://superset.example.com:8088/superset`, but leave out the path of a page that you copy the address from. A bare host, such as `superset.example.com`, connects over HTTPS on port 443. |
 
-{/* TODO: screenshot — Create sync wizard, Configuration step for Apache Superset with the Name, Database name, User name, Password and URL fields */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/83d73299-d8eb-4a45-a425-c1cd09551a6a/-/format/auto/-/quality/smart/sls-superset-configuration-light.png" alt="Create sync wizard on the Configuration step for Apache Superset with the Name, Database name, User name, Password and URL fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9e4914bb-3c11-4d1b-94dc-a369588ecce0/-/format/auto/-/quality/smart/sls-superset-configuration-dark.png" alt="Create sync wizard on the Configuration step for Apache Superset with the Name, Database name, User name, Password and URL fields" />
+</Frame>
 
 Cube signs in to Superset to test the connection, then shows the configuration
 it adds to your configuration file. Cube doesn't write the password to the
@@ -75,7 +78,7 @@ def semantic_layer_sync(ctx: dict) -> list[dict]:
       'config': {
         'user': 'mail@example.com',
         'password': os.environ['CUBE_SLS_SUPERSET_PASSWORD'],
-        'url': 'superset.example.com',
+        'url': 'https://superset.example.com',
         'database': 'Cube: production-deployment'
       }
     }
@@ -92,7 +95,7 @@ module.exports = {
         config: {
           user: "mail@example.com",
           password: process.env.CUBE_SLS_SUPERSET_PASSWORD,
-          url: "superset.example.com",
+          url: "https://superset.example.com",
           database: "Cube: production-deployment"
         }
       }
@@ -173,11 +176,6 @@ absolute path, `/cube/conf/certs/my-ca.pem`.
 
 ## Limitations
 
-- The wizard keeps only the host name from **URL**: it drops the port (such as
-  `:8088`), the path, a leading `www.` and `http://`. To reach Superset on
-  another port, under a path, on a `www.` host or over plain HTTP, create the
-  sync even if the connection test fails, then set `url` in the configuration
-  file to the full address, such as `http://superset.example.com:8088/superset`.
 - When you remove or rename a cube, view or member, the sync doesn't delete its
   dataset, column or metric. Delete it in Superset. [**Delete synced
   assets**][ref-sls-cleanup] deletes the whole database with all of its
