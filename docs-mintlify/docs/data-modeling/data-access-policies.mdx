@@ -308,10 +308,7 @@ key](#hidden-join-keys).
 ### Row filters through views {#row-level-access}
 
 When a user queries a view, Cube applies the row filters of the view and of the
-cubes behind it. It also applies the filters that `query_rewrite` adds. Inside a
-[subquery dimension](#subquery-dimensions), a view's row filters and
-`query_rewrite` filters apply only when the dimension sets
-`propagate_filters_to_sub_query`.
+cubes behind it. It also applies the filters that `query_rewrite` adds.
 
 <Info>
 
@@ -320,6 +317,10 @@ view returns only the rows that the row-level security of both the view and its
 tables allows.
 
 </Info>
+
+Inside a [subquery dimension](#subquery-dimensions), a view's row filters and
+`query_rewrite` filters apply only when the dimension sets
+`propagate_filters_to_sub_query`.
 
 ### Subquery dimensions
 
@@ -747,9 +748,9 @@ view(`orders_view`, {
 A join doesn't need the grant when any of these holds:
 
 - The join is on the `join_path` of a view member in the query.
-- The query reads both joined cubes through views.
-- A view member in the query references a member of the joined cube in its
-  `sql`, as `{customers.name}` in an `orders` member does.
+- The query reads both joined cubes through views. A member referenced in the
+  `sql` of a view member counts as read through the view: `{customers.name}` in
+  an `orders` member reads `customers`.
 - A view member in the query names a join path in its `sql`, such as
   `{customers.regions.city}` in an `orders` member. No join on that path needs
   the grant.
