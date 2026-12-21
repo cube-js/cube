@@ -129,6 +129,11 @@ expand **dbt project (optional)**.
 | **dbt target schema** | Required. The schema for models that don't declare one of their own. On Trino, the schema within the data source's catalog. See [Models in several schemas](/docs/integrations/dbt/generated-cubes#models-in-several-schemas). |
 | **dbt target (optional)** | The dbt target name the pull runs as, `dev` by default. Set it to your production target if your project picks schemas by target. |
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e9a40e71-f8a0-42fd-b5ff-81c51e813aa8/-/format/auto/-/quality/smart/dbt-project-fields-light.png" alt="dbt project card on the HTTPS token tab with the Repository URL, Access token (PAT), Project path, Branch (optional), dbt target schema and dbt target (optional) fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b6f63684-d4ac-4f29-91e7-aff5d14699da/-/format/auto/-/quality/smart/dbt-project-fields-dark.png" alt="dbt project card on the HTTPS token tab with the Repository URL, Access token (PAT), Project path, Branch (optional), dbt target schema and dbt target (optional) fields" />
+</Frame>
+
 Cube generates its own `profiles.yml` for each pull from the data source's
 connection, so the target name doesn't have to exist in your repository.
 
@@ -147,16 +152,14 @@ Choose the tab for how Cube authenticates to your Git host:
   repository into **Access token (PAT)**. On later edits, leave it blank to keep
   the stored token.
 
-  <Frame>
-    <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-light.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
-    <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/dbt-project-settings-dark.png" alt="dbt project card in Settings → Data sources with the HTTPS token tab selected and the Repository URL, Access token and Project path fields" />
-  </Frame>
-
 - **SSH key:** click **Generate SSH key**, then add the public key from
   **Deploy key** to the repository as a read-only deploy key. **Regenerate SSH key** replaces
   the key pair, so you register the new public key afterwards.
 
-  {/* TODO: screenshot — dbt project card on the SSH key tab, with the Deploy key field and the Regenerate SSH key button */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3553f1a8-2a87-4159-8cf6-ea38fadda0bd/-/format/auto/-/quality/smart/dbt-project-ssh-light.png" alt="dbt project card on the SSH key tab with the Repository URL field, the Deploy key and the Regenerate SSH key button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/52967a98-3ee5-49ed-bdaf-e7f403cef926/-/format/auto/-/quality/smart/dbt-project-ssh-dark.png" alt="dbt project card on the SSH key tab with the Repository URL field, the Deploy key and the Regenerate SSH key button" />
+  </Frame>
 
 Cube stores the credential encrypted and uses it only on the server.
 
@@ -167,6 +170,11 @@ Cube stores the credential encrypted and uses it only on the server.
 Click **Save dbt settings**, then **Test connection**. Cube checks that it can
 reach the repository and the branch with your credential. If the test fails,
 see [Test connection fails](#test-connection-fails).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0ff56349-d700-4ec5-b09c-d91aaa3be6d3/-/format/auto/-/quality/smart/dbt-project-actions-light.png" alt="Bottom of the dbt project card with its collapsed sections, from Pull options to Sync history, and the Test connection and Save dbt settings buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0986e1e5-3e1f-4b76-a62a-173ffa561fdd/-/format/auto/-/quality/smart/dbt-project-actions-dark.png" alt="Bottom of the dbt project card with its collapsed sections, from Pull options to Sync history, and the Test connection and Save dbt settings buttons" />
+</Frame>
 
 With an HTTPS token you can test before saving. With an SSH key, save first.
 Saving doesn't restart the deployment.
@@ -195,14 +203,20 @@ production.
 
 In the IDE header, open **Integrations → dbt → Pull**.
 
-{/* TODO: screenshot — IDE header with the Integrations menu open on dbt, showing Push and Pull */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/83063d2e-c7f0-4b43-92a0-48109cf41cd6/-/format/auto/-/quality/smart/dbt-integrations-menu-light.png" alt="IDE header in development mode with the Integrations menu open on dbt, showing Push and Pull" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a8b53a85-af8f-4385-baf3-2b03cb0804ff/-/format/auto/-/quality/smart/dbt-integrations-menu-dark.png" alt="IDE header in development mode with the Integrations menu open on dbt, showing Push and Pull" />
+</Frame>
 
 If the output folder already has files, the dialog warns you: the pull
 overwrites the generated cubes, including your edits to them, and deletes other
 files in that folder (see
 [Re-run a pull](/docs/integrations/dbt/generated-cubes#re-running-a-pull)).
 
-{/* TODO: screenshot — Pull from dbt models dialog with the overwrite warning and the Start pull button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cb4aa90c-0c8f-42b3-8990-52d46b1baedc/-/format/auto/-/quality/smart/dbt-pull-dialog-light.png" alt="Pull from dbt models dialog with the warning that the output folder already has files and the Start pull button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/66fe9e19-4731-4da3-95eb-fd142b91fad8/-/format/auto/-/quality/smart/dbt-pull-dialog-dark.png" alt="Pull from dbt models dialog with the warning that the output folder already has files and the Start pull button" />
+</Frame>
 
 </Step>
 
