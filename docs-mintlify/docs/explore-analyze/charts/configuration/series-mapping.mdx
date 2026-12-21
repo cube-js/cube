@@ -4,9 +4,10 @@ description: Choose what a bar, line, area or scatter chart plots — its measur
 ---
 
 On the **Fields** tab of a bar, line, area or scatter chart, you choose what
-the chart plots: the measures, the series each measure splits into, and the dimension
-they're drawn against. Every picker on the tab lists only the fields of the
-query in the workbook tab, so to plot a field, add it to the query first.
+the chart plots. You pick the measures, the series each measure splits into,
+and the dimension they're drawn against. Every picker on the tab lists only the
+fields of the query in the workbook tab. To plot a field, add it to the query
+first.
 
 Other chart types map their fields on their own **Fields** tab, described on
 the chart type's page: [pie](/docs/explore-analyze/charts/chart-types/pie),
@@ -39,11 +40,11 @@ mark type picker, which draws the measure as a **Bar**, **Line**, **Area** or
   />
 </Frame>
 
-To take a measure off the chart but keep it in the query, choose
-**Remove measure** in its **⋮** menu, or click **×** in its picker. To put it
-back, choose **Add measure** in the **⋮** menu of any **Measure** section: the
-new section gets the first measure of the query that isn't on the chart. A chart
-with one measure offers only **Add measure**.
+To take a measure off the chart and keep it in the query, choose
+**Remove measure** in its **⋮** menu or click **×** in its picker. To put it
+back, choose **Add measure** in the **⋮** menu of any **Measure** section. The
+new section gets the first measure of the query that isn't on the chart. A
+chart with one measure offers only **Add measure**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eac54af6-cfa6-4a70-8b1d-c0f8f6a39ee9/-/format/auto/-/quality/smart/chart-config-measure-menu-light.png" alt="Measure 1 section of the Fields tab with its ⋮ menu open, offering Add measure and Remove measure" />
@@ -52,14 +53,15 @@ with one measure offers only **Add measure**.
 
 With two or more measures, the sections are numbered **Measure 1**,
 **Measure 2** and so on. You can drag a section by the grip next to its title to
-change the order of the measures. A measure's place in the order sets its default line
-style, and its default shape when it's drawn as points.
+change the order of the measures. A measure's place in the order sets its
+default color and line style, and its default shape when it's drawn as points.
 
 ## Split a measure into series
 
-To draw one series for each value of a dimension, such as one line for each
-status, pick the dimension in **Break down by** under the measure. Click **×**
-in the picker to draw the measure as one series again.
+To draw one series for each value of a dimension, pick the dimension in
+**Break down by** under the measure. For example, pick a status dimension to
+draw one line for each status. Click **×** in the picker to draw the measure as
+one series again.
 
 <Frame>
   <img
@@ -79,26 +81,32 @@ by different dimensions, or split one and not the other. The series of a
 broken-down measure take their colors from a palette (see
 [color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking)).
 
-On a bar or area measure, the icons next to **Break down by** choose how the
-series are placed: stacked or stacked to 100%, side by side for bars, or
-overlaid for areas (see
+On a bar or area measure, use the icons next to **Break down by** to place the
+series. You can stack them or stack them to 100%. Bars can also go side by
+side, and areas can overlap (see
 [series configuration](/docs/explore-analyze/charts/configuration/series-configuration#stacking-override)).
 
 ## Choose the dimension
 
-In the **Dimension** section, you pick the field every measure is drawn against: the
-categories along the X axis, or along the Y axis on a horizontal chart.
+In the **Dimension** section, you pick the field every measure is drawn
+against. Its values run along the X axis, or along the Y axis on a horizontal
+chart.
 
 Depending on the dimension, rows to adjust it appear under the picker:
 
-- **Sort**, for a category: **None** keeps the order of the query result,
-  **Ascending** and **Descending** sort by the dimension's values, and
-  **Y-axis ascending** and **Y-axis descending** sort by the measure. Sorting
-  by the measure is unavailable while a measure has a
-  [trend line](/docs/explore-analyze/charts/configuration/series-configuration#trend-line).
-- **Time unit**, for a time dimension the query doesn't group by a
-  granularity: the unit the axis groups values by, such as **Month** or
-  **Year**.
+- **Sort**, for a category, sets the order of the categories. **None** keeps
+  the order of the query result. **Ascending** and **Descending** sort by the
+  dimension's values, and **Ascending** is the default. **Y-axis ascending**
+  and **Y-axis descending** sort by the measure. On a horizontal chart, they're **X-axis ascending** and
+  **X-axis descending**.
+- **Time unit** sets the unit the axis groups dates by, such as **Month** or
+  **Year**. It appears when the query doesn't group the time dimension by a
+  granularity.
+
+Sorting by the measure is unavailable while a measure has a
+[trend line](/docs/explore-analyze/charts/configuration/series-configuration#trend-line),
+because a trend line follows the dimension's order. Turn the trend line off to
+sort by the measure.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6e1f92f5-fdf1-48f5-8d0c-85fe0dfb4687/-/format/auto/-/quality/smart/chart-config-sort-trend-light.png" alt="Dimension section of the Fields tab with Users Age as the dimension and the Sort menu open, where Y-axis ascending and Y-axis descending are unavailable with the note Turn off trend lines to sort by value" />
@@ -107,10 +115,10 @@ Depending on the dimension, rows to adjust it appear under the picker:
 
 ## Plot one measure against another
 
-To plot one measure against another, pick the second measure in the
-**Dimension** picker. You can do this on a bar, line or area chart too: the
-chart becomes a scatter chart, the section is renamed **Other measure**, and
-the other measure goes along the X axis. Two more sections appear:
+To see how two measures relate, such as revenue against order count, pick the
+second measure in the **Dimension** picker. The chart becomes a scatter chart,
+with the other measure along the X axis, and the **Dimension** section is
+renamed **Other measure**. Two more sections appear:
 
 - **Points**, where **One point per** chooses what each point stands for:
   **Each row** of the result, which is the default, or each value of the
@@ -129,13 +137,14 @@ for more on this kind of chart.
 
 With two or more measures, each **Measure** section has a pair of axis icons
 next to the mark type: **Left axis** and **Right axis**. Put a measure on the
-right axis when its values are on a different scale from the others, such as
-revenue next to an order count. On a horizontal chart, the pair is
-**Bottom axis** and **Top axis**.
+right axis when its values are on a different scale from the others. For
+example, put revenue there next to an order count. On a horizontal chart, the
+pair is **Bottom axis** and **Top axis**.
 
-When Cube adds a measure to the chart, it picks the axis by itself: the first
-measure's axis, or the other one when the new measure's largest absolute value
-is 10 or more times larger or smaller than the first measure's.
+When you add a measure to the query, Cube puts it on the first measure's axis.
+It picks the other axis instead when the new measure's largest absolute value
+is 10 or more times larger or smaller than the first measure's. **Add measure**
+in the **⋮** menu puts the new measure on the last measure's axis.
 
 The **Style** tab then has a section for each axis in use. See
 [axes](/docs/explore-analyze/charts/configuration/axes) for the settings of the
@@ -143,10 +152,12 @@ second axis.
 
 ## Turn the chart sideways
 
-**Orientation** at the top of the **Fields** tab turns the whole chart:
-**Vertical** draws the measures up the Y axis, and **Horizontal** draws them
-along the X axis, with the dimension down the Y axis. The control is
-unavailable until the chart has a measure and a dimension.
+Turn a bar chart sideways when its category labels are long, so they have room
+to read in full. **Orientation** at the top of the **Fields** tab turns the
+whole chart. **Vertical** draws the measures up the Y axis. **Horizontal**
+draws them along the X axis, with the dimension down the Y axis. The control is
+unavailable until the chart has a measure and a dimension. A scatter chart has
+no **Orientation**.
 
 ## Split the chart into panels and pick tooltip fields
 
