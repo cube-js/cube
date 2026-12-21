@@ -182,10 +182,11 @@ Choosing **Approved only** approves every listed model, so only an agent on a
 model the page doesn't list stops working (see [Limitations](#limitations)).
 To change the list, select models and click **Remove approval** or
 **Approve**. **Remove approval** is unavailable when it would leave no LLM
-approved, because every agent needs one. Your own LLMs count, but `auto` can't
-run on them: before you leave only your own models approved, see
-[Approve only your own models](#approve-only-your-own-models). A model added later, by Cube or by
-you, starts unapproved.
+approved, because every agent needs one. One of your own LLMs is enough to
+keep it available, but `auto` can't run on it: before you leave only your own
+models approved, see
+[Approve only your own models](#approve-only-your-own-models). A model added
+later, by Cube or by you, starts unapproved.
 
 <Frame>
   <img
@@ -252,10 +253,9 @@ describes. Then remove approval from the hosted models.
 
 ### Set the list from the CLI or API
 
-The list you send replaces the current one, so to change one entry, start from
-`allowedAgentModels` in the output of
-[`cube tenant settings`](/reference/cli/administration#tenant-settings). A
-non-empty list is **Approved only**, and an empty list is **All models**. Each
+The list you send replaces the current one, so to change one entry, read
+`allowedAgentModels` from the current settings and send the whole list back
+with your change. A non-empty list is **Approved only**, and an empty list is **All models**. Each
 entry is a hosted [`llm`](#llm) or
 [`small_llm`](/admin/ai/bring-your-own-model#small-llm) name, or `byom:<id>`
 for one of your own models. The `<id>` is in the **ID** column of
@@ -265,15 +265,19 @@ for one of your own models. The `<id>` is in the **ID** column of
 <Tab title="CLI">
 
 ```bash
+cube tenant settings
 cube tenant update --data '{"allowedAgentModels": ["claude_5_5_sonnet", "claude-haiku-5-5", "byom:12"]}'
 ```
 
-See [`tenant update`](/reference/cli/administration#tenant-update).
+See [`tenant settings`](/reference/cli/administration#tenant-settings) and
+[`tenant update`](/reference/cli/administration#tenant-update).
 
 </Tab>
 <Tab title="API">
 
-Send `allowedAgentModels` to
+Read `allowedAgentModels` from
+[Get tenant settings](/api-reference/tenant-settings/get-tenant-settings), then
+send the list to
 [Update tenant settings](/api-reference/tenant-settings/update-tenant-settings):
 
 ```json
@@ -297,8 +301,8 @@ The `runtime` property picks how the agent answers:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
-- `chassis`, on Cube 1.8.45 or later, is the newer runtime that succeeds `plain`
-  and `reasoning`. It places each
+- `chassis`, on Cube 1.8.45 or later, succeeds `plain` and `reasoning`. It
+  places each
   [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
   the paragraph of the answer that discusses it.
 
@@ -399,7 +403,6 @@ suggestions:
   Under [Approved only](#approve-models), an agent with `llm` set to either
   fails. Pick a listed model instead.
 - `gpt_5` isn't listed in **Admin → Models** for most accounts, so choosing
-  **Approved only** doesn't approve it. To approve it, get the current list
-  from [`cube tenant settings`](/reference/cli/administration#tenant-settings)
+  **Approved only** doesn't approve it. To approve it, read the current list
   and send it back with `gpt_5` added,
   [through the CLI or API](#set-the-list-from-the-cli-or-api).
