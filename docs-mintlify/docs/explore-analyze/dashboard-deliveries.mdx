@@ -41,11 +41,12 @@ To keep an open dashboard current, for example on a wall display, use
 
 Click the calendar button in the toolbar of the dashboard builder to open the
 sidebar. A published dashboard has the same button while it has schedules
-you can see. What you can do in the sidebar depends on your permission on the
-workbook:
+you can see. What you can do in the sidebar depends on your
+[access level][ref-access-levels] on the workbook:
 
-- **Edit** or **Manage** lets you run, pause, check, and delete schedules.
-- **View only** lets you see the schedules, under **Deliveries and alerts**,
+- **Can edit** or **Full access** lets you run, pause, check, and delete
+  schedules.
+- **Can view** lets you see the schedules, under **Deliveries and alerts**,
   and [stop the emails](#subscribing-to-notifications) they send you.
 
 <Frame>
@@ -84,7 +85,7 @@ Each card shows what the schedule does and how its last run went:
 - **Control values:** the [control values](#control-values) the schedule
   sets, for example "Control values: Status is completed · Region cleared".
 - **Channels:** how a [notification](#notifications) goes out, for example
-  "Email · #sales". People with **View only** see "Slack" in place of the
+  "Email · #sales". People with **Can view** see "Slack" in place of the
   channel names.
 - **Last check:** on an alert, the outcome of its last check. See
   [Following an alert in the sidebar][ref-following-alert].
@@ -169,7 +170,7 @@ notification.
 
 ## Run, pause, or delete a schedule
 
-With **Edit** or **Manage** permission on the workbook, use the buttons on a
+With **Can edit** or **Full access** on the workbook, use the buttons on a
 schedule's card:
 
 | Action | Shown on | What it does |
@@ -277,15 +278,16 @@ the calendar button on the published dashboard.
 To find a schedule, search by its dashboard title or its schedule text, such
 as "Weekly" or "UTC". Click the **Dashboard** or **Schedule** header to sort
 the list. **Schedule** sorts by frequency, then by day, time of day, and time
-zone. With **Edit** or **Manage** permission, hover a row to reveal **Edit**.
-It opens the dashboard in the builder; it doesn't edit the schedule.
+zone. With **Can edit** or **Full access** on a row's workbook, hover the row
+to reveal **Edit**. It opens the dashboard in the builder; it doesn't edit the
+schedule.
 
-What you can do with a row depends on your permission on its workbook:
+What you can do with a row depends on your access level on its workbook:
 
-- **Edit** or **Manage** lets you pause the schedule with the row's switch,
-  and run, check, or delete it from the row's menu. Admins can do
+- **Can edit** or **Full access** lets you pause the schedule with the row's
+  switch, and run, check, or delete it from the row's menu. Admins can do
   this on every row.
-- **View only** lets you stop the schedule's emails with its switch in the
+- **Can view** lets you stop the schedule's emails with its switch in the
   **Subscribe** column. The column appears when the list holds at least one
   schedule you can only view.
 
@@ -364,10 +366,10 @@ delete the task.
 ## Stop receiving a schedule's emails {#subscribing-to-notifications}
 
 To stop a schedule's emails, use the **Unsubscribe** link at the bottom of
-one. With **Edit** or **Manage** permission on the workbook, use only the link:
+one. With **Can edit** or **Full access** on the workbook, use only the link:
 your switch on the card pauses the schedule for everyone.
 
-With **View only** permission, you can also turn off the switch on the
+With **Can view** on the workbook, you can also turn off the switch on the
 schedule's card in the sidebar of the published dashboard, or in the
 **Subscribe** column of the
 [Refreshes, deliveries and alerts](#viewing-all-scheduled-refreshes) tab. The
@@ -392,11 +394,12 @@ With the Explorer [role][ref-roles] or higher, ask the agent in
 open, for example "What alerts are on the Sales dashboard?". Only a schedule's
 owner sees the values its last alert check read.
 
-With **Edit** or **Manage** permission on the dashboard's workbook as well,
-you can also ask who receives a schedule, or ask the agent to delete it. The
+With **Can edit** or **Full access** on the dashboard's workbook as well, you
+can also ask who receives a schedule, or ask the agent to delete it. The
 chat on a published dashboard and embedded chat can't find or delete
 schedules.
 
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
