@@ -103,9 +103,10 @@ range then follows both keys, and a key you don't set is `true`.
 ### Several values
 
 Only `equals`, `not_equals` and `between` take a list. Every other `type` that
-reads a value takes one, including the `in_…` and `not_in_…` types. The
-dashboard [ignores](#why-a-link-value-is-ignored) a link that gives it a list of
-two or more, with no message. A list with one value counts as that value.
+reads a value takes one, including the `in_…` and `not_in_…` types. A link
+that gives one of those types a list of two or more is
+[ignored](#why-a-link-value-is-ignored), with no message. A list with one value
+counts as that value.
 
 On `equals` and `not_equals`, the list holds alternatives, on any type of dimension.
 This link shows the orders that are shipped or processing:
@@ -154,10 +155,11 @@ parameter, such as a **SQL expression** parameter, changes nothing.
 ## Time granularity switchers
 
 `tg_<semantic_view>.<dimension>` sets a [time granularity
-switcher][ref-tg-switcher] to a granularity, written in lowercase:
-`tg_orders.created_at=week`. It must be one of the switcher's [allowed
-granularities][ref-allowed-granularities]: `day`, `week`, `month`, `quarter`,
-`year`, and `second`, `minute` and `hour` where the time dimension has them.
+switcher][ref-tg-switcher] to one of its [allowed
+granularities][ref-allowed-granularities], written in lowercase:
+`tg_orders.created_at=week`. The built-in granularities are `day`, `week`,
+`month`, `quarter` and `year`, and `second`, `minute` and `hour` where the time
+dimension has them.
 
 Write a custom granularity by its name in the data model, not its title:
 `tg_orders.created_at=fiscal_year`.
@@ -242,10 +244,11 @@ everyone:
   [Filters on one field in different tabs](#filters-on-one-field-in-different-tabs)
   describes.
 - **User attribute values stay out.** A value from a [user
-  attribute][ref-user-attribute-default] is never in the link, whether it set a
+  attribute][ref-user-attribute-default] isn't in the link, whether it set a
   filter or a switcher directly or through a [parent
   control][ref-parent-controls]. The recipient sees their own attribute
-  values.
+  values. Switching tabs is the exception here too: when it puts a tab filter's
+  default in the link, a default from a user attribute goes in with your value.
 - **Every pick goes in.** Picks in several controls all go into the link,
   including the values a parent control's preset sets.
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
@@ -274,8 +277,7 @@ A dashboard applies the parameters on top of its controls' defaults:
 | `f_`, `tg_`, `ms_` | ✅ | ✅ |
 | `p_`, `dc_` | ✅ | ❌ |
 
-[Embedded][ref-embed-url-filters] published dashboards read them too. In the
-dashboard builder, changing a control doesn't rewrite the URL.
+In the dashboard builder, changing a control doesn't rewrite the URL.
 
 A link value wins over a parent control's preset. When the parent opens on its
 own preset, the controls the link sets keep the link's values. Every other
@@ -327,8 +329,7 @@ The dashboard ignores these parameters with no message:
 A filter whose [**Allowed operators**][ref-allowed-operators] leave out the
 link's `type` doesn't take the value, and opens on its default. The value goes
 to another filter on the field that allows the `type`, as [described
-below](#several-filters-on-one-field). With no such filter, the dashboard shows
-"Unable to filter by". For this check, the `in_…` types count as `is`, and the
+below](#several-filters-on-one-field). For this check, the `in_…` types count as `is`, and the
 `not_in_…` types as `is not`.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
@@ -356,7 +357,8 @@ When a link arrives, its value lands on these filters:
 
 - **A link without a `type`** lands on every enabled filter, each under its own
   condition. `{"value":"processing"}` gives `is processing` on the two `is`
-  filters and `contains processing` on the `contains` one.
+  filters and `contains processing` on the `contains` one. A list of two or
+  more lands only on the filters [that take a list](#several-values).
 - **A link with a `type`** lands on the enabled filters with that condition.
   When no enabled filter has it, the value lands on the first enabled filter on
   the field.
@@ -369,8 +371,9 @@ When a link arrives, its value lands on these filters:
   `is processing` on the third filter.
 
 The same applies to a value sent with
-[`cube:action:set-filter`][ref-action-set-filter] or set by the [Dashboard
-Agent][ref-dashboard-agent].
+[`cube:action:set-filter`][ref-action-set-filter]. A value that the [Dashboard
+Agent][ref-dashboard-agent] sets lands the same way, within the limits in
+[Changing filters and controls](/docs/explore-analyze/dashboards/dashboard-agent#changing-filters-and-time-granularity).
 
 When a viewer clears one filter while another enabled filter on the field
 still has a value, the link records the condition of the filter they cleared:
@@ -408,8 +411,8 @@ With filters in tabs:
   - with none, the link loses the field.
 
   When the shown filter has no value, a filter on the dashboard itself on that
-  field is cleared. A [required filter][ref-required-filters] goes back to its
-  default instead.
+  field is cleared, or goes back to its default when it is a [required
+  filter][ref-required-filters].
 - **A field you haven't changed** stays out of the link, so each filter keeps
   its own default.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
@@ -425,8 +428,7 @@ With filters in tabs:
 - **A cleared `is null` filter beside a filter with a value isn't kept on
   reload.** Conditions that take no value, such as `is null`, have no empty
   form, so the link leaves the field out, and a reload opens that filter on its
-  published value. When no other filter on the field has a value, the link
-  records the clear as `{"value":[]}` and a reload keeps it.
+  published value.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
