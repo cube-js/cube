@@ -7,7 +7,6 @@ import {
   getHttpAgentForProxySettings
 } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
-import jwkToPem from 'jwk-to-pem';
 import { JWTOptions } from './interfaces';
 
 const HEADER_REGEXP = /([a-zA-Z][a-zA-Z_-]*)\s*(?:=(?:"([^"]*)"|([^ \t",;]*)))?/g;
@@ -52,6 +51,13 @@ function parseCacheControl(header: string) {
   return result;
 }
 
+/**
+ * Returns the SPKI PEM of the public key. A private JWK yields its public half.
+ */
+export function jwkToPublicKeyPem(jwk: crypto.JsonWebKey): string {
+  return <string>crypto.createPublicKey({ key: jwk, format: 'jwk' }).export({ type: 'spki', format: 'pem' });
+}
+
 export type JWKsFetcherOptions = Pick<BackgroundMemoizeOptions<any, any>, 'onBackgroundException'>;
 
 export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOptions) => {
@@ -73,7 +79,7 @@ export const createJWKsFetcher = (jwtOptions: JWTOptions, options: JWKsFetcherOp
         throw new Error('Unable to find kid inside JWK');
       }
 
-      result.set(jwk.kid, jwkToPem(jwk));
+      result.set(jwk.kid, jwkToPublicKeyPem(jwk));
     }
 
     let lifeTime = 0;
