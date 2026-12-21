@@ -187,13 +187,15 @@ The swapped-in member takes the replaced member's place in the chart, so the col
 
 ### When a chart can't take the switch {#when-a-chart-cant-take-the-switch}
 
-A chart that can't take the switch keeps showing the member it was built on, with a notice that the switch couldn't be applied. Usually the chart's query isn't made of semantic members, such as a hand-written query or one with a `JOIN` or `UNION`. Cube can't relabel such a chart, so it leaves the chart as it is rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
+A chart that can't take the switch keeps showing the member it was built on, rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
 
-{/* TODO: screenshot — a chart on a published dashboard with the notice that the field switcher couldn't be applied */}
+A chart on an [advanced query][ref-advanced-queries], such as a hand-written query or one with a `JOIN` or `UNION`, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
 
-A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no notice.
+A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no warning icon.
 
-A chart with a [period comparison][ref-period-comparison] switches its comparison too. If the comparison can't follow the switch, the chart switches and hides the comparison, with a notice that says so.
+On any other chart, Cube changes the chart's query and the way the chart labels and formats its columns together. In the rare case that it can change only one of them, it changes neither, and the chart shows the crossed-out sliders [warning icon][ref-incompatible-controls].
+
+A chart with a [period comparison][ref-period-comparison] switches its comparison too. If the comparison can't follow the switch, the chart switches and hides the comparison, and shows the same [warning icon][ref-incompatible-controls].
 
 ## Which value a switcher opens on
 
@@ -220,9 +222,11 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 
 - A switcher whose [default granularity](#default-granularity) the data model [no longer defines](#granularities-no-longer-defined) still opens on it, and its charts show the data source's error instead of data. Uncheck that granularity in the switcher's settings and save, or pick another default granularity.
 
+[ref-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-granularities]: /docs/data-modeling/dimensions
+[ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values

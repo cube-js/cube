@@ -178,7 +178,7 @@ Every control offers at most one of two actions in the control itself, beside it
 
 | Action | When it shows | What it does |
 |---|---|---|
-| **Clear** (✕) | The control has a value. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) never shows it, and neither does a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters). | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
+| **Clear** (✕) | The control has a value, and **Reset to default** doesn't apply. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) never shows it, and neither does a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters). | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
 | **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ. On a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked), ↩ shows whenever the viewer has changed or cleared the filter. | Puts the control back on that published value, or, on a filter whose default is resolved from the data, on the value the data resolves to. |
 
 <Frame>
@@ -230,7 +230,7 @@ in a tab][ref-controls-in-a-tab].
 
 A chart that can't apply a control's type skips every control of that type,
 except a `top` or `bottom` filter, which is skipped alone. A field switcher
-that can't be applied says so on the chart. See [Incompatible
+leaves a chart it can't be applied to as it was built. See [Incompatible
 controls][ref-incompatible-controls].
 
 ### Controls mapping

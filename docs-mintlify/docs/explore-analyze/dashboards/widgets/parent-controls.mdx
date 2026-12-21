@@ -233,7 +233,7 @@ Its menu lists:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/22560981-2751-4e3d-972f-ab86a515f4ee/-/format/auto/-/quality/smart/viewer-presets-menu-dark.png" alt="Published dashboard with the Control values changed button's menu open on Reset to published defaults, Add to My presets and Add to new Parent control" />
 </Frame>
 
-An add names and fills its presets as [the builder's](#save-preset) does, but writes nothing to the dashboard: no draft change and no new version. A new parent control is titled **Presets**, or **Presets 2** and so on when a parent control on the dashboard already has that title, and holds **Default**, which resets every control, and **Preset**. Adding to an existing one adds **Preset 2** and so on, with **Default** before it when none of its presets resets every control. Unlike in the builder, the controls keep the values the viewer picked, the parent control shows the new preset as picked, and the button goes away. The parent control's settings open on the new preset's tab: each control the viewer changed is **Set to** the value it holds (**Clear**, for one they cleared), and every other control is **Reset to default**. **Cancel** closes the settings and keeps the preset.
+An add names and fills its presets as [the builder's](#save-preset) does, but writes nothing to the dashboard: no draft change and no new version. A new parent control is titled **Presets**, or **Presets 2** and so on when a parent control on the dashboard already has that title, and holds **Default**, which resets every control, and **Preset**. Adding to an existing one also adds **Default** before the new preset when none of its presets resets every control. Unlike in the builder, the controls keep the values the viewer picked, the parent control shows the new preset as picked, and the button goes away. The parent control's settings open on the new preset's tab: each control the viewer changed is **Set to** the value it holds (**Clear**, for one they cleared), and every other control is **Reset to default**. **Cancel** closes the settings and keeps the preset.
 
 While an add is being saved, the button shows a spinner and can't be pressed. If the save fails, the toast *Couldn't save your preset* appears, nothing is added, and the controls keep their values, so the viewer can try again. If the viewer's parent controls can't be loaded, the toast *Couldn't load your presets* appears, the menu lists no **Add to** items, and **Add to new Parent control** is greyed out with the same words under it.
 
@@ -241,14 +241,19 @@ A [cross-filter][ref-cross-filtering] is not a control value. It doesn't show th
 
 ### Where they appear {#where-viewer-parent-controls-appear}
 
-On a dashboard with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, the viewer's parent controls are its first cells, oldest first, followed by the controls they added and the add button. A widget that lets viewers add no control type shows them too, with no add button. On a dashboard without one, a strip across the full width of the dashboard appears at its very top, above every other widget, once the viewer has a parent control of their own, and the other widgets move down to make room. The strip is 2 rows tall and grows by 2 rows for each further line of cells. Deleting the viewer's last parent control removes it, and the widgets move back up. Nothing is reserved while the viewer's parent controls load, so the strip, or the cells in the widget, appear a moment after the dashboard does.
+On a dashboard with a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, the viewer's parent controls are its first cells, oldest first, followed by the controls they added and the add button. A widget that lets viewers add no control type shows them too, with no add button.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2c16ff99-d7a5-42fb-9e9b-823c3d719442/-/format/auto/-/quality/smart/viewer-parent-dynamic-controls-light.png" alt="Published dashboard with the viewer's My presets parent control and the Filter: Status they added as the first cells of the Dynamic controls widget, followed by Add filter and Promote to dashboard, above the dashboard's City filter" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1d7ba738-e526-4eb9-8dd9-69eb49bd666e/-/format/auto/-/quality/smart/viewer-parent-dynamic-controls-dark.png" alt="Published dashboard with the viewer's My presets parent control and the Filter: Status they added as the first cells of the Dynamic controls widget, followed by Add filter and Promote to dashboard, above the dashboard's City filter" />
+</Frame>
+
+On a dashboard without a Dynamic controls widget, a strip across the full width of the dashboard appears at its very top, above every other widget, once the viewer has a parent control of their own, and the other widgets move down to make room. The strip is 2 rows tall and grows by 2 rows for each further line of cells. Deleting the viewer's last parent control removes it, and the widgets move back up. Nothing is reserved while the viewer's parent controls load, so the strip, or the cells in the widget, appear a moment after the dashboard does.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9619f2ea-cae6-4ecf-ad47-13c84264cb47/-/format/auto/-/quality/smart/viewer-parent-strip-light.png" alt="Published dashboard with the viewer's My presets parent control in a strip at the top, above the dashboard's Status, Created at and State filters" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6fd08ca4-6f62-49c5-9777-dcfe58ddbc44/-/format/auto/-/quality/smart/viewer-parent-strip-dark.png" alt="Published dashboard with the viewer's My presets parent control in a strip at the top, above the dashboard's Status, Created at and State filters" />
 </Frame>
-
-{/* TODO: screenshot — a viewer's own parent controls as the first cells of the Dynamic controls widget */}
 
 ### Picking, editing and deleting {#using-viewer-parent-controls}
 
