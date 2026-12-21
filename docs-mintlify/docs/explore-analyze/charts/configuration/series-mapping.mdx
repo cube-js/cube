@@ -18,9 +18,12 @@ the chart type's page: [pie](/docs/explore-analyze/charts/chart-types/pie),
 
 ## Plot measures
 
-Each measure on the chart has its own **Measure** section. Pick the measure in
-the section's first picker. Next to it is the mark type picker, which draws the
-measure as a **Bar**, **Line**, **Area** or **Point** (see
+On a bar, line or area chart, Cube puts each measure of the query on the chart
+in its own **Measure** section. A measure you add to the query later gets a new
+section too, with the same mark type as the last measure. To show another
+measure in a section, pick it in the section's first picker. Next to it is the
+mark type picker, which draws the measure as a **Bar**, **Line**, **Area** or
+**Point** (see
 [series configuration](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)).
 
 <Frame>
@@ -36,9 +39,11 @@ measure as a **Bar**, **Line**, **Area** or **Point** (see
   />
 </Frame>
 
-To add a measure to the chart, click **⋮** next to a **Measure** section and
-choose **Add measure**. To take a measure off the chart, choose
-**Remove measure** in its **⋮** menu, or click **×** in its picker. A chart with one measure offers only **Add measure**.
+To take a measure off the chart but keep it in the query, choose
+**Remove measure** in its **⋮** menu, or click **×** in its picker. To put it
+back, choose **Add measure** in the **⋮** menu of any **Measure** section: the
+new section gets the first measure of the query that isn't on the chart. A chart
+with one measure offers only **Add measure**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eac54af6-cfa6-4a70-8b1d-c0f8f6a39ee9/-/format/auto/-/quality/smart/chart-config-measure-menu-light.png" alt="Measure 1 section of the Fields tab with its ⋮ menu open, offering Add measure and Remove measure" />
@@ -120,6 +125,10 @@ next to the mark type: **Left axis** and **Right axis**. Put a measure on the
 right axis when its values are on a different scale from the others, such as
 revenue next to an order count. On a horizontal chart, the pair is
 **Bottom axis** and **Top axis**.
+
+When Cube adds a measure to the chart, it picks the axis by itself: the first
+measure's axis, or the other one when the new measure's largest absolute value
+is 10 or more times larger or smaller than the first measure's.
 
 The **Style** tab then has a section for each axis in use. See
 [axes](/docs/explore-analyze/charts/configuration/axes) for the settings of the
