@@ -166,29 +166,38 @@ in the heading and in the **Tools** column of the list.
 
 ## Choose whose account the agent uses {#credentials}
 
-A connector calls the external service either with the account you connected it with or
-with each user's own account. When each user connects their own account, the service
-applies that user's access and records actions under their name.
+An OAuth 2.0 connector calls the external service either with the account you connected
+it with or with each user's own account. When each user connects their own account, the
+service applies that user's access and records actions under their name. Other connectors
+always call the external service with the credential you entered for them, or with none
+for **No authentication**, so their page has no **Credentials** section.
 
-On the connector's page, under **Credentials**, set
-**Use as organization service account**:
+On the connector's page, check under **Connection** that the connector is connected and
+uses OAuth 2.0. Then, under **Credentials**, set **Use as organization service account**:
 
 - **On:** every user's tool calls use the account you connected. Connecting the connector
   from the **MCP connectors** page or the directory turns this on. Connecting your own
   account in chat or on **Connected accounts** doesn't change it.
-- **Off:** on an OAuth 2.0 connector, each user connects their own account before the
-  agent can use the tools for them. Users connect
-  [in chat or on **Connected accounts**](#connect-your-own-account).
+- **Off:** each user connects their own account before the agent can use the tools for
+  them. Users connect [in chat or on **Connected accounts**](#connect-your-own-account).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e2f62db4-bfb7-4ece-8c88-53cf04da7b25/-/format/auto/-/quality/smart/connector-credentials-light.png"
+    alt="Connection section of an OAuth 2.0 MCP connector's page with its status, server URL and authentication method, and the Credentials section with the Use as organization service account switch"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/62340091-4154-4104-b5d4-d2dcd8653762/-/format/auto/-/quality/smart/connector-credentials-dark.png"
+    alt="Connection section of an OAuth 2.0 MCP connector's page with its status, server URL and authentication method, and the Credentials section with the Use as organization service account switch"
+  />
+</Frame>
 
 With the setting off, keep the connector connected. The agent offers only the tools of a
-connected connector, and the tool list you choose comes from your connection. You also
+connected connector, and Cube discovers its tools through that connection. You also
 connect your own account, like every other user, before the agent can use the tools for
 you.
-
-Above **Credentials**, under **Connection**, you can check the connector's status and
-server URL.
-
-{/* TODO: screenshot — MCP connector page with the Connection section (Status, Server URL, Authentication) and the Credentials section with the Use as organization service account toggle */}
 
 ## Connect your own account {#connect-your-own-account}
 
@@ -260,6 +269,3 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
 - Reconnecting a connector, from the directory or with **Connect** after **Disconnect**,
   allows all of its tools again and turns **Use as organization service account** back on.
   After you reconnect, review the tools and the credentials setting.
-- Turning off **Use as organization service account** on a connector that doesn't use
-  OAuth 2.0 makes every tool call fail, because only OAuth 2.0 connectors have a per-user
-  connection. Keep it on for those connectors.
