@@ -178,8 +178,9 @@ How it works and what to expect:
   filters, the agent can change the field when any of them is **Visible**. The
   value then lands on the field's enabled filters whose condition, such as `is`
   or `contains`, matches the one the agent applies, Hidden ones included, or on
-  the first enabled filter when none matches, [as a link's
-  does][ref-several-filters].
+  the first enabled filter when none matches. When those filters' **Allowed
+  values** keep none of it, the value also lands on the first other enabled
+  filter on the field that keeps it, [as a link's does][ref-several-filters].
 - **A control in a tab changes that tab's charts only.** The agent changes the
   controls on the tabs you have open, never one in a tab you haven't opened,
   and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
@@ -224,8 +225,10 @@ How it works and what to expect:
   share or bookmark the filtered view — but **not** saved to the dashboard. They
   don't affect what other viewers see, and the author's saved defaults are left
   untouched. A filter the agent clears is recorded in the URL as cleared, as
-  one you clear yourself is, so reloading the page keeps it empty instead of
-  bringing back its default. A preset you ask it to save is kept, for you
+  one you clear yourself is. Reloading the page keeps it empty instead of
+  bringing back its default, except in the case listed under
+  [Limitations](/docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations).
+  A preset you ask it to save is kept, for you
   alone; see [Your own presets](#your-own-presets). The controls you added can
   also be moved into the dashboard's draft; see [Promoting the controls you
   added](#promoting-the-controls-you-added).
