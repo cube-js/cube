@@ -182,11 +182,10 @@ Choosing **Approved only** approves every listed model, so only an agent on a
 model the page doesn't list stops working (see [Limitations](#limitations)).
 To change the list, select models and click **Remove approval** or
 **Approve**. **Remove approval** is unavailable when it would leave no LLM
-approved, because every agent needs one. One of your own LLMs is enough to
-keep it available, but `auto` can't run on it: before you leave only your own
-models approved, see
-[Approve only your own models](#approve-only-your-own-models). A model added
-later, by Cube or by you, starts unapproved.
+approved, because every agent needs one. An approved LLM of your own counts.
+`auto` can't run on your own models, so before you leave only your own models
+approved, see [Approve only your own models](#approve-only-your-own-models). A
+model added later, by Cube or by you, starts unapproved.
 
 <Frame>
   <img
@@ -249,7 +248,9 @@ set it to one of your own models of type **Small LLM**. In a
 [multi-agent setup](/admin/ai/multi-agent), Auto runs on `auto`, so also set a
 default agent and turn off **Let users choose Auto**, as
 [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
-describes. Then remove approval from the hosted models.
+describes. Then approve the models you assigned, and remove approval from the
+hosted models. Approve your own LLM first: while it is unapproved,
+**Remove approval** stays unavailable for the last hosted LLM.
 
 ### Set the list from the CLI or API
 
