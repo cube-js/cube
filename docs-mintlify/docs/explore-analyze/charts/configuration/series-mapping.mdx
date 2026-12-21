@@ -96,17 +96,18 @@ Depending on the dimension, rows to adjust it appear under the picker:
 
 - **Sort**, for a category, sets the order of the categories. **None** keeps
   the order of the query result. **Ascending** and **Descending** sort by the
-  dimension's values, and **Ascending** is the default. **Y-axis ascending**
-  and **Y-axis descending** sort by the measure. On a horizontal chart, they're **X-axis ascending** and
-  **X-axis descending**.
+  dimension's values. **Y-axis ascending** and **Y-axis descending** sort by
+  the measure, and on a horizontal chart they're **X-axis ascending** and
+  **X-axis descending**. The default is **Ascending**, or **None** for a
+  [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
 - **Time unit** sets the unit the axis groups dates by, such as **Month** or
   **Year**. It appears when the query doesn't group the time dimension by a
   granularity.
 
-Sorting by the measure is unavailable while a measure has a
+Sorting by the measure is unavailable while any measure has a
 [trend line](/docs/explore-analyze/charts/configuration/series-configuration#trend-line),
-because a trend line follows the dimension's order. Turn the trend line off to
-sort by the measure.
+because a trend line follows the dimension's order. To sort by the measure,
+turn off the trend line of each measure that has one.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6e1f92f5-fdf1-48f5-8d0c-85fe0dfb4687/-/format/auto/-/quality/smart/chart-config-sort-trend-light.png" alt="Dimension section of the Fields tab with Users Age as the dimension and the Sort menu open, where Y-axis ascending and Y-axis descending are unavailable with the note Turn off trend lines to sort by value" />
@@ -157,7 +158,10 @@ to read in full. **Orientation** at the top of the **Fields** tab turns the
 whole chart. **Vertical** draws the measures up the Y axis. **Horizontal**
 draws them along the X axis, with the dimension down the Y axis. The control is
 unavailable until the chart has a measure and a dimension. A scatter chart has
-no **Orientation**.
+no **Orientation**. A line or area chart over a numeric dimension can't be
+turned horizontal (see the limitations of
+[line](/docs/explore-analyze/charts/chart-types/line#limitations) and
+[area](/docs/explore-analyze/charts/chart-types/area#limitations) charts).
 
 ## Split the chart into panels and pick tooltip fields
 
