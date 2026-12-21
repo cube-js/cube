@@ -233,12 +233,16 @@ whether you select it, choose **Mark read** in its **⋮** menu or choose **Mark
 all read**. Opening what the notification is about from anywhere else, such as
 the comment or the automation, does not.
 
-If a report delivery or an automation works again during the wait, Cube deletes
-its failure notification and doesn't send that email. You get an email that it
-works again only if the delivery or the [automation][ref-automations] sends that
-notification. An email address on a monitoring alert or a
-budget that doesn't belong to a Cube user has no inbox, so its email goes out at
-once.
+If Cube [deletes the notification][ref-inbox-deleted] during the wait, it
+doesn't send the email either. For example, a report delivery or an automation
+that works again deletes its failure notification, and publishing a review
+deletes its request notifications. The email that it works again still goes
+out: a delivery that notifies by **Email** sends it to its owner, and an
+automation sends it when **Also tell them when it works again** is on in its
+[failure settings][ref-automations].
+
+An email address on a monitoring alert or a budget that doesn't belong to a
+Cube user has no inbox, so its email goes out at once.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-light.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
@@ -344,6 +348,7 @@ When none of these sections applies to you, the settings sidebar has no
   unsubscribe from the dbt sync failure email, you can't turn it back on.
 
 [ref-inbox]: /docs/inbox
+[ref-inbox-deleted]: /docs/inbox#notifications-cube-deletes-for-you
 [ref-mentions]: /docs/explore-analyze/dashboards/comments#mentions
 [ref-replies]: /docs/explore-analyze/dashboards/comments#reply-notifications
 [ref-sharing]: /docs/organize-content/sharing

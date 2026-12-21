@@ -68,10 +68,10 @@ Cube Store. It fails when the deployment doesn't answer within about 50
 seconds, or answers with an error.
 
 The deployment counts as down after 3 failed checks in a row, so a single
-failed check sends no email. A check that passes starts the count over. You
-get the email within about 8 minutes of the outage's start, and the resolved
-email about an hour after the checks start passing again (see [When alerts are
-sent and resolved](#when-alerts-are-sent-and-resolved)).
+failed check sends no email. A check that passes starts the count over. The
+alert reaches you within about 8 minutes of the outage's start, and its
+resolution about an hour after the checks start passing again (see [When alerts
+are sent and resolved](#when-alerts-are-sent-and-resolved)).
 
 ## Choose deployments {#deployments}
 
@@ -118,10 +118,16 @@ health checks to count.
 
 For a pre-aggregation build failure, Cube waits about 10 minutes after it
 finds the failure: if a retry builds the pre-aggregation in that time, you get
-no email. A **Build completed** email doesn't wait for the 5-minute look. Cube
-sends it as soon as the build finishes, unless the recipient's
-[Skip email if already read](/docs/preferences#skip-email-if-already-read)
-switch holds it.
+no email. A **Build completed** alert doesn't wait for the 5-minute look: it
+arrives as soon as the build finishes.
+
+Cube then holds the email to each user of the account for 5 minutes, and
+doesn't send it if they read or delete the inbox notification by then. This
+applies to every alert and its resolution, for users who have
+[Skip email if already read](/docs/preferences#skip-email-if-already-read) on,
+as it is by default. A user who needs alert emails at once, such as whoever is
+on call, turns that switch off. An email address that doesn't belong to a user
+of the account gets its email at once.
 
 Cube emails you once when a problem starts on a deployment. More failures of
 the same event type on that deployment, such as more timed-out queries, send
