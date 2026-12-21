@@ -116,8 +116,8 @@ stand for the values of an `IN (…)` list. A **SQL expression** parameter can
 hold the whole condition instead, such as `status IN ('completed', 'shipped')`.
 
 In the UI, **Type** lists **Date and time** only when you edit a parameter
-that already has that type, so only the [API][ref-api-create-parameter] can
-create one.
+that already has that type. To create one, use the
+[API][ref-api-create-parameter].
 
 In the UI, changing the type resets the default. Through the
 [API][ref-api-update-parameter], the default stays as it was, and the update
@@ -265,9 +265,9 @@ title, its type and the value the report runs with, such as *Number · runs with
 
 Every way a report runs uses the filled SQL: the report itself, drill-downs,
 period-over-period comparisons, dashboard charts, and [Python
-analysis][ref-python-analysis]. **Explore from here** in a drill-down keeps the
-`:name` placeholders instead; see [Exploring a report with
-parameters](#exploring-a-report-with-parameters).
+analysis][ref-python-analysis]. In a workbook, **Explore from here** in a
+drill-down keeps the `:name` placeholders instead; see [Exploring a report
+with parameters](#exploring-a-report-with-parameters).
 
 ### Errors
 
