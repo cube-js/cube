@@ -244,7 +244,11 @@ administrator to approve one." To fix it, on the **Small LLM** tab, approve
 To keep agents off the models Cube hosts, set `llm` on every agent to one of
 [your own models](/admin/ai/bring-your-own-model#assigning-a-model-to-an-agent),
 so that no agent runs on `auto`. Leave each agent's `small_llm` on `auto`, or
-set it to one of your own models of type **Small LLM**. In a
+set it to one of your own models of type **Small LLM**. Approval doesn't cover
+[embedding models](#embedding-models), so agents still search memories and
+other context with Cube's built-in one. To keep those calls on your provider
+too, set `embedding_llm` to one of your own embedding models. This starts the
+agent's memory over. In a
 [multi-agent setup](/admin/ai/multi-agent), Auto runs on `auto`, so also set a
 default agent and turn off **Let users choose Auto**, as
 [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
