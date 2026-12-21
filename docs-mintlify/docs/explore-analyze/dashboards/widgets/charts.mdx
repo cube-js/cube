@@ -184,11 +184,11 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 
 - **Some tables sort only the rows they have fetched** when you sort them on the dashboard. Their downloaded CSV files keep the query's order. These are:
   - a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
-  - a table whose query has a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows];
+  - a table whose query has a [pivot][ref-pivoting] in the **Results** table, a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows];
   - a table from a [Source SQL tab][ref-source-sql];
   - a table from a [Python report][ref-python-analysis].
 
-  To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
+  To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 
@@ -209,6 +209,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-pivoting]: /docs/explore-analyze/workbooks/querying-data#pivoting
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
