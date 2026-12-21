@@ -60,11 +60,11 @@ When the data model stops defining a custom granularity, for example once `fisca
   />
 </Frame>
 
-To remove it, find it in **Allowed granularities**, after the dimension's custom granularities and with the same line under it, uncheck it, and click **Save**. See also [Limitations](#limitations).
+To remove it, find it in **Allowed granularities**, after the dimension's custom granularities and with the same line under it, uncheck it, and click **Save**. If it's the switcher's default granularity, see [Limitations](#limitations).
 
 ### Set the granularity it opens on {#default-granularity}
 
-Leave **Default value** on **Saved widget value**, and pick the granularity in the switcher in the dashboard builder. Every viewer opens the dashboard on that granularity. With no default, each chart opens on the granularity it was saved with, and viewers can still switch.
+Leave **Default value** on **Saved widget value**, and pick the granularity in the switcher in the dashboard builder. Viewers open the dashboard on that granularity unless a setting listed before the default in [Which value a switcher opens on](#which-value-a-switcher-opens-on) applies, such as a granularity in the dashboard link. With no default, each chart opens on the granularity it was saved with.
 
 Unchecking the default granularity under **Allowed granularities** removes the default.
 
@@ -158,15 +158,15 @@ If **Save** stays unavailable after you remove an alternative, see [Troubleshoot
 
 ### Set the member it opens on {#field-switcher-default-option}
 
-Leave **Default value** on **Saved widget value**, and pick the member in the switcher in the dashboard builder. Every viewer opens the dashboard on it. With no pick, the dashboard opens on the replaced member.
+Leave **Default value** on **Saved widget value**, and pick the member in the switcher in the dashboard builder. Viewers open the dashboard on it unless a setting listed before the default in [Which value a switcher opens on](#which-value-a-switcher-opens-on) applies, such as a member in the dashboard link. With no pick, the dashboard opens on the replaced member.
 
-If you remove the default member from **Alternatives**, the switcher opens on the replaced member again, so viewers never open on a member it no longer offers.
+If you remove the default member from **Alternatives**, the switcher opens on the replaced member again.
 
 ### Set the granularity of each time option {#default-granularity-per-option}
 
 When a dimension switcher offers time dimensions, you can pin each one to a granularity under **Default granularity per option**. Without it, a swapped-in dimension takes the granularity the chart already has. Pin **Completed at** to **Month**, for example, so that switching to it from a daily **Created at** shows monthly buckets.
 
-Each time alternative is on **Inherit from the chart** until you pick a granularity. The list offers the same granularities as a [time granularity switcher](#allowed-granularities) on that dimension. A custom granularity the dimension [no longer defines](#granularities-no-longer-defined) stays selected, greyed out, until you pick another one and click **Save**.
+Each time alternative is on **Inherit from the chart** until you pick a granularity. The list offers the dimension's [custom granularities][ref-custom-granularities] first, by their titles, then the built-in granularities its column type allows, as a [time granularity switcher](#allowed-granularities) does. A custom granularity the dimension [no longer defines](#granularities-no-longer-defined) stays selected, greyed out, until you pick another one and click **Save**.
 
 {/* TODO: screenshot — the field switcher's settings with a time alternative pinned to Month under Default granularity per option */}
 
@@ -201,7 +201,7 @@ When several settings could set a switcher, the first one that applies wins:
 3. The viewer's [user attribute](#time-granularity-user-attribute-default).
 4. The switcher's default: its [default granularity](#default-granularity) or [default member](#field-switcher-default-option).
 
-Once the dashboard is open, viewers can change the switcher, directly or by picking a parent control's preset, unless its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. A switcher keeps the viewer's pick for the rest of the session.
+Once the dashboard is open, viewers can pick another value in the switcher, unless its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. Picking a parent control's preset changes the switcher at any visibility. A switcher keeps the viewer's pick for the rest of the session.
 
 A preset on **Reset to default** puts the switcher on the viewer's attribute value or, without one, its default. A time granularity switcher with neither is cleared, and a field switcher goes back to the replaced member. A preset on **Clear** empties a time granularity switcher, and the attribute doesn't fill it again, so each chart shows the granularity it was saved with.
 
@@ -209,7 +209,9 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 
 ### Settings won't save after unchecking a granularity or removing an alternative {#settings-wont-save}
 
-A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset sets the switcher to that granularity or member, and a preset can't set a value the switcher doesn't offer. The settings name the preset and its parent control. Either check the granularity or add the member back, or change it in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply).
+**Save** stays unavailable while a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset sets the switcher to the granularity you unchecked or the member you removed, because a preset can't set a value the switcher doesn't offer. The settings name the preset and its parent control. Check the granularity again or add the member back, or change the value in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for other fixes.
+
+{/* TODO: screenshot — the switcher's settings with Save unavailable and the message naming the preset and its parent control */}
 
 ## Limitations
 
