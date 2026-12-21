@@ -75,11 +75,8 @@ the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#
 
 {/* TODO: screenshot — table on a dashboard sorted from a column header, with the sort indicator on the header */}
 
-On a dashboard, some tables sort only the rows they've fetched: a table with a dimension in
-**Columns** of its pivot or **Measures** in **Rows**, one whose query has a period
-comparison or missing rows filled in, and one from a Source SQL tab or a Python report. A
-table with grouped rows can't be sorted on a dashboard. See [Limitations](#limitations)
-for what to do instead.
+On a dashboard, some tables sort only the rows they've fetched, and a table with grouped
+rows can't be sorted. See [Limitations](#limitations).
 
 ## Pivots
 
@@ -170,16 +167,15 @@ The rest of the section applies while grouping is on:
   />
 </Frame>
 
-Grouping skips a dimension that would only make groups of one row, so you don't have to
-remove it from **Rows**. The outermost row dimension always becomes a group level, and the
-innermost never does.
-Each dimension in between becomes a group level only when at least one of its groups would
-hold more than one row. In a table grouped by
+The outermost row dimension always becomes a group level, and the innermost never does.
+Grouping skips a dimension in between when each of its groups would hold one row, so you
+don't have to remove such a dimension from **Rows**. In a table grouped by
 `category › product › sku`, where every product has one SKU, grouping stops at `category`:
 each row shows its product and SKU side by side, rather than every product heading a group
-of one row. When the result hits the query's row limit, every dimension but the
-innermost becomes a group level, because a partial result can't show which dimensions add rows. A
-group's rows stay together, in the order the group's value first appears in the results.
+of one row. When the result hits the query's row limit, every dimension but the innermost
+becomes a group level, because a partial result can't show which groups would hold one
+row. A group's rows stay together, in the order the group's value first appears in the
+results.
 Because group levels depend on the data, a refresh or a filter can add or remove them.
 
 To choose whether a level's groups start open or closed, set **Default state** to
@@ -271,11 +267,11 @@ rows fetched so far, and the page picker shows no total, such as **Page 20**. So
 stop at the row limit; see [Limitations](#limitations).
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
-[pivot](#pivots), has a simpler pager instead, and can't page past the row limit. It has a **Page Size** picker, the rows on the page, such as
-**1 to 50 of 2,522**, and the page number. With grouped rows, the count includes the group
-headers. The [Vertical records](#pivot-presets) layout puts the dimensions in **Columns**,
-so it has the simpler pager too. A table with **Measures** in **Rows** and no dimension in
-**Columns** keeps the full footer, but stops at the row limit.
+[pivot](#pivots), has a simpler pager instead: a **Page Size** picker, the rows on the
+page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, the count
+includes the group headers. The [Vertical records](#pivot-presets) layout puts the
+dimensions in **Columns**, so it has the simpler pager too. A table with **Measures** in
+**Rows** and no dimension in **Columns** keeps the full footer.
 
 {/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
 
@@ -421,8 +417,15 @@ color scale, in the **Formatting** tab. See
 - **Downloads and printed dashboards hold the first block of rows only,** even after you
   page past the row limit.
 - **On a dashboard, some tables sort only the rows they've fetched,** so a sort doesn't
-  bring in rows past the row limit. [Sorting](#sorting) lists them. To change which rows
-  such a table shows, change the order in its workbook tab: with the
+  bring in rows past the row limit:
+  - a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
+  - a table whose query has a
+    [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+    or [missing rows filled in](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows);
+  - a table from a [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a
+    [Python report](/docs/explore-analyze/workbooks/python-analysis).
+
+  To change which rows such a table shows, change the order in its workbook tab: with the
   [**Order & limit**](/docs/explore-analyze/workbooks/querying-data#sorting) button for a
   semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table from a Python
   report shows the rows its script returns, in the script's order.
