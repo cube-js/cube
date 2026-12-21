@@ -693,7 +693,7 @@ WHERE users.email = 'ann@example.com'
 GROUP BY 1 LIMIT 100
 ```
 
-as:
+as follows. Cube adds the quotes around cube names itself:
 
 ```sql
 SELECT "users".city, MEASURE("orders".count) FROM "orders" WHERE "users".email = '[REDACTED]' GROUP BY '[REDACTED]' LIMIT '[REDACTED]'

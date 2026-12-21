@@ -266,6 +266,14 @@ search memories and other context with Cube's built-in one. To keep those
 calls on your provider too, set `embedding_llm` to one of your own embedding
 models. This starts the agent's memory over.
 
+Approval does cover the
+[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
+of chat history export, and every redaction model is one Cube hosts. If you
+redact exported chats, step 4 makes Cube export every turn with its prompt,
+answer, SQL, query titles and errors replaced by `[REDACTED]`. To keep the
+redaction working, keep the redaction model approved, which also lets agents
+use it.
+
 ### Set the list from the CLI or API
 
 The list you send replaces the current one, so to change one entry, read
