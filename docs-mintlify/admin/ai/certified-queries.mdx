@@ -154,7 +154,7 @@ Write the default in the format of its type:
 | `string`    | Any text. Quote text that YAML reads as a number or a boolean, such as `'02134'` or `'true'`. |
 | `number`    | A plain decimal, such as `100` or `-2.5`. |
 | `date`      | `YYYY-MM-DD`, such as `2026-07-01`, quoted or not. |
-| `timestamp` | `YYYY-MM-DD HH:MM:SS`, such as `2026-07-01 09:30:00`. |
+| `timestamp` | `YYYY-MM-DD HH:MM:SS`, such as `2026-07-01 09:30:00`, quoted or not. |
 | `boolean`   | `true` or `false`. |
 
 #### Fixing a parameter mistake
@@ -162,7 +162,8 @@ Write the default in the format of its type:
 A parameter mistake fails the data model on its branch, and the error names
 the file (see
 [Checking a change before you merge](#checking-a-change-before-you-merge)).
-These are parameter mistakes:
+Cube checks only the queries that declare `parameters`, so a query without
+them loads whatever its SQL holds. These are parameter mistakes:
 
 - A parameter lacks `name`, `type` or `default`, or has a property the
   property table doesn't list.
@@ -196,11 +197,15 @@ query your agents need.
 
 ### Checking a change before you merge
 
-Some mistakes in a certified query fail the whole data model on its branch,
-and with it every agent: a property Cube doesn't know, such as a misspelled
-one, a `space` that no YAML file under `agents/` declares, and a
-[parameter mistake](#fixing-a-parameter-mistake). The error names the file,
-so you can find and fix it in the Semantic Model IDE before you merge.
+These mistakes in a certified query fail the whole data model on its branch,
+and with it every agent:
+
+- A property Cube doesn't know, such as a misspelled one.
+- A `space` that no YAML file under `agents/` declares.
+- A [parameter mistake](#fixing-a-parameter-mistake).
+
+The error names the file, so you can find and fix it in the Semantic Model IDE
+before you merge.
 
 While you're in [development mode](/docs/data-modeling/dev-mode) on a branch,
 the agent in [Analytics Chat](/docs/explore-analyze/analytics-chat) uses that
