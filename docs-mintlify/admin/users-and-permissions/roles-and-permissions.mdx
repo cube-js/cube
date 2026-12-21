@@ -28,9 +28,11 @@ Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 | Permission | Admin | Developer | Explorer | Viewer |
 | --- | :---: | :---: | :---: | :---: |
 | Manage users and account settings | ✅ | ❌ | ❌ | ❌ |
+| View billing and manage [budgets][ref-budgets] | ✅ | ❌ | ❌ | ❌ |
 | See other users' chats and every automation | ✅ | ❌ | ❌ | ❌ |
 | Have the agent email other workspace members | ✅ | ❌ | ❌ | ❌ |
 | Manage deployments and their settings | ✅ | ✅ | ❌ | ❌ |
+| Manage [alerts][ref-alerts] | ✅ | ✅ | ❌ | ❌ |
 | Edit the data model | ✅ | ✅ | ❌ | ❌ |
 | Run SQL queries against data sources | ✅ | ✅ | ❌ | ❌ |
 | Explore the data model in Cube | ✅ | ✅ | ✅ | ❌ |
@@ -42,6 +44,12 @@ Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 | Create automations | ✅ | ✅ | ✅ | ✅ |
 | Download data as CSV, PNG or PDF | ✅ | ✅ | ✅ | ✅ |
 | Have the agent email you | ✅ | ✅ | ✅ | ✅ |
+
+The Developer role can manage alerts only on the Enterprise plan. On the
+Premium plan, only admins can. A [custom role][ref-custom-roles] can grant
+access to [alerts][ref-alerts-access] with the [alert
+actions][ref-alert-actions], and to [budgets][ref-budgets-access] with the alert
+actions plus **View billing**.
 
 What a user can do with dashboard comments depends on their [access
 level][ref-sharing-comments] to the dashboard's workbook.
@@ -212,3 +220,8 @@ specific deployments gets `403`.
 [ref-cli]: /reference/cli/users-and-access#roles
 [ref-cli-users]: /reference/cli/users-and-access#users
 [ref-break-out]: /docs/explore-analyze/charts/drilling-down#breaking-out-a-value
+[ref-alerts]: /admin/monitoring/alerts
+[ref-budgets]: /admin/account-billing/budgets
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-budgets-access]: /admin/account-billing/budgets#give-a-teammate-access-to-budgets
+[ref-alert-actions]: /admin/users-and-permissions/custom-roles#alert-actions-global

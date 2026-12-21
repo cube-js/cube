@@ -68,8 +68,7 @@ its period, its target amount and how much of it is spent.
 
 ## Create a budget
 
-Admins can create, edit and delete budgets. Click **Create budget**. Enter a
-**Name**, choose a **Time range** (**Daily**,
+Click **Create budget**. Enter a **Name**, choose a **Time range** (**Daily**,
 for a UTC day, or **Monthly**, for a calendar month), and enter the **Target
 amount** in whole US dollars.
 
@@ -137,4 +136,35 @@ be undone.
 
 {/* TODO: screenshot — Budgets tab with the Edit budget and Delete budget icons on a budget's row */}
 
+## Give a teammate access to budgets
+
+Admins can always see, create, edit and delete budgets. On the Premium plan,
+nobody else can.
+
+On the Enterprise plan, you can let a teammate who isn't an admin manage
+budgets. Give them a [custom role][ref-custom-roles] with these actions in its
+`Global` policy:
+
+| Action | Lets the user |
+| --- | --- |
+| `BillingRead` (**View billing**) | Open **Billing**, where the **Budgets** tab is |
+| `AlertsRead` | See the budgets |
+| `AlertsCreate` | Create budgets |
+| `AlertsUpdate` | Edit budgets |
+| `AlertsDelete` | Delete budgets |
+
+The role builder doesn't offer the alert actions. Create the role with [`POST
+/api/v1/roles`][ref-api-create-role], as in [Give a teammate access to
+alerts][ref-alerts-access], and add `BillingRead` to the same `Global` policy.
+If the custom role is the teammate's only role, also add `SignIn` and a Base
+role action, such as `AIBIView`. The alert actions also let the user manage
+[alerts][ref-alerts].
+
+The built-in Developer role has the alert actions but not **View billing**, so
+developers can't open budgets.
+
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-api-create-role]: /api-reference/roles/create-a-custom-role
