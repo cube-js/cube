@@ -118,16 +118,15 @@ health checks to count.
 
 For a pre-aggregation build failure, Cube waits about 10 minutes after it
 finds the failure: if a retry builds the pre-aggregation in that time, you get
-no email. A **Build completed** alert doesn't wait for the 5-minute look: it
-arrives as soon as the build finishes.
+no email. A **Build completed** alert doesn't wait for the 5-minute look: its
+inbox notification arrives as soon as the build finishes.
 
-Cube then holds the email to each user of the account for 5 minutes, and
-doesn't send it if they read or delete the inbox notification by then. This
-applies to every alert and its resolution, for users who have
-[Skip email if already read](/docs/preferences#skip-email-if-already-read) on,
-as it is by default. A user who needs alert emails at once, such as whoever is
-on call, turns that switch off. An email address that doesn't belong to a user
-of the account gets its email at once.
+With [Skip email if already read](/docs/preferences#skip-email-if-already-read)
+on, as it is by default, a user of the account gets each alert email and
+resolution email 5 minutes after the inbox notification, and none if they read
+or delete the notification by then. Whoever is on call turns that switch off to
+get alert emails at once. An email address that doesn't belong to a user of the
+account gets its email at once.
 
 Cube emails you once when a problem starts on a deployment. More failures of
 the same event type on that deployment, such as more timed-out queries, send
