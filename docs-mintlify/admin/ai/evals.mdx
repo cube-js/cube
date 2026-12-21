@@ -185,11 +185,21 @@ agent at its root, first move it into an `agents` list with a space, as
 described in
 [What changes from the single-agent setup](/admin/ai/multi-agent#what-changes-from-the-single-agent-setup).
 
-Passing a security context requires the **Edit deployment**
+To pass a security context, you need the **Edit deployment**
 (`DeploymentUpdate`) or **Manage deployments (account-wide)**
-(`DeploymentsManage`) permission, or the admin role, and only an admin can set
-its `cubeCloud` key. The CLI and API reject a run that breaks either rule with
-`403`. Under `cubeCloud`, only `groups` and `userAttributes` take effect.
+(`DeploymentsManage`) permission, or the admin role. Without one, Cube refuses
+the run. It also refuses a run whose context it can't apply exactly as you
+passed it, so a run never shows results for a context it didn't use. It
+refuses a context with:
+
+- a `cubeCloud` key, unless you're an admin;
+- a key under `cubeCloud` other than `groups` and `userAttributes`, or
+  `cubeCloud.userAttributes.email`;
+- the reserved `cubeCloudScope` claim, or `scope` next to other keys.
+
+When Cube refuses a run, an error message after **Run** says why, and no run is
+added to the list. The CLI and API answer `403` with the reason. A context with
+only `scope` in it counts as no context, and the run uses your own.
 
 ### Run evals from CI {#run-evals-from-ci}
 
@@ -210,6 +220,8 @@ To set up the workflow:
    **View data model** (`SchemaRead`) or **Edit data model** to read runs and
    results (see
    [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
+   To [run under a security context](#running-an-eval-under-a-security-context),
+   the owner also needs the access that section lists.
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
    `CUBE_API_URL` variable, and the deployment ID, which
    `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.
