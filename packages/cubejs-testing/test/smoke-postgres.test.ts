@@ -8,6 +8,7 @@ import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
   DEFAULT_CONFIG,
+  DEFAULT_SYSTEM_TOKEN,
   JEST_AFTER_ALL_DEFAULT_TIMEOUT,
   JEST_BEFORE_ALL_DEFAULT_TIMEOUT,
 } from './smoke-tests';
@@ -117,7 +118,7 @@ describe('postgres pa', () => {
 
     const partitionsResponse = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [{ id }]
@@ -146,7 +147,7 @@ describe('postgres pa', () => {
 
     const partitions = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [
@@ -164,7 +165,7 @@ describe('postgres pa', () => {
 
     const preview = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/preview`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregationId: id,

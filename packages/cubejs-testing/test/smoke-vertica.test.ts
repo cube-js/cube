@@ -5,7 +5,7 @@ import { VerticaDBRunner } from '@cubejs-backend/testing-shared';
 import cubejs, { CubeApi, Query } from '@cubejs-client/core';
 import { afterAll, beforeAll, expect, jest } from '@jest/globals';
 import { BirdBox, getBirdbox } from '../src';
-import { DEFAULT_CONFIG } from './smoke-tests';
+import { DEFAULT_CONFIG, DEFAULT_SYSTEM_TOKEN } from './smoke-tests';
 
 describe('vertica pa', () => {
   jest.setTimeout(60 * 5 * 1000);
@@ -72,7 +72,7 @@ describe('vertica pa', () => {
 
     const partitions = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [
@@ -90,7 +90,7 @@ describe('vertica pa', () => {
 
     const preview = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/preview`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregationId: id,

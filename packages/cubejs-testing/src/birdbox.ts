@@ -23,6 +23,8 @@ import { uniq } from 'ramda';
 import internal from 'stream';
 import { REQUIRED_ENV_VARS } from './REQUIRED_ENV_VARS';
 
+export const PLAYGROUND_AUTH_SECRET = 'mysupersecret';
+
 /**
  * Logging options defined in CLI.
  */
@@ -567,7 +569,7 @@ export async function startBirdBoxFromCli(
     CUBEJS_DEV_MODE: 'true',
     CUBEJS_API_SECRET: 'mysupersecret',
     CUBEJS_WEB_SOCKETS: 'true',
-    CUBEJS_PLAYGROUND_AUTH_SECRET: 'mysupersecret',
+    CUBEJS_PLAYGROUND_AUTH_SECRET: PLAYGROUND_AUTH_SECRET,
     CUBEJS_TELEMETRY: 'false',
     CUBEJS_CACHE_AND_QUEUE_DRIVER: 'memory',
     ...(options.env?.CUBEJS_DB_HOST

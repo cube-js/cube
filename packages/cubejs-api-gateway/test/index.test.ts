@@ -48,9 +48,10 @@ const API_SECRET = 'secret';
 async function createApiGateway(
   adapterApi: any = new AdapterApiMock(),
   dataSourceStorage: any = new DataSourceStorageMock(),
-  options: Partial<ApiGatewayOptions> = {}
+  options: Partial<ApiGatewayOptions> = {},
+  nodeEnv: string = 'production'
 ) {
-  process.env.NODE_ENV = 'production';
+  process.env.NODE_ENV = nodeEnv;
 
   const apiGateway = new ApiGateway(API_SECRET, compilerApi, async () => adapterApi, logger, {
     standalone: true,
@@ -1483,7 +1484,7 @@ describe('API Gateway', () => {
         .expect(404);
     };
 
-    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = [''] }) => async () => {
+    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = ['dev-token'] }) => async () => {
       const { app, token } = await appPrepareFactory(scope);
 
       const req = request(app)[method](`/cubejs-system/v1/${route}`)
@@ -1557,6 +1558,47 @@ describe('API Gateway', () => {
         /* if (config.method === 'post' && config.wrongPayloads?.length) {
           test('wrong params', wrongPayloadsTestFactory(config));
         } */
+      });
+    });
+
+    describe('requires the dev-token scope', () => {
+      const routes = [
+        ['get', 'context'],
+        ['get', 'pre-aggregations'],
+        ['get', 'pre-aggregations/security-contexts'],
+        ['get', 'pre-aggregations/timezones'],
+        ['post', 'pre-aggregations/partitions'],
+        ['post', 'pre-aggregations/preview'],
+        ['post', 'pre-aggregations/build'],
+        ['post', 'pre-aggregations/queue'],
+        ['post', 'pre-aggregations/cancel'],
+      ];
+
+      test.each(routes)('rejects a playground-signed token with no scope on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory();
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a playground-signed token scoped to something else on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory(['sql-runner']);
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a request without a token in dev mode on %s %s', async (method, route) => {
+        const { app } = await createApiGateway(
+          new AdapterApiMock(),
+          new DataSourceStorageMock(),
+          { playgroundAuthSecret: 'test12345' },
+          'development'
+        );
+
+        await request(app)[method](`/cubejs-system/v1/${route}`).expect(403);
       });
     });
   });

@@ -9,6 +9,7 @@ import { BirdBox, getBirdbox } from '../src';
 import {
   DEFAULT_API_TOKEN,
   DEFAULT_CONFIG,
+  DEFAULT_SYSTEM_TOKEN,
   JEST_AFTER_ALL_DEFAULT_TIMEOUT,
   JEST_BEFORE_ALL_DEFAULT_TIMEOUT,
 } from './smoke-tests';
@@ -346,7 +347,7 @@ describe('lambda', () => {
     const preAggs = await fetch(`${birdbox.configuration.playgroundUrl}/cubejs-system/v1/pre-aggregations`, {
       method: 'GET',
       headers: {
-        Authorization: ''
+        Authorization: DEFAULT_SYSTEM_TOKEN
       },
     });
     console.log(await preAggs.json());
@@ -356,7 +357,7 @@ describe('lambda', () => {
   test('Pre-aggregations API partitions', async () => {
     const partitions = await (await fetch(`${birdbox.configuration.systemUrl}/pre-aggregations/partitions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', Authorization: DEFAULT_SYSTEM_TOKEN },
       body: JSON.stringify({
         query: {
           preAggregations: [

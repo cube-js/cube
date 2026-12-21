@@ -4,6 +4,7 @@ import fetch from 'node-fetch';
 import WebSocketTransport from '@cubejs-client/ws-transport';
 
 import { BirdBox } from '../src';
+import { DEFAULT_SYSTEM_TOKEN } from './smoke-tests';
 
 type QueryTestOptions = {
   name: string;
@@ -223,7 +224,7 @@ export function createBirdBoxTestCase(name: string, entrypoint: () => Promise<Bi
       const preAggs = await fetch(`${birdbox.configuration.playgroundUrl}/cubejs-system/v1/pre-aggregations`, {
         method: 'GET',
         headers: {
-          Authorization: ''
+          Authorization: DEFAULT_SYSTEM_TOKEN
         },
       });
       console.log(await preAggs.json());
