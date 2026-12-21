@@ -76,10 +76,11 @@ embedding_llm:
     id: 12
 ```
 
-Under [Approved only](/admin/ai#approve-models), also approve the models you
-assign in **Admin → Models**. Otherwise the agent's chats, evals and automations
-fail. [How models are checked](/admin/ai#how-models-are-checked) shows which
-models need approval, including what `auto` runs on.
+Under [Approved only](/admin/ai#approve-models), also approve the `llm` and
+`small_llm` models you assign in **Admin → Models**. Otherwise the agent's
+chats, evals and automations fail. Embedding models need no approval.
+[How models are checked](/admin/ai#how-models-are-checked) shows which models
+need approval, including what `auto` runs on.
 
 In a [multi-agent setup](/admin/ai/multi-agent#agents), set these keys on each
 agent's entry in the `agents` array.
