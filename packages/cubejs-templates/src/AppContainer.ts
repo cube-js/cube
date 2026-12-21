@@ -1,5 +1,6 @@
 import fs from 'fs-extra';
 import path from 'path';
+import type { SpawnOptions } from 'child_process';
 import { executeCommand } from '@cubejs-backend/shared';
 
 import { fileContentsRecursive } from './utils';
@@ -91,10 +92,7 @@ export class AppContainer {
     await Promise.all(
       Object.entries<string>(sourceContainer.filesToMove).map(async ([from, to]) => {
         try {
-          await this.executeCommand(`cp ${from} ${path.join('.', to)}`, [], {
-            shell: true,
-            cwd: path.resolve(this.appPath),
-          });
+          await fs.copy(from, path.resolve(this.appPath, to));
         } catch (error) {
           console.log(`Unable to copy file: ${from} -> ${to}`);
         }
@@ -115,7 +113,7 @@ export class AppContainer {
     }
   }
 
-  public async executeCommand(command, args, options) {
+  public async executeCommand(command: string, args: string[] = [], options: SpawnOptions = {}) {
     return executeCommand(command, args, options);
   }
 

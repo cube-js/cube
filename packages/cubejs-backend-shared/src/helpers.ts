@@ -1,4 +1,5 @@
 import spawn from 'cross-spawn';
+import type { ChildProcess, SpawnOptions } from 'child_process';
 import { Readable } from 'stream';
 import shell from 'shelljs';
 
@@ -10,24 +11,14 @@ export function getRealType(value: any): string {
   return typeof value;
 }
 
-export async function executeCommand(
-  command: string,
-  args: string | string[],
-  options = {}
-) {
-  const argsArray: string[] = typeof args === 'string' ? args.split(' ') : args;
-  const child = spawn(
-    command,
-    argsArray,
-    { stdio: 'inherit', ...options }
-  );
-
+function waitForExit(child: ChildProcess, description: string): Promise<void> {
   return new Promise<void>((resolve, reject) => {
+    child.on('error', reject);
     child.on('close', (code) => {
       if (code !== 0) {
         reject(
           new Error(
-            `${command} ${argsArray.join(' ')} failed with exit code ${code}. Please check your console.`
+            `${description} failed with exit code ${code}. Please check your console.`
           )
         );
         return;
@@ -35,6 +26,36 @@ export async function executeCommand(
       resolve();
     });
   });
+}
+
+/**
+ * Runs `command` without a shell: every item of `args` reaches the program as a single argument, verbatim.
+ *
+ * With `options.shell` the shell interprets `command` as is, so it must be a trusted string;
+ * `args` are rejected there, because the shell would interpret them too.
+ */
+export async function executeCommand(
+  command: string,
+  args: string[] = [],
+  options: SpawnOptions = {}
+) {
+  const { shell: useShell, ...restOptions } = options;
+
+  if (useShell) {
+    if (args.length) {
+      throw new Error('Arguments can not be used together with the shell option, make them a part of the command');
+    }
+
+    return waitForExit(
+      spawn(command, [], { stdio: 'inherit', ...restOptions, shell: true }),
+      command
+    );
+  }
+
+  return waitForExit(
+    spawn(command, args, { stdio: 'inherit', ...restOptions, shell: false }),
+    [command, ...args].join(' ')
+  );
 }
 
 // Executes `command` in `dir`, returns the error code. Preserves working directory.
