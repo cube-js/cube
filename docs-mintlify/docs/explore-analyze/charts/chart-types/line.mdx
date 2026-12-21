@@ -24,8 +24,8 @@ against each other.
 2. On the **Chart** tab, pick **Line** in the chart type picker. If the chart already has a type,
    click **Design** to open the configuration panel, then click the chart type button at the top
    of it to open the picker.
-3. On the **Fields** tab, check the fields Cube picked: the measure in **Measure** and the
-   dimension in **Dimension**.
+3. On the **Fields** tab, check the fields Cube picked: each measure of the query in its own
+   **Measure** section, numbered when there are several, and the dimension in **Dimension**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a7b4a490-840d-4884-9418-9384de35a100/-/format/auto/-/quality/smart/line-build-light.png" alt="Line chart of monthly order count, beside the Fields tab with Count as the measure and Created at (Month) as the dimension" />
@@ -50,9 +50,10 @@ draws one line for each value. Lines don't stack, so a line measure has no place
 
 To compare two measures, such as the order count and the completed order count, add the second
 measure to the query. Cube draws it as its own line, in a new **Measure 2** section on the
-**Fields** tab. If its values are on another scale, Cube may have put it on the
+**Fields** tab. If its values are on another scale, check the axis icons next to its mark type.
+When Cube hasn't put the measure on the
 [right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
-already. If not, click the **Right axis** icon next to its mark type.
+by itself, click **Right axis**.
 
 ## Style the lines
 
