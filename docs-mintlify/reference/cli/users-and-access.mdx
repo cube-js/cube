@@ -103,17 +103,29 @@ Users are the people who sign in to your account. See [Manage
 users](/admin/users-and-permissions/manage-users) for invitations,
 deactivation and roles. The `USER_ID` that commands on this page take is the
 `id` that [`users create`](#users-create) prints for a new user. For an
-existing user, take the `id` from [List the users holding a
-role](/api-reference/roles/list-the-users-holding-a-role), called for a role
-they hold, such as the built-in Explorer role, `-4`:
+existing user, take it from [`users list`](#users-list). To find your own user
+ID, run [`cube whoami`](/reference/cli#log-in).
+
+### `users list`
+
+List the users who aren't deactivated, admins and invited users included, with
+their IDs, emails and first names.
 
 ```bash
-cube api GET /api/v1/roles/-4/users
+cube users list
 ```
 
-This doesn't find an admin who holds no other role: listing the Admin role's
-holders returns `404`. To find your own user ID, run
-[`cube whoami`](/reference/cli#log-in).
+```text
+ID  EMAIL              NAME
+42  alice@example.com  Alice
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the users. |
+
+For a deactivated user, take the ID from the end of their page URL in Cube,
+such as `42` in `/admin/users/42`.
 
 ### `users create`
 

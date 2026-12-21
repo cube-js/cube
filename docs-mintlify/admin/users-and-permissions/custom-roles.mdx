@@ -510,22 +510,33 @@ The API takes a flat list of policies instead of the builder's cards:
     You get the new role with its `id`.
   </Step>
   <Step title="Assign it">
-    Find the user's id among the holders of a role they hold, then assign
-    the role.
+    Find the user's ID, then assign the role.
 
     <Tabs>
       <Tab title="CLI">
+        Take the user's ID from the `ID` column of `cube users list`:
+
         ```bash
-        cube api GET /api/v1/roles/-4/users   # -4 is the built-in Explorer role; use any role the user holds
+        cube users list
+        ```
+
+        ```text
+        ID  EMAIL              NAME
+        42  alice@example.com  Alice
+        ```
+
+        Then assign the role:
+
+        ```bash
         USER_ID=42
         cube roles assign "$ROLE_ID" "$USER_ID"
         ```
       </Tab>
       <Tab title="API">
         [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. For an existing user, take the id
-        from [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders],
-        called for a role they hold. Pass it to
+        when your script creates the user. For an existing user, take the ID
+        from the end of their page URL in Cube, such as `42` in
+        `/admin/users/42`. Pass it to
         [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
       </Tab>
     </Tabs>
