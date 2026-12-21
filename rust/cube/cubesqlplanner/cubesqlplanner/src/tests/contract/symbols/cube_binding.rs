@@ -683,7 +683,7 @@ fn graph_hint(hint: &JoinHintItem) -> String {
 
 #[test]
 fn test_join() {
-    let model = QueryModel::new("cube_binding");
+    let model = QueryModel::new("cube_binding_join");
     check_table("join", JOINS, |member, expected, cells| {
         let hints = collect_join_hints(&model.member(member)).unwrap();
         let (graph_hints, joined) = hints.split_joined();
