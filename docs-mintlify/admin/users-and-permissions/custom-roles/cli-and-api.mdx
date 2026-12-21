@@ -235,9 +235,10 @@ The API checks the request, not the role builder's rules:
 
 ## Action catalog
 
-Use these API names for the permissions the role builder shows. The
-[audit log][ref-audit-log] shows the same names. The API accepts more: actions
-the builder doesn't show, and policies on resource types it has no card for,
+Use these API names for the permissions the role builder shows, and for the
+[alert actions](#alert-actions-global), which it doesn't. The
+[audit log][ref-audit-log] shows the same names. The API accepts more: other
+actions the builder doesn't show, and policies on resource types it has no card for,
 such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
 `resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
 lists. The API accepts every action in the tables below, even one that the
@@ -275,6 +276,26 @@ See [Base role][ref-base-role] for what each tier licenses.
 | `UIChatUse`                    | Use AI chat in the UI             |
 | `SendEmailToSelf`              | Send email to yourself            |
 | `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
+
+### Alert actions (Global)
+
+Add these to a `Global` policy to let a user manage alerts, as in [Give a
+teammate access to alerts][ref-alerts-access]. To let them manage
+[budgets][ref-manage-budgets] too, also add `BillingRead`.
+
+| API name       | Lets the user                                         |
+| -------------- | ----------------------------------------------------- |
+| `AlertsRead`   | Open [Alerts][ref-alerts], and see alerts and budgets |
+| `AlertsCreate` | Create alerts and budgets                             |
+| `AlertsUpdate` | Edit alerts and budgets                               |
+| `AlertsDelete` | Delete alerts and budgets                             |
+
+`AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`.
+The built-in Developer role has all four, but not `BillingRead`.
+
+[ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
 
 ### Deployment-scoped actions
 
