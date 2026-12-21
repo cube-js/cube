@@ -167,7 +167,8 @@ To add one dimension or measure without opening the whole cube, click **Add ›
 Dimension** or **Add › Measure** in the cube's sidebar. Pick a **Column**: Visual Model
 fills in the name, title and type from it, and you can change them. Then set the
 **Format (optional)** and **Public?**. For a dimension, turn on **Primary key** if
-it's the cube's [primary key][ref-primary-key] (see [Limitations](#limitations)).
+it's the cube's [primary key][ref-primary-key]. This turns off **Public?** too, as
+Cube keeps a primary key private. Turn **Public?** back on to let people query it.
 Click **Add**.
 
 To set options that the dialog doesn't show, click **Add with YAML** and write the
@@ -328,9 +329,6 @@ your personal development branch to the branch you're working on. Confirm with
 - The access policy dialog can't edit [member masking][ref-dap-member-masking], and
   can't change the groups of a policy that lists more than one group in `groups`.
   Change them in the IDE.
-- In the Add Dimension dialog, turning on **Primary key** leaves **Public?** on, so
-  the key becomes public. Turn **Public?** off to keep it private, as **PK** in the
-  cube dialog does.
 - You can add an access policy only to a cube. To add one to a view, use the view
   dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in Visual Model.
 - You can't delete a cube or view in Visual Model. Delete its file, or its entry in
