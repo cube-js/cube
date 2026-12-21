@@ -32,12 +32,12 @@ deprecation][ref-certification-deprecation]).
 3. Optionally, pick a **Replacement**: another workbook or dashboard in the
    same deployment. Type to search by name. Workbooks with a published
    dashboard show the dashboard icon.
-4. If the dialog names people who can open this workbook but not the
-   replacement, their banner won't show the replacement (see [What everyone
-   sees](#what-everyone-sees)). With **Full access** to the replacement,
-   select **Copy sharing settings to the replacement** so that they can open
-   it. Otherwise, ask someone with **Full access** to the replacement to share
-   it with them.
+4. If a warning appears under the **Replacement**, some people who can open
+   this workbook can't open the replacement. To share it with them, select
+   **Copy sharing settings to the replacement**, which you see only with
+   **Full access** to the replacement (see [Share the replacement with
+   everyone who can open the
+   workbook](#share-the-replacement-with-everyone-who-can-open-the-workbook)).
 5. Optionally, write a **Note** that says why the workbook is deprecated, up
    to 500 characters.
 6. Click **Deprecate**.
@@ -45,15 +45,57 @@ deprecation][ref-certification-deprecation]).
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/c08b7851-0b83-4f39-8871-1630d349bc4d/-/format/auto/-/quality/smart/deprecate-dialog-light.png"
-    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a Note, and the Deprecate button"
+    src="https://lgo0ecceic.ucarecd.net/a038f067-9447-46fe-9a55-5029be64db84/-/format/auto/-/quality/smart/deprecate-dialog-sharing-gap-light.png"
+    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a warning that Marketing and Sales can open this workbook but not the replacement, the Copy sharing settings to the replacement checkbox, a Note, and the Deprecate button"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/793db6ba-208e-4caf-b81d-155662ab4e46/-/format/auto/-/quality/smart/deprecate-dialog-dark.png"
-    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a Note, and the Deprecate button"
+    src="https://lgo0ecceic.ucarecd.net/7d4e8d80-63ad-4fd9-b52e-7f18488d58b0/-/format/auto/-/quality/smart/deprecate-dialog-sharing-gap-dark.png"
+    alt="Deprecate workbook dialog with Sales overview picked as the Replacement, a warning that Marketing and Sales can open this workbook but not the replacement, the Copy sharing settings to the replacement checkbox, a Note, and the Deprecate button"
   />
 </Frame>
+
+### Share the replacement with everyone who can open the workbook
+
+People who can't open the replacement see the dashboard's banner without the
+replacement's name or **Open replacement** (see [What everyone
+sees](#what-everyone-sees)). After you pick a **Replacement**, a warning under
+it shows who that would be, so you can share the replacement before you
+deprecate.
+
+**Who the warning names.** It names up to two groups or people in total,
+groups first, and counts the rest. When the workbook is shared with your whole
+organization and the replacement isn't, it says so instead. People who can
+open the replacement another way, such as through a group or their role,
+aren't named. The warning looks only at who the workbook is shared with,
+directly or through a folder above it. It never names the workbook's owner,
+because the owner's access comes from owning the workbook.
+
+**Copying sharing settings.** Select **Copy sharing settings to the
+replacement**. When you click **Deprecate** or **Save**, everyone the
+workbook is shared with gets the same access level on the replacement, not only
+the people the warning names. That covers users,
+groups and your organization. It also covers access that comes from a folder
+above the workbook, which becomes a share on the replacement itself (see [Permission
+inheritance][ref-inheritance]). Copying never lowers an access level the
+replacement already has. A person whose [role][ref-roles] can't edit
+workbooks, such as a Viewer, gets **Can view**.
+
+**The workbook's owner.** Copying doesn't give the owner access to the
+replacement, because the owner isn't one of the people the workbook is shared
+with. If you aren't the owner and the owner can't open the replacement, [share
+it][ref-sharing-users] with them.
+
+**Without Full access to the replacement.** You don't see the checkbox. Ask
+someone with **Full access** to the replacement to [share
+it][ref-sharing-users] with everyone listed in this workbook's **Share**
+dialog, including its owner and access that comes from a folder above the
+workbook. Use that list rather than the warning, which names only some of
+these people.
+
+**If the check fails.** You see "Couldn't check who can open the
+replacement." under the **Replacement**. Click **Retry** to check again. You can still deprecate the
+workbook without the check.
 
 ## Removing or editing a deprecation
 
@@ -65,8 +107,12 @@ that the deprecation removed doesn't come back: an admin has to certify the
 workbook again.
 
 To change the replacement or the note, make the change in the same dialog and
-click **Save**. The marker keeps the name of the user who first deprecated the
-workbook and the date they did it.
+click **Save**. The same warning and **Copy sharing settings to the
+replacement** appear as when you deprecate (see [Share the replacement with
+everyone who can open the
+workbook](#share-the-replacement-with-everyone-who-can-open-the-workbook)).
+The marker keeps the name of the user who first deprecated the workbook and the
+date they did it.
 
 {/* TODO: screenshot — Edit deprecation dialog with the Replacement, the Note, Save and Remove deprecation */}
 
@@ -75,7 +121,7 @@ workbook and the date they did it.
 **A banner on the dashboard.** A deprecated dashboard shows a banner under its
 header with who deprecated it and when, your note, and the replacement's name.
 **Open replacement** opens the replacement's published dashboard, or the
-replacement workbook if it has no published dashboard. Viewers who can't open
+replacement workbook if it has no published dashboard. People who can't open
 the replacement see the banner without the replacement's name and without
 **Open replacement**.
 
@@ -123,6 +169,9 @@ no banner and no menu items.
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-workbook-header]: /docs/explore-analyze/workbooks#workbook-header
 [ref-sharing-workbooks]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-sharing-users]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-inheritance]: /docs/organize-content/sharing#permission-inheritance
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-certification-deprecation]: /docs/organize-content/certification#certification-and-deprecation
 [ref-embedded-dashboards]: /embedding/iframe/dashboards
