@@ -56,7 +56,7 @@ appear on phones.
 The Cube interface is available in 10 languages across 12 locales (Spanish and
 Portuguese each have two regional variants). Pick yours under **Language**. The
 emails Cube sends you, such as [notifications](#notifications) and budget
-alerts, use it too. If your browser prefers another language from this list,
+emails, use it too. If your browser prefers another language from this list,
 Cube offers once to switch to it.
 
 <Frame>
@@ -90,14 +90,15 @@ picker appears only while your admin has [turned on user time
 zones](/admin/time-zones#turn-it-on) and allows [personal time
 zones](/admin/time-zones#personal-time-zone).
 
-Your queries run in:
+While user time zones are on, your queries run in:
 
-1. the time zone you picked, while user time zones are on and your admin
-   allows personal time zones;
-2. otherwise, while user time zones are on, the account-wide time zone your
-   admin set;
+1. the time zone you picked, if your admin allows personal time zones;
+2. otherwise, the account-wide time zone your admin set;
 3. otherwise, the deployment's [default time
    zone](/docs/data-modeling/configuration#default-time-zone).
+
+While user time zones are off, your queries run in the deployment's default
+time zone.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
@@ -117,13 +118,12 @@ dashboards keep their own.
 
 ### Default deployment
 
-On an account with more than one deployment, **Default deployment** picks the
-one you land on when you open Cube without a deployment in the URL. With
-**Account default**, Cube opens the deployment you last switched to. If you
-haven't switched yet, it opens the account-wide
-[default deployment](/admin/deployment#set-the-default-deployment) an admin
-set. Without one, it opens your most recently created deployment. The setting doesn't
-appear when you can open only one deployment.
+**Default deployment** picks the deployment you land on when you open Cube
+without a deployment in the URL. With **Account default**, Cube opens the
+deployment you last switched to. If you haven't switched yet, it opens the
+account-wide [default deployment](/admin/deployment#set-the-default-deployment)
+an admin set. Without one, it opens your most recently created deployment. The
+setting doesn't appear when you can open only one deployment.
 
 ### Voice input
 
@@ -146,8 +146,7 @@ The section doesn't appear when an admin has
 Your start page is where **Workspace** in the sidebar takes you: a [team
 space][ref-team-spaces], so you land where you work, or the workspace root.
 Each deployment has its own start page, so the **Start pages in Workspace**
-section has a picker for each deployment you can open. With one
-deployment, the section is **Start page in Workspace**, with one picker.
+section has a picker for each deployment you can open.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62d380ce-fa97-4770-ab6c-c6b51a54d658/-/format/auto/-/quality/smart/preferences-start-page-light.png" alt="Start page in Workspace section with the picker open, listing Workspace (default), Workspace, and the Finance, Marketing, Growth Marketing and Sales team spaces" />
@@ -186,7 +185,11 @@ section, choose which ones also reach you by email. A switch saves as soon as
 you change it. Only admins see the **End of support**, **Model syncs** and **AI
 tokens** switches.
 
-{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox (GTM-321) */}
+By default, each email waits 5 minutes, and Cube skips it if you read the
+notification in your inbox first (see [Skip email if already
+read](#skip-email-if-already-read)).
+
+{/* TODO: video — Preferences → Notifications, with the Skip email if already read switch and an email skipped after reading it in the Inbox */}
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-light.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
@@ -199,9 +202,9 @@ tokens** switches.
 | **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
-| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. Admins also get an email, at most once a day, while a delivery's owner can't open its spreadsheet | On |
+| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again | On |
 | **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
-| **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or, in a dbt project without a notification list, has changes ready to review | On |
+| **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing or has changes ready to review. The dbt project's notification list decides who gets each email | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
 | **Access requests** | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
 | **AI tokens** | An [automatic AI tokens top-up][ref-ai-top-up] fails | On |
@@ -215,11 +218,10 @@ turn the switch back on here.
 
 Each email links to what it's about. Cube doesn't email you about a comment, a
 shared item or a dashboard you can no longer open, and an email about a declined
-access request doesn't name the item. In a dbt project without a notification
-list, the emails about a dbt sync's changes go only to admins.
+access request doesn't name the item.
 
 An email address on a monitoring alert or a budget that doesn't belong to a
-Cube user always gets its email, whatever the **Alerts** switch says. Scheduled
+Cube user has no inbox and no switches: it always gets its email, at once. Scheduled
 tasks and dashboard schedules send their own email, as set up on each of them,
 and have no switch here. To stop a dashboard schedule's emails, see
 [Stop receiving a schedule's emails](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
@@ -228,38 +230,31 @@ and have no switch here. To stop a dashboard schedule's emails, see
 
 With **Skip email if already read** on, Cube waits 5 minutes before it sends
 a notification email, and sends nothing if you read or delete the notification
-in your inbox by then. Marking the notification read in the inbox counts,
-whether you select it, choose **Mark read** in its **⋮** menu or choose **Mark
-all read**. Opening what the notification is about from anywhere else, such as
-the comment or the automation, does not.
-
-If Cube [deletes the notification][ref-inbox-deleted] during the wait, it
-doesn't send the email either. For example, a report delivery or an automation
-that works again deletes its failure notification, and publishing a review
-deletes its request notifications. The email saying that the delivery or
-automation works again still goes out: a delivery that notifies by **Email**
-sends it to its owner, and an automation sends it when **Also tell them when it
-works again** is on in its [failure settings][ref-automations].
-
-An email address on a monitoring alert or a budget that doesn't belong to a
-Cube user has no inbox, so its email goes out at once.
+in your inbox by then. The switch is on by default. Turn it off to get each
+email as soon as its notification arrives, for example if you're on call for
+monitoring alerts.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-light.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-dark.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
 </Frame>
 
-The switch is on by default. Turn it off to get each email as soon as its
-notification arrives, for example if you're on call for monitoring alerts.
-Unlike the other switches, it can't be turned off from
-the unsubscribe link in an email.
+Marking the notification read in the inbox counts, whether you select it,
+choose **Mark read** in its **⋮** menu or choose **Mark all read**. Opening what
+the notification is about from anywhere else, such as the comment or the
+automation, does not.
+
+If Cube [deletes the notification][ref-inbox-deleted] during the wait, it
+doesn't send the email either. So when a report delivery or an automation fails
+and works again within 5 minutes, you get no failure email: working again
+deletes the failure notification. The email saying that it works again, if the
+delivery or automation sends one, waits its own 5 minutes. Publishing a review
+likewise deletes its request notifications.
+
+Unlike the other switches, this one can't be turned off from the unsubscribe
+link in an email.
 
 ## Change your password
-
-The **Password** section appears while an admin allows
-[password authentication](/admin/sso#choose-how-users-sign-in). If you've
-always signed in with Google or GitHub, your account has no password yet: set
-one with **Forgot password?** on the sign-in page first.
 
 To change the password you sign in with, click **Change password** in the
 **Password** section. Enter your **Current password**, then the new one in
@@ -274,6 +269,11 @@ The new password needs at least 8 characters, with an uppercase letter, a
 lowercase letter, a number and a special character. Once it's changed, Cube
 signs you out everywhere else, and you stay signed in where you made the
 change.
+
+If you've always signed in with Google or GitHub, your account has no password
+yet: set one with **Forgot password?** on the sign-in page first. The
+**Password** section appears only while an admin allows [password
+authentication](/admin/sso#choose-how-users-sign-in).
 
 ## Get a personal Core Data API token
 
@@ -344,8 +344,9 @@ When none of these sections applies to you, the settings sidebar has no
 
 ## Limitations
 
-- Only admins see the **Model syncs** switch. If you aren't an admin and
-  unsubscribe from the dbt sync failure email, you can't turn it back on.
+- If you're on a dbt project's notification list but aren't an admin, you
+  can turn off its **Model syncs** emails only with the unsubscribe link, and
+  can't turn them back on: only admins see that switch.
 
 [ref-inbox]: /docs/inbox
 [ref-inbox-deleted]: /docs/inbox#notifications-cube-deletes-for-you
