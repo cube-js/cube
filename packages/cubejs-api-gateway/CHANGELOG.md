@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+### Bug Fixes
+
+- **api-gateway:** Require the dev-token scope for /cubejs-system/v1 routes ([#14272](https://github.com/cube-js/cube/issues/14272)) ([82dd148](https://github.com/cube-js/cube/commit/82dd148c1e2bbf6f35747ad3335facc6f0ae8048))
+
 ## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-backend/api-gateway

@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+### Bug Fixes
+
+- **playground:** Bump monaco-editor in Chart Prototyping to 0.58 ([#14278](https://github.com/cube-js/cube/issues/14278)) ([591bfab](https://github.com/cube-js/cube/commit/591bfab46e5f7a2fd220481e29ddbc6b15a7f9dd))
+
 ## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-client/playground
