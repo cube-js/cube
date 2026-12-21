@@ -63,28 +63,35 @@ sees](#what-everyone-sees)). After you pick a **Replacement**, a warning under
 it shows who that would be, so you can share the replacement before you
 deprecate.
 
-**Who the warning names.** It names up to two groups and people, groups
-first, and counts the rest. When the workbook is shared with your whole
+**Who the warning names.** It names up to two groups or people in total,
+groups first, and counts the rest. When the workbook is shared with your whole
 organization and the replacement isn't, it says so instead. People who can
 open the replacement another way, such as through a group or their role,
 aren't named. The warning looks only at who the workbook is shared with,
-directly or through a folder above it, so it never names the workbook's owner,
-whose access comes from owning it.
+directly or through a folder above it. It never names the workbook's owner,
+because the owner's access comes from owning the workbook.
 
 **Copying sharing settings.** Select **Copy sharing settings to the
-replacement**. When you click **Deprecate**, or **Save** when you edit a
-deprecation, everyone the workbook is shared with gets the same access level on
-the replacement, not only the people the warning names. That covers users,
+replacement**. When you click **Deprecate** or **Save**, everyone the
+workbook is shared with gets the same access level on the replacement, not only
+the people the warning names. That covers users,
 groups and your organization. It also covers access that comes from a folder
 above the workbook, which becomes a share on the replacement itself (see [Permission
 inheritance][ref-inheritance]). Copying never lowers an access level the
 replacement already has. A person whose [role][ref-roles] can't edit
 workbooks, such as a Viewer, gets **Can view**.
 
+**The workbook's owner.** Copying doesn't give the owner access to the
+replacement, because the owner isn't one of the people the workbook is shared
+with. If you aren't the owner and the owner can't open the replacement, [share
+it][ref-sharing-users] with them.
+
 **Without Full access to the replacement.** You don't see the checkbox. Ask
 someone with **Full access** to the replacement to [share
-it][ref-sharing-users] with everyone in this workbook's **Share** dialog, which
-lists access from folders too. The warning may not name all of them.
+it][ref-sharing-users] with everyone listed in this workbook's **Share**
+dialog, including its owner and access that comes from a folder above the
+workbook. Use that list rather than the warning, which names only some of
+these people.
 
 **If the check fails.** You see "Couldn't check who can open the
 replacement." under the **Replacement**. Click **Retry** to check again. You can still deprecate the
