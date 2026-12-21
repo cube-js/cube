@@ -101,7 +101,8 @@ Vector agent to the deployment within about 5 minutes.
 </Frame>
 
 Once Vector is on, the card also shows **Redact filter values in Query History
-Export**. Turn it on to strip filter values from exported queries. See [Query
+Export**. Turn it on and click **Apply** to strip filter values from exported
+queries. See [Query
 History export](#query-history-export). If chat history export is activated for
 your account, the card also shows **Export chat history**, which sends AI chats
 to your sinks, and then **Redact personal information in exported chats**, which
@@ -498,7 +499,8 @@ Each record is one finished data query. Unlike logs and metrics, records cover
 every environment of the deployment, not only the production one.
 
 To keep personal data out of your monitoring tools, turn on **Redact filter
-values in Query History Export** on the **Monitoring integrations** page. With it,
+values in Query History Export** on the **Monitoring integrations** page and
+click **Apply**. With it,
 the `api_query` field has every filter value, and every string literal in a SQL
 API query, replaced with `redacted`. Member names, numbers, and date ranges stay.
 A SQL statement that can't be parsed is exported as is, and so is the
@@ -563,8 +565,8 @@ To set up chat history export:
 
 1. On the **Monitoring integrations** page, set the **Monitoring Integrations
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
-   export](#query-history-export), and turn on **Export chat history**. Without
-   both, no chat records reach any sink.
+   export](#query-history-export), turn on **Export chat history**, and click
+   **Apply**. Without both settings, no chat records reach any sink.
 2. Add the `chat-history` input to a sink. A sink without `inputs` doesn't
    export chat history.
 
@@ -578,8 +580,8 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-To stop the export, turn off **Export chat history**. It takes effect without a
-new build.
+To stop the export, turn off **Export chat history** and click **Apply**. It
+takes effect without a new build.
 
 Cube sends a turn when it completes, fails, or is stopped by the user, and a vote
 when the user gives it. [Eval runs][ref-evals] aren't exported. Prompts, answers,
@@ -672,7 +674,9 @@ the settings it started with.
 </Frame>
 
 Redacted records have the same fields as other records, and no field marks them
-as redacted. Cube changes their values as follows:
+as redacted. Cube changes their values as follows. When detection fails or a
+query in the turn reads a masked member, Cube replaces more, as described below
+the example:
 
 | Field | With redaction |
 | --- | --- |
@@ -717,7 +721,8 @@ turn's prompt, answer, query titles and errors, Cube replaces every value from
 that query's results and every number. A query whose columns Cube can't match to
 members, for example because of an alias, counts as reading a masked member.
 
-**Approved models.** When **Admin → Models** is set to **Approved only**, the
+**Approved models.** When **Admin → Models** is set to [**Approved
+only**](/admin/ai#restricting-models), the
 redaction model must be approved too. A model that isn't approved shows a lock
 in **Redaction model**, and you can't apply the settings with it. If the model
 you chose loses its approval later, Cube exports every turn as it does when
