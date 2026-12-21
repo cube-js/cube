@@ -222,9 +222,10 @@ default:
   `tg_orders.created_at=`.
 
 With a `type`, an empty value clears only the filters the value [lands
-on](#several-filters-on-one-field). On a field with `is` and `contains`
-filters, `{"type":"equals","value":[]}` clears the `is` filters and leaves the
-`contains` one as it is. A condition that takes no value applies as usual, so
+on](#several-filters-on-one-field). For a range, the empty value is two empty
+bounds: `{"type":"between","value":["",""]}`. On a field with `is` and
+`contains` filters, `{"type":"equals","value":[]}` clears the `is` filters and
+leaves the `contains` one as it is. A condition that takes no value applies as usual, so
 `{"type":"is_null","value":""}` is `is null`.
 
 Either way, a [required filter][ref-required-filters] that would be left with
@@ -307,9 +308,9 @@ Downloads, the print version, dashboard deliveries and alerts don't place it.
 ### Why a link value is ignored
 
 When nothing on the dashboard can take a parameter, the dashboard ignores it,
-and the control opens as if the link didn't set it. For an `f_` that no filter
-can take, a published dashboard also removes it from the URL and shows "Unable
-to filter by", followed by the field's title. That happens when:
+and the control opens as if the link didn't set it. A published dashboard also
+removes an `f_` from the URL and shows "Unable to filter by", followed by the
+field's title, when:
 
 - the field has no filter, and the dashboard can't place the value
   [as above](#a-field-with-no-filter-on-it);
