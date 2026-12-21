@@ -17,10 +17,10 @@ groups, remove a customer or a user, and preview an embed as one of a
 customer's users sees it. Only admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
-with its `embedTenantName`, and an embed user on each user's first session. A
-session without `embedTenantName` goes into the default embed tenant, which is
-named after your account. Creator Mode uses one embed tenant per customer to
-[keep each customer's content apart][ref-embed-tenant-scoping].
+with its `embedTenantName`, and an embed user on each user's first session. An
+`externalId` session without `embedTenantName` goes into the default embed
+tenant, which is named after your account. Creator Mode uses one embed tenant
+per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
 
 <iframe
   width="100%"

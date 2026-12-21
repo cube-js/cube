@@ -126,7 +126,7 @@ recovers after its session expired, because the surface mounts again.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `embedTenant` | `string \| null` | The name of the session's [embed tenant](/embedding/iframe/embed-tenants), such as `acme-corp`: the `embedTenantName` you passed to [Generate Session](/reference/embed-apis/generate-session). Without `embedTenantName`, it's the default embed tenant's name, such as `your-account`. `null` with private embedding and for an [`internalId` session](/reference/embed-apis/generate-session#create-a-session), which has no embed tenant. |
+| `embedTenant` | `string \| null` | The name of the session's [embed tenant](/embedding/iframe/embed-tenants), such as `acme-corp`: the `embedTenantName` you passed to [Generate Session](/reference/embed-apis/generate-session). An `externalId` session without `embedTenantName` reports the default embed tenant's name, such as `your-account`. `null` with private embedding and for an [`internalId` session](/reference/embed-apis/generate-session#create-a-session), which has no embed tenant. |
 | `deploymentId` | `number \| null` | The deployment of the signed session. `null` with private embedding. |
 | `mode` | `"signed" \| "private"` | How the viewer was authenticated. |
 | `surface` | `"dashboard" \| "app" \| "chat"` | The surface that mounted. |
