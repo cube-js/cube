@@ -1,35 +1,12 @@
 ---
 title: Table
-description: Show query results as a table you can pivot, group, total, style and share, with a menu on every cell for links, copying, drilling down and breaking out.
+description: Show query results as a table you can pivot, group, total and style, with a menu on every cell for links, copying, drilling down and breaking out.
 ---
 
-A table chart shows query results as a grid built for sharing. Use it when viewers
-need exact values: pivot it into a cross-tab, group rows, add totals, style it, and
-highlight values with conditional formatting. Each cell has a menu for copying its value
-and, where they apply, links, drilling down and breaking out.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/btM1wqKGgME"
-  title="Table Charts"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-To make a table chart, pick **Table** in the chart type picker on the **Chart** tab of a
-workbook. If the chart already has a type, click **Design** to open the configuration
-panel, then click the chart type button at the top of it to open the picker. Once it's a
-table, **Design** opens its settings, which have three tabs:
-
-- **Fields** — which columns show, their order, and the [pivot](#pivots).
-- **Style** — how the table looks: headers, values, [row grouping](#row-grouping),
-  [totals](#totals), borders, [pagination](#pagination) and each column. See
-  [Table style](/docs/explore-analyze/charts/chart-types/table/style) and
-  [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
-- **Formatting** — rules that style cells by their values. See
-  [Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
+Use a table chart when viewers need exact values rather than a trend. You can pivot it
+into a cross-tab, group its rows, add totals, style it, and highlight values with
+conditional formatting. Viewers can open a menu on any cell to copy its value, follow its
+links, or drill into it.
 
 <Frame>
   <img
@@ -44,6 +21,29 @@ table, **Design** opens its settings, which have three tabs:
   />
 </Frame>
 
+To make a table chart, pick **Table** in the chart type picker on the **Chart** tab of a
+workbook. If the chart already has a type, click **Design** to open the configuration
+panel, then click the chart type button at the top of it to open the picker. Once it's a
+table, the configuration panel has three tabs:
+
+- **Fields** — which columns show, their order, and the [pivot](#pivots).
+- **Style** — how the table looks: headers, values, [row grouping](#row-grouping),
+  [totals](#totals), borders, [pagination](#pagination) and each column. See
+  [Table style](/docs/explore-analyze/charts/chart-types/table/style) and
+  [Table columns](/docs/explore-analyze/charts/chart-types/table/columns).
+- **Formatting** — rules that style cells by their values. See
+  [Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/btM1wqKGgME"
+  title="Table Charts"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
 Values show in the number format set with **Format** in the **Results** table; see
 [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
 
@@ -55,9 +55,9 @@ To hide a column, press the eye button on its row in the **Fields** section of t
 
 ## Reordering columns
 
-The table shows its columns in the order of the **Pivot** section of the **Fields** tab:
-the dimensions in **Rows** first, then the measures in **Values**. Drag a field within
-its list to reorder the columns. Dragging it to another list changes the
+To reorder the columns, drag a field within its list in the **Pivot** section of the
+**Fields** tab. The table shows the dimensions in **Rows** first, then the measures in
+**Values**, each in the order of its list. Dragging a field to another list changes the
 [pivot](#pivots).
 
 ## Sorting
@@ -66,19 +66,25 @@ In a workbook, the table shows rows in the query's order. To change it, sort the
 with the column header menus of the **Results** table or the **Order & limit** button. See
 [Sorting](/docs/explore-analyze/workbooks/querying-data#sorting).
 
-A [pivoted](#pivots) table can also be sorted from the table itself. Click a pivot column's
-header to sort the rows by it, the **Total** column included. Click a row number to sort the
-pivot columns by that row's values, the totals row included.
-
-On a dashboard, viewers can sort a table from its column headers. A sort set in the
+On a dashboard, you and viewers can sort a table from its column headers. The table's
+query runs with the sort, so a table at its row limit shows the first rows of the new
+order, not only its fetched rows reordered. With [pagination](#pagination) on, the table
+can still page past the row limit, and the next rows follow the sort. A sort set in the
 dashboard builder is saved with the dashboard, and a viewer's sort lasts until they reload
-the page. The table's query runs with the sort, so a table at its row limit shows the first
-rows of the new order. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
+the page. See [Sorting a table](/docs/explore-analyze/dashboards/widgets/charts#sorting-a-table).
+
+{/* TODO: screenshot — table on a dashboard sorted from a column header, with the sort indicator on the header */}
+
+On a dashboard, some tables sort only the rows they've fetched: a table with a dimension in
+**Columns** of its pivot or **Measures** in **Rows**, one whose query has a period
+comparison or missing rows filled in, and one from a Source SQL tab or a Python report. A
+table with grouped rows can't be sorted on a dashboard. See [Limitations](#limitations)
+for what to do instead.
 
 ## Pivots
 
-Pivot a dimension to turn its values into columns, for a cross-tab of one dimension
-against another. Set up the pivot in the **Pivot** section of the **Fields** tab:
+To compare one dimension against another in a cross-tab, pivot a dimension: its values
+become columns. Set up the pivot in the **Pivot** section of the **Fields** tab:
 
 - **Rows** — the dimensions listed down the left.
 - **Columns** — the dimensions whose values become column headers. Drag a dimension here
@@ -113,8 +119,7 @@ rearrange afterwards:
   **Columns** to make it a cross-tab.
 - **Vertical records** — the transpose: dimensions in **Columns**, measures in **Values**,
   and **Measures** in **Rows**. Each record reads down the side as a list of labeled
-  values, which suits a table that shows a single record. On a query with no measures, the
-  table shows its pivot headers alone.
+  values, which suits a table that shows a single record.
 
 <iframe
   width="100%"
@@ -128,9 +133,9 @@ rearrange afterwards:
 
 ## Row grouping
 
-Group rows by their leading dimensions into collapsible headers, so each value shows once
-for its whole group instead of on every row. For example, group orders by state and city,
-and collapse the states you don't need.
+To make a long table easier to scan, group its rows by their leading dimensions into
+collapsible headers. Each value then shows once for its whole group instead of on every
+row. For example, group orders by state and city, and collapse the states you don't need.
 
 <iframe
   width="100%"
@@ -144,9 +149,7 @@ and collapse the states you don't need.
 
 Turn grouping on with **Group rows**, the first button of the **Row grouping** section of
 the **Style** tab. It needs at least two dimensions in **Rows** of the [pivot](#pivots), and
-no dimension in **Columns**. You can also ask
-[Analytics Chat](/docs/explore-analyze/analytics-chat) to group the table's rows. Click a
-group's header to collapse or expand it.
+no dimension in **Columns**. Click a group's header to collapse or expand it.
 
 The rest of the section applies while grouping is on:
 
@@ -167,9 +170,11 @@ The rest of the section applies while grouping is on:
   />
 </Frame>
 
-The outermost row dimension always becomes a group level, and the innermost never does.
-Each dimension between them becomes one only when a later dimension adds rows: when it has
-more than one value for some combination of the dimensions before it. In a table grouped by
+Grouping skips a dimension that would only make groups of one row, so you don't have to
+remove it from **Rows**. The outermost row dimension always becomes a group level, and the
+innermost never does.
+Each dimension in between becomes a group level only when at least one of its groups would
+hold more than one row. In a table grouped by
 `category › product › sku`, where every product has one SKU, grouping stops at `category`:
 each row shows its product and SKU side by side, rather than every product heading a group
 of one row. When the result hits the query's row limit, every dimension but the
@@ -184,10 +189,10 @@ only how new groups start: a viewer's own expanding and collapsing stays as it i
 
 ### Per-group subtotals
 
-The **Subtotals** (Σ) button of the **Row grouping** section adds a value for every
-measure to each group header, at every level. They differ from
-[pivot subtotals](#subtotals), which add a **Total for ‹value›** column for each pivot
-group.
+To see each group's total without expanding it, press the **Subtotals** (Σ) button of
+the **Row grouping** section. It adds a value for every measure to each group header, at
+every level. These differ from [pivot subtotals](#subtotals), which add a
+**Total for ‹value›** column for each pivot group.
 
 Each subtotal is queried at its group's grain, not summed from the rows below. So a
 non-additive measure stays correct: an `avg` shows the true average of the group, and a
@@ -196,17 +201,13 @@ subtotal can therefore differ from the sum of the rows under it, and it stays co
 collapsed group.
 
 **Subtotals** needs grouping on and **Measures** in **Columns** of the pivot, so it's
-unavailable with the [Vertical records](#pivot-presets) layout.
-[Calculations](/docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures)
-based on window functions, such as **Running total** and **% of previous**, stay empty on
-group headers, as they do in [query totals](/docs/explore-analyze/workbooks/querying-data#totals).
-So does a calculated field whose SQL has an `OVER` clause.
-Period-comparison columns stay empty on group headers too.
+unavailable with the [Vertical records](#pivot-presets) layout. Some columns stay empty on
+group headers; see [Limitations](#limitations).
 
 ## Totals
 
-Add totals with the two toggles of the **Totals** section of the **Style** tab. Each one
-is named after what it adds up:
+To add up a table's values, turn on the toggles of the **Totals** section of the
+**Style** tab. Each one is named after what it adds up:
 
 - **Columns** — totals each column, in a totals row at the bottom. It needs at least one
   measure.
@@ -226,33 +227,34 @@ The totals row stays pinned to the bottom of the table, on every page when the t
 [paginated](#pagination). It isn't styled by
 [conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
 
-### Subtotals
+### Pivot subtotals {#subtotals}
 
-Subtotals add a bold **Total for ‹value›** column after each pivot group's columns, at
-every nesting level. They differ from [per-group subtotals](#per-group-subtotals), which
-add a value to each row group's header.
+To total each group of pivoted columns, add pivot subtotals: a bold **Total for ‹value›**
+column after each pivot group's columns, at every nesting level. They differ from
+[per-group subtotals](#per-group-subtotals), which add a value to each row group's header.
 
-Two pivots decide whether subtotals show:
+{/* TODO: screenshot — table chart pivoted by two dimensions, with bold Total for ‹value› columns after each pivot group */}
+
+Two pivots decide whether pivot subtotals show:
 
 - **To turn them on**, pivot the **Results** table by two or more dimensions and pick
   **Subtotals** in its totals menu. The item is disabled until then. The **Style** tab has
-  no subtotals toggle.
+  no toggle for them.
 - **To draw them**, the table chart's own [pivot](#pivots) needs two or more dimensions in
   **Columns** and the measures across the top. Switching a chart to **Table**
   starts its pivot from the **Results** pivot, so the two match until you change one.
 
-Subtotals show in workbooks and on dashboards, and combine with column and row totals. See
-[Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for details and
-limitations.
+Pivot subtotals show in workbooks and on dashboards, and combine with column and row
+totals. See [Subtotals](/docs/explore-analyze/workbooks/querying-data#subtotals) for
+details and limitations.
 
 ## Pagination
 
-Split a long table into pages with the **Pagination** toggle in the **Style** tab. It's off
-by default, so the table shows every row in one scrollable grid. With it on, the table
-shows 50 rows per page and a footer with the number of rows, a page size picker (**20**,
-**50** or **100** rows per page) and a page picker, such as **Page 3 of 87**. A page size
-you pick isn't saved, so the table goes back to 50 rows per page when it reloads. Touch
-screens show no page size picker.
+To page through a long table instead of scrolling it, turn on the **Pagination** toggle
+in the **Style** tab. It's off by default. With it on, the table shows 50 rows per page and
+a footer with the row count, a page size picker (**20**, **50** or **100** rows per page)
+and a page picker, such as **Page 3 of 49**. A page size you pick isn't saved, so the table
+goes back to 50 rows per page when it reloads. Touch screens show no page size picker.
 
 {/* TODO: video — paging past the row limit in table charts (GTM-370) */}
 
@@ -261,54 +263,44 @@ screens show no page size picker.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
 </Frame>
 
-When the result reaches its row limit, **Next** on the last page fetches the next block of
-rows, as when you
-[page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit)
-in the **Results** table. This works in the **Chart** tab and on dashboards. Until the last
-row is reached, the page picker shows no total, for example **Page 20**. Downloads and
-printed dashboards hold the first block only.
-
-A table pages only through the rows it has already fetched when it:
-
-- groups rows;
-- has a dimension in **Columns** of its pivot;
-- has **Measures** in **Rows**, as the [Vertical records](#pivot-presets) layout does.
-
-A query that stops at the row limit in the **Results** table, such as one with a
-[period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
-or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries),
-stops at it here too. So does a table from a
-[Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a table whose report has a
-[Python script](/docs/explore-analyze/workbooks/python-analysis).
+To see rows past the query's row limit, press **Next** on the last page. The table fetches
+the next block of rows, as the **Results** table does when you
+[page past the row limit](/docs/explore-analyze/workbooks/querying-data#paging-past-the-row-limit).
+This works in the **Chart** tab and on dashboards. Until the last row is fetched, the row count shows the
+rows fetched so far, and the page picker shows no total, such as **Page 20**. Some tables
+stop at the row limit; see [Limitations](#limitations).
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
-[pivot](#pivots), has a simpler pager: a **Page Size** picker, the rows on the page, such as
+[pivot](#pivots), has a simpler pager instead, and can't page past the row limit. It has a **Page Size** picker, the rows on the page, such as
 **1 to 50 of 2,522**, and the page number. With grouped rows, the count includes the group
-headers.
+headers. The [Vertical records](#pivot-presets) layout puts the dimensions in **Columns**,
+so it has the simpler pager too. A table with **Measures** in **Rows** and no dimension in
+**Columns** keeps the full footer, but stops at the row limit.
 
 {/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
 
 ## Cell menu
 
-Each cell has a menu to act on its value:
+Open a cell's menu to act on its value. Wherever the table is, the menu can have:
 
 - the [`links`](/docs/data-modeling/dimensions#links) defined on the dimension, to open
   another dashboard (`dashboard:`) or an external URL (`url:`);
-- on a published or embedded dashboard with a
-  [drill-through](/docs/explore-analyze/dashboards/drill-through) whose target
-  [can take it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through),
-  **Open in** and the target dashboard's title;
 - [**Drill down** and **Break out by**](/docs/explore-analyze/charts/drilling-down), where
   they apply;
-- **Copy value**;
-- on a published or embedded dashboard with
-  [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on,
-  **Filter dashboard by this point** (**Filter tab by this point** in a
+- **Copy value**.
+
+On a published or embedded dashboard, the menu can also have these items:
+
+- **Open in** and the target dashboard's title, when the chart has a
+  [drill-through](/docs/explore-analyze/dashboards/drill-through) whose target
+  [can take it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through).
+- **Filter dashboard by this point** (**Filter tab by this point** in a
   [tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs)), or the items that
-  narrow or reset an active cross-filter;
-- on a published dashboard with
-  [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on,
-  **Comment on this point** and **Comment on whole chart**, on a measure cell.
+  narrow or reset an active cross-filter, when
+  [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) is on.
+- **Comment on this point** and **Comment on whole chart**, on a measure cell of a published
+  dashboard. See
+  [Comments on a data point](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point).
 
 A click on a cell selects it. A click on a link's text opens the link instead. To open the
 cell's menu:
@@ -329,8 +321,8 @@ drill-down and break-out dialogs, [Source SQL tabs](/docs/explore-analyze/workbo
 results of a chat. A click on a value in a chart opens the same menu; see
 [Clicking a value](/docs/explore-analyze/charts#clicking-a-value).
 
-On a measure cell, the menu's title names the value: the title and value of each dimension
-in the row, then the measure's title and value. A dimension cell and a range have no title.
+On a measure cell, the menu's title lists the row's dimension values and the measure's
+value, so you can confirm which value you act on.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7ca49898-8643-42a7-a3da-fc430243a0d3/-/format/auto/-/quality/smart/table-cell-menu-break-out-light.png" alt="Table chart with the cell menu open on a Count value, its title listing the year and the count, and the Break out by and Copy value items" />
@@ -345,8 +337,8 @@ split by another dimension. See [Drilling down](/docs/explore-analyze/charts/dri
 
 ## Selecting and copying cells
 
-Copy a cell or a block of cells out of the table, to paste into a spreadsheet or a text
-editor.
+To paste values into a spreadsheet or a text editor, copy a cell or a block of cells from
+the table.
 
 <iframe
   width="100%"
@@ -364,6 +356,11 @@ editor.
   press <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+<kbd>C</kbd>, or right-click the range and choose
   **Copy values** or **Copy values with headers**, which adds a row of column titles. A plain
   click in the range selects that one cell.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ab8cd62d-f2c2-4dcc-9377-692a3a7f5245/-/format/auto/-/quality/smart/table-copy-range-light.png" alt="Table chart with a range of three rows across the Users City, Count and Line Items Sum Price columns selected, and its menu open with Copy values and Copy values with headers" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1b2681b6-ae91-4a51-bf8c-8525f6ffbcf9/-/format/auto/-/quality/smart/table-copy-range-dark.png" alt="Table chart with a range of three rows across the Users City, Count and Line Items Sum Price columns selected, and its menu open with Copy values and Copy values with headers" />
+</Frame>
 
 Copying takes the raw, unformatted values. A range is joined by tabs across columns and
 newlines across rows, so it pastes into a spreadsheet as the same grid. The **Results**
@@ -396,3 +393,38 @@ A numeric column can draw a small trend chart in each cell. See
 Style cells by their values, for example to color counts above a target green or to add a
 color scale, in the **Formatting** tab. See
 [Conditional formatting](/docs/explore-analyze/charts/chart-types/table/conditional-formatting).
+
+## Limitations
+
+- **Some columns stay empty on group headers** with
+  [per-group subtotals](#per-group-subtotals):
+  [calculations](/docs/explore-analyze/workbooks/calculated-fields#calculations-from-existing-measures)
+  based on window functions, such as **Running total** and **% of previous**, a calculated
+  field whose SQL has an `OVER` clause, and period-comparison columns. Window-function
+  calculations stay empty in
+  [query totals](/docs/explore-analyze/workbooks/querying-data#totals) too.
+- **Some tables page only through the rows they've already fetched,** and stop at the row
+  limit:
+  - a table with grouped rows, a dimension in **Columns** of its pivot, or **Measures** in
+    **Rows**;
+  - a table whose query stops at the row limit in the **Results** table: one with a
+    [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison),
+    [missing rows filled in](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows),
+    or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries);
+  - a table from a [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a
+    [Python report](/docs/explore-analyze/workbooks/python-analysis).
+
+  To see more of such a table, raise the query's
+  [row limit](/docs/explore-analyze/workbooks/querying-data#limiting).
+- **With the Vertical records layout, a query with no measures shows only the pivot
+  headers.**
+- **Downloads and printed dashboards hold the first block of rows only,** even after you
+  page past the row limit.
+- **On a dashboard, some tables sort only the rows they've fetched,** so a sort doesn't
+  bring in rows past the row limit. [Sorting](#sorting) lists them. To change which rows
+  such a table shows, change the order in its workbook tab: with the
+  [**Order & limit**](/docs/explore-analyze/workbooks/querying-data#sorting) button for a
+  semantic query, or with `ORDER BY` in the SQL of a Source SQL tab. A table from a Python
+  report shows the rows its script returns, in the script's order.
+- **On a dashboard, a table with grouped rows can't be sorted** from its column headers.
+  Sort its query in the workbook tab instead.
