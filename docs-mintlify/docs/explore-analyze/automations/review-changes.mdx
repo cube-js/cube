@@ -50,7 +50,8 @@ once, select their rows and use **Close** above the list.
 
 You can also open a change request from the
 [run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run) that
-proposed it. It opens on **Files changed**, showing that run's commit.
+proposed it. It opens on **Files changed**, with **Show changes from** set to
+that run's commit.
 
 ## Review the changes
 
@@ -61,21 +62,25 @@ branch in the IDE or in your Git repository.
 
 {/* TODO: screenshot — Overview tab with the summary card, the compile check, the No conflicts row, and the files changed row with Review changes */}
 
-The request has three tabs:
+The request has three tabs.
 
-- **Overview** starts with the latest commit's message. When the agent made
-  that commit, the message is its summary of the changes. Below it, see
-  whether the latest commit compiles, with its first error if it doesn't,
-  and whether the request conflicts with the deploy branch. If a later
-  commit fixed an earlier error, **Show error** displays that error. Use
-  **Review changes** to go to the changed files.
-- **Commits** lists every commit, made by a run of the automation or by a
-  person, with its compile check. Use **View changes** on a commit to see
-  only what that commit changed.
-- **Files changed** shows the diff. Use **Show changes from** above it to
-  pick **All commits**, which is everything since the deploy branch, or a
-  single commit under **Commits**. The diff works like the
-  [Changes view in the IDE](/docs/data-modeling/data-model-ide#reviewing-changes).
+**Overview** starts with the latest commit's message. When the agent made
+that commit, the message is its summary of the changes. Below it, see
+whether the latest commit compiles, with its first error if it doesn't, and
+whether the request conflicts with the deploy branch. If a later commit
+fixed an earlier error, **Show error** displays that error. Use **Review
+changes** to go to the changed files.
+
+**Commits** lists every commit, made by a run of the automation or by a
+person, with its compile check. Use **View changes** on a commit to see only
+what that commit changed.
+
+{/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
+
+**Files changed** shows the diff. Use **Show changes from** above it to pick
+**All commits**, which is everything since the deploy branch, or a single
+commit under **Commits**. The diff works like the
+[Changes view in the IDE](/docs/data-modeling/data-model-ide#reviewing-changes).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/904913df-94a3-4b49-a943-d1a0bca619fc/-/format/auto/-/quality/smart/change-request-files-changed-light.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
