@@ -52,6 +52,11 @@ describe('executeCommand', () => {
     ).rejects.toThrow('failed with exit code 4');
   });
 
+  test('runs the command through the shell named in the shell option', async () => {
+    // eslint-disable-next-line no-template-curly-in-string
+    await executeCommand('test -n "${BASH_VERSION}"', [], { stdio: 'ignore', shell: '/bin/bash' });
+  });
+
   test('rejects arguments with the shell option', async () => {
     await expect(
       executeCommand('echo', ['a'], { stdio: 'ignore', shell: true })

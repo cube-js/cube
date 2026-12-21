@@ -47,7 +47,7 @@ export async function executeCommand(
     }
 
     return waitForExit(
-      spawn(command, [], { stdio: 'inherit', ...restOptions, shell: true }),
+      spawn(command, [], { stdio: 'inherit', ...restOptions, shell: useShell }),
       command
     );
   }
