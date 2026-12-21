@@ -3606,7 +3606,7 @@ class ApiGateway {
   };
 
   protected checkDevTokenScopeMiddleware: RequestHandler = (req: Request, res, next) => {
-    if (this.enforceSecurityChecks && !hasDevTokenScope(req.securityContext)) {
+    if (!hasDevTokenScope(req.securityContext)) {
       res.status(403).json({ error: `API scope is missing: ${DEV_TOKEN_SCOPE}` });
       return;
     }

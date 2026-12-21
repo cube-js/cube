@@ -1820,6 +1820,16 @@ describe('API Gateway', () => {
           .set('Authorization', `Bearer ${token}`)
           .expect(403);
       });
+
+      test.each(routes)('rejects a request without a token in dev mode on %s %s', async (method, route) => {
+        const { app } = await createApiGateway(
+          new AdapterApiMock(),
+          new DataSourceStorageMock(),
+          { playgroundAuthSecret: 'test12345', devServer: true }
+        );
+
+        await request(app)[method](`/cubejs-system/v1/${route}`).expect(403);
+      });
     });
 
     test('pre-aggregations reads refresh SQL without expanding partitions', async () => {
