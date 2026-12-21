@@ -33,8 +33,8 @@ to content they can't open or edit.
 The owner of an item always has **Full access**. The owner starts as the
 person who created the item, and the owner of a workbook or an exploration
 can change (see [Transferring ownership](#transferring-ownership)). An admin
-can also [hand a user's workbooks, schedules and folders to someone
-else][ref-transfer].
+can also [hand a user's workbooks, explorations, schedules and folders to
+someone else][ref-transfer].
 
 An access level on a workbook or an exploration never grants more than the
 user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
@@ -467,8 +467,9 @@ owner move to that user. Those that weren't paused run again, with that
 user's data access. An alert among them starts over, as it does after a
 [transfer](#what-moves-to-the-new-owner).
 
-A saved exploration has no owner when its owner is deleted, since
-[Transfer content][ref-transfer] doesn't move explorations. To list them, pick
+A saved exploration has no owner when an admin deletes its owner and picks
+**Leave without an owner**, or deletes them along with other users or from a
+script. To list them, pick
 **No owner** in the [**Owner** filter][ref-owner-filter] on the **Workspace**
 page. The exploration's menu there shows **Assign owner** for admins and users
 with **Full access** to it. Pick a user in **New owner** and click **Assign**,
