@@ -11,11 +11,10 @@ use crate::planner::symbols::dimension_kinds::{
     CaseDimension, DimensionKind, GeoDimension, RegularDimension, SharedDimension, SwitchDimension,
 };
 use crate::planner::symbols::{
-    CalendarDimensionTimeShift, CompiledMemberPath, DimensionSymbol, DimensionType, MemberSymbol,
-    RefSymbol, SymbolPath,
+    parse_time_shift_interval, CalendarDimensionTimeShift, CompiledMemberPath, DimensionSymbol,
+    DimensionType, MemberSymbol, RefSymbol, SymbolPath,
 };
 use crate::planner::GranularityHelper;
-use crate::planner::SqlInterval;
 use crate::planner::TimeDimensionSymbol;
 use crate::planner::{Compiler, MemberId};
 use cubenativeutils::CubeError;
@@ -140,17 +139,17 @@ impl SymbolFactory for DimensionSymbolFactory {
             time_shift
                 .iter()
                 .map(|item| -> Result<_, CubeError> {
-                    let interval = match &item.static_data().interval {
-                        Some(raw) => {
-                            let mut iv = raw.parse::<SqlInterval>()?;
-                            if item.static_data().timeshift_type.as_deref() == Some("next") {
-                                iv = -iv;
-                            }
-
-                            Some(iv)
-                        }
-                        None => None,
-                    };
+                    let interval = item
+                        .static_data()
+                        .interval
+                        .as_deref()
+                        .map(|raw| {
+                            parse_time_shift_interval(
+                                raw,
+                                item.static_data().timeshift_type.as_deref(),
+                            )
+                        })
+                        .transpose()?;
                     let name = item.static_data().name.clone();
                     let sql = if let Some(sql) = item.sql()? {
                         Some(compiler.compile_sql_call(path.cube_id(), sql)?)
@@ -240,12 +239,7 @@ impl SymbolFactory for DimensionSymbolFactory {
             }
         };
 
-        let owned_by_cube = if is_multi_stage || kind.is_switch() {
-            false
-        } else {
-            kind.is_owned_by_cube()
-        };
-        let is_reference = !owned_by_cube
+        let is_reference = !DimensionSymbol::is_owned_by_cube(&kind, is_multi_stage)
             && !is_sub_query
             && is_sql_direct_ref
             && !kind.is_case()
