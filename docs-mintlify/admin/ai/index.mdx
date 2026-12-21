@@ -230,18 +230,21 @@ configuration: a model name such as `claude_5_opus`, or `byom:<id>` for one
 of your own models. To fix it, approve the model or change the agent's
 configuration to an approved one.
 
-When `auto` finds no approved hosted model, the task fails with "Auto cannot
-find an approved hosted model. Ask your administrator to approve one or choose
-an approved model." For a small LLM, the message is "Auto cannot find an
-approved small model. Ask your administrator to approve one." To fix it,
-approve a hosted model on the **LLM** or **Small LLM** tab, or
+When `auto` finds no approved hosted model it can run on, the task fails with
+"Auto cannot find an approved hosted model. Ask your administrator to approve
+one or choose an approved model." To fix it, on the **LLM** tab, approve
+Claude Sonnet 5.5 or another hosted LLM that `auto` falls back to. For a small
+LLM, the message is "Auto cannot find an approved small model. Ask your
+administrator to approve one." To fix it, on the **Small LLM** tab, approve
+`claude-haiku-5-5` or `gpt-6-luna`. Either way, you can instead
 [take the agent off `auto`](#approve-only-your-own-models).
 
 ### Approve only your own models
 
 To keep agents off the models Cube hosts, set `llm` on every agent to one of
 [your own models](/admin/ai/bring-your-own-model#assigning-a-model-to-an-agent),
-so that no agent runs on `auto`. In a
+so that no agent runs on `auto`. Leave each agent's `small_llm` on `auto`, or
+set it to one of your own models of type **Small LLM**. In a
 [multi-agent setup](/admin/ai/multi-agent), Auto runs on `auto`, so also set a
 default agent and turn off **Let users choose Auto**, as
 [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
@@ -249,11 +252,14 @@ describes. Then remove approval from the hosted models.
 
 ### Set the list from the CLI or API
 
-The list you send replaces the current one. A non-empty list is
-**Approved only**, and an empty list is **All models**. Each entry is a hosted
-[`llm`](#llm) or [`small_llm`](/admin/ai/bring-your-own-model#small-llm) name,
-or `byom:<id>` for one of your own models. The `<id>` is in the **ID** column
-of **Admin → Models**.
+The list you send replaces the current one, so to change one entry, start from
+`allowedAgentModels` in the output of
+[`cube tenant settings`](/reference/cli/administration#tenant-settings). A
+non-empty list is **Approved only**, and an empty list is **All models**. Each
+entry is a hosted [`llm`](#llm) or
+[`small_llm`](/admin/ai/bring-your-own-model#small-llm) name, or `byom:<id>`
+for one of your own models. The `<id>` is in the **ID** column of
+**Admin → Models**.
 
 <Tabs>
 <Tab title="CLI">
@@ -279,8 +285,9 @@ Send `allowedAgentModels` to
 </Tab>
 </Tabs>
 
-A model name Cube doesn't host returns `400`. A `byom:<id>` entry isn't
-checked against your models, so an ID that matches none approves nothing.
+A model name Cube doesn't host, or one you [can't approve](#limitations),
+returns `400`. A `byom:<id>` entry isn't checked against your models, so an ID
+that matches none approves nothing.
 Leave out `auto`: Cube accepts it but approves no model with it, and
 **Admin → Models** removes it the next time you change the list there.
 
@@ -392,5 +399,7 @@ suggestions:
   Under [Approved only](#approve-models), an agent with `llm` set to either
   fails. Pick a listed model instead.
 - `gpt_5` isn't listed in **Admin → Models** for most accounts, so choosing
-  **Approved only** doesn't approve it. To approve it, add it to
-  `allowedAgentModels` [through the CLI or API](#set-the-list-from-the-cli-or-api).
+  **Approved only** doesn't approve it. To approve it, get the current list
+  from [`cube tenant settings`](/reference/cli/administration#tenant-settings)
+  and send it back with `gpt_5` added,
+  [through the CLI or API](#set-the-list-from-the-cli-or-api).

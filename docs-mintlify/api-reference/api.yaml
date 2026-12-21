@@ -22643,8 +22643,9 @@ components:
             - type: 'null'
           description: >-
             Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]`
-            allows every model. A model name Cube doesn't host returns `400`. `byom:<id>` entries
-            aren't checked against your models. `auto` is accepted but approves nothing.
+            allows every model. A model name Cube doesn't host, or one that [can't be
+            approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked
+            against your models. `auto` is accepted but approves nothing.
         auditLogEnabled:
           oneOf:
             - type: boolean
