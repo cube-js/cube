@@ -16,6 +16,17 @@ issues, please [file a new one][link-github-new-sql-api-issue].
 
 </Info>
 
+<Note>
+
+The function and operator tables describe the baseline SQL API support. With
+[query pushdown][ref-qpd] enabled, availability also depends on the data source
+SQL dialect: a driver may not support a listed function or may provide additional
+functions that are not listed here. Function-specific notes below describe
+important dialect exceptions. Dialect templates are maintained in
+[`packages/cubejs-schema-compiler/src/adapter`][link-cube-dialects].
+
+</Note>
+
 ## SQL commands
 
 ### `SELECT`
@@ -840,5 +851,6 @@ See the [XIRR function reference](/reference/core-data-apis/xirr) and the
 [link-postgres-copy]: https://www.postgresql.org/docs/current/sql-copy.html
 [link-github-sql-api]: https://github.com/cube-js/cube/issues?q=is%3Aopen+is%3Aissue+label%3Aapi%3Asql
 [link-github-new-sql-api-issue]: https://github.com/cube-js/cube/issues/new?assignees=&labels=&projects=&template=sql_api_query_issue.md&title=
+[link-cube-dialects]: https://github.com/cube-js/cube/tree/master/packages/cubejs-schema-compiler/src/adapter
 [link-xirr]: https://support.microsoft.com/en-us/office/xirr-function-de1242ec-6477-445b-b11b-a303ad9adc9d
 [ref-sql-cache-control]: /reference/core-data-apis/sql-api#cache-control
