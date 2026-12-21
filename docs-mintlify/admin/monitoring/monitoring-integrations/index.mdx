@@ -91,7 +91,7 @@ To export data from a deployment, turn on Vector, then describe your sinks in
 
 Go to **Settings → Monitoring integrations** in your deployment and turn on
 **Enable Vector**. Choose a **Monitoring Integrations Tier** that covers the
-volume you export each month, and save. Query History, chat history and
+volume you export each month, and click **Apply**. Query History, chat history and
 pre-aggregation builds export need **Medium (Up to 50 GB/mo)**. Cube adds the
 Vector agent to the deployment within about 5 minutes.
 
@@ -101,10 +101,14 @@ Vector agent to the deployment within about 5 minutes.
 </Frame>
 
 Once Vector is on, the card also shows **Redact filter values in Query History
-Export**. Turn it on to strip filter values from exported queries. See [Query
+Export**. Turn it on and click **Apply** to strip filter values from exported
+queries. See [Query
 History export](#query-history-export). If chat history export is activated for
-your account, the card also shows **Export chat history**. See [Chat history
-export](#chat-history-export).
+your account, the card also shows **Export chat history**, which sends AI chats
+to your sinks, and then **Redact personal information in exported chats**, which
+keeps personal information out of them. See [Chat history
+export](#chat-history-export) and [Redact personal
+information](#redact-personal-information).
 
 Vector stops while the deployment is
 [auto-suspended][ref-autosuspend], so nothing is exported during that time.
@@ -495,7 +499,8 @@ Each record is one finished data query. Unlike logs and metrics, records cover
 every environment of the deployment, not only the production one.
 
 To keep personal data out of your monitoring tools, turn on **Redact filter
-values in Query History Export** on the **Monitoring integrations** page. With it,
+values in Query History Export** on the **Monitoring integrations** page and
+click **Apply**. With it,
 the `api_query` field has every filter value, and every string literal in a SQL
 API query, replaced with `redacted`. Member names, numbers, and date ranges stay.
 A SQL statement that can't be parsed is exported as is, and so is the
@@ -544,6 +549,8 @@ the agent's final answer, and the SQL it generated. It also sends each thumbs up
 or down that users give. Use it to audit what users ask the agent and how it
 answers.
 
+{/* TODO: video — redacting personal information in exported chats (GTM-396) */}
+
 <iframe
   width="100%"
   height="400"
@@ -558,8 +565,8 @@ To set up chat history export:
 
 1. On the **Monitoring integrations** page, set the **Monitoring Integrations
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
-   export](#query-history-export), and turn on **Export chat history**. Without
-   both, no chat records reach any sink.
+   export](#query-history-export), turn on **Export chat history**, and click
+   **Apply**. Without both settings, no chat records reach any sink.
 2. Add the `chat-history` input to a sink. A sink without `inputs` doesn't
    export chat history.
 
@@ -573,12 +580,13 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-To stop the export, turn off **Export chat history**. It takes effect without a
-new build.
+To stop the export, turn off **Export chat history** and click **Apply**. It
+takes effect without a new build.
 
 Cube sends a turn when it completes, fails, or is stopped by the user, and a vote
 when the user gives it. [Eval runs][ref-evals] aren't exported. Prompts, answers,
-and SQL are exported as they are, without redaction.
+and SQL are exported as they are, unless you [redact personal
+information](#redact-personal-information).
 
 Delivery is best-effort, and a turn can be sent more than once: for example, a
 stopped turn that the user continues is sent again when it finishes. Deduplicate
@@ -646,6 +654,81 @@ also get `service` and `ddsource` set to `chat-history`, and `ddtags`. Datadog
 reads `status` as the log level, so on these sinks the status of a turn moves to
 `turn_status`, and `status` is set to `error` for failed turns and `info` for
 other turns and for feedback records.
+
+### Redact personal information
+
+Turn on redaction to keep names, email addresses, phone numbers and other
+personal information that users type or the agent returns out of your sinks.
+Cube redacts only the exported copy: the chats in Cube stay unchanged.
+
+With **Export chat history** on, turn on **Redact personal information in
+exported chats**, choose a **Redaction model**, and click **Apply**. The default
+model is **Claude Haiku 5.5**. You can also choose **GPT-6 Luna**, **Claude
+Sonnet 5.5** or **Claude Opus 5**. Cube hosts all of them. When you turn
+redaction on or off or change the redaction model, a turn that is running when
+you click **Apply** isn't exported, so that no turn goes out under redaction
+settings other than the ones it started with.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26e85f8a-5e39-4a3c-a1ab-6a176402ab68/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8db0d09d-bd68-4bde-acb1-0ef31e0eeb91/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
+</Frame>
+
+Redacted records have the same fields as other records, and no field marks them
+as redacted. Cube changes their values as follows, and replaces more in the
+cases described below the example:
+
+| Field | With redaction |
+| --- | --- |
+| `prompt`, `finalAnswer`, and `title` and `error` in `queries` | Email addresses, phone numbers and similar identifiers are replaced with `[REDACTED]`. Then the redaction model finds the rest of the personal information, such as names and addresses, and Cube replaces it too. Amounts, counts and dates that aren't personal stay. |
+| `sql` in `queries` | Every literal, such as a string, a date or a number, is replaced with `'[REDACTED]'`, without a model. Member names stay. When Cube can't rewrite a query safely, the whole `sql` is `[REDACTED]`: see below. |
+| `user` in a turn record | `id` is `0` and `externalId` is `null`. |
+| `userId` in a feedback record | `null`. |
+| `dataSource` in `queries` | `null`. |
+
+For example, Cube exports this query:
+
+```sql
+SELECT users.city, MEASURE(orders.count) FROM orders
+WHERE users.email = 'ann@example.com'
+GROUP BY 1 LIMIT 100
+```
+
+as follows. Cube adds the quotes around cube names itself:
+
+```sql
+SELECT "users".city, MEASURE("orders".count) FROM "orders" WHERE "users".email = '[REDACTED]' GROUP BY '[REDACTED]' LIMIT '[REDACTED]'
+```
+
+So you can still see which members a query filters on, but not the values. Cube
+can't rewrite the SQL safely, and exports `[REDACTED]` in place of all of it,
+when the agent's SQL:
+
+- quotes a name with `"` or a backtick, as in `"users"."email"`;
+- contains a comment;
+- is anything but a single `SELECT`.
+
+Detection is best effort, and the model can miss personal information. When
+detection fails, for example when the model doesn't answer in time, Cube still
+exports the turn, with its prompt, answer, SQL, query titles and errors replaced
+by `[REDACTED]`.
+
+**Masked members.** With redaction on, a member that an [access
+policy][ref-data-masking] masks for any group is redacted as follows in every
+user's turns, including the turns of users who can see its values. If a query
+in the turn or in an earlier turn of its chat reads a masked member or selects
+`*`, every `sql` in the turn is `[REDACTED]`. In the turn's prompt, answer,
+query titles and errors, Cube replaces every value from that query's results
+and every number. A query whose columns Cube can't match to members, for
+example because of an alias, counts as reading a masked member.
+
+**Approved models.** When **Admin → Models** is set to [**Approved
+only**](/admin/ai#restricting-models), the redaction model must be approved
+too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
+and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
+in **Redaction model**, and you can't apply the settings with it. If the model
+you chose loses its approval later, Cube exports every turn as it does when
+detection fails, until you choose an approved one.
 
 ## Pre-aggregation builds export
 
@@ -803,6 +886,7 @@ Check the following:
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-evals]: /admin/ai/evals
+[ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs
 [ref-gcs-troubleshooting]: /admin/monitoring/monitoring-integrations/gcs#nothing-arrives-in-the-bucket
 [ref-datadog]: /admin/monitoring/monitoring-integrations/datadog
