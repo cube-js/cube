@@ -55,7 +55,7 @@ eval_questions:
 | --- | --- |
 | `name` | Required. Identifies the question, and must be unique within its space. |
 | `question` | Required. The natural-language question the agent gets. |
-| `certifiedQuery` | The name of a [certified query](/admin/ai/certified-queries) whose result is the ground truth. |
+| `certifiedQuery` | The name of a [certified query](/admin/ai/certified-queries) whose result is the ground truth. A query with [parameters](/admin/ai/certified-queries#letting-the-agent-fill-in-values) runs with their defaults, so write the question for those values, such as revenue in EMEA. |
 | `sql` | Ground-truth SQL. It runs through the [SQL API](/reference/core-data-apis/sql-api), like the agent's queries, so `MEASURE()` works. |
 | `check` | The grader: `exact`, the default, or `ai`. See [Choosing a grader](#choosing-a-grader). Requires Cube v1.7.37 or later: an older version ignores the key and grades the question with `exact`. |
 
