@@ -65,13 +65,26 @@ jobs:
             -f content=eyes \
             --silent
 
+      # The issue_comment payload has no head commit, so resolve it here and check
+      # out a fixed SHA instead of the movable refs/pull/<N>/head. The Review step
+      # re-pins to the head as well and refuses to run if it was pushed after the
+      # /bot-review comment.
+      - name: Resolve PR head commit
+        id: pr
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '"sha=" + .head.sha' >> "$GITHUB_OUTPUT"
+
       - name: Checkout repository
         uses: actions/checkout@v7
         with:
-          # A fork PR's head branch doesn't exist in the base repo, so checking it
-          # out by branch name fails. GitHub mirrors every PR head into the base
-          # repo as refs/pull/<N>/head — readable with the workflow token
-          ref: refs/pull/${{ env.PR_NUMBER }}/head
+          # A fork PR's head commit isn't on any branch of the base repo, but
+          # GitHub mirrors it into refs/pull/<N>/head, so it can be fetched by SHA
+          # with the workflow token.
+          ref: ${{ github.event.pull_request.head.sha || steps.pr.outputs.sha }}
           fetch-depth: 1
           persist-credentials: false
 
