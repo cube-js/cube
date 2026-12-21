@@ -7833,12 +7833,11 @@ paths:
 
 
           Access is authorized against the embed user: the dashboard is returned when the user owns
-          its workbook or has been granted workbook access (folder-based or direct). A session
-          generated with `externalId` can also read every dashboard, unless each session generated
-          for that `externalId` passed `publicDashboardId`. Then it can read only the dashboards
-          those sessions named. A Creator Mode session can also read a dashboard shared with all
-          embed users. Returns `404` if the dashboard does not exist or is not visible to the
-          caller.
+          its workbook or has been granted workbook access (folder-based or direct). Outside
+          Creator Mode, a session generated with `externalId` can read only the dashboard it names
+          in `publicDashboardId`, or every dashboard if it doesn't pass `publicDashboardId`. A
+          Creator Mode session can also read a dashboard shared with all embed users. Returns `404`
+          if the dashboard does not exist or is not visible to the caller.
 
 
           Signed embedding additionally requires the dashboard to have **Allow signed embedding**
