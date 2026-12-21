@@ -2,8 +2,9 @@
 //! it is selected under, and whether reading it needs its cube in the join.
 
 use super::{strings, Model};
-use crate::planner::CubeRef;
+use crate::planner::{CubeRef, MemberExpressionExpression, MemberExpressionSymbol, MemberSymbol};
 use crate::tests::contract::table::check_table;
+use std::rc::Rc;
 
 /// The cube instance a member belongs to.
 struct Instance {
@@ -97,6 +98,26 @@ const INSTANCES: &[(&str, Instance)] = &[
             path: &["alias_target", "alias_target.via_alias_2"],
             cube_table_alias: "alias_target__via_alias_2",
             join_map: None,
+        },
+    ),
+    (
+        "base.via_sql_alias.col",
+        Instance {
+            cube_id: "base.via_sql_alias",
+            is_joined: true,
+            path: &["base", "base.via_sql_alias"],
+            cube_table_alias: "base__via_sql_alias",
+            ..BASE
+        },
+    ),
+    (
+        "sql_alias_cube.via_alias_from_sql_alias.col",
+        Instance {
+            cube_id: "sql_alias_cube.via_alias_from_sql_alias",
+            is_joined: true,
+            path: &["sql_alias_cube", "sql_alias_cube.via_alias_from_sql_alias"],
+            cube_table_alias: "custom_alias__via_alias_from_sql_alias",
+            ..SQL_ALIAS_CUBE
         },
     ),
     ("view.col", VIEW),
@@ -233,6 +254,83 @@ const ALIASES: &[(&str, Aliases)] = &[
         },
     ),
     (
+        "sql_alias_cube.seg",
+        Aliases {
+            alias: "custom_alias__seg",
+            canonical_alias: "custom_alias__seg",
+        },
+    ),
+    (
+        "base.via_alias.seg",
+        Aliases {
+            alias: "base__via_alias__seg",
+            canonical_alias: "base__via_alias__seg",
+        },
+    ),
+    (
+        "base.via_sql_alias.col",
+        Aliases {
+            alias: "base__via_sql_alias__col",
+            canonical_alias: "base__via_sql_alias__col",
+        },
+    ),
+    (
+        "base.via_sql_alias.seg",
+        Aliases {
+            alias: "base__via_sql_alias__seg",
+            canonical_alias: "base__via_sql_alias__seg",
+        },
+    ),
+    (
+        "sql_alias_cube.via_alias_from_sql_alias.col",
+        Aliases {
+            alias: "custom_alias__via_alias_from_sql_alias__col",
+            canonical_alias: "custom_alias__via_alias_from_sql_alias__col",
+        },
+    ),
+    (
+        "sql_alias_cube.via_alias_from_sql_alias.seg",
+        Aliases {
+            alias: "custom_alias__via_alias_from_sql_alias__seg",
+            canonical_alias: "custom_alias__via_alias_from_sql_alias__seg",
+        },
+    ),
+    (
+        "expr(base.col)",
+        Aliases {
+            alias: "expr",
+            canonical_alias: "base__expr",
+        },
+    ),
+    (
+        "expr(sql_alias_cube.col)",
+        Aliases {
+            alias: "expr",
+            canonical_alias: "custom_alias__expr",
+        },
+    ),
+    (
+        "expr(base.via_alias.col)",
+        Aliases {
+            alias: "expr",
+            canonical_alias: "base__via_alias__expr",
+        },
+    ),
+    (
+        "expr(base.via_sql_alias.col)",
+        Aliases {
+            alias: "expr",
+            canonical_alias: "base__via_sql_alias__expr",
+        },
+    ),
+    (
+        "expr(sql_alias_cube.via_alias_from_sql_alias.col)",
+        Aliases {
+            alias: "expr",
+            canonical_alias: "custom_alias__via_alias_from_sql_alias__expr",
+        },
+    ),
+    (
         "view.col",
         Aliases {
             alias: "view__col",
@@ -258,8 +356,8 @@ const ALIASES: &[(&str, Aliases)] = &[
 #[test]
 fn test_aliases() {
     let mut model = Model::new("cube_binding");
-    check_table("aliases", ALIASES, |member, expected, cells| {
-        let symbol = model.member(member);
+    check_table("aliases", ALIASES, |row, expected, cells| {
+        let symbol = aliased_member(&mut model, row);
         cells.eq("alias", symbol.alias(), expected.alias.to_string());
         cells.eq(
             "canonical_alias",
@@ -269,12 +367,32 @@ fn test_aliases() {
     });
 }
 
+/// A member, or `expr(member)`: a query member expression on that member's
+/// cube instance.
+fn aliased_member(model: &mut Model, row: &str) -> Rc<MemberSymbol> {
+    let Some(inner) = row.strip_prefix("expr(").and_then(|r| r.strip_suffix(')')) else {
+        return model.member(row);
+    };
+    let symbol = model.member(inner);
+    let expression = MemberExpressionSymbol::try_new(
+        symbol.compiled_path().cube().clone(),
+        "expr".to_string(),
+        MemberExpressionExpression::PatchedSymbol(symbol.clone()),
+        None,
+        None,
+        symbol.path().clone(),
+    )
+    .unwrap();
+    MemberSymbol::new_member_expression(expression)
+}
+
 /// `member_to_alias` overrides a query asks for.
 const ALIAS_OVERRIDES: &[(&str, &str)] = &[
     ("base.col", "override_col"),
     ("base.col_time", "override_time"),
     ("sql_alias_cube.Leading_capital", "Override_capital"),
     ("base.via_alias.col", "override_joined"),
+    ("sql_alias_cube.seg", "override_seg"),
     ("view.count", "override_view"),
 ];
 
@@ -308,6 +426,13 @@ const OVERRIDDEN_ALIASES: &[(&str, Aliases)] = &[
         Aliases {
             alias: "override_joined",
             canonical_alias: "base__via_alias__col",
+        },
+    ),
+    (
+        "sql_alias_cube.seg",
+        Aliases {
+            alias: "override_seg",
+            canonical_alias: "custom_alias__seg",
         },
     ),
     (

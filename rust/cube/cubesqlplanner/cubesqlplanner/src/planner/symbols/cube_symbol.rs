@@ -86,6 +86,7 @@ impl CubeTableSymbol {
         &self.path
     }
 
+    /// The cube part of its members' SQL aliases (`ModelCubes::alias_base`).
     pub fn alias(&self) -> String {
         self.alias.clone()
     }

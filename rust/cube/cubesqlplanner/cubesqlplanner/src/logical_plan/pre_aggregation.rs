@@ -144,7 +144,7 @@ impl PreAggregation {
         }
 
         for segment in self.segments().iter() {
-            let alias = segment.alias();
+            let alias = segment.canonical_alias();
             res.insert(segment.full_name(), QualifiedColumnName::new(None, alias));
         }
 

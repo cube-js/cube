@@ -252,11 +252,12 @@ impl Compiler {
             compiler.compile_sql_call(path.cube_id(), definition.sql()?)
         })?;
         let cube_symbol = self.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
+        let alias_base = cube_symbol.alias();
         let aliases = naming::member_aliases(
             path.symbol_name(),
             self.alias_for_member(&full_name),
-            Some(&path.cube_id().to_string()),
-            &cube_symbol.alias(),
+            Some(&alias_base),
+            &alias_base,
         );
         let symbol = MemberExpressionSymbol::try_new_segment(
             cube_symbol,
