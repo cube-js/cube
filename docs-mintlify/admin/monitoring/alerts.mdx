@@ -118,8 +118,10 @@ health checks to count.
 
 For a pre-aggregation build failure, Cube waits about 10 minutes after it
 finds the failure: if a retry builds the pre-aggregation in that time, you get
-no email. A **Build completed** email doesn't wait for the 5-minute look: it's
-sent as soon as the build finishes.
+no email. A **Build completed** email doesn't wait for the 5-minute look. Cube
+sends it as soon as the build finishes, unless the recipient's
+[Skip email if already read](/docs/preferences#skip-email-if-already-read)
+switch holds it.
 
 Cube emails you once when a problem starts on a deployment. More failures of
 the same event type on that deployment, such as more timed-out queries, send

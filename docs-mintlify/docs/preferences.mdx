@@ -230,13 +230,13 @@ With **Skip email if already read** on, Cube waits 5 minutes before it sends
 a notification email, and sends nothing if you read or delete the notification
 in your inbox by then. Marking the notification read in the inbox counts,
 whether you select it, choose **Mark read** in its **⋮** menu or choose **Mark
-all read**. Opening the comment or the item from somewhere else does not. Turn
-it off to get every email as soon as its notification arrives, for example if
-you're on call for monitoring alerts.
+all read**. Opening what the notification is about from anywhere else, such as
+the comment or the automation, does not.
 
-If a problem is fixed during the wait, such as a report delivery or an
-automation that works again, Cube removes the failure notification and emails
-you only that it works again. An email address on a monitoring alert or a
+If a report delivery or an automation works again during the wait, Cube deletes
+its failure notification and doesn't send that email. You get an email that it
+works again only if the delivery or the [automation][ref-automations] sends that
+notification. An email address on a monitoring alert or a
 budget that doesn't belong to a Cube user has no inbox, so its email goes out at
 once.
 
@@ -245,8 +245,9 @@ once.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-dark.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
 </Frame>
 
-The switch is on by default. Turn it off to get each email as soon as the
-notification arrives. Unlike the other switches, it can't be turned off from
+The switch is on by default. Turn it off to get each email as soon as its
+notification arrives, for example if you're on call for monitoring alerts.
+Unlike the other switches, it can't be turned off from
 the unsubscribe link in an email.
 
 ## Change your password
