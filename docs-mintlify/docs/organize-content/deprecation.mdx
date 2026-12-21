@@ -67,22 +67,24 @@ deprecate.
 first, and counts the rest. When the workbook is shared with your whole
 organization and the replacement isn't, it says so instead. People who can
 open the replacement another way, such as through a group or their role,
-aren't named. The warning covers only the people the workbook is shared with,
-so it never names the workbook's owner, whose access comes from owning it.
+aren't named. The warning looks only at who the workbook is shared with,
+directly or through a folder above it, so it never names the workbook's owner,
+whose access comes from owning it.
 
 **Copying sharing settings.** Select **Copy sharing settings to the
-replacement**. When you click **Deprecate**, everyone the workbook is shared
-with gets the same access level on the replacement, up to **Full access**, not
-only the people the warning names. That covers users, groups and your
-organization. It also covers access that comes from a folder above the
-workbook, which becomes a share on the replacement itself (see [Permission
+replacement**. When you click **Deprecate**, or **Save** when you edit a
+deprecation, everyone the workbook is shared with gets the same access level on
+the replacement, not only the people the warning names. That covers users,
+groups and your organization. It also covers access that comes from a folder
+above the workbook, which becomes a share on the replacement itself (see [Permission
 inheritance][ref-inheritance]). Copying never lowers an access level the
 replacement already has. A person whose [role][ref-roles] can't edit
 workbooks, such as a Viewer, gets **Can view**.
 
 **Without Full access to the replacement.** You don't see the checkbox. Ask
 someone with **Full access** to the replacement to [share
-it][ref-sharing-users] with the people the warning names.
+it][ref-sharing-users] with everyone in this workbook's **Share** dialog, which
+lists access from folders too. The warning may not name all of them.
 
 **If the check fails.** You see "Couldn't check who can open the
 replacement." under the **Replacement**. Click **Retry** to check again. You can still deprecate the
