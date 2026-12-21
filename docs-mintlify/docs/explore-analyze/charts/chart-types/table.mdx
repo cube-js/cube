@@ -403,15 +403,20 @@ color scale, in the **Formatting** tab. See
   limit:
   - a table with grouped rows, a dimension in **Columns** of its pivot, or **Measures** in
     **Rows**;
-  - a table whose query stops at the row limit in the **Results** table: one with a
-    [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison),
-    [missing rows filled in](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows),
-    or an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries);
+  - a table whose query has a [pivot](/docs/explore-analyze/workbooks/querying-data#pivoting)
+    in the **Results** table, a
+    [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+    or [missing rows filled in](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows),
+    or is an [advanced semantic query](/docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries);
   - a table from a [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a
     [Python report](/docs/explore-analyze/workbooks/python-analysis).
 
-  To see more of such a table, raise the query's
-  [row limit](/docs/explore-analyze/workbooks/querying-data#limiting).
+  To see more of such a table, raise its row limit: in the **Row limit** field of
+  [**Order & limit**](/docs/explore-analyze/workbooks/querying-data#limiting) for a semantic
+  query, in the `LIMIT` clause of the Semantic SQL for an advanced semantic query, or with the
+  [**Row limit**](/docs/explore-analyze/workbooks/source-sql-tabs#row-limit) button of a Source
+  SQL tab. A table from a Python report shows the rows its script returns, up to the
+  [output row limit](/docs/explore-analyze/workbooks/python-analysis#limits).
 - **With the Vertical records layout, a query with no measures shows only the pivot
   headers.**
 - **Downloads and printed dashboards hold the first block of rows only,** even after you
@@ -419,7 +424,8 @@ color scale, in the **Formatting** tab. See
 - **On a dashboard, some tables sort only the rows they've fetched,** so a sort doesn't
   bring in rows past the row limit:
   - a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
-  - a table whose query has a
+  - a table whose query has a [pivot](/docs/explore-analyze/workbooks/querying-data#pivoting)
+    in the **Results** table, a
     [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
     or [missing rows filled in](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows);
   - a table from a [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) or a
