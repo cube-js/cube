@@ -96,6 +96,7 @@
                       "docs/explore-analyze/charts/chart-types/html"
                     ]
                   },
+                  "docs/explore-analyze/charts/drilling-down",
                   "docs/explore-analyze/charts/custom",
                   {
                     "group": "Configure charts",

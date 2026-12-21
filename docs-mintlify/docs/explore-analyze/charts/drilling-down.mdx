@@ -1,0 +1,142 @@
+---
+title: Drilling down
+description: Drill into a value in a table or chart to see the rows behind it, its period at a finer granularity, or the value split by another dimension, and keep exploring from the result.
+---
+
+Drill down from a value in a table or chart to see what's behind it, without changing the
+report: the orders behind a count, the quarters of a year, or one state's orders by status.
+Open the value's menu, from a [table cell](/docs/explore-analyze/charts/chart-types/table#cell-menu)
+or a [chart value](/docs/explore-analyze/charts#clicking-a-value), and choose:
+
+- [**Drill down**](#seeing-the-rows-behind-a-value) on a measure value, to see the rows
+  behind it;
+- [**Drill down**](#drilling-into-a-finer-period) on a time dimension cell, to see its
+  period at a finer granularity;
+- [**Break out by**](#breaking-out-a-value) on a measure value, to see it split by another
+  dimension.
+
+The result opens in a dialog over the report. Its table has the same menu, so you can drill
+again from there, and close the dialog to return to the report. To keep working on the
+result, [open it in Explore](#exploring-from-a-drill-down).
+
+You can drill down in table cells, pivots included, in the **Results** table of a workbook,
+and on chart values: bars, line and area points, pie slices, scatter points, heatmap cells,
+funnel stages, boxes, Sankey ribbons, map markers, and the value of a KPI chart's **Number**
+or **Sparkline** block. Drilling works in workbooks, on dashboards, published and embedded,
+and on the results of [Analytics Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result).
+
+## Seeing the rows behind a value
+
+To see the rows that make up a measure value, open its menu and choose **Drill down**. It's
+offered when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members)
+defined in the data model, and the dialog shows the members it lists for each row.
+
+## Drilling into a finer period
+
+To see a period at a finer granularity, open the menu of a time dimension cell in a table,
+point to **Drill down** and pick a granularity. The dialog shows the same measures at that
+granularity for the period you clicked: drilling `2024` to **Quarter** shows the four
+quarters of 2024. A week can span two months or quarters, so **Week** is never offered from
+a coarser granularity: a week cell drills to **Day** and finer.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/lIzVHmtMAHw"
+  title="Time drill-down in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+The drill-down keeps the table's
+[period comparisons](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+that the finer granularity supports, and drops the others. For example, **Previous
+period** at Year, shown as **Count (1 year earlier)**, stays a 1-year comparison at Month
+and Day, and is dropped at Hour.
+
+On a row at a [custom granularity](/docs/data-modeling/dimensions#custom-granularities),
+such as a fiscal year, the drill-down keeps to exactly the rows the table grouped into that
+row's bucket, and so does a second drill in the dialog. The dialog's filter names the days
+those rows span, for example **Split Created at is Jan 1 – Jan 2**.
+
+## Breaking out a value
+
+Break out a measure value to see it split by another dimension: how the orders of 2028
+split by status, or one state's revenue by city. To break out a value, open its menu, point
+to **Break out by** and pick a dimension.
+
+{/* TODO: video — breaking out a value by another dimension from its menu (GTM-334) */}
+
+The list offers what the query doesn't group by yet: finer granularities of its time
+dimensions, and the view's other dimensions:
+
+- **Suggested** comes first, with the next steps down from what the report shows: the finer
+  granularities of its time dimensions, such as **Created at (Month)** on a table by year, and
+  the next level of each [hierarchy](/reference/data-modeling/hierarchies) it uses.
+- **Time**, **Category**, **Number** and **Location** follow, with the rest of the view's
+  dimensions by type. A time dimension from **Time** splits the value by month.
+- With more than ten dimensions, the list has a **Search dimensions** field at the top.
+
+The list leaves out primary keys, [calculated fields](/docs/explore-analyze/workbooks/calculated-fields)
+and dimensions that a filter holds to one value.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b63b7fa5-43e1-4085-9f82-ffba3b60acd9/-/format/auto/-/quality/smart/table-break-out-picker-light.png" alt="Break out by open on the 2028 Count value, with Created at (Quarter), (Month) and (Day) under Suggested, Status, Users City and Users State under Category, and Users Age under Number" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3dbba660-79a7-44c6-befc-eff2bc5ba836/-/format/auto/-/quality/smart/table-break-out-picker-dark.png" alt="Break out by open on the 2028 Count value, with Created at (Quarter), (Month) and (Day) under Suggested, Status, Users City and Users State under Category, and Users Age under Number" />
+</Frame>
+
+The dialog shows the query's measures grouped by the dimension you picked, sorted by the
+measure you clicked, from the largest. It keeps the clicked value's dimension values, the
+query's filters and, on a dashboard, the dashboard's filters and
+[cross-filters](/docs/explore-analyze/dashboards/cross-filtering), so it splits exactly the
+value you clicked.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2bfb007-3edb-49ae-9cef-cc97d775af33/-/format/auto/-/quality/smart/table-break-out-dialog-light.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0a6d515d-04f5-4c67-9996-20298e4489c5/-/format/auto/-/quality/smart/table-break-out-dialog-dark.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
+</Frame>
+
+Some values can't be broken out, so their menu has no **Break out by**:
+
+- a [period comparison](/docs/explore-analyze/workbooks/querying-data#period-over-period-comparison)
+  value, a total or a subtotal, and a pivoted column of the **Results** table;
+- a measure that the break-out would drop, such as a calculated field that needs a
+  dimension the break-out no longer groups by;
+- the **Other** slice of a pie chart, a Sankey ribbon that touches a grouped **Other** node,
+  and a region of a region map.
+
+## Exploring from a drill-down
+
+To keep working on what you drilled into or broke out, click **Explore from here** in the
+dialog. It opens the dialog's query in the
+[Explore dialog](/docs/explore-analyze/explore#the-explore-dialog), with its filters and the
+period comparisons the dialog shows. There, you can change the query. The dialog has no
+**Save**, and that section lists how to keep your work.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+</Frame>
+
+## Who can drill down
+
+Anyone who can see a report can use **Drill down**. **Break out by** and **Explore from
+here** are for Explorers, Developers and Admins; Viewers don't get them. See the
+[permissions matrix](/admin/users-and-permissions/roles-and-permissions#permissions-matrix).
+
+In an [embed](/embedding/iframe/dashboards):
+
+- **Break out by** shows in [Creator Mode](/embedding/iframe/creator-mode), and with
+  [private embedding](/embedding/iframe/auth/private) if your role is Explorer or above.
+  With signed embedding, only Creator Mode shows it.
+- **Explore from here** never shows, because an embed can't open Explore.
+- Seeing the rows behind a value and breaking out a value emit the
+  [`cube:event:drilldown`](/embedding/iframe/events#cube-event-drilldown) event, so the host
+  app can record them. Drilling into a finer period doesn't emit it.
+
+## Limitations
+
+- A break-out shows at most its first 5,000 rows. The dialog says when it cut the rest.
+- On a row at a custom granularity, if the data source can't say which rows the row's
+  bucket holds, the dialog runs no drill-down and shows the data source's error.
