@@ -13,7 +13,11 @@ To share them, copy the address, or click **Copy link** in the dashboard header.
 
 {/* TODO: screenshot — a published dashboard header with Copy link, after a pick in a filter */}
 
-To write a link yourself, add the parameters below to the dashboard's URL.
+To write a link yourself, add the parameters below to the dashboard's URL, and
+percent-encode each value. The examples on this page are unencoded for
+readability. An unencoded space can end a link early where it's pasted, such
+as in a chat message, and the dashboard then
+[ignores](#why-a-link-value-is-ignored) the cut-off `f_` with no message.
 [Embedded dashboards][ref-embed-url-filters] take the same parameters.
 
 ## Parameters
@@ -43,7 +47,7 @@ dimension. Its value is a JSON object:
 | `type` | The condition, from the [table below](#conditions). |
 | `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [whole-period range](#ranges). |
 | `caseSensitive` | For substring conditions. `true` matches case. Defaults to `false`. |
-| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, only a measure checked in its [**Viewers can rank by**][ref-top-n] applies. With any other measure, or without `rankMeasure`, the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. |
+| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, a measure checked in its [**Viewers can rank by**][ref-top-n] applies. On that filter, any other measure is ignored, and so is a missing `rankMeasure`: the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. Without `rankMeasure`, that filter ranks by the view's first measure. |
 
 Without `type`, each filter keeps its own condition.
 `f_orders.status={"value":"shipped"}` gives `is shipped` on a filter set to
@@ -183,7 +187,8 @@ value in the parameter of its type. The recipient gets the same control, on
 the same value.
 
 The key after `dc_` is a short id that the dashboard picks for the control,
-such as `h87irx`.
+such as `h87irx`. Copy a `dc_` from the address bar after adding the control,
+rather than writing it by hand.
 The JSON holds the control's `type` and its settings under `config`:
 
 | Key | Value |
@@ -426,10 +431,11 @@ With filters in tabs:
 
 ## Limitations
 
-- **A cleared `is null` filter beside a filter with a value isn't kept on
+- **Clearing an `is null` filter beside a filter with a value isn't kept on
   reload.** Conditions that take no value, such as `is null`, have no empty
-  form, so the link leaves the field out, and a reload opens that filter on its
-  published value.
+  form, so the link leaves the field out. A reload then opens every filter on
+  the field on the value it opens on for that viewer, so a value picked in the
+  other filter is lost too.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
