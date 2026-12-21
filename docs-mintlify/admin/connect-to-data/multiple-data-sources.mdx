@@ -49,10 +49,10 @@ Enter a **Source name**: you reference the data source by this name in the
 digits and underscores, and starts with a letter. `default` is reserved.
 
 If the deployment has no default data source, click **Use as default (no
-prefix)** to make this one the default: the Cube API needs a default data
-source to start. You can skip it only when
+prefix)** to make this one the default. The Cube API needs a default data
+source to start, unless
 [`driver_factory`](/reference/configuration/config#driver_factory) in
-`cube.py` provides the default data source. Otherwise, click **Continue**.
+`cube.py` provides one. To add a named data source, click **Continue**.
 
 <Frame>
   <img
