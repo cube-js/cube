@@ -1713,7 +1713,7 @@ describe('API Gateway', () => {
         .expect(404);
     };
 
-    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = [''] }) => async () => {
+    const successTestFactory = ({ route, method = 'get', successBody = {}, successResult, scope = ['dev-token'] }) => async () => {
       const { app, token } = await appPrepareFactory(scope);
 
       const req = request(app)[method](`/cubejs-system/v1/${route}`)
@@ -1792,12 +1792,42 @@ describe('API Gateway', () => {
       });
     });
 
+    describe('requires the dev-token scope', () => {
+      const routes = [
+        ['get', 'context'],
+        ['get', 'pre-aggregations'],
+        ['get', 'pre-aggregations/security-contexts'],
+        ['get', 'pre-aggregations/timezones'],
+        ['post', 'pre-aggregations/partitions'],
+        ['post', 'pre-aggregations/preview'],
+        ['post', 'pre-aggregations/build'],
+        ['post', 'pre-aggregations/queue'],
+        ['post', 'pre-aggregations/cancel'],
+      ];
+
+      test.each(routes)('rejects a playground-signed token with no scope on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory();
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+
+      test.each(routes)('rejects a playground-signed token scoped to something else on %s %s', async (method, route) => {
+        const { app, token } = await appPrepareFactory(['sql-runner']);
+
+        await request(app)[method](`/cubejs-system/v1/${route}`)
+          .set('Authorization', `Bearer ${token}`)
+          .expect(403);
+      });
+    });
+
     test('pre-aggregations reads refresh SQL without expanding partitions', async () => {
       const listSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationsWithRefreshSql');
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         const res = await request(app).get('/cubejs-system/v1/pre-aggregations?cacheOnly=true')
           .set('Content-type', 'application/json')
@@ -1823,7 +1853,7 @@ describe('API Gateway', () => {
       const partitionsSpy = jest.spyOn(RefreshSchedulerMock.prototype, 'preAggregationPartitions');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1857,7 +1887,7 @@ describe('API Gateway', () => {
         })));
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         const res = await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1891,7 +1921,7 @@ describe('API Gateway', () => {
       const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')
@@ -1922,7 +1952,7 @@ describe('API Gateway', () => {
       const statusesSpy = jest.spyOn(AdapterApiMock.prototype, 'getRefreshGroupPartitionStatuses');
 
       try {
-        const { app, token } = await appPrepareFactory(['']);
+        const { app, token } = await appPrepareFactory(['dev-token']);
 
         await request(app).post('/cubejs-system/v1/pre-aggregations/partitions')
           .set('Content-type', 'application/json')

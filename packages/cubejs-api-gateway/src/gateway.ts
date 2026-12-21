@@ -767,6 +767,7 @@ class ApiGateway {
     if (this.playgroundAuthSecret) {
       const systemMiddlewares: RequestHandler[] = [
         this.checkAuthSystemMiddleware,
+        this.checkDevTokenScopeMiddleware,
         this.requestContextMiddleware,
         this.contextRejectionMiddleware,
         this.requestLoggerMiddleware
@@ -3602,6 +3603,15 @@ class ApiGateway {
 
   protected checkAuthSystemMiddleware: RequestHandler = async (req, res, next) => {
     await this.checkAuthWrapper(this.checkAuthSystemFn, req, res, next);
+  };
+
+  protected checkDevTokenScopeMiddleware: RequestHandler = (req: Request, res, next) => {
+    if (this.enforceSecurityChecks && !hasDevTokenScope(req.securityContext)) {
+      res.status(403).json({ error: `API scope is missing: ${DEV_TOKEN_SCOPE}` });
+      return;
+    }
+
+    next();
   };
 
   protected requestContextMiddleware: RequestHandler = async (req: Request, res: ExpressResponse, next: NextFunction) => {
