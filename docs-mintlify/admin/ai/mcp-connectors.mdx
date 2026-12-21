@@ -166,29 +166,29 @@ in the heading and in the **Tools** column of the list.
 
 ## Choose whose account the agent uses {#credentials}
 
-A connector calls the external service either with the account you connected it with or
-with each user's own account. When each user connects their own account, the service
-applies that user's access and records actions under their name.
+An OAuth 2.0 connector calls the external service either with the account you connected
+it with or with each user's own account. When each user connects their own account, the
+service applies that user's access and records actions under their name. A connector with
+any other authentication method always uses the credential stored for the organization.
 
-On the connector's page, under **Credentials**, set
+On an OAuth 2.0 connector's page, under **Credentials**, set
 **Use as organization service account**:
 
 - **On:** every user's tool calls use the account you connected. Connecting the connector
-  from the **MCP connectors** page or the directory turns this on. Connecting your own
+  for the first time, or again after **Disconnect**, turns this on. Connecting your own
   account in chat or on **Connected accounts** doesn't change it.
-- **Off:** on an OAuth 2.0 connector, each user connects their own account before the
-  agent can use the tools for them. Users connect
-  [in chat or on **Connected accounts**](#connect-your-own-account).
+- **Off:** each user connects their own account before the agent can use the tools for
+  them. Users connect [in chat or on **Connected accounts**](#connect-your-own-account).
 
 With the setting off, keep the connector connected. The agent offers only the tools of a
 connected connector, and the tool list you choose comes from your connection. You also
 connect your own account, like every other user, before the agent can use the tools for
 you.
 
-Above **Credentials**, under **Connection**, you can check the connector's status and
-server URL.
+To check any connector's status, server URL and authentication method, open its page and
+look under **Connection**.
 
-{/* TODO: screenshot — MCP connector page with the Connection section (Status, Server URL, Authentication) and the Credentials section with the Use as organization service account toggle */}
+{/* TODO: screenshot — OAuth 2.0 MCP connector page with the Connection section (Status, Server URL, Authentication) and the Credentials section with the Use as organization service account toggle */}
 
 ## Connect your own account {#connect-your-own-account}
 
@@ -225,17 +225,26 @@ To stop the agent from using a connector and keep it in the list, disconnect it.
 remove it entirely, delete it. Both are in each row's menu on the **MCP connectors** page:
 
 - **Disconnect** removes the organization's credentials, every user's own connection and
-  the discovered tools, so you lose the connector's tool selection. You can connect it
-  again, except a Basic Auth or Custom header connector (see [Limitations](#limitations)).
-- **Delete connector** removes the connector, its organization credentials and its tool
-  settings.
+  the discovered tools, so you lose the connector's tool selection.
+- **Delete connector** removes the connector, its organization credentials, every user's
+  own connection and its tool settings.
 
 {/* TODO: screenshot — MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector */}
 
 The row menu also has **Connect**, for a connector that isn't connected, and **Manage**,
 which opens the connector's page. Selecting a row does the same: it opens a connected
-connector's page and connects one that isn't connected. You can also reconnect a
-directory connector from its card in the directory.
+connector's page and connects one that isn't connected.
+
+To use a disconnected connector again, select **Connect** in its row menu. If it uses
+credentials, enter them again: the **API key**, the **Username** and **Password**, or the
+**Header name** and **Header value**. For an OAuth 2.0 connector, authorize Cube in the
+pop-up window. Cube then allows all of the connector's tools, so review them. For an
+OAuth 2.0 connector, Cube also turns
+[**Use as organization service account**](#credentials) back on.
+
+To authorize a connected directory connector again, select **Reconnect** on its card in
+the directory. Its tool choices and its **Use as organization service account** setting
+stay as they are.
 
 ## How the agent uses connector tools
 
@@ -254,12 +263,3 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
 
 - You can't edit a connector after you add it. To change its server URL, authentication
   method or OAuth client, delete the connector and add it again.
-- After **Disconnect**, a Basic Auth or Custom header connector can't be connected again,
-  because Cube no longer has its credentials. Delete it and add it again. An API key
-  connector asks for the key when you connect it again.
-- Reconnecting a connector, from the directory or with **Connect** after **Disconnect**,
-  allows all of its tools again and turns **Use as organization service account** back on.
-  After you reconnect, review the tools and the credentials setting.
-- Turning off **Use as organization service account** on a connector that doesn't use
-  OAuth 2.0 makes every tool call fail, because only OAuth 2.0 connectors have a per-user
-  connection. Keep it on for those connectors.
