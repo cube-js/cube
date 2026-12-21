@@ -129,13 +129,13 @@ Embed → Settings**.
 The runtime message, the `locale` URL parameter and `settings.locale` each take a locale
 code from this table, in any letter case. Each also takes a language code alone, such as
 `es`, or a regional variant Cube doesn't ship, such as `es-AR`. These resolve to that
-language's default: `es-MX` for Spanish, `pt-PT` for Portuguese, and the only listed code
-for the other languages.
+language's default: `es-MX` for Spanish, `pt-BR` for Portuguese, and the only listed code
+for the other languages. To get Português (Portugal), pass `pt-PT`.
 
 Separate the parts of a code with `-`: a value such as `pt_BR` is ignored. For Norwegian,
 pass `nb` or `nb-NO`: `no` is ignored.
 
 ## Limitations
 
-- Português (Portugal) is partly translated, so some screens show in English. Pass
-  `pt-BR`, not `pt`, for a complete Portuguese interface.
+- Português (Portugal) is partly translated, so some screens show in English. Use
+  `pt-BR` for a complete Portuguese interface.
