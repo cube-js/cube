@@ -144,7 +144,7 @@ on the card to choose what it shows:
 - **SQL:** the query the agent ran.
 - **Python:** the code of a Python analysis.
 
-{/* TODO: screenshot — a query result card with the Results, Chart and SQL switch, Load all results, Download CSV, Explore and Certify */}
+{/* TODO: screenshot — a query result card with the Results, Chart and SQL switch, Load all results, Download CSV, Explore and Certify, next to a card with the Certified mark */}
 
 From the card, you can also:
 
@@ -153,8 +153,11 @@ From the card, you can also:
 - Click **Explore** to open the result in [Explore](/docs/explore-analyze/explore)
   and keep working on it.
 - Click **Certify** to save the query as a
-  [certified query](/admin/ai/certified-queries). When the agent runs a
-  certified query as it is, its card shows **Certified**.
+  [certified query](/admin/ai/certified-queries).
+- See whether the answer is certified. The card shows **Certified** instead of
+  **Certify** when the agent ran a certified query as it is, or only filled in
+  its [parameters](/admin/ai/certified-queries#letting-the-agent-fill-in-values).
+  For a query with parameters, hover the mark to see the values it ran with.
 - Check which views and cubes the query used under **Sources**.
 
 Who can certify depends on the deployment's

@@ -20,15 +20,18 @@ queries for ones similar to the question, by their user request and
 description. Then it does one of these:
 
 - If a certified query answers the question as it is, the agent runs it.
+- If a certified query answers the question with other values for its
+  [parameters](#letting-the-agent-fill-in-values), such as another region, the
+  agent fills them in and runs it.
 - If one comes close, the agent starts from its SQL and changes only what the
   question needs, such as a filter or a grouping.
 - If none fits, the agent writes its own query.
 
-When the agent runs a certified query without changing it, the result card
-shows a **Certified** mark (see
-[Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)).
-A query the agent adapted isn't marked. The **Certify** button on a card that
-has no mark is different: it saves the query on that card as a new certified
+When the agent runs a certified query without changing it, or only fills in
+its parameters, the result card shows a **Certified** mark. See
+[Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result).
+A query the agent changed in any other way isn't marked. The **Certify**
+button on a card that has no mark is different: it saves the query on that card as a new certified
 query (see [Certifying a query from chat](#certifying-a-query-from-chat)).
 
 ## Adding a certified query in code
@@ -62,6 +65,7 @@ properties:
 | `description`  | No       | What the query returns. |
 | `space`        | No       | The [space](#attaching-a-certified-query-to-a-space) the query belongs to. |
 | `name`         | No       | A name unique within the space. Defaults to the file name without `.md`, such as `quarterly-revenue`. |
+| `parameters`   | No       | Values the agent can fill in while the query stays certified. See [Letting the agent fill in values](#letting-the-agent-fill-in-values). |
 
 Make the change in [development mode](/docs/data-modeling/dev-mode), then
 [check it](#checking-a-change-before-you-merge) and merge the branch to make
@@ -70,7 +74,9 @@ the query available to everyone.
 ### Inlining certified queries in YAML
 
 You can also list certified queries in `agents/config.yml`. Inline, `name`,
-`user_request` and `sql_query` are all required. In the single-agent setup,
+`user_request` and `sql_query` are required, and `description` and
+`parameters` are optional. `parameters` takes the same list as in a file's
+frontmatter. In the single-agent setup,
 put them at the root of the file:
 
 ```yaml title="agents/config.yml"
@@ -99,6 +105,87 @@ spaces:
           WHERE status = 'completed'
 ```
 
+### Letting the agent fill in values
+
+Many questions differ only in a value: revenue in EMEA, revenue in APAC.
+Instead of a certified query for each value, write one with parameters. The
+agent fills them in from the question, and the answer stays certified.
+
+Write each parameter in the SQL as `:name`, and declare it under `parameters`:
+
+```markdown title="agents/certified_queries/revenue-by-region.md"
+---
+description: Revenue of completed orders in one sales region
+user_request: What is our revenue in EMEA?
+parameters:
+  - name: region
+    type: string
+    default: EMEA
+    description: Sales region, such as EMEA or APAC
+---
+SELECT MEASURE(revenue) AS revenue
+FROM orders_view
+WHERE status = 'completed'
+  AND region = :region
+```
+
+Asked for revenue in APAC, the agent runs this query with `'APAC'` in place
+of `:region`. A `:name` inside a quoted string or a comment isn't a parameter,
+and neither is a cast such as `::date`.
+
+Only certified queries in the data model can have parameters. Queries
+[added in the UI](#adding-certified-queries-in-the-ui) can't.
+
+#### Declaring a parameter
+
+Each parameter takes these properties:
+
+| Property      | Required | Description |
+|---------------|:--------:|-------------|
+| `name`        | Yes      | The name you write after `:` in the SQL. It starts with a letter or an underscore, and holds only letters, digits and underscores. |
+| `type`        | Yes      | The type of the value: `string`, `number`, `date`, `timestamp` or `boolean`. |
+| `default`     | Yes      | The value the query runs with when the question doesn't ask for another one. |
+| `description` | No       | What the value means. The agent reads it when it picks a value. |
+
+Write the default in the format of its type:
+
+| Type        | Default |
+|-------------|---------|
+| `string`    | Any text. Quote text that YAML reads as a number or a boolean, such as `'02134'` or `'true'`. |
+| `number`    | A plain decimal, such as `100` or `-2.5`. |
+| `date`      | `YYYY-MM-DD`, such as `2026-07-01`, quoted or not. |
+| `timestamp` | `YYYY-MM-DD HH:MM:SS`, such as `2026-07-01 09:30:00`, quoted or not. |
+| `boolean`   | `true` or `false`. |
+
+#### Fixing a parameter mistake
+
+A parameter mistake fails the data model on its branch, and the error names
+the file (see
+[Checking a change before you merge](#checking-a-change-before-you-merge)).
+Cube checks only the queries that declare `parameters`, so a query without
+them loads whatever its SQL holds. These are parameter mistakes:
+
+- A parameter lacks `name`, `type` or `default`, or has a property the
+  property table doesn't list.
+- A `name` or a `type` isn't one the property table allows, or a default
+  isn't in the format of its type.
+- Two parameters have the same name.
+- The SQL uses a `:name` that isn't declared, or doesn't use a declared one.
+- The SQL has a dollar-quoted string, an `E'…'` string or a nested comment.
+  In such a query, Cube can't tell a parameter from text.
+
+#### Seeing which values an answer used
+
+Hover the **Certified** mark on an answer to see the value of each parameter
+the query ran with, defaults included, such as "Certified with region = APAC".
+
+{/* TODO: screenshot — an agent's answer in Analytics Chat with the Certified mark and its "Certified with region = APAC" tooltip */}
+
+The answer keeps the mark when the agent's SQL is the certified SQL with each
+`:name` replaced by a filled value or by its default. Any other change
+to the SQL removes the mark. So does a value that isn't in the format of its
+type, or a relative date, such as `today`, in place of a date.
+
 ### Attaching a certified query to a space
 
 A certified query file belongs to the space that its `space` property names.
@@ -110,10 +197,14 @@ query your agents need.
 
 ### Checking a change before you merge
 
-Two mistakes in a certified query file fail the whole data model on its
-branch, and with it every agent: a property Cube doesn't know, such as a
-misspelled one, and a `space` that no YAML file under `agents/` declares. The
-error names the file, so you can find and fix it in the Semantic Model IDE
+These mistakes in a certified query fail the whole data model on its branch,
+and with it every agent:
+
+- A property Cube doesn't know, such as a misspelled one.
+- A `space` that no YAML file under `agents/` declares.
+- A [parameter mistake](#fixing-a-parameter-mistake).
+
+The error names the file, so you can find and fix it in the Semantic Model IDE
 before you merge.
 
 While you're in [development mode](/docs/data-modeling/dev-mode) on a branch,
@@ -134,7 +225,7 @@ can edit the data model sees **Certify**. Cube shows the file it will add on a
 development branch, and you can edit the file name and the content before you
 save it. The file has no `space` property, so it
 [belongs to the `auto` space](#attaching-a-certified-query-to-a-space). For an
-agent other than Auto to use the query, set `space` before you save, to the
+agent other than Auto to use the query, set `space` before you save. Use the
 space that agent's entry in `agents/config.yml` names. An agent whose space
 isn't linked to the configuration can't use the file: an admin
 [adds the query to its space in the UI](#adding-certified-queries-in-the-ui)
@@ -156,12 +247,12 @@ query, and the query shows as **Not used**.
 ## Adding a certified query in the UI {#adding-certified-queries-in-the-ui}
 
 Admins can add certified queries to a space in the UI, without changing the
-data model repository. Agents use them only in a space that isn't linked to an
-entry in the agent configuration, such as the space of an agent set up before
-the configuration existed, and not linked since. A linked space reads its
-certified queries from the data model alone, so queries added to it in the UI,
-such as before it was linked, are **Not used**. To see whether a space is
-linked, open it in **Admin → Agent spaces**: for a linked space,
+data model repository. Agents use these queries only in a space that isn't
+linked to an entry in the agent configuration. The space of an agent set up
+before the configuration existed stays unlinked until you link it. A linked
+space reads its certified queries from the data model alone, so queries added
+to it in the UI, such as before it was linked, are **Not used**. To see
+whether a space is linked, open it in **Admin → Agent spaces**: for a linked space,
 **Agent space config** names its entry. Spaces created by
 [reconciling](/admin/ai/multi-agent#reconciliation) are linked. To link an
 existing space, see
@@ -307,8 +398,10 @@ To make agents use a **Not used** query, move it into the data model. On the
 - **Phrase `user_request` like a real user question.** Use the words your
   users use for metrics and filters, not the names of members in the data
   model.
-- **Keep each query to one question.** The agent adapts a focused query to
-  variations of it, such as another time range.
+- **Keep each query to one question.** Make the values that vary, such as a
+  region or a start date, [parameters](#letting-the-agent-fill-in-values), so
+  the answers stay certified. The agent also adapts a focused query to other
+  variations, but an adapted query isn't certified.
 - **Encode your business definitions.** A certified query is the reference
   for the right way to compute a metric, so filter and aggregate the way you
   want the agent to.
