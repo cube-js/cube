@@ -214,8 +214,8 @@ on a development branch doesn't stop the data model from compiling:
 - An `llm` on [`auto`](#llm) runs only on an approved model that Cube hosts,
   never on one of your own. Cube takes the model `auto` would pick for the
   task if you approved it, then Claude Sonnet 5.5, then another approved
-  hosted LLM. It never falls back to Claude Sonnet 4 or 4.5, GPT-5 or a
-  Claude 3 model.
+  hosted LLM. It never falls back to `claude_4_sonnet`, `claude_4_5_sonnet`,
+  `gpt_5` or a `claude_3_*` model.
 - A [small LLM](/admin/ai/bring-your-own-model#small-llm) on `auto` needs no
   approval of its own when the agent's LLM is one of your own models.
 - With a hosted LLM, a small LLM on `auto` runs on the hosted small LLM that
@@ -241,9 +241,11 @@ administrator to approve one." To fix it, on the **Small LLM** tab, approve
 
 ### Approve only your own models
 
-To keep agents off the models Cube hosts, set `llm` on every agent to one of
+To keep agents off the models Cube hosts, set `llm` on every agent in every
+deployment of your account to one of
 [your own models](/admin/ai/bring-your-own-model#assigning-a-model-to-an-agent),
-so that no agent runs on `auto`. Leave each agent's `small_llm` on `auto`, or
+so that no agent runs on `auto`. Each deployment has its own agent
+configuration, but the approved list covers them all. Leave each agent's `small_llm` on `auto`, or
 set it to one of your own models of type **Small LLM**. Approval doesn't cover
 [embedding models](#embedding-models), so agents still search memories and
 other context with Cube's built-in one. To keep those calls on your provider
