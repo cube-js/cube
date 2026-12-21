@@ -8,15 +8,16 @@ export default defineConfig({
   build: {
     outDir: 'build',
     target: ['chrome104', 'safari14', 'firefox103'],
-    rollupOptions: {
+    rolldownOptions: {
       output: {
-        manualChunks: {
-          react: ['react', 'react-dom'],
-          other: ['styled-components'],
-          icons: ['@ant-design/icons'],
-          clients: ['@cubejs-client/core', '@cubejs-client/react'],
-          uikit: ['@cube-dev/ui-kit'],
-          monaco: ['monaco-editor'],
+        codeSplitting: {
+          groups: [
+            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
+            { name: 'other', test: /node_modules[\\/]styled-components[\\/]/ },
+            { name: 'icons', test: /node_modules[\\/]@ant-design[\\/]icons[\\/]/ },
+            { name: 'uikit', test: /node_modules[\\/]@cube-dev[\\/]ui-kit[\\/]/ },
+            { name: 'monaco', test: /node_modules[\\/]monaco-editor[\\/]/ },
+          ],
         },
       },
     },
