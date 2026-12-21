@@ -1514,6 +1514,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@azure/core-process@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "@azure/core-process@npm:1.0.0"
+  checksum: 10c0/351283f1a9214a68ba6b6b2c0ce38fb42edc5adb861c350b1308b6bca6a790fc6d57f7aba3aa4fbaacbb2ae6dd095b0e014c0a5cf83e5e2e5c742813e17ce687
+  languageName: node
+  linkType: hard
+
 "@azure/core-rest-pipeline@npm:^1.10.1, @azure/core-rest-pipeline@npm:^1.17.0, @azure/core-rest-pipeline@npm:^1.19.0, @azure/core-rest-pipeline@npm:^1.8.1, @azure/core-rest-pipeline@npm:^1.9.1":
   version: 1.19.1
   resolution: "@azure/core-rest-pipeline@npm:1.19.1"
@@ -1559,7 +1566,27 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@azure/identity@npm:^4.10.1, @azure/identity@npm:^4.2.1, @azure/identity@npm:^4.4.1":
+"@azure/identity@npm:^4.13.0":
+  version: 4.14.1
+  resolution: "@azure/identity@npm:4.14.1"
+  dependencies:
+    "@azure/abort-controller": "npm:^2.0.0"
+    "@azure/core-auth": "npm:^1.9.0"
+    "@azure/core-client": "npm:^1.9.2"
+    "@azure/core-process": "npm:^1.0.0"
+    "@azure/core-rest-pipeline": "npm:^1.17.0"
+    "@azure/core-tracing": "npm:^1.0.0"
+    "@azure/core-util": "npm:^1.11.0"
+    "@azure/logger": "npm:^1.0.0"
+    "@azure/msal-browser": "npm:^5.5.0"
+    "@azure/msal-node": "npm:^7.1.0"
+    open: "npm:^11.0.0"
+    tslib: "npm:^2.2.0"
+  checksum: 10c0/6e2c6596f63fc079c0890095085ed91266a2e5c5f196ca52592dc7445a91d225f115af6f9456a341b3357bced451b64ff96695d27f872e0bee36c801be73edf3
+  languageName: node
+  linkType: hard
+
+"@azure/identity@npm:^4.2.1, @azure/identity@npm:^4.4.1":
   version: 4.11.1
   resolution: "@azure/identity@npm:4.11.1"
   dependencies:
@@ -1615,6 +1642,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@azure/msal-browser@npm:^5.5.0":
+  version: 5.32.0
+  resolution: "@azure/msal-browser@npm:5.32.0"
+  dependencies:
+    "@azure/msal-common": "npm:16.18.1"
+  checksum: 10c0/f3286b8236e47d0faf3ef9999775d05830f984931a01a2a693732c46361506db0124778998eaf932658c0302b900e3769ea3cf2454e1ab03b1cdfb22d51c1e5b
+  languageName: node
+  linkType: hard
+
 "@azure/msal-common@npm:15.2.1":
   version: 15.2.1
   resolution: "@azure/msal-common@npm:15.2.1"
@@ -1629,6 +1665,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@azure/msal-common@npm:16.18.1":
+  version: 16.18.1
+  resolution: "@azure/msal-common@npm:16.18.1"
+  checksum: 10c0/039a82c35d0e832df1fa0a6c76fd5311a495d91ddb1219633af6fcd86284d1a576a5587af6bd8b709e2ab6281f0d5f75316e3b1ce324894402176a9e466fa60a
+  languageName: node
+  linkType: hard
+
 "@azure/msal-node@npm:^3.5.0":
   version: 3.5.1
   resolution: "@azure/msal-node@npm:3.5.1"
@@ -1637,6 +1680,16 @@ __metadata:
     jsonwebtoken: "npm:^9.0.0"
     uuid: "npm:^8.3.0"
   checksum: 10c0/d338e115e9059eb3c6ffeee497592dfcb14feb2642fae1af699705afa2a29892f5514bc645ce854081ffe41ff6d9825cad5e5e0fe0df7e27ed3f6f230f2ce357
+  languageName: node
+  linkType: hard
+
+"@azure/msal-node@npm:^7.1.0":
+  version: 7.2.5
+  resolution: "@azure/msal-node@npm:7.2.5"
+  dependencies:
+    "@azure/msal-common": "npm:16.18.1"
+    jsonwebtoken: "npm:^9.0.3"
+  checksum: 10c0/37a0f015c52602d5095508eefb79bd50511aa0c1af31f97d125e04409d714570496cc5d235c15582e70ee6eaf22bd684f42ec9b782f610730ffb5cd0cd47254d
   languageName: node
   linkType: hard
 
@@ -4352,7 +4405,7 @@ __metadata:
     "@cubejs-backend/linter": "npm:1.8.45"
     "@cubejs-backend/shared": "npm:1.8.45"
     "@types/node": "npm:^22"
-    snowflake-sdk: "npm:^3.3.0"
+    snowflake-sdk: "npm:^3.5.0"
     typescript: "npm:~6.0.3"
     vitest: "npm:^4"
   languageName: unknown
@@ -15597,6 +15650,16 @@ __metadata:
   languageName: node
   linkType: hard
 
+"default-browser@npm:^5.5.1":
+  version: 5.5.1
+  resolution: "default-browser@npm:5.5.1"
+  dependencies:
+    bundle-name: "npm:^4.1.0"
+    default-browser-id: "npm:^5.0.0"
+  checksum: 10c0/feb5e7a6a6f2fcbc7a6c5c78e071a4f7a3ab136e6244b9637e58fe6170f6e1254ae099cbe2ebc2b2823c387ed50fda176ce31d386f4f2ebbd43d8fb1cb6aacf7
+  languageName: node
+  linkType: hard
+
 "defaults@npm:1.0.4, defaults@npm:^1.0.3":
   version: 1.0.4
   resolution: "defaults@npm:1.0.4"
@@ -18786,6 +18849,13 @@ __metadata:
   dependencies:
     is-extglob: "npm:^2.1.1"
   checksum: 10c0/17fb4014e22be3bbecea9b2e3a76e9e34ff645466be702f1693e8f1ee1adac84710d0be0bd9f967d6354036fd51ab7c2741d954d6e91dae6bb69714de92c197a
+  languageName: node
+  linkType: hard
+
+"is-in-ssh@npm:^1.0.0":
+  version: 1.0.0
+  resolution: "is-in-ssh@npm:1.0.0"
+  checksum: 10c0/fbb4c25d85c543df09997fbe7aeca410ae0c839c5825bba2d4c672df765e9ce0e7558e781b371c0a21d6ef9bbac39b31875617a68eaaea5504438d07db9a2ffa
   languageName: node
   linkType: hard
 
@@ -22496,6 +22566,20 @@ __metadata:
   languageName: node
   linkType: hard
 
+"open@npm:^11.0.0":
+  version: 11.0.4
+  resolution: "open@npm:11.0.4"
+  dependencies:
+    default-browser: "npm:^5.5.1"
+    define-lazy-prop: "npm:^3.0.0"
+    is-in-ssh: "npm:^1.0.0"
+    is-inside-container: "npm:^1.0.0"
+    powershell-utils: "npm:^0.2.1"
+    wsl-utils: "npm:^1.0.0"
+  checksum: 10c0/5be0a902323ea9266cf7323edf8d714b516f739519485e98b2508e38e1ffe6f98e3426aeb182fc88239bf98777258b27abbfe5cb1938bff8dbccec2fd603aca5
+  languageName: node
+  linkType: hard
+
 "open@npm:^7.3.1":
   version: 7.4.2
   resolution: "open@npm:7.4.2"
@@ -23464,6 +23548,13 @@ __metadata:
   dependencies:
     xtend: "npm:^4.0.0"
   checksum: 10c0/c1734c3cb79e7f22579af0b268a463b1fa1d084e742a02a7a290c4f041e349456f3bee3b4ee0bb3f226828597f7b76deb615c1b857db9a742c45520100456272
+  languageName: node
+  linkType: hard
+
+"powershell-utils@npm:^0.2.0, powershell-utils@npm:^0.2.1":
+  version: 0.2.1
+  resolution: "powershell-utils@npm:0.2.1"
+  checksum: 10c0/be60cd95e78aa143256bfa5ce88736caf874f9b4ac1b9bb3a041749bf8eebb49cdbd1a9859ff7462f2c6421e15f96f711c1e60bd323998fe98d978a4a3116376
   languageName: node
   linkType: hard
 
@@ -26164,22 +26255,22 @@ __metadata:
   languageName: node
   linkType: hard
 
-"snowflake-sdk@npm:^3.3.0":
-  version: 3.3.0
-  resolution: "snowflake-sdk@npm:3.3.0"
+"snowflake-sdk@npm:^3.5.0":
+  version: 3.5.0
+  resolution: "snowflake-sdk@npm:3.5.0"
   dependencies:
     "@aws-crypto/sha256-js": "npm:^5.2.0"
     "@aws-sdk/client-s3": "npm:^3.1051.0"
     "@aws-sdk/client-sts": "npm:^3.1051.0"
     "@aws-sdk/credential-provider-node": "npm:^3.972.43"
     "@aws-sdk/ec2-metadata-service": "npm:^3.1051.0"
-    "@azure/identity": "npm:^4.10.1"
+    "@azure/identity": "npm:^4.13.0"
     "@azure/storage-blob": "npm:12.26.x"
     "@smithy/node-http-handler": "npm:^4.4.9"
     "@smithy/protocol-http": "npm:^5.3.8"
     "@smithy/signature-v4": "npm:^5.3.8"
     "@techteamer/ocsp": "npm:1.0.1"
-    asn1.js: "npm:^5.0.0"
+    asn1.js: "npm:^5.4.1"
     asn1.js-rfc2560: "npm:^5.0.0"
     asn1.js-rfc5280: "npm:^3.0.0"
     axios: "npm:^1.15.1"
@@ -26198,11 +26289,11 @@ __metadata:
     oauth4webapi: "npm:^3.0.1"
     open: "npm:^7.3.1"
     simple-lru-cache: "npm:^0.0.2"
-    toml: "npm:^3.0.0"
+    toml: "npm:^5.0.0"
     winston: "npm:^3.1.0"
   peerDependencies:
     asn1.js: ^5.4.1
-  checksum: 10c0/adec285b43f373ae1ffaa638eae305a9c837bb2ed91143c65cb0a5530def6a484ec6c901f6ba0083fe6e2ae70d30e17ad21476ace8035217dab03e8e14c945f8
+  checksum: 10c0/bdab0b07b24e907969ce00aa8f0273617d377e275d7bbc92921053741c2f12f120b3a818d6642a5a842499afe631f45a1115a2bd1cd4445e56562aa8272b8795
   languageName: node
   linkType: hard
 
@@ -27353,10 +27444,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"toml@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "toml@npm:3.0.0"
-  checksum: 10c0/8d7ed3e700ca602e5419fca343e1c595eb7aa177745141f0761a5b20874b58ee5c878cd045c408da9d130cb2b611c639912210ba96ce2f78e443569aa8060c18
+"toml@npm:^5.0.0":
+  version: 5.0.1
+  resolution: "toml@npm:5.0.1"
+  checksum: 10c0/e04fabbbb0918b6c55ffb4d7444b6053e9a366911ff96794f7f750707f2e7617813e5b89880098886c5a9e3a72f4f291b178d55acc8cd12d84c6e201d8e69847
   languageName: node
   linkType: hard
 
@@ -28811,6 +28902,16 @@ __metadata:
     utf-8-validate:
       optional: true
   checksum: 10c0/32af99bf5f81d55a76446de997d4335e4a2597f2d70ed6e1955fad2df397f48ed076ccc26595980890b71da68e72bfa87f7a99f7a8d2e8f65f2a998ea32b8c68
+  languageName: node
+  linkType: hard
+
+"wsl-utils@npm:^1.0.0":
+  version: 1.0.1
+  resolution: "wsl-utils@npm:1.0.1"
+  dependencies:
+    is-wsl: "npm:^3.1.0"
+    powershell-utils: "npm:^0.2.0"
+  checksum: 10c0/535a7684d63d9dd0b4349997f81ebb38705809031f354bd0d3ec2e74ebaf94d21f2fbbf4f149e1832474827867ced07b5aadc256a17f9cfd3e70d2f9047dee8e
   languageName: node
   linkType: hard
 

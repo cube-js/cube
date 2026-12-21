@@ -38,7 +38,7 @@
     "@aws-sdk/client-s3": "^3.726.0",
     "@cubejs-backend/base-driver": "1.8.45",
     "@cubejs-backend/shared": "1.8.45",
-    "snowflake-sdk": "^3.3.0"
+    "snowflake-sdk": "^3.5.0"
   },
   "license": "Apache-2.0",
   "publishConfig": {
