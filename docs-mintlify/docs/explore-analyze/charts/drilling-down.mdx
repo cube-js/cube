@@ -68,7 +68,8 @@ to **Break out by** and pick a dimension.
 
 {/* TODO: video — breaking out a value by another dimension from its menu (GTM-334) */}
 
-The list offers the dimensions of the query's view that the query doesn't group by:
+The list offers what the query doesn't group by yet: finer granularities of its time
+dimensions, and the view's other dimensions:
 
 - **Suggested** comes first, with the next steps down from what the report shows: the finer
   granularities of its time dimensions, such as **Created at (Month)** on a table by year, and
@@ -108,9 +109,10 @@ Some values can't be broken out, so their menu has no **Break out by**:
 ## Exploring from a drill-down
 
 To keep working on what you drilled into or broke out, click **Explore from here** in the
-dialog. It opens the dialog's query in [Explore](/docs/explore-analyze/explore), with its
-filters and the period comparisons the dialog shows. There, you can change the query, and
-share or save the exploration.
+dialog. It opens the dialog's query in the
+[Explore dialog](/docs/explore-analyze/explore#the-explore-dialog), with its filters and the
+period comparisons the dialog shows. There, you can change the query. The Explore dialog has
+no **Save**, so to keep your work, click **Convert to workbook** or **Copy shareable link**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
@@ -127,7 +129,7 @@ In an [embed](/embedding/iframe/dashboards):
 
 - **Break out by** shows in [Creator Mode](/embedding/iframe/creator-mode), and with
   [private embedding](/embedding/iframe/auth/private) if your role is Explorer or above.
-  Dashboards embedded with signed embedding don't show it.
+  With signed embedding, only Creator Mode shows it.
 - **Explore from here** never shows, because an embed can't open Explore.
 - Seeing the rows behind a value and breaking out a value emit the
   [`cube:event:drilldown`](/embedding/iframe/events#cube-event-drilldown) event, so the host

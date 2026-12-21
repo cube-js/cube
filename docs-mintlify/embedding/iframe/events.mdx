@@ -263,7 +263,8 @@ chooses **Drill down** to see the rows behind a measure, or picks a dimension
 under [**Break out by**](/docs/explore-analyze/charts/drilling-down#breaking-out-a-value)
 to split the value by it. **Drill down** emits it only for a measure with
 [drill members](/reference/data-modeling/measures#drill_members). Drilling into
-a finer time granularity doesn't emit it. **Break out by** shows only for a
+a finer time granularity doesn't emit it, but breaking out by one, such as
+**Created at (Month)** under **Suggested**, does. **Break out by** shows only for a
 [private embedding](/embedding/iframe/auth/private) user who is an Explorer or
 above, or in [Creator Mode](/embedding/iframe/creator-mode), so other sessions
 never emit `kind: "breakout"`.
@@ -273,7 +274,7 @@ never emit `kind: "breakout"`.
 | `kind` | `"measure" \| "breakout"` | `measure` for **Drill down**, `breakout` for **Break out by**. |
 | `member` | `string` | The full name of the measure, such as `orders.count`. |
 | `value` | `unknown` _(optional)_ | The value the viewer clicked, when the click carried one. A break-out has none. |
-| `dimension` | `string` _(optional)_ | The full name of the dimension a break-out splits the value by, such as `orders.status`. Present when `kind` is `breakout`. |
+| `dimension` | `string` _(optional)_ | The full name of the dimension a break-out splits the value by, such as `orders.status`. Present when `kind` is `breakout`. For a break-out by a finer granularity, such as **Created at (Month)**, it's the time dimension without the granularity, such as `orders.created_at`. |
 | `widgetId` | `string` | The ID of the chart the widget shows, such as `37`. |
 
 A drill-down:
