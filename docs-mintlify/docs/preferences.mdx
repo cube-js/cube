@@ -38,7 +38,7 @@ browser you use.
 | --- | --- | --- | --- |
 | **Theme** | Shows Cube in the **Light** or **Dark** theme, or follows your system with **System** | **System** | Account |
 | [**Language**](#language) | Sets the language of the Cube interface and of the emails Cube sends you | **English (US)** | Account |
-| [**Time zone**](#time-zone) | Runs your queries in this time zone, so dates like "today" match your local day | The account-wide time zone, or the deployment's default | Account |
+| [**Time zone**](#time-zone) | Runs your unsaved explorations, workbook reports and Analytics Chat in this time zone, and dashboards and saved explorations set to **Viewer time zone**, so dates like "today" match your local day | The account-wide time zone, or the deployment's default | Account |
 | [**Default deployment**](#default-deployment) | Opens this deployment when you go to Cube without one in the URL | **Account default** | Account |
 | **Expand sidebar on hover** | Slides the collapsed sidebar open while you hover over it. When it's off, the collapsed sidebar stays as icons | On | Browser |
 | **Use pointer cursors** | Shows a pointer cursor over buttons, links and other controls | On | Browser |
@@ -204,7 +204,7 @@ read](#skip-email-if-already-read)).
 | **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
-| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again | On |
+| **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again. If you're an admin, also while a delivery owner's Google account can't open its spreadsheet, at most once a day | On |
 | **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
 | **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or has changes ready to review in a dbt project without a notification list | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
@@ -251,7 +251,8 @@ doesn't send the email either. So when a report delivery or an automation fails
 and works again within 5 minutes, you get no failure email: working again
 deletes the failure notification. The email saying that it works again, if the
 delivery or automation sends one, waits its own 5 minutes. Publishing a review
-likewise deletes its request notifications.
+deletes its request, approval and change request notifications, so any of
+their emails still waiting don't go out.
 
 Unlike the other switches, this one can't be turned off from the unsubscribe
 link in an email.
@@ -273,7 +274,7 @@ signs you out everywhere else, and you stay signed in where you made the
 change.
 
 If you've always signed in with Google or GitHub, your account has no password
-yet: set one with **Forgot password?** on the sign-in page first. The
+to change: set one with **Forgot password?** on the sign-in page. The
 **Password** section appears only while an admin allows [password
 authentication](/admin/sso#choose-how-users-sign-in).
 
