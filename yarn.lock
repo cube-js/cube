@@ -26982,7 +26982,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:7.5.22, tar@npm:^7.4.3, tar@npm:^7.5.10, tar@npm:^7.5.2, tar@npm:^7.5.22, tar@npm:^7.5.4, tar@npm:^7.5.7":
+"tar@npm:7.5.22":
   version: 7.5.22
   resolution: "tar@npm:7.5.22"
   dependencies:
@@ -26995,10 +26995,23 @@ __metadata:
   languageName: node
   linkType: hard
 
+"tar@npm:^7.4.3, tar@npm:^7.5.10, tar@npm:^7.5.2, tar@npm:^7.5.22, tar@npm:^7.5.4, tar@npm:^7.5.7":
+  version: 7.5.24
+  resolution: "tar@npm:7.5.24"
+  dependencies:
+    "@isaacs/fs-minipass": "npm:^4.0.0"
+    chownr: "npm:^3.0.0"
+    minipass: "npm:^7.1.2"
+    minizlib: "npm:^3.1.0"
+    yallist: "npm:^5.0.0"
+  checksum: 10c0/6e9b955e6af05fdabf0400cd166f45795c7595657906a9afb1a86fe94a491936e1a7c1d068ec9ab8145db0fea66f0294db0a23f2e0183124d110df450f154275
+  languageName: node
+  linkType: hard
+
 "tar@npm:^8.0.5":
-  version: 8.1.0
-  resolution: "tar@npm:8.1.0"
-  checksum: 10c0/aae3ccadce895a36eace9250b788b2b8c2ca577b2e26f5a0852ac2a4ee2fed59ce54f70f44611b5ceae8ac213bd2c863384792f4cdc0305a79f6ec07c66b42cb
+  version: 8.1.2
+  resolution: "tar@npm:8.1.2"
+  checksum: 10c0/3091bf74117e90f9336188cee038cd6c692118c97311bc692edd8ad3d6b8ebd838c14b7ebd462724483a1d089d3c5e979df988c38c2a2ca207f452b98841df3e
   languageName: node
   linkType: hard
 
