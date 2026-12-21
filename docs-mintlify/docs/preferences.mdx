@@ -227,11 +227,18 @@ and have no switch here. To stop a dashboard schedule's emails, see
 ### Skip email if already read
 
 With **Skip email if already read** on, Cube waits 5 minutes before it sends
-a mention, reply, share or access-request email, and sends nothing if you read
-or delete the notification in your inbox by then. Marking the notification read
-in the inbox counts, whether you select it, choose **Mark read** in its **⋮**
-menu or choose **Mark all read**. Opening the comment or the item from
-somewhere else does not. All other emails go out at once.
+a notification email, and sends nothing if you read or delete the notification
+in your inbox by then. Marking the notification read in the inbox counts,
+whether you select it, choose **Mark read** in its **⋮** menu or choose **Mark
+all read**. Opening the comment or the item from somewhere else does not. Turn
+it off to get every email as soon as its notification arrives, for example if
+you're on call for monitoring alerts.
+
+If a problem is fixed during the wait, such as a report delivery or an
+automation that works again, Cube removes the failure notification and emails
+you only that it works again. An email address on a monitoring alert or a
+budget that doesn't belong to a Cube user has no inbox, so its email goes out at
+once.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-skip-email-light.png" alt="Rest of the Notifications section with the Shared with you, Access requests, AI tokens and Dashboard reviews switches, and the Skip email if already read switch" />
