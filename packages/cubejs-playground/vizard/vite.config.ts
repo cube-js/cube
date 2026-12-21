@@ -12,11 +12,31 @@ export default defineConfig({
       output: {
         codeSplitting: {
           groups: [
-            { name: 'react', test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/ },
-            { name: 'other', test: /node_modules[\\/]styled-components[\\/]/ },
-            { name: 'icons', test: /node_modules[\\/]@ant-design[\\/]icons[\\/]/ },
-            { name: 'uikit', test: /node_modules[\\/]@cube-dev[\\/]ui-kit[\\/]/ },
-            { name: 'monaco', test: /node_modules[\\/]monaco-editor[\\/]/ },
+            {
+              name: 'react',
+              test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'other',
+              test: /node_modules[\\/]styled-components[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'icons',
+              test: /node_modules[\\/]@ant-design[\\/]icons[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'uikit',
+              test: /node_modules[\\/]@cube-dev[\\/]ui-kit[\\/]/,
+              tags: ['$initial'],
+            },
+            {
+              name: 'monaco',
+              test: /node_modules[\\/]monaco-editor[\\/]/,
+              tags: ['$initial'],
+            },
           ],
         },
       },
