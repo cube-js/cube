@@ -41,9 +41,9 @@ dimension. Its value is a JSON object:
 |---|---|
 | `value` | What the filter matches. A list for `between`, and optionally for `equals` and `not_equals`. |
 | `type` | The condition, from the [table below](#conditions). |
-| `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [relative range](#ranges). |
+| `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [whole-period range](#ranges). |
 | `caseSensitive` | For substring conditions. `true` matches case. Defaults to `false`. |
-| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, such as `count`. Without it, the filter ranks by its **Ranked by** measure. |
+| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, only a measure checked in its [**Viewers can rank by**][ref-top-n] applies. With any other measure, or without `rankMeasure`, the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. |
 
 Without `type`, each filter keeps its own condition.
 `f_orders.status={"value":"shipped"}` gives `is shipped` on a filter set to
@@ -86,9 +86,9 @@ f_orders.created_at={"type":"between","value":["start of 1 month ago","this mont
 ### Ranges
 
 A `between` value is a list of exactly two bounds. Both bounds are inclusive,
-except in a [relative range][ref-relative-date-values] from `now`, `this …` or
-`start of …` to a later `this …` or `start of …`, such as the last-month link
-above: its end is already exclusive.
+except in a [whole-period range][ref-relative-date-values] from `now`, `this …`
+or `start of …` to a later `this …` or `start of …`, such as the last-month
+link above: its end is already exclusive.
 
 To exclude a bound yourself, set `startInclusive` or `endInclusive` to `false`,
 next to `type`:
@@ -97,7 +97,7 @@ next to `type`:
 f_orders.created_at={"type":"between","value":["2026-01-01","2026-02-01"],"endInclusive":false}
 ```
 
-Setting either key also turns off the exclusive end of a relative range. The
+Setting either key also turns off the exclusive end of a whole-period range. The
 range then follows both keys, and a key you don't set is `true`.
 
 ### Several values
@@ -145,7 +145,7 @@ Its value is plain text, not JSON, in the format of the parameter's
 | **Number** | A number, such as `100` |
 | **Boolean** | `true` or `false` |
 | **Date** | A date, such as `2026-01-31`, or a relative date, such as `7 days ago` |
-| **Date and time** | A date and time, such as `2026-01-31 08:30` |
+| **Date and time** | A date and time, such as `2026-01-31 08:30`, or a relative date, such as `7 days ago` |
 
 A filter that fills a range sets one parameter for each end:
 `p_start_date=2026-01-01&p_end_date=2026-01-31`. A `p_` applies only to a
@@ -229,7 +229,7 @@ The empty form is what [clearing a control][ref-clearing] writes to the link.
 On a field with [several filters](#several-filters-on-one-field), clearing one
 can record its condition or [leave the field out](#limitations) instead.
 [Dashboard deliveries][ref-schedule-control-values] and the [Dashboard
-Agent][ref-dashboard-agent] use it to clear a control too.
+Agent][ref-dashboard-agent] clear a control the same way.
 
 ## What a link carries
 
@@ -247,8 +247,9 @@ everyone:
   attribute][ref-user-attribute-default] isn't in the link, whether it set a
   filter or a switcher directly or through a [parent
   control][ref-parent-controls]. The recipient sees their own attribute
-  values. Switching tabs is the exception here too: when it puts a tab filter's
-  default in the link, a default from a user attribute goes in with your value.
+  values. Switching tabs is the exception here too. When it puts a tab filter's
+  default from a user attribute in the link, the link carries your value of the
+  attribute, and the recipient sees it instead of their own.
 - **Every pick goes in.** Picks in several controls all go into the link,
   including the values a parent control's preset sets.
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
