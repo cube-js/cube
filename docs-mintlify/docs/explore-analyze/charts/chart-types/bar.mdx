@@ -26,8 +26,8 @@ to show what makes up each total.
    of it to open the picker.
 3. On the **Fields** tab, check the fields Cube picked: each measure of the query in its own
    **Measure** section, numbered when there are several, and the dimension in **Dimension**.
-   If the query has a second dimension, Cube puts it in
-   **Break down by** and places the bars side by side (see [stacking](#stacking)).
+   If the query has a second dimension, Cube puts it in **Break down by** (see
+   [stacking](#stacking)).
 
 <Frame>
   <img
@@ -52,18 +52,16 @@ measure's **Break down by** field on the **Fields** tab. Then pick how the serie
 the icons next to it: **Stacked**, **Side by side** or **Stacked to 100%**. The icons are
 unavailable until the measure has a breakdown.
 
-The starting placement depends on how the breakdown got there. A breakdown you pick yourself
-starts as **Stacked**. When you pick **Bar** for a query with two dimensions, Cube breaks the
-measure down by the second one and places the bars side by side.
+A breakdown you pick yourself starts as **Stacked**. One that Cube picks for a query with two
+dimensions starts as **Side by side**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b7a96e01-c7d5-4b84-9e31-c29eccba79c4/-/format/auto/-/quality/smart/stacking-placement-light.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/82c9c92d-41f0-4462-911b-e93862376c1a/-/format/auto/-/quality/smart/stacking-placement-dark.png" alt="Fields tab of a stacked bar chart with the placement icons next to Break down by and the Side by side tooltip" />
 </Frame>
 
-Each measure has its own placement. With two or more bar measures on one axis, each measure already
-draws its own bar, so **Side by side** is unavailable for their breakdowns. Each of these bars can
-still stack its own series, which gives clusters of stacked bars. See
+With two or more bar measures on one axis, each measure already draws its own bar, so **Side by
+side** is unavailable for their breakdowns. See
 [stack several measures](/docs/explore-analyze/charts/configuration/color-and-stacking#per-series-stacking).
 
 ### Stacked
@@ -88,7 +86,7 @@ Use side by side bars to compare the series with each other. Each series gets it
 ### Stacked to 100%
 
 Use bars stacked to 100% to compare shares rather than totals. Each bar is stretched to the full
-height.
+height, so you see what share of each total a series makes up.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c33de054-c63e-45e5-8ef4-40997815d971/-/format/auto/-/quality/smart/stacked-percent-light.png" alt="Bar chart of order count by state stacked to 100%, split by status, beside the Fields tab with Stacked to 100% selected" />
@@ -97,7 +95,7 @@ height.
 
 ## Turn the bars horizontal
 
-Horizontal bars leave room for long category names and read well with many categories. Set
+Use horizontal bars when you have long category names or many categories. Set
 **Orientation** at the top of the **Fields** tab to **Horizontal**. The categories go down the
 Y axis, and the measures go along the X axis.
 
@@ -117,15 +115,14 @@ measure as a line:
    **Composite**, since the chart mixes bars and a line.
 3. Check the axis icons next to the mark type. Cube puts the measure on the right axis by
    itself when its largest absolute value is 10 or more times larger or smaller than the first
-   measure's. Otherwise, click **Right axis** if the scales still differ.
+   measure's. If the measure stays on the left axis and the scales differ, click **Right axis**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8bc60825-0842-456e-a6e9-09a929b235a7/-/format/auto/-/quality/smart/composite-light.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/09e64ec5-ff5a-408a-a89c-e2eb2ac7cdcb/-/format/auto/-/quality/smart/composite-dark.png" alt="Bar and line chart with order count as bars on the left axis and average line item price as a line on the right axis, beside the Fields tab with the second measure set to Line" />
 </Frame>
 
-Over a numeric dimension, a line or area measure uses the same evenly spaced slots as the bars (see
-[order the bars](#order-the-bars)). See [mark type override](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)
+See [draw a measure as bars, a line, an area or points](/docs/explore-analyze/charts/configuration/series-configuration#mark-type-override)
 and [put a measure on the right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis).
 
 ## Show the top N and group the rest as Other {#top-n-with-other}
@@ -152,14 +149,16 @@ measures that can't be summed, such as percentages.
 The bars follow the order of the results, with `Other` last, because **Sort** under **Dimension**
 is **None**. Pick another **Sort** to reorder them. `Other` is then sorted like any other bar.
 
-To split the bars of another dimension by the top values, add that dimension to the query, such as
-`Status`, and set the Top N field as the measure's **Break down by** field. The legend has one
-entry for each top value and one for `Other`. To pick the top values separately for each bar, open
-the Top N field's **⋮** menu, choose **Edit Top N…** and set **Ranked within** to that dimension.
+To split each bar by the top values, add another dimension to the query, such as `Status`. Pick
+`Status` in **Dimension** and the Top N field in the measure's **Break down by**. The legend has one
+entry for each top value and one for `Other`.
+
+To pick the top values separately for each bar, open the Top N field's **⋮** menu, choose
+**Edit Top N…** and set **Ranked within** to that dimension.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d87ccad5-b455-4bc8-bcc4-a4ed3f97a854/-/format/auto/-/quality/smart/bar-top-n-dialog-light.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac713144-7f54-4deb-97ac-f9cefaa900fb/-/format/auto/-/quality/smart/bar-top-n-dialog-dark.png" alt="Top N dialog for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d87ccad5-b455-4bc8-bcc4-a4ed3f97a854/-/format/auto/-/quality/smart/bar-top-n-dialog-light.png" alt="Top N panel for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac713144-7f54-4deb-97ac-f9cefaa900fb/-/format/auto/-/quality/smart/bar-top-n-dialog-dark.png" alt="Top N panel for Users City with Show set to the top 5 values, Ranked by Count, Ranked within Status, and Group remaining values as Other turned on" />
 </Frame>
 
 ## Label the bars
@@ -179,17 +178,40 @@ pick **Inside the bar end** to put them inside, and set the number format and th
 
 ## Order the bars
 
-To put the bars in another order, pick a **Sort** under **Dimension** on the **Fields** tab, such
-as **Y-axis descending** to put the largest bar first. By default, it's **Ascending**, which sorts
-by the dimension's values. For a [Top N field](#top-n-with-other), it's **None**. See
-[choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
-for every order. Bars over a time dimension are always in time order. While a measure has a
-[trend line](/docs/explore-analyze/charts/configuration/series-configuration#trend-line), the bars
-can't be sorted by the measure.
+To order the bars by the measure, pick a **Sort** under **Dimension** on the **Fields** tab:
+**Y-axis descending** puts the largest bar first, and **Y-axis ascending** the smallest. On a
+horizontal chart, you pick **X-axis descending** or **X-axis ascending** instead. Bars over a
+time dimension with a granularity, such as month, stay in time order and have no **Sort**.
 
-Each value of the dimension gets its own evenly spaced slot, numeric dimensions too. A value that
-isn't in the results gets no slot: if no customer made 10 or 11 orders, the bar for 9 sits next to
-the bar for 12.
+{/* TODO: screenshot — bar chart sorted from the largest bar, beside the Fields tab with the Sort menu open under Dimension */}
+
+By default, **Sort** is **Ascending**, which orders the bars by the dimension's values. For a
+[Top N field](#top-n-with-other), it's **None**. See
+[choose the dimension](/docs/explore-analyze/charts/configuration/series-mapping#choose-the-dimension)
+for every order.
+
+Each value of the dimension gets its own evenly spaced slot, numeric dimensions too, and a line or
+area measure on the chart uses the same slots. A value that isn't in the results gets no slot: if
+no customer made 10 or 11 orders, the bar for 9 sits next to the bar for 12.
+
+## Add a trend line {#trend-line}
+
+A trend line shows the direction of a measure past the ups and downs of single bars. To add one,
+click **Trend line** in the measure's row on the **Style** tab. To pick its model, see
+[trend line](/docs/explore-analyze/charts/configuration/series-configuration#trend-line).
+
+{/* TODO: screenshot — bar chart of orders by month with a dashed trend line, beside the Style tab with the Trend line button on */}
+
+The **Trend line** button is unavailable in two cases:
+
+- **The dimension is neither a time nor a numeric one,** such as a state or a status. A trend line
+  needs ordered values to fit, so pick a time or numeric dimension in **Dimension** on the
+  **Fields** tab.
+- **The bars are sorted by the measure.** A trend line follows the dimension's order, so pick
+  another **Sort**, such as **Ascending**, to get the button back.
+
+For the same reason, the sorts by the measure are unavailable while a measure has a trend line.
+Turn off the trend line to use them.
 
 ## More settings
 
