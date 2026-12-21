@@ -203,7 +203,7 @@ user time zones are on or off:
   [`/v1/cubesql`](/api-reference/data/sql-query)
   over HTTP;
 - `sessionSettings.timezone` in the [Chat API](/reference/embed-apis/chat-api);
-- the `timezone` argument of the `runQuery` tool on the
+- the `timezone` argument of the `run_query` tool on the
   [MCP server](/docs/integrations/mcp-server/tools#query-and-discovery).
 
 A query without a zone runs in the deployment's
@@ -216,7 +216,7 @@ account-wide time zone.
 Cube takes [IANA time zone names][link-tzdb], such as `America/New_York` or `Asia/Tokyo`.
 It doesn't take a bare UTC offset, such as `+05:30`. The REST (JSON) API, GraphQL API,
 the SQL API's
-[`/v1/cubesql`](/api-reference/data/sql-query) endpoint and `runQuery` return an error for a bare offset or
+[`/v1/cubesql`](/api-reference/data/sql-query) endpoint and `run_query` return an error for a bare offset or
 an unknown name. An embed's `?timezone=` URL parameter, a
 [`cube:action:set-timezone`](/embedding/iframe/events#cube-action-set-timezone) message,
 the `settings.timezone` of a
