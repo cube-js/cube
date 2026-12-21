@@ -84,7 +84,8 @@ https://cubecloud.dev/mcp?agentId=<agentId>
 
 A client that can't set a query parameter can send the same value in an
 `x-mcp-agent-id` header instead. A per-call `agentId` on `chat` still overrides the pin
-for that one call.
+for that one call. The pinned agent's [query timeout](#timeouts) also applies to
+`run_query`, `load_query_results` and the **CSV** of a `visualize` chart.
 
 Cube doesn't check the pinned ID when you connect. If the agent doesn't exist on the
 deployment, or you can't use it, each `chat` call fails instead of falling back to another
@@ -229,14 +230,15 @@ that runs past its limit fails with a timeout error.
 | Tool | How long it can run | How to change it |
 | --- | --- | --- |
 | `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
-| `load_query_results` | 5 minutes, as it runs the query again for each page | — |
+| `load_query_results` | 5 minutes per page by default. Each page runs the query again | Set the agent's query timeout, up to 10 minutes |
 | `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below |
 
-`run_query` uses the query timeout of the agent
+`run_query` and `load_query_results` use the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
 default agent or Auto. The deployment's
 [query timeout](/docs/data-modeling/configuration#query-timeout), 10 minutes by default,
-also limits each query to the data source, so the lower of the two applies.
+also limits each query to the data source, so the lower of the two applies. The **CSV**
+download of a `visualize` chart has the same limit as `load_query_results`.
 
 An agent's turn often runs longer than a client's default request timeout, which is 60
 seconds in the MCP TypeScript SDK. When the client sends a `progressToken` with the `chat`
@@ -360,6 +362,10 @@ values are empty.
 You download files with each view's own **Download** button. The agent can't start a
 download.
 
+- **A chart of a question.** The chart that `visualize` shows has a **Download** above
+  it with **CSV** (every row of the agent's query), **PNG image** and **PDF**.
+
+  {/* TODO: screenshot — a visualize chart in an MCP client with its Download menu open */}
 - **A chart of a dashboard.** In the chart-by-chart view, the **Download** beside the chart
   stepper lists the files of the chart on screen: **CSV** (every row of the chart's query),
   **PNG image**, **PDF**, and on a table, **Print version**, a PDF laid out on printable
@@ -376,8 +382,9 @@ download.
 </Frame>
 
 **CSV** runs the chart's query again on the server, on the deployment and branch the view
-shows, and writes every row the query returns, up to 50,000. **CSV** is disabled while the
-view loads the chart's rows, and when there are none.
+shows, and writes every row the query returns, up to 50,000. For a chart of a question, the
+query has the same limit as a `load_query_results` page (see [Timeouts](#timeouts)). **CSV**
+is disabled while the view loads the chart's rows, and when there are none.
 
 The **Download** buttons are shown only to users who may download data, and hidden when an
 admin turns off the account-wide [data download controls][ref-data-download-controls].
