@@ -330,7 +330,10 @@ To move an exploration to the Trash from the Cube CLI or the Platform API, see
 
 To build a lasting analysis, such as a [dashboard][ref-dashboards], from your
 exploration, click **Convert to workbook**. Cube creates a [workbook][ref-workbooks]
-with the exploration as its first tab and opens it.
+with the exploration as its first tab and opens it. When you explore from a
+drill-down in a workbook report, the new workbook also declares the [SQL
+parameters][ref-sql-parameters-explore] that the query uses, with the values
+the exploration runs with as their defaults.
 
 **Convert to workbook** isn't there for a source SQL exploration, for the Viewer role,
 or for an exploration in the Trash; see [Read-only explorations](#read-only-explorations).
@@ -466,6 +469,7 @@ available**. Ask an administrator for the Explorer role.
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-source-sql-cube-store]: /docs/explore-analyze/workbooks/source-sql-tabs#checking-pre-aggregations-in-cube-store
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-sql-parameters-explore]: /docs/explore-analyze/workbooks/sql-parameters#exploring-a-report-with-parameters
 [ref-mcp-server]: /docs/integrations/mcp-server/tools#dashboard-authoring
 [ref-cli-reports]: /reference/cli/workspace#reports-create
 [ref-api-create-report]: /api-reference/reports/create-a-report
