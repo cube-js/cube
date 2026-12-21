@@ -1,1 +1,1 @@
-import 'monaco-editor/esm/vs/language/css/css.worker';
+import 'monaco-editor/language/css/css.worker';

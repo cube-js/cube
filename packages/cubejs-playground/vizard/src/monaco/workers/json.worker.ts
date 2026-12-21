@@ -1,1 +1,1 @@
-import 'monaco-editor/esm/vs/language/json/json.worker';
+import 'monaco-editor/language/json/json.worker';
