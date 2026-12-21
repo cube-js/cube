@@ -674,9 +674,8 @@ the settings it started with.
 </Frame>
 
 Redacted records have the same fields as other records, and no field marks them
-as redacted. Cube changes their values as follows. When detection fails or a
-query in the turn reads a masked member, Cube replaces more, as described below
-the example:
+as redacted. Cube changes their values as follows, and replaces more in the
+cases described below the example:
 
 | Field | With redaction |
 | --- | --- |
@@ -711,15 +710,16 @@ when the agent's SQL:
 Detection is best effort, and the model can miss personal information. When
 detection fails, for example when the model doesn't answer in time, Cube still
 exports the turn, with its prompt, answer, SQL, query titles and errors replaced
-by `[REDACTED]`. It never exports them unredacted.
+by `[REDACTED]`.
 
 **Masked members.** With redaction on, when a member is masked for any group by
-an [access policy][ref-data-masking], Cube hides its values in every export,
-including the turns of users who can see them. If a query in the chat reads a
-masked member or selects `*`, every `sql` in the turn is `[REDACTED]`. In the
-turn's prompt, answer, query titles and errors, Cube replaces every value from
-that query's results and every number. A query whose columns Cube can't match to
-members, for example because of an alias, counts as reading a masked member.
+an [access policy][ref-data-masking], Cube hides its values in every exported
+turn, including the turns of users who can see them. If a query in the turn or
+in an earlier turn of its chat reads a masked member or selects `*`, every `sql`
+in the turn is `[REDACTED]`. In the turn's prompt, answer, query titles and
+errors, Cube replaces every value from that query's results and every number. A
+query whose columns Cube can't match to members, for example because of an
+alias, counts as reading a masked member.
 
 **Approved models.** When **Admin → Models** is set to [**Approved
 only**](/admin/ai#restricting-models), the
