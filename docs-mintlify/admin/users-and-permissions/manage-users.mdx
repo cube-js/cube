@@ -139,8 +139,9 @@ list` leaves them out.
 To change a role from a script, give the user the new role, then take away the
 old one. Give only a role your plan offers in the table above. Roles go by
 their [IDs][ref-role-ids]: on Premium and above, this moves a user from
-Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
-`-1`, so take that one away as well.
+Developer (`-3`) to Explorer (`-4`). A user whose role was never changed in
+Cube may hold Developer under the ID `-1` instead, so take that one away as
+well.
 
 <Tabs>
   <Tab title="CLI">
@@ -278,11 +279,15 @@ when you start and stop impersonating.
 
 ## Hand a user's content to someone else {#transfer-content}
 
-When someone leaves your team or moves to another job, give their workbooks,
-saved explorations, schedules and folders to a colleague, so that someone can
-still manage them. On the user's page, **Content** shows how many workbooks,
-explorations, schedules, folders and [report deliveries][ref-deliveries] they
-own.
+When someone leaves your team or moves to another job, give their content to a
+colleague, so that someone can still manage it. A transfer moves, in one step,
+the user's workbooks with their dashboards, their saved explorations, all of
+their schedules and their folders. Workbooks and saved explorations in the
+Trash move too.
+Nothing changes folder.
+
+On the user's page, **Content** shows how many workbooks, saved explorations,
+schedules, folders and [report deliveries][ref-deliveries] the user owns.
 
 {/* TODO: video — handing a user's content to someone else, and picking a new owner when deleting a user (GTM-393) */}
 
@@ -293,29 +298,26 @@ own.
 
 1. Click **Transfer content**.
 2. Under **New owner**, pick the user who takes the content.
-3. Click **Transfer**.
+3. To let the previous owner keep access, leave **Keep Full access** selected.
+4. Click **Transfer**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f29d86b1-2338-4c0d-8865-53175a004c6a/-/format/auto/-/quality/smart/user-content-transfer-light.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c86e8ae7-20af-44dd-9119-b5ec65dc836e/-/format/auto/-/quality/smart/user-content-transfer-dark.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
 </Frame>
 
-The transfer moves, in one step, the user's workbooks with their dashboards,
-their saved explorations, all of their schedules, and their folders.
-Workbooks and explorations in the Trash move too, and each one stays in its
-folder.
+You can pick a user who can open every deployment the content is in and whose
+role can edit workbooks. For anyone else, the picker shows why they can't take
+the content.
+
+With **Keep Full access** selected, the previous owner keeps **Full access** to
+the content, or **Can view** if their role can't edit workbooks. A deactivated
+user keeps nothing, so the option isn't there.
+
 Schedules on the user's own workbooks run with the new owner's data access
 from then on: a running one keeps running, and a paused one stays paused.
 Schedules they set up on other people's dashboards move paused, because the
 new owner may not be able to open those dashboards.
-
-The **Keep Full access** checkbox is on by default, so the user keeps **Full
-access** to the content, or **Can view** if their role can't edit workbooks. A
-deactivated user keeps nothing, so the option isn't there.
-
-You can pick a user who can open every deployment the content is in and whose
-role can edit workbooks. For anyone else, the picker shows why they can't take
-the content.
 
 Report deliveries can't change owner, so they stay with the user. Once the user
 is deactivated or deleted, their deliveries become
@@ -324,12 +326,12 @@ them. To keep one working, replace it with an
 [automation][ref-delivery-replace], then pause or delete the delivery, so both
 don't write to the spreadsheet.
 
-Automations don't move either. The user's automations stop running once
-they're deactivated or deleted, so [take over][ref-take-over] the ones that
-should keep running.
+Automations don't move either. Once the user is deactivated or deleted, their
+automations stop running, so [take over][ref-take-over] the ones that should
+keep running.
 
-To give a single exploration to someone else instead, [transfer its
-ownership][ref-transfer-exploration].
+To give a single workbook or saved exploration to someone else instead,
+[transfer its ownership][ref-transfer-ownership].
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
@@ -338,7 +340,7 @@ can't sign in, and their open sessions end right away. Their account stays, so
 you can give access back later. A deactivated user stops counting as a
 [seat][ref-seats] from the next day.
 
-Their workbooks, explorations, schedules and folders stay theirs. To give them
+Their workbooks, saved explorations, schedules and folders stay theirs. To give them
 to a colleague, and to see what stops running, see
 [Hand a user's content to someone else](#transfer-content).
 
@@ -405,14 +407,33 @@ select your own row.
 </Frame>
 
 Cube applies the action to each user it can and names the users it couldn't
-change, such as the last admin. To act on up to 100 users from a script,
+change, such as the last admin. Deleting several users leaves their content
+without an owner (see [Delete users](#deleting-users)). To act on up to 100 users from a script,
 call [Apply an action to many users][ref-api-bulk].
 
 ## Delete users {#deleting-users}
 
-To keep the option of giving a user access again,
-[deactivate](#deactivating-and-reactivating-users) them instead of deleting
-them.
+Deleting a user removes their account. Their content either moves to
+a new owner or stays without one:
+
+- **New owner:** the user's workbooks, saved explorations, schedules and
+  folders move as they do when you
+  [hand them to someone else](#transfer-content), Trash included. You're the
+  default new owner. You pick a new owner only when you delete one user in
+  Cube. Deleting several users at once or from a script leaves their content
+  without an owner. To avoid that, hand it to someone else first.
+- **Leave without an owner:** nothing moves. The user's workbooks, saved
+  explorations and folders stay without an owner, and their schedules stop.
+  You can [assign an owner][ref-assign-owner] to a workbook or a saved
+  exploration later.
+
+Either way, the user's report deliveries become
+[orphaned][ref-delivery-statuses] and their automations stop running. To keep
+an automation running, [take it over][ref-take-over] before you delete the
+user.
+
+To keep the option of giving the user access again,
+[deactivate](#deactivating-and-reactivating-users) them instead.
 
 <Warning>
 
@@ -421,9 +442,8 @@ You can't undo deleting a user.
 </Warning>
 
 To delete a user, open the actions menu in their row and select **Delete**, or
-click **Delete user** in the **Danger zone** on their page. Then confirm. To
-delete several users, [select them](#act-on-several-users-at-once). You can't
-delete yourself or the last admin who isn't deactivated. To delete the last one,
+click **Delete user** in the **Danger zone** on their page. You can't delete
+yourself or the last admin who isn't deactivated. To delete the last one,
 first make another user an admin, as described under [Deactivate and reactivate
 users](#deactivating-and-reactivating-users).
 
@@ -440,24 +460,16 @@ users](#deactivating-and-reactivating-users).
   />
 </Frame>
 
-When the user owns workbooks, explorations, schedules or folders, pick their
-**New owner** before you confirm. You're the default. The content moves as it
-does when you [hand it to someone else](#transfer-content). Pick
-**Leave without an owner** to delete the user without moving anything: their
-workbooks, explorations and folders stay without an owner, and their schedules
-stop. Either way, their report deliveries become
-[orphaned][ref-delivery-statuses]. You can [assign an owner][ref-assign-owner]
-to a workbook or an exploration later.
+When the user owns workbooks, saved explorations, schedules or folders, pick a
+**New owner** or **Leave without an owner**, then confirm.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/331e07a2-128a-46a6-a992-4d8613a652d4/-/format/auto/-/quality/smart/user-content-delete-light.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d76a1ebc-c970-43fa-9a25-e82c56c2db43/-/format/auto/-/quality/smart/user-content-delete-dark.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
 </Frame>
 
-Deleting several users at once, or from a script, leaves their content without
-an owner, as **Leave without an owner** does. To give their workbooks,
-explorations, schedules and folders a new owner,
-[hand them to someone else](#transfer-content) first.
+To delete several users, [select them](#act-on-several-users-at-once). To
+delete a user from a script:
 
 <Tabs>
   <Tab title="CLI">
@@ -511,9 +523,9 @@ of the SAML section.
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
-[ref-delivery-replace]: /docs/explore-analyze/automations/create
+[ref-delivery-replace]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
-[ref-transfer-exploration]: /docs/organize-content/sharing#explorations
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
