@@ -99,18 +99,18 @@ A value that names no allowed granularity, or an empty one, is ignored, and the 
 
 A chart with a [period comparison][ref-period-comparison] keeps its comparison when the viewer switches granularity. Each comparison type, such as **Previous period** or **Same period previous year**, keeps its meaning at the new granularity. For a chart saved at month with **Previous period**, picking week compares each week with the week before. **Same period previous year** compares each week with the week 52 weeks earlier.
 
-Not every comparison type exists at every granularity. **Same period previous quarter** isn't offered at week, so at week its column stays in place with empty cells and a header that says why, such as **Count (1 quarter earlier, n/a at Week)**. Hover the chart's crossed-out adjustments icon to see which granularity fills the column again, and switch to it. The saved chart doesn't change.
+Not every comparison type exists at every granularity. **Same period previous quarter** isn't offered at week, so at week its column stays in place with empty cells and a header that says why, such as **Count (1 quarter earlier, n/a at Week)**. Hover the chart's crossed-out sliders icon to see which granularity fills the column again, and switch to it. The saved chart doesn't change.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week-light.png"
-    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
+    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/period-comparison-unavailable-at-week-dark.png"
-    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out adjustments icon's tooltip"
+    alt="Table chart with the time granularity switcher on Week, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
   />
 </Frame>
 
@@ -189,7 +189,7 @@ The swapped-in member takes the replaced member's place in the chart, so the col
 
 A chart that can't take the switch keeps showing the member it was built on, rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
 
-A chart on an [advanced query][ref-advanced-queries], such as a hand-written query or one with a `JOIN` or `UNION`, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
+A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
 
 A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no warning icon.
 
