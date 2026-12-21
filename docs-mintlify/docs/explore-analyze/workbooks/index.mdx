@@ -254,9 +254,9 @@ A workbook is read-only to you when it's shared with you with **Can view**
 access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
 whatever access it's shared with. If the
 workbook has a published dashboard, opening the workbook takes you to the
-published dashboard. Otherwise, as a Viewer, you can't open the workbook. With
-**Can view**, the workbook opens with a **Read only** lock in its header, after
-the **Workbook actions** menu.
+published dashboard. Otherwise, a Viewer can't open the workbook. With a role
+that can edit workbooks, such as Explorer, and **Can view**, the workbook opens
+with a **Read only** lock in its header, after the **Workbook actions** menu.
 
 <Frame>
   <img
@@ -288,7 +288,18 @@ request asks for **Can edit** on the workbook, and the button reads **Access
 requested** until someone answers it. Otherwise, ask someone with **Full
 access** on the workbook to give you **Can edit**.
 
-{/* TODO: screenshot — published dashboard header with Request access open, the message field and Send */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2da9f9ba-a6a5-4d6f-96de-78ddc7cb6945/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-light.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1052d8ed-a20b-46b8-ac6a-6f9cf3695852/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-dark.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+</Frame>
 
 A workbook in the [Trash][ref-trash] also opens read-only, and its tabs take no
 edits at all. With **Full access**, click **Restore** in the banner at the top
