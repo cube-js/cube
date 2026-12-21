@@ -382,9 +382,9 @@ const response = await fetch(
 
 An embed tenant holds one of your customers: its embed users, its groups and its Creator
 Mode content. A session sets the embed tenant with `embedTenantName`, and Cube creates the
-embed tenant on its first session. Without `embedTenantName`, the session uses the default
-embed tenant, named after your account. Pass a distinct `embedTenantName` for each customer,
-so their users and content stay apart.
+embed tenant on its first session. An `externalId` session without `embedTenantName` uses
+the default embed tenant, named after your account. Pass a distinct `embedTenantName` for
+each customer, so their users and content stay apart.
 
 To review or clean up an embed tenant, use the [Embed Tenants API][ref-api-embed-tenants]
 with an admin's API key. It lists, creates, updates and deletes the embed tenant's

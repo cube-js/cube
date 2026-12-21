@@ -64,10 +64,10 @@ Every message, in either direction, is an object of this shape:
 Each event reports one of three surfaces in its `surface` field:
 
 - `dashboard`: a [published dashboard](/embedding/iframe/dashboards).
-- `app`: [Creator Mode](/embedding/iframe/creator-mode), with its workspace,
-  folders, workbooks and the dashboards opened in it. AI chat in Creator Mode
-  reports `app`. Downloads and drilldowns are the exception: see
-  [Limitations](#limitations).
+- `app`: [Creator Mode](/embedding/iframe/creator-mode): its workspace,
+  folders, workbooks and the dashboards opened in it. Every event from Creator
+  Mode reports `app`, including messages to the agent and the downloads and
+  drill-downs on its dashboards.
 - `chat`: the standalone [Analytics Chat](/embedding/iframe/analytics-chat).
 
 ## Listening to events
@@ -87,7 +87,7 @@ window.addEventListener("message", (event) => {
 
   switch (data.type) {
     case "cube:event:download":
-      myAnalytics.track("embed_download", data.payload);
+      myAnalytics.track("embed_download", { surface: data.surface, ...data.payload });
       break;
     case "cube:event:error":
       console.error("Embed error", data.payload.message);
@@ -107,8 +107,8 @@ window.addEventListener("message", (event) => {
 | [`cube:event:navigate`](#cube-event-navigate) | The viewer moves to another page in the embed | all |
 | [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | Every widget on a published dashboard has loaded | `dashboard` |
 | [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has loaded | `app` |
-| [`cube:event:download`](#cube-event-download) | The viewer downloads a widget or the dashboard | `dashboard` |
-| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value or breaks it out | `dashboard` |
+| [`cube:event:download`](#cube-event-download) | The viewer downloads a widget or the dashboard | `dashboard`, `app` |
+| [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value or breaks it out | `dashboard`, `app` |
 | [`cube:event:ai-query`](#cube-event-ai-query) | The viewer sends a message to the agent | all |
 | [`cube:event:session-expiring`](#cube-event-session-expiring) | A signed session stops working in about 30 minutes | all |
 | [`cube:event:session-expired`](#cube-event-session-expired) | A signed session has stopped working | all |
@@ -119,13 +119,14 @@ window.addEventListener("message", (event) => {
 Emitted when the embed has authenticated the viewer and mounted: after the
 session exchange with [signed embedding](/embedding/iframe/auth/signed), after
 sign-in with [private embedding](/embedding/iframe/auth/private). It's the
-first event you receive, and the moment to record "embed opened". It fires
-again when the embed recovers after its session expired, because the surface
-mounts again.
+first event you receive, and the moment to record "embed opened". Only this
+event names the embed tenant, so keep its `embedTenant` to attribute the
+iframe's later events to it. `cube:event:ready` fires again when the embed
+recovers after its session expired, because the surface mounts again.
 
 | Field | Type | Description |
 | --- | --- | --- |
-| `embedTenant` | `string` | The first part of the host name the embed is served from, such as `your-account` for `your-account.cubecloud.dev`. It isn't the embed tenant you set with `embedTenantName`. |
+| `embedTenant` | `string \| null` | The name of the session's [embed tenant](/embedding/iframe/embed-tenants), such as `acme-corp`: the `embedTenantName` you passed to [Generate Session](/reference/embed-apis/generate-session). An `externalId` session without `embedTenantName` reports the default embed tenant's name, such as `your-account`. `null` with private embedding and for an [`internalId` session](/reference/embed-apis/generate-session#create-a-session), which has no embed tenant. |
 | `deploymentId` | `number \| null` | The deployment of the signed session. `null` with private embedding. |
 | `mode` | `"signed" \| "private"` | How the viewer was authenticated. |
 | `surface` | `"dashboard" \| "app" \| "chat"` | The surface that mounted. |
@@ -133,7 +134,7 @@ mounts again.
 
 ```json
 {
-  "embedTenant": "your-account",
+  "embedTenant": "acme-corp",
   "deploymentId": 42,
   "mode": "signed",
   "surface": "dashboard",
@@ -263,10 +264,10 @@ chooses **Drill down** to see the rows behind a measure, or picks a dimension
 under [**Break out by**](/docs/explore-analyze/charts/drilling-down#breaking-out-a-value)
 to split the value by it. Drilling into a finer time granularity doesn't emit
 it, but breaking out by one, such as
-**Created at (Month)** under **Suggested**, does. **Break out by** shows only for a
-[private embedding](/embedding/iframe/auth/private) user who is an Explorer or
-above, or in [Creator Mode](/embedding/iframe/creator-mode), so other sessions
-never emit `kind: "breakout"`.
+**Created at (Month)** under **Suggested**, does. **Break out by** shows only
+in [Creator Mode](/embedding/iframe/creator-mode) and for
+[private embedding](/embedding/iframe/auth/private) users with the Explorer role
+or above. Other sessions never emit `kind: "breakout"`.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -274,7 +275,7 @@ never emit `kind: "breakout"`.
 | `member` | `string` | The full name of the measure, such as `orders.count`. |
 | `value` | `unknown` _(optional)_ | The value the viewer clicked, when the click carried one. A break-out has none. |
 | `dimension` | `string` _(optional)_ | The full name of the dimension a break-out splits the value by, such as `orders.status`. Present when `kind` is `breakout`. For a break-out by a finer granularity, such as **Created at (Month)**, it's the time dimension without the granularity, such as `orders.created_at`. |
-| `widgetId` | `string` | The ID of the chart the widget shows, such as `37`. |
+| `widgetId` | `string` | The widget's ID on the dashboard, such as `report_37`: the same ID `cube:event:download` reports for that widget. |
 
 A drill-down:
 
@@ -283,7 +284,7 @@ A drill-down:
   "kind": "measure",
   "member": "orders.count",
   "value": 1520,
-  "widgetId": "37"
+  "widgetId": "report_37"
 }
 ```
 
@@ -294,7 +295,7 @@ A break-out by status:
   "kind": "breakout",
   "member": "orders.count",
   "dimension": "orders.status",
-  "widgetId": "37"
+  "widgetId": "report_37"
 }
 ```
 
@@ -304,15 +305,14 @@ Emitted when a viewer sends a message to the agent, wherever they chat with
 it: the standalone [Analytics Chat](/embedding/iframe/analytics-chat), the
 agent on a dashboard, and Creator Mode. Use it to record what viewers ask.
 
-The first message of a conversation emits `submitted`, then `completed` or
-`error`.
+Each message emits `submitted`, then `completed` or `error`.
 
 | Field | Type | Description |
 | --- | --- | --- |
 | `query` | `string` | The message the viewer sent. |
-| `status` | `"submitted" \| "completed" \| "error"` | `submitted` when the viewer sends a message. `completed` when Cube has created the conversation for the first message: it doesn't wait for the agent's answer. `error` when Cube couldn't create it. |
-| `chatId` | `string` _(optional)_ | The conversation's ID. Present on `completed` and on each later message's `submitted`. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
-| `agentId` | `string` _(optional)_ | The agent the first message went to: the one selected in the chat's agent picker. For the agent a new chat starts on, see [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto) for Analytics Chat and [Which agent answers](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers) for the agent on a dashboard. Present on the first message's events. |
+| `status` | `"submitted" \| "completed" \| "error"` | `submitted` when the viewer sends a message. `completed` when Cube has accepted the message, without waiting for the agent's answer. For the first message, that's when Cube has created the conversation. `error` when Cube couldn't accept it. |
+| `chatId` | `string` _(optional)_ | The conversation's ID. Present on the first message's `completed` and on every event of a later message. On the `chat` surface, use it to [reopen the conversation](/embedding/iframe/analytics-chat#open-a-past-conversation). |
+| `agentId` | `string` _(optional)_ | The agent the message went to: the one selected in the chat's agent picker. Present on every event of a later message, and on a first message's events when an agent is selected. A first message sent before the embed has loaded its agents has none. For the agent a new chat starts on, see [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto) for Analytics Chat and [Which agent answers](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers) for the agent on a dashboard. |
 
 ```json
 {
@@ -690,17 +690,5 @@ embedding](/embedding/iframe/auth/signed) for the whole flow.
   </body>
 </html>
 ```
-
-## Limitations
-
-- `cube:event:download` and `cube:event:drilldown` from a dashboard opened in
-  Creator Mode report the `dashboard` surface, not `app`. Use the `surface` of
-  the latest `cube:event:view` to tell them apart.
-- Later messages in a conversation emit only `cube:event:ai-query` with
-  `submitted`, never `completed` or `error`, and without `agentId`. To know the
-  agent, keep the `agentId` from the conversation's first message by `chatId`.
-- For the same chart, `cube:event:download` reports `widgetId` as `report_37`
-  and `cube:event:drilldown` reports it as `37`. To match them, remove the
-  `report_` prefix.
 
 [ref-apps]: /docs/explore-analyze/apps#apps-in-embedded-analytics
