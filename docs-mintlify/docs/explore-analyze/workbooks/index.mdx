@@ -254,14 +254,28 @@ A workbook is read-only to you when it's shared with you with **Can view**
 access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
 whatever access it's shared with. If the
 workbook has a published dashboard, opening the workbook takes you to the
-published dashboard. Otherwise, the workbook opens with **Read only** in its
-header, after the workbook's name.
+published dashboard. Otherwise, a Viewer can't open the workbook. With a role
+that can edit workbooks, such as Explorer, and **Can view**, the workbook opens
+with a **Read only** lock in its header, after the **Workbook actions** menu.
 
-{/* TODO: screenshot — workbook header with the Read only marker and its tooltip */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0776ec88-f050-4f06-851d-7983c3992206/-/format/auto/-/quality/smart/workbook-can-view-read-only-light.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/584d306c-061e-4562-ad7b-b8f99cbf0441/-/format/auto/-/quality/smart/workbook-can-view-read-only-dark.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+</Frame>
 
-In a read-only workbook, you can switch tabs, and change and run a tab's query to
-explore its data, but Cube saves none of your changes. You can't add, rename,
-reorder or delete tabs, or paste a tab.
+With **Can view**, you can switch tabs, and change and run a tab's query to
+explore its data, but Cube saves none of your changes. Reloading the page brings
+back the shared version. You can't add, rename, reorder, delete or paste tabs.
+You can't change a chart's settings, a [Python analysis][ref-python] or
+[SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
 
 To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
 and edit the copy, if your role allows it.
@@ -274,7 +288,18 @@ request asks for **Can edit** on the workbook, and the button reads **Access
 requested** until someone answers it. Otherwise, ask someone with **Full
 access** on the workbook to give you **Can edit**.
 
-{/* TODO: screenshot — published dashboard header with Request access open, the message field and Send */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2da9f9ba-a6a5-4d6f-96de-78ddc7cb6945/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-light.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1052d8ed-a20b-46b8-ac6a-6f9cf3695852/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-dark.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+</Frame>
 
 A workbook in the [Trash][ref-trash] also opens read-only, and its tabs take no
 edits at all. With **Full access**, click **Restore** in the banner at the top
@@ -444,3 +469,5 @@ Work in the workbook that you haven't published is lost.
 [ref-trash]: /docs/organize-content/trash
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
+[ref-python]: /docs/explore-analyze/workbooks/python-analysis
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
