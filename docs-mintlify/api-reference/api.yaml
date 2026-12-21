@@ -7833,14 +7833,16 @@ paths:
 
 
           Access is authorized against the embed user: the dashboard is returned when the user owns
-          its workbook, has been granted workbook access (folder-based or direct), holds
-          `EmbedDashboardRead` on the dashboard, or when it has been shared with all embed users
-          (Creator Mode flow). Returns `404` if the dashboard does not exist or is not visible to
-          the caller.
+          its workbook or has been granted workbook access (folder-based or direct). A session
+          generated with `externalId` can also read every dashboard, unless each session generated
+          for that `externalId` passed `publicDashboardId`. Then it can read only the dashboards
+          those sessions named. A Creator Mode session can also read a dashboard shared with all
+          embed users. Returns `404` if the dashboard does not exist or is not visible to the
+          caller.
 
 
-          Signed embedding additionally requires the dashboard to have "Allow signed embedding"
-          enabled. Creator Mode sessions are exempt, and so are PNG and PDF renders of the
+          Signed embedding additionally requires the dashboard to have **Allow signed embedding**
+          turned on. Creator Mode sessions are exempt, and so are PNG and PDF renders of the
           dashboard, such as downloads and deliveries. Returns `403` when embedding is not permitted
           for the dashboard.
     patch:
@@ -7874,16 +7876,16 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Sets the dashboard's "Allow signed embedding" flag (`allowEmbed`), which gates the
-          customer-signed embedding path: with the flag off, embed sessions fetching `GET
+          Sets the dashboard's **Allow signed embedding** flag (`allowEmbed`), which gates signed
+          embedding: with the flag off, embed sessions fetching `GET
           /api/v1/embed/dashboard/{publicId}` receive `403`. The flag doesn't affect Creator Mode
           sessions, including ones that reach the dashboard through a share with all embed users. It
           also doesn't affect PNG and PDF renders of the dashboard, such as downloads and
           deliveries.
 
 
-          Note that the flag alone does not make a dashboard embeddable — it must also be published
-          and shared with the embed tenant. Returns `404` if the dashboard does not exist.
+          Note that the flag alone does not make a dashboard embeddable — it must also be published.
+          Returns `404` if the dashboard does not exist.
   /api/v1/embed/dashboard/{publicId}/comments:
     get:
       operationId: listDashboardComments
@@ -22919,8 +22921,8 @@ components:
       properties:
         allowEmbed:
           description: >-
-            Whether customer-signed embedding is allowed for this dashboard ("Allow signed
-            embedding" in the UI). `true` lets embed sessions fetch the dashboard via `GET
+            Whether signed embedding is allowed for this dashboard (**Allow signed embedding** in
+            the UI). `true` lets embed sessions fetch the dashboard via `GET
             /api/v1/embed/dashboard/{publicId}`; `false` makes that fetch return `403`. Does not
             affect Creator Mode sessions, including ones that reach the dashboard through a share
             with all embed users, or PNG and PDF renders of the dashboard, such as downloads and
