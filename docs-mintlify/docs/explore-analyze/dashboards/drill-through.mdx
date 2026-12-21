@@ -122,7 +122,7 @@ The dashboard drops a value from the URL and shows the message "Unable to filter
 
 - none of the steps above takes the value;
 - every filter on the field has its [visibility][ref-visibility] set to **Disabled**, so none takes a value;
-- no enabled filter on the field can apply the value: their [**Allowed values**][ref-allowed-values] keep none of it, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
+- no enabled filter on the field can apply the value: their [**Allowed values**][ref-allowed-values] keep none of it, their [**Allowed operators**][ref-allowed-operators] leave out its condition, or they can't take its condition, such as a [Top N][ref-top-n] value on a filter over a [calculated dimension][ref-calculated-dimensions].
 
 To make a dashboard a good target, place a filter, or allow a dynamic filter, on every dimension of the charts that drill through to it. A chart whose target lacks one offers no **Open in** item at all, as described in [When the target can't take the drill-through](#when-the-target-cant-take-the-drill-through).
 
@@ -165,6 +165,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
 [ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
 [ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
+[ref-allowed-operators]: /docs/explore-analyze/dashboards/widgets/filters#allowed-operators
 [ref-allowed-values]: /docs/explore-analyze/dashboards/widgets/filters#allowed-values
 [ref-troubleshooting]: /docs/explore-analyze/dashboards/drill-through/troubleshooting
 [ref-certification]: /docs/organize-content/certification

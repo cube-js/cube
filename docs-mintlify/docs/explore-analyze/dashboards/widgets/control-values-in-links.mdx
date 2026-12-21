@@ -111,8 +111,14 @@ On `equals` and `not_equals`, the list holds alternatives, on any type of dimens
 This link shows the orders that are shipped or processing:
 
 ```text
-f_orders.status={"value":["shipped","processing"]}
+f_orders.status={"type":"equals","value":["shipped","processing"]}
 ```
+
+A list of two or more without a `type` lands only on the filters whose own
+condition takes a list. The other filters on the field keep their values. When
+no enabled filter on the field takes a list, the dashboard
+[ignores](#why-a-link-value-is-ignored) the value and shows "Unable to filter
+by".
 
 ### Matching case
 
@@ -209,9 +215,9 @@ default:
   `tg_orders.created_at=`.
 
 With a `type`, an empty value clears only the filters the value [lands
-on](#several-filters-on-one-field), those with that condition:
-`{"type":"equals","value":[]}` clears the `is` filters and leaves the others as
-they are. A condition that takes no value applies as usual, so
+on](#several-filters-on-one-field). On a field with `is` and `contains`
+filters, `{"type":"equals","value":[]}` clears the `is` filters and leaves the
+`contains` one as it is. A condition that takes no value applies as usual, so
 `{"type":"is_null","value":""}` is `is null`.
 
 Either way, a [required filter][ref-required-filters] that would be left with
@@ -302,21 +308,28 @@ to filter by", followed by the field's title. That happens when:
 - every filter on the field has its [visibility][ref-visibility] set to
   **Disabled**;
 - no enabled filter on the field keeps the value: their [**Allowed
-  values**][ref-allowed-values] leave it out, or they can't take its condition, such as a `top_n` value on a
-  filter over a [calculated dimension][ref-calculated-dimensions].
+  values**][ref-allowed-values] leave it out, their [**Allowed
+  operators**][ref-allowed-operators] leave out its `type`, or they can't take
+  its condition, such as a `top_n` value on a filter over a [calculated
+  dimension][ref-calculated-dimensions];
+- no enabled filter on the field takes a list, and the link gives one of two or
+  more values [without a `type`](#several-values).
 
 The dashboard ignores these parameters with no message:
 
 - an `f_` whose JSON it can't read, such as one with an unknown `type`, a
-  `between` value that isn't two bounds, or a list on a condition that takes
+  `between` value that isn't two bounds, or a list with a `type` that takes
   [one value](#several-values);
 - a `tg_` with a granularity the switcher doesn't allow, or an `ms_` with a
   member it doesn't offer;
 - a `tg_` or `ms_` on a field with no switcher.
 
 A filter whose [**Allowed operators**][ref-allowed-operators] leave out the
-link's `type` doesn't take the value, and shows no message. For this check, the
-`in_…` types count as `is`, and the `not_in_…` types as `is not`.
+link's `type` doesn't take the value, and opens on its default. The value goes
+to another filter on the field that allows the `type`, as [described
+below](#several-filters-on-one-field). With no such filter, the dashboard shows
+"Unable to filter by". For this check, the `in_…` types count as `is`, and the
+`not_in_…` types as `is not`.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
 link: the value lands on the enabled filter. A time granularity switcher or
@@ -348,7 +361,8 @@ When a link arrives, its value lands on these filters:
   When no enabled filter has it, the value lands on the first enabled filter on
   the field.
 - **When those filters keep none of a typed link's value,** for example
-  because their [**Allowed values**][ref-allowed-values] leave it out, the
+  because their [**Allowed values**][ref-allowed-values] leave it out or their
+  [**Allowed operators**][ref-allowed-operators] leave out its `type`, the
   value also lands on the first other enabled filter on the field that keeps
   it. That filter switches to the link's condition. With two `is` filters limited to `completed` and an
   `is not` filter, `{"type":"equals","value":"processing"}` gives
@@ -368,8 +382,7 @@ link records `{"value":[]}`.
 
 Resetting a value that several filters share removes the field from the link.
 Each of those filters goes back to the value it opens on for that viewer: its
-published value, or the value its default resolves from the data. A reload
-shows the same values.
+published value, or the value its default resolves from the data.
 
 In the [dashboard builder][ref-workbooks], each filter on a field changes on
 its own. An `f_` you open the builder with
@@ -388,13 +401,15 @@ With filters in tabs:
 
 - **Switching tabs rewrites the link.** Once you've changed a field, showing
   another tab with a filter on that field puts that filter's value in the link.
-  A filter on the dashboard itself on that field takes that value too.
-- **A tab filter on its default** puts the default in the link when a filter on
-  the dashboard itself is on that field, and removes the field from the link
-  when none is.
-- **When the shown tab's filter has no value,** a filter on the dashboard
-  itself on that field is cleared. A [required filter][ref-required-filters]
-  goes back to its default instead.
+  A filter on the dashboard itself on that field takes that value too. When the
+  shown filter is on its default:
+  - with a filter on the dashboard itself on that field, the link gets the
+    default;
+  - with none, the link loses the field.
+
+  When the shown filter has no value, a filter on the dashboard itself on that
+  field is cleared. A [required filter][ref-required-filters] goes back to its
+  default instead.
 - **A field you haven't changed** stays out of the link, so each filter keeps
   its own default.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
@@ -432,7 +447,7 @@ With filters in tabs:
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parent-children]: /docs/explore-analyze/dashboards/widgets/parent-controls#children
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
-[ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
+[ref-relative-date-values]: /reference/data-modeling/view#relative-date-values
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
