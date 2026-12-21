@@ -295,11 +295,13 @@ Review emails tell your team when a webhook sync has changes ready, so nobody
 has to check the IDE for them. Enter the recipients in **Review notifications →
 Notification emails** in the dbt project card, separated by commas, and click
 **Save dbt settings**. Each email links to the changes on the review branch.
-Syncs you start yourself, from the CLI, the API or Analytics Chat, notify you in
-your [inbox](/docs/inbox) instead.
+Recipients who have a Cube account also get an [inbox](/docs/inbox)
+notification when each webhook sync finishes or fails. Syncs you start
+yourself, from the CLI, the API or Analytics Chat, notify only you, in your
+inbox.
 
-With no recipients, Cube notifies the deployment's admins in their
-[inbox](/docs/inbox) and by email. An admin can stop the email but keep the inbox
+With no recipients, Cube notifies the deployment's admins in their inbox and
+by email. An admin can stop the email but keep the inbox
 notification by turning off **Model syncs** in [Preferences →
 Notifications](/docs/preferences#notifications), or with the unsubscribe link in
 the email.

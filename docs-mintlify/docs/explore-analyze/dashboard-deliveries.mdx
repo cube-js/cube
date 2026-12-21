@@ -297,7 +297,10 @@ The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
 
 A scheduled task runs saved agent instructions with its creator's data access,
 and notifies its recipients by Inbox, email, or Slack. A task with a
-[condition][ref-alerts] notifies only when the condition starts to hold.
+[condition][ref-alerts] notifies only when the condition starts to hold. In
+Inbox and email notifications, only the task's creator sees the figures the
+check found. A failed run notifies only the task's creator, if they're a
+recipient.
 
 Open **Scheduled → Tasks** to list them. You can also open a task from a link
 to it or from a
