@@ -63,7 +63,7 @@ type][ref-operators]:
 | `is`, `is not` on a [whole week, month, quarter or year][ref-whole-periods] | `in_week`, `in_month`, `in_quarter`, `in_year`, `not_in_week`, `not_in_month`, `not_in_quarter`, `not_in_year`. The `value` is any date in the period. |
 | `contains`, `starts with`, `ends with` and their `not` forms | `contains`, `starts_with`, `ends_with`, `not_contains`, `not_starts_with`, `not_ends_with` |
 | `is null`, `is not null`, `is empty`, `is not empty` | `is_null`, `is_not_null`, `is_empty`, `is_not_empty`. These take no `value`. |
-| [`top`, `bottom`][ref-top-n] | `top_n`, `bottom_n`. The `value` is the number of members, such as `10`. |
+| [`top`, `bottom`][ref-top-n] | `top_n`, `bottom_n`. The `value` is the number of values to keep, such as `10`. |
 
 The dashboard [ignores](#why-a-link-value-is-ignored) a parameter with any
 other `type`.
@@ -141,8 +141,9 @@ Its value is plain text, not JSON, in the format of the parameter's
 | **Date and time** | A date and time, such as `2026-01-31 08:30` |
 
 A filter that fills a range sets one parameter for each end:
-`p_start_date=2026-01-01&p_end_date=2026-01-31`. A **SQL expression**
-parameter always uses its default, so a `p_` for it changes nothing.
+`p_start_date=2026-01-01&p_end_date=2026-01-31`. A `p_` applies only to a
+parameter that a filter on the dashboard fills, so a `p_` for any other
+parameter, such as a **SQL expression** parameter, changes nothing.
 
 ## Time granularity switchers
 
@@ -314,9 +315,8 @@ The dashboard ignores these parameters with no message:
 - a `tg_` or `ms_` on a field with no switcher.
 
 A filter whose [**Allowed operators**][ref-allowed-operators] leave out the
-link's `type` opens on its published value, or with no value when it has none.
-This shows no message. For this check, the `in_…` types count as `is`, and the
-`not_in_…` types as `is not`.
+link's `type` doesn't take the value, and shows no message. For this check, the
+`in_…` types count as `is`, and the `not_in_…` types as `is not`.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
 link: the value lands on the enabled filter. A time granularity switcher or
@@ -361,8 +361,10 @@ Agent][ref-dashboard-agent].
 When a viewer clears one filter while another enabled filter on the field
 still has a value, the link records the condition of the filter they cleared:
 `{"type":"equals","value":[]}`, or `{"type":"between","value":["",""]}` for a
-range. A reload then empties only the filters with that condition. When no other
-filter on the field has a value, the link records `{"value":[]}`.
+range. A reload then empties only the filters with that condition. A filter
+whose condition takes no value, such as `is null`, is the exception: see
+[Limitations](#limitations). When no other filter on the field has a value, the
+link records `{"value":[]}`.
 
 Resetting a value that several filters share removes the field from the link.
 Each of those filters goes back to the value it opens on for that viewer: its
@@ -385,11 +387,11 @@ value in one leaves the other tab as it is.
 With filters in tabs:
 
 - **Switching tabs rewrites the link.** Once you've changed a field, showing
-  another tab with a filter on that field puts that filter's value in the link,
-  even its default. A filter on the dashboard itself on that field takes that
-  value too.
-- **Without a filter on the dashboard itself,** a tab filter on its default
-  removes the field from the link instead.
+  another tab with a filter on that field puts that filter's value in the link.
+  A filter on the dashboard itself on that field takes that value too.
+- **A tab filter on its default** puts the default in the link when a filter on
+  the dashboard itself is on that field, and removes the field from the link
+  when none is.
 - **When the shown tab's filter has no value,** a filter on the dashboard
   itself on that field is cleared. A [required filter][ref-required-filters]
   goes back to its default instead.
