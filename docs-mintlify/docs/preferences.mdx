@@ -90,15 +90,18 @@ picker appears only while your admin has [turned on user time
 zones](/admin/time-zones#turn-it-on) and allows [personal time
 zones](/admin/time-zones#personal-time-zone).
 
-While user time zones are on, your queries run in:
+While user time zones are on, your unsaved explorations, workbook reports and
+Analytics Chat run in:
 
 1. the time zone you picked, if your admin allows personal time zones;
 2. otherwise, the account-wide time zone your admin set;
 3. otherwise, the deployment's [default time
    zone](/docs/data-modeling/configuration#default-time-zone).
 
-While user time zones are off, your queries run in the deployment's default
-time zone.
+Dashboards and saved explorations use your time zone only when they're set to
+**Viewer time zone** (see [How Cube picks the time
+zone](/admin/time-zones#how-the-zone-is-resolved)). While user time zones are
+off, your queries in the Cube app run in the deployment's default time zone.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/time-zone-picker-light.png" alt="Time zone picker open on the Preferences page, with Deployment default, the zone of your device, UTC and other time zones" />
@@ -113,8 +116,7 @@ Cube never switches you to your device's time zone on its own. When your device
 is in another time zone, Cube suggests it, and you can accept or dismiss the
 suggestion.
 
-See [Time zones](/admin/time-zones) for what a time zone changes and how
-dashboards keep their own.
+See [Time zones](/admin/time-zones) for what a time zone changes.
 
 ### Default deployment
 
@@ -204,7 +206,7 @@ read](#skip-email-if-already-read)).
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
 | **Report deliveries** | A [report delivery][ref-report-deliveries] you own, with **Email** notifications on, fails or works again | On |
 | **Automations** | An [automation][ref-automations] fails, is paused, or works again, and its failure settings email you | On |
-| **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing or has changes ready to review. The dbt project's notification list decides who gets each email | On |
+| **Model syncs** | A [dbt sync][ref-dbt-review] started by a webhook starts failing, or has changes ready to review in a dbt project without a notification list | On |
 | **Shared with you** | Someone [shares][ref-sharing] a workbook, a folder, or a chat with you, or approves your access request | On |
 | **Access requests** | Someone [requests access][ref-request-access] to an item you can share, or declines your request | On |
 | **AI tokens** | An [automatic AI tokens top-up][ref-ai-top-up] fails | On |
@@ -345,8 +347,8 @@ When none of these sections applies to you, the settings sidebar has no
 ## Limitations
 
 - If you're on a dbt project's notification list but aren't an admin, you
-  can turn off its **Model syncs** emails only with the unsubscribe link, and
-  can't turn them back on: only admins see that switch.
+  can turn off its sync failure emails only with the unsubscribe link, and
+  can't turn them back on: only admins see the **Model syncs** switch.
 
 [ref-inbox]: /docs/inbox
 [ref-inbox-deleted]: /docs/inbox#notifications-cube-deletes-for-you
