@@ -712,18 +712,19 @@ detection fails, for example when the model doesn't answer in time, Cube still
 exports the turn, with its prompt, answer, SQL, query titles and errors replaced
 by `[REDACTED]`.
 
-**Masked members.** With redaction on, when a member is masked for any group by
-an [access policy][ref-data-masking], Cube hides its values in every exported
-turn, including the turns of users who can see them. If a query in the turn or
-in an earlier turn of its chat reads a masked member or selects `*`, every `sql`
-in the turn is `[REDACTED]`. In the turn's prompt, answer, query titles and
-errors, Cube replaces every value from that query's results and every number. A
-query whose columns Cube can't match to members, for example because of an
-alias, counts as reading a masked member.
+**Masked members.** With redaction on, a member that an [access
+policy][ref-data-masking] masks for any group is redacted as follows in every
+user's turns, including the turns of users who can see its values. If a query
+in the turn or in an earlier turn of its chat reads a masked member or selects
+`*`, every `sql` in the turn is `[REDACTED]`. In the turn's prompt, answer,
+query titles and errors, Cube replaces every value from that query's results
+and every number. A query whose columns Cube can't match to members, for
+example because of an alias, counts as reading a masked member.
 
 **Approved models.** When **Admin → Models** is set to [**Approved
-only**](/admin/ai#restricting-models), the
-redaction model must be approved too. A model that isn't approved shows a lock
+only**](/admin/ai#restricting-models), the redaction model must be approved
+too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
+and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
 in **Redaction model**, and you can't apply the settings with it. If the model
 you chose loses its approval later, Cube exports every turn as it does when
 detection fails, until you choose an approved one.
