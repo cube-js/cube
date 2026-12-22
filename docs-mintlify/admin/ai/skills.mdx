@@ -105,8 +105,11 @@ Skills also run in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
 [Google Sheets](/docs/integrations/google-sheets) add-ins, whose chat offers
 them the same ways as Analytics Chat, and in the [Cube connector](/docs/integrations/mcp-server)
 for MCP clients, where users run a skill by asking for it. In the add-ins and
-the connector, the agent can't build workbooks or dashboards or change the data
-model. It does the steps it can and tells the user which steps need Cube.
+the connector, the agent can't build workbooks or dashboards or edit the data
+model itself. It does the steps it can and tells the user which steps need Cube.
+In the add-ins, it can also start a
+[dbt sync](/docs/integrations/dbt/sync#trigger-from-analytics-chat), which writes
+the generated cubes to a new branch.
 
 ## Inlining skills in YAML
 

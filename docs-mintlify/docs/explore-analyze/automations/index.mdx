@@ -82,6 +82,33 @@ Runs started by a schedule, an event in Cube, or a webhook use the owner's
 data access. Runs you start with **Run now** or the Platform API use your
 access.
 
+## Manage automations from chat
+
+Ask the agent to set up an automation or manage the ones you have, without
+leaving the conversation. It works in
+[Analytics Chat](/docs/explore-analyze/analytics-chat) and in the chat of the
+[Google Sheets](/docs/integrations/google-sheets#chat) and
+[Microsoft Excel](/docs/integrations/microsoft-excel#chat) add-ins, but not in
+embedded chat. For example:
+
+- "Email me the Sales dashboard as a PDF every Monday at 9:00 UTC."
+- "Email me when Monthly Orders on the Sales dashboard goes above 500."
+- "Which automations do I have?"
+- "Run my Sales dashboard automation now."
+- "Pause my Sales dashboard automation."
+
+A new automation is on as soon as the agent creates it and first runs at its
+next scheduled time, so check the recipients and the schedule in the agent's
+answer. The agent works with your permissions. You need **Create automations**
+to set one up, and [your access to automations](#access-to-automations) decides
+which ones it can list, run, pause or delete, other people's included.
+
+{/* TODO: screenshot — Analytics Chat confirming a new automation with its schedule and recipients */}
+
+The agent can't see a dashboard's own
+[refreshes, deliveries and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat),
+which aren't automations.
+
 ## Manage automations from code
 
 Use the [Platform API](/api-reference/automations/list-automations) to

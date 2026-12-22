@@ -33,7 +33,7 @@ This page sets up the integration and runs the first pull. Then:
 - [Generated cubes](/docs/integrations/dbt/generated-cubes) explains what a pull
   writes, and how to build on it without losing your changes.
 - [Keep Cube in sync with dbt](/docs/integrations/dbt/sync) runs pulls from CI,
-  on every push to your dbt repository, or from Analytics Chat.
+  on every push to your dbt repository, or from chat.
 - [Push cubes to dbt](/docs/integrations/dbt/push) promotes a cube into your dbt
   project.
 
@@ -64,7 +64,7 @@ Where the generated files go depends on how the pull starts:
 | Started from | Writes the cubes to |
 | --- | --- |
 | The IDE | Your development branch |
-| `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or Analytics Chat | A new review branch, named `dbt-sync/…` by default |
+| `cube dbt sync`, [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment), a repository webhook or the agent in chat | A new review branch, named `dbt-sync/…` by default |
 | `cube dbt generate`, or [the API](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) with `"output": "files"` | No branch in Cube: the CLI writes the files to your working copy, and with the API you [read them back](/api-reference/dbt-sync/get-the-files-generated-by-a-dbt-sync-that-did-not-commit-them) after the sync completes |
 
 dbt pull writes static cube files. To render cubes from a manifest each time the
@@ -239,7 +239,7 @@ usual.
 ## Review sync history
 
 Every sync appears in the sync history, however it started. Use it to see
-whether a webhook, API or Analytics Chat sync ran, which branch it wrote and why
+whether a sync from a webhook, the API or chat ran, which branch it wrote and why
 it failed, and to get a sync's ID for the CLI or Cube support.
 
 To open it, edit the default data source in **Settings → Data sources** and
@@ -247,9 +247,11 @@ expand **dbt project (optional) → Sync history**. It lists the last 20 syncs,
 newest first. A sync's trigger says how it started:
 
 - **Manual:** a pull from the IDE, which writes to your development branch.
-- **API:** the Cube CLI or the API.
+- **API:** the Cube CLI, the API, or the agent in Analytics Chat or a
+  spreadsheet add-in.
 - **Webhook:** a push to your dbt repository.
-- **AI agent:** Analytics Chat.
+- **AI agent:** the agent in another chat, such as Slack. Older syncs from
+  Analytics Chat also show it.
 - **Unknown trigger:** Cube didn't record how the sync started.
 
 A sync that wrote no branch, such as a webhook sync that found no changes, has
@@ -303,8 +305,7 @@ are on [Pull settings](/docs/integrations/dbt/pull-settings).
 
 ## Keep Cube in sync automatically
 
-Running pulls from CI, on every push to your dbt repository, or from Analytics
-Chat is on [Keep Cube in sync with dbt](/docs/integrations/dbt/sync).
+Running pulls from CI, on every push to your dbt repository, or from chat is on [Keep Cube in sync with dbt](/docs/integrations/dbt/sync).
 
 ### Review notifications
 
