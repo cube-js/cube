@@ -3,34 +3,36 @@ title: Custom domains
 description: Serve a deployment's REST (JSON), GraphQL, DAX and MDX APIs on a domain you own by adding a CNAME record at your DNS provider and setting the domain in the deployment's settings.
 ---
 
-Each deployment gets a generated domain, such as
-`colossal-crowville.gcp-us-central1.cubecloudapp.dev`, and serves its REST
-(JSON), GraphQL, DAX and MDX APIs there. With a custom domain, the deployment
-also serves them on a domain you own, such as `insights.acme.dev`, so the
-applications and tools that connect to them can use an address under your own
-name.
-
-A custom domain doesn't cover the [SQL API][ref-sql-api] or the
-[Chat API][ref-chat-api]: each keeps its own host, which you can find by
-clicking [**API credentials**][ref-endpoints] on the deployment's **Status**
-page.
-
 <Note>
 
 Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
+Each deployment gets a generated domain, such as
+`colossal-crowville.gcp-us-central1.cubecloudapp.dev`, and serves its REST
+(JSON) and GraphQL APIs there, and its DAX and MDX APIs if they're
+[turned on][ref-configuration-flags]. With a custom domain, the deployment also
+serves them on a domain you own, such as `insights.acme.dev`, so the
+applications and tools that connect to them can use an address under your own
+name.
+
+A custom domain doesn't cover the [SQL API][ref-sql-api] or the
+[Chat API][ref-chat-api], which keep their own hosts. To find the SQL API host,
+click [**API credentials**][ref-endpoints] on the deployment's **Status** page.
+For the Chat API, see [Get the endpoint URL][ref-chat-api-url].
+
 ## Prerequisites
 
-- The **Edit deployment**
-  [permission](/admin/users-and-permissions/custom-roles#deployment-permissions),
-  to edit the deployment's settings.
+- The Admin or Developer role, or a custom role with **Manage deployments
+  (account-wide)** or with the **Edit deployment**
+  [permission](/admin/users-and-permissions/custom-roles#deployment-permissions)
+  on the deployment, to edit the deployment's settings.
 - Access to the DNS records of your domain.
 
 ## Set up a custom domain
 
-You set up a custom domain in the **Custom domain** card in the deployment's
+You set up a custom domain in the **Custom domain** section in the deployment's
 **Settings → General**.
 
 <Frame>
@@ -46,7 +48,7 @@ Add the DNS record first, then the domain:
 
 <Steps>
   <Step title="Copy the generated domain">
-    In the **Custom domain** card, copy the domain under **set a CNAME record
+    In the **Custom domain** section, copy the domain under **set a CNAME record
     for the custom domain mapped to**.
   </Step>
   <Step title="Add a CNAME record">
@@ -57,7 +59,7 @@ Add the DNS record first, then the domain:
     | ---------- | ----------------------------------------------------- |
     | `insights` | `colossal-crowville.gcp-us-central1.cubecloudapp.dev` |
 
-    Wait a few minutes for the record to take effect. To check it, look it up
+    The record can take up to 15 minutes to take effect. To check it, look it up
     with `dig`. The output shows the generated domain:
 
     ```bash
@@ -74,36 +76,94 @@ Add the DNS record first, then the domain:
   </Step>
 </Steps>
 
-After that, [**API credentials**][ref-endpoints] shows the endpoints on your
-domain.
+After that, [**API credentials**][ref-endpoints] shows the REST (JSON) and
+GraphQL API endpoints on your domain, and the DAX and MDX API endpoints if those
+APIs are turned on.
 
 ## Change or remove the custom domain
 
-To change the domain, add a `CNAME` record for the new domain, then replace the
-domain in **Custom domain** and click **Apply**. To remove it, clear
-**Custom domain** and click **Apply**. The deployment keeps serving its APIs on
-the generated domain.
+The old domain stops working within a few minutes after you change or remove it.
+The generated domain keeps working, so your applications and tools can use it in
+the meantime. To find it, look up your domain's `CNAME` record with
+`dig +short CNAME <your-domain>`.
+
+To change the domain:
+
+1. Point your applications and tools at the generated domain.
+2. Add a `CNAME` record for the new domain.
+3. Replace the domain in **Custom domain** and click **Apply**.
+4. Once the new domain responds, point your applications and tools at it, and
+   delete the old domain's `CNAME` record.
+
+To remove the domain, point your applications and tools at the generated domain,
+then clear **Custom domain** and click **Apply**. After that, delete the domain's
+`CNAME` record.
+
+To do it from a script, set `customDomain` to the new domain, or to an empty
+string to remove it. These examples remove the domain. Replace `DEPLOYMENT_ID`
+with the **Deployment ID** from **Settings → General**:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"customDomain": ""}'
+```
+
+See [`deployments update`][ref-cli-update] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"customDomain": ""}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+Replace `YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
+`TENANT.cubecloud.dev`. The API takes an [API key][ref-api-keys]. See
+[Update a deployment][ref-api-update] in the API reference.
+
+</Tab>
+</Tabs>
+
+### After a downgrade
+
+If you move to a plan without custom domains, such as Starter, the domain you set
+earlier keeps working. The **Custom domain** section is hidden, so to remove the
+domain, use the CLI or the API as shown above.
+
+To replace it with another domain, first upgrade to a [Premium or above
+plan](https://cube.dev/pricing). Until then, setting another domain fails with
+`Custom domains are not included in your current plan`.
 
 ## Troubleshooting
 
 ### The domain doesn't respond
 
 Check that the `CNAME` record points to the generated domain with
-`dig +short CNAME <your-domain>`, or with another DNS lookup service. DNS
-changes can take up to 15 minutes to propagate. If the record is right and the
-domain still doesn't respond after 15 minutes, click **Contact us** in the
-**Custom domain** card.
+`dig +short CNAME <your-domain>`, or with another DNS lookup service. If the
+record is right and the domain still doesn't respond after 15 minutes, contact
+[support][ref-support].
 
 ### Apply fails with an error
 
 - `Custom domain should be valid domain name!`: enter a host name only, such as
   `insights.acme.dev`, without `https://` or a path.
 - `Domain <domain> is not available!`: another deployment already uses this
-  domain. Remove it there first, or contact support if it isn't one of your
-  deployments.
+  domain. Remove it there first, or contact [support][ref-support] if it isn't
+  one of your deployments.
 - `Custom domain cannot end with cubecloudapp.dev`: use a domain you own.
-
 
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-chat-api]: /reference/embed-apis/chat-api
+[ref-chat-api-url]: /reference/embed-apis/chat-api#get-the-endpoint-url
 [ref-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
+[ref-cli-update]: /reference/cli/deployments#deployments-update
+[ref-api-update]: /api-reference/deployments/update-a-deployment
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
+[ref-support]: /admin/account-billing/support
