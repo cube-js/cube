@@ -3002,6 +3002,13 @@ environment, `CUBESTORE_*` variables included, except that it always sets
 [`CUBEJS_CUBESTORE_PORT`](#cubejs_cubestore_port) points Cube to a Cube Store
 you run.
 
+That Cube Store listens on `127.0.0.1` only, so clients on other hosts, or
+outside Cube's container, can't reach it. To expose a port, set its address in
+[`CUBESTORE_BIND_ADDR`](#cubestore_bind_addr),
+[`CUBESTORE_HTTP_BIND_ADDR`](#cubestore_http_bind_addr) or
+[`CUBESTORE_STATUS_BIND_ADDR`](#cubestore_status_bind_addr), e.g.
+`CUBESTORE_BIND_ADDR=0.0.0.0:13306`.
+
 ## Cube Store: cluster and connections
 
 These variables set the ports each Cube Store node listens on, how the router

@@ -23,8 +23,10 @@ mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 ```
 
 The router listens on port `3306`, or the port set with `CUBESTORE_PORT`.
-`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. Add
-`-P 13306` to reach the Cube Store that Cube Core starts in development mode.
+`CUBESTORE_BIND_ADDR`, when set, replaces both the address and the port. The
+Cube Store that Cube Core starts in development mode listens on `127.0.0.1:13306`,
+so run the client on the same host as Cube with `-h 127.0.0.1 -P 13306`, or
+[expose it][ref-dev-cube-store].
 Cube Store checks no user name or password on any of its ports, including the
 WebSocket port `3030` that Cube Core connects to. Let only your Cube deployment, and
 the hosts you run a MySQL client from, reach them, as in
@@ -507,3 +509,4 @@ every command, restart the node to open it again.
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-dev-cube-store]: /reference/configuration/environment-variables#cube-store

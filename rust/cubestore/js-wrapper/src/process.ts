@@ -14,10 +14,10 @@ interface StartProcessOptions extends CubeStoreHandlerOptions {
   onExit: (code: number | null) => void;
 }
 
-async function startProcess(pathToExecutable: string, config: Readonly<StartProcessOptions>) {
+export function buildCubeStoreEnv(baseEnv: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {
     // inherit all env variables from node
-    ...process.env,
+    ...baseEnv,
     CUBESTORE_PORT: '13306', // TODO MySQL port. Remove it when it becomes optional.
     CUBESTORE_SELECT_WORKERS: '0',
   };
@@ -36,9 +36,15 @@ async function startProcess(pathToExecutable: string, config: Readonly<StartProc
     }
   }
 
-  if (process.env.CUBEJS_LOG_LEVEL === 'trace') {
+  if (baseEnv.CUBEJS_LOG_LEVEL === 'trace') {
     env.RUST_BACKTRACE = '1';
   }
+
+  return env;
+}
+
+async function startProcess(pathToExecutable: string, config: Readonly<StartProcessOptions>) {
+  const env = buildCubeStoreEnv(process.env);
 
   const cubeStore = spawn(pathToExecutable, {
     env,
