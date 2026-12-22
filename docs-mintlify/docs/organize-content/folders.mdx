@@ -25,7 +25,9 @@ space][ref-team-spaces].
 
 You can create a folder at the workspace root with the Admin, Developer, or
 Explorer [role][ref-roles]. To create one inside another folder, you also need
-**Can edit** on that folder.
+**Can edit** on that folder. A new folder at the workspace root is visible
+only to you and admins until you [share it][ref-sharing]. A subfolder gets the
+access of the folders above it.
 
 1. Navigate to the **Workspace** page. To create a subfolder, open the parent
    folder.
@@ -38,9 +40,7 @@ Explorer [role][ref-roles]. To create one inside another folder, you also need
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/73bc0ec7-65e0-4a77-97fb-a6a952d694d4/-/format/auto/-/quality/smart/create-folder-v4-dark.png" alt="Workspace page with the Create folder dialog open, showing the Name field and the Create button" />
 </Frame>
 
-Folder names don't need to be unique. If a folder you can see in the same
-place already has the name, the dialog notes it, and you can still create or
-rename the folder.
+Folder names don't need to be unique, even among folders in the same place.
 
 You can also create a folder from the [Cube CLI][ref-cli] or the Platform
 API. Leave out `--parent`, or `parentId` in the API, to create it at the
@@ -203,21 +203,19 @@ Pass `search` to [List workspace items][ref-api-list].
 Use the filters in the **Workspace** page toolbar to narrow the list to your
 own work, to a teammate's, to content your company trusts, or to a topic:
 
-- **Owner** lists the workbooks, dashboards, and explorations owned by any of
-  the people you pick, from every folder you can open. **Me** comes first, then
-  **No owner** when you can see an item that has none, then everyone else who
-  owns something you can see. Search the list by name or email. Folders are
-  hidden, and the **Location** column shows where each item is. **No owner**
-  lists the workbooks, dashboards, and explorations left without an owner when
-  their owner was deleted. A workbook or an exploration leaves that list once
-  you [assign it an owner][ref-assign-owner].
-- **Labels** lists the workbooks, dashboards, folders and explorations that
-  have any of the [labels][ref-labels] you pick, from every folder you can
-  open. See [Finding content by label][ref-labels-finding].
+- **Owner** lists every workbook, dashboard, and exploration you can open that
+  is owned by any of the people you pick, whatever folder it's in. Folders are
+  hidden, and the **Location** column shows where each item is. **Me** comes
+  first in the list, then everyone else who owns something you can see. Search
+  the list by name or email. When you can see an item whose owner was deleted,
+  **No owner** comes after **Me** and lists such items until you [assign them
+  an owner][ref-assign-owner].
+- **Labels** lists every workbook, dashboard, folder, and exploration you can
+  open that has any of the [labels][ref-labels] you pick, whatever folder it's
+  in. See [Finding content by label][ref-labels-finding].
 - **Certified** lists only the [certified][ref-certification] workbooks. On its
-  own, it lists those directly in the open folder and hides folders and
-  explorations, so turn it off to open a subfolder. With **Owner** or
-  **Labels** on, it lists them from every folder.
+  own, it covers the open folder and hides subfolders. Combined with **Owner**
+  or **Labels**, it covers every folder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1190ffd5-4cff-4bf4-8e3e-e6c053758bcb/-/format/auto/-/quality/smart/workspace-owner-filter-v2-light.png" alt="Workspace page with the Owner filter set to two people, the Labels and Certified filters, Clear filters, and their items from different folders with the Location column" />
@@ -305,13 +303,10 @@ You need **Full access** to the folder to pin or unpin its items. At the
 workspace root, which everyone sees, only admins can. An item you can't open
 stays hidden from you, even when it's pinned.
 
-Moving a pinned item to another folder or to the workspace root unpins it. So
-does deleting its folder without moving the folder to the Trash: in [Creator
-Mode][ref-trash-creator-mode], or with the CLI or the API without `trash` (in a
-bulk delete, without `trashFolders`). An item that goes to the
+Moving a pinned item to another folder or to the workspace root unpins it,
+and so does deleting its folder permanently. An item that goes to the
 [Trash][ref-trash], on its own or with its folder, keeps its pin, so restoring
-it puts it back at the top.
-[Search](#searching-your-workspace) ignores pins.
+it puts it back at the top. [Search](#searching-your-workspace) ignores pins.
 
 ## Keeping favorite workbooks at hand {#favorites}
 
@@ -321,7 +316,7 @@ one click away: they show under **Your favorites** on the page that
 any page. Favorites are yours alone: adding a workbook doesn't change it for
 anyone else.
 
-{/* TODO: video — Your favorites on the Workspace start page, and Add to favorites in a row's menu (GTM-397) */}
+{/* TODO: video — Your favorites on the Workspace start page, and Add to favorites in a row's menu */}
 
 To add a workbook, click the star next to its name. The star is in the workbook
 header, in the header of its published dashboard, and on its card under **For
@@ -383,19 +378,24 @@ actions you can apply to all of them at once:
 </Frame>
 
 Click **✕** in the bar to clear the selection. If an action fails on some of
-the items, a message names them, and the action still applies to the rest.
-When a selected folder holds items you can't delete, nothing in the selection
-moves to the Trash, and a message lists those items.
+the items, the rest still change, and you see which items failed, or how many.
+To retry after **Share**, click **Share** again: the failed items stay
+selected. After **Move**, the dialog stays open and names the items that
+failed. To retry after **Label**, click **Try again** in the notification.
 
-To share or move several items through the Platform API, see [Share
-workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
-bulk][ref-api-bulk-move]. [Delete workspace items in
-bulk][ref-api-bulk-delete] deletes folders, workbooks, and explorations
-permanently. Pass `"trash": true` to move workbooks and explorations to the
-Trash, and add `"trashFolders": true` to move folders there too, each with
-everything inside it. Folders deleted without `trashFolders` are deleted as
-[Deleting folders](#deleting-folders) describes for the Platform API without
-`trash`.
+**Move to Trash** is the exception: when a selected folder holds workbooks
+your role can't delete, nothing in the selection moves to the Trash, and a
+message lists those workbooks. Clear that folder's checkbox to move the rest,
+and see [Deleting folders](#deleting-folders) for how to get the folder
+deleted.
+
+To share, move or delete several items through the Platform API, see [Share
+workspace items in bulk][ref-api-bulk-share], [Move workspace items in
+bulk][ref-api-bulk-move] and [Delete workspace items in
+bulk][ref-api-bulk-delete]. To move them to the Trash instead of deleting them,
+see [Deleting with the CLI or the API][ref-trash-api]. A folder that a bulk
+delete deletes permanently is deleted as [Deleting folders](#deleting-folders)
+describes for the Platform API without `trash`.
 
 ## Moving content into folders
 
@@ -404,7 +404,9 @@ To move it into a folder, you also need **Can edit** on that folder. Open the
 item's action menu, select **Move**, and pick the folder, or **Workspace** for
 the root. When the move changes who can open the item, the dialog says how
 before you click **Move**, and warns when anyone will lose access or keep less
-of it (see [Moving content between team spaces][ref-team-spaces-moving]).
+of it (see [Moving content between team spaces][ref-team-spaces-moving]). To
+move several items at once, [select them](#working-with-several-items) and
+click **Move** in the bar.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2ebacadd-5707-42d1-9d0d-e98172b80aee/-/format/auto/-/quality/smart/move-dialog-v2-light.png" alt="Move workbook dialog with the folder tree under the Workspace root row, the Sales folder expanded and the Regional folder selected, and the Move button" />
@@ -492,7 +494,7 @@ folder.
 2. Select **Move**.
 3. Choose the new parent folder, or **Workspace** for the root. A folder can't
    go into one of its own subfolders.
-4. Confirm the move.
+4. Click **Move**.
 
 A team space can go only to the workspace root or into another team space,
 with its own rules for who can move it there (see [Nesting team
@@ -528,8 +530,8 @@ cube workspace move <deployment-id> --type FOLDER --id <folder-id> --folder <par
 Deleting a folder moves it to the [Trash][ref-trash] with everything inside it:
 its subfolders, workbooks with their dashboards, and explorations. They leave
 the workspace, search, and your [favorites](#favorites). So you can clear away
-a finished project's folder and still get it back whole, in its place, with its
-contents, nesting, and sharing.
+a finished project's folder and still get it back whole from the [Trash
+page][ref-trash-page], in its place, with its contents, nesting, and sharing.
 
 Until someone restores the folder, people keep read-only access to what they
 could open before, from the Trash page or a link. Admins are the exception:
@@ -539,7 +541,7 @@ them.
 To move a folder to the Trash, you need **Full access** to it, which gives you
 **Full access** to everything inside it. When the folder or its subfolders hold
 workbooks, your [role][ref-roles] must also be able to create and edit
-workbooks. The Viewer role can't.
+workbooks, and the Viewer role can't.
 
 1. Open the folder's action menu.
 2. Select **Move to Trash**.
@@ -547,24 +549,27 @@ workbooks. The Viewer role can't.
    workspace, then click **Move to Trash**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89763425-c796-47d4-a655-ac3ac22ef592/-/format/auto/-/quality/smart/folder-dialog-light.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that 3 people lose access until it is restored, with the Cancel and Move to Trash buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/89763425-c796-47d4-a655-ac3ac22ef592/-/format/auto/-/quality/smart/folder-dialog-light.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that it affects 3 other people until it is restored, with the Cancel and Move to Trash buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8015f092-f939-4efe-bae0-97c446289e29/-/format/auto/-/quality/smart/folder-dialog-dark.png" alt="Move to Trash dialog saying that the Marketing folder goes with 5 workbooks and 1 folder, and that it affects 3 other people until it is restored, with the Cancel and Move to Trash buttons" />
 </Frame>
 
 The confirmation counts the people other than you who can open the folder or
 anything inside it. It doesn't count admins. An empty folder that only you can
 open moves without asking. Either way, a notification offers **Undo**.
 
-When the folder holds items you can't delete, such as workbooks your role
-doesn't let you edit, nothing moves, and a message lists those items.
+If a message lists workbooks instead, your role can't delete them, and nothing
+moves. Ask someone with **Full access** to the folder and a role that can, such
+as its owner in the **Owner** column, to delete it. Or ask an admin to give you
+the Explorer or Developer role.
 
 To get the folder back later, or to delete it for good, use the [Trash
 page][ref-trash-page]. To restore one item from the folder, restore the whole
 folder, then move or delete what you don't need.
 
 You can also delete a folder through [Analytics
-Chat](/docs/explore-analyze/analytics-chat), the Excel or Google Sheets chat
-pane, or an MCP client. These move it to the Trash too.
+Chat](/docs/explore-analyze/analytics-chat), the chat pane of the [Microsoft
+Excel][ref-excel] add-in or the [Google Sheets][ref-google-sheets] add-on, or
+the [MCP server](/docs/integrations/mcp-server). These move it to the Trash too.
 
 In [Creator Mode][ref-trash-creator-mode], deleting a folder skips the Trash:
 the folder is deleted, and its contents move to the workspace root.
@@ -580,8 +585,9 @@ from the CLI with `cube api`. Without `trash`:
   holds subfolders, including ones in the Trash. Move or delete them first, and
   delete any that are in the Trash permanently.
 
-Either way, the role rule above applies: when it blocks the delete, the request
-fails and names the workbooks in the way.
+Either way, when the folder holds workbooks and your role can't create and
+edit workbooks, the request fails, names those workbooks, and changes
+nothing.
 
 <Tabs>
   <Tab title="CLI">
@@ -604,21 +610,22 @@ folder][ref-api-delete]). Add `?trash=true` to move the folder to the Trash.
 
 ## Folder permissions
 
-You can share a folder with users, groups, or your whole organization, each
-at one of three levels:
+To give a team access to everything in a folder, select **Share** in the
+folder's action menu and add the team's group: everything inside inherits
+that access (see [Share content][ref-sharing]). You can share a folder with
+users, groups, or your whole organization, each at one of three levels:
 
 | Level | Allows |
 | --- | --- |
 | **Can view** | View the folder and its contents |
-| **Can edit** | Rename the folder, create workbooks and subfolders in it, and save or move content into it |
+| **Can edit** | Rename the folder, [label][ref-labels] it, create workbooks and subfolders in it, and save or move content into it |
 | **Full access** | Everything above, plus moving the folder, changing who it's shared with, [pinning items](#pinning-items-to-the-top) to its top, moving it to the Trash, restoring it, and deleting it permanently. Moving a folder that holds workbooks to the Trash, or deleting it permanently, also needs a role that can create and edit workbooks: see [Deleting folders](#deleting-folders) |
 
 To save into a folder from Explore, the [Microsoft Excel][ref-excel] add-in, or
 the [Google Sheets][ref-google-sheets] add-on, you need **Can edit** or **Full
 access** on the folder.
 
-The owner of a folder gets **Full access**. To share a folder and see how its
-contents inherit access, see [Share content][ref-sharing].
+The owner of a folder gets **Full access**.
 
 ## Limitations
 
@@ -637,6 +644,7 @@ contents inherit access, see [Share content][ref-sharing].
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-trash]: /docs/organize-content/trash
 [ref-trash-page]: /docs/organize-content/trash#the-trash-page
+[ref-trash-api]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
 [ref-trash-creator-mode]: /docs/organize-content/trash#creator-mode
 [ref-sharing-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
