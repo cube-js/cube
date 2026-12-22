@@ -4185,7 +4185,9 @@ __metadata:
     "@cubejs-backend/linter": "npm:1.8.46"
     "@cubejs-backend/postgres-driver": "npm:1.8.46"
     "@cubejs-backend/shared": "npm:1.8.46"
+    "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
+    jest: "npm:^29"
     typescript: "npm:~6.0.3"
   languageName: unknown
   linkType: soft
