@@ -1497,8 +1497,9 @@ partitions allow:
   as `NOW()`, also works, unless the `refresh_key` uses a small
   `update_window` or `FILTER_PARAMS`. Then the last partition can stop
   refreshing (see [Limitations](#limitations)). With
-  [`fallback_to_source_outside_build_range`][self-fallback], see that option
-  for where to end the range.
+  [`fallback_to_source_outside_build_range`][self-fallback], end the range
+  after the latest end of any relative date range your queries use (see
+  [where to end the build range][ref-fallback-guide]).
 - For `build_range_start`, use an expression such as `CURRENT_DATE` rather than
   `NOW()` for daily or coarser partitions.
 
@@ -1507,23 +1508,23 @@ partitions allow:
 Whether a query that would read this `rollup` runs on the data source instead
 when its date range starts before the first partition or ends after
 `build_range_end` (see [build range][self-buildrange]). Use it when a
-correct answer for any date range matters more than latency, for example when a
-dashboard compares this month with the same month two years ago, before the
-build range starts. Defaults to `false`.
+correct answer for any date range matters more than latency. Defaults to
+`false`.
 
 Cube then runs the whole query on the data source: only the
 [`original_sql`](#original_sql) pre-aggregations of its cubes still apply. Cube
 also queries the data source when:
 
-- a [refresh worker][ref-refresh-worker] builds the pre-aggregation and a
-  partition of the query's date range isn't built yet;
-- a refresh worker builds the pre-aggregation in Cube Store, and the last
-  partition of the query's date range was built when `build_range_end` was
-  before the query's end, so that partition lacks rows the query reads;
-- the query filters the time dimension in a way Cube can't compare with the
-  build range: with a date range combined with a rolling window or other
-  cumulative measure, or with a filter other than a top-level `inDateRange`, such
-  as `beforeDate` or an `inDateRange` inside `or`.
+- The [refresh worker][ref-refresh-worker] hasn't built a partition of the
+  query's date range yet.
+- A partition in Cube Store was built while `build_range_end` was still before
+  the query's end, so it lacks rows the query reads. This happens to the latest
+  partition until its next refresh.
+- The query combines a date range with a rolling window or another cumulative
+  measure. Cube can't compare these with the build range.
+- The query filters the time dimension with anything but a top-level
+  `inDateRange`, such as `beforeDate` or an `inDateRange` inside `or`. Cube
+  can't compare these with the build range either.
 
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
@@ -1533,83 +1534,14 @@ so it returns only the rows from the start of the first partition to
 `build_range_end`. To get every row, give the query a date range.
 
 The pre-aggregation needs a
-[`partition_granularity`][self-partitiongranularity]. The option has no effect
-when the rollup serves a query through a [`rollup_join`](#rollup_join) or a
-[`rollup_lambda`][ref-caching-lambda-preaggs].
+[`partition_granularity`][self-partitiongranularity]: without one, the data
+model fails to compile. The option has no effect when the rollup serves a query
+through a [`rollup_join`][self-rollupjoin] or a
+[`rollup_lambda`][self-rolluplambda].
 
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    pre_aggregations:
-      - name: main
-        measures:
-          - CUBE.count
-        time_dimension: CUBE.created_at
-        granularity: day
-        partition_granularity: month
-        build_range_start:
-          sql: SELECT CURRENT_DATE - INTERVAL '91 day'
-        build_range_end:
-          sql: SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'
-        fallback_to_source_outside_build_range: true
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  pre_aggregations: {
-    main: {
-      measures: [CUBE.count],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      partition_granularity: `month`,
-      build_range_start: {
-        sql: `SELECT CURRENT_DATE - INTERVAL '91 day'`
-      },
-      build_range_end: {
-        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'`
-      },
-      fallback_to_source_outside_build_range: true
-    }
-  }
-})
-```
-
-</CodeGroup>
-
-In this example, queries from the start of the month that holds the date 91 days
-ago up to the end of this month read the pre-aggregation, and a query that
-reaches further back runs on the data source.
-
-Set both `build_range_start` and `build_range_end` when you use this option.
-Without `build_range_end`, the build range ends at the latest value of the time
-dimension, so queries that reach the present fall back. Without
-`build_range_start`, it starts at the earliest value, so queries that start
-before your data fall back.
-
-End `build_range_end` after the end of the longest current period your queries
-use, as the example does for `this month`. A relative date range such as `this
-month` ends at the end of its period. So with a `build_range_end` of tomorrow, a
-`this month` query falls back on every day but the last of the month.
-
-With a refresh worker, Cube builds partitions only for the time zones in
-[`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones).
-A query in any other time zone finds no built partition. With a date range, it
-runs on the data source. Without one, it fails with `No pre-aggregation partitions
-were built yet`. List your queries' time zones there.
-
-Cube reads the timestamps that the build range queries return as UTC, and compares
-them with the query's date range in its time zone. Outside UTC, leave a day of
-margin at each end. The example starts 91 days back to keep 90 days, and ends a
-day after the end of this month. East of UTC, a new local month starts while the
-UTC date is still in the previous one. So truncate tomorrow's UTC date rather than
-today's, as the example does with `DATE_TRUNC('month', CURRENT_DATE + INTERVAL
-'1 day')`.
+Set both `build_range_start` and `build_range_end` with this option. [Fall back
+to the data source outside the build range][ref-fallback-guide] shows where to
+end them, with an example.
 
 ### `union_with_source_data`
 
@@ -2060,13 +1992,13 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   key that uses `FILTER_PARAMS`. End the range in the future instead, such as
   with `SELECT CURRENT_DATE + INTERVAL '1 day'`. The less often the refresh key
   changes, the further ahead the end needs to be.
-- Cube doesn't push SQL API queries down to a Cube Store rollup that sets
-  [`fallback_to_source_outside_build_range`][self-fallback]: it plans the query
-  another way, which may run on the data source even inside the build range. SQL
-  pushed down to a rollup with [`external: false`](#external) that sets the
-  option can't fall back. It fails with an error wherever such a query would
-  fall back, such as when it reads outside the build range or when a partition
-  of its date range isn't built yet.
+- In the SQL API, a rollup that sets
+  [`fallback_to_source_outside_build_range`][self-fallback] can't serve a
+  [query with pushdown][ref-query-with-pushdown] in Cube Store. Such a query
+  can run on the data source even inside the build range. With
+  [`external: false`](#external), the rollup can serve it, but can't fall back:
+  the query fails with an error wherever it would fall back, such as outside the
+  build range or when a partition of its date range isn't built yet.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
 - When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
@@ -2078,6 +2010,8 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 [ref-caching-lambda-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-caching-lambda-preaggs-recent]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-recent-data
 [ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-query-with-pushdown]: /reference/core-data-apis/queries#query-with-pushdown
+[ref-fallback-guide]: /docs/pre-aggregations/using-pre-aggregations#fall-back-to-the-data-source-outside-the-build-range
 [ref-caching-preaggs-target]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
 [ref-cube-extends]: /reference/data-modeling/cube#extends
 [ref-cube-refresh-group]: /reference/data-modeling/cube#refresh_group
