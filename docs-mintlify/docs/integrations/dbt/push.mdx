@@ -106,12 +106,14 @@ Then click **Save dbt settings**.
 
 ### When Compile falls back to Parse only
 
-If your warehouse is unreachable or rejects dbt's credentials during
-**Compile**, Cube still pushes the model, validated by **Parse only**, so a
-warehouse outage doesn't block your push. The model that lands hasn't been
-compiled, so let your dbt CI check the pull request before you merge it. When
-Cube opens the pull request, its description says that `dbt compile` didn't
-run because the warehouse connection was unavailable.
+If dbt can't connect to your warehouse or log in to it during **Compile**,
+Cube still pushes the model, validated by **Parse only**, so a warehouse outage
+doesn't block your push. Cube recognizes these failures only by [phrases in
+dbt's output](#a-push-stops-at-compile-instead-of-falling-back). If your
+warehouse words its error differently, the push stops. The model that lands
+hasn't been compiled, so let your dbt CI check the pull request before you
+merge it. When Cube opens the pull request, its description says that
+`dbt compile` didn't run because the warehouse connection was unavailable.
 
 Nothing records the fallback for a direct commit, or for a branch you open the
 pull request from yourself. After a direct commit with **Compile** selected,
@@ -168,8 +170,8 @@ Click **Push & open pull request**, or **Push commit** in direct-commit mode.
 Cube clones the repository, adds the files, runs `dbt deps` and validates the
 model at the [**Validation level**](#turn-on-push). If validation fails, Cube
 pushes nothing (see [A push fails during
-validation](#a-push-fails-during-validation)). The exception is **Compile** when your warehouse is unreachable or rejects dbt's
-credentials: Cube then [pushes the model validated by **Parse
+validation](#a-push-fails-during-validation)). The exception is **Compile** when dbt can't connect
+to your warehouse or log in to it: Cube then [pushes the model validated by **Parse
 only**](#when-compile-falls-back-to-parse-only).
 
 After validation, Cube pushes the branch or direct commit. In pull request
