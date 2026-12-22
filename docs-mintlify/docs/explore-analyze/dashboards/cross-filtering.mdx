@@ -58,23 +58,26 @@ The point's values become the chart's cross-filter:
 - a map region filters by the region, and a point on a point map by its dimension values;
 - a table cell of a dimension column filters by that value, and a cell of a measure column by every dimension value in its row. In a pivot table, a value cell filters by its row's and its column's values.
 
+A data point on a bucket of a [custom granularity][ref-custom-granularities], such as a fiscal year, filters the other charts to exactly the rows its chart grouped into that bucket.
+
 Every other chart that the cross-filter reaches re-runs its query with it. Most charts then show only the filtered numbers, including the totals of a table that filters and a KPI's comparison. Bar, pie and a few other charts [highlight](#highlighting) the filtered part of their data instead. The chart you clicked keeps all of its data: it shows the selected data at full strength and dims the rest. To pick another value of that chart instead, click the value, or open its cell's [menu][ref-cell-menu] on a table, and choose **Filter dashboard by this point** again.
 
-Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters.
+Bar, line, area, scatter, pie and composite charts, maps and tables can start a cross-filter, and the pointer turns into a hand over their data. Heatmaps, box plots, funnels, KPIs, Sankey charts and HTML charts can't start one, but they still take the other charts' cross-filters. A chart on an [advanced semantic query][ref-advanced-queries] can't start one either, and [isn't cross-filtered](#which-charts-a-cross-filter-reaches).
 
 ### Adding and removing values
 
-Once a chart's cross-filter holds one or more values, <kbd>Cmd</kbd>+click (macOS) or <kbd>Ctrl</kbd>+click (Windows and Linux) another value of that chart to add it. The other charts then show the rows that match any of the selected values. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click a selected value to take it out; taking out the last one removes the chart's cross-filter.
+Once a chart's cross-filter holds one or more values, <kbd>Cmd</kbd>+click (macOS) or <kbd>Ctrl</kbd>+click (Windows and Linux) another value of that chart to add it. The other charts then show the rows that match any of the selected values. When a point holds several values, such as a stacked segment's state and status, each field is matched on its own: adding *Texas, shipped* to *California, completed* also adds *California, shipped* and *Texas, completed*. <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click a selected value to take it out, again field by field: taking out *California, shipped* leaves *Texas, completed*. Taking out the last value removes the chart's cross-filter.
 
 A few clicks work differently:
 
 - On a chart with no cross-filter yet, or one whose cross-filter is a [dragged range](#selecting-a-range), <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the menu, as a plain click does. On a table with no cross-filter yet, where a plain click only selects the cell, it opens the cell's menu right away.
 - On a Mac, <kbd>Ctrl</kbd>+click on a table cell opens the cell's menu, as a right-click does. Use <kbd>Cmd</kbd>+click to add a value to a table's cross-filter.
+- On a table, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click adds a value only from the same kind of cell that set the cross-filter: a cell of the same dimension column, or of a measure column if a measure cell set it. On other cells it does nothing. To filter by one of those instead, choose **Filter dashboard by this point** in its menu.
 - On a table cell that holds a link, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click opens the link in a new tab instead of adding the value.
 
 ### Selecting a range
 
-On a chart whose horizontal axis is a date or a number, drag across the plot to filter the other charts by a range. That works on line, area and scatter charts, and on vertical bar and composite charts. When you release, choose **Filter dashboard by these points**. The other charts are filtered to the range between the two ends; over dates, it runs from the start of the first period to the end of the last one.
+On a chart whose horizontal axis is a date or number dimension, drag across the plot to filter the other charts by a range. That works on line, area, vertical bar and composite charts, except in [small multiples](#limitations). When you release, choose **Filter dashboard by these points**. The other charts are filtered to the range between the two ends; over dates, it runs from the start of the first period to the end of the last one.
 
 A range replaces the chart's cross-filter, an earlier range included, so a chart holds one range at a time.
 
@@ -108,20 +111,26 @@ Some charts highlight a cross-filter instead of dropping the rest of their data,
   />
 </Frame>
 
-| Chart | Highlights | Also filters instead when |
+| Chart | Highlights | Filters instead when |
 | --- | --- | --- |
-| Bar, including stacked, grouped and small multiples | Each bar or segment | — |
-| Pie, donut and funnel | Each slice or stage | — |
-| Area | Each band's filtered part, from the band's base. On an area [stacked to 100%][ref-area-stacking], the bands still fill the chart, and each filtered part is its share of the band. | It's **Overlaid**, or has no **Break down by** |
+| Bar, including stacked, grouped and small multiples | Each bar or segment | Only in the cases below |
+| Pie, donut, [sunburst][ref-sunburst] and funnel | Each slice or stage | Only in the cases below |
+| Area | Each band's filtered part, from the band's base. On an area [stacked to 100%][ref-area-stacking], it's a share of the band. | It's **Overlaid**, or has no **Break down by** |
 | [Point map][ref-point-map] | Each point or cluster | [Density][ref-density] is on |
 | Table with [inline bars][ref-inline-bars] on a measure | Each inline bar | It has [row grouping][ref-row-grouping], **Measures** in **Rows** of its [Pivot][ref-pivots] section, or a dimension in **Columns** |
 | Composite | Each bar, and each band of a stacked area | It draws a line or points, or an area that isn't stacked |
 
-Any of these charts also filters instead when it has a period comparison, a Top N field or filter, or a filter on a measure, since the cross-filter could change which rows it shows. One with a row limit highlights while all of its rows fit under the limit, and filters once the limit cuts some of them. Every other chart filters, such as a line chart, a KPI, a region map or a table without inline bars.
+Any of these charts also filters instead of highlighting when it has a period comparison, or when the cross-filter could change which rows it shows:
+
+- it has a Top N field or filter, or a filter on a measure;
+- its query has an `OFFSET`; or
+- its row limit cuts some of its rows.
+
+Every other chart filters, such as a line chart, a KPI, a region map or a table without inline bars.
 
 While a chart highlights, its data labels, a donut's center total and a table's totals keep showing the full numbers. A bar chart's axes and a point map's point sizes stay put.
 
-A point map draws a solid circle inside each point. The circle covers the same share of the point's area as the filtered data takes of the point's **Size by** value. A cluster does the same with the total of its points. Without **Size by**, a point with filtered data is drawn solid.
+A point map draws a solid circle inside each point or cluster. If the filtered data is 40% of the point's or cluster's **Size by** total, the circle covers 40% of its area. Without **Size by**, a point with filtered data is drawn solid.
 
 <Frame>
   <img
@@ -170,7 +179,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu that lists each by its fields and the chart that set it, such as **Status · Orders by status**, with **Untitled chart** for a chart without a title: pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu. Each item names a cross-filter's fields and the chart that set it, such as **Status · Orders by status**. Pick one to remove it and keep the others.
 
   <Frame>
     <img
@@ -189,7 +198,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
 
 ### Resetting from the menu
 
-You can also remove a chart's cross-filter from its menu: click one of its selected values, or open the [menu][ref-cell-menu] of a table cell inside the cross-filter, and choose **Reset this filter**. If the cross-filter holds several values, a dragged range, or only some of the point's values, such as only a stacked segment's category, the menu also offers **Narrow filter to this point**. It replaces the cross-filter with the values of the point you clicked.
+You can also remove a chart's cross-filter from its menu: click one of its selected values, or open the [menu][ref-cell-menu] of a table cell inside the cross-filter, and choose **Reset this filter**. If the cross-filter covers more than the point you clicked, such as several values or a dragged range, the menu also offers **Narrow filter to this point**. It replaces the cross-filter with the values of the point you clicked.
 
 <Frame>
   <img
@@ -231,7 +240,9 @@ On a chart in a tab, the menu items read **Filter tab by this point** and **Filt
 
 Several charts can each have a cross-filter, and every chart gets all of the ones that reach it: rows must match each one. A chart is never filtered by its own cross-filter. Cross-filters combine with the dashboard's [controls][ref-controls] the same way. Clearing a control keeps the cross-filters, and removing a cross-filter keeps the controls.
 
-A cross-filter reaches the charts on the same semantic view, and the charts on another semantic view that includes the same cube dimension exactly once. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered.
+### Which charts a cross-filter reaches
+
+A cross-filter reaches the charts on the same semantic view, and the charts on another semantic view that includes the same cube dimension exactly once. A cross-filter that holds several dimensions, such as a category and a color, reaches only the charts that can take all of them. A cross-filter from a chart in a tab stays in [that tab](#charts-in-tabs). [Python analysis][ref-python] reports and [Analysis widgets][ref-analysis] are never cross-filtered. Neither are charts on an [advanced semantic query][ref-advanced-queries].
 
 A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrows its value list by the cross-filters that reach it. It isn't narrowed by a cross-filter on its own field, or by one holding several periods of a date.
 
@@ -239,8 +250,6 @@ A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrow
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7138d3f3-4414-4c63-894a-dc64c7525a76/-/format/auto/-/quality/smart/faceted-filter-cross-filter-light.png" alt="State filter's value list narrowed to one value by a cross-filter on City, with the Faceted by tooltip naming Users City (cross-filter)" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/628f02eb-6afc-4a94-bfef-b448e403def5/-/format/auto/-/quality/smart/faceted-filter-cross-filter-dark.png" alt="State filter's value list narrowed to one value by a cross-filter on City, with the Faceted by tooltip naming Users City (cross-filter)" />
 </Frame>
-
-A data point on a bucket of a [custom granularity][ref-custom-granularities], such as a fiscal year, filters the other charts to exactly the rows its chart grouped into that bucket.
 
 ## Sharing and the other dashboard features
 
@@ -266,7 +275,7 @@ Dashboard deliveries and alerts never pick up your cross-filters from the page:
 **Filter dashboard by this point**, or **Filter tab by this point** on a chart in a tab, is disabled in two cases:
 
 - **The value is empty (null).** An empty value can't start a cross-filter, and <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click on it adds nothing.
-- **The chart is the only chart in its tab,** counting the tabs nested in it, so it has no chart to filter. Move another chart into the tab, or move this chart out of it.
+- **The chart is the only chart in its tab,** counting the tabs nested in it, so it has no chart to filter. **Filter tab by these points** is disabled too. Move another chart into the tab, or move this chart out of it.
 
 ### A chart couldn't find which rows belong to a bucket
 
@@ -275,6 +284,7 @@ A cross-filter on a bucket of a custom granularity needs the data source to say 
 ## Limitations
 
 - Selecting a range needs a mouse, a trackpad or a pen. On a touchscreen, a drag with a finger selects nothing, and a tap opens the menu as a click does.
+- You can't select a range on a chart split into [small multiples][ref-small-multiples]. Click its data points instead.
 
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-embedding]: /embedding/iframe/dashboards
@@ -282,6 +292,7 @@ A cross-filter on a bucket of a custom granularity needs the data source to say 
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-faceted-filters]: /docs/explore-analyze/dashboards/widgets/filters#faceted-filters
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-drill-down]: /docs/explore-analyze/charts/drilling-down
@@ -299,6 +310,8 @@ A cross-filter on a bucket of a custom granularity needs the data source to say 
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
 [ref-area-stacking]: /docs/explore-analyze/charts/chart-types/area#stacking
 [ref-point-map]: /docs/explore-analyze/charts/chart-types/map#point-map
+[ref-sunburst]: /docs/explore-analyze/charts/chart-types/pie#nested-rings-sunburst
+[ref-small-multiples]: /docs/explore-analyze/charts/configuration/small-multiples
 [ref-density]: /docs/explore-analyze/charts/chart-types/map#density
 [ref-inline-bars]: /docs/explore-analyze/charts/chart-types/table#inline-bars
 [ref-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
