@@ -208,6 +208,8 @@ So the dashboard still opens on its published values, and the preset is one pick
 
 On a published dashboard, viewers can keep the control values they pick as presets of their own, in parent controls that only they see, and, where the dashboard's [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-personal-parent-control) widget offers it, start a new one there. Every viewer of the dashboard can do this, and it can't be turned off for a dashboard. [Embedded](/embedding/iframe/dashboards) dashboards don't offer it.
 
+{/* TODO: video — viewers save control values as personal presets (GTM-411) */}
+
 <iframe
   width="100%"
   height="400"
@@ -226,15 +228,24 @@ Its menu lists:
 
 - **Reset to published defaults**, which puts every control back on the value it opens on for that viewer. A control the viewer added stays in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, empty.
 - **Add to personal** *parent name* **control** for each of the viewer's own parent controls, oldest first, unless one of its presets already holds the values. It adds them as a new preset of that parent control.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12b5ef70-8f22-4e08-94d0-d0a8981e4804/-/format/auto/-/quality/smart/control-values-changed-add-light.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Add to personal Presets control" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/70ea33ca-6a04-42b6-bd43-c034067b8172/-/format/auto/-/quality/smart/control-values-changed-add-dark.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Add to personal Presets control" />
+  </Frame>
+
 - **Save as personal preset**, which adds them as a preset of a new parent control of the viewer's own. It is listed only while the viewer has no parent control of their own. After that, a new one comes from [**Personal Parent control**](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-personal-parent-control) in the Dynamic controls widget, where the widget offers it.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7a6d13cf-1a96-4b38-b503-f493e92308b2/-/format/auto/-/quality/smart/control-values-changed-save-light.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Save as personal preset" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d3d853ae-3f07-4d66-ba08-5801a12ada46/-/format/auto/-/quality/smart/control-values-changed-save-dark.png" alt="Published dashboard header with the Control values changed menu open on Reset to published defaults and Save as personal preset" />
+  </Frame>
 
 An add names and fills its presets as [the builder's](#save-preset) does, but writes nothing to the dashboard: no draft change and no new version. Unlike in the builder, the controls keep the values the viewer picked, the parent control shows the new preset as picked, and the button goes away. The parent control's settings open on the new preset's tab, and **Cancel** closes them and keeps the preset.
 
 While an add is being saved, the button shows a spinner and can't be pressed. If the save fails, the toast *Couldn't save your preset* appears, nothing is added, and the controls keep their values, so the viewer can try again. If the viewer's parent controls can't be loaded, the toast *Couldn't load your presets* appears, the menu lists no **Add to personal** items, and **Save as personal preset** is greyed out with the same words under it.
 
 A [cross-filter][ref-cross-filtering] is not a control value. It doesn't show the button and is never stored in a preset, and resetting, picking a preset or picking **Default** leaves it applied.
-
-{/* TODO: screenshot — the published dashboard header's Control values changed button with its menu open on Reset to published defaults and Save as personal preset, and the same menu for a viewer with a parent control of their own, on Reset to published defaults and Add to personal Presets control */}
 
 ### Where they appear {#where-viewer-parent-controls-appear}
 
@@ -260,11 +271,16 @@ A viewer's parent control works like one you place: picking a preset applies its
 
 Hovering a viewer's parent control reveals its ⚙ menu, with **Edit control** and **Delete control**. **Edit control** opens the parent control's settings, as in the builder but without **Visibility** or **Default value**: its title, of up to 100 characters, a tab for each preset, which the viewer can add, rename and delete, and a row for every control on the dashboard, their added controls included. **Save** stores the changes for that viewer only, and **Cancel** discards them. If the save fails, the toast *Couldn't save your changes* appears, and the settings stay open with the changes in them.
 
+{/* TODO: screenshot — a viewer's parent control with its ⚙ menu open on Edit control and Delete control */}
+
 <Warning>
 **Delete control** asks you to confirm in a dialog that names the parent control, by its title or **Parent** for one with none: for **Presets**, it is titled **Delete Presets control?** and reads *Your personal Presets control with all its presets will be deleted. This can't be undone.* **Delete** then deletes the parent control and its presets for good; the controls keep the values they hold. If the delete fails, the toast *Couldn't delete your Parent control* appears, and the parent control stays.
 </Warning>
 
-{/* TODO: screenshot — a viewer's parent control with its ⚙ menu open on Edit control and Delete control, and the Delete Presets control? dialog */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c7ca8f50-0910-4d9b-9893-fadfb4b70f06/-/format/auto/-/quality/smart/viewer-parent-control-delete-light.png" alt="Delete Presets control? dialog saying that your personal Presets control with all its presets will be deleted, with the Cancel and Delete buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5a98f87d-73ae-4268-b98f-971be55fde9a/-/format/auto/-/quality/smart/viewer-parent-control-delete-dark.png" alt="Delete Presets control? dialog saying that your personal Presets control with all its presets will be deleted, with the Cancel and Delete buttons" />
+</Frame>
 
 ### What's kept, and for whom {#viewer-parent-controls-storage}
 
