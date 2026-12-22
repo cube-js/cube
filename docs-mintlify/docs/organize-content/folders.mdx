@@ -389,10 +389,13 @@ message lists those workbooks. Clear that folder's checkbox to move the rest,
 and see [Deleting folders](#deleting-folders) for how to get the folder
 deleted.
 
-To share or move several items through the Platform API, see [Share
-workspace items in bulk][ref-api-bulk-share] and [Move workspace items in
-bulk][ref-api-bulk-move]. To delete several items, or move them to the Trash,
-see [Deleting with the CLI or the API][ref-trash-api].
+To share, move or delete several items through the Platform API, see [Share
+workspace items in bulk][ref-api-bulk-share], [Move workspace items in
+bulk][ref-api-bulk-move] and [Delete workspace items in
+bulk][ref-api-bulk-delete]. To move them to the Trash instead of deleting them,
+see [Deleting with the CLI or the API][ref-trash-api]. A folder that a bulk
+delete deletes permanently is deleted as [Deleting folders](#deleting-folders)
+describes for the Platform API without `trash`.
 
 ## Moving content into folders
 
@@ -665,5 +668,6 @@ The owner of a folder gets **Full access**.
 [ref-labels-several]: /docs/organize-content/labels#labeling-several-items-at-once
 [ref-api-bulk-share]: /api-reference/workspace/share-workspace-items-in-bulk
 [ref-api-bulk-move]: /api-reference/workspace/move-workspace-items-in-bulk
+[ref-api-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
 [ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
