@@ -58,7 +58,7 @@ describe('DremioQuery rolling windows', () => {
 
   beforeAll(() => compilers.compile());
 
-  it.each(['count_rolling_week', 'count_month_to_date'])('builds a time series Dremio can parse for %s', (measure) => {
+  it.each(['count_rolling_week', 'count_month_to_date'])('renders the time series without Postgres casts for %s', (measure) => {
     const query = compilers.createQuery(DremioQuery, {
       measures: [`orders.${measure}`],
       timeDimensions: [{
