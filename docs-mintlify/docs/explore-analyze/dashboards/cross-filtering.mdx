@@ -170,7 +170,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu that lists each by its fields and the chart that set it, such as **Status · Orders by status**, with **Untitled chart** for a chart without a title: pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does.
 
   <Frame>
     <img
@@ -185,7 +185,12 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing each by its fields and the chart that set it */}
+  When several cross-filters reach the chart, the button opens a menu that lists each by its fields and the chart that set it, such as **Status · Orders by status**, with **Untitled chart** for a chart without a title: pick one to remove it and keep the others.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6a847846-93ed-46de-ac83-4ab6490e8b1e/-/format/auto/-/quality/smart/cross-filter-menu-light.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/531fcd46-4deb-49b5-bf6c-618ad1b8797d/-/format/auto/-/quality/smart/cross-filter-menu-dark.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+  </Frame>
 
 ### Resetting from the menu
 
@@ -271,6 +276,11 @@ Dashboard deliveries and alerts never pick up your cross-filters from the page:
 ### A chart couldn't find which rows belong to a bucket
 
 A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it, or with the filter button on a chart that didn't run.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/586fde68-934b-4bd6-8d6c-82482d556af1/-/format/auto/-/quality/smart/bucket-error-light.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/92b996e7-ea89-454c-a3e9-ea600df6da28/-/format/auto/-/quality/smart/bucket-error-dark.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+</Frame>
 
 ## Limitations
 
