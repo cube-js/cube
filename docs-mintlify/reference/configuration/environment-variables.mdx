@@ -2309,8 +2309,10 @@ compute different refresh keys, which can build the same pre-aggregation twice.
 
 ### `CUBEJS_ROLLUP_ONLY`
 
-If `true`, the API instance answers queries only from pre-aggregations. See
-[rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
+If `true`, the API instance answers queries only from pre-aggregations. A query
+to a rollup with
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+can still run on the data source; see [rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
 the **Rollup Only mode** [configuration flag][ref-configuration-flags]
 instead.
 
@@ -2860,8 +2862,7 @@ them only when a `LIMIT` at or below that limit bounds its whole result:
 - A `LIMIT` below a join or grouping sets doesn't bound it.
 - In a `UNION`, the rows of each query add up.
 
-With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), which doesn't allow querying
-the data source, a streamed query fails unless a pre-aggregation stored in the
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
 data source serves it. For clients that can't add such a `LIMIT`, turn off the
 streaming mode, which caps results at that limit.
 

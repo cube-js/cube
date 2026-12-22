@@ -16,7 +16,7 @@ reference][ref-schema-ref-preaggs] lists every parameter.
 
 When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
 the data source. In rollup-only mode, Cube answers queries only from
-pre-aggregations and never queries the data source for them. Use it to keep end
+pre-aggregations, with one exception described below. Use it to keep end
 users' queries off your data warehouse, for example to suspend the warehouse
 between pre-aggregation builds.
 
@@ -45,6 +45,12 @@ instance is a refresh worker that also serves queries, an instance in
 development mode, or an API instance with
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 set to `true`.
+
+A query to a rollup with
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+can still run on the data source, for example when it reads outside the build
+range. The option's entry lists every case. Leave the option off if you suspend
+the warehouse.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
 in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in

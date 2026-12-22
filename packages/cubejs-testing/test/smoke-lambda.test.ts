@@ -390,6 +390,58 @@ describe('lambda', () => {
     });
   });
 
+  describe('fallback_to_source_outside_build_range', () => {
+    // OrdersSourceFallback.byMonth is built for 2020-02-01 .. 2020-05-31
+    const loadByMonth = (dateRange: [string, string]) => client.load({
+      measures: ['OrdersSourceFallback.count'],
+      timeDimensions: [
+        {
+          dimension: 'OrdersSourceFallback.completedAt',
+          dateRange,
+          granularity: 'month'
+        }
+      ],
+      order: {
+        'OrdersSourceFallback.completedAt': 'asc',
+      },
+    });
+
+    const sourceCountsByMonth = async ([from, to]: [string, string]) => {
+      const rows = await postgres.query(
+        'SELECT date_trunc(\'month\', completed_at) AS month, COUNT(*) AS count FROM public.orders ' +
+        'WHERE completed_at >= $1::timestamp AND completed_at < $2::timestamp + interval \'1 day\' GROUP BY 1 ORDER BY 1',
+        [from, to]
+      );
+      return rows.map((row: { count: string }) => String(row.count));
+    };
+
+    test('a query within the build range reads the pre-aggregation', async () => {
+      const dateRange: [string, string] = ['2020-03-01', '2020-04-30'];
+      const response = await loadByMonth(dateRange);
+
+      // @ts-ignore
+      expect(Object.keys(response.loadResponse.results[0].usedPreAggregations)).toEqual([
+        'dev_pre_aggregations.orders_source_fallback_by_month'
+      ]);
+      expect(response.rawData().map(row => row['OrdersSourceFallback.count'])).toEqual(
+        await sourceCountsByMonth(dateRange)
+      );
+    });
+
+    // Rollup only mode is on: the pre-aggregation's option lets the query read the data source
+    test('a query reaching past the build range runs on the data source as a whole', async () => {
+      const dateRange: [string, string] = ['2020-05-01', '2020-07-31'];
+      const response = await loadByMonth(dateRange);
+
+      // The response leaves usedPreAggregations out when the query reads none
+      // @ts-ignore
+      expect(response.loadResponse.results[0].usedPreAggregations ?? {}).toEqual({});
+      const counts = response.rawData().map(row => row['OrdersSourceFallback.count']);
+      expect(counts.length).toBeGreaterThan(0);
+      expect(counts).toEqual(await sourceCountsByMonth(dateRange));
+    });
+  });
+
   it('Pre-aggregations API', async () => {
     const preAggs = await fetch(`${birdbox.configuration.playgroundUrl}/cubejs-system/v1/pre-aggregations`, {
       method: 'GET',

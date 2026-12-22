@@ -52,6 +52,10 @@ Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggrega
 stored in the data source serves them: a streamed query can't read pre-aggregations
 in Cube Store.
 
+With the mode on, leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+off: a query to a rollup with that option still runs on the data source, such as
+when it reads outside the build range.
+
 Turn the mode on only when Query History shows no **No cache** requests that
 your users rely on: once it's on, those queries fail.
 
@@ -78,8 +82,9 @@ refresh_key:
 
 A refresh key with only `every` doesn't query your data source to decide when to
 refresh. A refresh key with `sql` runs its query on your data source at each check.
-Unless you also set `every`, Cube checks every 10 seconds, or every 2 minutes on
-Snowflake, BigQuery, Databricks, Athena, Presto, Trino, Hive, Firebolt and Pinot.
+Unless you also set `every`, the refresh worker checks on each of its runs, every
+30 seconds by default, or every 2 minutes on Snowflake, BigQuery, Databricks,
+Athena, Presto, Trino, Hive, Firebolt and Pinot.
 
 To refresh right after your data pipeline finishes, also trigger the refresh from the
 pipeline with the [Orchestration API][ref-orchestration-api]. Scheduled refresh keeps
@@ -187,8 +192,23 @@ update window. To find the time range to split into partitions, it also runs `MI
 and `MAX` over the time dimension on your data source, which can scan the whole
 column of a large table. To avoid that scan, set [`build_range_start` and
 `build_range_end`][ref-build-range] to queries that don't read the table, such as
-`SELECT CURRENT_DATE - INTERVAL '3 year'` and `SELECT NOW()`. Cube doesn't build
-partitions or serve data outside that range.
+`SELECT CURRENT_DATE - INTERVAL '2 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
+With daily partitions, keep the range under about 2.5 years: more than 1,000
+partitions can run Cube out of memory (see
+[`partition_granularity`](/reference/data-modeling/pre-aggregations#partition_granularity)).
+
+Cube doesn't build partitions outside that range, and a query reads no data
+there. Outside rollup-only mode, you can run such queries on your data source
+instead: set
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
+With the option on, a query for `this month` reaches past `CURRENT_DATE +
+INTERVAL '1 day'` on every day except the last of the month, so it runs on your
+data source. To avoid that, end the range after the end of the longest current
+period your queries use, as the
+[option's entry](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+shows. Cube then builds a partition for each period up to that end and rebuilds
+the future ones at every refresh. With `partition_granularity: day` and the daily
+refresh above, that is up to about 30 extra queries to your data source a day.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
