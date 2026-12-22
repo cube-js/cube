@@ -107,14 +107,14 @@ Then click **Save dbt settings**.
 If your warehouse is unreachable or rejects dbt's credentials during
 **Compile**, Cube still pushes the model, validated by **Parse only**, so a
 warehouse outage doesn't block your push. The model that lands hasn't been
-compiled. Let your dbt CI check it before you merge the pull request. A direct
-commit is already on **Target branch**, so run `dbt compile` on it once your
-warehouse is reachable.
+compiled, so let your dbt CI check the pull request before you merge it. When
+Cube opens the pull request, its description says that `dbt compile` didn't
+run because the warehouse connection was unavailable.
 
-When Cube opens the pull request, its description says that `dbt compile`
-didn't run because the warehouse connection was unavailable. Nothing records
-the fallback for a direct commit, or for a branch you open the pull request
-from yourself. The same fallback applies when you [ask the agent to
+Nothing records the fallback for a direct commit, or for a branch you open the
+pull request from yourself. After a direct commit with **Compile** selected,
+run `dbt compile` on **Target branch** once your warehouse is reachable, or let
+your dbt CI check it. The same fallback applies when you [ask the agent to
 push](#ask-the-agent-to-push).
 
 Any other error stops the push, such as a model error or a failed **Build in a
@@ -281,7 +281,8 @@ your [inbox](/docs/inbox). Fix what dbt reports, then push again.
 
 A TLS handshake or certificate error doesn't fall back to **Parse only**: dbt's
 output for it contains none of the phrases below, so the push stops. On Trino,
-so does password or token authentication without **SSL**. See [dbt can't
+password or token authentication without **SSL** fails with the same TLS error,
+so the push stops too. See [dbt can't
 connect to Trino over TLS](/docs/integrations/dbt#dbt-cant-connect-to-trino-over-tls).
 
 To [fall back](#when-compile-falls-back-to-parse-only), Cube needs
@@ -295,8 +296,8 @@ output. Case doesn't matter.
 | Host name lookup failed | `name or service not known` or `no such host` |
 | Authentication failed | `authentication failed` |
 
-Cube decides by these phrases alone, and any other error stops the push, so
-that a model error never lowers the validation level.
+Cube decides by these phrases alone, so that a model error never lowers the
+validation level.
 
 ## Limitations
 
