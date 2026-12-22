@@ -6,9 +6,9 @@ use super::{item, tree, Filters};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::filter::base_filter::FilterType;
 use crate::planner::filter::compiler::FilterCompiler;
-use crate::planner::filter::FilterItem;
+use crate::planner::filter::{FilterItem, IncludeFilters};
 use crate::planner::time_dimension::QueryDateTimeHelper;
-use crate::planner::CubeId;
+use crate::planner::{CubeId, IncludeFilter};
 use crate::tests::contract::table::check_table;
 
 /// The trees in each bucket of `extract_result`, in order.
@@ -63,8 +63,8 @@ fn leaf_types(items: &[FilterItem]) -> Vec<FilterType> {
 
 enum Path {
     Request,
-    /// A multi-stage `include`, of a member of the owner cube when given.
-    Include(Option<CubeId>),
+    /// A multi-stage `include`, of a member of the cube.
+    Include(CubeId),
 }
 
 type Compiled = (Vec<FilterItem>, Vec<FilterItem>, Vec<FilterItem>);
@@ -88,19 +88,22 @@ fn compile(model: &Filters, path: Path, items: &[&str]) -> Result<Buckets, Strin
 fn compile_items(model: &Filters, path: Path, items: &[&str]) -> Result<Compiled, String> {
     let query_tools = model.query_tools();
     let mut compiler = model.compiler();
-    let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
-    if let Path::Include(Some(owner)) = &path {
-        filter_compiler = filter_compiler.for_owner(owner.clone());
-    }
-    for json in items {
-        let native = item(json);
-        let result = match &path {
-            Path::Request => filter_compiler.add_item(&native),
-            Path::Include(_) => filter_compiler.add_include_item(&native),
-        };
-        result.map_err(|e| e.message)?;
-    }
-    Ok(filter_compiler.extract_result())
+    let compiled = match path {
+        Path::Request => {
+            let mut filter_compiler = FilterCompiler::new(&mut compiler, query_tools);
+            items
+                .iter()
+                .try_for_each(|json| filter_compiler.add_item(&item(json)))
+                .map(|_| filter_compiler.extract_result())
+        }
+        Path::Include(owner) => items
+            .iter()
+            .map(|json| IncludeFilter::from_definition(&owner, &item(json), &mut compiler))
+            .collect::<Result<Vec<_>, _>>()
+            .and_then(|include| IncludeFilters::compile(&include, &query_tools))
+            .map(|include| (include.dimension, include.time_dimension, include.measure)),
+    };
+    compiled.map_err(|e| e.message)
 }
 
 /// The bucket a request filter lands in. A filter on a measure is a measure
@@ -544,7 +547,7 @@ fn test_dates() {
         );
         cells.eq(
             "include",
-            date_outcome(&model, Path::Include(None), input),
+            date_outcome(&model, Path::Include(CubeId::cube("base")), input),
             expected.include.clone(),
         );
     });
@@ -801,7 +804,7 @@ const INCLUDE: &[(&str, Expected)] = &[
 fn test_include() {
     let model = Filters::new("compilation");
     check_table("include", INCLUDE, |input, expected, cells| {
-        let buckets = compile(&model, Path::Include(Some(CubeId::cube("base"))), &[input]);
+        let buckets = compile(&model, Path::Include(CubeId::cube("base")), &[input]);
         cells.eq("buckets", buckets, Ok(expected.buckets()));
     });
 }
@@ -843,7 +846,7 @@ fn test_include_owners() {
             let owner = owner_cube(&model, owner_path);
             let input =
                 format!(r#"{{"member": "{member}", "operator": "equals", "values": ["a"]}}"#);
-            let buckets = compile(&model, Path::Include(Some(owner)), &[&input]);
+            let buckets = compile(&model, Path::Include(owner), &[&input]);
             cells.eq(
                 &format!("{member} dimension bucket"),
                 buckets.map(|b| b.dimension),

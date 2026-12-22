@@ -15,6 +15,27 @@ pub enum FilterType {
     Measure,
 }
 
+impl FilterType {
+    /// A filter on a measure is a measure filter unless its operator is `measureFilter`.
+    pub(super) fn of(is_measure: bool, operator: &FilterOperator) -> Self {
+        if is_measure && !matches!(operator, FilterOperator::MeasureFilter) {
+            Self::Measure
+        } else {
+            Self::Dimension
+        }
+    }
+
+    /// The type two conditions of one group agree on; `None` is a condition without filters.
+    pub(super) fn common(a: Option<Self>, b: Option<Self>) -> Result<Option<Self>, CubeError> {
+        match (a, b) {
+            (Some(a), Some(b)) if a != b => Err(CubeError::user(
+                "You cannot use dimension and measure in same condition".to_string(),
+            )),
+            (a, b) => Ok(a.or(b)),
+        }
+    }
+}
+
 /// Filter on a single member; thin wrapper over `TypedFilter`.
 // TODO: temporary compatibility proxy — collapse into TypedFilter
 // and update FilterItem consumers.

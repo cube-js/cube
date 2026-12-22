@@ -2,7 +2,7 @@
 //! the member to what the stage planner reads, and when an invalid one is reported.
 
 use super::{tree, Filters};
-use crate::planner::filter::FilterItem;
+use crate::planner::filter::{FilterItem, IncludeFilters};
 use crate::planner::{MemberSymbol, MultiStageFilter};
 use crate::tests::contract::table::check_table;
 use std::rc::Rc;
@@ -62,20 +62,21 @@ fn test_included() {
     let model = Filters::new("include");
     check_table("included", INCLUDED, |member, expected, cells| {
         let filter = directive(&model.member(member));
+        let included = IncludeFilters::compile(&filter.include, &model.query_tools()).unwrap();
         let trees = |items: &[FilterItem]| items.iter().map(tree).collect::<Vec<_>>();
         cells.eq(
             "dimension",
-            trees(&filter.include_dimension),
+            trees(&included.dimension),
             expected.dimension.iter().map(|t| t.to_string()).collect(),
         );
         cells.eq(
             "time",
-            trees(&filter.include_time_dimension),
+            trees(&included.time_dimension),
             expected.time.iter().map(|t| t.to_string()).collect(),
         );
         cells.eq(
             "measure",
-            trees(&filter.include_measure),
+            trees(&included.measure),
             expected.measure.iter().map(|t| t.to_string()).collect(),
         );
     });
@@ -102,26 +103,26 @@ const INVALID: &[(&str, (Step, &str))] = &[
     ),
     (
         "base.unknown_operator",
-        (Step::Symbol, "Unknown filter operator matches"),
+        (Step::Planning, "Unknown filter operator matches"),
     ),
     (
         "base.mixed_group",
         (
-            Step::Symbol,
+            Step::Planning,
             "You cannot use dimension and measure in same condition",
         ),
     ),
     (
         "base.bad_date",
         (
-            Step::Symbol,
+            Step::Planning,
             "Can't parse date '01/02/2024'. Use an absolute date or one of: this / last / next <unit>, last / next <n> <units>, today, yesterday, tomorrow",
         ),
     ),
     (
         "base.bad_number",
         (
-            Step::Symbol,
+            Step::Planning,
             "Invalid value 'abc' in a filter on the number member 'base.col_number': expected a decimal number such as 42, -1.5 or 1e3",
         ),
     ),
