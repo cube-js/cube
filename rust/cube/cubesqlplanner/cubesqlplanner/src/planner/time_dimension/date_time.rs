@@ -51,6 +51,32 @@ pub fn shift_bound_wall_clock(
     ))
 }
 
+/// [`shift_bound_wall_clock`] forward, for the inclusive end of a range that has
+/// to cover everything a window reaching `interval` past it reads.
+///
+/// A month shift clamps the day of month, so either end alone can lose the last
+/// day: Sep 30 plus 3 months is Dec 30, while Jan 31, the exclusive end of
+/// Jan 30, plus 1 month stops before Feb 29. The later of the two covers both.
+pub fn shift_range_end_wall_clock(
+    tz: Tz,
+    date: &str,
+    interval: &Option<String>,
+) -> Result<Option<String>, CubeError> {
+    let interval = match interval.as_deref() {
+        Some(UNBOUNDED_INTERVAL) => return Ok(None),
+        Some(interval) => SqlInterval::from_str(interval)?,
+        None => return Ok(Some(date.to_string())),
+    };
+    let tick = Duration::milliseconds(1);
+    let end = QueryDateTime::from_date_str(tz, date)?;
+    let inclusive = end.add_interval_wall_clock(&interval)?;
+    let exclusive = end
+        .add_duration(tick)?
+        .add_interval_wall_clock(&interval)?
+        .add_duration(-tick)?;
+    Ok(Some(inclusive.max(exclusive).default_format()))
+}
+
 impl QueryDateTime {
     pub fn new(date_time: DateTime<Tz>) -> QueryDateTime {
         QueryDateTime { date_time }
@@ -373,6 +399,48 @@ mod shift_bound_tests {
             "2024-01-13T23:59:59.999000",
             "normalised as a range start instead, which is what the bug did"
         );
+    }
+
+    #[test]
+    fn a_range_end_shifts_to_the_later_of_its_two_clamped_ends() {
+        let shift = |date: &str, interval: &str| {
+            shift_range_end_wall_clock(Tz::UTC, date, &Some(interval.to_string()))
+                .unwrap()
+                .unwrap()
+        };
+
+        // Only the exclusive end keeps the last day.
+        for interval in ["3 month", "1 quarter"] {
+            assert_eq!(
+                shift("2024-09-30T23:59:59.999", interval),
+                "2024-12-31T23:59:59.999"
+            );
+        }
+        assert_eq!(
+            shift("2023-02-28T23:59:59.999", "1 year"),
+            "2024-02-29T23:59:59.999"
+        );
+        // Only the inclusive end does.
+        assert_eq!(
+            shift("2024-01-30T23:59:59.999", "1 month"),
+            "2024-02-29T23:59:59.999"
+        );
+        // Nothing to clamp.
+        assert_eq!(
+            shift("2024-02-29T23:59:59.999", "7 day"),
+            "2024-03-07T23:59:59.999"
+        );
+    }
+
+    #[test]
+    fn a_range_end_without_a_finite_interval_is_not_shifted() {
+        let date = "2024-09-30T23:59:59.999";
+        let shift = |interval: Option<&str>| {
+            shift_range_end_wall_clock(Tz::UTC, date, &interval.map(str::to_string)).unwrap()
+        };
+
+        assert_eq!(shift(None), Some(date.to_string()));
+        assert_eq!(shift(Some(UNBOUNDED_INTERVAL)), None);
     }
 }
 
