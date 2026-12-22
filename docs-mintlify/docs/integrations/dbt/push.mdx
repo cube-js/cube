@@ -60,6 +60,8 @@ it](#switch-to-the-dbt-model-after-the-merge).
 - On Trino with password or token authentication, select **SSL** on the data
   source (see [SSL](/admin/connect-to-data/data-sources/trino#ssl)). Without
   it, every push at **Compile** or **Build in a validation schema** fails.
+  dbt also verifies the certificate, so use a publicly trusted one or turn
+  verification off as described in [Limitations](/docs/integrations/dbt#limitations).
 
 ## Turn on push
 
@@ -165,9 +167,8 @@ request description (optional)**.
 Click **Push & open pull request**, or **Push commit** in direct-commit mode.
 Cube clones the repository, adds the files, runs `dbt deps` and validates the
 model at the [**Validation level**](#turn-on-push). If validation fails, Cube
-pushes nothing, and the IDE shows the error with an excerpt of dbt's output (see
-[A push fails during validation](#a-push-fails-during-validation)). The
-exception is **Compile** when your warehouse is unreachable or rejects dbt's
+pushes nothing (see [A push fails during
+validation](#a-push-fails-during-validation)). The exception is **Compile** when your warehouse is unreachable or rejects dbt's
 credentials: Cube then [pushes the model validated by **Parse
 only**](#when-compile-falls-back-to-parse-only).
 
@@ -176,8 +177,8 @@ mode, Cube opens the pull request [when your Git host and credential support
 it](#prerequisites). Otherwise, open it from the pushed branch in your Git host.
 
 When the push finishes or fails, you get a **dbt push finished** or **dbt push
-failed** notification in your [inbox](/docs/inbox), with the error if it failed.
-To find it, pick **Model syncs** in **Filter by kind**.
+failed** notification in your [inbox](/docs/inbox). To find it, pick **Model
+syncs** in **Filter by kind**.
 
 </Step>
 
@@ -279,10 +280,10 @@ your [inbox](/docs/inbox). Fix what dbt reports, then push again.
 
 ### A push stops at Compile instead of falling back
 
-A TLS handshake or certificate error doesn't fall back to **Parse only**: dbt's
-output for it contains none of the phrases below, so the push stops. On Trino,
-password or token authentication without **SSL** fails with the same TLS error,
-so the push stops too. See [dbt can't
+On Trino, a TLS handshake or certificate error doesn't fall back to **Parse
+only**: dbt's output for it contains none of the phrases below, so the push
+stops. Password or token authentication without **SSL** fails with the same TLS
+error, so the push stops too. See [dbt can't
 connect to Trino over TLS](/docs/integrations/dbt#dbt-cant-connect-to-trino-over-tls).
 
 To [fall back](#when-compile-falls-back-to-parse-only), Cube needs
