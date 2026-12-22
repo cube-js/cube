@@ -724,7 +724,7 @@ Takes an object, or a function that returns one for a request context.
 | `continueWaitTimeout` | Seconds a request waits for a query's result before the API answers `Continue wait` and the client asks again. From `1` to `90`: `0` counts as `10`. | `10` |
 | `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. A query to a rollup with [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range) can still run on the data source; see [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode). Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
 | `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/api-reference/data/readiness-check) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
-| `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [cube's][ref-schema-cube-ref-refresh-key] or a [pre-aggregation's][ref-pre-aggregations-refresh-key] `refresh_key` query, or of a pre-aggregation's [build range][ref-pre-aggregations-build-range] queries, before it runs it again. `0` counts as unset. | For a refresh key with `sql` and `every`: the `every` interval. With `every` only: a tenth of it, at most `300`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino. For build range queries: `86400` |
+| `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [cube's][ref-schema-cube-ref-refresh-key] or a [pre-aggregation's][ref-pre-aggregations-refresh-key] `refresh_key` query, a [refresh group's][ref-schema-cube-ref-refresh-groups] `watermark` query, or a pre-aggregation's [build range][ref-pre-aggregations-build-range] queries before it runs the query again. `0` counts as unset. | For a `refresh_key` or `watermark` with `sql` and `every`: the `every` interval. For a `refresh_key` with `every` only: a tenth of it, at most `300`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino. For build range queries: `86400` |
 | `queryCacheOptions.backgroundRenew` | If `true`, every query uses the `stale-while-revalidate` [cache mode][ref-cache-control]: Cube returns the cached result and refreshes it in the background. | `false` |
 | `queryCacheOptions.queueOptions` | The queue that runs queries against the data source. See the queue options below. | |
 | `preAggregationsOptions.queueOptions` | The queue that runs pre-aggregation builds against the data source. See the queue options below. | |
@@ -995,7 +995,9 @@ an instance with `CUBEJS_REFRESH_WORKER=true` runs the refresh worker.
 
 The time zones that the refresh worker builds pre-aggregations for, in the [TZ
 Database Name][link-wiki-tz] format, e.g., `America/Los_Angeles`. The default is
-`UTC`. Cube fails to start if a name in the list isn't valid.
+`UTC`. Cube fails to start if a name you list isn't valid, in the option or in
+`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`. Names a function returns aren't checked at
+startup.
 
 Outside development mode, API instances don't build pre-aggregations by default.
 So a query that a rollup with a time dimension would serve fails with *No
@@ -1004,7 +1006,6 @@ pre-aggregation partitions were built yet* when its time zone isn't listed. See
 sets
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range),
 a query that filters the time dimension by date runs on the data source instead.
-A query without such a filter still fails.
 
 Takes a list, or a function that returns a list for a request context, so that
 each tenant gets its own time zones:
@@ -2188,6 +2189,7 @@ environment variable. The option takes precedence.
 [ref-pre-aggregations-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-pre-aggregations-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-schema-cube-ref-refresh-key]: /reference/data-modeling/cube#refresh_key
+[ref-schema-cube-ref-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-sec-ctx]: /docs/data-modeling/access-control/context
 [ref-jwt-generation]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-schema-ref-datasource]: /reference/data-modeling/cube#data_source
