@@ -137,8 +137,8 @@ see [Troubleshooting](#the-build-fails-with-a-vector-toml-error).
 Cube reads only the `[sinks.*]` tables of `vector.toml`. For each sink, it
 creates the sources and transforms that collect the inputs you list, so any
 `[sources.*]` or `[transforms.*]` table you write is ignored. A sink can't take
-your own transform as an input either: its `inputs` accept only the names listed
-on this page. Every other option of a sink goes to Vector as you wrote it, except
+your own transform as an input either: its `inputs` accept only the names of
+Cube's own inputs. Every other option of a sink goes to Vector as you wrote it, except
 for the options Cube handles itself:
 
 | Option | What it does |
@@ -235,8 +235,9 @@ production environment of the deployment.
 | `chat-history` | [Chat history export](#chat-history-export). |
 | `pre-aggregation-builds` | [Pre-aggregation builds export](#pre-aggregation-builds-export). |
 
-List the inputs of every sink. A sink without `inputs` receives every input
-except `chat-history` and `pre-aggregation-builds`, metrics included.
+List the inputs of every sink. A sink without `inputs`, or with an empty list,
+receives every input except `chat-history` and `pre-aggregation-builds`, metrics
+included.
 
 For Cube Store logs, choose the severity levels with the `levels` option of the
 sink's `cubestore` table:
@@ -461,9 +462,9 @@ Query History export sends each request from [Query History][ref-query-history]
 to a sink. Use it to keep the history for longer and analyze it in your own
 tools, for example:
 
-* Find queries that don't hit pre-aggregations.
-* Alert on queries that take longer than a set duration.
-* Attribute usage to users and charge teams back.
+- Find queries that don't hit pre-aggregations.
+- Alert on queries that take longer than a set duration.
+- Attribute usage to users and charge teams back.
 
 <iframe
   width="100%"
@@ -502,7 +503,8 @@ To keep personal data out of your monitoring tools, turn on **Redact filter
 values in Query History Export** on the **Monitoring integrations** page and
 click **Apply**. With it,
 the `api_query` field has every filter value, and every string literal in a SQL
-API query, replaced with `redacted`. Member names, numbers, and date ranges stay.
+API query, replaced with `redacted`. Member names stay, and so do numbers in a
+SQL API query and date ranges in other queries.
 A SQL statement that can't be parsed is exported as is, and so is the
 `security_context` field.
 
@@ -735,9 +737,9 @@ detection fails, until you choose an approved one.
 Pre-aggregation builds export sends the result of each
 [pre-aggregation][ref-preaggs] build to a sink, for example, to:
 
-* Alert on pre-aggregations that fail to build.
-* Track build durations over time.
-* Keep build history for longer than [Build History][ref-build-history] shows it.
+- Alert on pre-aggregations that fail to build.
+- Track build durations over time.
+- Keep build history for longer than [Build History][ref-build-history] shows it.
 
 Pre-aggregation builds export needs the **Medium (Up to 50 GB/mo)** [Monitoring
 Integrations tier](/admin/account-billing/pricing#monitoring-integrations-tiers),
@@ -804,9 +806,15 @@ Cube checks `vector.toml` during each build and fails the build when the file:
 
 - isn't valid TOML;
 - has no `[sinks.*]` tables;
-- has a sink of the `file` or `blackhole` type.
+- has a sink of the `file` or `blackhole` type;
+- has a sink whose `inputs` isn't a list, such as `inputs = "metrics"` instead of
+  `inputs = [ "metrics" ]`;
+- has a sink whose `inputs` lists names, but none that Cube accepts, for example
+  because the only name is misspelled.
 
-The build log names the problem. Fix the file and commit it again.
+The build log names the problem, such as `Sink "datadog" has no supported
+inputs`. Fix the file and commit it again. For the names to use in `inputs`, see
+[Inputs for logs](#inputs-for-logs) and [Inputs for metrics](#inputs-for-metrics).
 
 ### `This feature is available only for deployments with dedicated infrastructure` {#dedicated-infrastructure-only}
 
@@ -820,7 +828,9 @@ Check the following:
 
 - **Enable Vector** is on, and the latest build of the production branch
   succeeded after you committed `vector.toml`.
-- The sink lists the input in `inputs`, spelled as on this page.
+- The sink lists the input in `inputs`, spelled as on this page. When Cube
+  accepts at least one name in the list, it drops the misspelled ones without an
+  error, and the build succeeds.
 - For chat history, **Export chat history** is on.
 - Each environment variable that the sink references exists in the deployment
   and starts with `CUBE_CLOUD_MONITORING_`. An unset variable becomes an empty
@@ -835,13 +845,6 @@ Check the following:
   Base64-encoded JSON key. See [Nothing arrives in the
   bucket][ref-gcs-troubleshooting].
 - The [Vector agent's logs](#vector-agent-logs) show no error from the sink.
-
-## Limitations
-
-- Cube drops a name in `inputs` that isn't an input. If none of the names is an
-  input, the sink gets the same inputs as a sink without `inputs`, Query History
-  included. Check the spelling of every input name.
-
 
 [ref-autosuspend]: /admin/deployment/auto-suspension#effects-on-experience
 [vector]: https://vector.dev/
