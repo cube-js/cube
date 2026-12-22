@@ -200,7 +200,9 @@ These rules decide whether a rollup's time dimension serves a query:
   `dimensions`. A date range in `timeDimensions` without a `granularity` only
   filters, so the rules above apply to it.
 - **Time zone.** The time zone doesn't decide whether a rollup matches, but
-  period boundaries depend on it, so Cube builds a separate copy of a rollup
+  period boundaries depend on it. A rollup that converts no values to the
+  query's time zone has one table that serves every time zone. Cube builds a
+  separate copy of a rollup that does, such as one with a time dimension,
   for each time zone. The refresh worker builds copies for the time zones in
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
   by default. A query in a time zone with no built copy still uses the rollup

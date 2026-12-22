@@ -70,10 +70,12 @@ Picking an account-wide time zone, or letting users pick their own, changes numb
 A user whose queries move to another time zone sees different daily, weekly and monthly
 totals, because the days split at another midnight.
 
-Cube builds a copy of each pre-aggregation for each time zone in
+Cube builds a copy of a pre-aggregation that converts values to the query's time zone,
+such as one with a time dimension, for each time zone in
 [`scheduled_refresh_time_zones`](/reference/configuration/config#scheduled_refresh_time_zones),
-`UTC` by default. Add every time zone your users query in. Otherwise their queries that
-use pre-aggregations [fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
+`UTC` by default. Other pre-aggregations have one table that serves every time zone. Add
+every time zone your users query in. Otherwise their queries that use such pre-aggregations can
+[fail in production](/docs/pre-aggregations/matching-pre-aggregations#common-pitfalls).
 
 While **Enable user time zones** is off, every query from Cube's interface and agent runs
 in the deployment's default time zone, unless an API caller passes a zone (see
