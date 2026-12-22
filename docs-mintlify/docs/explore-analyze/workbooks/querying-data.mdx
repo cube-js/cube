@@ -413,11 +413,12 @@ on dashboards too. To go back to the data model's format, click **Reset**
 
 ## Result freshness and provenance
 
-The leaf icon next to the results shows how recently their data was refreshed.
-Its color shows the data's age: green under 5 minutes, yellow under an hour,
-light brown under a day, and dark brown after that. Hover over it to see the
-refresh time, such as "Refreshed 5 minutes ago". A gray leaf means Cube can't
-tell when the data was refreshed, and a red one that the last run failed.
+The freshness indicator, a refresh icon next to the results, shows how recently
+their data was refreshed. Its color shows the data's age: green under 5 minutes,
+yellow under an hour, light brown under a day, and dark brown after that. Hover
+over it to see the refresh time, such as "Refreshed 5 minutes ago". A gray icon
+means Cube can't tell when the data was refreshed, and a red one that the last
+run failed.
 
 <iframe
   width="100%"
@@ -438,15 +439,18 @@ also says where the result came from:
 - **Queried your database directly** — the query ran in your data source.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the leaf's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the leaf's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
 </Frame>
 
-Click the leaf for its actions. **Refresh** runs the query again. **Open in
+Click the icon for its actions. **Refresh** runs the query again. **Open in
 Query History** opens the request behind the result, if you have access to
 Query History.
 
-{/* TODO: screenshot — the leaf's popover with Refresh and Open in Query History */}
+In an embedded published dashboard, a chart can't be refreshed from its
+freshness indicator, so the icon there has no border and no **Refresh**.
+
+{/* TODO: screenshot — the freshness indicator's popover with Refresh and Open in Query History */}
 
 ## Inspecting queries
 
