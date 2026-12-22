@@ -72,6 +72,15 @@ cubes:
             type: prior
             sql: "{CUBE}.prev_year_date"
 
+      - name: fiscal_date
+        sql: "{CUBE}.date_val"
+        type: time
+
+        granularities:
+          # A fiscal month running from the 15th to the 14th.
+          - name: month
+            sql: "date_trunc('month', {CUBE}.date_val - interval '14 day') + interval '14 day'"
+
       - name: retail_week_begin
         sql: "{CUBE}.retail_week_begin"
         type: time
@@ -216,6 +225,30 @@ cubes:
           - item_dept
         time_dimension: plain_dates.plain_date
         granularity: week
+
+      # The `sql` fiscal month, without the opt-in.
+      - name: demand_by_fiscal_month
+        type: rollup
+        measures:
+          - gross_demand
+          - cancellations
+        dimensions:
+          - item_dept
+        time_dimension: plain_dates.fiscal_date
+        granularity: month
+
+      # The fiscal month next to the raw date it is defined over.
+      - name: demand_by_fiscal_raw_and_month
+        type: rollup
+        measures:
+          - gross_demand
+          - cancellations
+        dimensions:
+          - item_dept
+          - plain_dates.fiscal_date
+        time_dimensions:
+          - dimension: plain_dates.fiscal_date
+            granularity: month
 
       # Same base time dimension stored at two granularities, one of them the
       # `sql`-overridden week.
