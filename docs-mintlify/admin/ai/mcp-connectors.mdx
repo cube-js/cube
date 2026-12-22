@@ -95,19 +95,20 @@ value before you add it to the data model.
 **When GitHub's limits are reached, the chat keeps working.** GitHub allows 10 code
 searches a minute and doesn't return files larger than 1 MB. When GitHub refuses a
 search or a file for these reasons, Cube answers from a temporary copy of the
-repository's default branch. The answer names the branch and commit it came from. Past
-the limit, the copy answers only a search of one repository: one that names it with
-`repo:owner/name` and uses words, `"phrases"`, `path:`, `filename:`, `extension:` or
-`language:`. GitHub refuses any other search, such as one with `org:`, `OR`, `NOT` or a
-regular expression, and the agent gets a hint to search one repository instead.
+repository's default branch (see [Limitations](#limitations)). The answer names the
+branch and commit it came from. Past the limit, the copy answers a search only when it
+names one repository with `repo:owner/name` and otherwise contains nothing but words,
+`"phrases"` and the `path:`, `filename:`, `extension:` and `language:` qualifiers. Any
+other search, such as one with `org:`, `OR`, `NOT` or a regular expression, gets
+GitHub's error, and the agent gets a hint to search one repository instead.
 
 When making the copy takes more than a few seconds, the agent carries on with other
 work or ends its turn. When the answer arrives in the chat, the agent continues from it.
 
-**Only your chat uses the copy.** Each copy belongs to one chat and one user, and no
-other user's chat reads it. Cube deletes it within an hour, or right away when you
-delete the chat. So after you lose access to a repository in GitHub, the agent can
-answer from its copy for up to an hour. Delete the chat to remove the copy at once.
+**Only your chat uses the copy.** Each copy belongs to one chat and one user. Cube
+deletes it within an hour, or right away when you delete the chat. So after the account
+the connector uses loses access to a repository, the agent can answer from its copy for
+up to an hour.
 
 ## Add a custom connector {#custom-connector}
 
