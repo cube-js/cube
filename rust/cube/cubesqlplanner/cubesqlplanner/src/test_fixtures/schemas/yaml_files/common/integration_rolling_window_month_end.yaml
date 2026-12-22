@@ -9,6 +9,10 @@ cubes:
       - name: created_at
         type: time
         sql: created_at
+        granularities:
+          - name: fiscal_quarter
+            interval: 3 months
+            origin: "2024-02-01"
     measures:
       - name: around_3m_count
         type: count
@@ -31,6 +35,14 @@ cubes:
     pre_aggregations:
       - name: daily
         type: rollup
+        measures:
+          - around_3m_count
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: day
+      - name: daily_external
+        type: rollup
+        external: true
         measures:
           - around_3m_count
         time_dimension: created_at

@@ -135,8 +135,10 @@ impl RollingWindowBounds {
             return Ok(None);
         };
         let tz = self.query_tools.query_tools().timezone();
+        // A base coarser than a day implies a series ending on a period end, so
+        // the shifted end covers the last base bucket the window joins in full.
         let shift_end = |bound: &String| {
-            shift_range_end_wall_clock(tz, bound, &rolling_window.leading)
+            shift_range_end_wall_clock(bound, &rolling_window.leading)
                 .map(|shifted| shifted.unwrap_or_else(|| bound.clone()))
         };
         Ok(Some(SeriesSpan {

@@ -51,14 +51,10 @@ pub fn shift_bound_wall_clock(
     ))
 }
 
-/// [`shift_bound_wall_clock`] forward, for the inclusive end of a range that has
-/// to cover everything a window reaching `interval` past it reads.
-///
-/// A month shift clamps the day of month, so either end alone can lose the last
-/// day: Sep 30 plus 3 months is Dec 30, while Jan 31, the exclusive end of
-/// Jan 30, plus 1 month stops before Feb 29. The later of the two covers both.
+/// [`shift_bound_wall_clock`] forward, for the inclusive end of a range to scan.
+/// A month shift clamps the day of month, so either the inclusive or the exclusive
+/// end alone can lose the last day; the later of the two covers both.
 pub fn shift_range_end_wall_clock(
-    tz: Tz,
     date: &str,
     interval: &Option<String>,
 ) -> Result<Option<String>, CubeError> {
@@ -68,7 +64,9 @@ pub fn shift_range_end_wall_clock(
         None => return Ok(Some(date.to_string())),
     };
     let tick = Duration::milliseconds(1);
-    let end = QueryDateTime::from_date_str(tz, date)?;
+    // UTC keeps the arithmetic on the wall clock: in the query's own zone, the
+    // exclusive end can be a midnight that a DST gap moves to 01:00.
+    let end = QueryDateTime::from_date_str(Tz::UTC, date)?;
     let inclusive = end.add_interval_wall_clock(&interval)?;
     let exclusive = end
         .add_duration(tick)?
@@ -404,7 +402,7 @@ mod shift_bound_tests {
     #[test]
     fn a_range_end_shifts_to_the_later_of_its_two_clamped_ends() {
         let shift = |date: &str, interval: &str| {
-            shift_range_end_wall_clock(Tz::UTC, date, &Some(interval.to_string()))
+            shift_range_end_wall_clock(date, &Some(interval.to_string()))
                 .unwrap()
                 .unwrap()
         };
@@ -436,7 +434,7 @@ mod shift_bound_tests {
     fn a_range_end_without_a_finite_interval_is_not_shifted() {
         let date = "2024-09-30T23:59:59.999";
         let shift = |interval: Option<&str>| {
-            shift_range_end_wall_clock(Tz::UTC, date, &interval.map(str::to_string)).unwrap()
+            shift_range_end_wall_clock(date, &interval.map(str::to_string)).unwrap()
         };
 
         assert_eq!(shift(None), Some(date.to_string()));
