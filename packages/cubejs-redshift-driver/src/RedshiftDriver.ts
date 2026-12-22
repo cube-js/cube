@@ -197,13 +197,20 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
     return tablesSchema;
   }
 
+  /**
+   * Names with characters like a hyphen are valid in Redshift only when quoted.
+   */
+  protected quotePath(...identifiers: string[]): string {
+    return identifiers.map(identifier => this.quoteIdentifier(identifier)).join('.');
+  }
+
   // eslint-disable-next-line camelcase
   private async tablesForExternalSchema(schemaName: string): Promise<{ table_name: string }[]> {
-    return this.query(`SHOW TABLES FROM SCHEMA ${this.credentials.getDbName()}.${schemaName}`, []);
+    return this.query(`SHOW TABLES FROM SCHEMA ${this.quotePath(this.credentials.getDbName(), schemaName)}`, []);
   }
 
   private async columnsForExternalTable(schemaName: string, tableName: string): Promise<QueryColumnsResult[]> {
-    return this.query(`SHOW COLUMNS FROM TABLE ${this.credentials.getDbName()}.${schemaName}.${tableName}`, []);
+    return this.query(`SHOW COLUMNS FROM TABLE ${this.quotePath(this.credentials.getDbName(), schemaName, tableName)}`, []);
   }
 
   /**
@@ -225,7 +232,7 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
    * @override
    */
   public override async getSchemas(): Promise<QuerySchemasResult[]> {
-    const schemas = await this.query<QuerySchemasResult>(`SHOW SCHEMAS FROM DATABASE ${this.credentials.getDbName()}`, []);
+    const schemas = await this.query<QuerySchemasResult>(`SHOW SCHEMAS FROM DATABASE ${this.quotePath(this.credentials.getDbName())}`, []);
 
     return schemas
       .filter(s => !IGNORED_SCHEMAS.includes(s.schema_name))
