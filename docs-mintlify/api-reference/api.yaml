@@ -9738,15 +9738,13 @@ paths:
         - Data Model
       x-mint:
         content: >-
-          Enabling a branch lets its staging environment answer queries at any time at
-          `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`; disabled (the default) it is only
-          active while the branch is viewed in Cube Cloud. Enabled branches are the ones listed by
-          `GET /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
+          Enabling a branch keeps its staging environment available at
+          `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1` even when nobody has the branch
+          selected in Cube Cloud. It still suspends after 10 minutes without requests and resumes on
+          the next one. Disabled (the default), it is available only while someone has the branch
+          selected. Enabled branches are the ones listed by `GET
+          /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
           qualify — personal dev branches and the deploy branch are rejected.
-
-
-          An enabled staging environment still suspends after 10 minutes without requests and
-          resumes on the next one.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge:
     post:
       operationId: approveAndMerge
