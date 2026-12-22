@@ -420,6 +420,8 @@ over it to see the refresh time, such as "Refreshed 5 minutes ago". A gray icon
 means Cube can't tell when the data was refreshed, and a red one that the last
 run failed.
 
+{/* TODO: video — re-record with the refresh icon; this one shows the old leaf icon */}
+
 <iframe
   width="100%"
   height="400"
@@ -439,18 +441,14 @@ also says where the result came from:
 - **Queried your database directly** — the query ran in your data source.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cbbdfa30-b82e-4f78-b998-b60d0e8035ad/-/format/auto/-/quality/smart/result-freshness-light.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/768f2093-cc88-45a7-96d6-a938b0f7e474/-/format/auto/-/quality/smart/result-freshness-dark.png" alt="Workbook result served from a pre-aggregation, with the freshness indicator's tooltip showing Refreshed 10 minutes ago and Served from a pre-aggregation" />
 </Frame>
 
-Click the icon for its actions. **Refresh** runs the query again. **Open in
+Click the icon for its actions. **Refresh** runs the query again, except
+[on an embedded dashboard](/embedding/iframe/dashboards#auto-refresh). **Open in
 Query History** opens the request behind the result, if you have access to
 Query History.
-
-In an embedded published dashboard, a chart's freshness indicator has no
-**Refresh**. To refresh the embedded dashboard, use
-[`autoRefresh`](/embedding/iframe/dashboards#auto-refresh) or the
-[`cube:action:refresh`](/embedding/iframe/events#cube-action-refresh) action.
 
 {/* TODO: screenshot — the freshness indicator's popover with Refresh and Open in Query History */}
 
