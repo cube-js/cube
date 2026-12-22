@@ -133,3 +133,34 @@ async fn test_case_switch_on_calc_group_proxy_with_filter() {
         }
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_case_switch_on_calc_group_proxy_with_unreachable_constant_else() {
+    let ctx = create_context();
+
+    for dimension in ["orders.group_mode", "orders.group_mode_ref"] {
+        let query = formatdoc! {r#"
+            measures:
+              - orders.amount_or_count_constant_else
+            dimensions:
+              - {dimension}
+            order:
+              - id: {dimension}
+        "#};
+
+        ctx.build_sql(&query).unwrap();
+
+        if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+            let rows = result
+                .lines()
+                .skip(2)
+                .map(|row| row.split('|').map(str::trim).collect::<Vec<_>>())
+                .collect::<Vec<_>>();
+            assert_eq!(
+                rows,
+                [["by_category", "15"], ["by_status", "2250.00"]],
+                "{dimension}"
+            );
+        }
+    }
+}
