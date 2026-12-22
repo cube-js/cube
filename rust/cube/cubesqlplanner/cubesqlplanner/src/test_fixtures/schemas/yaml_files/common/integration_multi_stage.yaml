@@ -127,6 +127,10 @@ cubes:
                 - by_status
                 - by_category
 
+          - name: group_mode_ref
+            type: string
+            sql: "{CUBE.group_mode}"
+
           # Case-switch dimension driven by the calc group.
           - name: group_mode_label
             type: string
@@ -977,6 +981,20 @@ cubes:
                       sql: "{CUBE.total_amount}"
                     - value: "pending"
                       sql: "{CUBE.total_amount} * 0.5"
+                else:
+                    sql: "{CUBE.total_amount} * 0"
+
+          # Switches on the calc group through a dimension that proxies it.
+          - name: amount_or_count_by_group_mode
+            type: number
+            multi_stage: true
+            case:
+                switch: "{CUBE.group_mode_ref}"
+                when:
+                    - value: by_status
+                      sql: "{CUBE.total_amount}"
+                    - value: by_category
+                      sql: "{CUBE.count}"
                 else:
                     sql: "{CUBE.total_amount} * 0"
 
