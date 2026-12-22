@@ -1528,6 +1528,10 @@ also queries the data source when:
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
 
+A SQL API [query with pushdown](/reference/core-data-apis/queries#query-with-pushdown)
+can't run on the data source this way. When it would fall back, it fails with an
+error that says so.
+
 A query that doesn't filter the time dimension at all reads the pre-aggregation,
 so it returns only the rows from the start of the first partition to
 `build_range_end`. To get every row, give the query a date range.
