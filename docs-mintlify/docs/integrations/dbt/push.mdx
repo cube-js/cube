@@ -57,6 +57,11 @@ it](#switch-to-the-dbt-model-after-the-merge).
 - Cube opens the pull request for you when the repository is on github.com or
   gitlab.com and you connect with an HTTPS token. With an SSH key or another Git
   host, Cube pushes the branch, and you open the pull request from it.
+- On Trino with password or token authentication, select **SSL** on the data
+  source (see [SSL](/admin/connect-to-data/data-sources/trino#ssl)). Without
+  it, every push at **Compile** or **Build in a validation schema** fails.
+  dbt also verifies the certificate, so use a publicly trusted one or turn
+  verification off as described in [Limitations](/docs/integrations/dbt#limitations).
 
 ## Turn on push
 
@@ -82,7 +87,7 @@ or a commit.
 | Setting | What it does |
 | --- | --- |
 | **Models path** | The folder in the dbt project for pushed models. `models/marts/cube/` by default. |
-| **Validation level** | Choose **Parse only**, **Compile (recommended)** or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. See [When Compile falls back to Parse only](#when-compile-falls-back-to-parse-only). |
+| **Validation level** | The dbt check a model must pass before Cube pushes it. **Parse only** runs `dbt parse`, which doesn't connect to your warehouse. **Compile (recommended)**, the default, also compiles the model against your warehouse. **Build in a validation schema** runs the model and its tests in the **Validation schema**, so it also catches SQL that compiles but fails to run, and failing tests. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**; the other warehouses support all three. |
 | **Validation schema** | For **Build in a validation schema**, use an existing schema where Cube can create and drop temporary relations. Cube never creates or drops the schema itself. On Trino, enter only the schema name within the [data source's catalog](/docs/integrations/dbt/generated-cubes#table-and-schema), such as `cube_validation` for `hive.cube_validation`. |
 | **How changes land** | **Open a pull request (recommended)** pushes a new `cube/dbt-push/…` branch for review. **Commit directly to a branch** commits to **Target branch**, after the same validation. |
 | **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
@@ -101,20 +106,24 @@ Then click **Save dbt settings**.
 
 ### When Compile falls back to Parse only
 
-After a successful `dbt parse`, Cube can push a model even if `dbt compile`
-fails. On every warehouse that supports **Compile**, Cube falls back to
-**Parse only** when the dbt output contains `Database Error` or
-`Connection Error` and one of the phrases below. Case doesn't matter.
+If dbt can't connect to your warehouse or log in to it during **Compile**,
+Cube still pushes the model, validated by **Parse only**, so a warehouse outage
+doesn't block your push. Cube recognizes these failures only by [phrases in
+dbt's output](#a-push-stops-at-compile-instead-of-falling-back). If your
+warehouse words its error differently, the push stops. The model that lands
+hasn't been compiled, so let your dbt CI check the pull request before you
+merge it. When Cube opens the pull request, its description says that
+`dbt compile` didn't run because the warehouse connection was unavailable.
 
-| Failure | Message in the dbt output |
-| --- | --- |
-| Connection failed | `could not connect` or `connection refused` |
-| Timeout | `connection timed out` or `timeout expired` |
-| Host name lookup failed | `name or service not known` or `no such host` |
-| Authentication failed | `authentication failed` |
+Nothing records the fallback for a direct commit, or for a branch you open the
+pull request from yourself. After a direct commit with **Compile** selected,
+run `dbt compile` on **Target branch** once your warehouse is reachable, or let
+your dbt CI check it. The same fallback applies when you [ask the agent to
+push](#ask-the-agent-to-push).
 
-Other errors, including TLS handshake and certificate errors, stop the push.
-A failed **Build in a validation schema** also stops the push.
+Any other error stops the push, such as a model error or a failed **Build in a
+validation schema** (see [A push stops at Compile instead of falling
+back](#a-push-stops-at-compile-instead-of-falling-back)).
 
 ## Push a cube
 
@@ -159,8 +168,11 @@ request description (optional)**.
 
 Click **Push & open pull request**, or **Push commit** in direct-commit mode.
 Cube clones the repository, adds the files, runs `dbt deps` and validates the
-model. A failed check stops the push and shows dbt's output, except when
-[**Compile** falls back to **Parse only**](#when-compile-falls-back-to-parse-only).
+model at the [**Validation level**](#turn-on-push). If validation fails, Cube
+pushes nothing (see [A push fails during
+validation](#a-push-fails-during-validation)). The exception is **Compile** when dbt can't connect
+to your warehouse or log in to it: Cube then [pushes the model validated by **Parse
+only**](#when-compile-falls-back-to-parse-only).
 
 After validation, Cube pushes the branch or direct commit. In pull request
 mode, Cube opens the pull request [when your Git host and credential support
@@ -259,6 +271,36 @@ Each push from the push dialog adds two files to the models path:
 When the agent pushes a cube, it starts from the same draft, then adapts it to
 your project's conventions, so its file names and where it puts the model's
 properties can differ.
+
+## Troubleshooting
+
+### A push fails during validation
+
+The error names the dbt command that failed and shows an excerpt of dbt's
+output. You see it in the IDE and in the **dbt push failed** notification in
+your [inbox](/docs/inbox). Fix what dbt reports, then push again.
+
+### A push stops at Compile instead of falling back
+
+On Trino, a TLS handshake or certificate error doesn't fall back to **Parse
+only**: dbt's output for it contains none of the phrases below, so the push
+stops. Password or token authentication without **SSL** fails with the same TLS
+error, so the push stops too. See [dbt can't
+connect to Trino over TLS](/docs/integrations/dbt#dbt-cant-connect-to-trino-over-tls).
+
+To [fall back](#when-compile-falls-back-to-parse-only), Cube needs
+`Database Error` or `Connection Error` and one of these phrases in dbt's
+output. Case doesn't matter.
+
+| Failure | Phrase in dbt's output |
+| --- | --- |
+| Connection failed | `could not connect` or `connection refused` |
+| Timeout | `connection timed out` or `timeout expired` |
+| Host name lookup failed | `name or service not known` or `no such host` |
+| Authentication failed | `authentication failed` |
+
+Cube decides by these phrases alone, so that a model error never lowers the
+validation level.
 
 ## Limitations
 
