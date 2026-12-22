@@ -328,9 +328,16 @@ gcloud projects add-iam-policy-binding <project-id> \
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
 your data model reads. If Cube writes pre-aggregations to BigQuery, also
-grant it `roles/bigquery.dataEditor` on the pre-aggregations dataset. To let
-Cube create that dataset instead, grant `roles/bigquery.user` rather than
-`roles/bigquery.jobUser`, as in [BigQuery](#bigquery).
+grant the member `roles/bigquery.dataEditor` on the pre-aggregations dataset.
+
+To let Cube create that dataset instead, grant `roles/bigquery.user` rather
+than `roles/bigquery.jobUser`, as in [BigQuery](#bigquery). Do that only if
+one deployment writes to the dataset. BigQuery makes the creator the
+dataset's owner, and with direct federation the creator is the token's `sub`,
+such as `cube:deployment:<deployment-id>`, not the member. Other deployments
+that write to the same dataset get no access to it. For several deployments,
+create the dataset yourself and grant the member `roles/bigquery.dataEditor`
+on it.
 
 A `principalSet` member goes into a dataset's access list. For each dataset,
 export its metadata:
