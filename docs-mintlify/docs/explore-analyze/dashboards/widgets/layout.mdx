@@ -57,7 +57,18 @@ A stack carries its children with it when you move, resize, or delete it ([what 
 
 A new stack has no title. Its gear menu (`⚙`) carries **Add title** — **Edit title** once it has one — and **Delete stack**; titles work as they do [on a grid](#grid).
 
-{/* TODO: screenshot — selected untitled horizontal stack of three KPI charts, with the Move stack grip in the middle of its top edge and Add widget on its last row */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5776362c-bd28-4e4d-a1fa-8bbc8ad05831/-/format/auto/-/quality/smart/stack-selected-light.png"
+    alt="Selected untitled horizontal stack of three text widgets in the dashboard builder, with its grip in the middle of its top edge and Add widget on its last row"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/43ea1ae9-cb9e-44e0-8823-3ebc077d3c8f/-/format/auto/-/quality/smart/stack-selected-dark.png"
+    alt="Selected untitled horizontal stack of three text widgets in the dashboard builder, with its grip in the middle of its top edge and Add widget on its last row"
+  />
+</Frame>
 
 ## Grid
 
@@ -75,7 +86,18 @@ A grid with widgets in it is exactly as tall as they are, plus a row for its tit
 
 A grid with a title moves by its title strip. An untitled grid shows a grip in the middle of its top edge while you hover or select it: drag the grip to move the grid, or click it to select the grid.
 
-{/* TODO: screenshot — hovered untitled grid holding two charts, with the move grip in the middle of its top edge and Add widget on its last row */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/dc70e73e-d8e3-4b50-a5de-e0a168ecb8b4/-/format/auto/-/quality/smart/grid-hovered-light.png"
+    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip in the middle of its top edge and Add widget on its last row"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/a2addb68-7eba-47aa-8bef-51cff21d1ae9/-/format/auto/-/quality/smart/grid-hovered-dark.png"
+    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip in the middle of its top edge and Add widget on its last row"
+  />
+</Frame>
 
 A selected grid has a resize grip on its right edge, which changes only its width. Narrow the grid and its widgets wrap onto new rows to fit; widen it again and they return to the cells they had, unless you moved one in the meantime. A grid can't get narrower than 2 columns, or than the widest minimum among its widgets ([Widget size](/docs/explore-analyze/dashboards/widgets#widget-size)).
 
@@ -163,13 +185,22 @@ Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a
 
 In the dashboard builder, every widget and every container shows its gear (`⚙`) in its top-right corner. Where a widget's corner meets the corner of the container holding it, one gear serves them all, with the items of each, the innermost first. When the menu holds items for two or more of them, each one's items sit under a heading that names its type or, for a tab, the tab's title; when every item belongs to one widget, the menu lists them with no heading. Hover a heading to outline the widget or container it belongs to, and click the heading to select it, however deep it sits; a tab's heading selects its tabs container, showing that tab. A tab has no gear items of its own: rename and delete a tab from its menu in the [tab strip](#tabs).
 
-{/* TODO: screenshot — gear menu of a chart in the top-right corner of a grid, with a Chart section and a Grid section holding Add title and Delete grid */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/aa1ddff5-10ca-40f2-b868-293834433606/-/format/auto/-/quality/smart/merged-gear-light.png"
+    alt="Gear menu of a table chart in the top-right corner of an untitled grid, with the Chart heading over the chart’s items and the Grid heading over Add title and Delete grid"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/b68059c1-46d2-4218-8411-c5583587760b/-/format/auto/-/quality/smart/merged-gear-dark.png"
+    alt="Gear menu of a table chart in the top-right corner of an untitled grid, with the Chart heading over the chart’s items and the Grid heading over Add title and Delete grid"
+  />
+</Frame>
 
 Press <kbd>Esc</kbd> to select the container around the selected widget: a widget in a grid, a stack or a tab selects its grid, stack or tabs container, and a nested container selects the container holding it. On a widget that sits on the dashboard itself, <kbd>Esc</kbd> clears the selection.
 
 While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. It takes no room of its own: it lies over the container and is gone once you move away. Where containers are nested, the innermost one under the pointer shows it. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
-
-{/* TODO: screenshot — hovered grid with Add widget on its last row */}
 
 ## Nesting containers
 
@@ -181,7 +212,18 @@ Two placements are never allowed at any depth: a **grid** or a **tabs container*
 
 When a container refuses a widget for one of the reasons below, Cube doesn't send the widget back. It adds the widget to the dashboard itself, directly below the container, or below the outermost container holding it when the container is nested, and shows a warning that names the reason, followed by *Added to the dashboard below it instead.* This holds whether you drag the widget in from the toolbar or move it from elsewhere on the dashboard, including out of another container, and wherever over the container you release it.
 
-{/* TODO: screenshot — warning in the dashboard builder: A grid can't be placed inside a stack. Added to the dashboard below it instead. */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/54786996-e6ce-4163-adf1-091cd404594d/-/format/auto/-/quality/smart/refused-widget-light.png"
+    alt="Warning in the dashboard builder: A grid can’t be placed inside a stack. Added to the dashboard below it instead."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/6a3387da-3e39-426f-b0c7-cc5caa42f352/-/format/auto/-/quality/smart/refused-widget-dark.png"
+    alt="Warning in the dashboard builder: A grid can’t be placed inside a stack. Added to the dashboard below it instead."
+  />
+</Frame>
 
 | The widget dropped | Warning |
 | --- | --- |
