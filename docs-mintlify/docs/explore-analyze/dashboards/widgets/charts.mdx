@@ -79,12 +79,12 @@ To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a pub
 
 ### See a chart's numbers in the workbook {#filters-carried-into-the-workbook}
 
-When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] and [cross-filters][ref-cross-filtering] come with it. The tab shows the same slice of data as the chart, so you can check its numbers there. The slice is different when a cross-filter on several periods of a date [becomes one range][ref-cross-filters-carried], or when a filter [isn't carried](#limitations).
+When you open a chart in the workbook, from a published dashboard or from the builder, the dashboard's [filters][ref-filters] come with it. From a published dashboard, its [cross-filters][ref-cross-filtering] come too. The tab shows the same slice of data as the chart, so you can check its numbers there. The slice is different when a cross-filter on several periods of a date [becomes one range][ref-cross-filters-carried], or when the tab's query has changed since the dashboard was last published.
 
 The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
 
 - They apply to the results on screen and aren't saved to the tab. Publishing the dashboard again doesn't add them to the chart.
-- You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the control or cross-filter on the dashboard and open the chart again.
+- You can't change their values in the workbook. To look at another value, change the control or cross-filter on the dashboard and open the chart again.
 - **Clear filter** on a carried filter removes it for the rest of the session. Opening the chart from the dashboard again brings the current values back.
 
 <Frame>
@@ -93,6 +93,8 @@ The carried filters show in the tab's filter bar, but they aren't the tab's own 
 </Frame>
 
 When the tab already filters the same field, both filters apply, as they do on the dashboard. A carried filter that repeats one of the tab's filters exactly isn't shown.
+
+A filter that [fills a SQL parameter][ref-parameter-filters] carries its value too, on a violet chip of its own. The tab runs with that value instead of its own until you clear the chip or set a new value on the tab. To try another value, change the filter on the dashboard and open the chart again, or [set the tab's own value][ref-parameter-values] in the **Parameters** section of the data pane. The tab saves that value and runs with it in the workbook. On the dashboard, the filter's value still replaces the tab's.
 
 Only filters and cross-filters are carried. A tab opened this way keeps its own time granularity and fields, whatever the dashboard's [time granularity switchers and field switchers][ref-switchers] are set to.
 
@@ -190,7 +192,6 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 
   To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard.
-- **Edit in workbook** doesn't carry a filter that [fills a SQL parameter][ref-parameter-filters], or any filter on a chart built on an [advanced semantic query][ref-advanced-queries]. When two filters, or a filter and a cross-filter, apply to the same field of a chart, it carries only one of them. To see the chart's numbers with all its filters, open it with [**Explore**][ref-explore-chart] instead.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
@@ -204,6 +205,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-cant-take-switch]: /docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-parameter-values]: /docs/explore-analyze/workbooks/sql-parameters#setting-a-reports-value
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
