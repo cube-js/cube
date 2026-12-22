@@ -105,10 +105,10 @@ Export**. Turn it on and click **Apply** to strip filter values from exported
 queries. See [Query
 History export](#query-history-export). If chat history export is activated for
 your account, the card also shows **Export chat history**, which sends AI chats
-to your sinks, and then **Redact personal information in exported chats**, which
-keeps personal information out of them. See [Chat history
-export](#chat-history-export) and [Redact personal
-information](#redact-personal-information).
+to your sinks. See [Chat history export](#chat-history-export). To keep personal
+information out of exported chats, turn on redaction in **Settings →
+Configuration**, as [Redact personal information](#redact-personal-information)
+describes.
 
 Vector stops while the deployment is
 [auto-suspended][ref-autosuspend], so nothing is exported during that time.
@@ -569,6 +569,9 @@ To set up chat history export:
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
    export](#query-history-export), turn on **Export chat history**, and click
    **Apply**. Without both settings, no chat records reach any sink.
+
+   {/* TODO: screenshot — Configuration card on the Monitoring integrations page with the Monitoring Integrations Tier set to Medium and Export chat history turned on */}
+
 2. Add the `chat-history` input to a sink. A sink without `inputs` doesn't
    export chat history.
 
@@ -660,10 +663,18 @@ other turns and for feedback records.
 ### Redact personal information
 
 Turn on redaction to keep names, email addresses, phone numbers and other
-personal information that users type or the agent returns out of your sinks.
-Cube redacts only the exported copy: the chats in Cube stay unchanged.
+personal information that users type or the agent returns out of your sinks and
+out of the [Chat History API][ref-chat-history-api-redaction]. Cube redacts
+only what it exports and what the API returns: the chats in Cube stay unchanged.
 
-With **Export chat history** on, turn on **Redact personal information in
+Redaction is available once [chat history export](#chat-history-export), which
+is in preview, is activated for your account. The plan requirement and the
+[prerequisites](#prerequisites) of monitoring integrations don't apply to it:
+you can use it on any plan, in a deployment of any type, on any infrastructure,
+without Vector or **Export chat history**.
+
+Go to **Settings → Configuration** in your deployment. In the [**Configuration
+flags**][ref-config-flags] section, turn on **Redact personal information in
 exported chats**, choose a **Redaction model**, and click **Apply**. The default
 model is **Claude Haiku 5.5**. You can also choose **GPT-6 Luna**, **Claude
 Sonnet 5.5** or **Claude Opus 5**. Cube hosts all of them. When you turn
@@ -671,10 +682,23 @@ redaction on or off or change the redaction model, a turn that is running when
 you click **Apply** isn't exported, so that no turn goes out under redaction
 settings other than the ones it started with.
 
+<Note>
+
+**Redact personal information in exported chats** and **Redaction model** used to
+be in **Settings → Monitoring integrations**.
+
+</Note>
+
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26e85f8a-5e39-4a3c-a1ab-6a176402ab68/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8db0d09d-bd68-4bde-acb1-0ef31e0eeb91/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/01dea84b-6d99-4a7f-a134-11adedc987e3/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ced3a74e-7116-4773-918e-d800649fcfe7/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
 </Frame>
+
+The rules below describe exported records. The API redacts text and SQL the same
+way, but it also withholds some fields and refuses some filters. For a turn that
+Cube can't redact, the API can return `null` where an exported record has
+`[REDACTED]`. See [Read chats with redaction
+on][ref-chat-history-api-redaction].
 
 Redacted records have the same fields as other records, and no field marks them
 as redacted. Cube changes their values as follows, and replaces more in the
@@ -730,7 +754,8 @@ too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
 and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
 in **Redaction model**, and you can't apply the settings with it. If the model
 you chose loses its approval later, Cube exports every turn as it does when
-detection fails, until you choose an approved one.
+detection fails, until you choose an approved one. The API returns every turn as
+it does [when Cube can't redact it][ref-chat-history-api-redaction].
 
 ## Pre-aggregation builds export
 
@@ -888,6 +913,8 @@ Check the following:
 [ref-limits-export]: /admin/deployment/limits#data-exported-via-monitoring-integrations
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
+[ref-chat-history-api-redaction]: /admin/monitoring/chats-history#read-chats-with-redaction-on
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-evals]: /admin/ai/evals
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs

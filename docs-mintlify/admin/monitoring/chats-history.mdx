@@ -148,13 +148,50 @@ team][ref-support] to turn it on.
 
 - To find chats, use [List chat threads][ref-chat-history-api]. To list the
   chats of one dashboard, filter it by `dashboardPublicId`. You can repeat the
-  parameter up to 100 times.
+  parameter up to 100 times. With [redaction](#read-chats-with-redaction-on)
+  on, some filters return `400`.
 - To read one chat, use [Get a chat thread][ref-chat-thread-api] with its
   `chatId`. It returns every turn of the chat: the prompt, the answer, and each
   query the agent ran, with its SQL.
 
 To send every chat turn to your own monitoring tools as it happens, use [chat
 history export][ref-chat-history-export].
+
+### Read chats with redaction on
+
+Turn on [redaction][ref-redaction] to keep names, email addresses and other
+personal information out of the chats you read through the API, for example for
+an audit or an analysis. The API redacts each turn with the same rules and
+redaction model as chat history export, and the chats in Cube stay unchanged.
+Detection is best effort: the model can miss personal information in prompts,
+answers, query titles and errors.
+
+With redaction on, the API changes these fields and returns the others as they
+are:
+
+| Field | With redaction |
+| --- | --- |
+| `prompt`, `finalAnswer`, and `title` and `error` in `queries` | Personal information is replaced with `[REDACTED]`, as in the [export][ref-redaction]. |
+| `sql` in `queries` | Every literal is replaced with `'[REDACTED]'`, or the whole `sql` is `[REDACTED]` in the cases that the [export][ref-redaction] lists. |
+| `title`, `initialContext` and `dashboard` of a thread | `null`. |
+| `user` of a thread | `id` is `0`, and `name`, `email` and `externalId` are `null`. |
+| `dataSource` and `feedback.userId` in `queries` | `null`. |
+| `files` of a turn | Empty. |
+| `steps` of a turn, and `columns` and `rows` in `queries` | Not returned. |
+
+[List chat threads][ref-chat-history-api] returns `400` for the `userId`,
+`userEmail`, `externalUserId` and `search` filters, because their results would
+reveal whose chat it is or what it says. Filter by `createdAfter`,
+`createdBefore`, `updatedAfter`, `updatedBefore`, `userType`, `source`,
+`initialContext`, `agentId` or `dashboardPublicId` instead.
+
+Redaction adds up to 45 seconds to a request. When Cube can't redact a turn in
+that time, detection fails, or the redaction model isn't
+[approved](/admin/ai#restricting-models), the API still returns the turn. Its
+`prompt` and `finalAnswer` are `[REDACTED]`, and the `title`, `sql` and `error`
+of each query are `[REDACTED]` or `null`. So, to read many chats, list threads
+without `includeTurns`, then read the chats you need one by one with [Get a chat
+thread][ref-chat-thread-api].
 
 ## Limitations
 
@@ -194,3 +231,4 @@ history export][ref-chat-history-export].
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-chat-thread-api]: /api-reference/chat-history/get-a-chat-thread
 [ref-support]: /admin/account-billing/support
+[ref-redaction]: /admin/monitoring/monitoring-integrations#redact-personal-information

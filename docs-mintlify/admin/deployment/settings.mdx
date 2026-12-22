@@ -115,6 +115,13 @@ On every deployment type:
   [Snowflake semantic views][ref-snowflake-semantic-views] push.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
   [security context][ref-cloud-auth].
+- **Redact personal information in exported chats** (`redactChatHistory`) and
+  **Redaction model** (`chatHistoryRedactionModel`): keep personal information
+  out of exported chats and Chat History API responses. Shown once chat history
+  export, which is in preview, is activated for your account. The model is
+  `claude-haiku-5-5` (Claude Haiku 5.5, the default), `gpt-6-luna` (GPT-6 Luna),
+  `claude_5_5_sonnet` (Claude Sonnet 5.5) or `claude_5_opus` (Claude Opus 5).
+  See [redact personal information][ref-chat-redaction].
 - **Deployment Size** (`deploymentTier`): **Standard** or **Large**. See [deployment
   sizes][ref-pricing-tiers].
 
@@ -365,3 +372,4 @@ the variable and use the flag.
 [ref-warmup-data-model]: /admin/deployment/warm-up#data-model-warm-up
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-chat-redaction]: /admin/monitoring/monitoring-integrations#redact-personal-information

@@ -2075,12 +2075,22 @@ paths:
           that.
 
 
+          With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information)
+          on, the `userId`, `userEmail`, `externalUserId` and `search` filters return `400`.
+
+
           For an incremental export, keep the newest `updatedAt` you have seen and pass it as
           `updatedAfter` next time.
 
 
           Chat history export is in preview: when it is not enabled for the account, `404` is
-          returned.
+          returned. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked on a best-effort basis, and these are withheld: user
+          details, including who rated a query; the thread's `title`, `initialContext` and
+          `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
+          adds up to 45 seconds to a request. See [Read chats with redaction
+          on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}:
     get:
       operationId: getChatHistoryThread
@@ -2121,7 +2131,13 @@ paths:
 
 
           Chat history export is in preview: when it is not enabled for the account, `404` is
-          returned.
+          returned. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked on a best-effort basis, and these are withheld: user
+          details, including who rated a query; the thread's `title`, `initialContext` and
+          `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
+          adds up to 45 seconds to a request. See [Read chats with redaction
+          on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/creation-step/advance:
     post:
       operationId: advanceCreationStep
