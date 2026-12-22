@@ -15,7 +15,13 @@ function authErrorResponse(): Buffer {
 // AuthenticationOk followed by ReadyForQuery
 const LOGIN_OK = Buffer.from('R\0\0\0\x08\0\0\0\0Z\0\0\0\x05I');
 
-describe('RedshiftDriver.testConnection', () => {
+class TestRedshiftDriver extends RedshiftDriver {
+  public async connectThroughPool(): Promise<void> {
+    await this.pool.release(await this.pool.acquire());
+  }
+}
+
+describe('RedshiftDriver connections', () => {
   const sockets: Socket[] = [];
   let server: Server | undefined;
 
@@ -40,15 +46,15 @@ describe('RedshiftDriver.testConnection', () => {
     }
   }
 
-  function createDriver(port: number): RedshiftDriver {
-    return new RedshiftDriver({
+  function createDriver(port: number, acquireTimeoutMillis = 1000): TestRedshiftDriver {
+    return new TestRedshiftDriver({
       host: '127.0.0.1',
       port,
       user: 'test',
       password: 'wrong',
       database: 'test',
       ssl: false,
-      acquireTimeoutMillis: 1000,
+      acquireTimeoutMillis,
     });
   }
 
@@ -85,4 +91,13 @@ describe('RedshiftDriver.testConnection', () => {
 
     await expect(createDriver(port).testConnection()).rejects.toThrow('timeout expired');
   }, 5000);
+
+  test('lets the pool finish a connection slower than the acquire timeout', async () => {
+    const port = await listen((socket) => { setTimeout(() => socket.write(LOGIN_OK), 600); });
+    const driver = createDriver(port, 400);
+
+    await expect(driver.connectThroughPool()).rejects.toThrow('ResourceRequest timed out');
+    await driver.connectThroughPool();
+    await driver.release();
+  });
 });

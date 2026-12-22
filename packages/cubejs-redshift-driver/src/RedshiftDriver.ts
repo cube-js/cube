@@ -126,13 +126,7 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
 
   protected async createConnection(poolConfig: PgClientConfig, poolName: string): Promise<PgClient> {
     const { user, password } = await this.credentials.getCredentials();
-    return super.createConnection({
-      // Without a limit, a host that never answers would hang testConnection(), which bypasses the pool's timeout.
-      connectionTimeoutMillis: this.config.acquireTimeoutMillis || 20000,
-      ...poolConfig,
-      user,
-      password,
-    }, poolName);
+    return super.createConnection({ ...poolConfig, user, password }, poolName);
   }
 
   protected primaryKeysQuery() {
@@ -323,10 +317,12 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
    */
   public override async testConnection() {
     // pool.acquire() would retry a failed connection and report its own timeout instead of the actual error.
-    // eslint-disable-next-line no-underscore-dangle
-    const conn = await this.pool._factory.create();
-    // eslint-disable-next-line no-underscore-dangle
-    await this.pool._factory.destroy(conn);
+    // Outside the pool nothing limits the connect time, so a host that never answers needs an explicit timeout.
+    const conn = await this.createConnection({
+      connectionTimeoutMillis: this.acquireTimeoutMillis,
+      ...this.poolConfig,
+    }, this.poolName);
+    await conn.end();
   }
 
   public override async stream(
