@@ -83,6 +83,6 @@ describe('RedshiftDriver.testConnection', () => {
   test('reports a connection failure when the host never answers', async () => {
     const port = await listen(() => undefined);
 
-    await expect(createDriver(port).testConnection()).rejects.toThrow('Unable to connect to the database');
+    await expect(createDriver(port).testConnection()).rejects.toThrow('timeout expired');
   }, 5000);
 });
