@@ -229,16 +229,17 @@ How it works and what to expect:
   bringing back its default, except in the case listed under
   [Limitations](/docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations).
   A preset you ask it to save is kept, for you
-  alone; see [Your own presets](#your-own-presets). The controls you added can
-  also be moved into the dashboard's draft; see [Promoting the controls you
-  added](#promoting-the-controls-you-added).
+  alone; see [Your own presets](#your-own-presets). The controls you added, and
+  your own presets, can also be put into the dashboard's draft for all viewers;
+  see [Publishing your controls and presets for all
+  viewers](#promoting-the-controls-you-added).
 
 This works the same way on both published dashboards and
 [embedded][ref-embedding] dashboards, except your own presets, which only
-published dashboards have, and promoting the controls you added, which a
-dashboard embedded on its own doesn't offer. In [Creator
-Mode][ref-creator-mode], the agent promotes them wherever **Promote to
-dashboard** shows.
+published dashboards have, and publishing the controls you added for all
+viewers, which a dashboard embedded on its own doesn't offer. In [Creator
+Mode][ref-creator-mode], the agent does it wherever **Publish for all
+viewers** shows.
 
 ### Your own presets {#your-own-presets}
 
@@ -266,19 +267,23 @@ the parent control's ⚙ menu. Asked to save to or rename a parent control the
 dashboard's author placed, it changes nothing and tells you only your own
 presets can be changed.
 
-### Promoting the controls you added {#promoting-the-controls-you-added}
+### Publishing your controls and presets for all viewers {#promoting-the-controls-you-added}
 
 If you can edit the dashboard's [workbook][ref-workbooks] and have added
-controls to its [Dynamic controls][ref-dynamic-controls] widget, ask the agent
-to _"Promote the controls I added to the dashboard"_. It does what the
-widget's [**Promote to dashboard**][ref-promote-added-controls] button does:
-the controls go into the dashboard's draft as placed controls, each with the
-value it holds on screen as its default, and the page opens the dashboard
-builder on that draft. The chat shows _Asked to promote the added controls_.
-Nothing is published.
+controls to its [Dynamic controls][ref-dynamic-controls] widget, or have
+[presets of your own](#your-own-presets), ask the agent to _"Publish my preset
+for all viewers"_ or _"Publish the controls I added for all viewers"_. It
+does what the [**Publish for all viewers**][ref-promote-added-controls] button
+does: the controls you added go into the dashboard's draft as placed controls,
+each with the value it holds on screen as its default, each of your parent
+controls goes in as a parent control of the dashboard, and the page opens the
+dashboard builder on that draft. The chat shows _Asked to publish your controls
+and presets for all viewers_, or _Asked to publish your controls for all
+viewers_ when you have no parent control of your own. Nothing is published:
+other viewers get them once you publish the draft from the builder.
 
-The agent promotes only where that button shows. Elsewhere it changes nothing
-and tells you it can't promote the controls there.
+The agent does this only where that button shows. Elsewhere it changes nothing
+and tells you it can't do that there.
 
 ## Changing the dashboard
 
@@ -318,8 +323,9 @@ controls — depends on your access to the dashboard's
 
 The agent on an [embedded][ref-embedding] dashboard is read-only: it can't
 edit or duplicate the dashboard. In [Creator Mode][ref-creator-mode], it can
-still [promote the controls you added](#promoting-the-controls-you-added)
-wherever **Promote to dashboard** shows.
+still [put the controls you added into the
+draft](#promoting-the-controls-you-added) wherever **Publish for all viewers**
+shows.
 
 ## Attachments
 
@@ -348,9 +354,9 @@ contents — text, PDF, ZIP, and image files are supported.
 - Save the values on screen as a preset of your own parent control, and rename
   your own parent controls and presets (see [Your own
   presets](#your-own-presets))
-- Move the controls you added into the dashboard's draft, when you can edit
-  the dashboard (see [Promoting the controls you
-  added](#promoting-the-controls-you-added))
+- Put the controls you added and your own presets into the dashboard's draft
+  for all viewers, when you can edit the dashboard (see [Publishing your
+  controls and presets for all viewers](#promoting-the-controls-you-added))
 - Explain how a metric or dimension is defined
 - Look up the values available for a dimension
 - Read the contents of [attachments](#attachments) you add to the chat
@@ -359,8 +365,8 @@ contents — text, PDF, ZIP, and image files are supported.
 
 - Save its control changes to the dashboard — they apply to your session only
   and never change what other viewers see; controls it
-  [promotes](#promoting-the-controls-you-added) reach them only once you
-  publish the draft
+  [puts into the draft](#promoting-the-controls-you-added) reach them only
+  once you publish the draft
 - Delete your own presets or parent controls
 - Send email, set up scheduled tasks, search the web, or run Python analysis
 
@@ -381,10 +387,10 @@ read-only.
   on the dashboard, or add a filter, time granularity switcher or field switcher
   where the dashboard's [Dynamic controls][ref-dynamic-controls] widget allows
   it. Either way, the change applies to your session only — it is never saved to
-  the dashboard, short of [promoting](#promoting-the-controls-you-added) the
-  controls you added into its draft. If you ask it to change something with no
-  control on the dashboard, and none it can add, it tells you it couldn't make
-  that change instead of applying it.
+  the dashboard, short of [putting the controls you added into its
+  draft](#promoting-the-controls-you-added). If you ask it to change something
+  with no control on the dashboard, and none it can add, it tells you it
+  couldn't make that change instead of applying it.
 - **Read-only agent: no authoring.** For a viewer who can neither edit the
   dashboard's workbook nor create workbooks, and on embedded dashboards, the
   agent can't create reports, edit the saved dashboard, or change the data
