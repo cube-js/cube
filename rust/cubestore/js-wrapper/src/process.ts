@@ -22,6 +22,20 @@ async function startProcess(pathToExecutable: string, config: Readonly<StartProc
     CUBESTORE_SELECT_WORKERS: '0',
   };
 
+  // Cube Store binds to 0.0.0.0 by default, but only the local Cube process
+  // talks to this instance, so keep it off external interfaces unless the
+  // user asks for a specific address.
+  const loopbackDefaults: Record<string, string> = {
+    CUBESTORE_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_PORT}`,
+    CUBESTORE_HTTP_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_HTTP_PORT || '3030'}`,
+    CUBESTORE_STATUS_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_STATUS_PORT || '3031'}`,
+  };
+  for (const [name, value] of Object.entries(loopbackDefaults)) {
+    if (!env[name]) {
+      env[name] = value;
+    }
+  }
+
   if (process.env.CUBEJS_LOG_LEVEL === 'trace') {
     env.RUST_BACKTRACE = '1';
   }
