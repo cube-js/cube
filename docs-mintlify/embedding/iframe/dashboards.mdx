@@ -371,9 +371,14 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 Without the parameter, or with any other value, the embed doesn't refresh on
 its own. It works the same with private and signed embedding, and in
 [Creator Mode](/embedding/iframe/creator-mode) dashboards. Like the header
-parameters, it is kept for the life of the embed. An embedded dashboard has no
-**Live refresh** or **Stop live refresh** item: your page's `src` decides
-whether it refreshes.
+parameters, it is kept for the life of the embed.
+
+An embedded dashboard has no **Live refresh** or **Stop live refresh** item, and
+in an embedded published dashboard, a chart's
+[freshness indicator](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance)
+has no **Refresh**: your page decides when the dashboard refreshes. To refresh it
+on demand, for example after your app changes the data, send the
+[`cube:action:refresh`](/embedding/iframe/events#cube-action-refresh) action.
 
 ## Set the language
 
