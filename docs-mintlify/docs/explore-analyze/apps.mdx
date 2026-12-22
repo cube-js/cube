@@ -27,19 +27,13 @@ drill-through's target. See [Limitations](#preview-limitations).
 ## Create an app
 
 Open a workbook and switch to the **Builder** tab. In a workbook with no
-dashboard yet, Cube asks **What do you want to build?** Pick **App**.
+dashboard yet, Cube asks **What do you want to build?** Pick **App**. To build
+an app from a tested design instead, pick a template and choose **App** under
+**Build it as** (see [Dashboard templates][ref-templates]).
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/d3bdd674-b711-4705-bdca-d1af8431dd7f/-/format/auto/-/quality/smart/app-chooser-light.png"
-    alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/cc14f508-ea29-4b78-a9fe-22db07a35d98/-/format/auto/-/quality/smart/app-chooser-dark.png"
-    alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/46d46e05-a361-48a3-9d3d-2d56ce2f8249/-/format/auto/-/quality/smart/dashboard-templates-chooser-light.png" alt="Builder tab of a new workbook asking What do you want to build?, with Start from a template above or start from scratch and the App and Dashboard buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/098312e5-4dd3-4ac2-bffc-bdc193536665/-/format/auto/-/quality/smart/dashboard-templates-chooser-dark.png" alt="Builder tab of a new workbook asking What do you want to build?, with Start from a template above or start from scratch and the App and Dashboard buttons" />
 </Frame>
 
 To turn a dashboard into an app, click **Design** (the brush icon) in the
@@ -58,11 +52,11 @@ dashboard builder's toolbar, choose **App** under **Type**, and confirm.
   />
 </Frame>
 
-Either way, the agent builds the app in the [Classic](#choose-a-format) format
-from every report in the workbook that an app can read. When you convert a
-dashboard, it builds from the reports, not from the dashboard's widgets. Until
-it finishes, the app shows a starter page, and the **Design** panel is
-locked. If the workbook has no reports an app can read,
+When you pick **App** or convert a dashboard, the agent builds the app in the
+[Classic](#choose-a-format) format from every report in the workbook that an
+app can read. When you convert a dashboard, it builds from the reports, not from
+the dashboard's widgets. Until it finishes, the app shows a starter page, and
+the **Design** panel is locked. If the workbook has no reports an app can read,
 the starter page stays: add reports, then describe the app in the chat, or
 write it in [Code][ref-code].
 
@@ -513,6 +507,7 @@ app runs in it. That isn't a setting you can change in Cube Cloud. Contact the
   a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-templates]: /docs/explore-analyze/dashboards/templates
 [ref-components]: /docs/explore-analyze/apps/components
 [ref-components-module]: /docs/explore-analyze/apps/components#app-cube-module
 [ref-current-period]: /docs/explore-analyze/apps/components#current-period

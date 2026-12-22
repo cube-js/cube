@@ -134,6 +134,7 @@
                 "group": "Dashboards",
                 "root": "docs/explore-analyze/dashboards/index",
                 "pages": [
+                  "docs/explore-analyze/dashboards/templates",
                   {
                     "group": "Widgets",
                     "root": "docs/explore-analyze/dashboards/widgets/index",
@@ -523,7 +524,8 @@
                 "pages": [
                   "admin/customization/app-theme",
                   "admin/customization/chart-palettes",
-                  "admin/customization/dashboard-themes"
+                  "admin/customization/dashboard-themes",
+                  "admin/customization/dashboard-templates"
                 ]
               },
               "admin/time-zones",
@@ -1426,6 +1428,26 @@
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads",
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}"
+                ]
+              },
+              {
+                "group": "Dashboard Template Fits",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard-template-fits"
+                ]
+              },
+              {
+                "group": "Dashboard Templates",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/dashboard-templates",
+                  "POST /api/v1/dashboard-templates",
+                  "PUT /api/v1/dashboard-templates/order",
+                  "GET /api/v1/dashboard-templates/{slug}",
+                  "PATCH /api/v1/dashboard-templates/{slug}",
+                  "DELETE /api/v1/dashboard-templates/{slug}",
+                  "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard-template-draft"
                 ]
               },
               {

@@ -66,6 +66,8 @@ tags:
   - name: OpenAPI Spec
   - name: Audit Log
   - name: Chat History
+  - name: Dashboard Template Fits
+  - name: Dashboard Templates
   - name: Data Model History
   - name: Ossie Conversion
   - name: Query History
@@ -282,6 +284,147 @@ paths:
 
 
           An API key scoped to specific deployments answers `403` here.
+  /api/v1/dashboard-templates:
+    get:
+      operationId: listDashboardTemplates
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplatesListResponse'
+          description: ''
+      summary: List dashboard templates
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Lists the dashboard templates a dashboard can be built from: Cube's built-in templates,
+          then the organization's own (`source: "org"`, featured first). Entries carry the
+          template's tags, the data it needs and its preview, not its build prompt: read one
+          template by `slug` for that. An embedded session lists the built-in templates only.
+    post:
+      operationId: createDashboardTemplate
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDashboardTemplateInput'
+        description: CreateDashboardTemplateInput
+        required: true
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplate'
+          description: ''
+      summary: Create an organization dashboard template
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Saves a dashboard template the organization's members can build from. Write `prompt` in
+          five paragraphs: **Goal.** (with `{format}`), **Data.** (`Required: …. Optional: ….`
+          naming business concepts, not field names), **Layout.**, **Logic.** and **Filters.**. Name
+          the workbook it comes from in `source` to fill its preview and format. The server picks
+          the `slug` from the name. `409` when the organization already keeps 100 templates.
+          Requires the Manage dashboard templates permission.
+  /api/v1/dashboard-templates/order:
+    put:
+      operationId: reorderDashboardTemplates
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReorderDashboardTemplatesInput'
+        description: ReorderDashboardTemplatesInput
+        required: true
+      responses:
+        '204':
+          description: The new order is saved.
+      summary: Reorder organization dashboard templates
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Sets the order the organization's templates are listed in, by slug; featured templates
+          still come first. Requires the Manage dashboard templates permission.
+  /api/v1/dashboard-templates/{slug}:
+    delete:
+      operationId: deleteDashboardTemplate
+      parameters:
+        - name: slug
+          in: path
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '204':
+          description: The template is deleted.
+      summary: Delete an organization dashboard template
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Deletes the template for everyone in the organization. Dashboards built from it are kept.
+          Requires the Manage dashboard templates permission.
+    get:
+      operationId: getDashboardTemplate
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplate'
+          description: ''
+      summary: Get a dashboard template
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Returns one dashboard template with its build prompt. To use it, follow the prompt on the
+          user's own data: map each concept its **Data.** paragraph requires onto the data model,
+          and replace `{format}` with what is being built (a dashboard or an app).
+    patch:
+      operationId: updateDashboardTemplate
+      parameters:
+        - in: path
+          name: slug
+          required: true
+          schema:
+            type: string
+            maxLength: 64
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateDashboardTemplateInput'
+        description: UpdateDashboardTemplateInput
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplate'
+          description: ''
+      summary: Update an organization dashboard template
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Changes the fields sent and keeps the rest; `featured: true` lists it first. The slug
+          never changes, even on a rename. Built-in templates cannot be changed. Requires the Manage
+          dashboard templates permission.
   /api/v1/deployments:
     get:
       operationId: getDeployments
@@ -6199,6 +6342,67 @@ paths:
       summary: Update workbook dashboard
       tags:
         - Workbooks
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard-template-draft:
+    post:
+      operationId: draftDashboardTemplate
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplateDraft'
+          description: ''
+      summary: Draft a dashboard template from a workbook
+      tags:
+        - Dashboard Templates
+      x-mint:
+        content: >-
+          Has the agent write a template draft (name, description, tags and build prompt) from the
+          workbook's dashboard or app, and returns it with the dashboard's preview, for a person to
+          review before saving. Nothing is saved. `unavailable: true` with no draft when AI is not
+          available to the caller. `502` or `504` when the agent failed or ran out of time. Requires
+          read access to the workbook and the Manage dashboard templates permission.
+  /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard-template-fits:
+    post:
+      operationId: suggestDashboardTemplates
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: workbookId
+          required: true
+          schema:
+            type: number
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardTemplateFits'
+          description: ''
+      summary: Suggest dashboard templates for a workbook
+      tags:
+        - Dashboard Template Fits
+      x-mint:
+        content: >-
+          Names up to three dashboard templates that suit the workbook's reports, best first, for
+          building its dashboard. The answer is kept on the workbook until its reports change, so
+          asking again is cheap. `unavailable: true` with no slugs when AI is not available to the
+          caller or did not answer. Requires edit access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread:
     post:
       operationId: updatePublishedDashboardAiWidgetThread
@@ -13789,6 +13993,97 @@ components:
         - max
         - geo
       type: string
+    CreateDashboardTemplateInput:
+      properties:
+        description:
+          oneOf:
+            - type: string
+              maxLength: 500
+            - type: 'null'
+        functions:
+          description: >-
+            Function tags, at most 10: executive, sales, marketing, product, customer-success,
+            finance, operations, people, risk-compliance, customer-facing
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - executive
+                  - sales
+                  - marketing
+                  - product
+                  - customer-success
+                  - finance
+                  - operations
+                  - people
+                  - risk-compliance
+                  - customer-facing
+              type: array
+              maxItems: 10
+            - type: 'null'
+        industries:
+          description: >-
+            Industry tags, at most 10: any, saas, retail, financial-services, healthcare, media,
+            manufacturing, travel-hospitality, education, professional-services
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - any
+                  - saas
+                  - retail
+                  - financial-services
+                  - healthcare
+                  - media
+                  - manufacturing
+                  - travel-hospitality
+                  - education
+                  - professional-services
+              type: array
+              maxItems: 10
+            - type: 'null'
+        name:
+          maxLength: 200
+          minLength: 1
+          pattern: \S
+          type: string
+        prompt:
+          description: >-
+            The build prompt the agent follows: **Goal.** (with `{format}` where "dashboard" or
+            "app" goes), **Data.** (`Required: …. Optional: ….`, as business concepts), **Layout.**,
+            **Logic.** and **Filters.** paragraphs
+          maxLength: 20000
+          minLength: 1
+          pattern: \S
+          type: string
+        source:
+          description: >-
+            The workbook the template is saved from; fills `wireframe` and `sourceFormat` when they
+            are omitted. Needs read access to it
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateSourceInput'
+            - type: 'null'
+        sourceFormat:
+          description: 'What the template was saved from: an app or a classic dashboard'
+          oneOf:
+            - $ref: '#/components/schemas/CreateDashboardTemplateInputSourceFormat'
+            - type: 'null'
+        wireframe:
+          description: >-
+            The template's layout skeleton for its preview; null draws a plain placeholder. Omit it
+            on create with a `source` to compute it from that workbook
+          oneOf:
+            - $ref: '#/components/schemas/TemplateWireframe'
+            - type: 'null'
+      required:
+        - name
+        - prompt
+      type: object
+    CreateDashboardTemplateInputSourceFormat:
+      enum:
+        - APP
+        - CLASSIC
+      type: string
     CreateDeploymentEnvironmentTokenInput:
       properties:
         expires_in:
@@ -15159,6 +15454,265 @@ components:
         - published
         - archived
       type: string
+    DashboardTemplate:
+      properties:
+        concepts:
+          description: The data the template needs; null when its prompt does not say
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateConcepts'
+            - type: 'null'
+        createdAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        createdBy:
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateAuthor'
+            - type: 'null'
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        featured:
+          type: boolean
+        functions:
+          items:
+            type: string
+          type: array
+        industries:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        position:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        prompt:
+          description: The build prompt to follow when using the template
+          type: string
+        slug:
+          description: The key to read, change or use the template by
+          type: string
+        source:
+          $ref: '#/components/schemas/DashboardTemplateSource'
+          description: '`builtIn` ships with Cube; `org` is the organization''s own'
+        sourceFormat:
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateSourceFormat'
+            - type: 'null'
+        updatedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        wireframe:
+          oneOf:
+            - $ref: '#/components/schemas/TemplateWireframe'
+            - type: 'null'
+      required:
+        - prompt
+        - slug
+        - source
+        - name
+        - industries
+        - functions
+        - featured
+      type: object
+    DashboardTemplateAuthor:
+      properties:
+        id:
+          type: integer
+        name:
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - id
+      type: object
+    DashboardTemplateConcepts:
+      properties:
+        optional:
+          items:
+            type: string
+          type: array
+        required:
+          items:
+            type: string
+          type: array
+      required:
+        - required
+        - optional
+      type: object
+    DashboardTemplateDraft:
+      properties:
+        draft:
+          description: The written draft; null when AI is not available
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateDraftFields'
+            - type: 'null'
+        sourceFormat:
+          $ref: '#/components/schemas/DashboardTemplateDraftSourceFormat'
+        unavailable:
+          description: 'AI is not available to this user: fill the template in by hand'
+          type: boolean
+        wireframe:
+          oneOf:
+            - $ref: '#/components/schemas/TemplateWireframe'
+            - type: 'null'
+      required:
+        - sourceFormat
+        - unavailable
+      type: object
+    DashboardTemplateDraftFields:
+      properties:
+        description:
+          type: string
+        functions:
+          items:
+            type: string
+          type: array
+        industries:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        prompt:
+          type: string
+      required:
+        - name
+        - description
+        - industries
+        - functions
+        - prompt
+      type: object
+    DashboardTemplateDraftSourceFormat:
+      enum:
+        - APP
+        - CLASSIC
+      type: string
+    DashboardTemplateFits:
+      properties:
+        slugs:
+          description: Up to 3 slugs of templates this workbook can supply, best first
+          items:
+            type: string
+          type: array
+        unavailable:
+          description: AI was not available, so nothing was checked
+          type: boolean
+      required:
+        - slugs
+        - unavailable
+      type: object
+    DashboardTemplateSource:
+      enum:
+        - builtIn
+        - org
+      type: string
+    DashboardTemplateSourceFormat:
+      enum:
+        - APP
+        - CLASSIC
+      type: string
+    DashboardTemplateSourceInput:
+      properties:
+        deploymentId:
+          type: integer
+        workbookId:
+          type: integer
+      required:
+        - deploymentId
+        - workbookId
+      type: object
+    DashboardTemplateSummary:
+      properties:
+        concepts:
+          description: The data the template needs; null when its prompt does not say
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateConcepts'
+            - type: 'null'
+        createdAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        createdBy:
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateAuthor'
+            - type: 'null'
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
+        featured:
+          type: boolean
+        functions:
+          items:
+            type: string
+          type: array
+        industries:
+          items:
+            type: string
+          type: array
+        name:
+          type: string
+        position:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        slug:
+          description: The key to read, change or use the template by
+          type: string
+        source:
+          $ref: '#/components/schemas/DashboardTemplateSummarySource'
+          description: '`builtIn` ships with Cube; `org` is the organization''s own'
+        sourceFormat:
+          oneOf:
+            - $ref: '#/components/schemas/DashboardTemplateSummarySourceFormat'
+            - type: 'null'
+        updatedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        wireframe:
+          oneOf:
+            - $ref: '#/components/schemas/TemplateWireframe'
+            - type: 'null'
+      required:
+        - slug
+        - source
+        - name
+        - industries
+        - functions
+        - featured
+      type: object
+    DashboardTemplateSummarySource:
+      enum:
+        - builtIn
+        - org
+      type: string
+    DashboardTemplateSummarySourceFormat:
+      enum:
+        - APP
+        - CLASSIC
+      type: string
+    DashboardTemplatesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DashboardTemplateSummary'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
     DashboardThemeInput:
       properties:
         backgroundColor:
@@ -19621,6 +20175,7 @@ components:
               - AIBIView
               - ChartPalettesManage
               - DashboardThemesManage
+              - DashboardTemplatesManage
               - AIBIDeveloper
               - AIBIUser
               - AIBIViewer
@@ -20335,6 +20890,20 @@ components:
                         - type: boolean
                     maxItems: 20
             - type: 'null'
+      type: object
+    ReorderDashboardTemplatesInput:
+      properties:
+        slugs:
+          description: >-
+            The organization's template slugs in their new order. Featured templates stay first;
+            slugs left out keep their place after the ones named
+          items:
+            maxLength: 64
+            type: string
+          maxItems: 100
+          type: array
+      required:
+        - slugs
       type: object
     ReplaceJsonConfigTextInput:
       properties:
@@ -21318,6 +21887,7 @@ components:
               - AIBIView
               - ChartPalettesManage
               - DashboardThemesManage
+              - DashboardTemplatesManage
               - AIBIDeveloper
               - AIBIUser
               - AIBIViewer
@@ -22558,6 +23128,124 @@ components:
       required:
         - language
       type: object
+    TemplateWireframe:
+      properties:
+        aspectRatio:
+          description: Width over height of the source layout
+          oneOf:
+            - type: number
+              minimum: 0.25
+              maximum: 8
+            - type: 'null'
+        blocks:
+          description: The layout's blocks, at most 50
+          items:
+            $ref: '#/components/schemas/TemplateWireframeBlock'
+          maxItems: 50
+          type: array
+      required:
+        - blocks
+      type: object
+    TemplateWireframeBlock:
+      properties:
+        children:
+          description: Blocks drawn inside this one, on this block's own scale
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/TemplateWireframeChildBlock'
+              type: array
+              maxItems: 50
+            - type: 'null'
+        h:
+          description: Height, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        type:
+          $ref: '#/components/schemas/TemplateWireframeBlockType'
+          description: What the block draws
+        w:
+          description: Width, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        x:
+          description: Left edge, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        'y':
+          description: Top edge, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+      required:
+        - type
+        - x
+        - 'y'
+        - w
+        - h
+      type: object
+    TemplateWireframeBlockType:
+      enum:
+        - chart
+        - kpi
+        - line
+        - bar
+        - table
+        - text
+        - filter
+        - funnel
+        - heatmap
+        - map
+        - block
+      type: string
+    TemplateWireframeChildBlock:
+      properties:
+        h:
+          description: Height, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        type:
+          $ref: '#/components/schemas/TemplateWireframeChildBlockType'
+          description: What the block draws
+        w:
+          description: Width, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        x:
+          description: Left edge, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+        'y':
+          description: Top edge, on a 0–1000 scale
+          maximum: 1000
+          minimum: 0
+          type: number
+      required:
+        - type
+        - x
+        - 'y'
+        - w
+        - h
+      type: object
+    TemplateWireframeChildBlockType:
+      enum:
+        - chart
+        - kpi
+        - line
+        - bar
+        - table
+        - text
+        - filter
+        - funnel
+        - heatmap
+        - map
+        - block
+      type: string
     TenantSettings:
       properties:
         aiTokensAutoPurchaseAmount:
@@ -22926,6 +23614,96 @@ components:
       required:
         - allowEmbed
       type: object
+    UpdateDashboardTemplateInput:
+      properties:
+        description:
+          oneOf:
+            - type: string
+              maxLength: 500
+            - type: 'null'
+        featured:
+          description: Featured templates are listed first
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        functions:
+          description: >-
+            Function tags, at most 10: executive, sales, marketing, product, customer-success,
+            finance, operations, people, risk-compliance, customer-facing
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - executive
+                  - sales
+                  - marketing
+                  - product
+                  - customer-success
+                  - finance
+                  - operations
+                  - people
+                  - risk-compliance
+                  - customer-facing
+              type: array
+              maxItems: 10
+            - type: 'null'
+        industries:
+          description: >-
+            Industry tags, at most 10: any, saas, retail, financial-services, healthcare, media,
+            manufacturing, travel-hospitality, education, professional-services
+          oneOf:
+            - items:
+                type: string
+                enum:
+                  - any
+                  - saas
+                  - retail
+                  - financial-services
+                  - healthcare
+                  - media
+                  - manufacturing
+                  - travel-hospitality
+                  - education
+                  - professional-services
+              type: array
+              maxItems: 10
+            - type: 'null'
+        name:
+          oneOf:
+            - type: string
+              maxLength: 200
+              pattern: \S
+              minLength: 1
+            - type: 'null'
+        prompt:
+          description: >-
+            The build prompt the agent follows: **Goal.** (with `{format}` where "dashboard" or
+            "app" goes), **Data.** (`Required: …. Optional: ….`, as business concepts), **Layout.**,
+            **Logic.** and **Filters.** paragraphs
+          oneOf:
+            - type: string
+              maxLength: 20000
+              pattern: \S
+              minLength: 1
+            - type: 'null'
+        sourceFormat:
+          description: 'What the template was saved from: an app or a classic dashboard'
+          oneOf:
+            - $ref: '#/components/schemas/UpdateDashboardTemplateInputSourceFormat'
+            - type: 'null'
+        wireframe:
+          description: >-
+            The template's layout skeleton for its preview; null draws a plain placeholder. Omit it
+            on create with a `source` to compute it from that workbook
+          oneOf:
+            - $ref: '#/components/schemas/TemplateWireframe'
+            - type: 'null'
+      type: object
+    UpdateDashboardTemplateInputSourceFormat:
+      enum:
+        - APP
+        - CLASSIC
+      type: string
     UpdateDataModelFilesInput:
       properties:
         branchId:

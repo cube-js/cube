@@ -156,6 +156,7 @@ Make sure to use correct terms. On billing, pricing, and support pages, use **on
         - GraphQL API
       - Management APIs
         - Orchestration API
+  - **Dashboard template** (built-in, or your organization's; the agent builds it as a dashboard or an app)
   - **Embedding**
     - Iframe embedding (the integration approach where Cube content is embedded via iframes)
       - What you can embed:
