@@ -184,7 +184,9 @@ These rules decide whether a rollup's time dimension serves a query:
   on January 31 with the whole days from January 2 to January 31. Turn it off
   when results must match the range exactly. Then the range must be aligned
   with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
-  31 needs an `hour` rollup.
+  31 needs an `hour` rollup. With the option off, a rollup at a granularity
+  defined with `sql` serves only queries without a date range, because Cube
+  can't tell where the periods of that granularity start.
 - **Date range in a filter.** A [date filter][ref-filter-operators] on the
   time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
   `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
@@ -192,6 +194,8 @@ These rules decide whether a rollup's time dimension serves a query:
   period boundaries of the rollup's granularity, e.g., `2024-01-01` to
   `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
   time dimension in `dimensions`, which stores a row per distinct timestamp.
+  At a granularity defined with `sql`, only a rollup that lists the time
+  dimension in `dimensions` matches.
   For an `inDateRange` filter in the REST (JSON) API, you can also pass the
   range in [`timeDimensions`][ref-time-dimensions-format] instead, where
   `allow_non_strict_date_range_match` applies.
