@@ -120,6 +120,22 @@ describe('Cube RBAC Engine', () => {
       expect(res.rows).toMatchSnapshot('line_items_view_price_gt_200');
     });
 
+    test('view row-level filter applies to a view read only in a join condition', async () => {
+      const res = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim <= 200 THEN 1 END) = d.v`
+      );
+      expect(res.rows).toEqual([]);
+
+      const allowed = await connection.query(
+        `SELECT d.v FROM line_items_view_price_gt_200 l
+         INNER JOIN (SELECT CASE WHEN price_dim > 0 THEN 1 ELSE 0 END AS v FROM line_items_view_price_gt_200 GROUP BY 1) d
+         ON (CASE WHEN l.price_dim > 200 THEN 1 END) = d.v`
+      );
+      expect(allowed.rows.length).toBeGreaterThan(0);
+    });
+
     test('SELECT * from orders', async () => {
       let failed = false;
 
