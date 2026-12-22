@@ -288,10 +288,8 @@ impl FilterItem {
     pub fn find_value_restriction(&self, symbol: &Rc<MemberSymbol>) -> Option<Vec<String>> {
         match self {
             FilterItem::Item(item) => {
-                // Both sides may reach the same member through different references.
-                if item.member_evaluator().resolve_reference_chain()
-                    == symbol.clone().resolve_reference_chain()
-                {
+                // Check if this filter item applies to the target symbol
+                if &item.member_evaluator().resolve_reference_chain() == symbol {
                     item.get_value_restrictions()
                 } else {
                     None
