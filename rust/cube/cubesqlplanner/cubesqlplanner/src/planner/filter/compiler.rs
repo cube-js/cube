@@ -156,7 +156,7 @@ impl<'a> FilterCompiler<'a> {
                 let operator = FilterOperator::from_str(&operator)?;
                 let path = self.member_path(member)?;
                 let is_measure = path.path_type() == &SymbolPathType::Measure;
-                Ok(Some(FilterType::of(is_measure, &operator)))
+                Ok(Some(FilterType::classify(is_measure, &operator)))
             } else {
                 Err(CubeError::user(format!(
                     "Member and operator attributes is required for filter"
@@ -173,7 +173,7 @@ impl<'a> FilterCompiler<'a> {
         let mut result = expected_type.clone();
         for itm in items {
             let item_type = self.get_item_type(&itm, &result)?;
-            result = FilterType::common(result, item_type)?;
+            result = FilterType::unify_in_group(result, item_type)?;
         }
         Ok(result)
     }

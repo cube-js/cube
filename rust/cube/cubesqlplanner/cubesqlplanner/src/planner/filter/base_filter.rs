@@ -16,8 +16,9 @@ pub enum FilterType {
 }
 
 impl FilterType {
-    /// A filter on a measure is a measure filter unless its operator is `measureFilter`.
-    pub(super) fn of(is_measure: bool, operator: &FilterOperator) -> Self {
+    /// `measureFilter` names a measure but applies the measure's own row filters,
+    /// so it goes to WHERE like a filter on a dimension.
+    pub(super) fn classify(is_measure: bool, operator: &FilterOperator) -> Self {
         if is_measure && !matches!(operator, FilterOperator::MeasureFilter) {
             Self::Measure
         } else {
@@ -25,8 +26,12 @@ impl FilterType {
         }
     }
 
-    /// The type two conditions of one group agree on; `None` is a condition without filters.
-    pub(super) fn common(a: Option<Self>, b: Option<Self>) -> Result<Option<Self>, CubeError> {
+    /// Conditions of one group have to share a type, as the group goes to WHERE or
+    /// HAVING whole. `None` is a condition without filters.
+    pub(super) fn unify_in_group(
+        a: Option<Self>,
+        b: Option<Self>,
+    ) -> Result<Option<Self>, CubeError> {
         match (a, b) {
             (Some(a), Some(b)) if a != b => Err(CubeError::user(
                 "You cannot use dimension and measure in same condition".to_string(),

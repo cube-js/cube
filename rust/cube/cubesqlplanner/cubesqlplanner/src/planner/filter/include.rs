@@ -61,14 +61,14 @@ fn filter_type(filter: &IncludeFilter) -> Result<Option<FilterType>, CubeError> 
     match filter {
         IncludeFilter::And(items) | IncludeFilter::Or(items) => {
             items.iter().try_fold(None, |common, item| {
-                FilterType::common(common, filter_type(item)?)
+                FilterType::unify_in_group(common, filter_type(item)?)
             })
         }
         IncludeFilter::Member {
             member, operator, ..
         } => {
             let operator = FilterOperator::from_str(operator)?;
-            Ok(Some(FilterType::of(member.is_measure(), &operator)))
+            Ok(Some(FilterType::classify(member.is_measure(), &operator)))
         }
     }
 }

@@ -11,10 +11,8 @@ pub fn allowed_values(filters: &[FilterItem]) -> AllowedValues {
     let all = all_of(filters);
     let mut result = AllowedValues::default();
     for member in filtered_members(filters) {
-        if result.get(&member).is_none() {
-            if let Some(values) = all.find_value_restriction(&member) {
-                result.add(member, values);
-            }
+        if let Some(values) = all.find_value_restriction(&member) {
+            result.add(member, values);
         }
     }
     result
