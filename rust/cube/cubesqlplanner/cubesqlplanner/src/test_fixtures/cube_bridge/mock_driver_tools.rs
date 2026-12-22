@@ -101,6 +101,7 @@ impl MockDriverTools {
     /// (possibly multi-unit) rendered in CubeStore (DataFusion) form, e.g.
     /// `6 month` → `'6 MONTH'`.
     fn format_interval(interval: &str) -> String {
+        let interval = Self::quarters_as_months(interval);
         let mut tokens = interval.split_whitespace();
         let mut parts: Vec<String> = Vec::new();
         while let (Some(num), Some(unit)) = (tokens.next(), tokens.next()) {
@@ -108,6 +109,26 @@ impl MockDriverTools {
             parts.push(format!("{} {}", num, unit));
         }
         format!("'{}'", parts.join(" "))
+    }
+
+    /// Mirrors PostgresQuery and CubeStoreQuery: neither database has a
+    /// `quarter` interval unit, so `1 year 2 quarter` becomes `1 year 6 month`.
+    fn quarters_as_months(interval: &str) -> String {
+        if !interval.contains("quarter") {
+            return interval.to_string();
+        }
+        let mut tokens = interval.split_whitespace();
+        let mut parts: Vec<String> = Vec::new();
+        let mut months = 0;
+        while let (Some(num), Some(unit)) = (tokens.next(), tokens.next()) {
+            match (num.parse::<i64>(), unit.trim_end_matches('s')) {
+                (Ok(n), "quarter") => months += n * 3,
+                (Ok(n), "month") => months += n,
+                _ => parts.push(format!("{} {}", num, unit)),
+            }
+        }
+        parts.push(format!("{} month", months));
+        parts.join(" ")
     }
 }
 
@@ -235,7 +256,7 @@ impl DriverTools for MockDriverTools {
     }
 
     fn interval_string(&self, interval: String) -> Result<String, CubeError> {
-        Ok(format!("'{}'", interval))
+        Ok(format!("'{}'", Self::quarters_as_months(&interval)))
     }
 
     fn add_timestamp_interval(&self, date: String, interval: String) -> Result<String, CubeError> {

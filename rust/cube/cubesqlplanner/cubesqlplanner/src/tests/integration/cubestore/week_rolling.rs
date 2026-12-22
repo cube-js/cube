@@ -26,7 +26,7 @@ fn ctx(pre_aggs: &[&str]) -> TestContext {
     }
 }
 
-fn query(measures: &[&str], granularity: &str, from: &str, to: &str) -> String {
+pub(super) fn query(measures: &[&str], granularity: &str, from: &str, to: &str) -> String {
     let measures = measures
         .iter()
         .map(|m| format!("  - events.{m}"))
@@ -61,7 +61,7 @@ fn total_query(from: &str, to: &str) -> String {
     "#}
 }
 
-fn used_pre_aggregations(ctx: &TestContext, query: &str) -> Vec<String> {
+pub(super) fn used_pre_aggregations(ctx: &TestContext, query: &str) -> Vec<String> {
     let (_sql, used) = ctx.build_sql_with_used_pre_aggregations(query).unwrap();
     let mut names = used.iter().map(|u| u.name().clone()).collect::<Vec<_>>();
     names.dedup();
@@ -211,7 +211,7 @@ async fn test_week_windows_equal_their_day_twins() {
     }
 }
 
-fn data_rows(table: &str) -> Vec<String> {
+pub(super) fn data_rows(table: &str) -> Vec<String> {
     normalize(table)
         .lines()
         .skip(1)

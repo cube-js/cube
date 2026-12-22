@@ -80,6 +80,10 @@ impl SqlInterval {
         Ok(res.to_string())
     }
 
+    pub fn is_whole_quarters(&self) -> bool {
+        self.month % 3 == 0 && self.week == 0 && self.day == 0 && !self.has_time_part()
+    }
+
     pub fn is_week_only(&self) -> bool {
         self.week != 0
             && self.year == 0

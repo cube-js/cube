@@ -9,6 +9,8 @@ import type { FixedRollingWindow } from '../compiler/CubeEvaluator';
 import { BaseMeasure } from './BaseMeasure';
 import { BaseTimeDimension } from './BaseTimeDimension';
 
+type ParsedInterval = ReturnType<typeof parseSqlInterval>;
+
 const GRANULARITY_TO_INTERVAL: Record<string, string> = {
   day: 'day',
   week: 'week',
@@ -74,6 +76,28 @@ export class CubeStoreQuery extends BaseQuery {
     return `DATE_ADD(${date}, INTERVAL ${this.formatInterval(interval)})`;
   }
 
+  public override intervalString(interval: string): string {
+    const intervalParsed = parseSqlInterval(interval);
+    if (!intervalParsed.quarter) {
+      return super.intervalString(interval);
+    }
+
+    const parts = Object.entries(this.quartersAsMonths(intervalParsed));
+    return `'${parts.map(([unit, value]) => `${value} ${unit}`).join(' ')}'`;
+  }
+
+  /**
+   * CubeStore (DataFusion) has no quarter interval unit. The legacy planner keeps failing on one:
+   * it computes no granularity for a quarter window, so the window's totals would be wrong.
+   */
+  protected quartersAsMonths(interval: ParsedInterval): ParsedInterval {
+    const { quarter, ...rest } = interval;
+    if (!quarter || !this.useNativeSqlPlanner) {
+      return interval;
+    }
+    return { ...rest, month: (rest.month ?? 0) + quarter * 3 };
+  }
+
   public timeGroupedColumn(granularity: string, dimension: string) {
     return `date_trunc('${GRANULARITY_TO_INTERVAL[granularity]}', ${dimension})`;
   }
@@ -107,7 +131,7 @@ export class CubeStoreQuery extends BaseQuery {
    * will be converted to CubeStore (DataFusion) dialect.
    */
   private formatInterval(interval: string): string {
-    const intervalParsed = parseSqlInterval(interval);
+    const intervalParsed = this.quartersAsMonths(parseSqlInterval(interval));
     const parts = SQL_INTERVAL_UNITS
       .filter(unit => intervalParsed[unit])
       .map(unit => `${intervalParsed[unit]} ${unit.toUpperCase()}`);

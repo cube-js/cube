@@ -1,5 +1,6 @@
 mod basic;
 mod case_dimension;
+mod quarter_rolling;
 mod rolling_approx_without_granularity;
 pub(super) mod switch_rolling;
 mod week_rolling;
