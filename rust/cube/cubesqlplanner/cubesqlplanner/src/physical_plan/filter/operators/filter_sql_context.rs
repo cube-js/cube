@@ -2,10 +2,11 @@ use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::{PlanSqlTemplates, TemplateProjectionColumn};
 use crate::planner::time_dimension::{SeriesSpan, UNBOUNDED_INTERVAL};
-use crate::planner::QueryDateTimeHelper;
+use crate::planner::{QueryDateTimeHelper, SqlInterval};
 use crate::utils::sql_expression_scanner::{ends_in_line_comment, is_top_level_compound};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
+use std::str::FromStr;
 
 // Digits with an optional minus only: a `+`, spaces or an exponent may fail an
 // integer cast that a float cast accepts.
@@ -305,28 +306,58 @@ impl<'a> FilterSqlContext<'a> {
         }
     }
 
-    pub fn extend_date_range_bound(
+    /// Lower bound of a rolling window's scan: `series_start` moved back by
+    /// `trailing`. `None` for an unbounded side.
+    pub fn scan_start_condition(
         &self,
-        date: String,
-        interval: &Option<String>,
-        is_sub: bool,
+        date_field: &str,
+        series_start: String,
+        trailing: &Option<String>,
     ) -> Result<Option<String>, CubeError> {
-        match interval {
-            Some(interval) if interval != UNBOUNDED_INTERVAL => {
-                if is_sub {
-                    Ok(Some(
-                        self.plan_templates
-                            .subtract_interval(date, interval.clone())?,
-                    ))
-                } else {
-                    Ok(Some(
-                        self.plan_templates.add_interval(date, interval.clone())?,
-                    ))
-                }
-            }
-            Some(_) => Ok(None), // unbounded
-            None => Ok(Some(date)),
+        let start = match trailing.as_deref() {
+            Some(UNBOUNDED_INTERVAL) => return Ok(None),
+            Some(interval) => self
+                .plan_templates
+                .subtract_interval(series_start, interval.to_string())?,
+            None => series_start,
+        };
+        Ok(Some(
+            self.plan_templates.gte(date_field.to_string(), start)?,
+        ))
+    }
+
+    /// Upper bound of a rolling window's scan: `series_end` moved forward by
+    /// `leading`. `None` for an unbounded side.
+    ///
+    /// Months differ in length, so moving the inclusive end is not enough:
+    /// September 30 plus 3 months leaves out December 31. Moving the exclusive
+    /// end is not enough either: a series ending with January 30, moved by 1
+    /// month from January 31, leaves out February 29. The scan reads up to the
+    /// later one, spelled with `OR` because not every dialect has `GREATEST`.
+    pub fn scan_end_condition(
+        &self,
+        date_field: &str,
+        series_end: String,
+        leading: &Option<String>,
+    ) -> Result<Option<String>, CubeError> {
+        let templates = self.plan_templates;
+        let up_to = |end: String| templates.lte(date_field.to_string(), end);
+        let interval = match leading.as_deref() {
+            Some(UNBOUNDED_INTERVAL) => return Ok(None),
+            Some(interval) => interval,
+            None => return Ok(Some(up_to(series_end)?)),
+        };
+        let inclusive = up_to(templates.add_interval(series_end.clone(), interval.to_string())?)?;
+        if !SqlInterval::from_str(interval)?.has_month_part() {
+            return Ok(Some(inclusive));
         }
+        // The series ends a fraction of a second before its next period, so a
+        // whole second reaches that period and keeps the fraction.
+        let step = "1 second".to_string();
+        let exclusive = templates.add_interval(series_end, step.clone())?;
+        let exclusive = templates.add_interval(exclusive, interval.to_string())?;
+        let exclusive = up_to(templates.subtract_interval(exclusive, step)?)?;
+        Ok(Some(format!("({inclusive} OR {exclusive})")))
     }
 }
 
