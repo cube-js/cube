@@ -242,9 +242,9 @@ curl -X DELETE "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-cor
 ## Share content from your main workspace
 
 To put a workbook, exploration or folder from your main workspace into the
-workspace of every Creator Mode user, or of one customer's users, share it with
-one of Cube's system groups. To [preview](#preview) a dashboard, its workbook
-needs this share too.
+workspace of every Creator Mode user, or of one customer's Creator Mode users,
+share it with one of Cube's system groups. A signed dashboard embed doesn't need
+the share.
 
 - **All embed users** includes every embed user in every embed tenant.
 - Each embed tenant's system group includes every user of that tenant. The
@@ -293,7 +293,7 @@ parameter that each one sets is in parentheses:
 | **Deployment** | The deployment to embed (`deploymentId`). |
 | **Language** | The UI language (the `locale` URL parameter). **Tenant default** uses the account-wide language under **Admin → Embed → Settings**. See [Localization][ref-localization]. |
 | **Embed type** | **Chat** embeds [Analytics Chat][ref-analytics-chat], **Dashboard** a [dashboard][ref-dashboards], and **Creator Mode** the [Creator Mode][ref-creator-mode] workspace (`creatorMode`). **Creator Mode** shows only when Creator Mode is turned on for your account, and internal users can't preview it. |
-| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. To preview a dashboard, publish it, turn on **Allow signed embedding**, and share its workbook with this embed tenant or with **All embed users** (see [Share content from your main workspace](#share-content-from-your-main-workspace)). The list shows why a dashboard is unavailable. The embed in your app needs only the first two. |
+| **Dashboard** | The dashboard to embed, for the **Dashboard** embed type. To preview a dashboard, publish it and turn on **Allow signed embedding** in its **Share** dialog, under **Embed**, the same as for the embed in your app. The list shows why a dashboard is unavailable. |
 | **AI features** | Allows or denies AI for this session (`settings.allowAi`). **Account default** uses **Admin → Embed → Settings**. **Deny** also makes the other AI settings unavailable. |
 | **AI chat** | Shows or hides the AI chat on the dashboard (`settings.showDashboardChat`), for the **Dashboard** embed type. |
 | **Workspace AI chat** | Shows or hides the workspace's AI chat (`settings.showWorkbookChat`), for the **Creator Mode** embed type. |
