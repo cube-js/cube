@@ -6,6 +6,7 @@ use crate::planner::collectors::{
     collect_join_hints_for_measures, collect_sub_query_dimensions_from_members,
     collect_sub_query_dimensions_from_symbols, measure_subquery_components,
 };
+use crate::planner::filter::get_filtered_values;
 use crate::planner::planners::multi_stage::{EvaluationContext, PlanningScope};
 use crate::planner::state::State;
 use crate::planner::symbols::transforms;
@@ -306,7 +307,7 @@ impl MultipliedMeasuresQueryPlanner {
         for measure in measures.iter() {
             if let Some(dimension) = collect_calc_group_dims_from_nodes(std::iter::once(measure))?
                 .into_iter()
-                .find(|dimension| transforms::get_filtered_values(dimension, &keys_where).len() > 1)
+                .find(|dimension| get_filtered_values(dimension, &keys_where).len() > 1)
             {
                 return Err(CubeError::user(format!(
                     "{} cannot be computed under a dimension that multiplies its rows: it \
