@@ -172,6 +172,12 @@ Set the visibility from the **Visibility** dropdown when editing the control. **
 To keep a Hidden control's value out of a downloaded file, download the dashboard with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
 
+## Unsaved changes in a control's settings {#unsaved-changes}
+
+In the [dashboard builder][ref-workbooks], a control's settings hold your changes until you **Save** them, and **Cancel** drops them. Anything else that closes the settings or opens something in their place asks you to confirm first while you have unsaved changes: Escape, a click outside the settings, their ✕, a toolbar button such as **Options**, another control's settings, or a chart's [Controls mapping][ref-controls-mapping]. **Discard** drops the changes and goes on, and **Keep editing** keeps you in the settings, so you can save them first. With no unsaved changes, the settings close at once.
+
+Any unsaved change counts, including a new title or default value, a chart unmapped in [**Applies to charts**](/docs/explore-analyze/dashboards/widgets/controls-and-charts#applies-to-charts) and a parent unmapped in [**Driven by parent**](/docs/explore-analyze/dashboards/widgets/parent-controls#driven-by-parent). The settings of every control type ask this way, and so do those of a [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget. On a published dashboard, a viewer's [own parent control](/docs/explore-analyze/dashboards/widgets/parent-controls#using-viewer-parent-controls) asks the same way.
+
 ## Clearing and resetting
 
 Every control offers at most one of two actions in the control itself, beside its dropdown arrow:
