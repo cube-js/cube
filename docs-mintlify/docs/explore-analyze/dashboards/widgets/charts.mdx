@@ -116,6 +116,8 @@ The carried filters show in the tab's filter bar, but they aren't the tab's own 
 
 When the tab already filters the same field, both filters apply, as they do on the dashboard. A carried filter that repeats one of the tab's filters exactly isn't shown.
 
+A filter that [fills a SQL parameter][ref-parameter-filters] carries its value too, on a violet chip of its own. The tab runs with that value instead of its own until you clear the chip or set a new value on the tab. To try another value, change the filter on the dashboard and open the chart again, or [set the tab's own value][ref-parameter-values] in the **Parameters** section of the data pane. The tab saves that value and runs with it in the workbook. On the dashboard, the filter's value still replaces the tab's.
+
 ## Inspect a chart's query {#inspecting-a-charts-query}
 
 Use **Inspect** to see the query behind a chart, for example to check which filters produced a number. On a published dashboard, choose **Inspect** in the chart's menu (`⋮`). The dialog shows the query with the dashboard's current [control][ref-controls] values and [cross-filters][ref-cross-filtering] applied. Change a filter and open the dialog again to see the query change with it.
@@ -225,6 +227,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-cant-take-switch]: /docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-parameter-values]: /docs/explore-analyze/workbooks/sql-parameters#setting-a-reports-value
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
 [ref-advanced-query-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
