@@ -102,6 +102,12 @@ impl RequestOptions {
         self.pre_aggregations_match_only
     }
 
+    /// The refresh worker looks for the requested pre-aggregation to build it, so
+    /// no query reads the match.
+    pub fn matches_pre_aggregation_to_build(&self) -> bool {
+        self.pre_aggregations_match_only && self.pre_aggregation_id.is_some()
+    }
+
     pub fn use_original_sql_pre_aggregations_in_pre_aggregation(&self) -> bool {
         self.use_original_sql_pre_aggregations_in_pre_aggregation
     }

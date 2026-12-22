@@ -118,8 +118,10 @@ impl TopLevelPlanner {
         let original_sql_pre_aggregations = if !self.request.is_pre_aggregation_query()
             || options.use_original_sql_pre_aggregations_in_pre_aggregation()
         {
+            let runs_in_data_source = options.disable_external_pre_aggregations()
+                || usages.iter().any(|usage| !usage.pre_aggregation.external());
             OriginalSqlCollector::new(self.query_tools.query_tools().clone())
-                .collect(&optimized_plan, options.disable_external_pre_aggregations())?
+                .collect(&optimized_plan, runs_in_data_source)?
         } else {
             HashMap::new()
         };

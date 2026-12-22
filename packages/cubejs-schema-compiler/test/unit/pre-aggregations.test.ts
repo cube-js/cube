@@ -1907,6 +1907,70 @@ describe('pre-aggregations', () => {
     });
   });
 
+  // Cube Store can't read the calendar's source tables, which bound the window, so an external
+  // rollup doesn't serve the query. The refresh worker still has to find the rollup to build it.
+  describe('external rollup of a to_date measure over a calendar period defined with sql', () => {
+    const compilers = prepareYamlCompiler(`
+      cubes:
+        - name: calendar
+          sql_table: calendar
+          calendar: true
+          dimensions:
+            - name: date
+              sql: date
+              type: time
+              primary_key: true
+              granularities:
+                - name: month
+                  sql: "{CUBE}.month_begin"
+
+        - name: orders
+          sql_table: orders
+          joins:
+            - name: calendar
+              sql: "{CUBE}.created_at = {calendar.date}"
+              relationship: many_to_one
+          dimensions:
+            - name: id
+              sql: id
+              type: number
+              primary_key: true
+          measures:
+            - name: total_month_to_date
+              sql: amount
+              type: sum
+              rolling_window:
+                type: to_date
+                granularity: month
+          pre_aggregations:
+            - name: by_day
+              measures:
+                - total_month_to_date
+              time_dimension: calendar.date
+              granularity: day
+    `);
+
+    const matchedIds = async (options: Record<string, unknown>) => {
+      await compilers.compiler.compile();
+      const query = new PostgresQuery(compilers, {
+        measures: ['orders.total_month_to_date'],
+        timeDimensions: [{ dimension: 'calendar.date', granularity: 'day' }],
+        timezone: 'UTC',
+        preAggregationsSchema: '',
+        ...options,
+      });
+      return query.preAggregations?.preAggregationsDescription().map((d: any) => d.preAggregationId);
+    };
+
+    it('is found by the refresh worker', async () => {
+      expect(await matchedIds({ preAggregationId: 'orders.by_day' })).toEqual(['orders.by_day']);
+    });
+
+    it('does not serve a query', async () => {
+      expect(await matchedIds({})).toEqual([]);
+    });
+  });
+
   // Regression: the SQL API sends query-level joinHints when the queried members alone
   // don't determine the join root (e.g. dimensions from `products` and a filter on
   // `customers`, both reachable only through `orders`). Native pre-aggregation matching

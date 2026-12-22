@@ -1,0 +1,11 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/pre_aggregations/calendar_to_date.rs
+expression: result
+---
+ctd_calendar__date_val_day | ctd_orders__total_month_to_date
+---------------------------+--------------------------------
+2024-04-20 00:00:00+00     | 1100                           
+2024-04-21 00:00:00+00     | 1100                           
+2024-04-22 00:00:00+00     | 11100                          
+2024-04-23 00:00:00+00     | 11100                          
+2024-04-24 00:00:00+00     | 11100

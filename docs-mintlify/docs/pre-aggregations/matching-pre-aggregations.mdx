@@ -546,6 +546,10 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
+- A rollup in Cube Store doesn't serve a `to_date` measure over a period that a
+  [calendar cube][ref-calendar-cubes] defines with `sql`, such as a retail month.
+  Cube reads the start of each period from the calendar cube, in the data source.
+  Store such a rollup in the data source with [`external: false`][ref-external].
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
@@ -554,6 +558,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-filter-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators
