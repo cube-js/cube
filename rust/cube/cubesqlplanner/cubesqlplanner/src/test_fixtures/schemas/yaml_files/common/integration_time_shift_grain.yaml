@@ -1,0 +1,168 @@
+cubes:
+  - name: events
+    sql: "SELECT * FROM tsg_events"
+
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+
+      - name: created_at
+        type: time
+        sql: created_at
+        granularities:
+          - name: day_from_six
+            interval: 1 day
+            offset: 6 hours
+          - name: fiscal_quarter
+            interval: 1 quarter
+            offset: 1 month
+
+      - name: created_at_or_epoch
+        type: time
+        sql: "COALESCE({created_at}, TIMESTAMP '1970-01-01')"
+
+    measures:
+      - name: amount
+        type: sum
+        sql: amount
+
+      - name: amount_12_hours_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 12 hours
+            type: prior
+
+      - name: amount_1_day_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 day
+            type: prior
+
+      - name: amount_2_weeks_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 2 weeks
+            type: prior
+
+      - name: amount_1_month_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+
+      - name: amount_3_months_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 3 months
+            type: prior
+
+      - name: amount_1_year_ago
+        type: number
+        multi_stage: true
+        sql: "{amount}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+
+      - name: amount_trailing_year
+        type: sum
+        sql: amount
+        rolling_window:
+          trailing: 1 year
+
+      - name: amount_trailing_year_1_month_ago
+        type: number
+        multi_stage: true
+        sql: "{amount_trailing_year}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+
+    pre_aggregations:
+      - name: by_day
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: day
+
+      - name: by_day_from_six
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: day_from_six
+
+      - name: by_week
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: week
+
+      - name: by_quarter
+        type: rollup
+        external: false
+        measures: [amount, amount_trailing_year]
+        time_dimension: created_at
+        granularity: quarter
+
+      - name: by_fiscal_quarter
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: fiscal_quarter
+
+      - name: by_month
+        type: rollup
+        external: false
+        measures: [amount, amount_trailing_year]
+        time_dimension: created_at
+        granularity: month
+
+      - name: by_quarter_and_month
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimensions:
+          - dimension: created_at
+            granularity: quarter
+          - dimension: created_at
+            granularity: month
+
+      - name: by_week_and_month
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimensions:
+          - dimension: created_at
+            granularity: week
+          - dimension: created_at
+            granularity: month
+
+      - name: by_quarter_and_raw
+        type: rollup
+        external: false
+        measures: [amount]
+        dimensions: [created_at]
+        time_dimension: created_at
+        granularity: quarter
+
+views:
+  - name: events_view
+    cubes:
+      - join_path: events
+        includes: "*"

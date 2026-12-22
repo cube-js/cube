@@ -372,10 +372,15 @@ cube(`orders`, {
 
 Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
 measure it references and the time dimension, by shifting the stored time
-dimension values. That doesn't work for a time shift on a time dimension of a
-[calendar cube][ref-calendar-cubes], even one defined with `interval`, because
-Cube applies it through the calendar's rows. For such a time shift, add the
-time-shift measure to the rollup's `measures`:
+dimension values. The time shift must be a whole number of the rollup's periods.
+For example, a `quarter` rollup serves a shift of `3 months` or `1 year`, but not
+`1 month`. A `week` rollup serves a shift of `52 weeks`, but not `1 year`. If the
+rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`.
+
+A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
+even if the time shift is defined with `interval`, because Cube applies it through
+the calendar's rows. For such a time shift, add the time-shift measure to the
+rollup's `measures`:
 
 <CodeGroup>
 

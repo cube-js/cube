@@ -283,6 +283,35 @@ impl Granularity {
         Ok(on_grain(start)? && on_grain(end)?)
     }
 
+    /// Whether a date and the start of its period, moved by `shift`, still
+    /// share one period, whatever the date. A `sql` grain is judged by the
+    /// interval of the granularity it overrides.
+    pub fn moves_by_whole_periods(&self, shift: &SqlInterval) -> bool {
+        const DAY: i64 = SqlInterval::SECONDS_IN_DAY;
+        let (period_months, period_seconds) = self.granularity_interval.months_and_seconds();
+        let (shift_months, shift_seconds) = shift.months_and_seconds();
+        let origin_day = self.origin.day();
+        let origin_time = self.origin.seconds_from_midnight();
+
+        // Adding months clamps the day of month and keeps the time of day, so
+        // the last days of a month can change order among themselves.
+        match (period_months, period_seconds) {
+            (0, 0) => false,
+            (0, period) => {
+                let months_keep_periods =
+                    shift_months == 0 || (DAY % period == 0 && origin_time % period == 0);
+                shift_seconds % period == 0 && months_keep_periods
+            }
+            (period, 0) => {
+                let starts_before_clamped_days =
+                    origin_day < 28 || (origin_day == 28 && origin_time == 0);
+                shift_seconds == 0 && shift_months % period == 0 && starts_before_clamped_days
+            }
+            // Months and days have no common measure.
+            _ => false,
+        }
+    }
+
     /// Check if the granularity is aligned with the given date range.
     /// For custom granularities, this checks if:
     /// 1. The date range duration is an exact multiple of the granularity interval
@@ -522,5 +551,73 @@ mod tests {
         assert!(!custom("15 minutes", None, None).is_natural_aligned());
         assert!(!custom("6 months", Some("2024-01-01"), None).is_natural_aligned());
         assert_eq!(offset_of("6 months", "2024-04-01"), None);
+    }
+
+    /// Two years of dates 5 hours apart, so that every time of day and every
+    /// day of month comes up, February 29 included.
+    fn sample_dates() -> Vec<QueryDateTime> {
+        let tz = "UTC".parse::<Tz>().unwrap();
+        let first = QueryDateTime::from_date_str(tz, "2023-03-01").unwrap();
+        (0..3600)
+            .map(|n| first.add_duration(chrono::Duration::hours(n * 5)).unwrap())
+            .collect()
+    }
+
+    #[test]
+    fn shifts_by_whole_periods_are_those_that_keep_every_date_in_its_period() {
+        let grains = [
+            ("12 hours", "2024-01-01"),
+            ("7 hours", "2024-01-01"),
+            ("1 day", "2024-01-01"),
+            ("1 day", "2024-01-01T06:00:00"),
+            ("1 week", "2024-01-01"),
+            ("2 weeks", "2024-01-03"),
+            ("1 month", "2024-01-01"),
+            ("1 month", "2024-01-15T06:00:00"),
+            ("1 month", "2024-01-28"),
+            ("1 month", "2024-01-28T06:00:00"),
+            ("1 month", "2024-01-30"),
+            ("1 quarter", "2024-02-01"),
+            ("6 months", "2024-01-01"),
+            ("1 year", "2024-04-01"),
+        ];
+        let shifts = [
+            "5 hours",
+            "12 hours",
+            "24 hours",
+            "1 day",
+            "7 days",
+            "2 weeks",
+            "1 month",
+            "1 month 1 day",
+            "1 quarter",
+            "6 months",
+            "1 year",
+        ];
+        let dates = sample_dates();
+        let mut outcomes = std::collections::HashSet::new();
+        for (interval, origin) in grains {
+            let grain = custom(interval, Some(origin), None);
+            let start = |date: &QueryDateTime| grain.align_date_to_origin(date.clone()).unwrap();
+            for shift in shifts {
+                for shift in [
+                    shift.parse::<SqlInterval>().unwrap(),
+                    -shift.parse::<SqlInterval>().unwrap(),
+                ] {
+                    let moved = |date: &QueryDateTime| date.add_interval(&shift).unwrap();
+                    let expected = dates
+                        .iter()
+                        .all(|date| start(&moved(date)) == start(&moved(&start(date))));
+                    assert_eq!(
+                        grain.moves_by_whole_periods(&shift),
+                        expected,
+                        "{interval} from {origin}, shifted by {}",
+                        shift.to_sql()
+                    );
+                    outcomes.insert(expected);
+                }
+            }
+        }
+        assert_eq!(outcomes.len(), 2);
     }
 }

@@ -1,10 +1,11 @@
 use super::{CompiledPreAggregation, PreAggregationSource};
 use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
+use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
 use crate::planner::TimeDimensionSymbol;
-use crate::planner::{MemberId, MemberSymbol};
+use crate::planner::{MemberId, MemberSymbol, SqlInterval};
 use cubenativeutils::CubeError;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -49,6 +50,10 @@ pub struct DimensionMatcher<'a> {
     // Set while matching the members a date-filtered member is computed from:
     // the filter renders their raw columns against database-timezone bounds.
     in_date_filter_dependencies: bool,
+    time_shifts: TimeShiftState,
+    // Shifts of the member being matched and of the members computed from it
+    // on the way there.
+    active_shifts: Vec<SqlInterval>,
     result: MatchState,
 }
 
@@ -93,8 +98,16 @@ impl<'a> DimensionMatcher<'a> {
             projects_stored_dimension: false,
             truncated_join_keys,
             in_date_filter_dependencies: false,
+            time_shifts: TimeShiftState::default(),
+            active_shifts: vec![],
             result: MatchState::Full,
         }
+    }
+
+    /// Matches the members as a stage under these shifts reads them.
+    pub fn with_time_shifts(mut self, time_shifts: TimeShiftState) -> Self {
+        self.time_shifts = time_shifts;
+        self
     }
 
     pub fn try_match(
@@ -240,6 +253,41 @@ impl<'a> DimensionMatcher<'a> {
         symbol: &Rc<MemberSymbol>,
         add_to_matched_dimension: bool,
     ) -> Result<MatchState, CubeError> {
+        self.under_shift_of(symbol, |matcher| {
+            matcher.try_match_shifted_symbol(symbol, add_to_matched_dimension)
+        })
+    }
+
+    fn under_shift_of<T>(
+        &mut self,
+        symbol: &Rc<MemberSymbol>,
+        match_member: impl FnOnce(&mut Self) -> T,
+    ) -> T {
+        let outer_shifts = self.active_shifts.len();
+        let shift = self.time_shifts.get_for_symbol(symbol);
+        self.active_shifts
+            .extend(shift.and_then(|shift| shift.interval.clone()));
+        let result = match_member(self);
+        self.active_shifts.truncate(outer_shifts);
+        result
+    }
+
+    // A grain column holds the start of each row's period, not the row's date.
+    // Offsetting it finds the period of the shifted date only when the shift is
+    // a whole number of periods.
+    fn grain_carries_shifts(stored: &TimeDimensionSymbol, shifts: &[SqlInterval]) -> bool {
+        stored.granularity_obj().as_ref().is_none_or(|grain| {
+            shifts
+                .iter()
+                .all(|shift| grain.moves_by_whole_periods(shift))
+        })
+    }
+
+    fn try_match_shifted_symbol(
+        &mut self,
+        symbol: &Rc<MemberSymbol>,
+        add_to_matched_dimension: bool,
+    ) -> Result<MatchState, CubeError> {
         match symbol.as_ref() {
             MemberSymbol::Dimension(dimension) => {
                 self.try_match_dimension(dimension, add_to_matched_dimension)
@@ -298,7 +346,10 @@ impl<'a> DimensionMatcher<'a> {
         add_to_matched_dimension: bool,
     ) -> Result<MatchState, CubeError> {
         if let Some(found) = self.pre_aggregation_dimensions.get_mut(dimension.id()) {
-            if self.in_date_filter_dependencies && self.truncated_join_keys.contains(dimension.id())
+            // Such a key's column is truncated too, which nothing here checks a
+            // shift against.
+            if (self.in_date_filter_dependencies || !self.active_shifts.is_empty())
+                && self.truncated_join_keys.contains(dimension.id())
             {
                 return Ok(MatchState::NotMatched);
             }
@@ -439,7 +490,7 @@ impl<'a> DimensionMatcher<'a> {
                         min => min? == *td.granularity(),
                     }
                 };
-                serves.push(derives);
+                serves.push(derives && Self::grain_carries_shifts(td, &self.active_shifts));
             }
 
             let exact = entries
@@ -452,14 +503,7 @@ impl<'a> DimensionMatcher<'a> {
                     .position(|serves| *serves)
                     .map(|i| (i, MatchState::Partial))
             });
-            self.readable_time_columns
-                .entry(base_symbol_id)
-                .and_modify(|seen| {
-                    for (seen, serves) in seen.iter_mut().zip(serves.iter()) {
-                        *seen &= *serves;
-                    }
-                })
-                .or_insert(serves);
+            Self::narrow_readable(&mut self.readable_time_columns, base_symbol_id, serves);
             let Some((index, state)) = served_by else {
                 return Ok(MatchState::NotMatched);
             };
@@ -488,6 +532,21 @@ impl<'a> DimensionMatcher<'a> {
                 Ok(result)
             }
         }
+    }
+
+    fn narrow_readable(
+        readable: &mut HashMap<MemberId, Vec<bool>>,
+        base_symbol_id: MemberId,
+        serves: Vec<bool>,
+    ) {
+        readable
+            .entry(base_symbol_id)
+            .and_modify(|seen| {
+                for (seen, serves) in seen.iter_mut().zip(serves.iter()) {
+                    *seen &= *serves;
+                }
+            })
+            .or_insert(serves);
     }
 
     fn try_match_filter_item(
@@ -546,6 +605,16 @@ impl<'a> DimensionMatcher<'a> {
         filter: &BaseFilter,
         add_to_matched_dimension: bool,
     ) -> Result<MatchState, CubeError> {
+        self.under_shift_of(&filter.member_evaluator(), |matcher| {
+            matcher.try_match_shifted_date_filter(filter, add_to_matched_dimension)
+        })
+    }
+
+    fn try_match_shifted_date_filter(
+        &mut self,
+        filter: &BaseFilter,
+        add_to_matched_dimension: bool,
+    ) -> Result<MatchState, CubeError> {
         let member = filter.member_evaluator();
         let id = member.peel_refs().id().clone();
         let truncated_key = self.truncated_join_keys.contains(&id);
@@ -555,6 +624,9 @@ impl<'a> DimensionMatcher<'a> {
             return self.try_match_symbol(&member, add_to_matched_dimension);
         }
         let stored_raw = self.pre_aggregation_dimensions.contains_key(&id) && !truncated_key;
+        if stored_raw && stored_truncated && !self.active_shifts.is_empty() {
+            self.keep_filter_off_unshiftable_grains(&id, filter);
+        }
         if stored_raw || !stored_truncated {
             self.in_date_filter_dependencies = true;
             let res = self.try_match_symbol(&member, add_to_matched_dimension);
@@ -566,6 +638,27 @@ impl<'a> DimensionMatcher<'a> {
             Some(read) => self.try_match_time_dimension(&read, add_to_matched_dimension, true),
             None => Ok(MatchState::NotMatched),
         }
+    }
+
+    // Rendering prefers a grain column the bounds fall on over the raw one, so
+    // such a column has to carry the shift or be left out of the read.
+    fn keep_filter_off_unshiftable_grains(&mut self, id: &MemberId, filter: &BaseFilter) {
+        let Some((from, to)) = filter.typed_filter().date_bounds() else {
+            return;
+        };
+        let tz = self.query_tools.timezone();
+        let serves = self.pre_aggregation_time_dimensions[id]
+            .iter()
+            .map(|entry| {
+                let bounds_on_grain = entry
+                    .symbol
+                    .granularity_obj()
+                    .as_ref()
+                    .is_some_and(|grain| grain.bounds_on_grain(&from, &to, tz).unwrap_or(true));
+                !bounds_on_grain || Self::grain_carries_shifts(&entry.symbol, &self.active_shifts)
+            })
+            .collect();
+        Self::narrow_readable(&mut self.readable_time_columns, id.clone(), serves);
     }
 
     // A grain column serves a date filter whose bounds fall on its grain, as

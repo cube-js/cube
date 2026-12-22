@@ -18,6 +18,7 @@ mod rollup_join_keys;
 mod rollup_join_usages;
 mod sql_alias_segments;
 mod sql_generation;
+mod time_shift_grain;
 mod ungrouped_gate;
 mod view_composite_measures;
 mod view_dimension_remap;
