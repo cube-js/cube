@@ -122,9 +122,7 @@ Under its title, the dialog lists the filters that reach the chart. The **Query*
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/392d1e34-0e48-4738-964f-887d5dc6e869/-/format/auto/-/quality/smart/inspect-dialog-query-dark.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
 </Frame>
 
-When a chart's query fails on a published dashboard, **Inspect** also appears as a button next to the error, so you can read the query that failed.
-
-{/* TODO: screenshot — chart on a published dashboard with a failed query, its error and the Inspect button next to it */}
+When a chart's query fails on a published dashboard, the chart keeps its menu (`⋮`), so you can still choose **Inspect** there to read the query that failed.
 
 For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with the **Query data sources with SQL** permission. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
 

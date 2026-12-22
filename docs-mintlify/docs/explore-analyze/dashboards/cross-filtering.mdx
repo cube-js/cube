@@ -170,7 +170,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu that lists them by their fields: pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu that lists each by its fields and the chart that set it, such as **Status · Orders by status**, with **Untitled chart** for a chart without a title: pick one to remove it and keep the others.
 
   <Frame>
     <img
@@ -185,7 +185,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing both by their fields */}
+{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing each by its fields and the chart that set it */}
 
 ### Resetting from the menu
 
@@ -270,7 +270,7 @@ Dashboard deliveries and alerts never pick up your cross-filters from the page:
 
 ### A chart couldn't find which rows belong to a bucket
 
-A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it.
+A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it, or with the filter button on a chart that didn't run.
 
 ## Limitations
 
