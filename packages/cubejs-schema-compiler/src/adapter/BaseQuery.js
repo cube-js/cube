@@ -633,7 +633,9 @@ export class BaseQuery {
     if (!this._subQueryDimensions) {
       // eslint-disable-next-line no-underscore-dangle
       this._subQueryDimensions = this.subQueryDimensionsFrom(
-        (fn, methodName) => this.collectFromMembers(false, fn, methodName)
+        (fn, methodName) => R.uniq(this.collectFromMembers(false, fn, methodName).concat(
+          this.collectFrom(this.joinMembersFromCustomSubQuery(), fn, [methodName, 'subqueryJoins'])
+        ))
       );
     }
     // eslint-disable-next-line no-underscore-dangle
@@ -3864,7 +3866,20 @@ export class BaseQuery {
   }
 
   collectAllMemberNames() {
-    return R.flatten(this.collectFromMembers(false, this.collectMemberNamesFor.bind(this), 'collectAllMemberNames'));
+    return this.collectAllMemberValues(this.collectMemberNamesFor.bind(this), 'collectAllMemberNames');
+  }
+
+  /**
+   * @param {(fn: () => void) => Array} collect
+   * @param {string} cacheKey
+   * @param {boolean} [includeJoins]
+   * @returns {Array}
+   */
+  collectAllMemberValues(collect, cacheKey, includeJoins = true) {
+    // `subqueryJoins[].on` reads members too: the SQL API pushes `JOIN (...) ON ...` down as one query
+    return R.uniq(R.flatten(this.collectFromMembers(false, collect, cacheKey, undefined, includeJoins)).concat(
+      this.collectFrom(this.joinMembersFromCustomSubQuery(), collect, [cacheKey, 'subqueryJoins'])
+    ));
   }
 
   /**
@@ -3878,7 +3893,7 @@ export class BaseQuery {
       this.evaluateSymbolSqlWithContext(fn, context);
       return context.memberAccesses;
     };
-    const accesses = R.flatten(this.collectFromMembers(false, collect, 'collectAllMemberAccesses', undefined, false));
+    const accesses = this.collectAllMemberValues(collect, 'collectAllMemberAccesses', false);
     const cubeOf = (name) => name.split('.')[0];
     const viewOnlyCubes = new Map();
     // The joins the view members of the query make: each read through a view carries the
