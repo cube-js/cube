@@ -36,9 +36,12 @@ unless `NODE_ENV` is `production`. The Cube Docker images set `NODE_ENV` to
 
 Also configure these, or queries won't find the pre-aggregations they need:
 
-- **Time zones.** A pre-aggregation serves only queries in the time zone it was
-  built for, and the refresh worker builds pre-aggregations for `UTC` only by
-  default. List every time zone that your queries use in
+- **Time zones.** A pre-aggregation that [converts values to the query's time
+  zone](/reference/configuration/config#scheduled_refresh_time_zones), such as
+  one with a time dimension, serves only queries in the time zone it was built
+  for. Other pre-aggregations have one table that serves every time zone. The
+  refresh worker builds pre-aggregations for `UTC` only by default.
+  List every time zone that your queries use in
   [`CUBEJS_SCHEDULED_REFRESH_TIMEZONES`](/reference/configuration/environment-variables#cubejs_scheduled_refresh_timezones)
   on the refresh worker.
 - **Schema.** If you set
