@@ -13,8 +13,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 Workload Identity Federation lets Cube access your GCP project with
 short-lived tokens from Cube's OIDC issuer, so you don't create, upload or
 rotate service account keys. Use it to connect BigQuery, a GCS export bucket,
-a Cube Store pre-aggregation bucket (CSPS) and Vertex AI models for Bring
-Your Own Model.
+a bucket for customer-supplied pre-aggregation storage (CSPS) and Vertex AI
+models for Bring Your Own Model.
 
 ## Prerequisites
 
@@ -51,7 +51,7 @@ before you run a command:
   `9` in `https://acme.cubecloud.dev/d/9`.
 - `<dataset>`: a BigQuery dataset that your data model reads, and
   `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to,
-  if it writes any to BigQuery.
+  if it writes any to BigQuery. It's `prod_pre_aggregations` by default.
 
 ## How GCP federation works
 
@@ -132,10 +132,12 @@ The full audience is this name with `//iam.googleapis.com/` in front:
 <Warning>
 
 An enabled `GCP` config sets `GOOGLE_APPLICATION_CREDENTIALS` in every
-deployment and replaces a value that a deployment sets itself. Before you
-create it, move each deployment that points that variable to a service
-account file to `CUBEJS_DB_BQ_KEY_FILE` or `CUBEJS_DB_BQ_CREDENTIALS`. Once
-the config exists, switch each such deployment to OIDC as [BigQuery](#bigquery) shows.
+deployment and replaces a value that a deployment sets itself. If a
+deployment points that variable to a service account file, move the key
+before you create the config, so the deployment keeps working: set
+`CUBEJS_DB_BQ_KEY_FILE` to the file's path, or `CUBEJS_DB_BQ_CREDENTIALS` to
+its contents encoded as Base64. Then switch the deployment to OIDC as in
+[BigQuery](#bigquery).
 
 </Warning>
 
@@ -170,9 +172,9 @@ Avoid binding the whole pool (`…/cube-pool/*`): it gives every part of
 Cube, in every deployment, the same access.
 
 With service account impersonation, you grant the member
-`roles/iam.workloadIdentityUser` on the service account, and the permissions
-on the service account. With direct federation, you grant the permissions to
-the member. The sections below show both.
+`roles/iam.workloadIdentityUser` on the service account, and you grant the
+service account the permissions on your resources. With direct federation,
+you grant the permissions to the member. The sections below show both.
 
 ## BigQuery
 
@@ -204,19 +206,18 @@ account it impersonates. To skip the service account, use
     ```
   </Step>
   <Step title="Grant BigQuery permissions">
-    Let the service account run queries and list datasets:
+    Let the service account run queries in the project:
 
     ```bash
     gcloud projects add-iam-policy-binding <project-id> \
       --member="serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com" \
-      --role=roles/bigquery.user
+      --role=roles/bigquery.jobUser
     ```
 
     Then grant `roles/bigquery.dataViewer` on each dataset that your data
     model reads. That is enough for pre-aggregations stored in Cube Store,
     because Cube connects to BigQuery in [read-only
-    mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode)
-    by default:
+    mode][ref-bq-read-only] by default:
 
     ```bash
     bq query --use_legacy_sql=false \
@@ -224,19 +225,24 @@ account it impersonates. To skip the service account, use
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
 
-    Cube writes pre-aggregation tables to BigQuery for pre-aggregations
-    stored there (`external: false`). With read-only mode off, it also writes
-    them for pre-aggregations stored in Cube Store, except those that set
-    [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only).
-    For pre-aggregations that Cube writes to BigQuery, `roles/bigquery.user`
-    lets Cube create the pre-aggregations dataset. If the dataset already exists, also grant
-    `roles/bigquery.dataEditor` on it:
+    Cube writes a pre-aggregation to BigQuery when it's stored there, with
+    [`external: false`][ref-external], the default for `original_sql`. With
+    [read-only mode][ref-bq-read-only] off, it also writes pre-aggregations
+    stored in Cube Store to BigQuery. In either case, grant
+    `roles/bigquery.dataEditor` on the pre-aggregations dataset:
 
     ```bash
     bq query --use_legacy_sql=false \
       'GRANT `roles/bigquery.dataEditor` ON SCHEMA `<project-id>.<pre-aggregations-dataset>`
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
+
+    If the dataset doesn't exist yet, you can let Cube create it instead:
+    grant `roles/bigquery.user` on the project rather than
+    `roles/bigquery.jobUser`, and skip `roles/bigquery.dataEditor`. Cube owns
+    the dataset it creates. It creates the dataset in the `US` multi-region
+    unless you set **Location** in the next step (see [Dataset was not found
+    in location US][ref-bq-location]).
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
@@ -256,10 +262,9 @@ account it impersonates. To skip the service account, use
 
     The two fields set the `GCP_POOL_AUDIENCE` and
     `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
-    to save the form. Cube first checks that it can authenticate and list the
-    project's datasets, and saves nothing if that fails. When you edit a data
-    source, the button is **Test & save**, and in the deployment wizard it's
-    **Apply**. See
+    to save the form. Cube first checks that it can authenticate, and saves
+    nothing if that fails. When you edit a data source, the button is
+    **Test & save**, and in the deployment wizard it's **Apply**. See
     [Google BigQuery][ref-bigquery] for the other connection fields.
   </Step>
 </Steps>
@@ -268,11 +273,12 @@ account it impersonates. To skip the service account, use
 
 An [export bucket][ref-export-bucket] speeds up large BigQuery
 pre-aggregation builds: BigQuery unloads the data to the bucket, and Cube Store downloads it
-from there. With OIDC, BigQuery writes to the bucket and Cube reads from it
-with the deployment's identity, so neither needs a key.
+from there. With OIDC, BigQuery writes to the bucket as the deployment's
+service account, and Cube Store downloads from it through URLs that the
+service account signs, so neither needs a key.
 
-Use service account impersonation for the export bucket. Cube gives Cube
-Store signed download URLs, and only a service account can sign them.
+Use service account impersonation for the export bucket: only a service
+account can sign the download URLs.
 
 <Steps>
   <Step title="Grant the service account access to the bucket">
@@ -310,30 +316,39 @@ BigQuery, Cube Store CSPS buckets and Vertex AI. It doesn't work for a
 [GCS export bucket](#gcs-export-bucket), because only a service account can
 sign its download URLs.
 
-To use it, grant the roles to the member and leave the service account email
-empty wherever Cube asks for one. For example, this lets every deployment
-query BigQuery:
+To use it, grant the roles to the member, and leave the service account
+email empty in each form on this page. For example, this lets every
+deployment run BigQuery queries:
 
 ```bash
 gcloud projects add-iam-policy-binding <project-id> \
   --member="principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_api" \
-  --role=roles/bigquery.user
+  --role=roles/bigquery.jobUser
 ```
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
-your data model reads. If Cube writes pre-aggregation tables to BigQuery and
-the pre-aggregations dataset already exists, also grant the member
-`roles/bigquery.dataEditor` on it. To grant a dataset role to a `principalSet`
-member, add the member to the dataset's access list. Export the dataset's
-metadata:
+your data model reads. If Cube writes pre-aggregations to BigQuery, also
+grant the member `roles/bigquery.dataEditor` on the pre-aggregations dataset.
+
+To let Cube create that dataset instead, grant `roles/bigquery.user` rather
+than `roles/bigquery.jobUser`, as in [BigQuery](#bigquery). Do that only if
+one deployment writes to the dataset. BigQuery makes the creator the
+dataset's owner, and with direct federation the creator is the token's `sub`,
+such as `cube:deployment:<deployment-id>`, not the member. Other deployments
+that write to the same dataset get no access to it. For several deployments,
+create the dataset yourself and grant the member `roles/bigquery.dataEditor`
+on it.
+
+A `principalSet` member goes into a dataset's access list. For each dataset,
+export its metadata:
 
 ```bash
 bq show --format=prettyjson <project-id>:<dataset> > dataset.json
 ```
 
 Add this entry to the `access` array in `dataset.json`, and keep the existing
-entries, because the update replaces the whole list. For the
-pre-aggregations dataset, use `roles/bigquery.dataEditor` as the role:
+entries, because the update replaces the whole list. For a pre-aggregations
+dataset, if you have one, use `roles/bigquery.dataEditor` as the role:
 
 ```json
 {
@@ -500,13 +515,17 @@ requests tokens for the whole account, with `cube:component` set to
 
 ## Troubleshooting
 
-To check a BigQuery setup, save its connection form: Cube tests the
-connection before it saves. For a CSPS bucket, click **Test connection** in
-**Pre-aggregation storage**. Cube issues a real token, exchanges it with
-GCP, impersonates the service account if one is set, and shows GCP's error if
-a step fails.
+To check the federation setup of a BigQuery connection, save its connection
+form: Cube tests the connection before it saves. For a CSPS bucket, click
+**Test connection** in **Pre-aggregation storage**. Cube issues a real token,
+exchanges it with GCP, impersonates the service account if one is set, and
+shows GCP's error if a step fails.
 
-Vertex AI models and the GCS export bucket have no such check. A wrong
+The BigQuery test doesn't check the BigQuery roles. A missing
+`roles/bigquery.jobUser` or `roles/bigquery.dataViewer` grant fails the first
+query instead.
+
+Vertex AI models and the GCS export bucket have no connection test. A wrong
 audience or a missing binding on a model makes the chat fail with an error the
 first time the agent calls the model. A service account that can't read or
 write the export bucket, or sign URLs for it, fails the first pre-aggregation
@@ -528,13 +547,16 @@ gcloud iam workload-identity-pools providers update-oidc cube \
   --issuer-uri="https://<tenant-name>.cubecloud.dev"
 ```
 
-To trace which deployment used which service account, turn on Data Access
-audit logs for the Security Token Service and IAM Service Account Credentials
-APIs. Cloud Audit Logs then record each token exchange and impersonation,
-with the token's `sub`.
+To trace which deployment got each GCP token and which service account it
+impersonated, turn on Data Access audit logs for the Security Token Service
+and IAM Service Account Credentials APIs. Cloud Audit Logs then record each
+token exchange and impersonation, with the token's `sub`.
 
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-byom]: /admin/ai/bring-your-own-model
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
+[ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
+[ref-bq-location]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
+[ref-external]: /reference/data-modeling/pre-aggregations#external
