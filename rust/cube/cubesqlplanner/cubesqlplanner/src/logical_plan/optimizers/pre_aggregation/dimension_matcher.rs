@@ -2,6 +2,7 @@ use super::{CompiledPreAggregation, PreAggregationSource};
 use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
+use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::TimeDimensionSymbol;
 use crate::planner::{MemberId, MemberSymbol};
@@ -49,6 +50,8 @@ pub struct DimensionMatcher<'a> {
     // Set while matching the members a date-filtered member is computed from:
     // the filter renders their raw columns against database-timezone bounds.
     in_date_filter_dependencies: bool,
+    // Set while matching the range a rolling window reads.
+    window_unit: Option<Granularity>,
     result: MatchState,
 }
 
@@ -93,6 +96,7 @@ impl<'a> DimensionMatcher<'a> {
             projects_stored_dimension: false,
             truncated_join_keys,
             in_date_filter_dependencies: false,
+            window_unit: None,
             result: MatchState::Full,
         }
     }
@@ -407,8 +411,12 @@ impl<'a> DimensionMatcher<'a> {
             };
             // A range read without a granularity is served by a column whose
             // grain both its bounds fall on.
+            let window_unit = self.window_unit.as_ref();
             let range = match time_dimension.date_range_vec().as_deref() {
-                Some([from, to]) if time_dimension.granularity().is_none() && !non_strict => {
+                Some([from, to])
+                    if time_dimension.granularity().is_none()
+                        && (!non_strict || window_unit.is_some()) =>
+                {
                     Some((from.clone(), to.clone()))
                 }
                 _ => None,
@@ -418,9 +426,15 @@ impl<'a> DimensionMatcher<'a> {
             for entry in entries.iter() {
                 let td = &entry.symbol;
                 let derives = if let Some((from, to)) = &range {
-                    td.granularity_obj()
+                    let on_grain = td
+                        .granularity_obj()
                         .as_ref()
-                        .is_some_and(|grain| grain.bounds_on_grain(from, to, tz).unwrap_or(false))
+                        .is_some_and(|grain| grain.bounds_on_grain(from, to, tz).unwrap_or(false));
+                    on_grain
+                        || (non_strict
+                            && window_unit.is_some_and(|unit| {
+                                Self::divides_window_unit(td, time_dimension, unit)
+                            }))
                 } else if is_exact(td) {
                     true
                 } else if is_sql_defined_granularity
@@ -529,6 +543,9 @@ impl<'a> DimensionMatcher<'a> {
     ) -> Result<MatchState, CubeError> {
         let add_to_matched_dimension = add_to_matched_dimension && filter.is_single_value_equal();
         let symbol = if let Some(time_dimension) = filter.time_dimension_symbol() {
+            if filter.typed_filter().is_single_window() {
+                return self.try_match_window(filter, add_to_matched_dimension);
+            }
             time_dimension
         } else if filter.operation().is_date_bounded() {
             return self.try_match_date_filter(filter, add_to_matched_dimension);
@@ -537,6 +554,47 @@ impl<'a> DimensionMatcher<'a> {
         };
         let res = self.try_match_symbol(&symbol, add_to_matched_dimension)?;
         Ok(res)
+    }
+
+    // A rolling window read as one range moves the bounds of the query's date
+    // range, so it is matched by the range it reads.
+    fn try_match_window(
+        &mut self,
+        filter: &BaseFilter,
+        add_to_matched_dimension: bool,
+    ) -> Result<MatchState, CubeError> {
+        let window = filter.typed_filter();
+        let Some(range) = window.window_range(self.query_tools.timezone())? else {
+            return Ok(MatchState::NotMatched);
+        };
+        let read = TimeDimensionSymbol::new(filter.member_evaluator(), None, None, Some(range));
+        self.window_unit = window.window_unit().clone();
+        let res = self.try_match_time_dimension(&read, add_to_matched_dimension, false);
+        self.window_unit = None;
+        res
+    }
+
+    // A non-strict pre-aggregation may miss the bounds of a window, but not its
+    // unit: its periods divide it, as for a query with a granularity.
+    fn divides_window_unit(
+        stored: &TimeDimensionSymbol,
+        read: &TimeDimensionSymbol,
+        unit: &Granularity,
+    ) -> bool {
+        if stored.granularity().as_ref() == Some(unit.granularity()) {
+            return true;
+        }
+        let is_sql = stored
+            .granularity_obj()
+            .as_ref()
+            .is_some_and(|grain| grain.calendar_sql().is_some());
+        let read = read.with_granularity(Some(unit.clone()));
+        !is_sql
+            && GranularityHelper::min_granularity_for_time_dimensions(
+                (read.granularity(), &read),
+                (stored.granularity(), stored),
+            )
+            .is_ok_and(|min| min == *stored.granularity())
     }
 
     // A date filter reads the raw column of its member, or of the members it

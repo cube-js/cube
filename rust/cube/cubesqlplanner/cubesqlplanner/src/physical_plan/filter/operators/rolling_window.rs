@@ -41,7 +41,7 @@ impl FilterOperationSql for RegularRollingWindowOp {
 
 impl FilterOperationSql for RollingWindowOffsetOp {
     fn to_sql(&self, ctx: &FilterSqlContext) -> Result<String, CubeError> {
-        let from_start = self.offset == "start";
+        let from_start = self.is_anchored_at_start();
         let member = ctx.member_sql().to_string();
 
         // Anchor: range start for offset 'start', range end for 'end'. Both

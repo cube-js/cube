@@ -1,0 +1,266 @@
+cubes:
+  - name: events
+    sql: "SELECT * FROM rwb_events"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+        granularities:
+          - name: fiscal_year
+            interval: 1 year
+            offset: 1 month
+    measures:
+      - name: total
+        type: count
+      - name: staged_week_to_date
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        rolling_window:
+          type: to_date
+          granularity: week
+      - name: staged_month_to_date
+        type: sum
+        sql: "{total}"
+        multi_stage: true
+        rolling_window:
+          type: to_date
+          granularity: month
+      - name: last_month
+        type: count
+        rolling_window:
+          trailing: 1 month
+      - name: month_before
+        type: count
+        rolling_window:
+          trailing: 1 month
+          offset: start
+      - name: last_week
+        type: count
+        rolling_window:
+          trailing: 1 week
+      - name: running
+        type: count
+        rolling_window:
+          trailing: unbounded
+      - name: week_to_date
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: week
+      - name: fiscal_ytd
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: fiscal_year
+      - name: last_7_days
+        type: count
+        rolling_window:
+          trailing: 7 day
+      - name: last_quarter
+        type: count
+        rolling_window:
+          trailing: 1 quarter
+    pre_aggregations:
+      - name: day_strict
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: false
+        time_dimension: created_at
+        granularity: day
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: day_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: day
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: week_strict
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: false
+        time_dimension: created_at
+        granularity: week
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: week_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: week
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: month_strict
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: false
+        time_dimension: created_at
+        granularity: month
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: month_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: month
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: quarter_strict
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: false
+        time_dimension: created_at
+        granularity: quarter
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: quarter_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: quarter
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: fiscal_year_strict
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: false
+        time_dimension: created_at
+        granularity: fiscal_year
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+      - name: fiscal_year_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: fiscal_year
+        measures:
+          - total
+          - last_month
+          - month_before
+          - last_week
+          - running
+          - week_to_date
+          - fiscal_ytd
+          - last_7_days
+          - last_quarter
+
+  # A time dimension that redefines a period with `sql`.
+  - name: retail_events
+    sql: "SELECT * FROM rwb_events"
+    calendar: true
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+        granularities:
+          - name: month
+            sql: "DATE_TRUNC('month', {CUBE}.created_at)"
+    measures:
+      - name: last_month
+        type: count
+        rolling_window:
+          trailing: 1 month
+    pre_aggregations:
+      - name: day_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: day
+        measures:
+          - last_month
+      - name: month_loose
+        type: rollup
+        external: false
+        allow_non_strict_date_range_match: true
+        time_dimension: created_at
+        granularity: month
+        measures:
+          - last_month

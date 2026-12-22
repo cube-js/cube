@@ -9,6 +9,7 @@ use crate::planner::state::State;
 use crate::planner::symbols::transforms;
 use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::TimeDimensionSymbol;
+use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::InputId;
 use crate::planner::MemberSymbol;
@@ -366,6 +367,8 @@ impl<'a> RollingWindowStagePlanner<'a> {
         state: Rc<QueryProperties>,
     ) -> Result<Rc<QueryProperties>, CubeError> {
         let mut new_state = state.as_ref().clone();
+        let bounds = self.planner.bounds();
+        let timezone = self.query_tools.timezone();
         let to_date_granularity = rolling_window
             .granularity
             .as_ref()
@@ -381,20 +384,33 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     if let (Some(time_dimension), [FilterValue::Str(from), FilterValue::Str(to)]) =
                         (time_dimension, filter.values().as_slice())
                     {
-                        if let Some(from) = self.planner.bounds().to_date_period_start(
-                            &time_dimension,
-                            granularity,
-                            from,
-                        )? {
-                            new_state.replace_bounds_of_date_filter(filter, from, to.clone())?;
+                        let period =
+                            bounds.to_date_period_granularity(&time_dimension, granularity)?;
+                        let Some(period) = period else {
+                            continue;
+                        };
+                        if let Some(from) = bounds.period_start(&period, from)? {
+                            new_state.replace_bounds_of_date_filter(
+                                filter,
+                                from,
+                                to.clone(),
+                                Some(period),
+                            )?;
                         }
                     }
                 } else {
+                    // The interval moves the bounds by plain date arithmetic, even
+                    // where the time dimension redefines a period of that name.
+                    let unit = bounds
+                        .interval_unit(rolling_window)?
+                        .map(|unit| Granularity::try_new_predefined(timezone, unit))
+                        .transpose()?;
                     new_state.replace_date_range_for_rolling_window_without_granularity(
                         &filter.member_id(),
                         &rolling_window.trailing,
                         &rolling_window.leading,
                         rolling_window.offset.as_deref().unwrap_or("end"),
+                        unit,
                     )?;
                 }
             }
@@ -418,12 +434,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
         let time_dimension_symbol = time_dimension.as_time_dimension()?;
         let time_dimension_base_id = time_dimension_symbol.base_symbol().id().clone();
         let mut new_state = state.as_ref().clone();
-        let trailing_granularity =
-            GranularityHelper::granularity_from_interval(&rolling_window.trailing);
-        let leading_granularity =
-            GranularityHelper::granularity_from_interval(&rolling_window.leading);
-        let window_granularity =
-            GranularityHelper::min_granularity(&trailing_granularity, &leading_granularity)?;
+        let window_granularity = self.planner.bounds().interval_unit(rolling_window)?;
         // CubeStore's rolling rewrite misreads the strict bounds of `offset: start`
         // windows; a day base keeps such week windows off week rollups.
         let window_granularity = match window_granularity.as_deref() {

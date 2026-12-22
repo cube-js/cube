@@ -1687,6 +1687,11 @@ results from the pre-aggregation, and Cube reads the periods that start within
 the range. Set it to `false` when results must match the date range exactly.
 See [matching time dimensions][ref-matching-date-range].
 
+For a rolling-window measure queried without a granularity, the dates of the
+window have to be aligned, not the date range. A `1 month` window that ends on
+February 29, 2024 starts on January 30. With `true`, a `month` rollup serves it
+without January 30 and 31. With `false`, only a `day` or finer rollup does.
+
 <CodeGroup>
 
 ```yaml title="YAML"

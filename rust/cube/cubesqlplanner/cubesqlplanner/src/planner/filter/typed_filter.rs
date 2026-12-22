@@ -20,6 +20,7 @@ use super::operators::rolling_window::{RegularRollingWindowOp, RollingWindowOffs
 use super::operators::to_date_rolling_window::ToDateRollingWindowOp;
 use super::FilterOperator;
 use crate::planner::time_dimension::UNBOUNDED_INTERVAL;
+use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::SeriesSpan;
 use chrono_tz::Tz;
@@ -124,6 +125,7 @@ pub struct TypedFilter {
     values: Vec<FilterValue>,
     use_raw_values: bool,
     op: FilterOp,
+    window_unit: Option<Granularity>,
 }
 
 impl TypedFilter {
@@ -138,6 +140,7 @@ impl TypedFilter {
             .operator(self.operator.clone())
             .values(Some(self.values.clone()))
             .use_raw_values(self.use_raw_values)
+            .window_unit(self.window_unit.clone())
     }
 
     pub fn member_evaluator(&self) -> &Rc<MemberSymbol> {
@@ -191,6 +194,44 @@ impl TypedFilter {
             }
             _ => None,
         }
+    }
+
+    /// Whether the filter bounds the one window a rolling measure reads when
+    /// there is no time series to walk.
+    pub fn is_single_window(&self) -> bool {
+        self.window_unit.is_some() || matches!(self.op, FilterOp::RollingWindowOffset(_))
+    }
+
+    /// The unit a single window is measured in: that of its intervals, or its
+    /// `to_date` period. `None` for an `unbounded` window, which has no unit.
+    pub fn window_unit(&self) -> &Option<Granularity> {
+        &self.window_unit
+    }
+
+    pub fn with_window_unit(&self, window_unit: Option<Granularity>) -> Self {
+        Self {
+            window_unit,
+            ..self.clone()
+        }
+    }
+
+    /// The inclusive range a single window reads. As in [`Self::date_bounds`],
+    /// a window with one bound gives an empty range at it.
+    pub fn window_range(&self, tz: Tz) -> Result<Option<(String, String)>, CubeError> {
+        let op = match &self.op {
+            FilterOp::RollingWindowOffset(op) => op,
+            FilterOp::DateRange(op) => return Ok(Some((op.from.clone(), op.to.clone()))),
+            _ => return Ok(None),
+        };
+        let shift_ms = if op.is_anchored_at_start() { 0 } else { 1 };
+        let (lower, upper) = op.bounds(tz)?;
+        Ok(match (lower, upper) {
+            (Some(lower), Some(upper)) => boundary_at(&lower, shift_ms)
+                .zip(boundary_at(&upper, shift_ms))
+                .map(|((from, _), (_, to))| (from, to)),
+            (Some(at), None) | (None, Some(at)) => boundary_at(&at, shift_ms),
+            (None, None) => None,
+        })
     }
 }
 
@@ -254,6 +295,7 @@ pub struct TypedFilterBuilder {
     /// what lets a member-only rewrite (`with_member_evaluator`) avoid touching
     /// the Compiler for a to_date rolling-window granularity.
     op: Option<FilterOp>,
+    window_unit: Option<Granularity>,
 }
 
 impl TypedFilterBuilder {
@@ -287,6 +329,11 @@ impl TypedFilterBuilder {
     /// are unchanged — i.e. a pure member swap.
     pub fn carry_op(mut self, op: FilterOp) -> Self {
         self.op = Some(op);
+        self
+    }
+
+    pub fn window_unit(mut self, v: Option<Granularity>) -> Self {
+        self.window_unit = v;
         self
     }
 
@@ -614,6 +661,7 @@ impl TypedFilterBuilder {
             values: values_snapshot,
             use_raw_values: self.use_raw_values,
             op,
+            window_unit: self.window_unit,
         })
     }
 }
