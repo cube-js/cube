@@ -4331,7 +4331,13 @@ export class BaseQuery {
         viaView: access.viaView || (viewJoin && viewOnlyInstances.get(instanceOf(access.name)) !== false),
       }));
     });
-    return R.uniq(accesses.concat(joinAccesses).map(({ name, viaView }) => ({ name, viaView })));
+    // `subqueryJoins[].on` reads members too: the SQL API pushes `JOIN (...) ON ...` down as one query
+    const subQueryJoinAccesses = R.flatten(this.collectFrom(
+      this.joinMembersFromCustomSubQuery(),
+      collect,
+      ['collectAllMemberAccesses', 'subqueryJoins']
+    )) as Access[];
+    return R.uniq(accesses.concat(subQueryJoinAccesses, joinAccesses).map(({ name, viaView }) => ({ name, viaView })));
   }
 
   /**
