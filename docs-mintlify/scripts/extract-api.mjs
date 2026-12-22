@@ -372,6 +372,8 @@ const DROPPED_PROPS = {
   StartDatabricksMetricViewSyncInput: ['promoteFromRunId'],
   // Legacy fields: generate-session accepts them for backward compatibility and ignores them.
   GenerateSession: ['groupDefinitions', 'userAttributeDefinitions', 'roles', 'isEphemeral'],
+  // Deprecated fields: generate-session stores and returns them, but nothing reads them.
+  EmbedTheme: ['font', 'primaryColor', 'chat'],
   // The offset-paged envelope of OFFSET_PAGED_LISTS, which upstream marks deprecated.
   DeploymentsListResponse: ['data', 'pagination', 'count', 'totalCount'],
   DeploymentEnvironmentsListResponse: ['data', 'pagination'],

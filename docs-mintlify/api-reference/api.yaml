@@ -17743,19 +17743,6 @@ components:
             - $ref: '#/components/schemas/EmbedThemeAnalyticsChat'
               type: object
             - type: 'null'
-        chat:
-          oneOf:
-            - $ref: '#/components/schemas/EmbedThemeChat'
-              type: object
-            - type: 'null'
-        font:
-          oneOf:
-            - type: string
-            - type: 'null'
-        primaryColor:
-          oneOf:
-            - type: string
-            - type: 'null'
       type: object
     EmbedThemeAnalyticsChat:
       properties:
@@ -17776,13 +17763,6 @@ components:
             - type: string
             - type: 'null'
         borderColor:
-          oneOf:
-            - type: string
-            - type: 'null'
-      type: object
-    EmbedThemeChat:
-      properties:
-        inputColor:
           oneOf:
             - type: string
             - type: 'null'
