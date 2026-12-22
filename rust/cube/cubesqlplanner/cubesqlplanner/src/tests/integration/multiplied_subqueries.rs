@@ -295,3 +295,30 @@ async fn test_multi_stage_dim_with_multiplied_measure() {
         insta::assert_snapshot!(result);
     }
 }
+
+// Customers 1 and 3 share region 1, so a count of distinct regions would give
+// 1 for completed. Expected: completed = 2, pending = 1.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multiplied_count_with_sql_counts_repeated_values() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - customers.region_count
+        dimensions:
+          - orders.status
+        order:
+          - id: orders.status
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result, @r"
+        orders__status | customers__region_count
+        ---------------+------------------------
+        completed      | 2                      
+        pending        | 1
+        ");
+    }
+}
