@@ -171,6 +171,14 @@ class DremioQuery extends BaseQuery {
     // No infix ILIKE and no default escape char - see DremioFilter.likeIgnoreCase.
     templates.tesseract.ilike = 'LOWER({{ expr }}) {% if negated %}NOT {% endif %}LIKE LOWER({{ pattern }}) ESCAPE \'\\\'';
     delete templates.functions.WIDTH_BUCKET;
+    // Dremio has no `::` cast. Same shape as `seriesSql`.
+    templates.statements.time_series_select = 'SELECT TO_TIMESTAMP(dates.f, \'YYYY-MM-DD"T"HH24:MI:SS.FFF\') date_from, TO_TIMESTAMP(dates.t, \'YYYY-MM-DD"T"HH24:MI:SS.FFF\') date_to \n' +
+      'FROM (\n' +
+      '{% for time_item in seria %}' +
+      '    select \'{{ time_item[0] }}\' f, \'{{ time_item[1] }}\' t \n' +
+      '{% if not loop.last %} UNION ALL\n{% endif %}' +
+      '{% endfor %}' +
+      ') AS dates';
     templates.quotes.identifiers = '"';
     return templates;
   }
