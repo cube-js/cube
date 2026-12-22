@@ -14,7 +14,7 @@ use crate::auth::{NativeSQLAuthContext, NodeBridgeAuthService, NodeBridgeAuthSer
 use crate::channel::call_js_fn;
 use crate::config::{NodeConfiguration, NodeConfigurationFactoryOptions, NodeCubeServices};
 use crate::cross::CLRepr;
-use crate::cubesql_utils::with_session;
+use crate::cubesql_utils::{catch_panic, with_session};
 use crate::logger::NodeBridgeLogger;
 use crate::rest4sql::rest4sql;
 use crate::sql4sql::sql4sql;
@@ -442,7 +442,8 @@ async fn handle_sql_query(
             _ = close_rx => {
                 Err(CubeError::internal("Client disconnected".to_string()))
             }
-            res = execute() => res
+            // Caught here, not only in `with_session`, so a panic is logged as a failed request
+            res = catch_panic(execute()) => res
         };
 
         match &result {
