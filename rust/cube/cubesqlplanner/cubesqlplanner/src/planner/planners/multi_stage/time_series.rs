@@ -202,7 +202,9 @@ impl<'a> TimeSeriesStagePlanner<'a> {
     ) -> Result<Rc<Subquery>, CubeError> {
         let time_dimension = time_series.time_dimension.clone();
         let period_dimensions = self.calendar_period_dimensions(time_series)?;
-        let calendar_source = if period_dimensions.is_empty() {
+        let calendar_source = if period_dimensions.is_empty()
+            && !self.steps_by_calendar(&time_dimension)?
+        {
             None
         } else {
             Some(self.plan_calendar_period_source(&time_dimension, &period_dimensions, scope)?)
@@ -220,6 +222,32 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             time_series.stage.name().clone(),
             SubqueryBody::MultiStageTimeSeries(Rc::new(result)),
         )))
+    }
+
+    /// Points of a `sql` granularity are rows of its cube, which only a calendar
+    /// holds one per period: a fact cube's rows would drop the periods without facts.
+    fn steps_by_calendar(&self, time_dimension: &Rc<MemberSymbol>) -> Result<bool, CubeError> {
+        let time_dimension = time_dimension.as_time_dimension()?;
+        let defines_sql = time_dimension
+            .granularity_obj()
+            .as_ref()
+            .is_some_and(|granularity| granularity.calendar_sql().is_some());
+        if !defines_sql {
+            return Ok(false);
+        }
+        let Ok(dimension) = time_dimension
+            .base_symbol()
+            .clone()
+            .resolve_reference_chain()
+            .as_dimension()
+        else {
+            return Ok(false);
+        };
+        let cube = self
+            .query_tools
+            .cube_evaluator()
+            .cube_from_path(dimension.cube_id().target().to_string())?;
+        Ok(cube.static_data().is_calendar.unwrap_or(false))
     }
 
     /// The series time dimension re-granularized to each calendar granularity
@@ -255,9 +283,9 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             .collect()
     }
 
-    /// A query over the calendar cube pairing every point of the series with
-    /// the period it falls into, so a `to_date` window can bound itself by the
-    /// calendar instead of by interval math.
+    /// A query over the calendar cube supplying the series points, each paired
+    /// with the period it falls into: for a series stepping by a `sql`
+    /// granularity, and for a `to_date` window bounded by a calendar period.
     fn plan_calendar_period_source(
         &self,
         time_dimension: &Rc<MemberSymbol>,

@@ -436,3 +436,78 @@ async fn date_filter_reads_the_raw_date_beside_a_sql_week() {
         }
     }
 }
+
+fn trailing_query(granularity: &str) -> String {
+    trailing_query_by("retail_calendar.retail_date", granularity)
+}
+
+fn trailing_query_by(time_dimension: &str, granularity: &str) -> String {
+    format!(
+        indoc! {r#"
+            measures:
+              - demand.gross_demand_trailing_two_weeks
+            time_dimensions:
+              - dimension: {}
+                granularity: {}
+                dateRange:
+                  - "2025-02-02"
+                  - "2025-03-01"
+            order:
+              - id: {}
+        "#},
+        time_dimension, granularity, time_dimension
+    )
+}
+
+/// No rollup serves a rolling window by a `sql` granularity, even one storing it,
+/// so its series read off the calendar never sits beside a rollup scan.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_sql_granularity_rolling_window_falls_back_to_source() {
+    if let Some((rollup, source)) = fallback_vs_source(
+        &trailing_query("week"),
+        &[
+            "trailing_demand_by_retail_week",
+            "trailing_demand_by_retail_day",
+        ],
+    )
+    .await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+/// Control: by day the series is generated and the day rollup serves it.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_day_rolling_window_from_rollup_matches_source() {
+    if let Some((rollup, source)) =
+        rollup_vs_source(&trailing_query("day"), &["trailing_demand_by_retail_day"]).await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+/// The same off a calendar: a fact cube's own `sql` week falls back too.
+#[tokio::test(flavor = "multi_thread")]
+async fn own_cube_sql_granularity_rolling_window_falls_back_to_source() {
+    if let Some((rollup, source)) = fallback_vs_source(
+        &trailing_query_by("demand.demand_date", "week"),
+        &["trailing_demand_by_demand_day"],
+    )
+    .await
+    {
+        assert_eq!(rollup, source);
+    }
+}
+
+/// Control: the day rollup on the fact cube's own date serves it by day.
+#[tokio::test(flavor = "multi_thread")]
+async fn own_cube_day_rolling_window_from_rollup_matches_source() {
+    if let Some((rollup, source)) = rollup_vs_source(
+        &trailing_query_by("demand.demand_date", "day"),
+        &["trailing_demand_by_demand_day"],
+    )
+    .await
+    {
+        assert_eq!(rollup, source);
+    }
+}

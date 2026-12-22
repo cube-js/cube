@@ -144,6 +144,12 @@ cubes:
           - interval: 1 week
             type: prior
 
+      - name: gross_demand_trailing_two_weeks
+        type: sum
+        sql: gross_demand
+        rolling_window:
+          trailing: 2 week
+
       - name: unique_items_approx
         type: count_distinct_approx
         sql: item_dept
@@ -157,6 +163,29 @@ cubes:
             type: prior
 
     pre_aggregations:
+      # A rolling measure stored at the calendar's `sql` week, and at day.
+      - name: trailing_demand_by_retail_week
+        type: rollup
+        measures:
+          - gross_demand_trailing_two_weeks
+        time_dimension: retail_calendar.retail_date
+        granularity: week
+
+      - name: trailing_demand_by_retail_day
+        type: rollup
+        measures:
+          - gross_demand_trailing_two_weeks
+        time_dimension: retail_calendar.retail_date
+        granularity: day
+
+      # The same at day, keyed on this cube's own date and its `sql` week.
+      - name: trailing_demand_by_demand_day
+        type: rollup
+        measures:
+          - gross_demand_trailing_two_weeks
+        time_dimension: demand_date
+        granularity: day
+
       # Rolled up by the calendar's own (non primary key) time dimension.
       - name: demand_by_item_hierarchies1
         type: rollup

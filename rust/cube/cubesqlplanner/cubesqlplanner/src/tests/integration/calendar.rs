@@ -536,6 +536,149 @@ async fn test_to_date_week_and_month_together() {
     }
 }
 
+/// The window's period is interval-defined, but the series still steps by the
+/// calendar's own months: alone, nothing else supplies the 4-5-4 month starts.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_interval_period_alone_by_retail_month() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_fiscal_year_to_date
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+            dateRange:
+              - "2024-02-04"
+              - "2024-05-04"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_window_alone_by_retail_month() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_two_weeks
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+            dateRange:
+              - "2024-02-04"
+              - "2024-05-04"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+/// With no date range the calendar series spans the calendar's own dates.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_window_by_retail_month_without_date_range() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_two_weeks
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+/// A month-long window by a 5-week retail month: base buckets by retail month
+/// would open before the window and drop out, so the base is bucketed by day.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_month_by_retail_month() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_month
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: month
+            dateRange:
+              - "2024-02-04"
+              - "2024-05-04"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+/// A `sql` granularity on a cube that is not a calendar keeps a generated
+/// series: read off the fact table, it would lose every week without facts.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_trailing_window_by_sql_granularity_of_plain_cube() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_trailing_two_weeks
+        time_dimensions:
+          - dimension: calendar_orders.created_at
+            granularity: week
+            dateRange:
+              - "2024-03-04"
+              - "2024-04-14"
+        order:
+          - id: calendar_orders.created_at
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        let weeks = result
+            .lines()
+            .skip(2)
+            .map(|line| {
+                let date = line.split('|').next().unwrap().trim();
+                chrono::NaiveDate::parse_from_str(&date[..10], "%Y-%m-%d").unwrap()
+            })
+            .collect::<Vec<_>>();
+        assert!(
+            weeks.len() >= 6,
+            "expected every week of the range:\n{}",
+            result
+        );
+        assert!(
+            weeks
+                .windows(2)
+                .all(|pair| pair[1] - pair[0] == chrono::Duration::days(7)),
+            "expected consecutive weeks:\n{}",
+            result
+        );
+    }
+}
+
 // --- Calendar granularities through a view ---
 
 /// Cubes the granularity `sql` of `member` (a `cube.dimension.granularity`
