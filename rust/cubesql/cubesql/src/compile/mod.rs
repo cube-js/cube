@@ -8245,6 +8245,52 @@ ORDER BY "source"."str0" ASC
         }
     }
 
+    /// A relative range ending "now", next to a relative range on another member.
+    #[tokio::test]
+    async fn test_relative_range_up_to_current_timestamp() {
+        init_testing_logger();
+
+        for low in [
+            "CURRENT_DATE",
+            "DATE_TRUNC('month', CURRENT_DATE)",
+            "CURRENT_DATE - INTERVAL '59 days'",
+        ] {
+            let request = convert_select_to_query_plan(
+                format!(
+                    "SELECT customer_gender, last_mod, MEASURE(count) \
+                     FROM KibanaSampleDataEcommerce \
+                     WHERE last_mod >= CURRENT_DATE \
+                       AND last_mod < DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month') \
+                       AND order_date BETWEEN {low} AND CURRENT_TIMESTAMP \
+                     GROUP BY 1, 2 ORDER BY 1 LIMIT 100"
+                ),
+                DatabaseProtocol::PostgreSQL,
+            )
+            .await
+            .as_logical_plan()
+            .find_cube_scan()
+            .request;
+
+            let time_dimensions = request.time_dimensions.unwrap_or_default();
+            for member in ["order_date", "last_mod"] {
+                let dimension = format!("KibanaSampleDataEcommerce.{member}");
+                let range = time_dimensions
+                    .iter()
+                    .find(|td| td.dimension == dimension)
+                    .and_then(|td| td.date_range.as_ref())
+                    .and_then(|range| range.as_array());
+                assert_eq!(
+                    range.map(|range| range.len()),
+                    Some(2),
+                    "{} for {}: {:?}",
+                    member,
+                    low,
+                    time_dimensions
+                );
+            }
+        }
+    }
+
     /// A `current_timestamp` stand-in cast to a date is not folded as a
     /// comparison operand or an IN item either. The comparison becomes a
     /// filter; the IN item has none to become and is refused, not a panic.
