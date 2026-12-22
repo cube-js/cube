@@ -252,7 +252,8 @@ send the message, click the remove button on its card.
 </Frame>
 
 You can attach up to 5 images and up to 5 other files to one message. Images
-can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each.
+can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each, and PDFs up
+to 100 pages.
 
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
@@ -272,6 +273,9 @@ message names the file and the reason. A file that fails to upload also shows
 | Too many uploads in the last hour | Try again later. |
 | Attachment storage is full | Delete older chats or start a new chat, then try again. |
 | The upload didn't go through | Check your connection and send again. |
+
+A PDF over 100 pages attaches, but the agent replies that it's too long to
+read. Split the PDF or export only the pages you need, then attach that.
 
 ## Queued messages
 
@@ -335,6 +339,11 @@ conversation, so you can continue in the same chat.
     alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
 </Frame>
+
+To stay within the model's limit on PDF pages, the agent sees at most 100 PDF
+pages across a chat. When a new PDF brings the total over 100, the agent stops
+seeing the older PDFs and answers about them from what it already read. To ask
+about details in several long PDFs, start a separate chat for each one.
 
 ## Voice input
 
