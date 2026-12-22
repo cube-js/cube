@@ -8,7 +8,7 @@ and its columns say which fiscal or retail period each date belongs to. Use a
 calendar cube when your periods don't line up with the Gregorian calendar, such as in
 a 4-4-5 fiscal calendar. Queries then group by the calendar's own weeks, months,
 quarters and years. [Time-shift measures][ref-time-shift] compare each period with
-its counterpart in the calendar, such as the same weekday last year.
+the dates that the calendar maps its days to, such as the same weekdays last year.
 
 A calendar cube does two things with the columns of the calendar table:
 
@@ -18,21 +18,24 @@ A calendar cube does two things with the columns of the calendar table:
   subtracting or adding an interval. See [Time shifts](#overriding-time-shifts).
 
 Both apply to queries by a time dimension of the calendar cube. A query by a time
-dimension of another cube, e.g., `orders.created_at`, gets Gregorian periods and
-interval arithmetic.
+dimension of another cube, e.g., `orders.created_at`, doesn't follow the calendar. It
+gets Gregorian periods, and its time shifts use intervals. Measures with a [named time
+shift](#named-time-shifts) aren't shifted there at all, with no error.
 
 ## Prerequisites
 
 Calendar cubes need Tesseract, the default SQL planner. With
-[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, Cube ignores
-both overrides with no error: queries return Gregorian periods and shift by
-intervals.
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, queries by the
+calendar don't follow it either, with no error. Queries through a [join
+alias](#joining-on-several-date-columns) fail.
 
 ## Define a calendar cube {#configuration}
 
 Set the [`calendar` parameter][ref-cubes-calendar] to `true` on the cube over the
-calendar table, and make its date column the [primary key][ref-primary-key].
-On that time dimension, define the [`granularities`][ref-granularities] and the
+calendar table, and make its date column the [primary key][ref-primary-key]. The
+table needs a column with the start date of each period, and a column with the mapped
+date for each time shift (see an [example table][ref-recipe-calendar-table]). On that
+time dimension, define the [`granularities`][ref-granularities] and the
 [`time_shift`][ref-dimension-time-shift] entries that read from the calendar's
 columns. Then join each fact cube to the calendar cube on its primary key:
 
@@ -49,6 +52,7 @@ cubes:
         sql: calendar_date
         type: time
         primary_key: true
+        public: true
 
         granularities:
           - name: week
@@ -110,6 +114,7 @@ cube(`fiscal_calendar`, {
       sql: `calendar_date`,
       type: `time`,
       primary_key: true,
+      public: true,
 
       granularities: {
         week: { sql: `${CUBE}.fiscal_week_start` },
@@ -173,21 +178,20 @@ With this model, a query for `orders.revenue` and `orders.revenue_prior_year` by
 Each row holds the revenue of that month, and the revenue of the dates that
 `same_weekday_last_year` maps the month's days to.
 
+A primary key isn't [public][ref-public] by default. Without `public: true`, queries by
+`date` work in Playground and development mode, but fail elsewhere. You can leave it
+out if people query the calendar only through [views][ref-views].
+
 A calendar cube has exactly one primary key. With a second one, queries that use
 the calendar cube's dimensions fail with `Cube 'fiscal_calendar' has multiple
 primary keys, but only one is allowed for calendar cubes`.
 
-You can also define the granularities and time shifts on another time dimension of
-the calendar cube, as in the [`time_shift` reference][ref-dimension-time-shift]. The
-primary key must then hold the same dates as that dimension: for a time shift, Cube
-replaces the primary key with the mapped date in the join. With a numeric key such
-as `20240101`, time-shift measures don't return the prior period's facts.
-
 ### Join cubes to the calendar {#joins}
 
-Join on the calendar cube's primary key, as `orders` does above: Cube applies a
-calendar time shift to that join (see [Time shifts](#overriding-time-shifts)).
-Granularities work through any join.
+Join on the calendar cube's primary key, as `orders` does above. For a [time
+shift](#overriding-time-shifts), Cube replaces the key in that join with the mapped
+date. So make the key a date: a numeric key such as `20240101` doesn't match the
+mapped date. Granularities work through any join.
 
 The join compares the fact column with a date. In the examples on this page,
 `created_at`, `purchased_at` and `cancelled_at` hold dates. If your column holds
@@ -235,7 +239,9 @@ cubes:
         sql: cancelled_at
         type: time
 
-    # ...
+    measures:
+      - name: count
+        type: count
 ```
 
 ```javascript title="JavaScript"
@@ -275,7 +281,11 @@ cube(`subscriptions`, {
     }
   },
 
-  // ...
+  measures: {
+    count: {
+      type: `count`
+    }
+  }
 })
 ```
 
@@ -298,8 +308,9 @@ subscriptions by the fiscal year of their cancellation:
 ```
 
 Granularities and time shifts of the calendar cube apply through each alias, too.
-To expose both dates to end users, include each alias in a [view][ref-views] with
-its own `join_path`, e.g., `subscriptions.purchase_calendar` and
+The SQL API and Playground don't list members reached through an alias. To let people
+query both dates there, include each alias in a [view][ref-views] with its own
+`join_path`, e.g., `subscriptions.purchase_calendar` and
 `subscriptions.cancellation_calendar`, and a `prefix` to tell them apart. See
 [using join aliases in views][ref-join-alias-views] for an example.
 
@@ -307,8 +318,7 @@ To count purchases and cancellations side by side by one date, include
 `subscriptions` in the view once per role and map a [shared view
 dimension][ref-view-shared] to the calendar date of each role. See [one fact in
 several roles][ref-multi-fact-roles]. The shared view dimension doesn't keep
-granularities defined with `sql`, so a query by `month` gets Gregorian months;
-see [Limitations](#limitations).
+granularities defined with `sql` (see [Limitations](#limitations)).
 
 ## Granularities {#overriding-granularities}
 
@@ -337,13 +347,23 @@ any cube. Here, `day` isn't overridden, so `fiscal_calendar.date` with the `day`
 still uses `DATE_TRUNC`. The [custom calendar recipe][ref-recipe-custom-calendar]
 models a 4-5-4 retail calendar in full.
 
+[Rolling windows][ref-rolling-window] of type `to_date` follow the overrides, too. By
+`fiscal_calendar.date`, a measure with a `to_date` window over `month` accumulates
+from the first day of the fiscal month. See `count_month_to_date` in the [custom
+calendar recipe][ref-recipe-to-date].
+
+### Pre-aggregations for overridden granularities
+
 **A [pre-aggregation][ref-pre-aggregations] serves an overridden granularity only if
-it declares that granularity.** A rollup with `granularity: month` is built from
-`fiscal_month_start` and serves monthly queries. Cube never derives an overridden
-granularity from a finer one, so monthly queries don't match a `day` rollup and go
-to the data source. With
-[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] turned off, the
-`month` rollup serves only queries without a date range.
+that is the only granularity it stores the date at.** So define a separate rollup for
+each granularity you query by. A rollup with `granularity: month` is built from
+`fiscal_month_start` and serves monthly queries. A `day` rollup doesn't, because Cube
+never derives an overridden granularity from a finer one. A rollup that stores the
+date at both `day` and the fiscal `month` serves neither. See the [rollup in the
+custom calendar recipe][ref-recipe-pre-aggregations] for an example.
+
+With [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] turned
+off, the `month` rollup serves only queries without a date range.
 
 ### Naming a granularity defined with `sql`
 
@@ -369,9 +389,9 @@ no regular interval, such as the months and quarters of a 4-5-4 retail calendar.
 
 A [time-shift measure][ref-time-shift] like `revenue_prior_year` normally subtracts
 an interval: `prior` + `1 year` reads the facts of the same dates a year earlier.
-Such a date usually falls on another weekday, so a Saturday is compared with a
-Friday. A calendar time shift reads the earlier date from a column of the calendar
-table instead.
+Such a date falls on another weekday, e.g., a Saturday is compared with a Friday. A
+calendar time shift reads the earlier date from a column of the calendar table
+instead.
 
 Cube matches a measure's time shift to an entry in the calendar dimension's
 `time_shift` by `type` and `interval`. In the example above, `revenue_prior_year`
@@ -391,13 +411,23 @@ LEFT JOIN fiscal_calendar AS "fiscal_calendar"
   ON "orders".created_at = "fiscal_calendar".same_weekday_last_year
 ```
 
-Because the mapping is per date, it works for periods of any length. A fiscal month
-of four or five weeks gets the facts of its own counterpart. Every cube joined to
-the calendar cube uses the same mappings, so you define each one once.
+Because the mapping is per date, a period of any length gets the facts of the dates
+its days map to. The column decides which dates those are, and they aren't always the
+same period of last year. For example, let `same_weekday_last_year` hold the date 52
+weeks earlier. After a 53-week year, week 1 is then compared with week 2 of last year.
+See [the 53-week case][ref-recipe-calendar-table] in the custom calendar recipe.
+
+Every cube joined to the calendar cube uses the same mappings, so you define each one
+once.
 
 A measure whose `type` and `interval` match no entry, e.g., `prior` + `1 month`
 here, shifts the calendar's primary key by the interval:
-`"fiscal_calendar".calendar_date + interval '-1 months'`.
+`"fiscal_calendar".calendar_date + interval '-1 months'`. That isn't the previous
+fiscal month. To compare with it, add an entry with `prior`, `1 month` and a `sql`
+column that maps the dates.
+
+To serve calendar time shifts from a pre-aggregation, see [matching time-shift
+measures][ref-matching-time-shift].
 
 ### Named time shifts
 
@@ -475,9 +505,6 @@ shifts the calendar's primary key by that interval. A query with a measure that
 references a name the calendar doesn't define fails with `Time shift with name
 <name> not found for dimension <dimension>`.
 
-To serve calendar time shifts from a pre-aggregation, see [matching time-shift
-measures][ref-matching-time-shift].
-
 ## Limitations
 
 - A granularity named `Week` or `MONTH` compiles, but Cube never applies it. A query
@@ -486,9 +513,10 @@ measures][ref-matching-time-shift].
 - Cube matches a measure's `type` and `interval` to the first calendar entry with the
   same `type` and `interval`, including named entries. List an entry with `type`,
   `interval` and `sql` before any named entry with the same `type` and `interval`.
-- Cube doesn't check that a join to a calendar cube uses its primary key. Through a
-  join on another dimension, time-shift measures don't follow the calendar, with no
-  error.
+- Time-shift measures follow the calendar only if the join references its primary key
+  as a member, e.g., `{fiscal_calendar.date}`. Through a join on another dimension or
+  on a column, e.g., `{fiscal_calendar}.calendar_date`, they return wrong values or no
+  rows, with no error.
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
@@ -501,10 +529,15 @@ measures][ref-matching-time-shift].
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner
 [ref-recipe-custom-granularity]: /recipes/data-modeling/custom-granularity
 [ref-recipe-custom-calendar]: /recipes/data-modeling/custom-calendar
+[ref-recipe-calendar-table]: /recipes/data-modeling/custom-calendar#calendar-table
+[ref-recipe-to-date]: /recipes/data-modeling/custom-calendar#fact-cube
+[ref-recipe-pre-aggregations]: /recipes/data-modeling/custom-calendar#pre-aggregations
+[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-public]: /reference/data-modeling/dimensions#public
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-join-alias-views]: /reference/data-modeling/joins#using-join-aliases-in-views
 [ref-views]: /reference/data-modeling/view
