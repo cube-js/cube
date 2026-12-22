@@ -7,7 +7,7 @@ Spacers, dividers, stacks, grids, and tabs containers are non-data **layout** wi
 
 ## Spacer
 
-A spacer is an empty, resizable box. Use it to add deliberate whitespace between widgets — for example, to separate a header row from the charts below it, or to push a widget into a particular column.
+A spacer is an empty, resizable box. Use it to add deliberate whitespace between widgets — for example, to separate a header row from the charts below it, or to push a widget into a particular column. A new spacer is added as wide as the board, grid or tab it goes into and two rows tall.
 
 A spacer is only visible while you are editing in the [dashboard builder][ref-workbooks]. On the published dashboard (including [embedded views](/embedding/iframe/dashboards)) it renders as empty space, so it never draws a card or border for viewers.
 
@@ -28,7 +28,7 @@ Cube adds a spacer for you where a widget would otherwise slide up out of the ro
 
 ## Divider
 
-A divider is a horizontal separator line that breaks up the layout flow — a lightweight way to signal the boundary between sections of a dashboard. Unlike other widgets, a divider is a fixed height and **cannot be resized** vertically.
+A divider is a horizontal separator line that breaks up the layout flow — a lightweight way to signal the boundary between sections of a dashboard. It is one row tall, spans the full width of the board, grid or tab it goes into, and **can't be resized**.
 
 ## Stack
 
@@ -154,7 +154,7 @@ Rename a tab to keep its title: Cube never changes a title that you gave it. Cub
 
 Click the empty part of the strip to select the container, and drag that same empty part to move it on the board. A selected tabs container has a resize grip on its right edge, which changes only its width: the widgets in every tab wrap to fit, the tabs not shown included, as [in a grid](#grid). It can't get narrower than 4 columns, or than the widest minimum among the widgets in its tabs. Its gear menu (`⚙`) carries **Delete tabs** ([what that removes](#deleting-a-container)).
 
-A new tabs container is added 6 columns wide, or as wide as the board, grid or tab it goes into when that's narrower, with one empty tab. One dropped on a grid or a tab narrower than 4 columns is [added to the dashboard below instead](#when-a-container-refuses-a-widget).
+A new tabs container is added 6 columns wide, or as wide as the board, grid or tab it goes into when that's narrower, and four rows tall: its strip and one empty tab with a body three rows tall. One dropped on a grid or a tab narrower than 4 columns is [added to the dashboard below instead](#when-a-container-refuses-a-widget).
 
 A tabs container can sit on the canvas, inside a grid, or inside a tab, but not inside a stack ([nesting rules](#nesting-containers)).
 
@@ -266,7 +266,7 @@ This holds for every container — stack, grid, and tabs — and for every way o
 
 ## Adding a layout widget
 
-In the [dashboard builder][ref-workbooks], containers come from the **Containers** menu in the toolbar — **Tabs**, **Horizontal stack**, **Vertical stack**, or **Grid** — and **Spacer** and **Divider** from the **Other** menu beside it. The widget is added to the canvas, where you can drag it into place and resize it (a divider, a grid and a tabs container resize horizontally only). Every one of them is also in the menu that opens when you click or drag across empty cells on the canvas — see [Adding a widget at a spot on the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas).
+In the [dashboard builder][ref-workbooks], containers come from the **Containers** menu in the toolbar — **Tabs**, **Horizontal stack**, **Vertical stack**, or **Grid** — and **Spacer** and **Divider** from the **Other** menu beside it. The widget is added to the canvas, where you can drag it into place and resize it (a grid and a tabs container resize horizontally only, and a divider can't be resized). Every one of them is also in the menu that opens when you click or drag across empty cells on the canvas — see [Adding a widget at a spot on the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas).
 
 <Frame>
   <img
