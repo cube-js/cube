@@ -61,18 +61,20 @@ same branch again.
 
 ## Change the model by hand
 
-Click a file in the file list to open it, edit it, and click **Save all** above
-the editor. Cube compiles the model and reloads your development environment.
-The file list marks the files you added (**A**) and changed (**M**).
+Click a file in the file list to open it, edit it, and click **Save all**, the
+disk icon above the editor. Cube compiles the model and reloads your
+development environment. The file list marks the files you added (**A**) and
+changed (**M**).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide-light.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide-dark.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
 </Frame>
 
-If the model doesn't compile, the **Compile errors** tab under the editor lists
-the errors. For the editor's other tools, such as file search, Jinja preview
-and the **Logs** tab, see [Semantic Model IDE][ref-ide].
+If the model doesn't compile, **Errors** in the IDE header turns red, and its
+pane above the editor lists the errors. For the IDE's other tools, such as file
+search, Jinja preview and your development environment's logs, see [Semantic
+Model IDE][ref-ide].
 
 ## Ask the agent to change the model {#ai-assisted-development}
 
@@ -103,8 +105,8 @@ When the agent is done, the edited file shows **View changes**, **Reject** and
 **Accept**:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/478a7344-8d13-4bab-b635-b9d2f58efac1/-/format/auto/-/quality/smart/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9483ed67-2915-4689-9c6c-d80ad7207a71/-/format/auto/-/quality/smart/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
 **View changes** shows the file's diff in the **Changes** view. **Accept**
@@ -118,18 +120,19 @@ describes the field.
 
 ## Check the change
 
-Click **Explore** in the IDE header to query the model you're working on
-without leaving the IDE. In development mode, Explore uses your development
-environment, so it shows your saved changes. For example, hover over a cube to
-see the description you've just changed:
+Click **Explore** in the sidebar to query the model you're working on. In
+development mode, Explore uses your development environment, so it shows your
+saved changes. Pick a view that includes your change, such as **Customers**.
+For example, if you changed a cube's description, hover over the cube in the
+data pane to see it:
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/95dd7a96-fe39-4a2d-965e-137b5baf520d/-/format/auto/-/quality/smart/explore-dev-light.png" alt="Explore dialog opened from the IDE in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c897ac2-39f6-4049-af28-4c2c204f519f/-/format/auto/-/quality/smart/explore-dev-dark.png" alt="Explore dialog opened from the IDE in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6dc5d213-4396-42f7-a348-20411224f0f4/-/format/auto/-/quality/smart/explore-dev-mode-light.png" alt="Explore in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3ec6503f-6f2f-46ab-91b2-db06c3c48821/-/format/auto/-/quality/smart/explore-dev-mode-dark.png" alt="Explore in development mode, with the Customers view and the tooltip of the Users cube showing its new description" />
 </Frame>
 
-Pick measures and dimensions on the left to run a query. See [The Explore
-dialog][ref-explore-dialog] for what you can do there. To test from your
+Pick measures and dimensions on the left to run a query. See
+[Explore][ref-explore] for what you can do there. To test from your
 application or a BI tool, use your development environment's own API
 endpoints: see [Test your changes][ref-dev-mode-test].
 
@@ -184,7 +187,7 @@ publish changes][ref-dev-mode-publish].
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-skills]: /admin/ai/skills
 [ref-promote]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model
-[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
+[ref-explore]: /docs/explore-analyze/explore
 [ref-dev-mode-test]: /docs/data-modeling/dev-mode#finding-endpoints
 [ref-ide-review]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
