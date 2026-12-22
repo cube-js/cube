@@ -749,6 +749,52 @@ const INCLUDE: &[(&str, Expected)] = &[
             ..NOTHING
         },
     ),
+    (
+        r#"{"member": "view.count", "operator": "gt", "values": ["1"]}"#,
+        Expected {
+            measure: &[r#"Ref("view.count") Gt ["1"]"#],
+            ..NOTHING
+        },
+    ),
+    (
+        r#"{"member": "base.segment", "operator": "equals", "values": ["true"]}"#,
+        Expected {
+            dimension: &[r#"MemberExpression("base.segment") Equal ["true"]"#],
+            ..NOTHING
+        },
+    ),
+    // `dimension` names the member as well.
+    (
+        r#"{"dimension": "base.col", "operator": "set"}"#,
+        Expected {
+            dimension: &[r#"Dimension("base.col") Set []"#],
+            ..NOTHING
+        },
+    ),
+    (
+        r#"{"and": [
+            {"and": [{"member": "base.col", "operator": "set"}]},
+            {"or": [
+                {"member": "base.count", "operator": "gt", "values": ["1"]},
+                {"and": [{"member": "base.count", "operator": "lt", "values": ["0"]}]}
+            ]}
+        ]}"#,
+        Expected {
+            dimension: &[r#"Dimension("base.col") Set []"#],
+            measure: &[
+                r#"OR(Measure("base.count") Gt ["1"]; AND(Measure("base.count") Lt ["0"]))"#,
+            ],
+            ..NOTHING
+        },
+    ),
+    (r#"{"or": []}"#, NOTHING),
+    (
+        r#"{"or": [{"and": []}, {"member": "base.count", "operator": "set"}]}"#,
+        Expected {
+            measure: &[r#"OR(AND(); Measure("base.count") Set [])"#],
+            ..NOTHING
+        },
+    ),
 ];
 
 #[test]
