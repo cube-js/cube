@@ -30,8 +30,8 @@ clients, such as Claude or Cursor, call Cube. You can use either or both.
 
 ## Add a connector from the directory {#adding-a-connector}
 
-The directory lists ready-made connectors for Slack, Notion, Linear, Sentry and Attio.
-They all sign in with OAuth 2.0.
+The directory lists ready-made connectors for Slack, Notion, Linear, GitHub, Sentry and
+Attio. They all sign in with OAuth 2.0.
 
 <Steps>
   <Step title="Open the directory">
@@ -56,13 +56,13 @@ They all sign in with OAuth 2.0.
     <Frame>
       <img
         className="block dark:hidden"
-        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-light.png"
-        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+        src="https://lgo0ecceic.ucarecd.net/4ae46971-9c50-4b7e-9a83-967aa5c47424/-/format/auto/-/quality/smart/connector-directory-light.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, GitHub, Sentry and Attio connectors"
       />
       <img
         className="hidden dark:block"
-        src="https://static.cube.dev/docs/admin/ai/mcp-connectors/connector-directory-dark.png"
-        alt="Directory page of MCP connectors with the Slack, Notion, Linear, Sentry, and Attio connectors"
+        src="https://lgo0ecceic.ucarecd.net/cbdfde00-6e38-4952-90d8-3632d1b9c0b1/-/format/auto/-/quality/smart/connector-directory-dark.png"
+        alt="Directory page of MCP connectors with the Slack, Notion, Linear, GitHub, Sentry and Attio connectors"
       />
     </Frame>
   </Step>
@@ -76,6 +76,38 @@ They all sign in with OAuth 2.0.
     [Choose which tools the agent can call](#choosing-which-tools-are-available).
   </Step>
 </Steps>
+
+### Search and read code in GitHub {#github}
+
+The GitHub connector lets the agent search the code in your GitHub repositories and
+read their files. For example, the agent can find where your application collects a
+value before you add it to the data model.
+
+- **Read-only.** The connector signs in through the Cube Cloud GitHub App, but it offers
+  only GitHub's read-only repository tools. The agent can't push code, open pull requests,
+  comment or change anything in GitHub.
+- **Private repositories.** The account the connector uses needs access to a private
+  repository, and the
+  [Cube Cloud GitHub App must be installed](/admin/deployment/continuous-deployment#github-app-permissions)
+  on it. Which account the connector uses depends on
+  [Use as organization service account](#credentials).
+
+**When GitHub's limits are reached, the chat keeps working.** GitHub allows 10 code
+searches a minute and doesn't return files larger than 1 MB. When GitHub refuses a
+search or a file for these reasons, Cube answers from a temporary copy of the
+repository's default branch. The answer names the branch and commit it came from. Past
+the limit, the copy answers only a search of one repository: one that names it with
+`repo:owner/name` and uses words, `"phrases"`, `path:`, `filename:`, `extension:` or
+`language:`. GitHub refuses any other search, such as one with `org:`, `OR`, `NOT` or a
+regular expression, and the agent gets a hint to search one repository instead.
+
+When making the copy takes more than a few seconds, the agent carries on with other
+work or ends its turn. When the answer arrives in the chat, the agent continues from it.
+
+**Only your chat uses the copy.** Each copy belongs to one chat and one user, and no
+other user's chat reads it. Cube deletes it within an hour, or right away when you
+delete the chat. So after you lose access to a repository in GitHub, the agent can
+answer from its copy for up to an hour. Delete the chat to remove the copy at once.
 
 ## Add a custom connector {#custom-connector}
 
@@ -295,3 +327,9 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
   directory connector from its card in the directory. For a custom connector, select
   **Disconnect** and then **Connect** in its row menu. A Basic Auth or Custom header
   connector can't be connected again after **Disconnect**, so delete it and add it again.
+- From a temporary copy of a GitHub repository, the agent reads at most the first
+  100,000 characters of a file.
+- In some regions, Cube can't make a temporary copy of a GitHub repository, so a search
+  or a file that GitHub refuses over [its limits](#github) gets GitHub's error. To find
+  out whether this applies to your region, contact the
+  [Cube support team](/admin/account-billing/support).
