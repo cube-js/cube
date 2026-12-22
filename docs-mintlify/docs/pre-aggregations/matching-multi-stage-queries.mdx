@@ -13,13 +13,17 @@ rollups that serve such queries, and to find out why a query misses one.
 A query on a [multi-fact view][ref-multi-fact-views] runs one subquery per fact
 cube, and a query with [multi-stage measures][ref-multi-stage] runs one per
 stage. Cube matches a rollup to each subquery on its own, so one query can be
-served by several rollups with the same [`external`][ref-external] value. If any
-subquery has no matching rollup, the whole query runs against the data source.
+served by several rollups. If any subquery has no matching rollup, the whole
+query runs against the data source.
 
-Key every rollup on the time dimension your queries group by. Otherwise, a
-rollup keyed on its own cube's time dimension misses a query that groups by
-another cube's, such as a shared `dates` cube. The two are equal by the join
-condition, but matching considers only the members a rollup stores.
+The rollups that serve one query need the same [`external`][ref-external] value.
+If the first matches differ, Cube looks for a match for every subquery among the
+rollups in Cube Store, and then among those in the data source.
+
+Set each rollup's `time_dimension` to the one your queries group by, such as
+`dates.date` from a shared `dates` cube. A rollup with its own cube's time
+dimension, such as `orders.created_at`, misses such a query. The two are equal by
+the join condition, but matching considers only the members a rollup stores.
 
 ## Rolling-window measures
 

@@ -21,8 +21,8 @@ the first one that [matches](#matching-algorithm). It starts with the cube the
 query's joins start from, e.g., `orders` in a query on `orders` and `users` when
 `orders` joins `users`. Within a cube, it tries the rollups in the order the cube
 defines them. Cube doesn't look for the smallest matching rollup, so define
-smaller rollups first. A query that runs as several subqueries gets the first
-match for each subquery.
+smaller rollups first. A query that runs as [several
+subqueries][ref-matching-subqueries] gets a rollup for each subquery.
 
 A query on a [view][ref-views] uses the members of the cubes the view includes,
 so rollups defined in those cubes serve view queries too. You don't define
@@ -73,9 +73,9 @@ flowchart TB
 - **Does the query group by every dimension of the pre-aggregation, at its
   granularity, and apply every segment it stores?** Then Cube reads the stored
   rows as they are, so any measure works, including `count_distinct` and `avg`.
-  The rollup's time dimension counts as a dimension here. So does a
-  dimension that an `equals` filter sets to a single value, unless the filter is
-  in an `or` group. A rollup stores each of its `segments` as a column, so a
+  The rollup's time dimension counts as one of its dimensions here. An `equals`
+  filter that sets a dimension to a single value counts as grouping by that
+  dimension, unless the filter is in an `or` group. A rollup stores each of its `segments` as a column, so a
   query that doesn't apply one of them makes Cube aggregate across it.
 - **Are all leaf measures of the query additive?** When the query doesn't
   group by every rollup dimension, Cube has to aggregate the stored values
@@ -167,8 +167,9 @@ These granularities have their own rules:
 - **A granularity defined with `sql`**, as in a [calendar
   cube][ref-calendar-cubes], is served only by a rollup at exactly that
   granularity: a `day` rollup doesn't serve a fiscal `month` defined with `sql`.
-  Define a separate rollup for it: a rollup that stores the time dimension both
-  by day and by fiscal month serves neither daily nor monthly queries.
+  Define a separate rollup for it: a rollup that lists the time dimension twice
+  in [`time_dimensions`][ref-pre-agg-time-dimensions], by day and by fiscal
+  month, serves neither daily nor monthly queries.
 
 A rollup at either of these granularities serves no other granularity.
 
@@ -390,6 +391,7 @@ below.
 [ref-measure-additivity]: /docs/data-modeling/measures#additivity
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
+[ref-pre-agg-time-dimensions]: /reference/data-modeling/pre-aggregations#time_dimensions
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
@@ -409,6 +411,7 @@ below.
 [ref-rest-load]: /api-reference/data/json-query
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
 [ref-matching-multi-stage]: /docs/pre-aggregations/matching-multi-stage-queries
+[ref-matching-subqueries]: /docs/pre-aggregations/matching-multi-stage-queries#queries-with-several-subqueries
 [ref-matching-rolling-window]: /docs/pre-aggregations/matching-multi-stage-queries#rolling-window-measures
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-multi-stage-queries#time-shift-measures
 [ref-matching-limitations]: /docs/pre-aggregations/matching-multi-stage-queries#limitations
