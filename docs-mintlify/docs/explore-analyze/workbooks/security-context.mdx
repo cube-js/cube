@@ -79,10 +79,14 @@ session's claims and the context you asked for.
 
 The query card shows the context, such as **Security context: tenant_id = 45**.
 
-{/* TODO: screenshot — chat query card with Security context: tenant_id = 45 and Load all */}
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/agent-security-context-light.png" alt="The agent's query card with Security context: tenant_id = 45, showing 100 out of 184 rows and the Load all results button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/agent-security-context-dark.png" alt="The agent's query card with Security context: tenant_id = 45, showing 100 out of 184 rows and the Load all results button" />
+</Frame>
 
-**Load all** loads the rows under the same context. **Explore** isn't offered
-on such a card, because Explore doesn't carry the context over.
+**Load all results** loads the rest of the rows under the same context.
+**Explore** isn't offered on such a card, because Explore doesn't carry the
+context over.
 
 The agent can set claims such as `tenant_id`, Cube groups and user attributes,
 under the same access rules as the dialog.
