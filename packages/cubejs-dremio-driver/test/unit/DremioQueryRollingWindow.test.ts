@@ -44,9 +44,8 @@ const MODEL = `
 const TIME_SERIES = [
   'SELECT TO_TIMESTAMP(dates.f, \'YYYY-MM-DD"T"HH24:MI:SS.FFF\') date_from,',
   'TO_TIMESTAMP(dates.t, \'YYYY-MM-DD"T"HH24:MI:SS.FFF\') date_to FROM (',
-  'select \'2024-01-01T00:00:00.000\' f, \'2024-01-01T23:59:59.999\' t UNION ALL',
-  'select \'2024-01-02T00:00:00.000\' f, \'2024-01-02T23:59:59.999\' t',
-  ') AS dates',
+  'VALUES (\'2024-01-01T00:00:00.000\', \'2024-01-01T23:59:59.999\'),',
+  '(\'2024-01-02T00:00:00.000\', \'2024-01-02T23:59:59.999\')) AS dates (f, t)',
 ].join(' ');
 
 describe('DremioQuery rolling windows', () => {

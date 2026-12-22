@@ -171,14 +171,16 @@ class DremioQuery extends BaseQuery {
     // No infix ILIKE and no default escape char - see DremioFilter.likeIgnoreCase.
     templates.tesseract.ilike = 'LOWER({{ expr }}) {% if negated %}NOT {% endif %}LIKE LOWER({{ pattern }}) ESCAPE \'\\\'';
     delete templates.functions.WIDTH_BUCKET;
-    // Dremio has no `::` cast. Same shape as `seriesSql`.
+    // Dremio has no `::` cast. VALUES keeps the plan flat: with one UNION ALL branch
+    // per period, Dremio rejects a series as long as a year of days as too complex.
     templates.statements.time_series_select = `SELECT ${this.dateTimeCast('dates.f')} date_from, ${this.dateTimeCast('dates.t')} date_to \n` +
       'FROM (\n' +
+      '    VALUES ' +
       '{% for time_item in seria %}' +
-      '    select \'{{ time_item[0] }}\' f, \'{{ time_item[1] }}\' t \n' +
-      '{% if not loop.last %} UNION ALL\n{% endif %}' +
+      '(\'{{ time_item[0] }}\', \'{{ time_item[1] }}\')' +
+      '{% if not loop.last %}, {% endif %}' +
       '{% endfor %}' +
-      ') AS dates';
+      ') AS dates (f, t)';
     templates.quotes.identifiers = '"';
     return templates;
   }
