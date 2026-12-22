@@ -317,8 +317,10 @@ is graded, or when any question doesn't pass. It also fails when the API
 doesn't confirm that it returned every result. With `--json`, it prints the run
 and its results whenever it has all of them, even when they fail the gate. For
 a failed run, `evalRun.failureMessage` in `eval.json` says why it failed.
-When it can't verify the results, the step log says why, and the job removes
-the empty `eval.json`.
+`evalRun.commitHash` is the commit the run started from (see
+[Check which commit a run started from](#check-which-commit-a-run-started-from)).
+When the command can't verify the results, the step log says why, and the job
+removes the empty `eval.json`.
 
 Add `--agent NAME` to test an agent from the `agents` list of
 `agents/config.yml`; `--file` with a
@@ -357,6 +359,7 @@ Each run object, alone or in the list, also has these fields:
 | `failureReason` | Why the run failed: one of the codes in [When a run fails](#when-a-run-fails), or `null` for a run that didn't fail or failed without a recorded reason. More codes may be added: handle one not listed there like `null`. |
 | `failureMessage` | The reason as an English sentence to print as is, or `null` when `failureReason` is. |
 | `questionCount` | How many questions the run had, or `null` when that isn't known. A failed run's accuracy counts against this number. |
+| `commitHash` | The tip commit of the branch when the run started. `null` until the run starts, which can be after `status` turns `running`, when Cube couldn't read the commit, and on older runs. See [Check which commit a run started from](#check-which-commit-a-run-started-from). |
 
 This workflow applies the same checks as the CLI, and when the run fails, it
 prints `failureMessage` to the job log. It doesn't retry the `POST`, because a
@@ -452,6 +455,42 @@ jobs:
 
 </Tab>
 </Tabs>
+
+#### Check which commit a run started from {#check-which-commit-a-run-started-from}
+
+To make sure a result is for your job's commit, compare that commit with the
+run's `commitHash`: the tip commit of the branch when the run started. They
+differ when someone pushed again before the run started, or when Cube hadn't
+synced your push yet. In either workflow, add this step after the one that runs
+the evals:
+
+```yaml
+      - name: Check the commit the run started from
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          started_from=$(jq -r '.evalRun.commitHash' eval.json)
+          if [[ "$started_from" != "$HEAD_SHA" ]]; then
+            echo "The eval run started from $started_from, not $HEAD_SHA" >&2
+            exit 1
+          fi
+```
+
+Don't compare with `github.sha`: on a `pull_request` event, it's a merge commit
+that GitHub creates.
+
+If the step fails and your commit is still the latest on the branch, re-run the
+job. The step also fails when `commitHash` is `null`, which means that Cube
+couldn't read the commit.
+
+If someone pushes while the run is in progress, later questions can use the new
+commit, and `commitHash` doesn't show it. The push starts a job of its own, so
+rely on that job's result.
+
+On the deploy branch, the deployed data model can be behind `commitHash` while a
+build is pending or failed. Before you run an eval there, wait until the latest
+build succeeds.
 
 ## Reading the results
 

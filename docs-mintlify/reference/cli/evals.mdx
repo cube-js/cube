@@ -30,7 +30,9 @@ Actions recipes and the access an API key needs.
 With `--json`, the command prints one document with the eval run (`evalRun`) and its per-question
 results (`results`), also when a question fails. Each result holds its grading details, such as
 `verdict`, `scoreReasons`, `analysis`, `agentSql` and `groundTruthSql`; see
-[Reading the results](/admin/ai/evals#reading-the-results).
+[Reading the results](/admin/ai/evals#reading-the-results). To make sure
+that the results are for your CI job's commit, compare it with `evalRun.commitHash`; see
+[Check which commit a run started from](/admin/ai/evals#check-which-commit-a-run-started-from).
 
 Without `--wait`, the command starts the run and prints its id. Follow the run later, or find its
 id with `evals list`:
@@ -69,7 +71,8 @@ cube evals run DEPLOYMENT_ID --branch my-branch --agent sales \
 ### `evals list` {#evals-list}
 
 Lists a deployment's eval runs, newest first, with each run's id, status, branch, agent and start
-time. Use it to find the id of an earlier run.
+time. Use it to find the id of an earlier run. With `--json`, each run in `items` also has its
+`commitHash`.
 
 ```bash
 cube evals list DEPLOYMENT_ID --first 20
@@ -82,7 +85,9 @@ cube evals list DEPLOYMENT_ID --first 20
 ### `evals status` {#evals-status}
 
 Shows an eval run's status, branch and agent. With `--wait`, it waits for the run, prints its
-results, and exits non-zero unless every question passes, like `evals run --wait`.
+results, and exits non-zero unless every question passes, like `evals run --wait`. With `--json`,
+the commit the run started from is `commitHash`, or `evalRun.commitHash` with `--wait`. It's `null`
+until the run starts.
 
 ```bash
 cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait --timeout 45m
