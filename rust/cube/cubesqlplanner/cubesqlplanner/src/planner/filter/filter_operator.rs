@@ -3,9 +3,9 @@ use std::str::FromStr;
 
 /// Filter operator declared in the data model (`equals`, `in`,
 /// `gt`, `inDateRange`, ...). `RegularRollingWindowDateRange`,
-/// `RollingWindowOffsetDateRange` and `ToDateRollingWindowDateRange`
-/// are synthetic — manufactured by the rolling-window planner, never
-/// coming from a query.
+/// `RollingWindowOffsetDateRange`, `ToDateRollingWindowDateRange` and
+/// `CalendarToDateDateRange` are synthetic — manufactured by the
+/// rolling-window planner, never coming from a query.
 #[derive(Clone, PartialEq, Debug)]
 pub enum FilterOperator {
     Equal,
@@ -19,6 +19,7 @@ pub enum FilterOperator {
     RegularRollingWindowDateRange,
     RollingWindowOffsetDateRange,
     ToDateRollingWindowDateRange,
+    CalendarToDateDateRange,
     In,
     NotIn,
     Set,
@@ -100,6 +101,7 @@ impl ToString for FilterOperator {
             FilterOperator::RegularRollingWindowDateRange => "inDateRange",
             FilterOperator::RollingWindowOffsetDateRange => "inDateRange",
             FilterOperator::ToDateRollingWindowDateRange => "inDateRange",
+            FilterOperator::CalendarToDateDateRange => "inDateRange",
             FilterOperator::In => "in",
             FilterOperator::NotIn => "notIn",
             FilterOperator::Set => "set",

@@ -171,23 +171,9 @@ impl RollingWindowBounds {
         }))
     }
 
-    /// Start of the `granularity` period `from` falls in. `None` for a period
-    /// whose boundaries are rows of a calendar cube.
-    pub(super) fn to_date_period_start(
-        &self,
-        time_dimension: &Rc<TimeDimensionSymbol>,
-        granularity: &str,
-        from: &String,
-    ) -> Result<Option<String>, CubeError> {
-        let Some(period) = self.to_date_period_granularity(time_dimension, granularity)? else {
-            return Ok(None);
-        };
-        self.period_start(&period, from)
-    }
-
     /// Start of the `period` that `from` falls in. `None` for a period whose
     /// boundaries are rows of a calendar cube.
-    fn period_start(
+    pub(super) fn period_start(
         &self,
         period: &Granularity,
         from: &String,

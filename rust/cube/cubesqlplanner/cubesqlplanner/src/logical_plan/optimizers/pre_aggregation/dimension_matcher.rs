@@ -1,5 +1,5 @@
 use super::{CompiledPreAggregation, PreAggregationSource};
-use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem};
+use crate::planner::filter::{BaseFilter, FilterGroupOperator, FilterItem, FilterOp};
 use crate::planner::query_tools::QueryTools;
 use crate::planner::DimensionSymbol;
 use crate::planner::GranularityHelper;
@@ -527,6 +527,11 @@ impl<'a> DimensionMatcher<'a> {
         filter: &Rc<BaseFilter>,
         add_to_matched_dimension: bool,
     ) -> Result<MatchState, CubeError> {
+        // The window opens on a row of the calendar, which a rollup doesn't hold:
+        // whether the window fits the rollup's grain is only known at run time.
+        if matches!(filter.operation(), FilterOp::CalendarToDate(_)) {
+            return Ok(MatchState::NotMatched);
+        }
         let add_to_matched_dimension = add_to_matched_dimension && filter.is_single_value_equal();
         let symbol = if let Some(time_dimension) = filter.time_dimension_symbol() {
             time_dimension

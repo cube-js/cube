@@ -842,12 +842,64 @@ impl QueryProperties {
         new_from: String,
         new_to: String,
     ) -> Result<(), CubeError> {
+        self.replace_date_filter(
+            filter,
+            FilterOperator::InDateRange,
+            vec![FilterValue::Str(new_from), FilterValue::Str(new_to)],
+        )
+    }
+
+    /// Rewrites one top-level `InDateRange` filter into a window from the start
+    /// of the calendar `period` the range opens in, read off a series of the
+    /// periods, else of the days. The filter carries
+    /// `[from, to, period, period_series, day_series]`.
+    pub fn replace_calendar_to_date_filter(
+        &mut self,
+        filter: &Rc<BaseFilter>,
+        period: String,
+        series: [String; 2],
+    ) -> Result<(), CubeError> {
+        let mut values = filter.values().clone();
+        values.push(FilterValue::Str(period));
+        values.extend(series.map(FilterValue::Str));
+        self.replace_date_filter(filter, FilterOperator::CalendarToDateDateRange, values)
+    }
+
+    /// Turns the calendar `to_date` windows on `members`, or all of them when it
+    /// is empty, back into the date ranges they were made from.
+    pub fn restore_calendar_to_date_ranges(
+        &mut self,
+        members: &[MemberId],
+    ) -> Result<(), CubeError> {
+        for item in self.time_dimensions_filters.clone() {
+            let FilterItem::Item(filter) = item else {
+                continue;
+            };
+            let member = filter.member_evaluator().resolve_reference_chain();
+            if matches!(
+                filter.filter_operator(),
+                FilterOperator::CalendarToDateDateRange
+            ) && (members.is_empty() || members.contains(member.id()))
+            {
+                let range = filter.values().iter().take(2).cloned().collect();
+                self.replace_date_filter(&filter, FilterOperator::InDateRange, range)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn replace_date_filter(
+        &mut self,
+        filter: &Rc<BaseFilter>,
+        operator: FilterOperator,
+        values: Vec<FilterValue>,
+    ) -> Result<(), CubeError> {
         for item in self.time_dimensions_filters.iter_mut() {
             if let FilterItem::Item(itm) = item {
                 if Rc::ptr_eq(itm, filter) {
                     *itm = itm.change_operator(
-                        FilterOperator::InDateRange,
-                        vec![FilterValue::Str(new_from), FilterValue::Str(new_to)],
+                        operator,
+                        values,
                         itm.use_raw_values(),
                         self.query_tools.query_tools().clone(),
                         None,

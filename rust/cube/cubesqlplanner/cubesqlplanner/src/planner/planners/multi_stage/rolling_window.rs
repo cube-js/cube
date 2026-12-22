@@ -9,6 +9,7 @@ use crate::planner::state::State;
 use crate::planner::symbols::transforms;
 use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::TimeDimensionSymbol;
+use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::InputId;
 use crate::planner::MemberSymbol;
@@ -162,6 +163,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 let ungrouped =
                     measure.is_rolling_window() && measure.kind().partial_merge().is_none();
 
+                let state = restore_nested_date_ranges(state)?;
                 let mut time_dimensions = state
                     .time_dimensions()
                     .iter()
@@ -177,8 +179,12 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 let base_member = MemberSymbol::new_measure(transforms::unroll_rolling(&measure));
 
                 if time_dimensions.is_empty() {
-                    let base_state =
-                        self.replace_date_range_for_rolling_window(&rolling_window, state.clone())?;
+                    let base_state = self.replace_date_range_for_rolling_window(
+                        &rolling_window,
+                        state.clone(),
+                        registry,
+                        scope,
+                    )?;
                     // No stage merges on top of this leaf, so it must return
                     // the final value, not a mergeable state.
                     let rolling_base = if !measure.is_multi_stage() {
@@ -359,11 +365,14 @@ impl<'a> RollingWindowStagePlanner<'a> {
     /// Adjust date range filters for rolling window when there's no granularity.
     /// Without granularity there's no time_series subquery, so the InDateRange filter
     /// is rewritten into the rolling-window bounds (anchored by the window offset)
-    /// applied directly to the base measure.
+    /// applied directly to the base measure. Only a `to_date` period whose
+    /// boundaries are rows of a calendar plans a series, to read its start from.
     fn replace_date_range_for_rolling_window(
         &self,
         rolling_window: &RollingWindow,
         state: Rc<QueryProperties>,
+        registry: &mut StageRegistry,
+        scope: &mut PlanningScope,
     ) -> Result<Rc<QueryProperties>, CubeError> {
         let mut new_state = state.as_ref().clone();
         let to_date_granularity = rolling_window
@@ -381,12 +390,41 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     if let (Some(time_dimension), [FilterValue::Str(from), FilterValue::Str(to)]) =
                         (time_dimension, filter.values().as_slice())
                     {
-                        if let Some(from) = self.planner.bounds().to_date_period_start(
-                            &time_dimension,
-                            granularity,
-                            from,
-                        )? {
+                        let bounds = self.planner.bounds();
+                        let Some(period) =
+                            bounds.to_date_period_granularity(&time_dimension, granularity)?
+                        else {
+                            continue;
+                        };
+                        if let Some(from) = bounds.period_start(&period, from)? {
                             new_state.replace_bounds_of_date_filter(filter, from, to.clone())?;
+                        } else {
+                            let mut plan_series = |step: Option<Granularity>| {
+                                let points = time_dimension
+                                    .with_granularity(step)
+                                    .with_date_range(Some((from.clone(), to.clone())));
+                                TimeSeriesStagePlanner::new(self.planner).plan(
+                                    MemberSymbol::new_time_dimension(points),
+                                    Some(granularity.clone()),
+                                    state.clone(),
+                                    registry,
+                                    scope,
+                                )
+                            };
+                            let periods = plan_series(Some(period))?;
+                            let day = GranularityHelper::min_granularity(
+                                &Some("day".to_string()),
+                                &Some(granularity.clone()),
+                            )?
+                            .unwrap_or_else(|| "day".to_string());
+                            let days = plan_series(
+                                bounds.to_date_period_granularity(&time_dimension, &day)?,
+                            )?;
+                            new_state.replace_calendar_to_date_filter(
+                                filter,
+                                granularity.clone(),
+                                [periods.name().clone(), days.name().clone()],
+                            )?;
                         }
                     }
                 } else {
@@ -594,6 +632,37 @@ impl<'a> RollingWindowStagePlanner<'a> {
             SubqueryBody::MultiStageRollingWindow(Rc::new(result)),
         )))
     }
+}
+
+// The start of an outer calendar `to_date` window is only known when the query
+// runs, so a window nested in it is applied to the query's own date range. With
+// time dimensions to walk, that is the range of those; without, every range.
+fn restore_nested_date_ranges(
+    state: Rc<QueryProperties>,
+) -> Result<Rc<QueryProperties>, CubeError> {
+    let is_calendar_window = |item: &FilterItem| {
+        matches!(item, FilterItem::Item(filter)
+            if matches!(filter.filter_operator(), FilterOperator::CalendarToDateDateRange))
+    };
+    if !state
+        .time_dimensions_filters()
+        .iter()
+        .any(is_calendar_window)
+    {
+        return Ok(state);
+    }
+    let walked = state
+        .time_dimensions()
+        .iter()
+        .chain(state.dimensions())
+        .filter_map(|d| {
+            let symbol = d.clone().resolve_reference_chain();
+            Some(symbol.as_time_dimension().ok()?.resolved_base_id())
+        })
+        .collect_vec();
+    let mut restored = state.as_ref().clone();
+    restored.restore_calendar_to_date_ranges(&walked)?;
+    Ok(Rc::new(restored))
 }
 
 // A time dimension a stage adds to its grain has no date range of its own: it

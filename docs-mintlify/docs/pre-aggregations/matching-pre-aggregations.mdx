@@ -308,6 +308,10 @@ periods. So the rollup's granularity must divide each of these evenly:
   A `week` rollup can't serve either, because weeks straddle month and year
   boundaries.
 
+No rollup serves a `to_date` measure whose period is defined with `sql`, as in a
+[calendar cube][ref-calendar-cubes], when the query has a date range but no
+granularity: the query runs against the data source.
+
 A rolling-window measure that reads a column, such as `sql: amount`, is served
 only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
 references another measure, such as `sql: "{revenue}"`, is also served by a

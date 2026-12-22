@@ -128,6 +128,13 @@ cubes:
         type: number
         sql: "{gross_demand} - {cancellations}"
 
+      - name: gross_demand_week_to_date
+        type: sum
+        sql: gross_demand
+        rolling_window:
+          type: to_date
+          granularity: week
+
       - name: net_demand_a_ly
         type: number
         multi_stage: true
@@ -177,6 +184,22 @@ cubes:
           - item_dept
         time_dimension: retail_calendar.retail_date
         granularity: day
+
+      # A window counted from the start of the calendar's `sql` week.
+      - name: week_to_date_by_retail_day
+        type: rollup
+        measures:
+          - gross_demand_week_to_date
+        time_dimension: retail_calendar.retail_date
+        granularity: day
+
+      # The same at the week the window counts from.
+      - name: week_to_date_by_retail_week
+        type: rollup
+        measures:
+          - gross_demand_week_to_date
+        time_dimension: retail_calendar.retail_date
+        granularity: week
 
       # Same content rolled up by the fact table's own date.
       - name: demand_by_item_hierarchies_fact_date
