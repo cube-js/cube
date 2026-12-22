@@ -36,6 +36,10 @@ cubes:
         type: sum
         sql: amount
 
+      - name: unique_apps
+        type: count_distinct
+        sql: app_name
+
       - name: amount_all_january
         type: number
         multi_stage: true
@@ -244,3 +248,32 @@ cubes:
             granularity: week
           - dimension: cohort_date
             granularity: month
+
+      - name: week_only
+        type: rollup
+        measures:
+          - count
+          - amount
+        time_dimension: cohort_date
+        granularity: week
+
+      - name: unique_apps_by_day
+        type: rollup
+        measures:
+          - unique_apps
+        time_dimension: cohort_date
+        granularity: day
+
+      - name: unique_apps_by_month
+        type: rollup
+        measures:
+          - unique_apps
+        time_dimension: cohort_date
+        granularity: month
+
+      - name: unique_apps_by_quarter
+        type: rollup
+        measures:
+          - unique_apps
+        time_dimension: cohort_date
+        granularity: quarter
