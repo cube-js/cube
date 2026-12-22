@@ -998,6 +998,20 @@ cubes:
                 else:
                     sql: "{CUBE.total_amount} * 0"
 
+          # `when` covers every value of the calc group, so the constant is unreachable.
+          - name: amount_or_count_constant_else
+            type: number
+            multi_stage: true
+            case:
+                switch: "{CUBE.group_mode_ref}"
+                when:
+                    - value: by_status
+                      sql: "{CUBE.total_amount}"
+                    - value: by_category
+                      sql: "{CUBE.count}"
+                else:
+                    sql: "0"
+
           - name: rolling_sum_7d
             type: sum
             sql: amount
