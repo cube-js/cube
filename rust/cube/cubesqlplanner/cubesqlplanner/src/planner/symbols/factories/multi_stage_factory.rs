@@ -1,11 +1,11 @@
+use crate::cube_bridge::base_query_options::{FilterItem as NativeFilterItem, FilterValue};
 use crate::cube_bridge::dimension_definition::DimensionDefinition;
 use crate::cube_bridge::measure_definition::{MeasureDefinition, MeasureDefinitionStatic};
 use crate::cube_bridge::multi_stage_filter::MultiStageFilterReferences;
 use crate::cube_bridge::multi_stage_grain::MultiStageGrainReferences;
-use crate::planner::filter::compiler::FilterCompiler;
 use crate::planner::symbols::{
-    GrainDeclaration, MeasureTimeShifts, MemberSymbol, MultiStageFilter, MultiStageFilterMode,
-    MultiStageGrain, MultiStageProperties,
+    GrainDeclaration, IncludeFilter, IncludeFilterValue, MeasureTimeShifts, MemberSymbol,
+    MultiStageFilter, MultiStageFilterMode, MultiStageGrain, MultiStageProperties,
 };
 use crate::planner::{Compiler, CubeId};
 use cubenativeutils::CubeError;
@@ -149,32 +149,68 @@ fn build_filter(
     let exclude = resolve_reference_paths(cube_id, &static_data.exclude, compiler)?;
     let keep_only = resolve_reference_paths(cube_id, &static_data.keep_only, compiler)?;
 
-    let mut include_dimension = Vec::new();
-    let mut include_time_dimension = Vec::new();
-    let mut include_measure = Vec::new();
-    if let Some(items) = &static_data.include {
-        if !items.is_empty() {
-            let query_tools = compiler.query_tools()?;
-            let mut filter_compiler =
-                FilterCompiler::new(compiler, query_tools).for_owner(cube_id.clone());
-            for item in items {
-                filter_compiler.add_include_item(item)?;
-            }
-            let (dim, time_dim, meas) = filter_compiler.extract_result();
-            include_dimension = dim;
-            include_time_dimension = time_dim;
-            include_measure = meas;
-        }
-    }
+    let include = match &static_data.include {
+        Some(items) => IncludeFilter::from_definitions(cube_id, items, compiler)?,
+        None => vec![],
+    };
 
     Ok(Some(MultiStageFilter {
         mode,
         exclude,
         keep_only,
-        include_dimension,
-        include_time_dimension,
-        include_measure,
+        include,
     }))
+}
+
+impl IncludeFilter {
+    /// The predicate a member of `cube_id` declares as `item`.
+    pub fn from_definition(
+        cube_id: &CubeId,
+        item: &NativeFilterItem,
+        compiler: &mut Compiler,
+    ) -> Result<Self, CubeError> {
+        if let Some(items) = &item.or {
+            return Ok(Self::Or(Self::from_definitions(cube_id, items, compiler)?));
+        }
+        if let Some(items) = &item.and {
+            return Ok(Self::And(Self::from_definitions(cube_id, items, compiler)?));
+        }
+        let (Some(member), Some(operator)) = (item.member(), &item.operator) else {
+            return Err(CubeError::user(
+                "Member and operator attributes is required for filter".to_string(),
+            ));
+        };
+        Ok(Self::Member {
+            member: compiler.add_filter_member_evaluator_for(cube_id, member)?,
+            operator: operator.clone(),
+            values: item
+                .values
+                .iter()
+                .flatten()
+                .map(include_filter_value)
+                .collect(),
+        })
+    }
+
+    fn from_definitions(
+        cube_id: &CubeId,
+        items: &[NativeFilterItem],
+        compiler: &mut Compiler,
+    ) -> Result<Vec<Self>, CubeError> {
+        items
+            .iter()
+            .map(|item| Self::from_definition(cube_id, item, compiler))
+            .collect()
+    }
+}
+
+fn include_filter_value(value: &FilterValue) -> IncludeFilterValue {
+    match value {
+        FilterValue::Str(value) => IncludeFilterValue::Str(value.clone()),
+        FilterValue::Bool(value) => IncludeFilterValue::Bool(*value),
+        FilterValue::Num(value) => IncludeFilterValue::Num(*value),
+        FilterValue::Null => IncludeFilterValue::Null,
+    }
 }
 
 fn parse_filter_mode(s: &str) -> Result<MultiStageFilterMode, CubeError> {

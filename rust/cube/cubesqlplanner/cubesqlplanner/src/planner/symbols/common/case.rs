@@ -1,9 +1,6 @@
 use super::super::deps::{symbol_deps, DepVisitor, DepVisitorMut, SymbolDeps};
 use super::QueryNodeContext;
-use crate::planner::filter::FilterItem;
-use crate::planner::{
-    symbols::transforms::find_value_restriction, MemberSymbol, QueryContextCondition, SqlCall,
-};
+use crate::planner::{MemberSymbol, QueryContextCondition, SqlCall};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::ops::ControlFlow;
@@ -210,39 +207,36 @@ impl CaseSwitchDefinition {
         }
     }
 
-    fn apply_static_filter(&self, filters: &Vec<FilterItem>) -> Option<CaseSwitchDefinition> {
-        if let CaseSwitchItem::Member(switch_member) = &self.switch {
-            if let Some(values) = find_value_restriction(filters, switch_member) {
-                let values = if let Some(values_from_switch) = self.get_switch_values() {
-                    values_from_switch
-                        .into_iter()
-                        .filter(|v| values.contains(v))
-                        .collect_vec()
-                } else {
-                    values
-                };
-                if !values.is_empty() {
-                    let items = self
-                        .items
-                        .iter()
-                        .filter(|itm| values.contains(&itm.value))
-                        .cloned()
-                        .collect_vec();
-                    let all_values_in_case = self.items.iter().map(|itm| &itm.value).collect_vec();
-                    let else_sql = if values.iter().all(|v| all_values_in_case.contains(&v)) {
-                        None
-                    } else {
-                        self.else_sql.clone()
-                    };
-                    return Some(Self {
-                        switch: self.switch.clone(),
-                        items,
-                        else_sql,
-                    });
-                }
-            }
+    /// The definition with only the branches the switch reaches when it takes one
+    /// of `values`; `None` when it can take none of them.
+    fn keep_values(&self, values: &[String]) -> Option<Self> {
+        let values = match self.get_switch_values() {
+            Some(switch_values) => switch_values
+                .into_iter()
+                .filter(|v| values.contains(v))
+                .collect_vec(),
+            None => values.to_vec(),
+        };
+        if values.is_empty() {
+            return None;
         }
-        None
+        let items = self
+            .items
+            .iter()
+            .filter(|itm| values.contains(&itm.value))
+            .cloned()
+            .collect_vec();
+        let has_branch = |value: &String| self.items.iter().any(|itm| &itm.value == value);
+        let else_sql = if values.iter().all(has_branch) {
+            None
+        } else {
+            self.else_sql.clone()
+        };
+        Some(Self {
+            switch: self.switch.clone(),
+            items,
+            else_sql,
+        })
     }
 }
 
@@ -326,14 +320,15 @@ impl Case {
         None
     }
 
-    pub fn apply_static_filter(&self, filters: &Vec<FilterItem>) -> Option<Self> {
+    /// A `switch` case with only the branches it reaches when its switch takes one
+    /// of `values`; `None` when there is nothing to prune by.
+    pub fn keep_values(&self, values: &[String]) -> Option<Self> {
         match self {
             Case::Case(_) | Case::CaseContext(_) => None,
-            Case::CaseSwitch(case) => case
-                .apply_static_filter(filters)
-                .map(|r| Case::CaseSwitch(r)),
+            Case::CaseSwitch(case) => case.keep_values(values).map(Case::CaseSwitch),
         }
     }
+
     pub fn is_single_value(&self) -> bool {
         match self {
             Case::Case(_) | Case::CaseContext(_) => false,

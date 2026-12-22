@@ -1,6 +1,7 @@
 use super::{BaseFilter, BaseSegment};
 use crate::planner::MemberSymbol;
 use cubenativeutils::CubeError;
+use std::collections::HashSet;
 use std::fmt;
 use std::rc::Rc;
 
@@ -340,9 +341,10 @@ impl FilterItem {
                                 }
                                 Some(existing) => {
                                     // Find intersection with existing restrictions
+                                    let values: HashSet<String> = values.into_iter().collect();
                                     let intersection: Vec<String> = existing
                                         .iter()
-                                        .filter(|v| values.contains(v))
+                                        .filter(|v| values.contains(*v))
                                         .cloned()
                                         .collect();
 
