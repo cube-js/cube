@@ -160,7 +160,10 @@ These granularities have their own rules:
   served by a rollup at the same granularity, or at a standard one that divides
   the units of its `interval` and `offset`. A fiscal year with a `3 months`
   offset needs a `month` or finer rollup, not a `quarter` one. A `day` rollup
-  serves a week that starts on Sunday, but a `week` rollup doesn't.
+  serves a week that starts on Sunday, but a `week` rollup doesn't. An `origin`
+  works like an offset: a fiscal year with `origin: "2024-04-01"` also needs a
+  `month` rollup, and one with `origin: "2024-04-15"` needs a `day` rollup. For
+  weeks with an `origin`, use a `day` rollup.
 - **A granularity defined with `sql`**, as in a [calendar
   cube][ref-calendar-cubes], is served only by a rollup at exactly that
   granularity: a `day` rollup doesn't serve a fiscal `month` defined with `sql`.
@@ -320,8 +323,7 @@ once per value.
 
 A query on a [multi-fact view][ref-multi-fact-views] or with [multi-stage
 measures][ref-multi-stage] runs as several subqueries, and Cube matches a rollup
-to each of them. If any subquery has no matching rollup, the whole query runs
-against the data source. See [Matching multi-fact and multi-stage
+to each of them. See [Matching multi-fact and multi-stage
 queries][ref-matching-multi-stage] for how to design rollups for such queries.
 
 ### Matching rolling-window measures

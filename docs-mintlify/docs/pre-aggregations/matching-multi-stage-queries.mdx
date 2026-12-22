@@ -36,9 +36,10 @@ periods. So the rollup's granularity must divide each of these evenly:
   and year-to-date measures, but not month-to-date ones. A `week` rollup serves
   none of them, because weeks straddle month, quarter and year boundaries.
 
-For a [custom granularity][ref-custom-granularity], the rollup's granularity must
-divide the units of its `interval` and `offset`. A rollup at a custom granularity
-doesn't serve rolling-window measures.
+When the query or a `to_date` window uses a [custom
+granularity][ref-custom-granularity], use a standard rollup granularity that
+[serves it][ref-matching-granularity]. A rollup at a custom granularity doesn't
+serve rolling-window measures.
 
 All rolling-window measures of a rollup have to meet these rules. Otherwise, the
 refresh worker never builds the rollup (see [Limitations](#limitations)). For
@@ -246,6 +247,7 @@ without one applies to every time dimension of the rollup.
   Use a `day` rollup for such a window.
 
 [ref-matching-algorithm]: /docs/pre-aggregations/matching-pre-aggregations#matching-algorithm
+[ref-matching-granularity]: /docs/pre-aggregations/matching-pre-aggregations#granularity
 [ref-matching-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
