@@ -95,7 +95,8 @@ reading, changing or deleting one of its groups or their members.
 Before you delete a customer's embed tenant, stop your backend from generating
 sessions for them, and your scripts from provisioning their users or creating
 their groups. Otherwise Cube creates a new, empty embed tenant with the same
-name. A request from one of their embeds that is still open does this too.
+name. The customer's embeds that are still open stop working once you delete
+the tenant: each request from them fails with `401`.
 
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
