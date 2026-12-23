@@ -5191,14 +5191,8 @@ export class BaseQuery {
             cube,
             preAggregation
           );
-          const cubeFromPath = this.cubeEvaluator.cubeFromPath(cube);
           return originalSqlPreAggregationQuery.paramAllocator.buildSqlAndParams(originalSqlPreAggregationQuery.evaluateSymbolSqlWithContext(
-            () => {
-              if (cubeFromPath.sqlTable) {
-                return `SELECT * FROM ${originalSqlPreAggregationQuery.cubeSql(cube)}`;
-              }
-              return originalSqlPreAggregationQuery.evaluateSql(cube, cubeFromPath.sql);
-            },
+            () => originalSqlPreAggregationQuery.originalSqlPreAggregationSql(cube),
             { preAggregationQuery: true, collectOriginalSqlPreAggregations }
           ));
         }
@@ -5206,6 +5200,42 @@ export class BaseQuery {
       },
       { inputProps: { collectOriginalSqlPreAggregations: [] }, cache: this.queryCache }
     );
+  }
+
+  /**
+   * The SQL that builds an `originalSql` pre-aggregation. This query's time dimension, if any, has the
+   * dates of the partition to build.
+   */
+  protected originalSqlPreAggregationSql(cube: string): string {
+    const [timeDimension] = this.timeDimensions;
+    if (!timeDimension) {
+      return this.unfilteredOriginalSql(cube);
+    }
+
+    // A join alias can lead back to the same cube, whose name is then the same
+    const needsJoin = this.subQueryDimensions.length > 0 ||
+      this.allCubeNames.some(name => name !== cube) ||
+      this.collectAllMemberNames().some(name => this.cubeEvaluator.resolveMemberPath(name)?.aliased);
+    if (!needsJoin) {
+      // The cube's SQL doesn't have to filter by the partition's dates, and can read more of them when it does
+      return `SELECT * FROM ${this.cubeSql(cube)} ${this.asSyntaxTable} ${this.cubeAlias(cube)}${this.baseWhere([timeDimension])}`;
+    }
+
+    const sql = this.unfilteredOriginalSql(cube);
+    const [, params] = this.paramAllocator.buildSqlAndParams(sql);
+    const partitionRange: unknown[] = timeDimension.wildcardRange();
+    if (!params.some(param => partitionRange.includes(param))) {
+      throw new UserError(
+        `Can't partition the original_sql pre-aggregation of '${cube}' by '${timeDimension.dimension}': this time dimension needs a join. ` +
+        `Filter the SQL of '${cube}' by it with FILTER_PARAMS, or use a time dimension that only reads '${cube}'`
+      );
+    }
+    return sql;
+  }
+
+  protected unfilteredOriginalSql(cube: string): string {
+    const { sqlTable, sql } = this.cubeEvaluator.cubeFromPath(cube);
+    return sqlTable ? `SELECT * FROM ${this.cubeSql(cube)}` : this.evaluateSql(cube, sql);
   }
 
   public preAggregationOutputColumnTypes(cube: string, preAggregation: EvaluatedPreAggregationDefinition) {
