@@ -52,9 +52,9 @@ The **API** tab lists requests to the Core Data APIs. The **Database** tab is
 covered in [Inspect a database query](#inspecting-database-queries).
 
 Above the list, the **Requests** chart shows successful and failed requests over
-time, and **Average response time** shows how long they took. Use them to spot a
-spike, then narrow the time range to it. **Hide charts** in the page header gives
-the list more room.
+time (for unfinished ones, see [Limitations](#limitations)), and **Average
+response time** shows how long they took. Use them to spot a spike, then narrow
+the time range to it. **Hide charts** in the page header gives the list more room.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/api-queries-v2-light.png" alt="Query History page with the API and Database tabs, request charts, the list of API queries, and filters" />
@@ -63,7 +63,8 @@ the list more room.
 
 Each row is one request:
 
-- The dot on the left shows whether it succeeded, failed or is still running.
+- The colored bar on the left shows its status: successful, errored, running, or
+  no response if the request was abandoned before Cube responded.
 - **Query** shows the query in the REST (JSON) API [query format][ref-query-format].
   A SQL API query that has no such form is shown as raw SQL.
 - **API** is the API that received it: REST, WS (REST over WebSockets), GraphQL,
@@ -112,30 +113,39 @@ They combine, and **Clear** resets them all.
 | --- | --- | --- |
 | **Duration** | Requests in a duration band, from **0–500ms** to **> 1m** | **Any** |
 | **Response size** | Requests by result size: **0–1 MB**, **> 1 MB** or **> 10 MB** | **Any** |
-| **Query status** | **Errored**, **Successful** or **Running** requests. **Running** matches every request with no response yet, so it includes requests abandoned before Cube responded | **Any** |
+| **Query status** | **Errored**, **Successful** or **Running** requests. With **Running**, the charts and **Top queries** count more requests than the list, see [Limitations](#limitations) | **Any** |
 | **Data output** | **Data queries** read data. **Service queries** are metadata calls and other requests that don't | **Data queries** |
 | **API** | Requests to one API: **DAX**, **MDX**, **SQL**, **REST**, **WS** or **GraphQL** | **Any** |
-| **Source** | Requests from one product, see the table below | **Any** |
+| **Source** | Requests from any of the sources you pick, see the table below | **Any** |
 | **User** | Requests made by one Cube user | **Any** |
 | **Data model compilation** | **Yes** for requests that waited for the data model to compile, **No** for the others | **Any** |
 | **Query** | Requests of one query, set from **Top queries** | None |
 
-**Data model compilation** shows which requests waited while an API instance
-compiled the data model. If many did, see how to [reduce waits for data model
-compilation][ref-perf-compilation].
+If many requests waited for the data model to compile, see how to [reduce waits
+for data model compilation][ref-perf-compilation].
 
-The **Source** filter shows the product that sent the query:
+On the **Source** filter, each source covers these queries:
 
 | Source | `request_source` | Queries |
 | --- | --- | --- |
-| Cube | `cube` | Workbooks, Explore, dashboards, and dashboard exports in the workspace |
+| Workbook | `workbook` | [Workbooks][ref-workbooks] in the Cube workspace, including a dashboard you are building in one |
+| Explore | `explore` | [Explore][ref-explore] in the Cube workspace, including when you open it from a dashboard |
+| Dashboard | `dashboard` | Published [dashboards][ref-dashboards] in the Cube workspace, including drill-downs. Also dashboards rendered to a PDF or an image, such as the files that automations and dashboard deliveries send |
+| Cube (other traffic) | `cube` | Other requests from the Cube workspace, such as loading the data model, and requests with the token from the `curl` examples in **Settings → API credentials** |
 | Cube (SQL Runner) | `sql-runner` | [SQL Runner][ref-workspace-sqlrunner] |
 | Cube (Playground) | `playground` | [Playground][ref-playground] |
-| Embedding | `embedding` | [Embedded][ref-embedding] apps, both signed and private embedding |
+| Embedding | `embedding` | [Embedded][ref-embedding] apps, both signed and private embedding, including the dashboards and workbooks in them. Queries that the agent runs there count as **AI agents** |
 | Cube for Excel | `cube-excel-addin` | The [Cube for Excel][ref-excel] add-in |
 | Cube for Sheets | `cube-sheets-addon` | The [Cube for Sheets][ref-sheets] add-on |
-| AI agents | `ai-engineer` | Analytics Chat, the Chat API, Slack, the MCP server, and scheduled report deliveries |
-| Other | None, or your own value | All other queries, e.g., queries that your applications send with their own API tokens |
+| AI agents | `ai-engineer` | Queries that the agent runs, in the Cube workspace and in embedded apps: in Analytics Chat, the [Workbook Agent][ref-workbook-agent], the [Dashboard Agent][ref-dashboard-agent], Slack, the MCP server, and the Chat API with an API key. Also [automations][ref-automations], scheduled report deliveries, and dashboard [schedules][ref-dashboard-deliveries]: refreshes, deliveries and alerts. The dashboard files they send count as **Dashboard** |
+| Other | None, or your own value | All other queries, e.g., queries that your applications send with their own API tokens, including through the Chat API with [Cube token authentication][ref-chat-api-cube-token] |
+
+To tell your applications apart, add a top-level `requestSource` claim with your
+own value to the [tokens they sign][ref-security-context-jwt]. The value shows on
+the **Source** tile of [a request's page](#inspecting-api-queries) and in the
+`request_source` field of [Query History export][ref-query-history-export]. The
+**Source** filter still counts these queries as **Other**, and exported metrics
+as `other`.
 
 On the **User** filter, pick **Me** for your own queries, or find another user
 of your account with **Search users**. Queries made with an API key or a custom
@@ -158,7 +168,7 @@ cache type. Tiles under the header sum up the request:
 | **Duration** | How long the request took |
 | **Type** | **Query**, or **Subscription** for a WebSocket subscription |
 | **Client** | **API**, or **Cube Playground** for a query from the [Playground][ref-playground] |
-| **Source** | The product that sent it, as in the [Source filter](#filtering) |
+| **Source** | Where it came from, as in the [Source filter](#filtering) |
 | **API type** | The API that received it |
 | **Cache status** | Whether a cache served it, shown when no pre-aggregation did |
 | **Response size** | The size of the result. Over 1 MB, a warning suggests a lower row limit |
@@ -373,6 +383,18 @@ The caller needs the **Access query history** permission on the deployment,
 the same as for the page. A time range that starts before the tier's retention
 returns `400`, and a request older than it returns `404`.
 
+## Limitations
+
+- The **Requests** chart counts requests without a response as successful,
+  whether they are still running or were abandoned. To list the running ones,
+  set **Query status** to **Running**. To list the abandoned ones,
+  [use the CLI or the API](#reading-query-history-programmatically), which cover
+  only some of the requests: pass `--status no-response` to `cube query-history
+  list`, or `status=noResponse` to the API.
+- With **Query status** set to **Running**, the charts and **Top queries** also
+  count requests abandoned before Cube responded. To see only requests in
+  progress, use the list.
+
 [datadog-kb-flamegraph]:
   https://www.datadoghq.com/knowledge-center/distributed-tracing/flame-graph/
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
@@ -381,6 +403,7 @@ returns `400`, and a request older than it returns `404`.
 [ref-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-cache-types]: /docs/pre-aggregations#cache-type
 [ref-security-context]: /docs/data-modeling/access-control/context
+[ref-security-context-jwt]: /docs/data-modeling/access-control/context#pass-the-security-context-in-a-jwt
 [ref-multitenancy]: /embedding/multitenancy
 [ref-scalability]: /admin/deployment/scalability
 [ref-perf-compilation]: /admin/monitoring/performance#data-model-compilation
@@ -391,6 +414,13 @@ returns `400`, and a request older than it returns `404`.
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-playground]: /docs/explore-analyze/playground
 [ref-explore]: /docs/explore-analyze/explore
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-automations]: /docs/explore-analyze/automations
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-testing-security-context]: /docs/explore-analyze/workbooks/security-context
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-cli-query-history]: /reference/cli/deployments#query-history-list
