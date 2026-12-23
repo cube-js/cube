@@ -76,6 +76,14 @@ describe('TrinoDriver', () => {
     });
   });
 
+  it('should fail the connection test when the coordinator rejects the credentials', async () => {
+    // A coordinator without authentication rejects any password sent over HTTP
+    const driver = new TrinoDriver({ ...config, basic_auth: { user: 'presto', password: 'wrong' } });
+
+    await expect(driver.testConnection()).rejects.toThrow('Connection test failed: 401');
+    await expect(driver.query('SELECT 1', [])).rejects.toThrow();
+  });
+
   // eslint-disable-next-line func-names
   it('should test informationSchemaQuery', async () => {
     await doWithDriver(async (driver: any) => {
