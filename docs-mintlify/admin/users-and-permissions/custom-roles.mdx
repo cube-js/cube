@@ -403,7 +403,7 @@ adds later, or check the actions you need:
 | Evaluations | View evaluations                    | See [eval runs][ref-evals], their status, scores and results. In Cube, opening **Evals** also needs **View data model**, **Edit data model** or **Edit data model on dev branches**. |
 | Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
 | Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
-| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; and the files that [automation runs][ref-automation-runs] produce. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
+| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; [AI requests][ref-ai-requests] as CSV; and the files that [automation runs][ref-automation-runs] produce. Exporting AI requests also needs **View billing**. The export covers all deployments, even if the role grants **Download data** on only one. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
 | Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also lets you read the agent's answer and transcript in an automation run that used someone else's access: see [Automation runs](#automation-runs). |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
@@ -476,6 +476,7 @@ uses:
   the [Platform API][ref-api-run-transcript], always needs **Access chat
   history**.
 
+[ref-ai-requests]: /admin/account-billing/ai-tokens#export-ai-requests
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-access-policies-viewer]: /docs/data-modeling/access-policies-viewer
