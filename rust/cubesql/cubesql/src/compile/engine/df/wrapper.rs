@@ -950,6 +950,23 @@ impl SqlGenerationMarkerRewriter<'_> {
     fn operand_type(&self, operand: &Expr) -> Option<DataType> {
         operand.get_type(self.schema).ok()
     }
+
+    // `date +/- interval` is a timestamp here but DATETIME in BigQuery, which accepts month parts
+    fn is_date_arithmetic(&self, expr: &Expr) -> bool {
+        match expr {
+            Expr::BinaryExpr {
+                left,
+                op: Operator::Plus | Operator::Minus,
+                right,
+            } => [left, right].iter().any(|operand| {
+                matches!(
+                    self.operand_type(operand),
+                    Some(DataType::Date32 | DataType::Date64)
+                ) || self.is_date_arithmetic(operand)
+            }),
+            _ => false,
+        }
+    }
 }
 
 impl ExprRewriter for SqlGenerationMarkerRewriter<'_> {
@@ -989,14 +1006,16 @@ impl ExprRewriter for SqlGenerationMarkerRewriter<'_> {
                     _ => TIMESTAMP_SUB_INTERVAL_UDF.clone(),
                 };
                 match (self.operand_type(&left), self.operand_type(&right)) {
-                    (Some(DataType::Timestamp(_, _)), Some(DataType::Interval(_))) => {
+                    (Some(DataType::Timestamp(_, _)), Some(DataType::Interval(_)))
+                        if !self.is_date_arithmetic(&left) =>
+                    {
                         Ok(Expr::ScalarUDF {
                             fun,
                             args: vec![*left, *right],
                         })
                     }
                     (Some(DataType::Interval(_)), Some(DataType::Timestamp(_, _)))
-                        if op == Operator::Plus =>
+                        if op == Operator::Plus && !self.is_date_arithmetic(&right) =>
                     {
                         Ok(Expr::ScalarUDF {
                             fun,

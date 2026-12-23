@@ -15941,7 +15941,7 @@ ORDER BY "source"."str0" ASC
             "
             .to_string(),
             DatabaseProtocol::PostgreSQL,
-            timestamp_interval_templates,
+            timestamp_interval_templates.clone(),
         )
         .await;
 
@@ -15962,6 +15962,52 @@ ORDER BY "source"."str0" ASC
             "every timestamp ± interval must use expressions/timestamp_interval: {}",
             sql
         );
+
+        // Projection, window and ORDER BY use the template; chains that start from a date do not
+        for (query, expected_count) in [
+            (
+                "
+                SELECT
+                    customer_gender,
+                    MAX(order_date) + INTERVAL '1 month' AS next_month,
+                    LAG(COUNT(*)) OVER (ORDER BY MAX(order_date) - INTERVAL '2 months') AS prev
+                FROM KibanaSampleDataEcommerce
+                WHERE LOWER(customer_gender) = 'test'
+                GROUP BY 1
+                ORDER BY MAX(order_date) + INTERVAL '3 months'
+                ",
+                3,
+            ),
+            (
+                "
+                SELECT customer_gender, COUNT(*)
+                FROM KibanaSampleDataEcommerce
+                WHERE order_date::date BETWEEN CURRENT_DATE - INTERVAL '30 days' - INTERVAL '1 year'
+                    AND INTERVAL '1 year' + (CURRENT_DATE - INTERVAL '30 days')
+                GROUP BY 1
+                ",
+                0,
+            ),
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                timestamp_interval_templates.clone(),
+            )
+            .await;
+            let sql = query_plan
+                .as_logical_plan()
+                .find_cube_scan_wrapped_sql()
+                .wrapped_sql
+                .sql;
+            assert!(sql.contains("INTERVAL '"), "no interval in: {}", sql);
+            assert_eq!(
+                sql.matches("TS_INTERVAL(").count(),
+                expected_count,
+                "unexpected expressions/timestamp_interval usage: {}",
+                sql
+            );
+        }
 
         // Without the template the arithmetic stays a plain binary expression
         let query_plan = convert_select_to_query_plan(
