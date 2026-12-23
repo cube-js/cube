@@ -41,7 +41,7 @@ same form.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/bigquery-connection-dark.png" alt="Google BigQuery connection form with the authentication options, the key file upload and paste fields, Project ID and Location" />
 </Frame>
 
-If [OIDC is enabled for your tenant][ref-oidc-enable], the form starts with a
+If [OIDC is enabled for your account][ref-oidc-enable], the form starts with a
 choice of **Service account key authentication** or **OIDC workload identity
 federation**. Otherwise, it shows only the service account key fields. Both
 methods share these fields:
@@ -137,7 +137,7 @@ variables** page.
 
 ## Set up OIDC workload identity federation
 
-1. [Enable OIDC for your tenant][ref-oidc-enable].
+1. [Enable OIDC for your account][ref-oidc-enable].
 2. In Google Cloud, create a Workload Identity Pool and a provider that trust
    Cube's OIDC issuer, as in the [GCP OIDC guide][ref-oidc-gcp-pool]. Note
    the provider's full resource name, which starts with
@@ -257,7 +257,9 @@ Batching needs no extra configuration.
 
 An export bucket speeds up building [large
 pre-aggregations][ref-caching-large-preaggs]: BigQuery exports each one to a
-Google Cloud Storage bucket, and Cube Store loads it from there.
+Google Cloud Storage bucket, and Cube Store loads it from there. In [read-only
+mode](#read-only-mode), check [Some jobs are orphaned](#some-jobs-are-orphaned)
+before you configure one.
 
 Give the service account the **Storage Object Admin** role on the bucket. Then
 set:
@@ -306,12 +308,12 @@ result with BigQuery's `EXPORT DATA` statement, and BigQuery can split even a
 small result into hundreds of files. Cube Store runs a separate import job for
 each file, so frequent builds with many files can overload it.
 
-To check, count the `data-*.csv.gz` files that one build leaves in the bucket. If
-there are hundreds, turn read-only mode off where you [turned it
-on](#read-only-mode): in the environment variable, in `driver_factory`, or in the
-pre-aggregation's `read_only` parameter. Then give the service account **BigQuery
-Data Editor**. Cube then exports a BigQuery table instead, which produces far
-fewer files.
+To check, count the `data-*.csv.gz` files of one build. Each build has its own
+folder in the bucket, `<pre-aggregation-table>/<build-id>/`. If there are
+hundreds, give the service account **BigQuery Data Editor**. Then turn read-only
+mode off where you [turned it on](#read-only-mode): in the environment variable,
+in `driver_factory`, or in the pre-aggregation's `read_only` parameter. Cube then
+exports a BigQuery table instead, which produces far fewer files.
 
 If the service account can't have that role, remove the export bucket. Cube then
 builds with [batching](#batching), which works while each build stays under the
