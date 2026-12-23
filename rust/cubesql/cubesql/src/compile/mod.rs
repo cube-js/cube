@@ -15899,7 +15899,7 @@ ORDER BY "source"."str0" ASC
             "
             .to_string(),
             DatabaseProtocol::PostgreSQL,
-            int_division_templates,
+            int_division_templates.clone(),
         )
         .await;
 
@@ -15910,6 +15910,28 @@ ORDER BY "source"."str0" ASC
             "{}",
             "float division must not use expressions/int_division template, got: {sql}"
         );
+
+        // Filtered measures, scalar subqueries and join conditions
+        for query in [
+            "SELECT customer_gender, SUM(CASE WHEN CAST(taxful_total_price AS INT) / 2 = 1 THEN sumPrice END) FROM KibanaSampleDataEcommerce GROUP BY 1",
+            "SELECT MEASURE(count) FROM KibanaSampleDataEcommerce WHERE taxful_total_price > (SELECT COUNT(*) FROM KibanaSampleDataEcommerce) / 2",
+            "SELECT k.customer_gender, COUNT(*) FROM KibanaSampleDataEcommerce k JOIN (SELECT customer_gender, COUNT(*) AS cnt FROM KibanaSampleDataEcommerce GROUP BY 1) f ON k.taxful_total_price = f.cnt / 2 GROUP BY 1",
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                int_division_templates.clone(),
+            )
+            .await;
+            let wrapped_sql = query_plan.as_logical_plan().find_cube_scan_wrapped_sql();
+            let rendered = format!("{} {:?}", wrapped_sql.wrapped_sql.sql, wrapped_sql.request);
+            assert!(
+                rendered.contains("CAST(TRUNC("),
+                "{} must use expressions/int_division: {}",
+                query,
+                rendered
+            );
+        }
     }
 
     #[tokio::test]
