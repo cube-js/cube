@@ -6,18 +6,10 @@ import { getEnv } from '@cubejs-backend/shared';
  * streamHandler listens for 'error' from the start, so it doesn't become an uncaught exception.
  */
 export class QueryStream extends stream.Transform {
-  /**
-   * How long the stream may go without a row before it is destroyed (CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT, the
-   * query timeout when not set): a query that takes long to return its first rows ends with the data source's own
-   * timeout error, not with this stream closing under it.
-   */
   private timeout = getEnv('dbQueryStreamIdleTimeout') * 1000;
 
   private timer: NodeJS.Timeout | null = null;
 
-  /**
-   * When the last row passed through (or the stream was created).
-   */
   private lastActivity = Date.now();
 
   public queryKey: string;
@@ -85,16 +77,13 @@ export class QueryStream extends stream.Transform {
     callback(error);
   }
 
-  /**
-   * Arms the idle timer. When it fires, a stream that saw a row since then is given the rest of its time; one that
-   * did not is destroyed with an error, so the reader gets an error instead of a stream that just stops.
-   */
   public debounce() {
     if (this.timer) {
       clearTimeout(this.timer);
     }
     const left = this.timeout - (Date.now() - this.lastActivity);
     this.timer = setTimeout(() => {
+      // Rows only move lastActivity: re-arming the timer on every row would be too expensive
       if (Date.now() - this.lastActivity < this.timeout) {
         this.debounce();
         return;

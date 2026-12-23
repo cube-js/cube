@@ -1,6 +1,6 @@
 import { QueryStream } from '../../src/orchestrator/QueryStream';
 
-// With no CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT, the query timeout: CUBEJS_DB_QUERY_TIMEOUT defaults to 10m
+// The default of CUBEJS_DB_QUERY_TIMEOUT
 const TIMEOUT = 10 * 60 * 1000;
 
 // Node emits a destroy error on the next tick, which the fake timers do not run

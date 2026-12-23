@@ -1011,8 +1011,7 @@ const variables: Record<string, (...args: any) => any> = {
     .asInt(),
 
   /**
-   * How long a streamed query result may go without a row before its stream is
-   * closed with an error, in seconds. The query timeout when not set.
+   * Max time a streamed query result may go without a row, in seconds.
    */
   dbQueryStreamIdleTimeout: (): number => {
     const value = get('CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT').asString();
