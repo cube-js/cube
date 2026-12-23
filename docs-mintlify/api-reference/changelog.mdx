@@ -30,7 +30,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 
   ### Fixed
 
-  - [`GET`](/api-reference/dashboard-embed-access/list-a-dashboards-embed-access) and [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access`](/api-reference/dashboard-embed-access/update-a-dashboards-embed-access) work for workbooks created in a Creator Mode session, instead of answering `404`. Such a session shares a workbook with its own embed tenant only: naming another tenant answers `400`.
+  - In a Creator Mode session of an embed user, [`GET`](/api-reference/dashboard-embed-access/list-a-dashboards-embed-access) and [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access`](/api-reference/dashboard-embed-access/update-a-dashboards-embed-access) work for workbooks in the user's own embed tenant, instead of answering `404`. The session shares a workbook with that tenant only: naming another tenant answers `400`. Any other credential still reaches only main workspace workbooks.
 </Update>
 
 <Update label="2026-12-19" description="v0.39.0" tags={["Added","Changed"]}>
