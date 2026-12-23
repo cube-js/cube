@@ -1,23 +1,19 @@
 /* eslint-disable */
-// Use Mintlify's own slugifier: it drops apostrophes and percent-encodes non-ASCII, which a
-// hand-rolled kebab-case gets wrong, emitting 404 links. The subpath isn't in
-// @mintlify/common's `exports`, so import it by file URL and fail loudly.
-import path from 'path';
-import { pathToFileURL } from 'url';
+import librarySlugify from '@sindresorhus/slugify';
 
-const SLUGIFY_PATH = path.join(
-  import.meta.dirname, '..', 'node_modules', '@mintlify', 'common', 'dist', 'slugify.js'
-);
-let mintSlugify;
-try {
-  ({ slugify: mintSlugify } = await import(pathToFileURL(SLUGIFY_PATH).href));
-} catch (err) {
-  console.error(
-    `Aborting: could not load Mintlify's slugifier from\n  ${SLUGIFY_PATH}\n` +
-      `(${err.message})\n\nRun \`yarn install\` in docs-mintlify. If the Mintlify CLI moved the\n` +
-      `file, update SLUGIFY_PATH — page links are only correct when they use Mintlify's own rules.`
-  );
-  process.exit(1);
+// Mirrors `slugify` from @mintlify/common, which the Mintlify CLI bundles and no longer exposes.
+// It drops apostrophes and percent-encodes non-ASCII, which a hand-rolled kebab-case gets wrong,
+// emitting 404 links. Keep @sindresorhus/slugify on 2.x, the major version Mintlify uses.
+function mintSlugify(title) {
+  const encoded = encodeURIComponent(title.toLowerCase().trim().replace(/\s+/g, '-'));
+  if (/%[0-9A-F]{2}/.test(encoded)) {
+    return librarySlugify(encoded, {
+      decamelize: false,
+      preserveCharacters: ['%', '_'],
+      lowercase: false,
+    });
+  }
+  return librarySlugify(encoded, { decamelize: false, preserveCharacters: ['_'] });
 }
 
 // Upstream summaries arrive with typographic punctuation, which Mintlify would

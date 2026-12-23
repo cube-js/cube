@@ -39,7 +39,7 @@ Picking a dashboard shows, below the list, what it needs for this chart: its **S
 
 When you can edit the target, **Save** readies it first, in this order, and stores the drill-through only once every step succeeds:
 
-1. A changed slug is saved, after the same checks as the **Slug** field in the target's dashboard options: see [Changing the target's slug](#changing-the-targets-slug). Cancelling there writes nothing to the target.
+1. A changed slug is saved, after the same checks as the **Slug** field in the target's dashboard options: see [Changing the target slug](#changing-the-target-slug). Cancelling there writes nothing to the target.
 2. The checked dimensions are added to the filters the Dynamic controls widget in the target's draft allows. A draft without the widget gets one at its top.
 3. The same change is published at once, as a new version of the target built from the version its viewers see now, so the target's other unpublished changes stay unpublished. When publishing would remove the target's [certification][ref-certification], **Save** asks **Publish and remove certification?** before this step: **Cancel** there publishes nothing and stores no drill-through, but the slug and the draft change from steps 1 and 2 stay saved.
 
@@ -51,7 +51,7 @@ The dialog's **Cancel** and **Esc** change nothing on the target. **Save** chang
 
 Once a chart has a drill-through, the item in its **⋮** menu reads **Edit drill-through**, and the chart's header shows the drill-through icon: click it to open the same dialog. Its tooltip reads "Drill-through enabled" while the drill-through works. When the drill-through is [unavailable][ref-troubleshooting], the icon is in the warning color and its tooltip says why, as on the published dashboard. Once **Save** publishes the filters on the target, the icon reads "Drill-through enabled" again without a reload. The dialog opens on the stored target: pick another dashboard and press **Save** to replace it, or press **Remove** to delete the drill-through. **Cancel** or **Esc** closes the dialog and changes nothing; with text in the search field, the first **Esc** clears the search and the next closes the dialog. Storing, replacing and removing the drill-through are each one step that **Undo** reverts. Viewers get the change once you publish the dashboard.
 
-When no dashboard holds the stored slug any more (its slug was changed or cleared, or it was deleted), the **Edit drill-through** dialog says so above the list and selects nothing. When the target still exists, pick it again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. Otherwise, pick another dashboard, or remove the drill-through. When the stored slug is now the slug of the dashboard you are editing, for example after it [took over the slug](#changing-the-targets-slug), the dialog says that a chart can't drill through to the dashboard it is on, and **Save** stays disabled until you pick another dashboard.
+When no dashboard holds the stored slug any more (its slug was changed or cleared, or it was deleted), the **Edit drill-through** dialog says so above the list and selects nothing. When the target still exists, pick it again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one; on one you can only view, or one that requires review, the dialog names the owner to ask. Otherwise, pick another dashboard, or remove the drill-through. When the stored slug is now the slug of the dashboard you are editing, for example after it [took over the slug](#changing-the-target-slug), the dialog says that a chart can't drill through to the dashboard it is on, and **Save** stays disabled until you pick another dashboard.
 
 Bar, line, area, scatter, pie and composite charts, maps and tables can have a drill-through: the chart types that can start a [cross-filter][ref-cross-filtering]. On a heatmap, box plot, funnel, KPI, Sankey or HTML chart the item is disabled, with the tooltip "This chart type doesn't support drill-through".
 
@@ -130,7 +130,7 @@ The same applies to every link that opens a published dashboard with filter para
 
 An [app][ref-apps] target doesn't go through the steps above and shows no "Unable to filter by" message. It opens with the values as filter parameters, and Cube applies each value to every report the app reads, as it applies an [embedding page's filters][ref-app-host-filters]: a report that can't take one fails to load instead of showing unfiltered numbers.
 
-## Changing the target's slug
+## Changing the target slug
 
 The dashboard builder warns you before you change or clear a slug that drill-throughs use. Changing it in the **Slug** field of the dashboard options opens a dialog listing the dashboards whose charts drill through to the slug, in their draft or published version. Dashboards you can't open are counted, not named. **Change anyway** saves the new slug: those drill-throughs then open no dashboard until someone edits them. **Keep current slug** leaves the slug as it is. A drill-through is never rewritten for you.
 

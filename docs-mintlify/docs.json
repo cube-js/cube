@@ -699,7 +699,7 @@
           {
             "group": "JavaScript SDK",
             "pages": [
-              "reference/javascript-sdk",
+              "reference/javascript-sdk/index",
               "reference/javascript-sdk/react",
               "reference/javascript-sdk/vue",
               "reference/javascript-sdk/angular",
@@ -724,7 +724,7 @@
             "group": "Getting Started",
             "pages": [
               "cube-core/index",
-              "cube-core/getting-started",
+              "cube-core/getting-started/index",
               "cube-core/getting-started/create-a-project",
               "cube-core/getting-started/query-data",
               "cube-core/getting-started/add-a-pre-aggregation",
