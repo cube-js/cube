@@ -103,7 +103,7 @@ A Navigation opens another dashboard by its slug, the way a [drill-through](/doc
 
 While the target's settings load, **Save** stays disabled. When they fail to load, press **Retry** under the item's custom values.
 
-**Forward current control values** is off on a new item. When on, it passes along the current value of every control outside a tab or in an open one, **Hidden** ones included, whether the viewer picked it or it is the control's default. When off, an item that opens another dashboard sends only its custom values, and a **This dashboard** item clears the viewer's other control values before applying its own ([What a press does](#what-a-press-does)).
+**Forward current control values** is off on a new item. When on, it passes along the current value of every control outside a tab or in an open one, **Hidden** ones included, whether the viewer picked it or it is the control's default, and the current value of every [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter). When off, an item that opens another dashboard sends only its custom values, and a **This dashboard** item clears the viewer's other control values before applying its own ([What a press does](#what-a-press-does)).
 
 **Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a semantic view picker, a field picker and the editor that control type uses for its value. Pick the view first: the field picker stays disabled until you do, then lists only that view's fields of the row's type, and picking another view clears the field. The value stays disabled until you pick a field, and changing the field clears the value. **Save** stays disabled while a row lacks a field or a value. Each row has a **✕** that removes it.
 
@@ -135,6 +135,7 @@ On the published dashboard, including [embedded views](/embedding/iframe/dashboa
 - **Dashboard**, another dashboard — opens it with the item's custom values, plus the viewer's current values when **Forward current control values** is on. Neither the open tabs nor [cross-filters](/docs/explore-analyze/dashboards/cross-filtering) are passed. Browser **Back** returns to the dashboard.
 - **Dashboard**, **This dashboard** — applies the item's custom values to this dashboard's controls without reloading the page. With forwarding on, the viewer's other values stay as they are. With it off, the item first resets the viewer's other values, then applies its own:
   - Each filter on a field is emptied, even one that has a default value, **Hidden** ones included. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) goes back to its default, and a **Disabled** filter keeps its value.
+  - Each filter that fills a SQL parameter goes back to its parameter's default.
   - Each time granularity switcher and field switcher goes back to its default.
   - Controls the viewer added to the Dynamic controls widget are removed.
 
