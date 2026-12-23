@@ -1747,10 +1747,9 @@ the project of the credentials.
 Whether Cube builds pre-aggregations stored in Cube Store without creating
 datasets or tables in BigQuery. Set it to `true` if the service account can't
 have **BigQuery Data Editor**, which these builds need otherwise. With `true` and
-[an export bucket](#cubejs_db_export_bucket), BigQuery can split a
-pre-aggregation into hundreds of small files, which slows builds down and can
-make them fail with [`some jobs are orphaned`][ref-ds-bigquery-orphaned-jobs].
-See [read-only mode][ref-ds-bigquery-read-only].
+[an export bucket](#cubejs_db_export_bucket), builds can be slow or fail (see
+[Some jobs are orphaned][ref-ds-bigquery-orphaned-jobs]). See [read-only
+mode][ref-ds-bigquery-read-only].
 
 | Possible values | Default |
 | --------------- | ------- |

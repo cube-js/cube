@@ -88,7 +88,10 @@ then fill in:
   impersonates. Leave it empty for [direct
   federation](#set-up-oidc-workload-identity-federation).
 
-{/* TODO: screenshot — Google BigQuery connection form with OIDC workload identity federation selected, showing the WIF pool audience and Service account email fields */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26c228c4-3340-453d-9178-6ba259da4c7d/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8bcea615-ec45-44f3-a2c0-c27822d50f60/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+</Frame>
 
 ### Cube Core
 
@@ -120,7 +123,7 @@ variables** page.
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id) | The ID of the project that runs your BigQuery jobs | A valid Google Cloud project ID | ✅ |
+| [`CUBEJS_DB_BQ_PROJECT_ID`](/reference/configuration/environment-variables#cubejs_db_bq_project_id) | The ID of the project that runs your BigQuery jobs. Default: the project of the credentials | A valid Google Cloud project ID | ❌ |
 | [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file) | The path to the service account's JSON key file | A path to a JSON key file | ❌ |
 | [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials) | The service account's JSON key, encoded in Base64. Takes precedence over `CUBEJS_DB_BQ_KEY_FILE` | A Base64-encoded JSON key | ❌ |
 | [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region and Cube creates a pre-aggregation dataset (see [Dataset was not found in location US](#dataset-was-not-found-in-location-us)) | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
@@ -316,10 +319,6 @@ size cap in [Response too large to return](#response-too-large-to-return).
 
 ## Limitations
 
-- In [read-only mode](#read-only-mode) with an [export bucket](#export-bucket),
-  you can't control how many files BigQuery exports for a pre-aggregation. If
-  many small files make builds slow or fail, see [Some jobs are
-  orphaned](#some-jobs-are-orphaned).
 - `GCP_POOL_AUDIENCE` and `GCP_SERVICE_ACCOUNT_EMAIL` have no data source
   prefix, so a deployment has one OIDC identity for Google Cloud. With
   [multiple data sources][ref-multiple-data-sources], every BigQuery data
