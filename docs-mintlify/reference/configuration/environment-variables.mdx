@@ -1075,9 +1075,15 @@ Cloud, together with
 
 ### `CUBEJS_DB_USE_SELECT_TEST_CONNECTION`
 
-If `true`, Cube tests a Presto or Trino connection by running `SELECT 1`
-instead of calling the cluster's REST API. Set it when that API isn't reachable
-from Cube.
+If `true`, Cube tests a Presto or Trino connection by running `SELECT 1`. By
+default, the test runs no query.
+
+- **Presto:** set it when Cube can't reach the coordinator's `/v1/node`
+  endpoint, which the default test calls.
+- **Trino:** set it to also check that the user can run queries. The default
+  test checks only that the coordinator accepts the password or token. Also set
+  it when a proxy in front of the coordinator blocks the default test but lets
+  queries through.
 
 | Possible values | Default |
 | --------------- | ------- |
