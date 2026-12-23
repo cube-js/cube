@@ -24,9 +24,34 @@ tiers, API names) are defined below — follow them in all docs content.
 
 ### Deployment Type Naming
 
-- **Development** — development deployment type (legacy: "Development instance")
-- **Production** — production deployment type (legacy: "Production cluster")
-- **Multi-cluster** — multi-cluster production deployment type (legacy: "Production multi-cluster")
+- **Single-instance** — one API instance on compute pooled with other
+  deployments; for development and testing (legacy: "Shared", earlier
+  "Development instance"). API value `single`.
+- **Cluster** — API instances that auto-scale on compute reserved for the
+  deployment; for production (legacy: "Dedicated", earlier "Production
+  cluster"). API value `simpleCluster`.
+- **Multi-cluster** — several Cluster deployments, called clusters, behind one
+  set of endpoints (legacy: "Production multi-cluster"). API value
+  `multiCluster`.
+
+Describe compute as pooled (Single-instance) or reserved (Cluster), never as
+shared or dedicated. Keep the anchors `#shared` and `#dedicated` on the
+deployment types page and the link ids that point to them.
+
+### Size Naming
+
+- **Deployment sizes:** **Standard** and **Large** (legacy: "Performance M"),
+  set under **Deployment Size**.
+- **Cube Store Worker sizes:** **Standard**, **Large**, **X-Large**,
+  **2X-Large**, **3X-Large** and **4X-Large** (legacy: "Performance M" through
+  "Performance XXXL"), set under **Cube Store Worker Size**.
+- **Query History, Monitoring Integrations and Audit Log** keep "tier", with
+  spelled-out names: X-Small, Small, Medium, Large, X-Large. Don't abbreviate
+  them to XS, S, M, L or XL.
+- Put the size before the type: "a Large Cluster deployment", "Standard
+  Single-instance deployments".
+- Keep the anchors `#deployment-tiers` and `#cube-store-worker-tiers` on the
+  pricing page.
 
 ### Plan Tier Naming
 
@@ -70,7 +95,7 @@ A deployment of any type runs on top of one of these infrastructure options:
 
 - **Multi-tenant infrastructure** — deployments share compute and network with
   other customers. Legacy: "Shared infrastructure".
-- **Single-tenant infrastructure** — deployments run in a dedicated VPC inside
+- **Single-tenant infrastructure** — deployments run in their own VPC inside
   a cloud account that Cube runs; not shared with any other customer. Legacy:
   "Dedicated infrastructure".
 - **Single-tenant infrastructure with CSPS** — same as single-tenant, but
@@ -83,21 +108,18 @@ Guidance:
 
 - Always use **single-tenant** / **multi-tenant** in customer-facing prose,
   headings, navigation labels, and card titles. These terms are an industry
-  standard and remove the naming collision with the **Shared** and **Dedicated**
-  deployment types.
+  standard. Don't use "dedicated" for hosting or for a deployment type.
 - Do **not** rename URL anchors (`#shared-infrastructure`,
   `#dedicated-infrastructure`, `#dedicated-infrastructure-with-csps`) or
   internal link reference IDs (e.g., `[ref-dedicated-infra]`); keep these
   stable so external inbound links keep working. Use Mintlify's explicit
   anchor syntax (`## Single-tenant infrastructure {#dedicated-infrastructure}`)
   to preserve them.
-- Do **not** rename product/region identifier slugs that contain `shared`,
-  `dedicated`, or `byoc` (e.g., `aws-us-east-1-shared`, `aws-us-east-1-t-12345-prod`).
-  These are literal strings used by the product.
-- Avoid bare adjectives like "dedicated infrastructure" when you mean a
-  Dedicated **deployment type** running on its own compute. Prefer phrases
-  like "compute dedicated to your deployment" to avoid implying single-tenant
-  infrastructure.
+- Do **not** rename URLs, API values or identifiers that contain `shared`,
+  `dedicated`, or `byoc`, such as `/admin/deployment/dedicated/*`. These are
+  literal strings used by the product. Region identifiers look like
+  `aws-us-east-1` (multi-tenant) and `aws-us-east-1-t-12345-prod`
+  (single-tenant).
 
 ### Product Taxonomy
 

@@ -19,12 +19,12 @@ Type in **Search deployments...** to filter the list by name.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/deployment/index/deployment-list-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/31becd6a-7935-4896-abe1-413ba8c2a9bb/-/format/auto/-/quality/smart/deployment-list-v3-light.png"
     alt="Deployments page with the Name, Cloud, Type and Status columns, and the row menu of a deployment open with Set as default"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/deployment/index/deployment-list-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/5b21e82e-aca4-4726-a6d6-a8a04277d0e2/-/format/auto/-/quality/smart/deployment-list-v3-dark.png"
     alt="Deployments page with the Name, Cloud, Type and Status columns, and the row menu of a deployment open with Set as default"
   />
 </Frame>
@@ -116,7 +116,7 @@ later; see [infrastructure][ref-infrastructure]. Click **Next**.
 
 [Single-tenant infrastructure][ref-infrastructure], which runs in any region,
 is available as an add-on on the [Enterprise plan](https://cube.dev/pricing);
-click **Dedicated infrastructure\*** to see the offer.
+click **Single-tenant infrastructure\*** to see the offer.
 
 </Step>
 
@@ -273,12 +273,12 @@ then click **Status**.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png"
+    src="https://lgo0ecceic.ucarecd.net/2679c039-3516-4f96-a633-e51a7e2585cd/-/format/auto/-/quality/smart/status-page-light.png"
     alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/995dbaf7-d055-4fcc-9efd-b4e18163811d/-/format/auto/-/quality/smart/status-page-dark.png"
     alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections"
   />
 </Frame>
@@ -411,11 +411,11 @@ See [environment variables][ref-settings-env-vars].
 ## Suspend or resume a deployment
 
 Suspend a deployment to stop it from consuming resources right away, instead of
-waiting for [auto-suspension][ref-auto-sus]. You can suspend a Shared
-deployment, or a Dedicated one with [auto-suspension turned
-on][ref-auto-sus-config]. Turning it on also makes a Dedicated deployment
+waiting for [auto-suspension][ref-auto-sus]. You can suspend a Single-instance
+deployment, or a Cluster one with [auto-suspension turned
+on][ref-auto-sus-config]. Turning it on also makes a Cluster deployment
 suspend on its own after the threshold you set. On a Multi-cluster deployment,
-or a Dedicated one with auto-suspension off, **Suspend** has no effect.
+or a Cluster one with auto-suspension off, **Suspend** has no effect.
 
 Go to **Settings → General**. In the **Danger zone** section, find **Suspend
 deployment**, click **Suspend**, and confirm. You need the Admin or Developer
@@ -501,17 +501,17 @@ See [minimum supported version][ref-cube-version-minimum].
 
 A deployment consumes resources only while they run:
 
-- The [production environment][ref-environments-prod] of a Shared deployment
+- The [production environment][ref-environments-prod] of a Single-instance deployment
   [suspends][ref-auto-sus] after 10 or 30 minutes without activity, depending
   on the account, and on some accounts never. A deployment whose [version
   Cube manages][ref-cube-version-managed] suspends after 10 minutes. On some
-  accounts, so does a Shared deployment that runs the newest version in its
+  accounts, so does a Single-instance deployment that runs the newest version in its
   update channel.
-- To keep a Shared deployment running, including one whose version Cube
+- To keep a Single-instance deployment running, including one whose version Cube
   manages, turn on **Enable instance keep-alive** in its [configuration
   flags][ref-settings-flags]. The flag shows only on some accounts, and only
   in some regions.
-- The production environment of a Dedicated deployment runs all the time
+- The production environment of a Cluster deployment runs all the time
   unless you turn on auto-suspension. That of a Multi-cluster deployment always
   runs.
 - Staging and development [environments][ref-environments] run while someone
@@ -534,7 +534,7 @@ when the limit resets.
 
 A deployment whose [version Cube manages][ref-cube-version-managed] has no
 **Suspend deployment** row in **Settings → General**. On some accounts, neither
-does a Shared deployment that runs the newest version in its update channel.
+does a Single-instance deployment that runs the newest version in its update channel.
 You don't need to suspend such a deployment yourself: it suspends after 10
 minutes without [activity][ref-activity], unless **Enable instance
 keep-alive** is on. To let it suspend, turn that flag off in [configuration

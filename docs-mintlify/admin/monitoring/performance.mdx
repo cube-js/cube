@@ -72,7 +72,7 @@ later period or upgrade the tier.
 ### Size API instances and auto-suspension {#api-instances}
 
 Use the **API instances** chart to tune the [auto-scaling][ref-scalability-api] of a
-Dedicated deployment and its [auto-suspension][ref-auto-sus]. The chart shows how
+Cluster deployment and its [auto-suspension][ref-auto-sus]. The chart shows how
 many API instances served requests. Red dashed lines mark the deployment's minimum and
 maximum auto-scaling limits.
 
@@ -99,8 +99,8 @@ instances:
 </Frame>
 
 10 is the highest maximum you can set. On the Enterprise plan, you can [contact
-us][cube-contact-us] to raise it, or move the deployment to the Performance M
-[deployment tier][ref-scalability-tier], which gives each API instance twice
+us][cube-contact-us] to raise it, or move the deployment to the Large
+[deployment size][ref-scalability-tier], which gives each API instance twice
 the throughput.
 
 When in doubt, set a higher minimum. Unless [data model warm-up][ref-warm-up] is on,
@@ -108,7 +108,7 @@ a new API instance compiles the data model when the first requests reach it, so 
 requests wait for the [data model compilation](#data-model-compilation). Each additional API instance consumes
 CCUs, so weigh the shorter waits against the cost.
 
-The chart also shows when the deployment suspends: the line drops to 0. This [Shared
+The chart also shows when the deployment suspends: the line drops to 0. This [Single-instance
 deployment][ref-shared] gets requests a few times a day and suspends in between,
 which is expected:
 
@@ -119,7 +119,7 @@ which is expected:
   />
 </Frame>
 
-This [Dedicated deployment][ref-dedicated] serves requests all day, but its
+This [Cluster deployment][ref-dedicated] serves requests all day, but its
 auto-suspension threshold is so short that it suspends several times a day. So, raise
 the threshold or turn auto-suspension off:
 
@@ -196,18 +196,18 @@ model while requests came in:
 
 If many requests wait for the compilation:
 
-- On a Dedicated deployment, turn on [data model warm-up][ref-warm-up], so that new
+- On a Cluster deployment, turn on [data model warm-up][ref-warm-up], so that new
   API instances compile the data model before they take requests.
-- On a Dedicated deployment, raise the minimum auto-scaling limit of
+- On a Cluster deployment, raise the minimum auto-scaling limit of
   [API instances](#api-instances), so that
   fewer new API instances start and compile the data model.
-- On a Dedicated deployment, raise the [auto-suspension][ref-auto-sus] threshold or turn
+- On a Cluster deployment, raise the [auto-suspension][ref-auto-sus] threshold or turn
   auto-suspension off, so that API instances keep their compiled data model.
 - With [multitenancy][ref-multitenancy], check that
   [`context_to_app_id`][ref-context-to-app-id] doesn't create more data model versions
   than you need.
 - Use a [Multi-cluster deployment][ref-multi-cluster] to spread requests from
-  different tenants across several Dedicated deployments.
+  different tenants across several Cluster deployments.
 
 ### Size Cube Store workers {#cube-store}
 

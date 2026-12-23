@@ -1,21 +1,21 @@
 ---
 title: Deployment types
 sidebarTitle: Deployment types
-description: Choose between Shared, Dedicated and Multi-cluster deployments for development, production or many tenants, and switch a deployment's type.
+description: Choose between Single-instance, Cluster and Multi-cluster deployments for development, production or many tenants, and switch a deployment's type.
 ---
 
 A deployment's type decides the compute it runs on, how it scales, whether it
 refreshes pre-aggregations on schedule, and what it costs. Choose it by the
 workload:
 
-- [Shared](#shared) for development and testing.
-- [Dedicated](#dedicated) for production.
+- [Single-instance](#shared) for development and testing.
+- [Cluster](#dedicated) for production.
 - [Multi-cluster](#multi-cluster) for production with many tenants, such as
   an embedded app with more than 100 customers.
 
-| | Shared | Dedicated | Multi-cluster |
+| | Single-instance | Cluster | Multi-cluster |
 | --- | --- | --- | --- |
-| Compute | Shared with other deployments in the region | Dedicated to your deployment | Several Dedicated deployments, called clusters |
+| Compute | Pooled with other deployments in the region | Reserved for your deployment | Several Cluster deployments, called clusters |
 | API instances | 1 | 2 or more, [auto-scaling][ref-scalability-api] | 2 or more in each cluster, 2 to 10 clusters |
 | Pre-aggregations | Built when a query needs them | Refreshed on schedule | Refreshed on schedule |
 | [Auto-suspension][ref-auto-sus] | After 10 or 30 minutes without activity, or never, depending on the account; on some accounts, [**Enable instance keep-alive**][ref-configuration-flags] keeps it from suspending | Off unless you turn it on | Never |
@@ -25,7 +25,19 @@ workload:
 You can [switch a deployment's type](#switching-between-deployment-types)
 later, when its workload changes.
 
-## Shared {#shared}
+<Note>
+
+Single-instance deployments were called Shared until December 23, 2026, and
+Development instances before April 2026. Cluster deployments were called
+Dedicated, and Production clusters before that. Sizes were called tiers, and
+the Large size was called Performance M. For Cube Store Workers, X-Large was
+called Performance L, 2X-Large was Performance XL, 3X-Large was Performance XXL,
+and 4X-Large was Performance XXXL. The `template` values in the API keep their
+names: `single`, `simpleCluster` and `multiCluster`.
+
+</Note>
+
+## Single-instance {#shared}
 
 <Note>
 
@@ -33,41 +45,41 @@ Available on [all plans](https://cube.dev/pricing), including Free.
 
 </Note>
 
-A Shared deployment runs one Cube instance on compute shared with other
-deployments in its region. It's for development and testing only: it has no
+A Single-instance deployment runs one Cube instance on compute pooled with
+other deployments in its region. It's for development and testing only: it has no
 high availability and guarantees no response times.
 On the Free and Starter plans, it also has a [daily query limit][ref-limits].
 You can [sign up](https://cubecloud.dev/auth/signup) and try it for free, with
-no credit card required: on the Free plan, you can have 2 Shared deployments
+no credit card required: on the Free plan, you can have 2 Single-instance deployments
 and run 1,000 queries per day across them.
 
-A Shared deployment suspends after 10 or 30 minutes without
+A Single-instance deployment suspends after 10 or 30 minutes without
 [activity][ref-auto-sus-activity], and resumes on the next request, which then
 takes longer. The threshold depends on the account and, on some accounts, on
 the deployment's version. On some accounts, it doesn't suspend at all. The
-[auto-suspension][ref-auto-sus] settings apply to Dedicated deployments only. If the deployment's [configuration
+[auto-suspension][ref-auto-sus] settings apply to Cluster deployments only. If the deployment's [configuration
 flags][ref-configuration-flags] include **Enable instance keep-alive**, turn it
 on to keep the deployment running.
 
-A Shared deployment has no [refresh worker][ref-refresh-worker], so it doesn't
+A Single-instance deployment has no [refresh worker][ref-refresh-worker], so it doesn't
 refresh pre-aggregations on schedule. It builds a pre-aggregation when a query
 needs it, so the first such query takes longer.
 
 <Info>
 
 If your account uses [single-tenant infrastructure][ref-dedicated-infra],
-Shared deployments share compute only with your other deployments on that
-infrastructure, never with other customers.
+Single-instance deployments pool compute only with your other deployments on
+that infrastructure, never with other customers.
 
 </Info>
 
-On some accounts, Cube keeps a Shared deployment on the newest version in its
+On some accounts, Cube keeps a Single-instance deployment on the newest version in its
 update channel. The **Version** field and the **Auto-upgrade** toggle are then
 locked, and each build or settings change moves the deployment to the newest
-version. To test your data model on a pinned version, use a Dedicated
+version. To test your data model on a pinned version, use a Cluster
 deployment.
 
-## Dedicated {#dedicated}
+## Cluster {#dedicated}
 
 <Note>
 
@@ -75,7 +87,7 @@ Available on [Starter and above plans](https://cube.dev/pricing).
 
 </Note>
 
-A Dedicated deployment runs on compute dedicated to your deployment, so its
+A Cluster deployment runs on compute reserved for your deployment, so its
 performance is predictable. It's for production workloads that need high
 availability.
 
@@ -84,13 +96,13 @@ limit you set (see [Scalability][ref-scalability]). A
 [refresh worker][ref-refresh-worker] keeps pre-aggregations up to date on their
 schedule, and Cube Store workers build and store them.
 
-A Dedicated deployment doesn't suspend unless you turn on
+A Cluster deployment doesn't suspend unless you turn on
 [auto-suspension][ref-auto-sus]. You can [pin its Cube
 version][ref-pin-version].
 
 ### Deploying a new version {#deploying-a-new-version}
 
-When you deploy a new version, a Dedicated deployment replaces its API
+When you deploy a new version, a Cluster deployment replaces its API
 instances gradually: new instances start first, and an old instance stops only
 once a new one is ready to serve requests. The API stays available while the
 deploy is in progress.
@@ -110,7 +122,7 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-A Multi-cluster deployment runs several [Dedicated](#dedicated) deployments,
+A Multi-cluster deployment runs several [Cluster](#dedicated) deployments,
 called clusters, behind one set of API endpoints. Use it for
 [multitenancy][ref-multitenancy] with many tenants, e.g., more than 100: each
 tenant's requests go to one cluster, so each cluster compiles and caches the
@@ -118,16 +130,16 @@ data models of fewer tenants.
 
 You can run 2 to 10 clusters, each with 2 to 10 API instances. On the
 Enterprise plan, you can [contact us][cube-contact-us] for more. Each cluster
-is billed as a Dedicated deployment and auto-scales on its own. A Multi-cluster deployment never auto-suspends.
+is billed as a Cluster deployment and auto-scales on its own. A Multi-cluster deployment never auto-suspends.
 
 ### Set the number of clusters
 
 After you [switch a deployment](#switching-between-deployment-types) to
-Multi-cluster, go to **Settings → Configuration**, set **Number Of Clusters**
+Multi-cluster, go to **Settings → Configuration**, set **Number of clusters**
 in the **Configuration flags** section, and click **Apply**. A new
 Multi-cluster deployment runs 3 clusters.
 
-{/* TODO: screenshot — Configuration flags in Settings → Configuration of a Multi-cluster deployment with Number Of Clusters and the Multi-router Cube Store toggle */}
+{/* TODO: screenshot — Configuration flags in Settings → Configuration of a Multi-cluster deployment with Number of clusters and the Multi-router Cube Store toggle */}
 
 ### Route each tenant to one cluster
 
@@ -166,7 +178,7 @@ identifiers for the same request.
 By default, all clusters of a Multi-cluster deployment share one Cube Store
 router. Turn on **Multi-router Cube Store** to spread pre-aggregation storage
 and query load across several routers in your region: each Cube Store router id
-gets its own router, up to **Number Of Clusters** routers. Each router has its
+gets its own router, up to **Number of clusters** routers. Each router has its
 own [Cube Store data processing quota][ref-cube-store-quota], so tenants on
 different routers don't use up each other's headroom.
 
@@ -179,9 +191,9 @@ A request's router id comes from
 [`context_to_orchestrator_id`][ref-ctx-to-orchestrator-id] if it's not defined.
 Without either, all requests get the same router id and share one router.
 
-Keep the number of distinct router ids at or below **Number Of Clusters**. To
+Keep the number of distinct router ids at or below **Number of clusters**. To
 serve many tenants, map them onto a fixed set of router ids. In this example,
-set `NUMBER_OF_CLUSTERS` to the deployment's **Number Of Clusters**, or lower:
+set `NUMBER_OF_CLUSTERS` to the deployment's **Number of clusters**, or lower:
 
 <CodeGroup>
 
@@ -239,16 +251,16 @@ for each tenant.
 
 ## Switch a deployment's type {#switching-between-deployment-types}
 
-Switch a deployment's type when its workload changes, e.g., from Shared to
-Dedicated when it goes to production:
+Switch a deployment's type when its workload changes, e.g., from Single-instance
+to Cluster when it goes to production:
 
 1. Go to **Settings → General** of the deployment.
 2. In the **Deployment** section, pick the new type under **Type**.
 3. Click **Apply**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-light.png" alt="Deployment section in Settings → General with the Type drop-down set to Shared" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/general-deployment-dark.png" alt="Deployment section in Settings → General with the Type drop-down set to Shared" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3ddf811c-708a-46fe-ba29-daf899ace8e6/-/format/auto/-/quality/smart/general-deployment-light.png" alt="Deployment section in Settings → General with the Type drop-down set to Single-instance" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bd6ba3ec-f818-4457-b26a-ce22307f6ed7/-/format/auto/-/quality/smart/general-deployment-dark.png" alt="Deployment section in Settings → General with the Type drop-down set to Single-instance" />
 </Frame>
 
 <Warning>
@@ -258,13 +270,13 @@ while that happens. Switch the type of a production deployment at a quiet time.
 
 </Warning>
 
-Dedicated and Multi-cluster need a paid subscription. Without one, only users
+Cluster and Multi-cluster need a paid subscription. Without one, only users
 who can manage billing can pick them, and picking one opens the page where you
 subscribe. A type that your plan doesn't include is disabled, and the button
 next to it shows which plan has it.
 
-To switch the type from a script, set `template` to `single` (Shared),
-`simpleCluster` (Dedicated) or `multiCluster` (Multi-cluster). Replace
+To switch the type from a script, set `template` to `single` (Single-instance),
+`simpleCluster` (Cluster) or `multiCluster` (Multi-cluster). Replace
 `DEPLOYMENT_ID` with the ID in the deployment's URL. For the API, also replace
 `TENANT` with the subdomain you open Cube at, e.g., `acme` for
 `acme.cubecloud.dev`, and `YOUR_API_KEY` with an [API key][ref-api-keys]:
@@ -296,12 +308,12 @@ clusters](#set-the-number-of-clusters).
 ## Limitations
 
 - With [Multi-router Cube Store](#multi-router-cube-store), once an API
-  instance has seen more distinct router ids than **Number Of Clusters**, it
+  instance has seen more distinct router ids than **Number of clusters**, it
   sends all requests to the shared Cube Store router until it restarts. That
   includes requests whose router id had its own router before. Each API
   instance falls back on its own, so different instances can serve the same
   tenant from different routers. To avoid this, map tenants onto at most
-  **Number Of Clusters** router ids, as shown in
+  **Number of clusters** router ids, as shown in
   [Multi-router Cube Store](#multi-router-cube-store).
 
 [ref-ctx-to-app-id]: /reference/configuration/config#context_to_app_id
