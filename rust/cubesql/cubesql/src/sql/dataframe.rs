@@ -248,6 +248,28 @@ impl ListValue {
     pub fn new(v: ArrayRef) -> Self {
         Self { v }
     }
+
+    /// Element types `to_string` can write. It has no way to return an error, so
+    /// `arrow_to_column_type` rejects every other list before a value is built.
+    fn supports_element_type(element_type: &DataType) -> bool {
+        matches!(
+            element_type,
+            DataType::Float16
+                | DataType::Float32
+                | DataType::Float64
+                | DataType::Int8
+                | DataType::Int16
+                | DataType::Int32
+                | DataType::Int64
+                | DataType::UInt8
+                | DataType::UInt16
+                | DataType::UInt32
+                | DataType::UInt64
+                | DataType::Boolean
+                | DataType::Utf8
+                | DataType::LargeUtf8
+        )
+    }
 }
 
 impl ToString for ListValue {
@@ -322,7 +344,16 @@ pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeErro
         DataType::Interval(unit) => Ok(ColumnType::Interval(unit)),
         DataType::Float16 | DataType::Float32 | DataType::Float64 => Ok(ColumnType::Double),
         DataType::Boolean => Ok(ColumnType::Boolean),
-        DataType::List(field) => Ok(ColumnType::List(field)),
+        DataType::List(field) => {
+            if ListValue::supports_element_type(field.data_type()) {
+                Ok(ColumnType::List(field))
+            } else {
+                Err(CubeError::unsupported(format!(
+                    "Unsupported list element type: {}",
+                    field.data_type()
+                )))
+            }
+        }
         DataType::Int32 | DataType::UInt32 => Ok(ColumnType::Int32),
         DataType::Decimal(_, _) => Ok(ColumnType::Int32),
         DataType::Int8
@@ -588,7 +619,12 @@ pub fn batches_to_dataframe(
                         rows[i].push(TableValue::Null)
                     }
                 }
-                x => panic!("Unsupported data type: {:?}", x),
+                x => {
+                    return Err(CubeError::unsupported(format!(
+                        "Unsupported data type: {:?}",
+                        x
+                    )))
+                }
             }
         }
         all_rows.append(&mut rows);
@@ -600,6 +636,11 @@ pub fn batches_to_dataframe(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::arrow::{
+        array::{new_null_array, ListBuilder, TimestampNanosecondBuilder},
+        datatypes::Field,
+    };
+    use std::sync::Arc;
 
     #[test]
     fn test_dataframe_print() {
@@ -744,5 +785,68 @@ mod tests {
             let result = arrow_to_column_type(arrow_type.clone()).unwrap();
             assert_eq!(result, expected_column_type, "Failed for {:?}", arrow_type);
         }
+    }
+
+    fn frame_of(column: ArrayRef) -> Result<DataFrame, CubeError> {
+        let schema = Arc::new(Schema::new(vec![Field::new(
+            "col",
+            column.data_type().clone(),
+            true,
+        )]));
+        let batch = RecordBatch::try_new(schema.clone(), vec![column])?;
+        batches_to_dataframe(&schema, vec![batch])
+    }
+
+    #[test]
+    fn test_list_unsupported_element_type_is_error() -> Result<(), CubeError> {
+        let mut builder = ListBuilder::new(TimestampNanosecondBuilder::new(1));
+        builder.values().append_value(1_650_890_322_000_000_000)?;
+        builder.append(true)?;
+
+        let err = frame_of(Arc::new(builder.finish())).unwrap_err();
+        assert_eq!(
+            err.message,
+            "Unsupported list element type: Timestamp(Nanosecond, None)"
+        );
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_list_supported_element_types() -> Result<(), CubeError> {
+        for element_type in [
+            DataType::Float16,
+            DataType::Float32,
+            DataType::Float64,
+            DataType::Int8,
+            DataType::Int16,
+            DataType::Int32,
+            DataType::Int64,
+            DataType::UInt8,
+            DataType::UInt16,
+            DataType::UInt32,
+            DataType::UInt64,
+            DataType::Boolean,
+            DataType::Utf8,
+            DataType::LargeUtf8,
+        ] {
+            let list_type =
+                DataType::List(Box::new(Field::new("item", element_type.clone(), true)));
+            arrow_to_column_type(list_type)?;
+
+            // Must not panic for a type that was let through
+            assert_eq!(
+                ListValue::new(new_null_array(&element_type, 1)).to_string(),
+                "{NULL}"
+            );
+        }
+
+        Ok(())
+    }
+
+    #[test]
+    fn test_batches_to_dataframe_unsupported_type_is_error() {
+        let err = frame_of(new_null_array(&DataType::Binary, 1)).unwrap_err();
+        assert_eq!(err.message, "Unsupported data type: Binary");
     }
 }
