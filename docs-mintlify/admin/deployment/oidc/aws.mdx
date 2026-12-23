@@ -247,9 +247,9 @@ the deployment's role.
 
 ## Redshift
 
-Connect a deployment to a Redshift cluster with no database password: the
-Redshift driver uses the deployment's role to get temporary database
-credentials.
+Connect a deployment to a provisioned Redshift cluster or a Redshift Serverless
+workgroup with no database password: the Redshift driver uses the deployment's
+role to get temporary database credentials.
 
 <Steps>
   <Step title="Create the IAM role">
@@ -258,20 +258,47 @@ credentials.
     ARN when you connect the deployment.
   </Step>
   <Step title="Attach the Redshift permissions">
-    The role needs to get temporary credentials for your cluster:
+    The role needs to get temporary credentials for your cluster or workgroup:
 
-    ```json
-    {
-      "Version": "2012-10-17",
-      "Statement": [
+    <Tabs>
+      <Tab title="Provisioned cluster">
+        ```json
         {
-          "Effect": "Allow",
-          "Action": "redshift:GetClusterCredentialsWithIAM",
-          "Resource": "arn:aws:redshift:<region>:<aws-account-id>:dbname:<cluster-identifier>/<database>"
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "redshift:GetClusterCredentialsWithIAM",
+              "Resource": "arn:aws:redshift:<region>:<aws-account-id>:dbname:<cluster-identifier>/<database>"
+            }
+          ]
         }
-      ]
-    }
-    ```
+        ```
+      </Tab>
+      <Tab title="Serverless workgroup">
+        ```json
+        {
+          "Version": "2012-10-17",
+          "Statement": [
+            {
+              "Effect": "Allow",
+              "Action": "redshift-serverless:GetCredentials",
+              "Resource": "arn:aws:redshift-serverless:<region>:<aws-account-id>:workgroup/<workgroup-id>"
+            }
+          ]
+        }
+        ```
+
+        The ARN ends with the workgroup's ID, not its name. To get the full
+        ARN:
+
+        ```bash
+        aws redshift-serverless get-workgroup \
+          --workgroup-name <workgroup-name> \
+          --query workgroup.workgroupArn
+        ```
+      </Tab>
+    </Tabs>
   </Step>
   <Step title="Grant the database user access">
     Redshift signs Cube in as the database user `IAMR:<role-name>`, named after
@@ -280,9 +307,9 @@ credentials.
     the schema exists (see [Batching][ref-redshift-batching]).
   </Step>
   <Step title="Connect the deployment">
-    In the deployment wizard or in **Settings → Data sources**, choose **AWS
-    Redshift**, and fill in **Hostname**, **Port** and **Database**. Then
-    select **OIDC workload identity federation** and enter the **Cluster
+    For a provisioned cluster, in the deployment wizard or in **Settings → Data
+    sources**, choose **AWS Redshift**, and fill in **Hostname**, **Port** and
+    **Database**. Then select **OIDC workload identity federation** and enter the **Cluster
     identifier**, the **AWS region**, and the role in **IAM role ARN**.
 
     <Frame>
@@ -304,7 +331,23 @@ credentials.
     CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-cluster
     ```
 
-    If the cluster is in another AWS account, also set
+    For a Serverless workgroup, remove `CUBEJS_DB_PASS` if the deployment has it,
+    because Cube signs in with the password whenever one is set. Then set these
+    variables yourself under **Settings → Environment variables**, with
+    `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME` in place of the cluster identifier:
+
+    ```dotenv
+    CUBEJS_DB_TYPE=redshift
+    AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
+    CUBEJS_DB_HOST=my-workgroup.<aws-account-id>.us-east-1.redshift-serverless.amazonaws.com
+    CUBEJS_DB_PORT=5439
+    CUBEJS_DB_NAME=my_database
+    CUBEJS_DB_SSL=true
+    CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
+    CUBEJS_DB_REDSHIFT_WORKGROUP_NAME=my-workgroup
+    ```
+
+    If the cluster or workgroup is in another AWS account, also set
     [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`][ref-redshift-assume-role] to a role in
     that account, and put the Redshift permissions on that role. Redshift then
     signs Cube in as `IAMR:` followed by that role's name, so grant that user
@@ -407,7 +450,7 @@ instead of access keys.
     | --- | --- |
     | Athena | Nothing more: Athena writes with the role that runs its queries. |
     | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. |
-    | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
+    | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster or your workgroup's namespace and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
 
     For other data sources, see the export bucket section of the
@@ -713,10 +756,12 @@ wizard, the button is **Apply**. Cube assumes the role before it saves, shows
 any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
 **Test connection** in **Settings → Pre-aggregation storage**.
 
-Monitoring integrations, Bedrock and the S3 export bucket have no such check.
-A role that can't read or write the S3 export bucket fails the first
-pre-aggregation build that unloads to it. For
-monitoring integrations, the AWS errors appear in the
+Redshift Serverless workgroups, monitoring integrations, Bedrock and the S3
+export bucket have no such check. If Cube can't get database credentials for a
+workgroup, queries to it fail with `ResourceRequest timed out`, and the AWS error
+is in the deployment's logs under `Database Pool Error`. A role that can't read
+or write the S3 export bucket fails the first pre-aggregation build that unloads
+to it. For monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
 can't assume makes the chat fail with an error the first time the agent calls
 the model.
@@ -754,8 +799,6 @@ aws iam update-open-id-connect-provider-thumbprint \
 
 ## Limitations
 
-- Redshift IAM authentication works with provisioned clusters only. For
-  Redshift Serverless, use a database password.
 - Monitoring integrations don't send the logs of the pre-aggregation warm-up
   job with the role. To export them to AWS, use an access key pair (see
   [Integration with Amazon CloudWatch][ref-cloudwatch]).
