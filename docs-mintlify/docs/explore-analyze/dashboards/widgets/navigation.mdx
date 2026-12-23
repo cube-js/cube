@@ -134,7 +134,7 @@ On the published dashboard, including [embedded views](/embedding/iframe/dashboa
 - **URL** — opens the page in place of the dashboard. In an embedded dashboard, a path on the same site opens in place, and a page on another site opens in a new browser tab, so it never replaces the dashboard inside the page that embeds it.
 - **Dashboard**, another dashboard — opens it with the item's custom values, plus the viewer's current values when **Forward current control values** is on. Neither the open tabs nor [cross-filters](/docs/explore-analyze/dashboards/cross-filtering) are passed. Browser **Back** returns to the dashboard.
 - **Dashboard**, **This dashboard** — applies the item's custom values to this dashboard's controls without reloading the page. With forwarding on, the viewer's other values stay as they are. With it off, the item first resets the viewer's other values, then applies its own:
-  - Each filter is emptied, even one that has a default value, **Hidden** ones included. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) goes back to its default, and a **Disabled** filter keeps its value.
+  - Each filter on a field is emptied, even one that has a default value, **Hidden** ones included. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) goes back to its default, and a **Disabled** filter keeps its value.
   - Each time granularity switcher and field switcher goes back to its default.
   - Controls the viewer added to the Dynamic controls widget are removed.
 
@@ -183,7 +183,20 @@ The [Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent) in the dash
 | A **Tabs**, **Buttons** or **Horizontal list** Navigation narrower than its labels, such as one of two side by side in a half-width stack | Its items shrink to share the width, so every item stays in sight, and each label is cut with an ellipsis. |
 | **New Tabs widget** saved on a Navigation inside a container | The new tabs container goes right below the outermost container holding the Navigation. |
 | Several **Tab** items point at the tab a container shows | Only the first, in item order, is current. |
-| An item pointing at another dashboard, while Cube looks that dashboard up | The item is disabled. |
-| No dashboard holds the item's slug, or the viewer can't open it | The item stays disabled and shows the slug instead of a title; its tooltip says no dashboard in this deployment has that slug, naming the slug whole. Clearing or changing a slug that items open warns the author first ([Dashboard slug](/docs/explore-analyze/dashboards#dashboard-slug)). |
-| The lookup of the item's dashboard fails | The item stays disabled; its tooltip asks the viewer to try again in a moment. |
 | An app target you can edit, converted back into a dashboard in its draft | **Save** allows the fields the draft lacks, in the draft only, without publishing it, as drill-through's **Save** does. |
+
+## Troubleshooting
+
+### A Navigation item is disabled {#a-navigation-item-is-disabled}
+
+An item pointing at another dashboard is disabled while Cube looks that dashboard up with the viewer's own access, and stays disabled when the lookup finds no dashboard the viewer can open. It then shows the slug instead of a title, and its tooltip gives the reason, naming the slug whole. The tooltip is the same whether no dashboard holds the slug or the viewer can't open it, so a Navigation never tells a viewer that a dashboard they can't open exists.
+
+| Tooltip | Cause | What to do |
+|---|---|---|
+| No dashboard with the slug "…" in this deployment | The target's slug was changed or cleared. Items are never rewritten for you; the dashboard builder warns before the change ([Dashboard slug](/docs/explore-analyze/dashboards#dashboard-slug)). | Open the Navigation's settings, pick the dashboard again to store its current slug, or pick another one, then publish this dashboard. |
+| No dashboard with the slug "…" in this deployment | The target was never published. | Publish the target. |
+| No dashboard with the slug "…" in this deployment | The target was deleted. | Pick another dashboard in the item's settings, or remove the item, then publish this dashboard. |
+| No dashboard with the slug "…" in this deployment | The viewer can't open the target. | Ask the owner of the target's workbook to [share it](/docs/organize-content/sharing#sharing-with-users-and-groups) with the viewer. |
+| No dashboard with the slug "…" in this deployment | In a signed embed, signed embedding isn't allowed on the target. | Turn on [**Allow signed embedding**](/embedding/iframe/dashboards#embed-with-signed-embedding) on the target. |
+| No dashboard with the slug "…" in this deployment | In a signed embed, the session was generated with [`publicDashboardId`](/api-reference/embed/generate-an-embed-session), so it can read only the dashboard it named. | Generate the session without `publicDashboardId`, which lets it read every dashboard. |
+| Couldn't open the dashboard with the slug "…". Try again in a moment. | Any other error. | Reload the dashboard to try again. |
