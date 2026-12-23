@@ -310,13 +310,18 @@ each file, so frequent builds with many files can overload it.
 
 To check, count the `data-*.csv.gz` files of one build. Each build has its own
 folder in the bucket, `<pre-aggregation-table>/<build-id>/`. If there are
-hundreds, give the service account **BigQuery Data Editor**. Then turn read-only
-mode off where you [turned it on](#read-only-mode): in the environment variable,
-in `driver_factory`, or in the pre-aggregation's `read_only` parameter. Cube then
-exports a BigQuery table instead, which produces far fewer files.
+hundreds, turn read-only mode off. Cube then exports a BigQuery table instead,
+which produces far fewer files:
 
-If the service account can't have that role, remove the export bucket. Cube then
-builds with [batching](#batching), which works while each build stays under the
+1. Give the service account **BigQuery Data Editor**.
+2. If your data isn't in the `US` multi-region, set its location (see [Dataset
+   was not found in location US](#dataset-was-not-found-in-location-us)).
+3. Turn read-only mode off where you [turned it on](#read-only-mode): in the
+   environment variable, in `driver_factory`, or in the pre-aggregation's
+   `read_only` parameter.
+
+If the service account can't have **BigQuery Data Editor**, remove the export
+bucket. Cube then builds with [batching](#batching), which works while each build stays under the
 size cap in [Response too large to return](#response-too-large-to-return).
 
 ## Limitations
