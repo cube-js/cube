@@ -15316,6 +15316,7 @@ components:
         - SPACER
         - DIVIDER
         - DYNAMIC_CONTROLS
+        - NAVIGATION
         - CONTAINER
       type: string
     DashboardWidgetInput:
@@ -15358,6 +15359,7 @@ components:
         - SPACER
         - DIVIDER
         - DYNAMIC_CONTROLS
+        - NAVIGATION
         - CONTAINER
       type: string
     DashboardWidgetPosition:
@@ -15404,6 +15406,7 @@ components:
         - SPACER
         - DIVIDER
         - DYNAMIC_CONTROLS
+        - NAVIGATION
         - CONTAINER
       type: string
     DataModelFileContent:
