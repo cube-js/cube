@@ -290,6 +290,15 @@ in another location then fails with `Dataset was not found in location US`.
 Set **Location** in the connection form, or `CUBEJS_DB_BQ_LOCATION`, to the
 location of your datasets.
 
+The failed build leaves the dataset in `US`, and BigQuery can't change a
+dataset's location, so also delete it in BigQuery. It's named
+`prod_pre_aggregations` by default, or `dev_pre_aggregations` in [development
+mode][ref-dev-mode], unless you set
+[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-env-pre-aggs-schema]. Before you delete
+it, check that nothing else uses it. The next build creates the dataset in the
+location you set. If the service account can't create datasets, create it there
+yourself.
+
 ### Response too large to return
 
 Without an export bucket, Cube reads each pre-aggregation stored in Cube Store
@@ -321,8 +330,9 @@ which produces far fewer files:
    `read_only` parameter.
 
 If the service account can't have **BigQuery Data Editor**, remove the export
-bucket. Cube then builds with [batching](#batching), which works while each build stays under the
-size cap in [Response too large to return](#response-too-large-to-return).
+bucket. Cube then builds with [batching](#batching), which works while each build
+stays under the size cap in [Response too large to
+return](#response-too-large-to-return).
 
 ## Limitations
 
@@ -357,6 +367,8 @@ size cap in [Response too large to return](#response-too-large-to-return).
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
 [ref-cloud-conf-vpc]: /admin/deployment/dedicated
+[ref-dev-mode]: /admin#development-mode
+[ref-env-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
 [ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-env-bq-read-only]: /reference/configuration/environment-variables#cubejs_db_bq_read_only
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
