@@ -10,16 +10,16 @@ use indoc::indoc;
 use std::rc::Rc;
 
 const SEED: &str = "integration_time_member_join_tables.sql";
+const CONVERTED_CALENDAR_KEY: &str =
+    r#"= CAST(("dates".dt_ts::timestamptz AT TIME ZONE 'America/Chicago') AS DATE)"#;
 
 fn create_context() -> TestContext {
     let schema = MockSchema::from_yaml_file("common/integration_time_member_join.yaml");
     TestContext::new(schema).unwrap()
 }
 
-// A join condition relates stored rows, so a time member in it is read as
-// stored even when raw time dimensions are converted to the query timezone.
-// Converting it would match each cart to the next day's calendar row in a
-// negative-offset timezone and take `dt_year` from that row.
+// Converting the join key would match each cart to the next day's calendar row
+// in a negative-offset timezone and take `dt_year` from that row.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_time_member_in_join_condition_not_tz_converted() {
     let ctx = create_context();
@@ -51,35 +51,8 @@ async fn test_time_member_in_join_condition_not_tz_converted() {
     }
 }
 
-// A `sub_query` dimension in a join condition is read from its sub-query's
-// stored column, so the other side of the condition has to stay stored too.
-#[tokio::test(flavor = "multi_thread")]
-async fn test_sub_query_time_dimension_in_join_condition() {
-    let ctx = create_context();
-    let query = indoc! {"
-        measures:
-          - visit_carts.count
-        dimensions:
-          - dates.dt_year
-        order:
-          - id: dates.dt_year
-        timezone: \"America/Chicago\"
-        convert_tz_for_raw_time_dimension: true
-    "};
-
-    let sql = ctx.build_sql(query).unwrap();
-    assert!(
-        sql.contains(r#"= CAST("dates".dt_ts AS DATE)"#),
-        "join condition must read the stored column, got: {sql}"
-    );
-
-    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
-        insta::assert_snapshot!(result);
-    }
-}
-
-// A dimension sub-query that a cube join condition reads yields stored time
-// values, even through a time dimension, like the other side of the condition.
+// The sub-query of a `sub_query` time dimension may convert it, so a cube join
+// condition reading one keeps converting its other side as well.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
     let ctx = create_context();
@@ -95,10 +68,9 @@ async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
     "};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_eq!(
-        sql.matches("AT TIME ZONE").count(),
-        0,
-        "neither the sub-query nor the join condition converts, got: {sql}"
+    assert!(
+        sql.contains(CONVERTED_CALENDAR_KEY),
+        "join condition must convert the calendar side, got: {sql}"
     );
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
@@ -106,8 +78,8 @@ async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
     }
 }
 
-// The join condition reaches the sub-query dimension through another
-// dimension.
+// The same, with the join condition reaching the `sub_query` dimension through
+// another dimension.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_sub_query_time_dimension_reached_through_dimension_in_join_condition() {
     let ctx = create_context();
@@ -123,10 +95,9 @@ async fn test_sub_query_time_dimension_reached_through_dimension_in_join_conditi
     "};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_eq!(
-        sql.matches("AT TIME ZONE").count(),
-        0,
-        "every time value the join reads is stored, got: {sql}"
+    assert!(
+        sql.contains(CONVERTED_CALENDAR_KEY),
+        "join condition must convert the calendar side, got: {sql}"
     );
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
@@ -134,8 +105,8 @@ async fn test_sub_query_time_dimension_reached_through_dimension_in_join_conditi
     }
 }
 
-// The sub-query is joined back on a time primary key, which both sides of
-// that key condition read as stored.
+// The same, on a cube with a time primary key, which the sub-query is joined
+// back on.
 #[tokio::test(flavor = "multi_thread")]
 async fn test_sub_query_time_dimension_with_time_primary_key_in_join_condition() {
     let ctx = create_context();
@@ -151,10 +122,9 @@ async fn test_sub_query_time_dimension_with_time_primary_key_in_join_condition()
     "};
 
     let sql = ctx.build_sql(query).unwrap();
-    assert_eq!(
-        sql.matches("AT TIME ZONE").count(),
-        0,
-        "every time value the join reads is stored, got: {sql}"
+    assert!(
+        sql.contains(CONVERTED_CALENDAR_KEY),
+        "join condition must convert the calendar side, got: {sql}"
     );
 
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {

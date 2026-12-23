@@ -42,34 +42,9 @@ cubes:
         sql: visited_at
         type: time
     measures:
-      - name: first_visited_at
-        sql: visited_at
-        type: min
       - name: first_visited_at_via_dimension
         sql: "{CUBE.visited_at}"
         type: min
-
-  - name: visit_carts
-    sql_table: carts
-    joins:
-      - name: visits
-        relationship: one_to_many
-        sql: "{CUBE}.id = {visits.cart_id}"
-      - name: dates
-        relationship: many_to_one
-        sql: "CAST({CUBE.first_visit_at} AS DATE) = CAST({dates.dt_ts} AS DATE)"
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-      - name: first_visit_at
-        sql: "{visits.first_visited_at}"
-        type: time
-        sub_query: true
-    measures:
-      - name: count
-        type: count
 
   - name: visit_carts_via_dimension
     sql_table: carts

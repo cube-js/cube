@@ -14,9 +14,6 @@ pub(super) struct PushDownBuilderContext {
     pub original_sql_pre_aggregations: HashMap<CubeId, String>,
     // Members the cube joins of the select being built reference.
     pub members_in_join_conditions: Option<Rc<HashSet<MemberId>>>,
-    // Members the cube joins of the select being built reference, of any cube.
-    pub members_read_by_cube_joins: Rc<HashSet<MemberId>>,
-    pub reads_stored_time: bool,
     subqueries: HashMap<InputId, RegisteredSubquery>,
 }
 
@@ -50,7 +47,6 @@ impl PushDownBuilderContext {
         factory.set_filter_params_time_shifts(extracted.filter_params_shifts);
         factory.set_original_sql_pre_aggregations(self.original_sql_pre_aggregations.clone());
         factory.set_members_in_join_conditions(self.members_in_join_conditions.clone());
-        factory.set_reads_stored_time(self.reads_stored_time);
         Ok(factory)
     }
 

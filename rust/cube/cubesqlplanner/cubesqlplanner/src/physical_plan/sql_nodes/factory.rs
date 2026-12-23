@@ -42,7 +42,6 @@ pub struct SqlNodesFactory {
     // MaskedSqlNode to decide whether conditional masking can be applied to an
     // aggregate measure.
     group_by_members: HashSet<MemberId>,
-    reads_stored_time: bool,
 }
 
 impl SqlNodesFactory {
@@ -172,15 +171,6 @@ impl SqlNodesFactory {
 
     pub fn set_group_by_members(&mut self, value: HashSet<MemberId>) {
         self.group_by_members = value;
-    }
-
-    /// Time members are read as stored, never converted to the query timezone.
-    pub fn set_reads_stored_time(&mut self, value: bool) {
-        self.reads_stored_time = value;
-    }
-
-    pub fn reads_stored_time(&self) -> bool {
-        self.reads_stored_time
     }
 
     pub fn use_local_tz_in_date_range(&self) -> bool {

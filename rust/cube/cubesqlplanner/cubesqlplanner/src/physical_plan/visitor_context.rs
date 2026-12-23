@@ -11,7 +11,6 @@ use cubenativeutils::CubeError;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-#[derive(Clone)]
 pub struct VisitorContext {
     query_tools: Rc<QueryTools>,
     node_processor: Rc<dyn SqlNode>,
@@ -21,7 +20,6 @@ pub struct VisitorContext {
     filter_params_time_shifts: FilterParamsTimeShifts,
     filters_context: FiltersContext,
     join_condition_factory: Option<Rc<SqlNodesFactory>>,
-    reads_stored_time: bool,
 }
 
 impl VisitorContext {
@@ -62,7 +60,6 @@ impl VisitorContext {
             filter_params_time_shifts: nodes_factory.filter_params_time_shifts().clone(),
             filters_context,
             join_condition_factory,
-            reads_stored_time: nodes_factory.reads_stored_time(),
         }
     }
 
@@ -92,7 +89,6 @@ impl VisitorContext {
             filter_params_time_shifts,
             filters_context,
             join_condition_factory: None,
-            reads_stored_time: nodes_factory.reads_stored_time(),
         }
     }
 
@@ -114,30 +110,13 @@ impl VisitorContext {
         ))
     }
 
-    /// The same context reading time members as stored, never converted to the
-    /// query timezone.
-    pub fn with_reads_stored_time(self: &Rc<Self>) -> Rc<Self> {
-        if self.reads_stored_time {
-            return self.clone();
-        }
-        Rc::new(Self {
-            reads_stored_time: true,
-            ..self.as_ref().clone()
-        })
-    }
-
     pub fn make_visitor(&self, query_tools: Rc<QueryTools>) -> SqlEvaluatorVisitor {
-        let visitor = SqlEvaluatorVisitor::new(
+        SqlEvaluatorVisitor::new(
             query_tools,
             self.cube_ref_evaluator.clone(),
             self.all_filters.clone(),
         )
-        .with_filter_params_time_shifts(self.filter_params_time_shifts.clone());
-        if self.reads_stored_time {
-            visitor.with_ignore_tz_convert()
-        } else {
-            visitor
-        }
+        .with_filter_params_time_shifts(self.filter_params_time_shifts.clone())
     }
 
     pub fn node_processor(&self) -> Rc<dyn SqlNode> {
@@ -164,12 +143,20 @@ pub fn evaluate_with_context(
     visitor.apply(node, node_processor, templates)
 }
 
+/// `reads_stored_time` reads time members as stored, without converting them
+/// to the query timezone.
 pub fn evaluate_sql_call_with_context(
     sql_call: &Rc<SqlCall>,
     context: Rc<VisitorContext>,
     templates: &PlanSqlTemplates,
+    reads_stored_time: bool,
 ) -> Result<String, CubeError> {
     let visitor = context.make_visitor(context.query_tools());
+    let visitor = if reads_stored_time {
+        visitor.with_ignore_tz_convert()
+    } else {
+        visitor
+    };
     let node_processor = context.node_processor();
     sql_call.eval(&visitor, node_processor, context.query_tools(), templates)
 }
