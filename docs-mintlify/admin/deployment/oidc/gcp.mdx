@@ -245,7 +245,7 @@ account it impersonates. To skip the service account, use
     in location US][ref-bq-location]).
   </Step>
   <Step title="Connect the deployment">
-    In the deployment wizard or the deployment's data source settings,
+    In the deployment wizard or in **Settings → Data sources**,
     select **Google BigQuery**, then **OIDC workload identity federation**,
     and fill in:
 
@@ -256,8 +256,8 @@ account it impersonates. To skip the service account, use
       for [direct federation](#direct-federation).
 
     <Frame>
-      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26c228c4-3340-453d-9178-6ba259da4c7d/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
-      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8bcea615-ec45-44f3-a2c0-c27822d50f60/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ab1336b6-2a7c-4635-a3df-a2997fd2c5dd/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Cancel, Save without testing and Test & create buttons" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b61989f2-19e7-4820-b39c-ca8ccdd03764/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Cancel, Save without testing and Test & create buttons" />
     </Frame>
 
     The two fields set the `GCP_POOL_AUDIENCE` and
@@ -515,11 +515,12 @@ requests tokens for the whole account, with `cube:component` set to
 
 ## Troubleshooting
 
-To check the federation setup of a BigQuery connection, save its connection
-form: Cube tests the connection before it saves. For a CSPS bucket, click
-**Test connection** in **Pre-aggregation storage**. Cube issues a real token,
-exchanges it with GCP, impersonates the service account if one is set, and
-shows GCP's error if a step fails.
+To check the federation setup of a BigQuery connection, open its connection
+form. Click **Test & create** when you add the data source, or **Test & save**
+when you edit it. In the deployment wizard, the button is **Apply**. For a CSPS
+bucket, click **Test connection** in **Pre-aggregation storage**. Cube issues a
+real token, exchanges it with GCP, impersonates the service account if one is
+set, and shows GCP's error if a step fails.
 
 The BigQuery test doesn't check the BigQuery roles. A missing
 `roles/bigquery.jobUser` or `roles/bigquery.dataViewer` grant fails the first
