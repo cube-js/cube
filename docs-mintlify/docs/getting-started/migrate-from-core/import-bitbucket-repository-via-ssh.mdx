@@ -13,7 +13,8 @@ repository stays the source of your project.
 
 - A Cube account. If you don't have one, [sign up][cube-signup].
 - A Cube Core project in a Bitbucket repository, with the data model in the
-  `model` or `schema` folder.
+  `model` or `schema` folder. If it's `schema`, you change a variable when you
+  [check the deployment](#check-the-deployment).
 - Permission to change the repository's settings in Bitbucket, to add the
   webhook.
 - The credentials of the database your data model queries.
@@ -23,11 +24,19 @@ repository stays the source of your project.
 - **The data model and the configuration file** (`cube.js` or `cube.py`) come
   from the repository.
 - **The database connection** doesn't: you enter its credentials when you
-  [connect your database](#connect-your-database). Add the other variables from
-  your `.env` file in the deployment's [environment
-  variables][ref-env-vars].
-- **Docker settings** don't apply. Cube runs the API instances, the refresh
-  worker and Cube Store for you.
+  [connect your database](#connect-your-database).
+- **Environment variables** don't. Once the deployment is created, add the
+  variables from your `.env` file to its [environment variables][ref-env-vars],
+  except the database ones and those that set up self-hosting, such as
+  `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and `CUBEJS_REFRESH_WORKER`. Cube
+  generates a new `CUBEJS_API_SECRET`: if your applications sign tokens with
+  the old one, set it to that value.
+- **Docker settings** don't apply: Cube runs the deployment for you.
+- **Scheduled refresh of pre-aggregations** doesn't run by default. A new
+  deployment is [Single-instance][ref-single-instance]: it has one API instance
+  and no refresh worker, and builds a pre-aggregation when a query needs it.
+  For production, [switch it][ref-switch-type] to [Cluster][ref-cluster], which
+  runs a refresh worker and is available on Starter and above plans.
 
 ## Create a deployment
 
@@ -151,13 +160,36 @@ them later from **Allow queries from these IPs** on **Settings → Data sources*
 
 ## Check the deployment
 
-Cube builds the data model from your repository and starts your deployment. The
-**Status** page shows the build, the deployment's resources and the activity
+Cube starts the first build when you connect the repository, and starts your
+deployment when you finish the wizard. This can take several minutes. If the
+build fails, click **Check logs** on the wizard's last screen to see why. If a
+variable is missing, add it in **Settings → Environment variables**. Then start
+a new build: on **Settings → General**, find **Trigger build & deploy** in the
+**Danger zone** section and click **Build & deploy** (see [Rebuild a
+deployment][ref-rebuild]).
+
+{/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
+
+{/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
+
+The **Status** page shows the build, the deployment's resources and the activity
 log:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c183a485-4416-4faf-8cad-45d1f0112f3c/-/format/auto/-/quality/smart/new-deployment-status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f43bc3b7-b440-45fd-b6d1-1c14c1eef823/-/format/auto/-/quality/smart/new-deployment-status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+</Frame>
+
+Go to **Settings → Environment variables** and add the [variables from your
+Cube Core project](#what-carries-over-from-cube-core). If your data model is in
+the `schema` folder, also click **Show variables** under **General variables**
+and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import sets it to
+`model`, so the build succeeds, but queries fail with **Model files not found**
+until you change it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 Once the build succeeds, run your first queries in the
@@ -174,7 +206,11 @@ repository][ref-change-repo].
 
 [bitbucket]: https://bitbucket.org/
 [cube-signup]: https://cubecloud.dev/auth/signup
+[ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-single-instance]: /admin/deployment/deployment-types#shared
+[ref-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-webhook-format]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#webhook-format
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-playground]: /docs/explore-analyze/playground
