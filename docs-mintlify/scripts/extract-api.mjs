@@ -340,6 +340,70 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
   delete src.components.schemas.UpdateNotificationInput?.properties?.alert;
 }
 
+// Upstream words these summaries for the AI agent's endpoint search. A page's title and URL come
+// from its summary, so keep the short ones. Aborts when upstream changes one of them again.
+{
+  const SUMMARIES = [
+    ['/api/v1/deployments/{deploymentId}/automations', 'get',
+      'List automations: scheduled or triggered deliveries, refreshes and agent tasks', 'List automations'],
+    ['/api/v1/deployments/{deploymentId}/automations', 'post',
+      'Create an automation: a scheduled or triggered delivery, refresh or agent task', 'Create an automation'],
+    ['/api/v1/deployments/{deploymentId}/automation-templates', 'get',
+      'List automation templates, such as a scheduled dashboard delivery', 'List automation templates'],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post',
+      'Run an automation now (Send now)', 'Run an automation now'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'get',
+      'List scheduled tasks (where enabled, automations replace them)', 'List scheduled tasks'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post',
+      'Create a scheduled task (where enabled, create an automation instead)', 'Create a scheduled task'],
+  ];
+  for (const [p, m, upstream, summary] of SUMMARIES) {
+    const op = src.paths[p]?.[m];
+    if (op?.summary !== upstream) {
+      console.error(`Aborting: summary of ${m.toUpperCase()} ${p} changed upstream ("${op?.summary}").`);
+      process.exit(1);
+    }
+    op.summary = summary;
+  }
+}
+
+// Server-side plan checks and chat history redaction are flag-gated, so the prose about them
+// stays out of the reference. Each entry aborts when it matches nothing. Remove an entry once
+// its feature ships.
+{
+  const PLAN_CHECK_PROSE = [
+    ['/api/v1/audit-logs/export', 'get',
+      /\s*Export\s+without\s+audit\s+log\s+access\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\.\s+Use\s+an\s+account\s+with\s+audit\s+log\s+access\./],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post',
+      /\s*Creating\s+schedules\s+without\s+scheduled\s+refreshes\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put',
+      /\s*Without\s+scheduled\s+refreshes,\s+pause\s+with\s+`\{"isEnabled":\s+false\}`\s+alone\.\s+Other\s+schedule\s+changes\s+are\s+deprecated\s+and\s+return\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/build/api/v1/deployments/', 'post',
+      /\s*Creating\s+more\s+than\s+two\s+deployments\s+without\s+unlimited\s+deployments\s+is\s+deprecated\.\s+With\s+server\s+plan\s+checks\s+creating\s+beyond\s+the\s+limit\s+returns\s+`403`\.\s+Free\s+a\s+slot\s+before\s+creating\s+another\./],
+  ];
+  const REDACTION_PROSE = [
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get',
+      /\s*With\s+redaction\s+enabled,\s+user\s+ID,\s+email,\s+external\s+user\s+ID\s+and\s+search\s+filters\s+return\s+400\./],
+    ...['', '/{chatId}'].map((suffix) => [`/api/v1/deployments/{deploymentId}/chat-history/threads${suffix}`, 'get',
+      /\s*With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./]),
+  ];
+  for (const [p, m, re] of [...PLAN_CHECK_PROSE, ...REDACTION_PROSE]) {
+    const op = src.paths[p]?.[m];
+    if (typeof op?.description !== 'string' || !re.test(op.description)) {
+      console.error(`Aborting: flag-gated prose on ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    op.description = op.description.replace(re, '');
+  }
+  const leaked = Object.entries(src.paths).flatMap(([p, ops]) =>
+    METHODS.filter((m) => /server\s+plan\s+checks|\bredaction\b/i.test(ops[m]?.description ?? ''))
+      .map((m) => `${m.toUpperCase()} ${p}`));
+  if (leaked.length) {
+    console.error('Aborting: flag-gated prose survived stripping (upstream added it elsewhere?):\n  ' + leaked.join('\n  '));
+    process.exit(1);
+  }
+}
+
 // Fields of flag-gated or preview features stay out of the reference until the
 // feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {
@@ -571,6 +635,16 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
+    // One rule per sentence for what a Creator Mode session reaches.
+    ...['get', 'put'].map((m) => ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', m,
+      /A\s+creator-mode\s+session\s+of\s+an\s+embed\s+user[\s\S]*?both\s+mean\s+everyone\s+in\s+that\s+tenant\./,
+      "In a Creator Mode session of an embed user (`externalId`), this operation reaches only workbooks in the user's own embed tenant. With any other credential, it reaches only main workspace workbooks. A workbook in an embed tenant is shared through its **General access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names its own tenant mean everyone in that tenant."]),
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put',
+      /\s*For\s+such\s+a\s+session,\s+naming\s+any\s+other\s+tenant\s+returns\s+`400`,\s+`"none"`\s+also\s+removes\s+General\s+access\s+set\s+in\s+the\s+share\s+dialog,\s+and\s+`"read"`\s+never\s+lowers\s+it\./,
+      ' On such a workbook:\n\n- an `embedTenantName` that names another tenant returns `400`;\n- `"none"` also removes **General access** set in the share dialog;\n- `"read"` never lowers **General access**.'],
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put',
+      /Returns\s+`404`\s+if\s+the\s+workbook\s+does\s+not\s+exist\s+or\s+the\s+named\s+embed\s+tenant\s+does\s+not\s+exist\s+\(main\s+workspace\s+workbooks\),\s+and\s+`400`\s+if/,
+      'Returns `404` if the workbook does not exist. For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed tenant that does not exist. Returns `400` if'],
     // An enabled staging environment still suspends when idle.
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at/,
       'lets its staging environment answer queries at any time at'],
@@ -632,6 +706,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
     ['TenantSettings', 'allowedAgentModels', 'Models agents can run on, as set under [Restricting models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or `byom:<id>` for one of your own models.'],
     ['TenantSettingsInput', 'allowedAgentModels', "Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]` allows every model. A model name Cube doesn't host, or one that [can't be approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked against your models. `auto` is accepted but approves nothing."],
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],

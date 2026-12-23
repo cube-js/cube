@@ -6417,8 +6417,17 @@ paths:
           individual embed **tenants** it is shared with.
 
 
-          Embed access is a read-only share of the workbook with a system sharing group, so this is
-          scoped to the workbook that owns the dashboard. Requires **read** access to the workbook.
+          Embed access is a share of the workbook, so this is scoped to the workbook that owns the
+          dashboard. Requires **read** access to the workbook.
+
+
+          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
+          workbooks in the user's own embed tenant. With any other credential, it reaches only main
+          workspace workbooks. A workbook in an embed tenant is shared through its **General
+          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
+          its own tenant mean everyone in that tenant.
+
+
           Returns `404` if the workbook does not exist or belongs to a different deployment.
     put:
       operationId: updateEmbedAccess
@@ -6462,8 +6471,23 @@ paths:
           request; omit both targets to change only `allowEmbed`.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook or the named
-          embed tenant does not exist, and `400` if the request specifies no change or sets
+          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
+          workbooks in the user's own embed tenant. With any other credential, it reaches only main
+          workspace workbooks. A workbook in an embed tenant is shared through its **General
+          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
+          its own tenant mean everyone in that tenant. On such a workbook:
+
+
+          - an `embedTenantName` that names another tenant returns `400`;
+
+          - `"none"` also removes **General access** set in the share dialog;
+
+          - `"read"` never lowers **General access**.
+
+
+          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist.
+          For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed
+          tenant that does not exist. Returns `400` if the request specifies no change or sets
           `allowEmbed` on a workbook that has no published dashboard.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
@@ -16772,6 +16796,13 @@ components:
       type: object
     Deployment:
       properties:
+        canDownloadData:
+          description: >-
+            Whether the caller may download data from this deployment (the `DownloadData` action).
+            Returned only when you get a single deployment, and never to an embed session.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         creationStep:
           $ref: '#/components/schemas/CreationStep'
         deploymentUrl:
@@ -19454,6 +19485,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsMeasuresPosition'
             - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSort'
+            - type: 'null'
+          description: >-
+            Orders the pivot's rows by the row total of `measure`, ascending or descending by
+            `direction`. With several row dimensions, only the innermost one is sorted, inside its
+            parent. Rows without a total go last. Ignored while `showRowTotals` is off, while
+            `columns` or `rows` is empty, or when `measure` isn't in the pivot.
         rows:
           items:
             type: string
@@ -19510,6 +19550,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsInputMeasuresPosition'
             - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSortInput'
+            - type: 'null'
+          description: >-
+            Orders the pivot's rows by the row total of `measure`, ascending or descending by
+            `direction`. With several row dimensions, only the innermost one is sorted, inside its
+            parent. Rows without a total go last. Ignored while `showRowTotals` is off, while
+            `columns` or `rows` is empty, or when `measure` isn't in the pivot.
         rows:
           items:
             type: string
@@ -21349,6 +21398,36 @@ components:
         - items
         - pageInfo
       type: object
+    RowTotalsSort:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
+    RowTotalsSortInput:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortInputDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortInputDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
     RunAutomationInput:
       properties:
         data:
