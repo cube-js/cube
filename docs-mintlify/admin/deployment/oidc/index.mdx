@@ -182,8 +182,9 @@ return `404` while OIDC token issuance is off:
   </Step>
   <Step title="Set the deployment identity">
     Tell each deployment which identity to use on your cloud, in its
-    [environment variables][ref-env-vars]. The Athena, Redshift and BigQuery
-    data source forms set these for you:
+    [environment variables][ref-env-vars]. The Athena and BigQuery data source
+    forms set these for you, and so does the
+    [Redshift form][ref-oidc-aws-redshift] for a provisioned cluster:
 
     | Cloud | Environment variables                                       |
     | ----- | ----------------------------------------------------------- |
@@ -608,6 +609,7 @@ format.
 [ref-gcs-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-athena-env]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
 [ref-redshift-env]: /admin/connect-to-data/data-sources/aws-redshift#environment-variables
+[ref-oidc-aws-redshift]: /admin/deployment/oidc/aws#redshift
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-redshift-arn]: /reference/configuration/environment-variables#cubejs_db_export_bucket_redshift_arn
 [ref-export-integration]: /reference/configuration/environment-variables#cubejs_db_export_integration
