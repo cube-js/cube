@@ -318,10 +318,15 @@ notice period:
 * Usage up to that moment is invoiced right away, and nothing after it.
 * Seats already billed in advance for the current period aren't refunded or
   credited.
-* Your account moves to the Free plan. Its Cluster deployments are
-  switched to Single-instance deployments, and no deployment is deleted, including
-  deployments beyond the Free plan's two. While the account has two or
-  more deployments, you can't create another one.
+* Your account moves to the Free plan. All its deployments share [1,000 queries
+  per day][ref-queries-per-day], and they all pause until midnight UTC when the
+  account reaches that limit.
+* Cluster and Multi-cluster deployments are switched to [Single-instance
+  deployments][ref-cloud-deployment-dev-instance], which run one API instance
+  and don't refresh pre-aggregations on schedule.
+* No deployment is deleted, even if the account has more than the Free plan's
+  two. While the account has two or more deployments, you can't create another
+  one.
 
 Subscriptions created before December 2024 end at the end of the billing period
 instead.
@@ -369,3 +374,4 @@ instead.
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
 [ref-query-history-api]: /admin/monitoring/query-history#reading-query-history-programmatically
+[ref-queries-per-day]: /admin/deployment/limits#queries-per-day
