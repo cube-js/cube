@@ -99,6 +99,14 @@ restarts your development mode so that you can use the data source right away.
 
 </Steps>
 
+### Save without testing
+
+If the database can't accept connections from Cube yet, for example because its
+allowlist doesn't have Cube's IP addresses, fill in the connection form and
+click **Save without testing** instead of **Test & create**. Queries to the data
+source fail until Cube can connect to it. To test the connection later, click
+**Edit** on the data source's row, then **Test & save**.
+
 ### Confirm the data sources Cube will query
 
 When you add the first named data source, the page also sets

@@ -1095,7 +1095,8 @@ Cloud, together with
 
 If `true`, Cube tests a Presto or Trino connection by running `SELECT 1`
 instead of calling the cluster's REST API. Set it when that API isn't reachable
-from Cube.
+from Cube. For Trino, also set it to make the test check the password or token
+(see [Limitations](/admin/connect-to-data/data-sources/trino#limitations)).
 
 | Possible values | Default |
 | --------------- | ------- |
