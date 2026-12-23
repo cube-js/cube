@@ -949,9 +949,7 @@ export class QueryCache {
             error: e,
           });
           target.destroy(e);
-          // Not rejected: the reader has the error from the stream, and a stored error result
-          // would be served to the next identical query instead of running it.
-          return;
+          throw e;
         }
 
         const rowStream = source.rowStream as Readable;

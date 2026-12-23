@@ -204,6 +204,56 @@ describe('QueryCache stream handler', () => {
     expect(logged('Streaming done with error')).toHaveLength(1);
   });
 
+  describe('a query repeated after its stream has failed runs again', () => {
+    const rows = [{ id: 1 }];
+
+    const failOnceWith = (failing: () => Readable) => {
+      let opened = 0;
+      setup(() => {
+        opened += 1;
+
+        return { rowStream: opened === 1 ? failing() : Readable.from(rows) };
+      });
+    };
+
+    // The queue stores the outcome of the failed query just before it reports the error
+    const failureStored = () => waitFor(() => logged('Error while querying').length > 0);
+
+    test('after the idle timeout', async () => {
+      process.env.CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT = '1';
+
+      try {
+        failOnceWith(() => new Readable({ objectMode: true, read() { /* no rows */ } }));
+
+        await expect(drain(await fetchStream())).rejects.toThrow('received no rows for 1 seconds');
+        await failureStored();
+
+        await expect(drain(await fetchStream())).resolves.toEqual(rows);
+      } finally {
+        delete process.env.CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT;
+      }
+    });
+
+    test('after a mid-stream source error', async () => {
+      failOnceWith(() => failingAfter([{ id: 1 }], new Error('Bad double value: abc')));
+
+      await expect(drain(await fetchStream())).rejects.toThrow('Bad double value: abc');
+      await failureStored();
+
+      await expect(drain(await fetchStream())).resolves.toEqual(rows);
+    });
+
+    test('after the driver has failed to open a stream', async () => {
+      failOnceWith(() => { throw new Error('Syntax error'); });
+
+      // The stream may fail before it is handed over, so the error can come from either await
+      await expect((async () => drain(await fetchStream()))()).rejects.toThrow();
+      await waitFor(settled);
+
+      await expect(drain(await fetchStream())).resolves.toEqual(rows);
+    });
+  });
+
   test('fails the stream when the query is cancelled', async () => {
     const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
     setup(() => ({ rowStream: source }));
