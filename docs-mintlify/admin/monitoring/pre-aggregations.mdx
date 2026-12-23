@@ -294,14 +294,18 @@ export][ref-pre-aggregation-builds-export].
 
 ## Limitations
 
-With [multiple data sources][ref-multiple-data-sources], these apply to
-pre-aggregations of any data source except the default one:
+With [multiple data sources][ref-multiple-data-sources], Cube versions before
+v1.8.47 can't list the queued and running builds of any data source except the
+default one:
 
-- You can't cancel or restart a queued or running build. The cancel icon has no
-  effect, and if you build the partition again, Cube skips it without offering
-  **Cancel and restart**. Wait for the current build to finish.
+- If you build a partition again while its build is queued or running, Cube
+  skips it without offering **Cancel and restart**. To start over, click the
+  cancel icon at the end of the partition's row, then build the partition again.
 - A build that waits in the queue for more than 10 minutes shows **No longer
-  reporting** instead of **Queued...**.
+  reporting** instead of **Queued...**. Its row has the cancel icon too.
+
+To remove both limits, [upgrade the deployment][ref-cube-version] to v1.8.47 or
+later.
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -326,3 +330,4 @@ pre-aggregations of any data source except the default one:
 [ref-deployment-types]: /admin/deployment/deployment-types
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-cube-version]: /admin/deployment/cube-version
