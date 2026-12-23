@@ -41,10 +41,8 @@ impl SqlJoinCondition {
         }))
     }
 
-    /// A cube join relates stored rows, so it reads its time members as stored,
-    /// unless one of them is converted anyway (an interval granularity, or a
-    /// `sub_query` dimension, whose sub-query may convert whatever its type):
-    /// then all of them are.
+    /// A cube join relates stored rows, so it reads time members as stored, unless
+    /// one of them is converted anyway: then all are, so both sides stay comparable.
     pub fn try_new_cube_join(
         sql_call: Rc<SqlCall>,
         joined_cube: CubeId,
@@ -67,16 +65,19 @@ fn reads_converted_time(sql_call: &SqlCall) -> bool {
         }
         match member.peel_refs().as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => {
-                // A granularity with its own SQL renders that SQL unconverted.
-                let converts = time_dimension
-                    .granularity_obj()
-                    .as_ref()
-                    .is_some_and(|granularity| granularity.calendar_sql().is_none());
-                if converts {
-                    return true;
+                match time_dimension.granularity_obj() {
+                    None => pending.push(time_dimension.base_symbol().clone()),
+                    // A granularity with its own SQL renders only that SQL, unconverted.
+                    Some(granularity) => match granularity.calendar_sql() {
+                        Some(calendar_sql) => {
+                            pending.extend(calendar_sql.get_dependencies());
+                            continue;
+                        }
+                        None => return true,
+                    },
                 }
-                pending.push(time_dimension.base_symbol().clone());
             }
+            // Its sub-query may convert a time value, whatever type it declares.
             MemberSymbol::Dimension(dimension) => {
                 if dimension.is_sub_query() {
                     return true;

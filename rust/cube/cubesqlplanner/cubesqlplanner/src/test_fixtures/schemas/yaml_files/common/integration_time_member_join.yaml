@@ -203,3 +203,28 @@ cubes:
     measures:
       - name: count
         type: count
+
+  - name: visit_carts_calendar
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE.first_visit_at.month} = DATE_TRUNC('month', {dates.dt_ts}) AND {dates.dt_ts} = {dates.month_begin}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+        granularities:
+          - name: month
+            sql: "{CUBE}.created_month"
+    measures:
+      - name: count
+        type: count
