@@ -32,7 +32,9 @@ describe('QueryStream idle timeout', () => {
     await nextTick();
     expect(stream.destroyed).toBe(true);
     expect(errors).toHaveLength(1);
-    expect(errors[0].message).toContain('received no rows for 600 seconds');
+    expect(errors[0].message).toBe(
+      'Query stream received no rows for 600 seconds and was closed (CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT)'
+    );
   });
 
   test('the first rows may take longer than five minutes', () => {

@@ -107,12 +107,12 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
         streamCallOrder.push('dispatch');
         processMessagePromises.push(queue.executeQuery(queryKeyHash, queueId, retrieved));
       },
-      sendCancelMessageFn: async (query) => {
+      sendCancelMessageFn: async (query, queueId, reason) => {
         if (failCancelMessageFor && queue.redisHash(query.queryKey) === failCancelMessageFor) {
           throw new Error('Queue storage failure while cancelling');
         }
 
-        processCancelPromises.push(queue.processCancel.bind(queue)(query));
+        processCancelPromises.push(queue.processCancel.bind(queue)(query, queueId, reason));
       },
       cancelHandlers: {
         delay: async (query) => {
@@ -280,7 +280,7 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
         // the cancel threw before the result was set, so the item is still active - remove it here
         // or a later test picks it up as an orphan and inherits its events and cancelled query
         failCancelMessageFor = null;
-        await queue.cancelQuery(queue.redisHash(query), null);
+        await queue.cancelQuery(queue.redisHash(query), null, 'cancelled_by_request_id');
       }
     });
 
@@ -314,7 +314,7 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
       } finally {
         failResultAckFor = null;
         // the ack threw, so the item is still active - see the failing-cancel test above
-        await queue.cancelQuery(queue.redisHash(queryKey), null);
+        await queue.cancelQuery(queue.redisHash(queryKey), null, 'cancelled_by_request_id');
       }
     });
 
@@ -359,7 +359,7 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
       }
       expect(delayCount).toEqual(startedCount + 1);
 
-      await queue.cancelQuery(queue.redisHash(queryKey), null);
+      await queue.cancelQuery(queue.redisHash(queryKey), null, 'cancelled_by_request_id');
       await pending;
       await awaitProcessing();
 
@@ -389,7 +389,7 @@ export const QueryQueueTest = (name: string, options: QueryQueueTestOptions) => 
       }
       expect(cancelableRejects.size).toEqual(1);
 
-      await queue.cancelQuery(queue.redisHash(queryKey), null);
+      await queue.cancelQuery(queue.redisHash(queryKey), null, 'cancelled_by_request_id');
       expect(cancelledQuery).toEqual(queryKey);
       expect(await pending).toBeInstanceOf(ContinueWaitError);
       await awaitProcessing();

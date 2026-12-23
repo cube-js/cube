@@ -1200,17 +1200,27 @@ impl CubeScanOneShotStream {
 
 struct CubeScanMemoryStream {
     receiver: CubeStreamReceiver,
+    /// Set once the end marker or an error is received: the channel closes after either
+    finished: bool,
 }
 
 impl CubeScanMemoryStream {
     pub fn new(receiver: CubeStreamReceiver) -> Self {
-        Self { receiver }
+        Self {
+            receiver,
+            finished: false,
+        }
     }
 
     fn poll_next(&mut self, cx: &mut Context<'_>) -> Poll<Option<ArrowResult<RecordBatch>>> {
+        if self.finished {
+            return Poll::Ready(None);
+        }
+
         self.receiver.poll_recv(cx).map(|res| match res {
             Some(Some(Ok(chunk))) => Some(Ok(chunk)),
             Some(Some(Err(mut err))) => {
+                self.finished = true;
                 // Remove `Error: ` prefix that can come from database
                 err.message = if let Some(message) = err.message.strip_prefix("Error: ") {
                     message.to_string()
@@ -1230,8 +1240,19 @@ impl CubeScanMemoryStream {
                 }
                 Some(Err(ArrowError::ExternalError(Box::new(err))))
             }
-            Some(None) => None,
-            None => None,
+            Some(None) => {
+                self.finished = true;
+                None
+            }
+            // The sender is gone without the end marker, so the rows received may be incomplete
+            None => {
+                self.finished = true;
+                Some(Err(ArrowError::ExternalError(Box::new(
+                    CubeError::internal(
+                        "Query stream was closed before all rows were received".to_string(),
+                    ),
+                ))))
+            }
         })
     }
 }
@@ -2722,6 +2743,59 @@ mod tests {
         );
 
         Ok(())
+    }
+
+    fn memory_stream_of(
+        messages: Vec<Option<Result<RecordBatch, CubeError>>>,
+    ) -> CubeScanMemoryStream {
+        let (sender, receiver) = tokio::sync::mpsc::channel(messages.len() + 1);
+        for message in messages {
+            sender.try_send(message).unwrap();
+        }
+
+        CubeScanMemoryStream::new(receiver)
+    }
+
+    async fn next_of(stream: &mut CubeScanMemoryStream) -> Option<ArrowResult<RecordBatch>> {
+        futures::future::poll_fn(|cx| stream.poll_next(cx)).await
+    }
+
+    #[tokio::test]
+    async fn test_memory_stream_ends_on_end_marker() {
+        let batch = RecordBatch::new_empty(build_test_scan_schema());
+        let mut stream = memory_stream_of(vec![Some(Ok(batch)), None]);
+
+        assert!(matches!(next_of(&mut stream).await, Some(Ok(_))));
+        assert!(next_of(&mut stream).await.is_none());
+        // The channel is closed by now, which must not turn a finished stream into a failed one
+        assert!(next_of(&mut stream).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_memory_stream_fails_when_closed_without_end_marker() {
+        let batch = RecordBatch::new_empty(build_test_scan_schema());
+        let mut stream = memory_stream_of(vec![Some(Ok(batch))]);
+
+        assert!(matches!(next_of(&mut stream).await, Some(Ok(_))));
+        let err = next_of(&mut stream).await.unwrap().unwrap_err();
+        assert!(
+            err.to_string()
+                .contains("Query stream was closed before all rows were received"),
+            "unexpected error: {}",
+            err
+        );
+        assert!(next_of(&mut stream).await.is_none());
+    }
+
+    #[tokio::test]
+    async fn test_memory_stream_reports_an_error_once() {
+        let mut stream = memory_stream_of(vec![Some(Err(CubeError::internal(
+            "division by zero".to_string(),
+        )))]);
+
+        let err = next_of(&mut stream).await.unwrap().unwrap_err();
+        assert!(err.to_string().contains("division by zero"));
+        assert!(next_of(&mut stream).await.is_none());
     }
 
     /// `deserialize_columnar_chunk` must read a chunk exactly like the `serde_json::Value` path
