@@ -23,6 +23,7 @@ import {
 import crypto from 'crypto';
 import { RedshiftCredentialsProvider, RedshiftPlainCredentialsProvider } from './RedshiftCredentialsProvider';
 import { RedshiftIAMCredentialsProvider } from './RedshiftIAMCredentialsProvider';
+import { RedshiftServerlessIAMCredentialsProvider } from './RedshiftServerlessIAMCredentialsProvider';
 
 interface RedshiftDriverExportRequiredAWS {
   bucketType: 's3',
@@ -105,14 +106,23 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
     let credentialsProvider: RedshiftCredentialsProvider;
 
     if ((clusterIdentifier || workgroupName) && !dbPass && !config.password) {
-      credentialsProvider = new RedshiftIAMCredentialsProvider({
+      if (clusterIdentifier && workgroupName) {
+        throw new Error(
+          'CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER and CUBEJS_DB_REDSHIFT_WORKGROUP_NAME can not be used together: ' +
+          'set the first one for a provisioned cluster or the second one for Redshift Serverless'
+        );
+      }
+
+      const iamOptions = {
         region: getEnv('redshiftAwsRegion', { dataSource, preAggregations }),
         assumeRoleArn: getEnv('redshiftAssumeRoleArn', { dataSource, preAggregations }),
         assumeRoleExternalId: getEnv('redshiftAssumeRoleExternalId', { dataSource, preAggregations }),
-        clusterIdentifier,
-        workgroupName,
         dbName,
-      });
+      };
+
+      credentialsProvider = workgroupName
+        ? new RedshiftServerlessIAMCredentialsProvider({ ...iamOptions, workgroupName })
+        : new RedshiftIAMCredentialsProvider({ ...iamOptions, clusterIdentifier });
     } else {
       credentialsProvider = new RedshiftPlainCredentialsProvider(
         config.user || dbUser,

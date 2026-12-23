@@ -449,7 +449,7 @@ instead of access keys.
     | --- | --- |
     | Athena | Nothing more: Athena writes with the role that runs its queries. |
     | ClickHouse | Nothing more: Cube passes ClickHouse short-lived credentials for the deployment's role. |
-    | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster and can write to the bucket. |
+    | Redshift | [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-export-bucket-redshift-arn]: an IAM role that is associated with your cluster or your workgroup's namespace and can write to the bucket. |
     | Snowflake | [`CUBEJS_DB_EXPORT_INTEGRATION`][ref-export-integration]: a [Snowflake storage integration][snowflake-docs-aws-integration] that can write to the bucket, in place of access keys. |
 
     For other data sources, see the export bucket section of the
