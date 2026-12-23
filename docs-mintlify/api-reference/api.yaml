@@ -6417,8 +6417,16 @@ paths:
           individual embed **tenants** it is shared with.
 
 
-          Embed access is a read-only share of the workbook with a system sharing group, so this is
-          scoped to the workbook that owns the dashboard. Requires **read** access to the workbook.
+          Embed access is a share of the workbook, so this is scoped to the workbook that owns the
+          dashboard. Requires **read** access to the workbook.
+
+
+          A creator-mode session of an embed user (`externalId`) addresses only the workbooks of its
+          own embed tenant, and any other credential only main workspace workbooks. An embed
+          tenant's workbook is shared through its General access, so its own `embedTenantName` and
+          `allEmbedUsers` both mean everyone in that tenant.
+
+
           Returns `404` if the workbook does not exist or belongs to a different deployment.
     put:
       operationId: updateEmbedAccess
@@ -6462,9 +6470,18 @@ paths:
           request; omit both targets to change only `allowEmbed`.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook or the named
-          embed tenant does not exist, and `400` if the request specifies no change or sets
-          `allowEmbed` on a workbook that has no published dashboard.
+          A creator-mode session of an embed user (`externalId`) addresses only the workbooks of its
+          own embed tenant, and any other credential only main workspace workbooks. An embed
+          tenant's workbook is shared through its General access, so its own `embedTenantName` and
+          `allEmbedUsers` both mean everyone in that tenant. For such a session, naming any other
+          tenant returns `400`, `"none"` also removes General access set in the share dialog, and
+          `"read"` never lowers it.
+
+
+          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist
+          or the named embed tenant does not exist (main workspace workbooks), and `400` if the
+          request specifies no change or sets `allowEmbed` on a workbook that has no published
+          dashboard.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
       operationId: suggestWorkbookName
@@ -16772,6 +16789,13 @@ components:
       type: object
     Deployment:
       properties:
+        canDownloadData:
+          description: >-
+            Whether the caller may download data from this deployment (the `DownloadData` action).
+            Returned only when you get a single deployment, and never to an embed session.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         creationStep:
           $ref: '#/components/schemas/CreationStep'
         deploymentUrl:
@@ -19454,6 +19478,10 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsMeasuresPosition'
             - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSort'
+            - type: 'null'
         rows:
           items:
             type: string
@@ -19509,6 +19537,10 @@ components:
         measuresPosition:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsInputMeasuresPosition'
+            - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSortInput'
             - type: 'null'
         rows:
           items:
@@ -21349,6 +21381,36 @@ components:
         - items
         - pageInfo
       type: object
+    RowTotalsSort:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
+    RowTotalsSortInput:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortInputDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortInputDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
     RunAutomationInput:
       properties:
         data:

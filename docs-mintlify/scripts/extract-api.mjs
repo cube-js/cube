@@ -340,6 +340,70 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
   delete src.components.schemas.UpdateNotificationInput?.properties?.alert;
 }
 
+// Upstream words these summaries for the AI agent's endpoint search. A page's title and URL come
+// from its summary, so keep the short ones. Aborts when upstream changes one of them again.
+{
+  const SUMMARIES = [
+    ['/api/v1/deployments/{deploymentId}/automations', 'get',
+      'List automations: scheduled or triggered deliveries, refreshes and agent tasks', 'List automations'],
+    ['/api/v1/deployments/{deploymentId}/automations', 'post',
+      'Create an automation: a scheduled or triggered delivery, refresh or agent task', 'Create an automation'],
+    ['/api/v1/deployments/{deploymentId}/automation-templates', 'get',
+      'List automation templates, such as a scheduled dashboard delivery', 'List automation templates'],
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post',
+      'Run an automation now (Send now)', 'Run an automation now'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'get',
+      'List scheduled tasks (where enabled, automations replace them)', 'List scheduled tasks'],
+    ['/api/v1/deployments/{deploymentId}/scheduled-tasks', 'post',
+      'Create a scheduled task (where enabled, create an automation instead)', 'Create a scheduled task'],
+  ];
+  for (const [p, m, upstream, summary] of SUMMARIES) {
+    const op = src.paths[p]?.[m];
+    if (op?.summary !== upstream) {
+      console.error(`Aborting: summary of ${m.toUpperCase()} ${p} changed upstream ("${op?.summary}").`);
+      process.exit(1);
+    }
+    op.summary = summary;
+  }
+}
+
+// Server-side plan checks and chat history redaction are flag-gated, so the prose about them
+// stays out of the reference. Each entry aborts when it matches nothing. Remove an entry once
+// its feature ships.
+{
+  const PLAN_CHECK_PROSE = [
+    ['/api/v1/audit-logs/export', 'get',
+      /\s*Export\s+without\s+audit\s+log\s+access\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\.\s+Use\s+an\s+account\s+with\s+audit\s+log\s+access\./],
+    ['/api/v1/deployments/{deploymentId}/notifications', 'post',
+      /\s*Creating\s+schedules\s+without\s+scheduled\s+refreshes\s+is\s+deprecated\s+and\s+returns\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/api/v1/deployments/{deploymentId}/notifications/{id}', 'put',
+      /\s*Without\s+scheduled\s+refreshes,\s+pause\s+with\s+`\{"isEnabled":\s+false\}`\s+alone\.\s+Other\s+schedule\s+changes\s+are\s+deprecated\s+and\s+return\s+`403`\s+with\s+server\s+plan\s+checks\./],
+    ['/build/api/v1/deployments/', 'post',
+      /\s*Creating\s+more\s+than\s+two\s+deployments\s+without\s+unlimited\s+deployments\s+is\s+deprecated\.\s+With\s+server\s+plan\s+checks\s+creating\s+beyond\s+the\s+limit\s+returns\s+`403`\.\s+Free\s+a\s+slot\s+before\s+creating\s+another\./],
+  ];
+  const REDACTION_PROSE = [
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get',
+      /\s*With\s+redaction\s+enabled,\s+user\s+ID,\s+email,\s+external\s+user\s+ID\s+and\s+search\s+filters\s+return\s+400\./],
+    ...['', '/{chatId}'].map((suffix) => [`/api/v1/deployments/{deploymentId}/chat-history/threads${suffix}`, 'get',
+      /\s*With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./]),
+  ];
+  for (const [p, m, re] of [...PLAN_CHECK_PROSE, ...REDACTION_PROSE]) {
+    const op = src.paths[p]?.[m];
+    if (typeof op?.description !== 'string' || !re.test(op.description)) {
+      console.error(`Aborting: flag-gated prose on ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
+      process.exit(1);
+    }
+    op.description = op.description.replace(re, '');
+  }
+  const leaked = Object.entries(src.paths).flatMap(([p, ops]) =>
+    METHODS.filter((m) => /server\s+plan\s+checks|\bredaction\b/i.test(ops[m]?.description ?? ''))
+      .map((m) => `${m.toUpperCase()} ${p}`));
+  if (leaked.length) {
+    console.error('Aborting: flag-gated prose survived stripping (upstream added it elsewhere?):\n  ' + leaked.join('\n  '));
+    process.exit(1);
+  }
+}
+
 // Fields of flag-gated or preview features stay out of the reference until the
 // feature ships, and legacy fields stay out for good. Remove a preview line once its feature ships.
 const DROPPED_PROPS = {

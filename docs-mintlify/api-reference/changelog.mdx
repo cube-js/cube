@@ -9,6 +9,30 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-23" description="v0.40.0" tags={["Added","Changed","Deprecated","Fixed"]}>
+  ### Added
+
+  - `rowTotalsSort` on `PivotItems` / `PivotItemsInput`: orders a pivot's rows by one measure's row total, with `measure` and `direction` (`ASC` or `DESC`). With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. It's ignored while `showRowTotals` is off, `columns` or `rows` is empty, or the measure isn't in the pivot. New schemas: `RowTotalsSort`, `RowTotalsSortInput`.
+  - `in_week` and `not_in_week` dashboard filter operators, next to the month, quarter and year ones.
+  - `canDownloadData` on `Deployment`: whether the caller may download data from the deployment. Only [`GET /api/v1/deployments/{deploymentId}`](/api-reference/deployments/get-deployment) returns it, and never to an embed session.
+  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/update-workbook-dashboard) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left applying nothing, because the child control no longer allows what the preset sets. The write still succeeds. New schema: `StrandedPreset`.
+
+  ### Changed
+
+  - **BREAKING (TypeScript):** `type` is required on `MetadataSelector` (`POST /api/v1/meta`), and `cube` is its only value. A selector without `type`, or with `d3`, answers `400` instead of an environment with no cubes.
+  - `POST /api/v1/meta` rejects selectors it used to ignore or answer with another model:
+    - `404` when the deployment or the branch in `environment` doesn't exist, or when the branch is another user's dev branch;
+    - `400` when `security_context` isn't empty. Omit it: the data model is read without a security context.
+
+  ### Deprecated
+
+  - `EmbedTheme.font`, `EmbedTheme.primaryColor` and `EmbedThemeChat.inputColor`: they have no effect. They're still accepted and returned, so existing clients keep working. Set fonts and colors in the App Theme, and the chat input's colors with `EmbedThemeAnalyticsChat.chatInput`.
+
+  ### Fixed
+
+  - [`GET`](/api-reference/dashboard-embed-access/list-a-dashboards-embed-access) and [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access`](/api-reference/dashboard-embed-access/update-a-dashboards-embed-access) work for workbooks created in a Creator Mode session, instead of answering `404`. Such a session shares a workbook with its own embed tenant only: naming another tenant answers `400`.
+</Update>
+
 <Update label="2026-12-19" description="v0.39.0" tags={["Added","Changed"]}>
   ### Added
 
