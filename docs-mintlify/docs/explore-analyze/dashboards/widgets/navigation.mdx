@@ -15,6 +15,11 @@ Each entry in a Navigation is an **item**, and each item has a **target**, one o
 
 In the dashboard builder, open **Controls** in the toolbar and choose **Navigation**, or choose it in the menu that opens when you click or drag across [empty cells on the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas). A Navigation is added one row tall, in the **Tabs** style: full width from the toolbar, or, from the canvas, [at the spot and width that menu gives a control](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas), such as the width of the cells you drag across. Its settings sidebar opens. A dashboard can hold any number of Navigations.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/79fdbe67-fbd1-4ff6-9a73-a47ce493b93e/-/format/auto/-/quality/smart/controls-menu-navigation-light.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent, Navigation and Dynamic controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5cc5ece5-233f-42fe-8c47-baf65143b7e0/-/format/auto/-/quality/smart/controls-menu-navigation-dark.png" alt="Dashboard builder toolbar with the Controls menu open on Filter, Time granularity, Field switcher, Parent, Navigation and Dynamic controls" />
+</Frame>
+
 When the dashboard has exactly one tabs container, the new Navigation already has one item for each of its tabs, in strip order, and that container's own strip is [hidden](#hiding-a-tabs-containers-own-strip), so viewers see one strip, the Navigation's. With no tabs container, or with several, it starts with no items.
 
 A Navigation goes on the canvas, in a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) or in a [stack](/docs/explore-analyze/dashboards/widgets/layout#stack). Like any control, it isn't placed directly in a tab: one dropped there is [added to the dashboard below the container instead](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget). To put a Navigation inside a tab, put a grid or a stack in the tab first. Unlike the other controls, a Navigation has no **Visibility** setting: viewers always see it.
@@ -98,7 +103,7 @@ Pick the target in **Dashboard**, a searchable list of every dashboard you can s
 
 A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so once you pick another dashboard, a **Slug** field appears below the list. It shows the target's slug and follows the same rules:
 
-- For a dashboard you can edit that doesn't require [review](/docs/explore-analyze/dashboards/reviews), it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty.
+- For a dashboard you can edit that doesn't require [review](/docs/explore-analyze/dashboards/reviews), it is editable. One without a slug gets a slug made from its title, which you can change. **Save** stays disabled while the field is empty, and writes a new or changed slug to the target after the same checks as the **Slug** field in the target's dashboard options ([Changing the target slug](/docs/explore-analyze/dashboards/drill-through#changing-the-target-slug)): it warns you first when drill-throughs, Navigation items or `dashboard:` links use the slug you change, and asks whether to take over a slug another dashboard holds. Cancelling there stops **Save** and keeps the sidebar open.
 - For a dashboard you can only view, or one that requires review, it is read-only. When that dashboard has no slug, ask its owner, named under the item's custom values, to set one; **Save** stays disabled until they do.
 
 When the target's settings fail to load, press **Retry** under the item's custom values.
@@ -191,6 +196,8 @@ The [Workbook Agent](/docs/explore-analyze/workbooks/workbook-agent) in the dash
 ### A Navigation item is disabled {#a-navigation-item-is-disabled}
 
 An item pointing at another dashboard is disabled while Cube looks that dashboard up with the viewer's own access, and stays disabled when the lookup finds no dashboard the viewer can open. It then shows the slug instead of a title, and its tooltip gives the reason, naming the slug whole. The tooltip is the same whether no dashboard holds the slug or the viewer can't open it, so a Navigation never tells a viewer that a dashboard they can't open exists.
+
+{/* TODO: screenshot — a disabled Navigation item on a published dashboard, showing the slug, with its tooltip open */}
 
 | Tooltip | Cause | What to do |
 |---|---|---|

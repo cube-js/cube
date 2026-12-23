@@ -149,6 +149,8 @@ The dashboard builder warns you before you change or clear a slug that drill-thr
 
 When `dashboard:` links use the slug and you change it rather than clear it, the dialog also offers **Change and update data model**, which saves the slug and rewrites the `dashboard:` links to it in `.yml`, `.yaml` and `.js` model files, as a commit on the branch you have open in [development mode][ref-dev-mode]. Until you [merge or publish](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request) that branch, the links in production still use the old slug and open a not-found page. With no development branch open, it changes nothing and asks you to enter development mode. Links in Jinja-templated files (`.yml.jinja`) are left on the old slug. A cleared slug leaves every link for you to remove or re-point in the data model.
 
+{/* TODO: screenshot — the slug-change dialog listing dashboards and dimension links, with Keep current slug, Change anyway and Change and update data model */}
+
 Entering a slug another dashboard already holds in the **Slug** field asks whether to take it over. **Re-point to this dashboard** gives the slug to your dashboard and renames the other dashboard's slug to `<slug>-old` (or `<slug>-old-2`, and so on, when that is taken); the drill-throughs, Navigation items and `dashboard:` links that use the slug then open your dashboard. **Cancel** leaves both slugs as they were.
 
 {/* TODO: screenshot — the slug takeover dialog with Re-point to this dashboard and Cancel */}
