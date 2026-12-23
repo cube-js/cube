@@ -114,3 +114,43 @@ cubes:
     measures:
       - name: count
         type: count
+
+  - name: visit_carts_granular
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "CAST({CUBE.first_visit_at.day} AS DATE) = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_at
+        sql: "{visits.first_visited_at_via_dimension}"
+        type: time
+        sub_query: true
+    measures:
+      - name: count
+        type: count
+
+  - name: day_carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "DATE_TRUNC('day', {CUBE.created_at}) = {dates.dt_ts.day}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count

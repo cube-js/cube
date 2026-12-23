@@ -41,14 +41,14 @@ impl SqlJoinCondition {
         }))
     }
 
-    /// A cube join relates stored rows, so it reads its time members as stored.
-    /// A `sub_query` time dimension is the exception: its sub-query may have
-    /// converted it, so such a condition keeps reading everything converted.
+    /// A cube join relates stored rows, so it reads its time members as stored,
+    /// unless one of them is always converted (a granular reference, or a
+    /// `sub_query` dimension its sub-query may convert): then all of them are.
     pub fn try_new_cube_join(
         sql_call: Rc<SqlCall>,
         joined_cube: CubeId,
     ) -> Result<Rc<Self>, CubeError> {
-        let reads_stored_time = !reads_sub_query_time_dimension(&sql_call);
+        let reads_stored_time = !reads_converted_time(&sql_call);
         Ok(Rc::new(Self {
             sql_call,
             joined_cube: Some(joined_cube),
@@ -57,17 +57,26 @@ impl SqlJoinCondition {
     }
 }
 
-fn reads_sub_query_time_dimension(sql_call: &SqlCall) -> bool {
+fn reads_converted_time(sql_call: &SqlCall) -> bool {
     let mut pending = sql_call.get_dependencies();
     let mut seen = std::collections::HashSet::new();
     while let Some(member) = pending.pop() {
         if !seen.insert(member.id().clone()) {
             continue;
         }
-        if let MemberSymbol::Dimension(dimension) = member.as_ref() {
-            if dimension.is_sub_query() && dimension.dimension_type() == "time" {
-                return true;
+        match member.peel_refs().as_ref() {
+            MemberSymbol::TimeDimension(time_dimension) => {
+                if time_dimension.granularity().is_some() {
+                    return true;
+                }
+                pending.push(time_dimension.base_symbol().clone());
             }
+            MemberSymbol::Dimension(dimension) => {
+                if dimension.is_sub_query() && dimension.dimension_type() == "time" {
+                    return true;
+                }
+            }
+            _ => {}
         }
         pending.extend(member.get_dependencies());
     }

@@ -143,8 +143,6 @@ pub fn evaluate_with_context(
     visitor.apply(node, node_processor, templates)
 }
 
-/// `reads_stored_time` reads time members as stored, without converting them
-/// to the query timezone.
 pub fn evaluate_sql_call_with_context(
     sql_call: &Rc<SqlCall>,
     context: Rc<VisitorContext>,

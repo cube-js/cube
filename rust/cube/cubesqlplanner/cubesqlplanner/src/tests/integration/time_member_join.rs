@@ -132,6 +132,59 @@ async fn test_sub_query_time_dimension_with_time_primary_key_in_join_condition()
     }
 }
 
+// The same, with the `sub_query` dimension read at a granularity.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_granular_sub_query_time_dimension_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - visit_carts_granular.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains(CONVERTED_CALENDAR_KEY),
+        "join condition must convert the calendar side, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// A granular reference is always converted, so a join condition holding one
+// converts its plain time members too, or the two sides would disagree.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_granular_and_plain_time_members_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - day_carts.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains(r#"DATE_TRUNC('day', ("day_carts".created_at::timestamptz AT TIME ZONE 'America/Chicago'))"#),
+        "plain side must be converted like the granular one, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // Outside cube join conditions a dimension sub-query still yields its time
 // value in the query timezone.
 #[tokio::test(flavor = "multi_thread")]
