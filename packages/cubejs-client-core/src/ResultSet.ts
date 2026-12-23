@@ -4,6 +4,7 @@ import {
   flatten,
 } from 'ramda';
 
+import { bucketNumber, bucketStart } from './buckets.js';
 import { aliasSeries } from './utils.js';
 import {
   DateRegex,
@@ -12,6 +13,7 @@ import {
   isPredefinedGranularity,
   LocalDateRegex,
   TIME_SERIES,
+  TimeDimensionPredefinedGranularity,
   timeSeriesFromCustomInterval
 } from './time.js';
 import {
@@ -58,6 +60,29 @@ const unnest = (arr: any[][]): any[] => {
   });
 
   return res;
+};
+
+type XKey = (string | number | null)[];
+
+type MergedRow = { key: XKey, xValues: any[], rows: (Pivot | undefined)[] };
+
+type RangePlaces = {
+  placeOf: (date: string) => number | undefined,
+  dateAt: (place: string | number | null) => string | undefined,
+};
+
+const compareTimeKeys = ([a]: XKey, [b]: XKey): number => {
+  if (a === b) {
+    return 0;
+  }
+  if (a === null || b === null) {
+    return a === null ? 1 : -1;
+  }
+  if (typeof a !== typeof b) {
+    return typeof a === 'number' ? -1 : 1;
+  }
+
+  return a < b ? -1 : 1;
 };
 
 export const QUERY_TYPE: Record<string, QueryType> = {
@@ -574,21 +599,16 @@ export default class ResultSet<T extends Record<string, any> = any> {
             .map(td => ResultSet.timeDimensionMember(td))
         ))
       ) {
-        const series = this.loadResponses.map(
-          (loadResponse) => this.timeSeries(
-            loadResponse.query.timeDimensions![0],
-            resultIndex,
-            loadResponse.annotation.timeDimensions
-          )
-        );
+        const { query: resultQuery, annotation } = this.loadResponses[resultIndex];
+        const series = this.timeSeries(resultQuery.timeDimensions![0], resultIndex, annotation.timeDimensions);
 
-        if (series[0]) {
+        if (series) {
           groupByXAxis = (rows) => {
             const byXValues = groupBy(
               ({ xValues }) => xValues[0],
               rows
             );
-            return series[resultIndex]?.map(d => [d, byXValues[d] || [{ xValues: [d], row: {} }]]) ?? [];
+            return series.map(d => [d, byXValues[d] || [{ xValues: [d], row: {} }]]);
           };
         }
       }
@@ -646,11 +666,21 @@ export default class ResultSet<T extends Record<string, any> = any> {
       : [];
 
     return pivots.length
-      ? this.mergePivots(pivots, normalizedPivotConfig.joinDateRange || false)
+      ? this.mergePivots(pivots, normalizedPivotConfig)
       : pivotImpl();
   }
 
-  private mergePivots(pivots: Pivot[][], joinDateRange: ((pivots: Pivot, joinDateRange: any) => PivotRow[]) | false): PivotRow[] {
+  protected mergePivots(pivots: Pivot[][], pivotConfig: PivotConfigFull): PivotRow[] {
+    const xMembers = pivotConfig.x.filter(member => member !== 'measures');
+    const comparedMembers = this.comparedTimeMembers();
+
+    // Periods have no dates in common, so a chart over them puts day 1 against day 1
+    return xMembers.length > 0 && xMembers.every(member => comparedMembers.includes(member))
+      ? this.mergePivotsByPosition(pivots, pivotConfig)
+      : this.mergePivotsByXValues(pivots, pivotConfig, comparedMembers);
+  }
+
+  protected mergePivotsByPosition(pivots: Pivot[][], { joinDateRange }: PivotConfigFull): PivotRow[] {
     const minLengthPivot: Pivot[] = pivots.reduce<Pivot[] | null>(
       (memo, current) => (memo != null && current.length >= memo.length ? memo : current), null
     ) || [];
@@ -665,6 +695,132 @@ export default class ResultSet<T extends Record<string, any> = any> {
         yValuesArray: unnest(pivots.map((pivot) => pivot[index].yValuesArray))
       };
     });
+  }
+
+  protected mergePivotsByXValues(pivots: Pivot[][], pivotConfig: PivotConfigFull, comparedMembers: string[]): PivotRow[] {
+    const { x, joinDateRange } = pivotConfig;
+    const rangeOnX = x.includes('compareDateRange');
+    const emptyValue = pivotConfig.fillWithValue ?? 0;
+
+    // Next to other members, a compared date is matched by its place in its own range
+    const places = pivots.map((_, resultIndex) => x.map(member => (
+      !rangeOnX && comparedMembers.includes(member) ? this.rangePlaces(member, resultIndex) : null
+    )));
+
+    const merged = new Map<string, MergedRow>();
+    const keys = pivots.map((pivot, resultIndex) => pivot.map((row) => {
+      const key: XKey = row.xValues.map((value: any, i: number) => (
+        value == null ? null : places[resultIndex][i]?.placeOf(value) ?? String(value)
+      ));
+      const id = JSON.stringify(key);
+
+      if (!merged.has(id)) {
+        merged.set(id, {
+          key,
+          xValues: row.xValues.map((value: any, i: number) => places[0][i]?.dateAt(key[i]) ?? value),
+          rows: pivots.map(() => undefined)
+        });
+      }
+
+      merged.get(id)!.rows[resultIndex] = row;
+
+      return key;
+    }));
+
+    const mergedRows = Array.from(merged.values());
+    const isTimeFirst = !rangeOnX && (this.loadResponse.pivotQuery?.timeDimensions || []).some(
+      td => td.granularity && ResultSet.timeDimensionMember(td) === x[0]
+    );
+
+    if (isTimeFirst) {
+      const direction = [1, -1].find(sign => keys.every(resultKeys => resultKeys.every(
+        (key, i) => i === 0 || sign * compareTimeKeys(resultKeys[i - 1], key) <= 0
+      )));
+
+      if (direction) {
+        mergedRows.sort((a, b) => direction * compareTimeKeys(a.key, b.key));
+      }
+    }
+
+    return mergedRows.map(({ xValues, rows }) => {
+      const measureOnX = x.includes('measures') && ResultSet.measureFromAxis(xValues);
+
+      const emptyCells = (resultIndex: number) => {
+        const columns: [string[], any][] = pivots[resultIndex][0]?.yValuesArray ?? [];
+        const { measures } = this.loadResponses[resultIndex].query;
+
+        // This result set can't have the row, but can have the same column as the one that does:
+        // the later cell wins in `chartPivot` and `tablePivot`, so repeat the value
+        const cells = rangeOnX || (measureOnX && !measures?.includes(measureOnX))
+          ? new Map<string, any>(unnest(rows.map(row => row?.yValuesArray ?? [])).map(
+            ([yValues, value]) => [JSON.stringify(yValues), value]
+          ))
+          : null;
+
+        return columns.map(([yValues]) => [yValues, cells?.get(JSON.stringify(yValues)) ?? emptyValue]);
+      };
+
+      return {
+        xValues: joinDateRange ? [rows.map(row => row?.xValues || []).join(', ')] : xValues,
+        yValuesArray: unnest(rows.map((row, resultIndex) => row?.yValuesArray ?? emptyCells(resultIndex)))
+      };
+    });
+  }
+
+  /**
+   * The time dimension that `compareDateRange` is set on: the only one whose range differs between results
+   */
+  protected comparedTimeDimension(resultIndex = 0): TimeDimension | undefined {
+    if (this.queryType !== QUERY_TYPE.COMPARE_DATE_RANGE_QUERY) {
+      return undefined;
+    }
+
+    const [first, ...rest] = this.loadResponses.map(({ query }) => query.timeDimensions || []);
+    const index = first.findIndex((td, i) => rest.some(tds => !equals(tds[i]?.dateRange, td.dateRange)));
+
+    return this.loadResponses[resultIndex].query.timeDimensions?.[index];
+  }
+
+  protected comparedTimeMembers(): string[] {
+    const compared = this.comparedTimeDimension();
+
+    return (this.loadResponses[0].query.timeDimensions || [])
+      .filter(td => td.granularity && td.dimension === compared?.dimension)
+      .map(td => ResultSet.timeDimensionMember(td));
+  }
+
+  protected rangePlaces(member: string, resultIndex: number): RangePlaces | null {
+    const { query, annotation: { timeDimensions } } = this.loadResponses[resultIndex];
+    const td = query.timeDimensions?.find(({ granularity, dimension }) => `${dimension}.${granularity}` === member);
+    const dateRange = this.comparedTimeDimension(resultIndex)?.dateRange;
+
+    if (!td?.granularity || !Array.isArray(dateRange)) {
+      return null;
+    }
+
+    if (isPredefinedGranularity(td.granularity)) {
+      const granularity = td.granularity as TimeDimensionPredefinedGranularity;
+      const [first, last] = dateRange.map(date => bucketNumber(date, granularity));
+
+      return {
+        placeOf: (date) => bucketNumber(date, granularity) - first,
+        dateAt: (place) => (
+          typeof place === 'number' && first + place <= last ? bucketStart(first + place, granularity) : undefined
+        ),
+      };
+    }
+
+    if (!timeDimensions[member]?.granularity) {
+      return null;
+    }
+
+    const dates = this.timeSeries({ ...td, dateRange }, resultIndex, timeDimensions) || [];
+    const places = new Map(dates.map((date, i) => [date, i]));
+
+    return {
+      placeOf: (date) => places.get(date),
+      dateAt: (place) => (typeof place === 'number' ? dates[place] : undefined),
+    };
   }
 
   /**
