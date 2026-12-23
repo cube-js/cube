@@ -90,7 +90,10 @@ resources. Go to **Settings → Configuration**, change them in the
 on the deployment type and your plan, and for some flags on your account and
 region.
 
-{/* TODO: screenshot — Settings → Configuration, Configuration flags section of a Cluster deployment */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76fa5fe4-daa2-42aa-bb2d-9765eba98f12/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d4aa8e0-9045-4f33-844c-1166ef22a3a7/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+</Frame>
 
 On every deployment type:
 
@@ -115,14 +118,17 @@ On every deployment type:
 - **Deployment Size** (`deploymentTier`): **Standard** or **Large**. See [deployment
   sizes][ref-pricing-tiers].
 
-On Cluster deployments:
+On Cluster and Multi-cluster deployments:
 
-- **Warm-up pre-aggregations before deploying API** (`warmupMode`) and
-  **Warm-up data model before deploying API** (`eagerModelCompilation`): see [warm-up][ref-warmup-page].
+- **Warm-up pre-aggregations before deploying API** (`warmupMode`): takes effect on Cluster
+  deployments only. See [pre-aggregation warm-up][ref-warmup-pre-aggs].
+- **Warm-up data model before deploying API** (`eagerModelCompilation`): see [data model
+  warm-up][ref-warmup-data-model].
 - **Cube Store Workers** (`cubeStoreWorkers`): see [sizing Cube Store workers][ref-scalability-cube-store].
 - **Cube API autoscaling limits** (`replicasRange`): see [auto-scaling][ref-scalability-api].
 - **Enable auto-suspension (not recommended)** (`autoSuspend`) and
-  **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): see [auto-suspension][ref-auto-sus-config].
+  **Auto-suspension threshold** (`autoSuspendTimeoutInMinutes`): on Cluster deployments only. See
+  [auto-suspension][ref-auto-sus-config].
 - **Query History Tier** (`apmTier`): see [Query History tiers][ref-pricing-query-history].
 - **Cube Store Worker Size** (`cubeStoreWorkerTier`): see [Cube Store Worker sizes][ref-pricing-cube-store].
 
@@ -130,7 +136,7 @@ On Single-instance deployments, **Enable instance keep-alive** (`keepAliveEnable
 running when it has no requests; see [resource
 consumption](/admin/deployment#resource-consumption).
 
-On Multi-cluster deployments, **Number of clusters** (`numberOfBuckets`) and
+On Multi-cluster deployments only, **Number of clusters** (`numberOfBuckets`) and
 **Multi-router Cube Store** (`multiRouterCubeStore`) set how the deployment spreads its load; see
 [Multi-cluster][ref-deployment-types-multi-cluster].
 
@@ -283,6 +289,7 @@ the variable and use the flag.
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-runner]: /docs/data-modeling/sql-runner
 [ref-staging-available]: /admin/deployment/environments#keep-a-staging-environment-available
-[ref-warmup-page]: /admin/deployment/warm-up
+[ref-warmup-pre-aggs]: /admin/deployment/warm-up#pre-aggregation-warm-up
+[ref-warmup-data-model]: /admin/deployment/warm-up#data-model-warm-up
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-api-keys]: /admin/account-billing/api-keys

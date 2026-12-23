@@ -24,8 +24,8 @@ set up for your account. You can't move a deployment to another region later:
 create a new deployment in that region instead.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4595a875-1f9c-43b5-9ffb-eaa30e1d844d/-/format/auto/-/quality/smart/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d3a68815-7152-4233-925d-92f3132f7201/-/format/auto/-/quality/smart/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4595a875-1f9c-43b5-9ffb-eaa30e1d844d/-/format/auto/-/quality/smart/create-deployment-region-light.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions and the Single-tenant infrastructure* button under it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d3a68815-7152-4233-925d-92f3132f7201/-/format/auto/-/quality/smart/create-deployment-region-dark.png" alt="Create deployment step of the deployment wizard with the region picker open on the AWS regions and the Single-tenant infrastructure* button under it" />
 </Frame>
 
 ## Multi-tenant infrastructure {#shared-infrastructure}
@@ -73,8 +73,6 @@ a **Single-tenant infrastructure\*** button under the region picker. Click it to
 what single-tenant infrastructure includes and to contact Cube about it. Once
 Cube sets it up, its regions appear under **Select a region**.
 
-{/* TODO: screenshot — Create deployment step with the Single-tenant infrastructure* button under the region picker */}
-
 The AI Engineer runs inside your VPC, with its own Postgres (in-cluster or a
 managed instance such as RDS). It calls a Cube-hosted LLM provider (Anthropic
 by default) or [your own model][ref-byom].
@@ -98,12 +96,12 @@ Available on the [Enterprise plan](https://cube.dev/pricing) with the
 </Note>
 
 With customer-supplied pre-aggregation storage (CSPS), Cube Store reads and
-writes pre-aggregations in an object store you provide, so all data at rest
-stays in your infrastructure. All Cube components still run in your
-single-tenant VPC on Cube's side. CSPS is turned on for a deployment in a
-single-tenant region, not for the region as a whole. Use it when your data at rest must stay in
-your own cloud account, for example for highly sensitive business or personal
-data. See [Pre-aggregation storage][ref-csps] to set it up.
+writes pre-aggregations in an object store you provide. Use it when
+pre-aggregated data at rest must stay in your own cloud account, for example
+for highly sensitive business or personal data. All Cube components still run
+in your single-tenant VPC on Cube's side. CSPS is turned on for a deployment in
+a single-tenant region, not for the region as a whole. See [Pre-aggregation
+storage][ref-csps] to set it up.
 
 The AI Engineer runs in your VPC, as on single-tenant infrastructure. Its
 Postgres runs in-cluster or on RDS on Cube's side by default. It can also use an
