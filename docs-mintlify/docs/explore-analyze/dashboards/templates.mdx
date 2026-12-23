@@ -12,7 +12,7 @@ one step, and then change it like any other.
 
 Cube ships 39 built-in templates for common functions and industries (see
 [Built-in templates](#built-in-templates)). Your organization can save its own
-dashboards as templates, which everyone in the account sees (see [Your
+dashboards and apps as templates, which everyone in the account sees (see [Your
 organization's templates](#your-organizations-templates)).
 
 A template names concepts, such as *revenue* or *an order date*, not the
@@ -41,8 +41,8 @@ workbook](#templates-that-fit-a-workbook)). To browse the whole library, create
 a new workbook with **New** → **Dashboard** on the **Workspace** page.
 
 To start from scratch instead, click **Dashboard** for an empty dashboard, or
-**App** to have the agent write an [app][ref-apps]. **App** shows only when
-apps are available in your account.
+**App** for an [app][ref-apps]. **App** shows only when apps are available in
+your account.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/46d46e05-a361-48a3-9d3d-2d56ce2f8249/-/format/auto/-/quality/smart/dashboard-templates-chooser-light.png" alt="Builder tab of a new workbook asking What do you want to build?, with Start from a template above or start from scratch and the App and Dashboard buttons" />
@@ -145,15 +145,17 @@ checks the templates first:
 - When no template suits the request, the agent builds the dashboard its own
   way and doesn't mention templates.
 
+{/* TODO: screenshot — workbook chat with the agent offering three templates and Something else */}
+
 The agent doesn't use templates to change or convert an existing dashboard.
 
 ## Your organization's templates
 
-Your organization's templates are dashboards that someone in your account saved
-as templates, with a prompt the agent follows. Everyone who can build a
-dashboard sees them in the library, in every deployment. To save, edit, feature,
-reorder or delete them, you need the **Manage dashboard templates** permission
-(see [Dashboard templates][ref-admin-templates] in the admin docs).
+Your organization's templates are dashboards and apps that someone in your
+account saved as templates, with a prompt the agent follows. Everyone who can
+build a dashboard sees them in the library, in every deployment. To save, edit,
+feature, reorder or delete them, you need the **Manage dashboard templates**
+permission (see [Dashboard templates][ref-admin-templates] in the admin docs).
 
 ## Templates in Creator Mode
 
