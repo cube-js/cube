@@ -13,9 +13,9 @@ and Cube adds the measures, joins, pre-aggregations and views.
 ```mermaid actions={false}
 flowchart TB
   accTitle: dbt and Cube
-  accDescr: Tables in the data source feed dbt, where staging and intermediate models become data marts, written in .sql and described in .yml, without metrics. dbt models map to cubes and their columns to dimensions. In Cube, cubes feed views, and measures and joins are defined in each cube. Cube feeds datasets in the BI tool.
+  accDescr: Tables in the data source feed dbt, where staging and intermediate models become data marts, written in .sql and described in .yml. dbt models map to cubes and their columns to dimensions. In Cube, cubes feed views, and measures and joins are defined in each cube. Cube feeds datasets in the BI tool.
   T["<b>Tables</b><br/>in the data source"]:::tile
-  D["<img src='https://static.cube.dev/icons/dbt.svg' /><b>dbt</b><br/>Staging and intermediate<br/>models → data marts<br/>Models in <code>.sql</code>, described in <code>.yml</code><br/>Don't define metrics"]:::hub
+  D["<img src='https://static.cube.dev/icons/dbt.svg' /><b>dbt</b><br/>Staging and intermediate<br/>models → data marts<br/>Models in <code>.sql</code>, described in <code>.yml</code>"]:::hub
   C["<img class=on-light src='https://static.cube.dev/icons/cube-icon-light.svg' /><img class=on-dark src='https://static.cube.dev/icons/cube-icon-dark.svg' /><b>Cube</b><br/>Cubes → views<br/>Measures and joins<br/>defined in each cube"]:::hub
   B["<b>Datasets</b><br/>in the BI tool"]:::tile
   T --> D
@@ -27,12 +27,14 @@ The [`cube_dbt`][ref-cube-dbt] Python package reads the `manifest.json` of
 your dbt project and renders dbt models as cubes in [Jinja
 templates][ref-jinja] when Cube compiles the data model. The names,
 descriptions, column types and primary keys come from dbt, so you don't
-repeat them in Cube. It works in Cube and Cube Core.
+repeat them in Cube. The package doesn't read dbt metrics, so define measures
+in Cube. It works in Cube and Cube Core.
 
 To generate static cube files instead, which you review and commit like any
 other change, use [dbt pull][ref-dbt-pull], available on [Premium and above
-plans](https://cube.dev/pricing). For ready-made Cube CLI pipelines
-that run it from CI, see [dbt pull with the Cube CLI][ref-dbt-cli].
+plans](https://cube.dev/pricing). It can also [import simple dbt
+metrics][ref-dbt-metrics] as measures. For ready-made Cube CLI pipelines that
+run it from CI, see [dbt pull with the Cube CLI][ref-dbt-cli].
 
 ## Prerequisites
 
@@ -196,7 +198,8 @@ Pass column names to `skip` to leave those columns out, such as columns with
 personal data.
 
 To render the dimensions differently, iterate over `model.columns` yourself.
-This template sets the `meta` of every dimension to mark it as coming from dbt:
+This template sets the `meta` of every dimension to mark it as coming from dbt.
+The condition in the loop leaves out the `email` column, as `skip` does above:
 
 ```yaml title="model/cubes/dbt_models.yml"
 cubes:
@@ -204,7 +207,7 @@ cubes:
   - {{ model.as_cube() }}
 
     dimensions:
-      {% for column in model.columns %}
+      {% for column in model.columns if column.name != 'email' %}
       - name: {{ column.name }}
         sql: {{ column.sql }}
         type: {{ column.type }}
@@ -229,9 +232,10 @@ description renders an empty value, and the data model fails to compile.
 
 A loop renders every cube the same way, so it can't give each cube its own
 measures and joins. Instead of the loop, render each dbt model in its own file,
-and add what that cube needs next to the generated part. The `safe` filter
-[inserts][ref-jinja-escaping] `sql_table` without quotes into the
-`refresh_key` SQL:
+and add what that cube needs next to the generated part. Delete
+`dbt_models.yml` first: the data model doesn't compile when two files render the
+same cube. The `safe` filter [inserts][ref-jinja-escaping] `sql_table` without
+quotes into the `refresh_key` SQL:
 
 ```yaml title="model/cubes/orders.yml"
 {% set model = dbt_model('orders') %}
@@ -284,16 +288,47 @@ To see the YAML that a template renders, use [Jinja preview][ref-jinja-preview]
 in Cube. To check the compiled cubes, open them in [Playground][ref-playground]
 or request the [`/v1/meta` endpoint][ref-rest-api-meta] of the REST (JSON) API.
 
+## Query the cubes
+
+Query the rendered cubes like any other cube. For example, send this query to
+the [`/v1/load` endpoint][ref-rest-api-load] of the REST (JSON) API to get the
+revenue and the number of orders for each user:
+
+```json
+{
+  "measures": ["orders.revenue", "orders.count"],
+  "dimensions": ["users.full_name"],
+  "order": { "orders.revenue": "desc" }
+}
+```
+
+With five orders from three users, the result is:
+
+| `users.full_name` | `orders.revenue` | `orders.count` |
+| ----------------- | ---------------- | -------------- |
+| Ada Park          | 200              | 2              |
+| Chloe Kim         | 150              | 1              |
+| Ben Ortiz         | 125              | 2              |
+
+The `revenue_by_user` pre-aggregation has both measures and the dimension, so
+once it's built, Cube answers the query from it instead of from the dbt tables.
+
 ## Keep the data fresh
 
 Cube caches query results and builds pre-aggregations, so it needs to know when
 a dbt run has changed the tables.
 
-**Add an `updated_at` column to every dbt model.** Then the cube's
-[`refresh_key`][ref-refresh-keys] can check `MAX(updated_at)`, as `orders` and
-`users` do above. For a model built from a dbt [snapshot][link-dbt-snapshots], check the
-snapshot's validity columns instead. Cube compares the whole row the query
-returns, so each value can be a column of its own:
+**Add an `updated_at` column to every dbt model.** In a model that dbt builds as
+a table, set it to the time of the run: `CURRENT_TIMESTAMP AS updated_at`. Then
+the cube's [`refresh_key`][ref-refresh-keys] can check `MAX(updated_at)`, as
+`orders` and `users` do above, and it changes after every dbt run, even one that
+only removes rows. In a model that dbt builds as a view, pass through a timestamp
+from the source tables instead: a view evaluates `CURRENT_TIMESTAMP` on every
+query, so the key would change each time Cube checks it.
+
+For a model built from a dbt [snapshot][link-dbt-snapshots], check the snapshot's
+validity columns. Cube compares the whole row the query returns, so each value
+can be a column of its own:
 
 ```yaml
     refresh_key:
@@ -302,13 +337,12 @@ returns, so each value can be a column of its own:
         FROM snapshots.orders_snapshot
 ```
 
-**Give every cube a refresh key.** A [pre-aggregation][ref-pre-aggs] without
-its own `refresh_key`, such as `revenue_by_user`, follows the [refresh
-keys][ref-pre-aggs-refresh-keys] of every cube it references in two cases: its
-own cube sets `refresh_key`, or one of those cubes sets `refresh_key.sql`. In
-both, a referenced cube without a `refresh_key` rebuilds the pre-aggregation
-every 10 seconds, or every 2 minutes on data sources such as BigQuery,
-Snowflake and Trino.
+**Give every cube a refresh key.** The `revenue_by_user`
+[pre-aggregation][ref-pre-aggs] has no `refresh_key` of its own, so it follows
+the [refresh keys][ref-pre-aggs-refresh-keys] of `orders` and `users`. If `users`
+had none, the refresh worker would rebuild the pre-aggregation on each of its
+runs, every 30 seconds by default, or at most every 2 minutes on data sources
+such as BigQuery, Snowflake and Trino.
 
 **Refresh pre-aggregations when dbt finishes.** To rebuild pre-aggregations right
 after a dbt run, call the [Orchestration API][ref-orchestration-api] from
@@ -319,16 +353,28 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 
 - A column whose `data_type` has no matching dimension type, such as `uuid` or
   `jsonb`, stops the data model from compiling with `Unknown column type of
-  <model>.<column>: <data_type>`. Leave the column out with `skip`.
+  <model>.<column>: <data_type>`. Leave the column out with `skip`. If you need
+  it, such as a `uuid` primary key, add its dimension by hand after
+  `as_dimensions`:
+
+  ```yaml
+      dimensions:
+        {{ model.as_dimensions(skip=['id']) }}
+        - name: id
+          sql: id
+          type: string
+          primary_key: true
+  ```
+
 - A `primary_key` constraint in dbt doesn't set `primary_key` on the dimension.
   Add `unique` and `not_null` tests to the column instead.
-- Cube reuses a rendered template while its file and the macro files stay the
-  same, so the cubes keep the old manifest after you upload a new one or
-  [`schema_version`][ref-config-schema-version] returns a new value
-  ([#10383](https://github.com/cube-js/cube/issues/10383)). A template file you
-  edit renders from the new manifest while the others keep the old one, so one
-  data model can mix both. Redeploy in Cube, or restart Cube Core, to render
-  every template from the new manifest.
+- Cube doesn't render a template again until its file or a macro file changes.
+  The cubes stay the same after you upload a new manifest, edit `globals.py` (for
+  example, to change `filter`) or return a new
+  [`schema_version`][ref-config-schema-version] value
+  ([#10383](https://github.com/cube-js/cube/issues/10383)). Redeploy in Cube, or
+  restart Cube Core, after each of these. Otherwise, a template you edit later
+  renders from the new manifest while the others keep the old one.
 
 [ref-cube-dbt]: /reference/data-modeling/cube_dbt
 [ref-cube-dbt-as-cube]: /reference/data-modeling/cube_dbt#model-as_cube
@@ -339,6 +385,7 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
 [ref-template-context]: /reference/data-modeling/cube-package#templatecontext-class
 [ref-dbt-pull]: /docs/integrations/dbt
+[ref-dbt-metrics]: /docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics
 [ref-dbt-cli]: /recipes/data-modeling/dbt-cli
 [ref-docker-image-extension]: /cube-core/deployment#extend-the-docker-image
 [ref-dimension-types]: /reference/data-modeling/dimensions#type
@@ -351,8 +398,9 @@ your orchestrator, such as [Airflow][ref-airflow], [Dagster][ref-dagster] or
 [ref-dagster]: /reference/orchestration-api/dagster
 [ref-prefect]: /reference/orchestration-api/prefect
 [ref-playground]: /docs/explore-analyze/playground
+[ref-rest-api-load]: /api-reference/data/json-query
 [ref-rest-api-meta]: /api-reference/data/load-metadata
 [link-dbt-docs]: https://docs.getdbt.com/docs/build/projects
-[link-dbt-docs-structure-marts]: https://docs.getdbt.com/guides/best-practices/how-we-structure/5-semantic-layer-marts
+[link-dbt-docs-structure-marts]: https://docs.getdbt.com/best-practices/how-we-structure/4-marts
 [link-dbt-materializations]: https://docs.getdbt.com/docs/build/materializations
 [link-dbt-snapshots]: https://docs.getdbt.com/docs/build/snapshots
