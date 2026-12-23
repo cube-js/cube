@@ -63,6 +63,28 @@ const compilers = prepareJsCompiler(`
       createdAt: { sql: 'created_at', type: 'time' },
     },
   });
+
+  cube('archivedPayments', {
+    sql: \`SELECT * FROM payments\`,
+    data_source: 'archive',
+
+    measures: {
+      total: { sql: 'amount', type: 'sum' },
+    },
+
+    dimensions: {
+      paidAt: { sql: 'paid_at', type: 'time' },
+    },
+
+    pre_aggregations: {
+      archivedByPaidAt: {
+        measures: [total],
+        time_dimension: paidAt,
+        granularity: 'day',
+        partition_granularity: 'month',
+      },
+    },
+  });
 `);
 
 const buildRangeSql = (QueryClass: typeof BaseQuery, name: string, timezone: string): string[] => {
@@ -88,6 +110,28 @@ describe('default build range of a pre-aggregation', () => {
       expect(buildRangeSql(QueryClass, name, 'America/New_York')).toEqual(utc);
       expect(buildRangeSql(QueryClass, name, 'Asia/Tokyo')).toEqual(utc);
     });
+  });
+
+  it('uses the time zone settings of the data source of the cube', () => {
+    process.env.CUBEJS_DATASOURCES = 'default,archive';
+    process.env.CUBEJS_DB_MYSQL_USE_NAMED_TIMEZONES = 'true';
+    process.env.CUBEJS_DS_ARCHIVE_DB_MYSQL_USE_NAMED_TIMEZONES = 'false';
+
+    try {
+      const query = compilers.createQuery(MysqlQuery, {
+        measures: ['archivedPayments.total'],
+        timezone: 'America/New_York',
+      });
+      const { preAggregation } = compilers.cubeEvaluator.scheduledPreAggregations()
+        .find(({ cube }) => cube === 'archivedPayments')!;
+      const [[start]] = query.preAggregationStartEndQueries('archivedPayments', preAggregation);
+
+      expect(start).toContain('@@session.time_zone, \'+00:00\')');
+    } finally {
+      delete process.env.CUBEJS_DATASOURCES;
+      delete process.env.CUBEJS_DB_MYSQL_USE_NAMED_TIMEZONES;
+      delete process.env.CUBEJS_DS_ARCHIVE_DB_MYSQL_USE_NAMED_TIMEZONES;
+    }
   });
 
   it('keeps the conversion that gives the result its type', () => {

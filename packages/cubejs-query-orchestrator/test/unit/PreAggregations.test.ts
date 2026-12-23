@@ -1169,6 +1169,50 @@ describe('PreAggregations', () => {
     });
   });
 
+  test('runs the build range queries again only when the refresh key changes, with several time zones', async () => {
+    let rowCount = 1;
+    const query = jest.spyOn(mockDriver!, 'query').mockImplementation(((sql: string, values: string[]) => {
+      if (sql.includes('COUNT')) {
+        // The first and the last partition start at another time in each time zone
+        return Promise.resolve([{ count: `${values[0]} ${rowCount}` }]);
+      }
+      return Promise.resolve([{ ts: sql.includes('MIN') ? '2024-01-01T12:00:00.000' : '2024-01-03T12:00:00.000' }]);
+    }) as unknown as MockDriver['query']);
+    const preAggregations = new PreAggregations('TEST', mockDriverFactory!, () => undefined, queryCache!, {
+      queueOptions: async () => ({ executionTimeout: 1, concurrency: 2 }),
+    });
+    const refresh = async () => {
+      query.mockClear();
+      const ranges: QueryDateRange[] = [];
+      for (const timezone of ['America/New_York', 'Asia/Tokyo']) {
+        const loader = new TestPartitionRangeLoader(
+          mockDriverFactory!,
+          () => undefined,
+          queryCache!,
+          preAggregations,
+          mockPreAggregation({
+            timezone,
+            invalidateKeyQueries: [['SELECT COUNT(*) FROM source_table WHERE ts >= $1', [FROM_PARTITION_RANGE], { renewalThreshold: 0.001 }]],
+          }) as PreAggregationDescription,
+          [],
+          new PreAggregationLoadCache(mockDriverFactory!, queryCache!, preAggregations, { dataSource: 'default' }),
+          { waitForRenew: true, maxPartitions: 100, maxSourceRowLimit: 100 },
+        );
+        ranges.push(await loader.loadBuildRange());
+      }
+      return { ranges, rangeQueries: query.mock.calls.filter(([sql]) => !sql.includes('COUNT')).length };
+    };
+    const ranges = [
+      ['2024-01-01T07:00:00.000', '2024-01-03T07:00:00.000'],
+      ['2024-01-01T21:00:00.000', '2024-01-03T21:00:00.000'],
+    ];
+
+    await refresh();
+    expect(await refresh()).toEqual({ ranges, rangeQueries: 0 });
+    rowCount = 2;
+    expect(await refresh()).toEqual({ ranges, rangeQueries: 4 });
+  });
+
   describe('loadAllPreAggregationsIfNeeded with external rollup and externalRefresh true', () => {
     let preAggregations: PreAggregations | null = null;
 

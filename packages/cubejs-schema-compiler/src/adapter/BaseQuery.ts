@@ -5007,7 +5007,7 @@ export class BaseQuery {
   public aggSelectForDimension(cube: string, dimension: BaseTimeDimension, aggFunction: string) {
     // Converts to UTC instead of selecting the raw dimension: `convertTz()` also casts it to a type
     // that drivers return in a format the query orchestrator can parse
-    const utcQuery = this.newSubQuery({ timezone: 'UTC' });
+    const utcQuery = this.newSubQuery({ timezone: 'UTC', dataSource: this.cubeDataSource(cube) });
     const cubeNamesForTimeDimension = this.collectFrom(
       [dimension],
       this.collectCubeNamesFor.bind(this),
