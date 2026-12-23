@@ -567,7 +567,8 @@ export class PreAggregationLoader {
         // Read when the version was: the same queries in the same load cache
         refreshGroupKeyValues: this.preAggregation.refreshGroups?.length ? await this.getRefreshGroupKeyValues() : undefined,
         forceBuild: this.forceBuild,
-        isJob: this.isJob,
+        // A job's dependency is waited for, as its table is read next: only the target's build isn't
+        isJob: this.buildsJobTarget,
         metadata: this.metadata,
         orphanedTimeout: this.orphanedTimeout,
       },

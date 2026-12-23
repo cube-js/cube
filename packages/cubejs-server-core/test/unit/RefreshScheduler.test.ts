@@ -478,6 +478,47 @@ cubes:
 ` }),
 };
 
+const repositoryWithOriginalSqlRollup = (partitionedOriginalSql = false): SchemaFileRepository => ({
+  localPath: () => __dirname,
+  dataSchemaFiles: () => Promise.resolve([
+    {
+      fileName: 'payments.yml',
+      content: `
+cubes:
+  - name: Payments
+    sql: SELECT * FROM foo_payments
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: time
+        sql: timestamp
+        type: time
+    pre_aggregations:
+      - name: main
+        type: original_sql
+        external: false${partitionedOriginalSql ? `
+        time_dimension: time
+        partition_granularity: day` : ''}
+      - name: monthly
+        measures:
+          - count
+        time_dimension: time
+        granularity: day
+        partition_granularity: month
+        external: false
+        use_original_sql_pre_aggregations: true
+      - name: independent
+        measures:
+          - count
+        time_dimension: time
+        granularity: hour
+        external: false
+`,
+    },
+  ]),
+});
+
 class MockDriver extends BaseDriver {
   public tables: any[] = [];
 
@@ -2245,6 +2286,12 @@ cubes:
   });
 
   describe('Manual pre-aggregations rebuild via postBuildJobs', () => {
+    const waitForBuilds = async (orchestratorApi: OrchestratorApi) => {
+      while ((await orchestratorApi.getPreAggregationQueueStates()).length) {
+        await pausePromise(50);
+      }
+    };
+
     test('A dry run reports statuses and builds nothing', async () => {
       process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
       process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
@@ -2272,17 +2319,7 @@ cubes:
           }
         }
       };
-      const waitForQueue = async () => {
-        const orchestrator = await serverCore.getOrchestratorApi(ctx);
-        const lock = createPromiseLock();
-        const interval = setInterval(async () => {
-          if ((await orchestrator.getPreAggregationQueueStates()).length === 0) {
-            lock.resolve();
-          }
-        }, 500);
-        await lock.promise;
-        clearInterval(interval);
-      };
+      const waitForQueue = async () => waitForBuilds(await serverCore.getOrchestratorApi(ctx));
 
       const before = await retryContinueWait(() => refreshScheduler.getBuildJobsStatus(ctx, options));
       expect(before.length).toEqual(5);
@@ -2480,6 +2517,87 @@ cubes:
       expect(mockDriver.createdTables.filter(o => o.tableName.includes('foo_first') && o.timezone === 'America/Los_Angeles').length).toEqual(2);
       expect(mockDriver.createdTables.filter(o => o.tableName.includes('foo_orphaned')).length).toEqual(0);
       expect(mockDriver.createdTables.filter(o => o.tableName.includes('foo_second')).length).toEqual(0);
+    });
+
+    describe('of a rollup built from an original_sql pre-aggregation without a table', () => {
+      const ctx = { authInfo: { tenantId: 'tenant1' }, securityContext: { tenantId: 'tenant1' }, requestId: 'XXX' };
+      const setup = async (partitionedOriginalSql = false) => {
+        const { refreshScheduler, mockDriver, serverCore } = setupScheduler({
+          repository: repositoryWithOriginalSqlRollup(partitionedOriginalSql),
+        });
+        const orchestratorApi = await serverCore.getOrchestratorApi(ctx);
+
+        return {
+          mockDriver,
+          post: (...ids: string[]) => refreshScheduler.postBuildJobs(ctx, {
+            preAggregations: ids.map(id => ({ id })),
+            timezones: ['UTC'],
+            throwErrors: false,
+          }),
+          jobs: async (tokens: string[]) => (await refreshScheduler.getCachedBuildJobs(ctx, tokens)).map(({ job }) => job),
+          waitForQueue: () => waitForBuilds(orchestratorApi),
+          builds: (name: string) => mockDriver.createdTables.filter(({ tableName }) => tableName.includes(`.payments_${name}`)),
+        };
+      };
+
+      test('The request waits for the original_sql table, then the rollup is built from it', async () => {
+        const { mockDriver, post, jobs, waitForQueue, builds } = await setup();
+        // Both builds
+        mockDriver.slowQueryPattern = /CREATE TABLE/i;
+        mockDriver.slowQueryDelay = 300;
+
+        const posted = await jobs(await post('Payments.monthly'));
+        expect(posted.map(job => job?.table)).toEqual([
+          'stb_pre_aggregations.payments_main',
+          'stb_pre_aggregations.payments_monthly20201201',
+        ]);
+        expect(mockDriver.tablesReady).toEqual([posted[0]?.target]);
+
+        await waitForQueue();
+        expect(builds('main')).toHaveLength(1);
+        expect(builds('monthly').map(({ fromTable }) => fromTable)).toEqual([{ preAggTable: 'stb_pre_aggregations.payments_main' }]);
+        expect(mockDriver.tablesReady).toEqual(posted.map(job => job?.target));
+      });
+
+      test('No job is queued while the request is asked to wait', async () => {
+        const { mockDriver, post, waitForQueue, builds } = await setup();
+        // Longer than `continueWaitTimeout`
+        mockDriver.slowQueryPattern = /AS SELECT \* FROM foo_payments/i;
+        mockDriver.slowQueryDelay = 1500;
+
+        await expect(post('Payments.independent', 'Payments.monthly')).rejects.toEqual({ error: 'Continue wait' });
+        await waitForQueue();
+        expect(mockDriver.createdTables.map(({ tableName }) => tableName)).toEqual(['stb_pre_aggregations.payments_main']);
+
+        await post('Payments.independent', 'Payments.monthly');
+        await waitForQueue();
+        expect(builds('main')).toHaveLength(1);
+        expect(builds('independent')).toHaveLength(1);
+        expect(builds('monthly')).toHaveLength(1);
+      });
+
+      test('One request builds every partition of the original_sql pre-aggregation', async () => {
+        const { mockDriver, post, waitForQueue, builds } = await setup(true);
+        mockDriver.slowQueryPattern = /AS SELECT \* FROM foo_payments/i;
+        mockDriver.slowQueryDelay = 1500;
+
+        await expect(post('Payments.monthly')).rejects.toEqual({ error: 'Continue wait' });
+        await waitForQueue();
+        expect(builds('main').map(({ tableName }) => tableName).sort()).toEqual(
+          ['27', '28', '29', '30', '31'].map(day => `stb_pre_aggregations.payments_main202012${day}`)
+        );
+        expect(builds('monthly')).toHaveLength(0);
+      });
+
+      test('The request fails with the error of the original_sql build', async () => {
+        const { mockDriver, post, waitForQueue, builds } = await setup();
+        mockDriver.failQueryPattern = /AS SELECT \* FROM foo_payments/i;
+        mockDriver.shouldFailQuery = true;
+
+        await expect(post('Payments.monthly')).rejects.toMatchObject({ error: expect.stringContaining('Simulated datasource error') });
+        await waitForQueue();
+        expect(builds('monthly')).toHaveLength(0);
+      });
     });
   });
 
