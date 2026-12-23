@@ -1,6 +1,4 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest';
-
-import { RedshiftDriver } from '../../src/RedshiftDriver';
+import { RedshiftDriver } from '../src/RedshiftDriver';
 
 // Records the SQL instead of talking to Redshift. `SHOW` statements answer with
 // one external schema, table and column, everything else with no rows.
@@ -23,13 +21,21 @@ class TestRedshiftDriver extends RedshiftDriver {
 }
 
 describe('identifiers in SHOW statements', () => {
+  const originalDbName = process.env.CUBEJS_DB_NAME;
   let driver: TestRedshiftDriver;
 
   beforeEach(() => {
-    vi.stubEnv('CUBEJS_DB_NAME', 'my-database');
+    process.env.CUBEJS_DB_NAME = 'my-database';
     driver = new TestRedshiftDriver({ dataSource: 'default' });
+  });
 
-    return () => vi.unstubAllEnvs();
+  afterEach(async () => {
+    await driver.release();
+    if (originalDbName === undefined) {
+      delete process.env.CUBEJS_DB_NAME;
+    } else {
+      process.env.CUBEJS_DB_NAME = originalDbName;
+    }
   });
 
   test('getSchemas() quotes the database', async () => {

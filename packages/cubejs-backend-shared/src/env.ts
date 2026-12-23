@@ -1011,6 +1011,16 @@ const variables: Record<string, (...args: any) => any> = {
     .asInt(),
 
   /**
+   * Max time a streamed query result may go without a row, in seconds.
+   */
+  dbQueryStreamIdleTimeout: (): number => {
+    const value = get('CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT').asString();
+    return value
+      ? convertTimeStrToSeconds(value, 'CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT')
+      : variables.dbQueryTimeout();
+  },
+
+  /**
    * Max number of elements
    */
   usedPreAggregationCacheMaxCount: (): number => get('CUBEJS_USED_PRE_AGG_CACHE_MAX_COUNT')

@@ -931,7 +931,9 @@ export class BaseQuery {
     if (!this._subQueryDimensions) {
       // eslint-disable-next-line no-underscore-dangle
       this._subQueryDimensions = this.subQueryDimensionsFrom(
-        (fn, methodName) => this.collectFromMembers(false, fn, methodName)
+        (fn, methodName) => R.uniq(this.collectFromMembers(false, fn, methodName).concat(
+          this.collectFrom(this.joinMembersFromCustomSubQuery(), fn, [methodName, 'subqueryJoins'])
+        ))
       );
     }
     // eslint-disable-next-line no-underscore-dangle
@@ -4402,7 +4404,9 @@ export class BaseQuery {
     const names = aliased.length ?
       R.flatten(this.collectFromMembers(false, collect, cacheKey, m => !m.aliasPath, includeJoins)) :
       R.flatten(this.collectFromMembers(false, collect, cacheKey, undefined, includeJoins));
-    return R.uniq(names.concat(aliased.flatMap(member => {
+    // `subqueryJoins[].on` reads members too: the SQL API pushes `JOIN (...) ON ...` down as one query
+    const subQueryJoinValues = this.collectFrom(this.joinMembersFromCustomSubQuery(), collect, [cacheKey, 'subqueryJoins']);
+    return R.uniq(names.concat(subQueryJoinValues, aliased.flatMap(member => {
       const resolved = this.cubeEvaluator.resolveMemberPath(member.aliasPath);
       return this.evaluateSymbolSqlWithContext(
         () => R.flatten(this.collectFrom(

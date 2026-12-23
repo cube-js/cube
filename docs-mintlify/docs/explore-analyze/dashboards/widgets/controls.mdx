@@ -145,11 +145,11 @@ You choose which control types viewers can add, and on which fields. See
 Viewers add a control with **Add control** on the published dashboard. See
 [Adding a control on the published dashboard][ref-dynamic-controls-adding].
 
-### Promoting added controls to the dashboard {#promoting-added-controls}
+### Publishing added controls for all viewers {#promoting-added-controls}
 
-A viewer who can edit the dashboard's workbook can turn the controls they added
-into controls of the dashboard. See [Promoting added controls to the
-dashboard][ref-dynamic-controls-promoting].
+A viewer who can edit the dashboard's workbook can turn the controls they added,
+and their own presets, into controls of the dashboard. See [Publishing added
+controls and presets for all viewers][ref-dynamic-controls-promoting].
 
 ## Visibility
 
@@ -171,6 +171,40 @@ Set the visibility from the **Visibility** dropdown when editing the control. **
 <Warning>
 To keep a Hidden control's value out of a downloaded file, download the dashboard with the **Snapshot** layout, which captures only what the published dashboard shows. The [print version][ref-print-version] states every control holding a value in the summary line under the dashboard title, or under its tab's heading for a control placed in a tab, Hidden ones included, because those values still filter the printed data. A value a Hidden control takes from a [user attribute](/docs/explore-analyze/dashboards/widgets/filters#user-attribute-default), such as the viewer's region, therefore appears as text in the file.
 </Warning>
+
+## Controls while scrolling {#controls-while-scrolling}
+
+Controls stay within reach on a long dashboard. Once the first control on the dashboard scrolls past the top of the dashboard, a bar pinned across the top, the controls bar, shows a copy of every control the dashboard shows, including those further down that you haven't scrolled to yet. The controls themselves stay where they are, and the controls bar lies over the top of the dashboard, so no widget moves when the controls bar appears or goes. Scrolling further adds no control to the controls bar and takes none away. Once you scroll back up until no control is past the top, the controls bar goes away. There is nothing to set up: every control works this way, filters, time granularity switchers, field switchers, parent controls and the [Dynamic controls][ref-dynamic-controls] widget alike.
+
+A viewer's [own parent controls][ref-viewer-parent-controls-appear] appear in the controls bar too. In a Dynamic controls widget they appear with the widget. On a dashboard without one, the strip that holds them at the very top of the dashboard appears in the controls bar whole.
+
+A **Hidden** control never appears in the controls bar on the published dashboard, and a **Disabled** one appears there disabled ([Visibility](#visibility)). A control in a tab appears only while its tab is the one showing, so switching tabs swaps which controls the controls bar holds ([Controls in a tab][ref-controls-in-a-tab]).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64f06895-c913-4be0-af44-af09a60e9853/-/format/auto/-/quality/smart/controls-bar-pinned-light.png" alt="Published dashboard scrolled just past its top row, with all four of its controls, Order status, City, Shipping status and Payment status, narrowed in the controls bar pinned across the top" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bc59cac5-78fb-46c6-a1d6-5264ce2505ba/-/format/auto/-/quality/smart/controls-bar-pinned-dark.png" alt="Published dashboard scrolled just past its top row, with all four of its controls, Order status, City, Shipping status and Payment status, narrowed in the controls bar pinned across the top" />
+</Frame>
+
+A control in the controls bar is the same control as on the dashboard: a value picked in one shows in the other, and applies to the charts as it would from the dashboard. That includes a value the [dashboard agent][ref-dashboard-agent] applies.
+
+How the controls bar fits its controls depends on how many there are and on the window's width:
+
+- **Full while they fit on one line.** The controls in the controls bar show in full, each at the width it has on the dashboard, in the order you read the dashboard: top to bottom, then left to right. On a phone too, a dashboard whose only control is a filter, a switcher or a parent control shows it this way.
+- **Narrowed once they don't.** When the controls no longer fit on one line at their widths on the dashboard, each one in the controls bar is drawn at its narrowest width: 2 of the dashboard's columns, the narrowest a control can be [resized to][ref-widget-size], or its own width on the dashboard when that is narrower. A Dynamic controls widget keeps its width. While they fit on one line this way, they all show on it, still in the order you read the dashboard. Widen the window until they fit at their widths on the dashboard, and each takes that width again.
+- **One row that expands once they don't fit even narrowed, on a page 920 pixels wide or more.** When the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar stays one row tall, its controls still narrowed. Controls that are set come first, then the others, each group in the order you read the dashboard. A control is set when it's a filter or parent control holding a value, or a time granularity switcher or field switcher on a value other than its default. A Dynamic controls widget never counts as set, whatever values its controls hold. The controls that don't fit on the row are counted in **…and N more controls** at its end. Press **…and N more controls** to show every control, narrowed, in the order you read the dashboard, on as many rows as they need, and **Show less** to fold the controls bar back to one row.
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b3d9602-658b-4b5f-bafe-dfe5a0a29e2e/-/format/auto/-/quality/smart/controls-bar-collapsed-light.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f66afb76-3a77-4a34-bbb8-82e12259b382/-/format/auto/-/quality/smart/controls-bar-collapsed-dark.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
+  </Frame>
+- **One control and a +N controls button on a page less than 920 pixels wide.** When the page is less than 920 pixels wide, such as on a phone, and the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar shows one control, narrowed: the first one that is set, as defined above, or the first control when none is. Beside it, a **+N controls** button counts the controls it leaves out. Press the button to open a tray headed **Controls** at the bottom of the screen that lists every control in the controls bar, in the order you read the dashboard.
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a5412c30-4ad7-43c8-97f3-717d4d0db45a/-/format/auto/-/quality/smart/controls-bar-phone-tray-light.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb1e1257-ab7a-405a-b639-63bd2d023fb8/-/format/auto/-/quality/smart/controls-bar-phone-tray-dark.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
+  </Frame>
+
+The controls bar shows on the published dashboard, on **Pause** in [presentation mode][ref-presentation], and in [embedded dashboards][ref-embedding], where it sits at the top of the embedded dashboard, inside its frame. It is never drawn in a PNG or PDF download, a scheduled delivery, the [print version][ref-print-version] or a presentation slide.
+
+In the dashboard builder, the canvas has the same controls bar. Since the builder shows **Hidden** controls, they appear in its controls bar too. A control in the builder's controls bar takes values but can't be edited: it has no gear menu and no delete button, and its icons open no editor. Edit the control on the canvas. In the **Mobile (414px)** device preview, the builder's controls bar works as on a page less than 920 pixels wide, with one control and the **+N controls** button.
 
 ## Clearing and resetting
 
@@ -287,3 +321,8 @@ names exactly one semantic view. See [Charts on advanced queries][ref-advanced-q
 [ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-advanced-queries-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
+[ref-viewer-parent-controls-appear]: /docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear
+[ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-presentation]: /docs/explore-analyze/dashboards/presentation-mode#presentation
+[ref-embedding]: /embedding/iframe/dashboards
+[ref-widget-size]: /docs/explore-analyze/dashboards/widgets#widget-size

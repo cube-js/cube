@@ -323,8 +323,13 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
    * @override
    */
   public override async testConnection() {
-    const conn = await this.pool.acquire();
-    await this.pool.release(conn);
+    // pool.acquire() would retry a failed connection and report its own timeout instead of the actual error.
+    // Outside the pool nothing limits the connect time, so a host that never answers needs an explicit timeout.
+    const conn = await this.createConnection({
+      connectionTimeoutMillis: this.acquireTimeoutMillis,
+      ...this.poolConfig,
+    }, this.poolName);
+    await conn.end();
   }
 
   public override async stream(

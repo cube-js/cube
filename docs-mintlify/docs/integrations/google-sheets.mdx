@@ -54,8 +54,7 @@ signed in to several Google accounts in the browser, see
   <img src="https://static.cube.dev/docs/integrations/google-sheets/sign-in.png" alt="Cube for Sheets pane before sign-in with the Log in to continue headline and the Log in to Cube button" />
 </Frame>
 
-In the window that opens, sign in to Cube if asked and click **Authorize**. The
-window closes by itself.
+In the window that opens, sign in to Cube if asked and click **Authorize**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/20a4c802-9a52-4af2-99a2-032f8a036a45/-/format/auto/-/quality/smart/sheets-authorize-light.png" alt="Authorize Cube for Sheets to access Cube window listing what the add-on will be able to do, with the Cancel and Authorize buttons" />
@@ -80,9 +79,9 @@ add-on works only with [views][ref-views], not cubes. You build the exploration 
 the editor, on four tabs: **Pivot**, **Filters**, **Limit & Order** and
 **Display**.
 
-If the view defines [`default_ui_filters`][ref-default-ui-filters], they are added
-to the exploration as soon as you select the view, the same way they are in Cube
-workbooks. You can change or remove them.
+If the view defines [`default_ui_filters`][ref-default-ui-filters], the
+exploration starts with them, as a Cube workbook does. You can change or remove
+them.
 
 On the **Pivot** tab, click members to add them to **Rows** and **Measures**, or
 drag a member onto **Rows**, **Columns**, **Measures** or **Filters**. Drag members
@@ -106,7 +105,7 @@ Use the **Limit & Order** tab to sort the data and limit the number of rows.
   <img src="https://static.cube.dev/docs/integrations/google-sheets/limit-and-order-v3.png" alt="Limit & Order tab of the Cube for Sheets pane with the row limit and Count sorted from 9 to 0, next to the re-sorted result on the sheet" />
 </Frame>
 
-The add-on runs the query and updates the sheet after every change. Until the
+With auto-run on, the add-on runs the query and updates the sheet after every change. Until the
 first run, the exploration follows your selection, so you can still change where it
 starts. If the cells it would cover already hold content, the add-on asks before
 overwriting them. To make the sheet update faster, serve the view's queries from
@@ -124,14 +123,11 @@ on by default.
 ### Save the exploration
 
 When the exploration is ready, click **Save** to add it to your
-[workspace][ref-explorations]. To save it into a folder, pick one where you have
-[**Can edit**][ref-folder-permissions] or **Full access**: the folder's
+[workspace][ref-explorations]. To save it into a folder, pick one whose
 **Your access** on the [**Workspace** page][ref-workspace-columns] shows **Edit**
-or **Full**. The exploration keeps its query and its **Display** options, such as
-measure position and totals, on every **Refresh**. To discard an unsaved exploration instead, choose
-**Delete exploration** from the editor's **⋮** menu. On a saved exploration,
-**Delete exploration** deletes it permanently for everyone who can see it: it
-doesn't go to the [Trash][ref-trash].
+or **Full** (see [folder permissions][ref-folder-permissions]). The exploration
+keeps its query and its **Display** options, such as measure position and totals,
+on every **Refresh**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4721e804-c721-4ac5-893c-534ca3c2c6a6/-/format/auto/-/quality/smart/sheets-save-exploration-light.png" alt="Save exploration dialog of the Cube for Sheets pane with the name Orders in top cities and the Sales folder selected in the folder picker" />
@@ -142,15 +138,13 @@ doesn't go to the [Trash][ref-trash].
 
 When a dimension is on **Columns**, the **Measure position** option on the
 **Display** tab controls how measures are laid out. With **After columns**, the
-default, each column value heads a group of all measures:
-`completed: [Count, Completed Count] | processing: [Count, Completed Count]`.
+default, each column value heads a group of all measures.
 
 <Frame caption="After columns">
   <img src="https://static.cube.dev/docs/integrations/google-sheets/measure-position-after-columns-v2.png" alt="Display tab of the Cube for Sheets pane with Measure position set to After columns, next to a sheet where each status heads its Count and Completed Count columns" />
 </Frame>
 
-With **Before columns**, each measure heads a group of all column values:
-`Count: [completed, processing] | Completed Count: [completed, processing]`.
+With **Before columns**, each measure heads a group of all column values.
 
 <Frame caption="Before columns">
   <img src="https://static.cube.dev/docs/integrations/google-sheets/measure-position-before-columns-v2.png" alt="Display tab of the Cube for Sheets pane with Measure position set to Before columns, next to a sheet where each measure heads its status columns" />
@@ -166,18 +160,17 @@ tab.
 ### Column totals
 
 To add a bold **Total** row at the bottom of the exploration, turn on **Column
-totals** on the **Display** tab. The row has one total per measure column, and each
-pivot column gets its own total. The switch needs a measure in the query. With
-measures on **Rows**, you get one **Total** row per measure. If there's also no
-dimension on **Rows**, you get no **Total** row, since each row already holds one
-measure's values.
+totals** on the **Display** tab. The row has one total per measure column, and
+each pivot column gets its own total. The switch needs a measure in the query.
+With measures on **Rows**, you get one **Total** row per measure, as long as a
+dimension is on **Rows** too. Without one, each row already holds one measure's
+values, so you get no **Total** row.
 
-Each total comes from a separate query, not a sum of the cells on the sheet. So an
-average totals to the average over the whole result, and a count-distinct to the
-distinct count. Totals cover the query's full result, even with a row limit.
-Dimension filters apply to totals. Measure filters don't, because they filter the
-rows of the result, and a total isn't one of them. So a total also includes the
-groups a measure filter hides.
+Each total comes from a separate query, not a sum of the cells on the sheet. So
+an average totals to the average over the whole result, and a count-distinct to
+the distinct count. Totals cover the query's full result, even with a row limit.
+Dimension filters apply to totals, but measure filters don't, so a total also
+includes the groups a measure filter hides.
 [Calculations][ref-calculated-fields] based on window functions, such as running
 totals, get no total, the same as in Cube [workbook totals][ref-workbook-totals].
 
@@ -205,8 +198,7 @@ of the whole result.
 
 When you open the add-on, the pane shows the spreadsheet's home. It lists every
 exploration placed in the spreadsheet, grouped by sheet, with its range and when it
-last refreshed, except one in the [Trash][ref-trash]: it's listed again once
-it's restored. An exploration can be placed several times: on different sheets,
+last refreshed, except those in the [Trash][ref-trash]. An exploration can be placed several times: on different sheets,
 at different cells, and in Google Sheets and Excel at once. A placement keeps
 working after you rename its sheet or the spreadsheet.
 
@@ -263,8 +255,8 @@ saved** label under its sheet. Click it to continue where you left off, then cli
 
 When someone edits cells of a placement by hand, its range turns red and shows a
 pencil icon, on the home and in the picker at the top of the pane. To restore the
-exploration's data, refresh it. Refreshing overwrites the edits, so copy them
-somewhere else first to keep them.
+exploration's data, refresh it. This overwrites the edits, so copy any you want to
+keep first.
 
 <Frame>
   <img src="https://static.cube.dev/docs/integrations/google-sheets/typed-over-range-v2.png" alt="Spreadsheet home of the Cube for Sheets pane with a placed exploration whose range is red with a pencil icon, and its tooltip: Someone typed over these cells" />
@@ -275,25 +267,27 @@ somewhere else first to keep them.
 To show the filters behind the data on the sheet itself, turn on **Show applied
 filters in reports** in the [add-on settings](#change-add-on-settings). The add-on
 then adds a summary of active filters above the table and marks each filtered
-column with (filtered) in its header. It does this when it places an exploration
-and on each **Refresh**, so refresh placed explorations to apply a change.
+column with (filtered) in its header. A change to the switch reaches a placed
+exploration on its next **Refresh**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3d48a914-1d79-41c2-9438-4e3a44e25674/-/format/auto/-/quality/smart/sheets-applied-filters-on-sheet-light.png" alt="Placed exploration with the Active filters summary above the table and (filtered) in the Users City header, next to the Display tab of the Cube for Sheets pane with Applied filters set to Show" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0fa9200c-676b-4c39-86b6-89d2ca81b04d/-/format/auto/-/quality/smart/sheets-applied-filters-on-sheet-dark.png" alt="Placed exploration with the Active filters summary above the table and (filtered) in the Users City header, next to the Display tab of the Cube for Sheets pane with Applied filters set to Show" />
 </Frame>
 
-Until you change that switch, it follows the default an admin sets for everyone
-under **Admin → Settings → Spreadsheet add-ins**. It's off by default.
+Until you change the switch, your setting follows the default an admin sets for everyone
+under **Admin → Settings → Spreadsheet add-ins**. That default is off until an admin turns it on.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bef9770f-903d-4544-924b-5f80f398c6e7/-/format/auto/-/quality/smart/excel-applied-filters-setting-light.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/46b420ae-54cc-41a0-93f0-ceac38a73a7a/-/format/auto/-/quality/smart/excel-applied-filters-setting-dark.png" alt="Spreadsheet add-ins section of the admin settings with the Show applied filters in reports switch" />
 </Frame>
 
-To override your setting for one exploration, wherever it's placed, set **Applied
-filters** on its **Display** tab to **Show** or **Hide**. **Default** follows your
-setting. The control is available once the exploration has filters.
+To override your setting for one exploration, wherever it's placed, set
+**Applied filters** on its **Display** tab to **Show** or **Hide**. To make the
+exploration follow your setting again, pick **Default**. Its label shows what the
+exploration then inherits: **Default (show)** or **Default (hide)**. The control is
+available once the exploration has filters.
 
 ### Ask for access to a shared exploration
 
@@ -305,6 +299,30 @@ doesn't show the exploration's title or data.
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c4e4c0c0-be3c-46e8-9124-94ea38739162/-/format/auto/-/quality/smart/sheets-no-access-light.png" alt="Spreadsheet home of the Cube for Sheets pane with a note that the selected cells come from an exploration you don't have access to, naming its owner" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2516fdb9-b44e-41c2-bde2-ee4329e0ae95/-/format/auto/-/quality/smart/sheets-no-access-dark.png" alt="Spreadsheet home of the Cube for Sheets pane with a note that the selected cells come from an exploration you don't have access to, naming its owner" />
 </Frame>
+
+### Delete or detach an exploration
+
+To delete a saved exploration so that you can still restore it, select **Move to
+Trash** in its row menu (**⋮**) on the **Workspace** page
+([details][ref-move-to-trash]).
+
+In the add-on, **Delete** deletes a saved exploration permanently, for everyone who
+can see it. It doesn't go to the [Trash][ref-trash]. You'll find **Delete** in the
+editor's **⋮** menu and in the **⋮** menu on the exploration's row on the home.
+
+To discard an exploration you haven't saved, choose **Delete exploration** from the
+editor's **⋮** menu.
+
+To take an exploration off this spreadsheet but keep it saved, choose **Detach
+exploration** from the editor's **⋮** menu. You can place it again from **Browse
+all explorations**.
+
+{/* TODO: screenshot — the editor's ⋮ menu of a saved exploration with Delete and Detach exploration */}
+
+When you delete or detach an exploration in the add-on, it offers to clear the data
+the exploration wrote on the sheet.
+
+{/* TODO: screenshot — the add-on's prompt offering to clear the data a deleted or detached exploration wrote on the sheet */}
 
 ## Change add-on settings
 
@@ -333,14 +351,16 @@ The chat pane is currently in preview, and the tools it can call may still chang
 </Warning>
 
 In the chat pane, the agent answers questions about your data and acts on the
-spreadsheet. To open the chat pane, open the menu at the top right of the pane and
-click **New chat**. Ask the agent to run a query and place the result, place a
-saved exploration, or refresh, save, or clear a placement. It can read cells on the
-sheet and create, rename, or delete sheets. It can also organize your saved
-explorations into [folders][ref-folders]. Deleting a folder from chat moves it to
-the [Trash][ref-trash] with everything inside it, so you can restore it
-([details][ref-deleting-folders]). You can run your team's
-[skills][ref-skills] here the same way as in Analytics Chat.
+spreadsheet. To open it, open the menu at the top right of the pane and click
+**New chat**. Ask the agent to run a query and place the result, place a saved
+exploration, or refresh, save, or clear a placement. It can read cells and create,
+rename, or delete sheets. It can also organize your saved explorations into
+[folders][ref-folders]. A folder it deletes goes to the [Trash][ref-trash] with
+everything inside it ([details][ref-deleting-folders]).
+
+You can run your team's [skills][ref-skills] here the same way as in Analytics
+Chat. In the add-on, the agent can't build workbooks or dashboards or change the
+data model. It does the steps it can and tells you which steps need Cube.
 
 <iframe
   width="100%"
@@ -353,7 +373,7 @@ the [Trash][ref-trash] with everything inside it, so you can restore it
 />
 
 To ask about an exploration, drag it from the spreadsheet's home onto the chat
-composer. It's attached as context for your next question.
+composer.
 
 The agent asks you to confirm before it writes over occupied cells, refreshes cells
 someone edited by hand, clears a placement, or renames or deletes a sheet. Folder
@@ -368,11 +388,11 @@ Answers are tables, not charts.
 </Frame>
 
 To reopen a past conversation, open the menu at the top right of the pane and click
-**Chat History**. It lists every conversation you've had in the add-on on this
-deployment, from any device. Admins and anyone with the **Access chat history**
-permission can read them on **Monitoring → [Chat history][ref-chats-history]**. In
-Cube, they don't appear in **Recent chats** in the main sidebar or in a chat panel's
-**Chat history**, but the [search dialog][ref-analytics-chat-history] finds them.
+**Chat History**. It lists your conversations in the add-on on this deployment,
+from any device. In Cube, the [search dialog][ref-analytics-chat-history] finds
+them, but **Recent chats** and a chat panel's **Chat history** don't list them.
+Admins and anyone with the **Access chat history** permission can read them on
+**Monitoring → [Chat history][ref-chats-history]**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1a02899e-6dd7-470c-8765-1f4cec785d76/-/format/auto/-/quality/smart/sheets-chat-history-light.png" alt="Chats list of the Cube for Sheets pane with today's conversations" />
@@ -382,9 +402,9 @@ Cube, they don't appear in **Recent chats** in the main sidebar or in a chat pan
 ## Limitations
 
 - Google Sheets doesn't tell the add-on when you select another cell, so the cell
-  address at the top of the editor can be up to a couple of seconds behind your
-  selection. Before you start or move an exploration, click the target button next
-  to the address to read your selection now.
+  address at the top of the editor can lag your selection by a couple of seconds.
+  Before you start or move an exploration, click the target button next to the
+  address to read your selection now.
 - A placement is anchored to a fixed cell. When you insert rows or columns above or
   to the left of it, the data moves but the anchor doesn't, so the next refresh
   writes to the old cell. To fix it, open the exploration in the pane, select the
@@ -395,6 +415,9 @@ Cube, they don't appear in **Recent chats** in the main sidebar or in a chat pan
   it, and the pane says so. Open the spreadsheet in a browser profile or a private
   window signed in to only that account. Or sign out of all Google accounts, sign
   in with that account first, and reload the spreadsheet.
+- The folder picker also lists folders you can only view. Saving an exploration
+  into one of them fails with "You do not have permission to access this folder".
+  Pick a folder as [Save the exploration](#save-the-exploration) describes.
 
 
 [link-marketplace-listing]: https://workspace.google.com/marketplace/app/cube_cloud_for_sheets/641460343379
@@ -411,6 +434,7 @@ Cube, they don't appear in **Recent chats** in the main sidebar or in a chat pan
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
 [ref-trash]: /docs/organize-content/trash
+[ref-move-to-trash]: /docs/organize-content/trash#moving-to-the-trash
 [ref-skills]: /docs/explore-analyze/skills
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions

@@ -517,9 +517,8 @@ templates depend on the security context.
 | ---------------- | ------- |
 | `true`, `false`  | `false` |
 
-<Warning>
-Data models run in one JavaScript realm, which differs from a realm per data
-model in these ways:
+With this variable set to `true`, data models run in one JavaScript realm,
+which differs from a realm per data model in these ways:
 
 - Built-in objects (`Object`, `Array`, `JSON`, ...) are shared, so a data model
   that changes them, e.g., by adding to `Array.prototype`, affects every
@@ -535,7 +534,6 @@ model in these ways:
   indirect eval (`(0, eval)(...)`) and a function constructor reached through a
   prototype (`(function () {}).constructor`) run in the shared global scope,
   where they don't.
-</Warning>
 
 ### `CUBEJS_MAX_COMPILED_MEMBERS`
 
@@ -759,9 +757,9 @@ How long a query to a data source, or a pre-aggregation build, may run before
 Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
 [Model configuration][ref-model-config-query-timeout].
 
-| Possible values                                                       | Default |
-| --------------------------------------------------------------------- | ------- |
-| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
+| Possible values                                                                       | Default |
+| ------------------------------------------------------------------------------------- | ------- |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
 
 The `executionTimeout` queue option in the
 [`orchestrator_options`][ref-config-orchestrator-options] configuration option
@@ -898,18 +896,18 @@ The longest wait between two checks of a running query's status on Amazon
 Athena, Google BigQuery and Dremio. Cube waits longer after each check, up to
 this value.
 
-| Possible values                                          | Default |
-| -------------------------------------------------------- | ------- |
-| A number of seconds, or a duration such as `5s` or `1m`  | `5s`    |
+| Possible values                                                                      | Default |
+| ------------------------------------------------------------------------------------ | ------- |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `5s` | `5s`    |
 
 ### `CUBEJS_DB_POLL_TIMEOUT`
 
 How long Cube checks a running query's status on Amazon Athena, Google BigQuery
 and Dremio before it gives up on the query.
 
-| Possible values                                          | Default                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------- |
-| A number of seconds, or a duration such as `10m` or `1h` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
+| Possible values                                                                       | Default                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `10m` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
 
 ### `CUBEJS_DB_PORT`
 
@@ -940,6 +938,17 @@ Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies
 | Possible values | Default |
 | --------------- | ------- |
 | A whole number  | `8192`  |
+
+### `CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`
+
+How long a streamed query's result may go without a new row before Cube closes
+the stream with an error, e.g., for the [SQL API's streaming][ref-sql-api-streaming].
+The time counts from when the query is queued, so it also covers the wait for
+the first rows. It applies to every data source.
+
+| Possible values                                                           | Default                          |
+| ------------------------------------------------------------------------- | -------------------------------- |
+| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `CUBEJS_DB_QUERY_TIMEOUT` value  |
 
 ### `CUBEJS_DB_SCHEMA`
 
@@ -1700,10 +1709,14 @@ The path to the JSON key file of a service account.
 
 ### `CUBEJS_DB_BQ_LOCATION`
 
-The [location][bq-docs-regional-locations] Cube runs BigQuery jobs in. Set it
-when your datasets aren't in the `US` multi-region and Cube creates a
-pre-aggregation dataset in BigQuery. See [Dataset was not found in location
-US](/admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us).
+The [location][bq-docs-locations] where Cube runs BigQuery jobs and creates the
+pre-aggregation dataset. Cube creates that dataset only for [pre-aggregations
+it writes to BigQuery][ref-ds-bigquery-read-only]: ones with
+[`external: false`][ref-preagg-external], and, with
+[`CUBEJS_DB_BQ_READ_ONLY=false`](#cubejs_db_bq_read_only), ones stored in Cube
+Store. If your datasets aren't in the `US` multi-region, set it to their
+location. Otherwise those builds fail with [`Dataset was not found
+in location US`][ref-ds-bigquery-location-us].
 
 | Possible values                                   | Default |
 | ------------------------------------------------- | ------- |
@@ -1722,24 +1735,23 @@ the project of the credentials.
 
 Whether Cube builds pre-aggregations stored in Cube Store without creating
 datasets or tables in BigQuery. For those pre-aggregations, the service account
-then needs no **BigQuery Data Editor**. Set it to `false` to write each of them
-to a BigQuery table first. Turning it
-off doesn't fix `Response too large to return`: configure an export bucket
-instead. See [read-only mode][ref-bq-read-only].
-
-With [multiple data sources][ref-bq-multiple-data-sources], a named BigQuery
-data source reads `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` instead.
-Pre-aggregation builds over a [dedicated
-connection][ref-bq-pre-aggregations-credentials] read
-`CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` instead, or
-`CUBEJS_DS_<NAME>_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a named data source.
-The `readOnly` option that [`driver_factory`][ref-bq-driver-factory] returns
-takes precedence over these variables, and `read_only: true` on a
-pre-aggregation takes precedence over both.
+then needs no **BigQuery Data Editor**. Set it to `false` only to build them
+through BigQuery tables, which needs that role. Turning it off
+doesn't fix [`Response too large to return`][ref-ds-bigquery-response-too-large]:
+configure [an export bucket](#cubejs_db_export_bucket) instead. See [read-only
+mode][ref-ds-bigquery-read-only].
 
 | Possible values | Default |
 | --------------- | ------- |
 | `true`, `false` | `true`  |
+
+Each prefixed form, such as `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` for a named data
+source or `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a [dedicated
+pre-aggregation connection][ref-preagg-data-source], has its own `true` default and
+doesn't inherit this variable's value. The `readOnly` option that
+[`driver_factory`][ref-config-driver-factory] returns takes precedence over
+these variables, and [`read_only: true`][ref-preagg-read-only] on a
+pre-aggregation takes precedence over both.
 
 ## Hive
 
@@ -2298,14 +2310,10 @@ exactly like the SQL result, and scheduled refresh warms it without querying the
 database. Without it, local keys are computed from the current time on every
 check.
 
-<Warning>
-
-Cube trusts each machine's clock, so they all have to agree. Set this variable
+Cube trusts each machine's clock, so the clocks have to agree. Set this variable
 to the same value on every API instance and refresh worker and keep them
 synchronized with NTP. Instances on opposite sides of an interval boundary
 compute different refresh keys, which can build the same pre-aggregation twice.
-
-</Warning>
 
 ### `CUBEJS_ROLLUP_ONLY`
 
@@ -4481,7 +4489,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [aws-docs-irsa]: https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html
 [aws-docs-regions]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-available-regions
 [aws-docs-vpc-endpoints]: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html
-[bq-docs-regional-locations]: https://cloud.google.com/bigquery/docs/locations#regional-locations
+[bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
 [databricks-catalog]: https://docs.databricks.com/en/data-governance/unity-catalog/create-catalogs.html
 [databricks-docs-dbfs]: https://docs.databricks.com/data/databricks-file-system.html#mount-object-storage-to-dbfs
 [databricks-docs-pat]: https://docs.databricks.com/dev-tools/api/latest/authentication.html#token-management
@@ -4571,10 +4579,9 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-dev-mode]: /admin#development-mode
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
-[ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
-[ref-bq-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
-[ref-bq-pre-aggregations-credentials]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
-[ref-bq-driver-factory]: /reference/configuration/config#driver_factory
+[ref-ds-bigquery-location-us]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
+[ref-ds-bigquery-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
+[ref-ds-bigquery-response-too-large]: /admin/connect-to-data/data-sources/google-bigquery#response-too-large-to-return
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page
@@ -4613,8 +4620,10 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-preagg-external]: /reference/data-modeling/pre-aggregations#external
 [ref-preagg-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-preagg-limitations]: /docs/pre-aggregations/refreshing-pre-aggregations#limitations
+[ref-preagg-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-preagg-union-source]: /reference/data-modeling/pre-aggregations#union_with_source_data
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-tracing]: /admin/connect-to-data/query-tracing

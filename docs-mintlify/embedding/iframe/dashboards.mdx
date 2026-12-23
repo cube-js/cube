@@ -337,7 +337,7 @@ and dashboard export](#allow-csv-export).
 `showDashboardEditButton` can only hide the Edit action. It never shows Edit to
 a viewer without edit permission. In Creator Mode, it also hides the [Dynamic
 controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls)
-widget's **Promote to dashboard** button.
+widget's **Publish for all viewers** button.
 
 The Creator Mode workbook header, with the workbook name, tabs, **Publish** and
 **Share**, is a separate header. Its back button has its own switch,
@@ -371,9 +371,15 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 Without the parameter, or with any other value, the embed doesn't refresh on
 its own. It works the same with private and signed embedding, and in
 [Creator Mode](/embedding/iframe/creator-mode) dashboards. Like the header
-parameters, it is kept for the life of the embed. An embedded dashboard has no
-**Live refresh** or **Stop live refresh** item: your page's `src` decides
-whether it refreshes.
+parameters, it is kept for the life of the embed.
+
+An embedded dashboard has no **Live refresh** or **Stop live refresh** item.
+
+In an embedded published dashboard, a chart's
+[freshness indicator](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance)
+has no **Refresh** either, so your page decides when the charts refresh. To
+refresh them on demand, for example after your app changes the data, send the
+[`cube:action:refresh`](/embedding/iframe/events#cube-action-refresh) action.
 
 ## Set the language
 

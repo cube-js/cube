@@ -50,13 +50,13 @@ flowchart LR
 
 ## Prerequisites
 
-- A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
-  Monitoring integrations aren't available on Shared deployments; to use them,
+- A deployment of the Cluster or Multi-cluster [type][ref-deployment-types].
+  Monitoring integrations aren't available on Single-instance deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
 - On some accounts, monitoring integrations work only on deployments that run on
   [single-tenant infrastructure][ref-infrastructure]. On other deployments, the
   **Monitoring integrations** page shows _This feature is available only for
-  deployments with dedicated infrastructure_; see
+  deployments with single-tenant infrastructure_; see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -213,8 +213,8 @@ export sends before you point it at your tool. To read them, open the
 **Resources & logs**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2679c039-3516-4f96-a633-e51a7e2585cd/-/format/auto/-/quality/smart/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/995dbaf7-d055-4fcc-9efd-b4e18163811d/-/format/auto/-/quality/smart/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
 </Frame>
 
 ## Export logs
@@ -808,7 +808,7 @@ Cube checks `vector.toml` during each build and fails the build when the file:
 
 The build log names the problem. Fix the file and commit it again.
 
-### `This feature is available only for deployments with dedicated infrastructure` {#dedicated-infrastructure-only}
+### `This feature is available only for deployments with single-tenant infrastructure` {#dedicated-infrastructure-only}
 
 The **Monitoring integrations** page shows this message when your account can use
 monitoring integrations only on [single-tenant infrastructure][ref-infrastructure].

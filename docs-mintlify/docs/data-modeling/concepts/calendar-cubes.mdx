@@ -341,7 +341,9 @@ models a 4-5-4 retail calendar in full.
 it declares that granularity.** A rollup with `granularity: month` is built from
 `fiscal_month_start` and serves monthly queries. Cube never derives an overridden
 granularity from a finer one, so monthly queries don't match a `day` rollup and go
-to the data source.
+to the data source. With
+[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] turned off, the
+`month` rollup serves only queries without a date range.
 
 ### Naming a granularity defined with `sql`
 
@@ -500,6 +502,7 @@ measures][ref-matching-time-shift].
 [ref-recipe-custom-granularity]: /recipes/data-modeling/custom-granularity
 [ref-recipe-custom-calendar]: /recipes/data-modeling/custom-calendar
 [ref-pre-aggregations]: /docs/pre-aggregations/matching-pre-aggregations
+[ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-join-alias]: /reference/data-modeling/joins#alias

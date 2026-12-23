@@ -30,7 +30,7 @@
     "build": "rm -rf dist && npm run tsc",
     "tsc": "tsc",
     "watch": "tsc -w",
-    "unit": "vitest run test/unit"
+    "unit": "jest --forceExit --verbose dist/test"
   },
   "dependencies": {
     "@aws-sdk/client-redshift": "^3.22.0",
@@ -42,11 +42,15 @@
   "license": "Apache-2.0",
   "devDependencies": {
     "@cubejs-backend/linter": "1.8.46",
+    "@types/jest": "^29",
     "@types/node": "^22",
-    "typescript": "~6.0.3",
-    "vitest": "^4"
+    "jest": "^29",
+    "typescript": "~6.0.3"
   },
   "publishConfig": {
     "access": "public"
+  },
+  "jest": {
+    "testEnvironment": "node"
   }
 }

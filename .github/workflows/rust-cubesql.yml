@@ -200,6 +200,13 @@ jobs:
           CARGO_BUILD_TARGET: ${{ matrix.target }}
         working-directory: ./packages/cubejs-backend-native
         run: yarn run native:build-debug
+      # Once is enough: the Rust tests depend on neither Python nor the architecture
+      - name: Rust unit tests
+        if: (matrix.target == 'x86_64-unknown-linux-gnu' && matrix.python-version == 'fallback')
+        env:
+          CARGO_BUILD_TARGET: ${{ matrix.target }}
+        working-directory: ./packages/cubejs-backend-native
+        run: cargo test --locked --lib
       - name: Setup cross compilation
         if: (matrix.target == 'aarch64-unknown-linux-gnu')
         run: echo "PYO3_CROSS_PYTHON_VERSION=${{ matrix.python-version }}" >> "$GITHUB_ENV"

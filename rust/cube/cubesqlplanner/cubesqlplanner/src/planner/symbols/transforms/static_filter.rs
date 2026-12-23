@@ -132,7 +132,8 @@ impl Specializer {
     // `case` without the branches the node's filters rule out; `None` when they
     // leave its switch unrestricted.
     fn reachable_case(&self, case: &Case) -> Option<Case> {
-        let switch = case.case_switch_dimension()?;
+        // `allowed_values` holds the members behind the references.
+        let switch = case.case_switch_dimension()?.resolve_reference_chain();
         case.keep_values(self.inputs.allowed_values.get(&switch)?)
     }
 
