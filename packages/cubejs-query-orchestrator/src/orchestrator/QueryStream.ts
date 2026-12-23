@@ -1,10 +1,16 @@
 import * as stream from 'stream';
 import { getEnv } from '@cubejs-backend/shared';
 
+/**
+ * The idle timeout destroys the stream with an error, maybe before a reader has subscribed. QueryCache's
+ * streamHandler listens for 'error' from the start, so it doesn't become an uncaught exception.
+ */
 export class QueryStream extends stream.Transform {
-  private timeout = 5 * 60 * 1000;
+  private timeout = getEnv('dbQueryStreamIdleTimeout') * 1000;
 
   private timer: NodeJS.Timeout | null = null;
+
+  private lastActivity = Date.now();
 
   public queryKey: string;
 
@@ -55,8 +61,8 @@ export class QueryStream extends stream.Transform {
       this.counter++;
     } else {
       this.counter = 0;
-      this.debounce();
     }
+    this.lastActivity = Date.now();
     callback(null, row);
   }
 
@@ -71,15 +77,19 @@ export class QueryStream extends stream.Transform {
     callback(error);
   }
 
-  /**
-   * Reset destroyer timeout.
-   */
   public debounce() {
     if (this.timer) {
       clearTimeout(this.timer);
     }
+    const left = this.timeout - (Date.now() - this.lastActivity);
     this.timer = setTimeout(() => {
-      this.destroy();
-    }, this.timeout);
+      // Rows only move lastActivity: re-arming the timer on every row would be too expensive
+      if (Date.now() - this.lastActivity < this.timeout) {
+        this.debounce();
+        return;
+      }
+      const seconds = Math.round(this.timeout / 1000);
+      this.destroy(new Error(`Query stream received no rows for ${seconds} seconds and was closed`));
+    }, Math.max(left, 0));
   }
 }

@@ -939,6 +939,17 @@ Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies
 | --------------- | ------- |
 | A whole number  | `8192`  |
 
+### `CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`
+
+How long a streamed query's result may go without a new row before Cube closes
+the stream with an error, e.g., for the [SQL API's streaming][ref-sql-api-streaming].
+The time counts from when the query is queued, so it also covers the wait for
+the first rows. It applies to every data source.
+
+| Possible values                                                           | Default                          |
+| ------------------------------------------------------------------------- | -------------------------------- |
+| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `CUBEJS_DB_QUERY_TIMEOUT` value  |
+
 ### `CUBEJS_DB_SCHEMA`
 
 The schema of the data source. The [`/v1/data-sources`][ref-rest-data-sources]
