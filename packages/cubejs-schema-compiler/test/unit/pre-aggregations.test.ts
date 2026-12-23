@@ -5,6 +5,9 @@ import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
 import { CubeStoreQuery, MysqlQuery, PostgresQuery, queryClass, QueryFactory } from '../../src';
+import { BigqueryQuery } from '../../src/adapter/BigqueryQuery';
+import { ClickHouseQuery } from '../../src/adapter/ClickHouseQuery';
+import { MongoBiQuery } from '../../src/adapter/MongoBiQuery';
 import { RedshiftQuery } from '../../src/adapter/RedshiftQuery';
 import {
   FullPreAggregationDescription,
@@ -32,6 +35,55 @@ class OpenedPostgresQuery extends PostgresQuery {
 }
 
 describe('pre-aggregations', () => {
+  // A dialect whose casts cut bounds to milliseconds gains nothing from finer ones
+  it.each([
+    [PostgresQuery, 'created_at', 6],
+    [RedshiftQuery, 'created_at', 6],
+    [MysqlQuery, 'created_at', 6],
+    [BigqueryQuery, 'created_at', 6],
+    [MongoBiQuery, 'created_at', 3],
+    [ClickHouseQuery, 'created_at', 3],
+    // Compared as text, where `.999Z` is after `.999999Z`
+    [PostgresQuery, 'created_at_text', 3],
+  ])('%p describes partitions by %s with bounds of the precision it keeps', async (dialect, timeDimension, partitionBoundPrecision) => {
+    const compilers = prepareYamlCompiler(`
+      cubes:
+        - name: orders
+          sql_table: orders
+          dimensions:
+            - name: created_at
+              sql: created_at
+              type: time
+            - name: created_at_text
+              sql: created_at_text
+              type: time
+              field_type: string
+          measures:
+            - name: count
+              type: count
+          pre_aggregations:
+            - name: by_day
+              measures: [count]
+              time_dimension: ${timeDimension}
+              granularity: day
+              partition_granularity: month
+              # ClickHouse requires one
+              indexes:
+                - name: by_time
+                  columns: [${timeDimension}]
+    `);
+    await compilers.compile();
+
+    const query = compilers.createQuery(dialect, {
+      measures: ['orders.count'],
+      timeDimensions: [{ dimension: `orders.${timeDimension}`, granularity: 'day', dateRange: ['2024-03-01', '2024-04-30'] }],
+      timezone: 'UTC',
+    });
+    const [description] = query.newPreAggregations().preAggregationsDescription();
+
+    expect(description).toMatchObject({ preAggregationId: 'orders.by_day', partitionBoundPrecision });
+  });
+
   it('rollupJoin scheduledRefresh', async () => {
     process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
     const compilers = prepareJsCompiler(

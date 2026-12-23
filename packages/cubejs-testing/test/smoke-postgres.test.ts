@@ -75,6 +75,26 @@ describe('postgres pa', () => {
     ]);
   });
 
+  test('partitioned pre-aggregation includes a row in the last millisecond of a partition once', async () => {
+    const result = await client.load({
+      measures: ['OrdersPAPartitionBounds.totalAmount'],
+      timeDimensions: [{
+        dimension: 'OrdersPAPartitionBounds.createdAt',
+        granularity: 'day',
+        dateRange: ['2024-03-01', '2024-04-30'],
+      }],
+    });
+    expect(result.rawData().map(row => [
+      row['OrdersPAPartitionBounds.createdAt.day'],
+      row['OrdersPAPartitionBounds.totalAmount'],
+    ])).toEqual([
+      ['2024-03-10T00:00:00.000', '5'],
+      ['2024-03-31T00:00:00.000', '100'],
+      ['2024-04-01T00:00:00.000', '20'],
+      ['2024-04-15T00:00:00.000', '30'],
+    ]);
+  });
+
   test('query pre-aggregation with granularity-based index', async () => {
     const query: Query = {
       measures: ['OrdersPAIndexGranularity.count', 'OrdersPAIndexGranularity.totalAmount'],

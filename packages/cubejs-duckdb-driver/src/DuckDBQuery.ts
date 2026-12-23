@@ -97,6 +97,10 @@ export class DuckDBQuery extends BaseQuery {
     return templates;
   }
 
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
   public timeStampParam(timeDimension: any) {
     if (timeDimension.measure) {
       // For time measures, we don't need to check dateFieldType

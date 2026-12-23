@@ -22,6 +22,11 @@ export class MongoBiQuery extends MysqlQuery {
     return `TIMESTAMP(${value})`;
   }
 
+  // MongoDB dates hold milliseconds
+  public override partitionBoundPrecision(): number {
+    return 3;
+  }
+
   public sqlTemplates() {
     const templates = super.sqlTemplates();
     // The BI Connector speaks a MySQL 5.7-era dialect and documents no OVER clause at all,

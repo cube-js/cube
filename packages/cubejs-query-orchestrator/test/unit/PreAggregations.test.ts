@@ -132,6 +132,10 @@ class TestPartitionRangeLoader extends PreAggregationPartitionRangeLoader {
   public getPreAggregation() {
     return this.preAggregation;
   }
+
+  public getQueryCache() {
+    return this.queryCache;
+  }
 }
 
 const createLoader = (overrides: Partial<PreAggregationDescription> = {}, options: TestRangeLoaderOptions = {}, loadCache: Partial<PreAggregationLoadCache> = {}) => {
@@ -1661,6 +1665,76 @@ describe('PreAggregations', () => {
         expect(sql[1]).toEqual([utcStart, utcEnd, utcStart, 'literal']);
       }
       expect(convert).toHaveBeenCalledTimes(2);
+    });
+
+    test('loads a partition up to its last microsecond without changing its structure version', async () => {
+      const overrides = { timezone: 'America/New_York', loadSql: query, sql: query, invalidateKeyQueries: [query], partitionInvalidateKeyQueries: [query] };
+      const describePartition = async (partitionBoundPrecision?: number) => {
+        const loader = createLoader({ ...overrides, partitionBoundPrecision });
+        jest.spyOn(loader, 'loadBuildRange').mockResolvedValue([start, '2024-03-11T12:00:00.000']);
+        return (await loader.partitionPreAggregations())[0];
+      };
+
+      const partition = await describePartition(6);
+      const millisecondPartition = await describePartition(3);
+
+      const params = [utcStart, '2024-03-11T03:59:59.999999', utcStart, 'literal'];
+      expect(partition.loadSql[1]).toEqual(params);
+      expect(partition.sql[1]).toEqual(params);
+      // A row that is late to the last millisecond has to change the refresh key too.
+      expect(partition.invalidateKeyQueries[0][1]).toEqual(params);
+      expect(partition.partitionInvalidateKeyQueries[0][1]).toEqual(params);
+      expect(partition.structureVersionLoadSql[1]).toEqual([utcStart, utcEnd, utcStart, 'literal']);
+      expect(getStructureVersion(partition)).toBe(getStructureVersion(millisecondPartition));
+      expect(partition.tableName).toBe(millisecondPartition.tableName);
+      expect(partition.buildRangeEnd).toBe(end);
+
+      expect(await describePartition(undefined)).toEqual({ ...millisecondPartition, partitionBoundPrecision: undefined });
+      expect(millisecondPartition.loadSql[1]).toEqual([utcStart, utcEnd, utcStart, 'literal']);
+    });
+
+    test.each([
+      { format: 'YYYY-MM-DD[T]HH:mm:ss.SSS[Z]', buildRangeEnd: '2024-03-10T12:59:59.999', loadEnd: '2024-03-10T16:59:59.999999Z' },
+      { format: 'YYYY-MM-DDTHH:mm:ss.SSS', buildRangeEnd: '2024-03-10T12:59:59.999', loadEnd: '2024-03-10T16:59:59.999999' },
+      { format: 'YYYY-MM-DD[T]HH:mm:ss.SSS[Z]', buildRangeEnd: '2024-03-10T12:00:00.123', loadEnd: '2024-03-10T16:00:00.123Z' },
+    ])('loads a clipped partition up to $loadEnd', async ({ format, buildRangeEnd, loadEnd }) => {
+      const loader = createLoader({
+        timezone: 'America/New_York', timestampFormat: format, partitionBoundPrecision: 6, partitionInvalidateKeyQueries: [query],
+      });
+      jest.spyOn(loader, 'loadBuildRange').mockResolvedValue([start, buildRangeEnd]);
+
+      const [partition] = await loader.partitionPreAggregations();
+
+      expect(partition.loadSql[1][1]).toBe(loadEnd);
+      expect(partition.buildRangeEnd).toBe(buildRangeEnd);
+    });
+
+    test('reads the refresh keys of the build range with the bounds of the partition', async () => {
+      const keyQueryResult = jest.fn().mockResolvedValue('refresh-key');
+      const loader = createLoader({ timezone: 'America/New_York', partitionBoundPrecision: 6, invalidateKeyQueries: [query] }, {}, { keyQueryResult });
+      const { invalidateKeyQueries } = loader.partitionPreAggregationDescription([start, end], [start, end]);
+
+      await loader.getInvalidationKeyValues([start, end]);
+
+      expect(keyQueryResult.mock.calls[0][0]).toEqual(invalidateKeyQueries[0]);
+    });
+
+    test.each([
+      { partitionBoundPrecision: 6, buildRangeEnd: '2024-03-10T23:59:59.999Z', after: '2024-03-10T23:59:59.999999Z' },
+      { partitionBoundPrecision: 6, buildRangeEnd: '2024-03-10T23:59:59.999', after: '2024-03-10T23:59:59.999999' },
+      { partitionBoundPrecision: 6, buildRangeEnd: '2024-03-10T12:00:00.000Z', after: '2024-03-10T12:00:00.000Z' },
+      { partitionBoundPrecision: 3, buildRangeEnd: '2024-03-10T23:59:59.999Z', after: '2024-03-10T23:59:59.999Z' },
+    ])('reads the lambda tail after $after (precision $partitionBoundPrecision)', async ({ partitionBoundPrecision, buildRangeEnd, after }) => {
+      const renewQuery = jest.fn<Promise<unknown>, unknown[]>().mockResolvedValue({ data: { rowCount: 0, types: [], csvRows: '' } });
+      const loader = createLoader({ partitionBoundPrecision }, {
+        maxSourceRowLimit: 100,
+        lambdaQuery: { sqlAndParams: ['SELECT * FROM source_table WHERE ts > ?', [FROM_PARTITION_RANGE]], cacheKeyQueries: [] },
+      });
+      Object.assign(loader.getQueryCache(), { renewQuery });
+
+      await loader.downloadLambdaTable(buildRangeEnd, []);
+
+      expect(renewQuery.mock.calls[0][1]).toEqual([after]);
     });
 
     test.each([[undefined], [[]]])('skips UTC conversion when invalidation queries are %p', async (invalidateKeyQueries) => {
