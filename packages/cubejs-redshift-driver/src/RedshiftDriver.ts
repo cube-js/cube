@@ -56,7 +56,7 @@ const IGNORED_SCHEMAS = ['pg_catalog', 'pg_internal', 'information_schema', 'mys
  * Redshift driver class.
  */
 export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> {
-  private readonly credentials: RedshiftCredentialsProvider;
+  protected readonly credentials: RedshiftCredentialsProvider;
 
   /**
    * Returns default concurrency value.
