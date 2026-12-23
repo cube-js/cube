@@ -621,6 +621,15 @@ A request that you abort, or that fails with a network error, also rejects with
 a `RequestError`. Its `message` is then `aborted` or `network Error`, and its
 `status` is `undefined`.
 
+When the response starts but the client can't read it to the end, `status` is
+`200` and `message` is one of these:
+
+| `message` starts with | What happened |
+| --- | --- |
+| `The response is empty or too large to read` | The result is larger than the browser or Node.js can hold in a string, about 512 MB in Chrome and Node.js. Limit the number of rows or select fewer columns. |
+| `Failed to read the response` | The connection was lost. Send the request again. |
+| `timeout` or `aborted` | `fetchTimeout` ran out, or you aborted the request. |
+
 ```javascript
 import { RequestError } from '@cubejs-client/core'
 
@@ -789,8 +798,8 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
   seconds without end, whatever `networkErrorRetries` is. To stop it, pass a
   `signal` and abort it.
 - A request cancelled by `fetchTimeout`, or by the `timeout` of
-  [`cubeSql`](#cubesql), rejects with the message `network Error`, so you can't
-  tell a timeout from a network error.
+  [`cubeSql`](#cubesql), before the response starts rejects with the message
+  `network Error`, so you can't tell a timeout from a network error.
 - With `method: 'POST'`, [`meta`](#meta) fails with a 404 error, because Cube
   serves the data model only to `GET` requests.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
