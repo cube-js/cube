@@ -239,9 +239,8 @@ source][ref-multiple-data-sources]. For a single pre-aggregation, set
 [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only] for dedicated connections and
 `driver_factory`.
 
-With an [export bucket](#export-bucket), read-only mode can slow builds down or
-make them fail, because BigQuery can split even a small result into hundreds of
-files (see [Some jobs are orphaned](#some-jobs-are-orphaned)).
+With an [export bucket](#export-bucket), builds in read-only mode can be slow or
+fail (see [Some jobs are orphaned](#some-jobs-are-orphaned)).
 
 A pre-aggregation with [`external: false`][ref-external], the default for
 `original_sql`, is stored in BigQuery. Building it needs **BigQuery Data
@@ -298,11 +297,11 @@ has no such cap.
 
 ### Some jobs are orphaned
 
-In [read-only mode](#read-only-mode) with an export bucket, a pre-aggregation
-build can fail with `some jobs are orphaned`. Cube exports the query result with
-BigQuery's `EXPORT DATA` statement, and BigQuery chooses the number of files. Cube
-Store runs a separate import job for each file, so frequent builds with many
-files can overload it.
+In [read-only mode](#read-only-mode) with an export bucket, pre-aggregation
+builds can be slow or fail with `some jobs are orphaned`. Cube exports the query
+result with BigQuery's `EXPORT DATA` statement, and BigQuery can split even a
+small result into hundreds of files. Cube Store runs a separate import job for
+each file, so frequent builds with many files can overload it.
 
 To check, count the `data-*.csv.gz` files that one build leaves in the bucket. If
 there are hundreds, turn read-only mode off where you [turned it

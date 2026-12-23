@@ -525,7 +525,8 @@ shows GCP's error if a step fails.
 
 The BigQuery test doesn't check the BigQuery roles. A missing
 `roles/bigquery.jobUser` or `roles/bigquery.dataViewer` grant fails the first
-query instead.
+query instead. Missing write access to the pre-aggregations dataset fails the
+first pre-aggregation build that writes to BigQuery.
 
 Vertex AI models and the GCS export bucket have no connection test. A wrong
 audience or a missing binding on a model makes the chat fail with an error the

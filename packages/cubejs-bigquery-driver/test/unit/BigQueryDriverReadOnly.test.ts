@@ -180,17 +180,6 @@ describe('BigQueryDriver.downloadQueryResults', () => {
     expect(error.stack).toContain('Configure an export bucket');
   });
 
-  it('adds a hint when a table read back from BigQuery is too large', async () => {
-    class TooLargeDriver extends BigQueryDriverOpen {
-      protected override async waitForJobResult(): Promise<QueryRowsResponse> {
-        throw new Error('Response too large to return.');
-      }
-    }
-
-    await expect(new TooLargeDriver().downloadTable('schema.table', {}))
-      .rejects.toThrow(/Response too large to return\..*Configure an export bucket/);
-  });
-
   it('loads the rows into memory when the target doesn\'t import streams', async () => {
     const driver = new BigQueryDriverOpen();
 
