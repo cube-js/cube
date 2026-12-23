@@ -44,7 +44,7 @@
     "@cubejs-backend/shared": "1.8.47",
     "antlr4": "^4.13.2",
     "camelcase": "^6.2.0",
-    "cron-parser": "^4.9.0",
+    "cron-parser": "^5.10.1",
     "humps": "^2.0.1",
     "inflection": "^1.12.0",
     "joi": "^17.13.3",
