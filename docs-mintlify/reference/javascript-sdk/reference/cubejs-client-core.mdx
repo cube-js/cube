@@ -48,8 +48,8 @@ Options of [`cube`](#cube).
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
 | `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
-| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect while a `signal` is set, either in these options or on the request: combine both with `AbortSignal.any([signal, AbortSignal.timeout(ms)])` instead. |
-| `networkErrorRetries` | `number` | How many times a request that fails with a network error is retried before the client gives up. `0` by default. |
+| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect while a `signal` is set, either in these options or on the request. To use both, pass `AbortSignal.any([signal, AbortSignal.timeout(ms)])` as the `signal` of each request, created for that request: the timeout starts counting when you create it. |
+| `networkErrorRetries` | `number` | How many times a request that fails with [`network Error`](#requesterror) is retried before the client gives up. `0` by default. |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
 | `parseDateMeasures` | `boolean` | Return the values of measures of the `time` type as `Date` objects in [`chartPivot`](#chartpivot) and [`series`](#series). Without it, these methods parse a date such as `2024-04-02T11:20:00.000` as the number `2024`. `false` by default. |
