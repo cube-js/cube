@@ -16,8 +16,43 @@ to keep a record of activity for compliance.
 
 ## Turn on Audit Log {#configuration}
 
-Audit Log records events only while it's turned on for your account. To turn it
-on, an admin sets the `auditLogEnabled` tenant setting to `true`:
+Audit Log records events only while recording is on for your account. Only admins
+can turn it on: go to **Admin → Settings → Audit log**, turn on **Record audit
+log events**, and confirm.
+
+{/* TODO: video — turning on the audit log and finding events in it (GTM-414) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/cbcf78eb-3225-447b-b960-efee764bfe9a/-/format/auto/-/quality/smart/record-events-light.png"
+    alt="Audit log section of Admin → Settings with the Record audit log events switch turned on"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e0cec9ba-e4d3-4af5-a37b-56d185b57bc3/-/format/auto/-/quality/smart/record-events-dark.png"
+    alt="Audit log section of Admin → Settings with the Record audit log events switch turned on"
+  />
+</Frame>
+
+Recording is billed: Audit Log consumes CCUs every hour, at the rate on the
+[pricing page][ref-tiers]. To stop recording, turn the switch off. Billing
+continues until the end of the calendar month.
+
+If the switch is on and locked, recording is always on for your account. To
+change that, contact the [Cube support team][ref-support].
+
+<Note>
+
+This switch replaces **Enable Audit Log** under **Team & Security**.
+
+</Note>
+
+### Turn on recording from a script
+
+To turn on recording as part of a scripted account setup, set the
+`auditLogEnabled` tenant setting to `true`. It's the same setting as the switch,
+and `false` stops recording:
 
 <Tabs>
 <Tab title="CLI">
@@ -26,7 +61,7 @@ on, an admin sets the `auditLogEnabled` tenant setting to `true`:
 cube tenant update --data '{"auditLogEnabled": true}'
 ```
 
-See the [Cube CLI reference][ref-cli] for installing and signing in.
+See [`tenant update`][ref-cli-tenant-update] in the CLI reference.
 
 </Tab>
 <Tab title="API">
@@ -38,25 +73,12 @@ curl -X PUT https://your-tenant.cubecloud.dev/api/v1/tenant/settings \
   -d '{"auditLogEnabled": true}'
 ```
 
-Replace `<api-key>` with an admin's [API key][ref-api-keys] and
-`your-tenant.cubecloud.dev` with your account's host. See [Update tenant
+Replace `<api-key>` with an admin's [API key][ref-api-keys] that works with
+**All deployments**, and `your-tenant.cubecloud.dev` with your account's host. See [Update tenant
 settings][ref-api-tenant-settings] in the API reference.
 
 </Tab>
 </Tabs>
-
-<Note>
-
-The **Enable Audit Log** switch under **Team & Security** has been removed.
-
-</Note>
-
-You can also ask the [Cube support team][ref-support] to turn on Audit Log. To
-stop recording, set `auditLogEnabled` to `false`.
-
-While Audit Log is on, it consumes CCUs every hour, at the rate on the
-[pricing page][ref-tiers]. If you turn it off, it's still billed until the end of the
-month.
 
 ## Open the audit log
 
@@ -64,7 +86,8 @@ In the sidebar, click **Admin**, then **Audit log** under **Account**.
 
 Admins can open the audit log, and so can users whose [custom
 role][ref-custom-roles] has the **Manage audit log** permission. Those users
-click **Account** in the sidebar, then **Audit log**.
+click **Account** in the sidebar, then **Audit log**. They can't turn recording
+on or off.
 
 Events arrive in the audit log with a delay of up to a few hours, and are kept
 for 365 days. For how many you can export at once, see
@@ -97,6 +120,10 @@ To narrow the list down:
   or error contain the text.
 - In the sidebar on the right, pick a **User email**, an **Event name** or a
   **Deployment name**.
+
+`Requested Cloud Security Context for user` events are hidden, because
+deployments send them automatically to check who is querying. To see them, turn on
+**Show background events** in the same sidebar.
 
 <Frame>
   <img
@@ -137,9 +164,7 @@ event's deployment, click **Open deployment** next to its name.
 
 Audit Log uses heuristics to find sensitive values, such as passwords and
 tokens, in event-specific attributes and hides or masks them. A secret it
-doesn't recognize can still appear in an attribute. On the screenshot above, the
-value of `CUBEJS_API_SECRET` is shown as `[HIDDEN]`, and the value of another
-environment variable as `[REDACTED]`.
+doesn't recognize can still appear in an attribute.
 
 Audit Log never stores the values of environment variables and encryption
 keys. Such a value is shown as `[HIDDEN]` when its name includes `PASS`,
@@ -185,6 +210,9 @@ limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 [limit the key][ref-api-keys-endpoint-scope] to this endpoint only.
 
 ## Event types
+
+Use these names in the **Event name** filter, or as `eventName` when you [export
+events through the API](#exporting-events-via-api):
 
 | Category | Event type |
 | --- | --- |
@@ -234,7 +262,7 @@ belongs to.
   export with the endpoint's `eventName` or `userEmail` filter.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
-[ref-cli]: /reference/cli
+[ref-cli-tenant-update]: /reference/cli/administration#tenant-update
 [ref-api-export]: /api-reference/audit-log/export-the-audit-log
 [ref-support]: /admin/account-billing/support
 [ref-api-keys]: /admin/account-billing/api-keys
