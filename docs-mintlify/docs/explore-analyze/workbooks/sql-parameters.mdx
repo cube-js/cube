@@ -306,8 +306,9 @@ the parameter behaves as if you had typed it.
 Each parameter that the report's SQL uses has a chip in the filter row, ahead of
 the filter chips. A parameter the SQL no longer uses keeps its chip while the
 report has its own value for it. The chip shows the parameter's title, or
-`:name`, and its current value. In an advanced semantic query, the parameter
-chips are the only chips in the row.
+`:name`, and its current value. An advanced semantic query has no filter chips
+of its own, so its row holds only the parameter chips and any filters [carried
+from a dashboard][ref-carried-filters].
 
 Click the chip, or the parameter in the **Parameters** section, to set the
 report's own value:
@@ -338,6 +339,14 @@ the report's own value also has a ⋮ menu with **Reset to default**.
     alt="Report with parameter chips in the filter row and the Minimum orders chip's popover open with Reset to default and Apply"
   />
 </Frame>
+
+When you open the report from a dashboard chart with **Edit in workbook**, a
+parameter that a dashboard filter fills has a violet, read-only chip with the
+filter's value. The report doesn't save that value. To go back to the report's
+own value, clear the chip. To set a different value, click the parameter in the
+**Parameters** section: the report saves that value and runs with it. On the
+dashboard, the filter's value still [replaces the
+report's](#filling-parameters-from-a-dashboard).
 
 ## Exploring a report with parameters
 
@@ -419,6 +428,7 @@ parameter](#sql-expression-parameters).
 [ref-explore-convert]: /docs/explore-analyze/explore#converting-to-a-workbook
 [ref-explore-share]: /docs/explore-analyze/explore#sharing-an-exploration
 [ref-explore-clipboard]: /docs/explore-analyze/explore#adding-to-an-existing-workbook
+[ref-carried-filters]: /docs/explore-analyze/dashboards/widgets/charts#filters-carried-into-the-workbook
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
