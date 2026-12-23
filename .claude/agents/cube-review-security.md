@@ -16,6 +16,16 @@ reaches the sink, and what they gain. Trace that path through the code before
 reporting. Hardening ideas, missing defence in depth and "this could be
 validated" without a reachable exploit are not findings.
 
+## Review rules
+
+Your prompt names review rule files under `.github/review-rules/`. Read every one
+of them after the diff, and apply each rule in the sections headed by one of your
+slugs; the other sections belong to another reviewer. A rule carries its own
+scope and exceptions, so flag nothing it carves out. Report a hit under the
+section's slug and name the rule in the body in a few words. The rules add to the
+criteria below, they don't replace them, and a hit has to be confirmed in the
+code like any other finding.
+
 ## Criteria
 
 Every finding names one of these slugs: `injection`, `auth`,

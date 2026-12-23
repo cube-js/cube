@@ -1,0 +1,24 @@
+# Which scoped rule files the review reads, by what the PR touches.
+#
+# `cross-cutting.md` is read on every PR and is not listed here.
+#
+# Format: <glob><TAB><rule file>, one per line. `#` comments and blank lines are
+# ignored. Globs are matched with bash `[[ path == glob ]]`, where `*` crosses
+# `/`, so `rust/*` matches at any depth. Matching nothing is a normal outcome.
+
+.github/*	ci.md
+*Dockerfile*	ci.md
+
+packages/*-driver/*	drivers.md
+packages/cubejs-testing-drivers/*	drivers.md
+
+packages/cubejs-schema-compiler/*	data-model.md
+packages/cubejs-model-schema/*	data-model.md
+packages/cubejs-backend-native/*	data-model.md
+rust/cube/cubesqlplanner/*	data-model.md
+
+packages/cubejs-client-*	client.md
+packages/cubejs-playground/*	client.md
+
+rust/*	rust.md
+packages/cubejs-backend-native/*	rust.md

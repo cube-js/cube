@@ -12,7 +12,9 @@ its own focus. Report only what your focus covers — the others have the rest.
   references an issue, read it with `gh issue view` — the reported symptom is
   what the fix has to actually cover.
 - Read the changed files themselves, and the callers of what changed, not just
-  the diff — a hunk that looks fine in isolation often is not.
+  the diff — a hunk that looks fine in isolation often is not. In CI `.claude/`,
+  `.github/review-rules/`, `.github/architecture-rules/` and `CLAUDE.md` come from
+  the base commit, so for a change to those files the diff is what counts.
 - Run each `gh` command on its own: no pipe into `grep` / `head` / `awk`, no
   `;`, `&&` or shell variable. CI permits the bare command and denies the
   compound one, as it denies `git fetch` and `curl`. Narrow a diff with

@@ -1,0 +1,5 @@
+# Which per-package architecture files the review reads, by what the PR touches.
+#
+# `cross-cutting.md` is read on every PR and is not listed here. Same format and
+# resolver as `.github/review-rules/manifest.txt`: <glob><TAB><file>, one per
+# line, where `*` crosses `/`.
