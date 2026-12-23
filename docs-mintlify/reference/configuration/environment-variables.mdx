@@ -754,8 +754,13 @@ that untrusted clients can reach, large results can exhaust it.
 ### `CUBEJS_DB_QUERY_TIMEOUT`
 
 How long a query to a data source, or a pre-aggregation build, may run before
-Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
-[Model configuration][ref-model-config-query-timeout].
+Cube cancels it. For a streamed query, Cube limits the time without a new row
+instead. On some data sources, the driver's own timeout also limits the whole
+run. See
+[`CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`](#cubejs_db_query_stream_idle_timeout).
+
+On the Cube cloud platform, set this variable with **Query timeout** in [Model
+configuration][ref-model-config-query-timeout].
 
 | Possible values                                                                       | Default |
 | ------------------------------------------------------------------------------------- | ------- |
@@ -765,7 +770,7 @@ The `executionTimeout` queue option in the
 [`orchestrator_options`][ref-config-orchestrator-options] configuration option
 takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
 for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
-builds.
+builds. It doesn't apply to streamed queries.
 
 Some drivers, such as Postgres, BigQuery and Snowflake, also read this
 variable for their own timeout, even when `executionTimeout` is set. For a
@@ -773,7 +778,9 @@ named data source, they read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, and for a
 dedicated pre-aggregation connection,
 `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`. Each has its own `10m` default, so
 when you raise `CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
-[Model configuration limitations][ref-model-config-limitations]).
+[Model configuration limitations][ref-model-config-limitations]). Microsoft SQL
+Server and Firebolt also use this variable for their own timeout, but they have
+no such forms: each of their data sources uses `CUBEJS_DB_QUERY_TIMEOUT`.
 
 Cube Store has its own limit for loading a pre-aggregation's data: each import
 job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
@@ -931,8 +938,9 @@ columns. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
 ### `CUBEJS_DB_QUERY_STREAM_HIGH_WATER_MARK`
 
 The number of rows Cube buffers when it streams a query's result from the data
-source, e.g., for the [SQL API's streaming][ref-sql-api-streaming]. ClickHouse,
-Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
+source, e.g., for the [SQL API's streaming][ref-sql-api-streaming]. Some
+drivers, such as Postgres and Pinot, also fetch rows in pages of this size. It
+applies to every data source: it has no `CUBEJS_DS_<NAME>_` or
 `PRE_AGGREGATIONS_` form.
 
 | Possible values | Default |
@@ -943,12 +951,22 @@ Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies
 
 How long a streamed query's result may go without a new row before Cube closes
 the stream with an error, e.g., for the [SQL API's streaming][ref-sql-api-streaming].
-The time counts from when the query is queued, so it also covers the wait for
-the first rows. It applies to every data source.
+The time counts from when Cube starts running the query, so it also covers the
+wait for the first row. Time in the queue doesn't count. It applies to every
+data source: it has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form.
 
-| Possible values                                                           | Default                          |
-| ------------------------------------------------------------------------- | -------------------------------- |
-| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `CUBEJS_DB_QUERY_TIMEOUT` value  |
+| Possible values                                                                       | Default                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `20m` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
+
+A client that stops reading a large result can also run into this timeout: when
+Cube's buffers are full, it takes no more rows from the data source. If your
+clients pause while they read, set a timeout longer than their pauses.
+
+On some data sources, such as Postgres, the driver's own timeout also cancels a
+streamed query that runs too long, even while rows arrive. To let a stream run
+longer, raise [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout), or
+`CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named data source.
 
 ### `CUBEJS_DB_SCHEMA`
 
@@ -2411,13 +2429,13 @@ builds pre-aggregations. It still serves the APIs.
 | `true`, `false` | `true`                                     | `false`                                 |
 
 With the `cubejs-server` command that the Docker images run, the default
-follows development mode (see [`NODE_ENV`](#node_env)). The
-[`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
-option takes precedence over this variable. The exception is a number in that
-option while
+follows development mode (see [`NODE_ENV`](#node_env)).
+
+The [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer]
+configuration option takes precedence over this variable. When
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
-is `true`. Then the option only sets the interval, and the instance refreshes
-only when this variable is `true`, whatever `NODE_ENV` is.
+is `true`, a number in that option only sets the interval, and the instance is a
+refresh worker only if you set this variable to `true`.
 
 ### `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
@@ -2468,9 +2486,10 @@ configuration option takes precedence over it.
 
 If `true`, a numeric [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer]
 only sets the seconds between the refresh worker's runs and doesn't make the
-instance a refresh worker: the refresh worker then runs only when
-[`CUBEJS_REFRESH_WORKER`](#cubejs_refresh_worker) is `true`. Use it to keep a
-shared configuration file from starting refresh workers on API instances.
+instance a refresh worker: the refresh worker then runs only when you set
+[`CUBEJS_REFRESH_WORKER`](#cubejs_refresh_worker) to `true`, whatever `NODE_ENV`
+is. Use it to keep a shared configuration file from starting refresh workers on
+API instances.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -2630,13 +2649,11 @@ takes precedence over the variable.
 | ------------------------- | --------------------------- | -------------------------------- |
 | A port number, or `false` | `15432`                     | None                             |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
-`false` turns the SQL API off.
-On the Cube cloud platform, the SQL API listens on port `5432`; see [SQL
-API][ref-sql-api-cloud].
+`false` turns the SQL API off. On the Cube cloud platform, the SQL API listens
+on port `5432`; see [SQL API][ref-sql-api-cloud].
 
 ### `CUBEJS_SQL_PASSWORD`
 
@@ -2647,8 +2664,7 @@ The password the [SQL API][ref-sql-api] accepts for
 | --------------- | --------------------------- | -------------------------------- |
 | A string        | Any password accepted       | Generated and printed at startup |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
 A generated password changes at each restart. These are Cube Core defaults;
@@ -2679,8 +2695,7 @@ The user name the [SQL API][ref-sql-api] accepts.
 | --------------- | --------------------------- | -------------------------------- |
 | A user name     | Any user name accepted      | `cube`                           |
 
-The development mode default applies only with `CUBEJS_DEV_MODE=true`, not when
-`dev_server` or `cubejs-server dev-server` turns development mode on (see
+The development mode default needs `CUBEJS_DEV_MODE=true` (see
 [Limitations](#limitations)).
 
 These are Cube Core defaults; for the Cube cloud platform, see [SQL
@@ -4431,9 +4446,9 @@ starts, and the errors it logs. Without it, Cube Store uses
 [`CUBEJS_TELEMETRY`](#cubejs_telemetry), so `CUBEJS_TELEMETRY=false` turns
 off telemetry from Cube and from the Cube Store it starts in development mode.
 
-| Possible values | Default                            |
-| --------------- | ---------------------------------- |
-| `true`, `false` | `CUBEJS_TELEMETRY`, or `true`      |
+| Possible values | Default                                                                 |
+| --------------- | ----------------------------------------------------------------------- |
+| `true`, `false` | The value of [`CUBEJS_TELEMETRY`](#cubejs_telemetry), `true` by default |
 
 ## Limitations
 
@@ -4476,8 +4491,9 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
     outside development mode.
   - With development mode turned on only by `dev_server` or the
     `cubejs-server dev-server` command, the SQL API starts only when
-    [`CUBEJS_PG_SQL_PORT`](#cubejs_pg_sql_port) is set, and it accepts only the
-    `cube` user with a generated password. Set `CUBEJS_DEV_MODE=true` as well.
+    [`CUBEJS_PG_SQL_PORT`](#cubejs_pg_sql_port) is set. By default, it accepts
+    only the `cube` user with a generated password. Set `CUBEJS_DEV_MODE=true`
+    as well.
 - With [`CUBEJS_DB_SSL=true`](#cubejs_db_ssl), ClickHouse still connects to port
   `8123`. Set [`CUBEJS_DB_PORT`](#cubejs_db_port) to your server's HTTPS port,
   e.g., `8443`.
