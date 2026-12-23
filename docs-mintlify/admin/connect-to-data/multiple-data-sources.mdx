@@ -13,20 +13,29 @@ another one.
 You manage data sources in your deployment's **Settings → Data sources**,
 where the default data source has a **default** tag.
 
-{/* TODO: screenshot — Settings → Data sources with the default and a named data source, the Edit button and the delete icon on a row, the Add data source button, and Allow queries from these IPs expanded */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/fb5770ed-33e0-4f5c-ae96-9bb7c65ebaab/-/format/auto/-/quality/smart/data-sources-list-light.png"
+    alt="Data sources page with Allow queries from these IPs expanded, the Add data source button, and the default and analytics data sources, each with the Edit button and the delete icon"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d1d46795-30a9-4daa-b238-fd43a11d768b/-/format/auto/-/quality/smart/data-sources-list-dark.png"
+    alt="Data sources page with Allow queries from these IPs expanded, the Add data source button, and the default and analytics data sources, each with the Edit button and the delete icon"
+  />
+</Frame>
 
-In a deployment created from the Cube demo project, the default data source has
-a **demo** tag: it's the sample DuckDB database. The demo project's `cube.py`
-connects to it with [`driver_factory`](/reference/configuration/config#driver_factory).
-To query your own database instead, remove `driver_factory` from `cube.py`,
-then delete the default data source and add your database with **Use as
-default (no prefix)**.
+In a deployment created from the Cube demo project, the default data source also
+has a **demo** tag: it's a sample DuckDB database. To query your own database
+instead, see
+[Switch a demo project to your own database](#switch-a-demo-project-to-your-own-database).
 
 ## Allow connections from Cube
 
 If your database accepts connections only from allowed IP addresses, expand
 **Allow queries from these IPs** at the top of **Settings → Data sources**, and
-add the addresses under **IP allowlist** to your database's allowlist. On
+add the addresses it lists to your database's allowlist. On
 [BYOC](/admin/deployment/infrastructure#deployments), connections leave through the
 NAT gateways that Cube creates in your cloud account, so allowlist their public
 IP addresses instead. See
@@ -43,7 +52,8 @@ If someone else manages the allowlist, you don't have to wait for them: you can
 
 <Step title="Pick the data source type">
 
-Click **Add data source**, then select the type of your database.
+In **Settings → Data sources**, click **Add data source**, then select the type
+of your database.
 
 {/* TODO: screenshot — Add a data source step with the grid of data source types */}
 
@@ -103,7 +113,9 @@ development mode, so that you can use the data source right away.
 If the test fails, Cube shows the error and saves nothing, so you can fix the
 fields and try again, or [save without testing](#save-without-testing). A
 timeout usually means a network problem: check the host and port, and that your
-database [allows connections from Cube](#allow-connections-from-cube).
+database [allows connections from Cube](#allow-connections-from-cube). If your
+project defines `driver_factory`, the test
+[doesn't check it](#data-sources-served-by-driver_factory).
 
 <Frame>
   <img
@@ -132,27 +144,28 @@ source fail until Cube can connect to it. To test the connection later, click
 
 ### Confirm the data sources Cube will query
 
-When you add the first named data source, the page also sets
-[`CUBEJS_DATASOURCES`](#under-the-hood), the list of data sources Cube accepts
-queries for. So before it saves, you confirm the list in a dialog. The list
-holds the data sources set up on this page and the ones your data model uses.
-It leaves out a data source whose driver fails to load while the page reads the
-data model, and one that `driver_factory` serves and no cube uses yet.
+When you add the first named data source, Cube also sets
+[`CUBEJS_DATASOURCES`](#under-the-hood), the list of data sources it accepts
+queries for. So you confirm the list in a dialog before Cube saves it. The list
+holds the data sources set up in **Settings → Data sources** and the ones your
+data model uses. It can miss a data source, such as one that `driver_factory`
+serves and no cube uses yet, or one whose driver fails to load.
 
 {/* TODO: screenshot — Cube will only query these data sources dialog with the list of data sources and the Save and Cancel buttons */}
 
 Check that the list has every data source Cube should accept queries for,
 then click **Save**. If one is missing:
 
-1. Click **Cancel**. The page saves nothing.
+1. Click **Cancel**. Cube saves nothing.
 2. In [**Settings → Environment variables**][ref-env-vars], add
    `CUBEJS_DATASOURCES` with the names of all your data sources, separated by
    commas and with `default` included, such as `default,analytics,clickhouse`.
-3. Add the data source again. The page keeps every name the variable lists.
+3. Add the data source again. Cube keeps every name the variable lists.
 
-If the page can't read which data sources your data model uses, for example
-because the deployment isn't running, you see a message in the dialog, and the
-list holds only the data sources set up on this page.
+If Cube can't read which data sources your data model uses, for example because
+the deployment isn't running, you see a message in the dialog. The list then
+holds only the data sources set up in **Settings → Data sources**, so add the
+missing names the same way.
 
 ## Edit or delete a data source
 
@@ -193,6 +206,25 @@ which opens this page.
 When you edit the default data source, you can also connect a dbt project to
 it: see [dbt](/docs/integrations/dbt).
 
+## Switch a demo project to your own database
+
+The `cube.py` file of the Cube demo project connects to the sample database with
+[`driver_factory`](/reference/configuration/config#driver_factory). To query your
+own database instead:
+
+1. In **Settings → Data sources**, delete the default data source, the one with
+   the **demo** tag. Queries keep working, because `driver_factory` still
+   connects Cube to the sample database.
+2. [Add your database](#add-a-data-source) with **Use as default (no prefix)**.
+   Queries keep using the sample data, even if the connection test passes.
+3. In the [Semantic Model IDE](/docs/data-modeling/data-model-ide), remove
+   `driver_factory` from `cube.py`, then
+   [publish the change](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+   Once Cube deploys it, queries go to your database.
+4. Replace the demo project's cubes with
+   [cubes for your own tables](/docs/data-modeling/data-model-ide#generating-data-model-files).
+   Queries to the demo cubes fail if your database doesn't have their tables.
+
 ## Use a data source in a cube
 
 Set the [`data_source`](/reference/data-modeling/cube#data_source) parameter
@@ -226,8 +258,9 @@ use [`driver_factory`](/reference/configuration/config#driver_factory): see
 
 ## Query a data source in Workbooks and Explore {#workbooks}
 
-You can query a data source with SQL before any cube uses it: each data
-source shows up in the **Source schemas** pane of a
+You can query a data source with SQL before any cube uses it, if your role has
+the [**Query data sources with SQL**](/admin/users-and-permissions/custom-roles)
+permission. Each data source shows up in the **Source schemas** pane of a
 [Source SQL tab](/docs/explore-analyze/workbooks/source-sql-tabs) and in
 [source SQL in Explore](/docs/explore-analyze/explore#querying-source-data).
 If the pane was open when you added the data source, click **Refresh** at the
@@ -235,9 +268,20 @@ top of the pane.
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
+If `cube.py` defines
+[`driver_factory`](/reference/configuration/config#driver_factory), it decides
+how Cube connects to your data, and can ignore the settings in **Settings → Data
+sources**.
+
+The connection test on that page checks only the settings in the form. It
+doesn't run `driver_factory`, so it can pass while queries fail, or fail while
+queries work. To check the connection, run a query to a cube that uses the data
+source. Choose a query that doesn't use a
+[pre-aggregation](/docs/pre-aggregations): Cube can answer from one that's
+already built without querying the data source.
+
 Once `CUBEJS_DATASOURCES` is set, Cube rejects queries to the data sources
-[`driver_factory`](/reference/configuration/config#driver_factory) serves,
-too, unless the variable lists them:
+`driver_factory` serves, too, unless the variable lists them:
 
 ```text
 The clickhouse data source is missing in the declared CUBEJS_DATASOURCES.
@@ -248,10 +292,11 @@ cube uses yet, add its name to `CUBEJS_DATASOURCES` in
 [**Settings → Environment variables**][ref-env-vars]. Names are
 case-sensitive.
 
-Don't give a data source that `driver_factory` serves a connection of its own
-with **Add data source** or **Edit**. The driver that `driver_factory` creates
-also reads the `CUBEJS_DS_<NAME>_*` variables that the page saves, and a Databricks service principal saved there takes precedence over the
-per-user `token` that `driver_factory` returns. To publish Databricks Metric
+While you keep `driver_factory`, don't give a data source it serves a connection
+of its own with **Add data source** or **Edit**. The driver that `driver_factory` creates
+also reads the `CUBEJS_DS_<NAME>_*` variables that the page saves, and a
+Databricks service principal saved there takes precedence over the per-user
+`token` that `driver_factory` returns. To publish Databricks Metric
 Views from such a data source, give each of its publication targets a
 Databricks connection of its own instead: see
 [Data sources served by `driver_factory`](/docs/integrations/databricks-metric-views/connections#data-sources-served-by-driver_factory).
@@ -261,7 +306,7 @@ Databricks connection of its own instead: see
 Cube saves each data source as environment variables, which you can see and
 edit in [**Settings → Environment variables**][ref-env-vars]. You need them
 to connect a data source that the connection form doesn't list, or to set an
-option the form doesn't have.
+option the form doesn't have. In Cube Core, set them in your `.env` file.
 
 - The default data source uses the variables from its
   [data source page](/admin/connect-to-data/data-sources), such as
@@ -282,10 +327,10 @@ CUBEJS_DS_ANALYTICS_DB_TYPE=postgres
 CUBEJS_DS_ANALYTICS_DB_HOST=remotehost
 ```
 
-The **Data sources** page keeps `CUBEJS_DATASOURCES` up to date while at least
-one named data source exists. Adding a data source adds its name, deleting one
+In **Settings → Data sources**, Cube keeps `CUBEJS_DATASOURCES` up to date while
+at least one named data source exists. Adding a data source adds its name, deleting one
 removes it, and names you added by hand stay. Once no named data source is
-left, the page removes the variable.
+left, Cube removes the variable.
 
 Variables that tune a data source take the prefix too, such as
 [`CUBEJS_CONCURRENCY`][ref-env-concurrency],
