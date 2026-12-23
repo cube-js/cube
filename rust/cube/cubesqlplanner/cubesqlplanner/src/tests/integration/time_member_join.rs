@@ -78,6 +78,61 @@ async fn test_sub_query_time_dimension_in_join_condition() {
     }
 }
 
+// A dimension sub-query that a cube join condition reads yields stored time
+// values, even through a time dimension, like the other side of the condition.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - visit_carts_via_dimension.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(
+        sql.matches("AT TIME ZONE").count(),
+        0,
+        "neither the sub-query nor the join condition converts, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// Outside cube join conditions a dimension sub-query still yields its time
+// value in the query timezone.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_time_dimension_projected_in_query_timezone() {
+    let ctx = create_context();
+    let query = indoc! {"
+        dimensions:
+          - visit_carts_via_dimension.id
+          - visit_carts_via_dimension.first_visit_at
+        order:
+          - id: visit_carts_via_dimension.id
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(
+        sql.matches("AT TIME ZONE").count(),
+        1,
+        "the sub-query converts its time value, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // A SQL API sub-query is a Cube query in the same timezone, so it projects a
 // raw time dimension converted. The outer side of its join condition has to be
 // converted too, or no row matches.

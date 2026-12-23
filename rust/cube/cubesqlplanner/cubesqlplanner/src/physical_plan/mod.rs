@@ -37,7 +37,4 @@ pub use select::{AliasedExpr, Select};
 pub use sql_visitor::SqlEvaluatorVisitor;
 pub use time_series::{CalendarPeriodSource, TimeSeries, TimeSeriesDateRange, TimeSeriesSource};
 pub use union::Union;
-pub use visitor_context::{
-    evaluate_cube_join_condition_with_context, evaluate_sql_call_with_context,
-    evaluate_with_context, VisitorContext,
-};
+pub use visitor_context::{evaluate_sql_call_with_context, evaluate_with_context, VisitorContext};

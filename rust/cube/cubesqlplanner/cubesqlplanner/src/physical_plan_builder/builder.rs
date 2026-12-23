@@ -114,7 +114,16 @@ impl PhysicalPlanBuilder {
         context: &PushDownBuilderContext,
     ) -> Result<(), CubeError> {
         let body = Self::dimension_subquery_body(subquery, context)?;
-        let plan = self.process_node(body.as_ref(), context)?;
+        // A cube join condition reads the stored values of the other members
+        // it compares with, so a sub-query it reads has to yield stored values
+        // too. Elsewhere the sub-query keeps rendering in the query timezone.
+        let read_by_cube_join = subquery
+            .schema()
+            .all_dimensions()
+            .any(|dimension| context.members_read_by_cube_joins.contains(dimension.id()));
+        let mut body_context = context.clone();
+        body_context.reads_stored_time = read_by_cube_join;
+        let plan = self.process_node(body.as_ref(), &body_context)?;
         let alias = subquery.name().clone();
         let conditions = keys
             .iter()

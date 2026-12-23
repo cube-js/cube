@@ -56,6 +56,20 @@ impl QueryProcessor<'_> {
         }
         Some(members)
     }
+
+    fn members_read_by_cube_joins(logical_plan: &Query) -> HashSet<MemberId> {
+        logical_plan
+            .from()
+            .joins()
+            .iter()
+            .filter_map(|join| match (join.relation(), join.on()) {
+                (Relation::Cube { .. }, JoinOn::Sql(on_sql)) => Some(on_sql.get_dependencies()),
+                _ => None,
+            })
+            .flatten()
+            .map(|member| member.id().clone())
+            .collect()
+    }
 }
 
 impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
@@ -76,6 +90,8 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         }
         context.members_in_join_conditions =
             Self::members_in_join_conditions(logical_plan).map(Rc::new);
+        context.members_read_by_cube_joins =
+            Rc::new(Self::members_read_by_cube_joins(logical_plan));
         let mut context_factory = context.make_sql_nodes_factory()?;
         let mut conditional_measures = logical_plan.conditional_measures().clone();
 

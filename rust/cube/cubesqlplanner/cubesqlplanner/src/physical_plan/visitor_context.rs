@@ -20,6 +20,7 @@ pub struct VisitorContext {
     filter_params_time_shifts: FilterParamsTimeShifts,
     filters_context: FiltersContext,
     join_condition_factory: Option<Rc<SqlNodesFactory>>,
+    reads_stored_time: bool,
 }
 
 impl VisitorContext {
@@ -60,6 +61,7 @@ impl VisitorContext {
             filter_params_time_shifts: nodes_factory.filter_params_time_shifts().clone(),
             filters_context,
             join_condition_factory,
+            reads_stored_time: nodes_factory.reads_stored_time(),
         }
     }
 
@@ -89,6 +91,7 @@ impl VisitorContext {
             filter_params_time_shifts,
             filters_context,
             join_condition_factory: None,
+            reads_stored_time: nodes_factory.reads_stored_time(),
         }
     }
 
@@ -111,12 +114,17 @@ impl VisitorContext {
     }
 
     pub fn make_visitor(&self, query_tools: Rc<QueryTools>) -> SqlEvaluatorVisitor {
-        SqlEvaluatorVisitor::new(
+        let visitor = SqlEvaluatorVisitor::new(
             query_tools,
             self.cube_ref_evaluator.clone(),
             self.all_filters.clone(),
         )
-        .with_filter_params_time_shifts(self.filter_params_time_shifts.clone())
+        .with_filter_params_time_shifts(self.filter_params_time_shifts.clone());
+        if self.reads_stored_time {
+            visitor.with_ignore_tz_convert()
+        } else {
+            visitor
+        }
     }
 
     pub fn node_processor(&self) -> Rc<dyn SqlNode> {
@@ -143,26 +151,20 @@ pub fn evaluate_with_context(
     visitor.apply(node, node_processor, templates)
 }
 
+/// `reads_stored_time` reads time members as stored, without converting them
+/// to the query timezone.
 pub fn evaluate_sql_call_with_context(
     sql_call: &Rc<SqlCall>,
     context: Rc<VisitorContext>,
     templates: &PlanSqlTemplates,
+    reads_stored_time: bool,
 ) -> Result<String, CubeError> {
     let visitor = context.make_visitor(context.query_tools());
-    let node_processor = context.node_processor();
-    sql_call.eval(&visitor, node_processor, context.query_tools(), templates)
-}
-
-/// Renders the condition of a join between cubes. It relates stored rows, so
-/// its members are read as stored, like filters: no query-timezone conversion.
-pub fn evaluate_cube_join_condition_with_context(
-    sql_call: &Rc<SqlCall>,
-    context: Rc<VisitorContext>,
-    templates: &PlanSqlTemplates,
-) -> Result<String, CubeError> {
-    let visitor = context
-        .make_visitor(context.query_tools())
-        .with_ignore_tz_convert();
+    let visitor = if reads_stored_time {
+        visitor.with_ignore_tz_convert()
+    } else {
+        visitor
+    };
     let node_processor = context.node_processor();
     sql_call.eval(&visitor, node_processor, context.query_tools(), templates)
 }
