@@ -203,6 +203,24 @@ describe('QueryCache stream handler', () => {
     expect(logged('Streaming done with error')).toHaveLength(1);
   });
 
+  test('fails the stream when the query is cancelled', async () => {
+    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
+    setup(() => ({ rowStream: source }));
+
+    const read = drain(await fetchStream());
+    // Attached before the cancellation, which fails the read while it is awaited
+    const failed = expect(read).rejects.toThrow('Query stream was cancelled');
+    await orchestrator.cancelQueryByRequestId('stream-test');
+
+    await failed;
+    await waitFor(settled);
+
+    expect(source.destroyed).toBe(true);
+    expect(driver.released).toBe(1);
+    expect(logged('Streaming done with error')).toHaveLength(1);
+    expect(logged('Streaming successfully completed')).toHaveLength(0);
+  });
+
   describe('when the reader abandons the stream before the driver returns one', () => {
     test('destroys and releases the source', async () => {
       const { open, opened } = gate();

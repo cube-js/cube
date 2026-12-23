@@ -1055,7 +1055,7 @@ export class QueryCache {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy();
+            queue.streams.get(queryKeyHash).destroy(new Error('Query stream was cancelled'));
           }
         },
       },

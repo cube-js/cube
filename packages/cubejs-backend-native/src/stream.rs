@@ -23,7 +23,7 @@ use log::trace;
 
 use crate::utils::bind_method;
 
-use tokio::sync::mpsc::{channel as mpsc_channel, Receiver, Sender};
+use tokio::sync::mpsc::{channel as mpsc_channel, error::TrySendError, Receiver, Sender};
 
 type Chunk = Option<Result<RecordBatch, CubeError>>;
 
@@ -236,7 +236,15 @@ impl JsWriteStream {
         if let Some(ready_sender) = self.ready_sender.lock().unwrap().take() {
             let _ = ready_sender.send(Err(CubeError::internal(err.to_string())));
         }
-        let _ = self.sender.try_send(Some(Err(CubeError::internal(err))));
+        // A slow reader leaves the channel full, and the error has to reach it all the same
+        if let Err(TrySendError::Full(message)) =
+            self.sender.try_send(Some(Err(CubeError::internal(err))))
+        {
+            let sender = self.sender.clone();
+            self.tokio_handle.spawn(async move {
+                let _ = sender.send(message).await;
+            });
+        }
     }
 }
 
