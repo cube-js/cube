@@ -102,10 +102,16 @@ agent. The agent picker in the chat input lists that agent first, marked
 **recommended**. Viewers can switch to another agent for their own session;
 this never changes the dashboard.
 
-If an agent no longer exists, Cube falls back from the chart's agent to the
-dashboard's agent, and then to the deployment's default agent (or Auto, when no
-default is set). The dashboard builder shows a warning where the deleted agent
-was selected.
+A viewer gets the dashboard's agent when a chart's agent was deleted or their
+role doesn't let them use it. The dashboard's agent falls back the same way to
+the deployment's default agent, or to **Auto** when no default is set. If their
+role doesn't let them use the default agent, they get the first agent they can
+use.
+
+In the dashboard builder, a warning on an agent means that it was deleted or that
+your own role doesn't let you use it. Ask an admin which it is before you pick
+another agent. If the agent wasn't deleted, you can keep it: viewers who can use
+it still get it.
 
 ## Focusing on a specific chart
 
