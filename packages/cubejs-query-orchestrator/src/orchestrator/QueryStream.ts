@@ -1,6 +1,10 @@
 import * as stream from 'stream';
 import { getEnv } from '@cubejs-backend/shared';
 
+/**
+ * The idle timeout destroys the stream with an error, maybe before a reader has subscribed. QueryCache's
+ * streamHandler listens for 'error' from the start, so it doesn't become an uncaught exception.
+ */
 export class QueryStream extends stream.Transform {
   /**
    * How long the stream may go without a row before it is destroyed (CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT, the
@@ -43,9 +47,6 @@ export class QueryStream extends stream.Transform {
     this.queryKey = key;
     this.streams = streams;
     this.aliasNameToMember = aliasNameToMember;
-    // The idle timeout destroys the stream with an error, which must not crash the process when nobody has
-    // subscribed yet. Readers that do subscribe still get it.
-    this.on('error', () => undefined);
     this.debounce();
   }
 

@@ -6,8 +6,8 @@ const TIMEOUT = 10 * 60 * 1000;
 // Node emits a destroy error on the next tick, which the fake timers do not run
 const nextTick = () => new Promise<void>((resolve) => { setImmediate(resolve); });
 
-function streamWithError() {
-  const stream = new QueryStream({ key: 'key', streams: new Map(), aliasNameToMember: null });
+function streamWithError(streams: Map<string, QueryStream> = new Map()) {
+  const stream = new QueryStream({ key: 'key', streams, aliasNameToMember: null });
   const errors: Error[] = [];
   stream.on('error', (e) => errors.push(e));
   return { stream, errors };
@@ -61,14 +61,6 @@ describe('QueryStream idle timeout', () => {
     expect(errors).toHaveLength(1);
   });
 
-  test('an error without a listener of the reader does not crash the process', async () => {
-    const stream = new QueryStream({ key: 'key', streams: new Map(), aliasNameToMember: null });
-
-    jest.advanceTimersByTime(TIMEOUT);
-    await nextTick();
-    expect(stream.destroyed).toBe(true);
-  });
-
   test('CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT sets the time', async () => {
     process.env.CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT = '20m';
     try {
@@ -87,8 +79,8 @@ describe('QueryStream idle timeout', () => {
   });
 
   test('destroying the stream removes it from the waiting streams', () => {
-    const streams = new Map();
-    const stream = new QueryStream({ key: 'key', streams, aliasNameToMember: null });
+    const streams = new Map<string, QueryStream>();
+    const { stream } = streamWithError(streams);
     streams.set('key', stream);
 
     jest.advanceTimersByTime(TIMEOUT);
