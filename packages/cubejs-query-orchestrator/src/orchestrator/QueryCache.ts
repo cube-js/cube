@@ -1051,11 +1051,11 @@ export class QueryCache {
             delete queue.handles[req.cancelHandler];
           }
         },
-        stream: async (req) => {
+        stream: async (req, reason) => {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy(new Error('Query stream was cancelled'));
+            queue.streams.get(queryKeyHash).destroy(new Error(`Query stream was cancelled (reason: ${reason})`));
           }
         },
       },

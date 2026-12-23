@@ -1,5 +1,6 @@
 import { Readable } from 'stream';
 
+import { LocalQueueDriverConnection } from '../../src/orchestrator/LocalQueueDriverConnection';
 import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
 import { asDriver } from './mocks';
 
@@ -102,7 +103,7 @@ describe('QueryCache stream handler', () => {
   let logs: { msg: string, params: Record<string, any> }[];
   let counter = 0;
 
-  const setup = (open: ConstructorParameters<typeof StreamMockDriver>[0]) => {
+  const setup = (open: ConstructorParameters<typeof StreamMockDriver>[0], queueOptions = {}) => {
     driver = new StreamMockDriver(open);
     counter += 1;
     orchestrator = new QueryOrchestrator(
@@ -112,7 +113,7 @@ describe('QueryCache stream handler', () => {
       {
         cacheAndQueueDriver: 'memory',
         queryCacheOptions: {
-          queueOptions: () => ({ concurrency: 1 }),
+          queueOptions: () => ({ concurrency: 1, ...queueOptions }),
         },
       },
     );
@@ -209,7 +210,7 @@ describe('QueryCache stream handler', () => {
 
     const read = drain(await fetchStream());
     // Attached before the cancellation, which fails the read while it is awaited
-    const failed = expect(read).rejects.toThrow('Query stream was cancelled');
+    const failed = expect(read).rejects.toThrow('Query stream was cancelled (reason: cancelled_by_request_id)');
     await orchestrator.cancelQueryByRequestId('stream-test');
 
     await failed;
@@ -219,6 +220,43 @@ describe('QueryCache stream handler', () => {
     expect(driver.released).toBe(1);
     expect(logged('Streaming done with error')).toHaveLength(1);
     expect(logged('Streaming successfully completed')).toHaveLength(0);
+  });
+
+  test('names a cancellation whose reason a custom sendCancelMessageFn has lost', async () => {
+    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
+    setup(() => ({ rowStream: source }), {
+      sendCancelMessageFn: (query: any, queueId: any) => {
+        const queue: any = orchestrator.getQueryCache().getQueues().default;
+        return queue.processCancel(query, queueId);
+      },
+    });
+
+    const read = drain(await fetchStream());
+    const failed = expect(read).rejects.toThrow(
+      'Query stream was cancelled (reason: unknown_custom_send_cancel_message_fn)'
+    );
+    await orchestrator.cancelQueryByRequestId('stream-test');
+
+    await failed;
+  });
+
+  test('fails the stream when the queue removes the query as stalled', async () => {
+    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
+    setup(() => ({ rowStream: source }), { heartBeatInterval: 0.01 });
+    const heartbeat = jest.spyOn(LocalQueueDriverConnection.prototype, 'updateHeartBeat').mockResolvedValue();
+
+    const read = drain(await fetchStream());
+    const failed = expect(read).rejects.toThrow(
+      'Query stream was cancelled (reason: stalled_or_orphaned)'
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await orchestrator.getQueryCache().getQueues().default.reconcileQueue();
+    heartbeat.mockRestore();
+
+    await failed;
+    await waitFor(settled);
+
+    expect(source.destroyed).toBe(true);
   });
 
   describe('when the reader abandons the stream before the driver returns one', () => {
