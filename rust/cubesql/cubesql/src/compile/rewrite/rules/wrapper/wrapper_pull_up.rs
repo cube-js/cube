@@ -413,7 +413,7 @@ impl WrapperRules {
                     MemberRules::replace_alias(&alias_to_cube, &projection_alias);
                 let new_alias_to_cube =
                     egraph.add(LogicalPlanLanguage::WrapperReplacerContextAliasToCube(
-                        WrapperReplacerContextAliasToCube(replaced_alias_to_cube),
+                        WrapperReplacerContextAliasToCube(replaced_alias_to_cube.into()),
                     ));
                 subst.insert(alias_to_cube_out_var, new_alias_to_cube);
                 return true;

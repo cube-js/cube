@@ -2384,7 +2384,11 @@ impl LanguageToLogicalPlanConverter {
                         order_measures,
                         order_dimensions,
                     },
-                    alias_to_cube.into_iter().map(|(_, c)| c).unique().collect(),
+                    alias_to_cube
+                        .iter()
+                        .map(|(_, c)| c.clone())
+                        .unique()
+                        .collect(),
                     self.span_id.clone(),
                 ));
 
