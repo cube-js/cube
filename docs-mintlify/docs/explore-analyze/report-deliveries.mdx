@@ -1,6 +1,6 @@
 ---
 title: Report deliveries
-description: Find existing Google Sheets deliveries, run, pause, or delete them, and fix failed runs.
+description: Find existing Google Sheets deliveries, run, pause, or delete them, fix failed runs, and control Google account connections.
 ---
 
 <Warning>
@@ -16,15 +16,9 @@ deliveries for your account.
 
 Report deliveries can no longer be created, edited, or transferred to another
 owner. Create an [automation](/docs/explore-analyze/automations/create)
-from the **Deliver a report to Google Sheets** template instead. Cube is
-moving deliveries to [Automations](/docs/explore-analyze/automations) account
-by account; when it moves one, it pauses the original. Cube doesn't move
-deliveries with several schedules or with picked or renamed columns. Replace
-each yourself, with one automation per schedule, from a report that returns
-only the columns you want. An automation's header row uses the query's column
-names, so the names a delivery saved don't carry over. Once the automations
-run, [pause or delete](#manage-deliveries) the delivery so it stops writing to
-the spreadsheet.
+from the **Deliver a report to Google Sheets** template instead. To move an
+existing delivery, see
+[Replace a delivery with an automation](#replace-a-delivery-with-an-automation).
 
 </Note>
 
@@ -32,7 +26,9 @@ A report delivery writes the results of a saved exploration, or of a report in
 a workbook, to a tab of a Google Sheets spreadsheet, on its schedule or
 whenever you start it. Nothing has to be open: Cube runs the query and writes
 the results itself. Use this page to find the deliveries that already exist,
-run, pause, or delete them, and find out why a run failed.
+run, pause, or delete them, and find out why a run failed. Admins can also
+[turn off Google connections](#turn-off-google-connections-for-everyone) for
+everyone.
 
 ## Manage deliveries
 
@@ -74,12 +70,6 @@ Pausing can't be undone.
 
 </Warning>
 
-To change a delivery's report, destination, schedule, or owner, create an
-[automation](/docs/explore-analyze/automations/create) from the **Deliver a
-report to Google Sheets** template, then pause or delete the old delivery so
-both don't write to the spreadsheet. A delivery Cube moved for you already
-has an automation; its notification channels don't carry over.
-
 Click a delivery to open its page, with the same actions and its **Run
 history**: each run's status, trigger (**Manual** or **Scheduled**), start and
 finish time, duration, rows and cells written, and error.
@@ -100,6 +90,23 @@ finish time, duration, rows and cells written, and error.
 While the exploration or the workbook a delivery uses is in the
 [Trash][ref-trash], the delivery doesn't run, and **Run now** doesn't run it
 either. Scheduled runs pick up again when you restore it.
+
+### Replace a delivery with an automation
+
+To change a delivery's report, destination, schedule, or owner, replace it
+with an [automation](/docs/explore-analyze/automations/create) from the
+**Deliver a report to Google Sheets** template. Once the automation runs, pause
+or delete the delivery, so both don't write to the spreadsheet.
+
+Cube is also moving deliveries to automations account by account, and pauses
+each delivery it moves. If Cube already moved yours, change the automation it
+created instead of creating another. The delivery's notification channels don't
+carry over. Cube doesn't move these deliveries, so replace them yourself:
+
+- **With several schedules:** create one automation per schedule.
+- **With picked or renamed columns:** use a report that returns only the
+  columns you want. The header row uses the query's column names, so the names
+  saved with the delivery don't carry over.
 
 ### Statuses
 
@@ -171,7 +178,18 @@ until you connect an account, so click it there or follow the steps below. If
 Google stops accepting the connection, the owner's deliveries
 move to **Reconnect Google** on their next run.
 
-{/* TODO: screenshot — Connected accounts page, Google Sheets section with the reconnect hint and Reconnect button */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b431e7cc-b49a-410a-87eb-b644e3a1a292/-/format/auto/-/quality/smart/reconnect-google-light.png"
+    alt="Google Sheets section of Connected accounts with a message that Google no longer accepts the connection, and the Reconnect button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/629ca2ed-cbe8-47a6-b9c1-0739cc1a0724/-/format/auto/-/quality/smart/reconnect-google-dark.png"
+    alt="Google Sheets section of Connected accounts with a message that Google no longer accepts the connection, and the Reconnect button"
+  />
+</Frame>
 
 To connect or reconnect:
 
@@ -180,7 +198,8 @@ To connect or reconnect:
 2. In the **Google Sheets** section, click **Connect**, or **Reconnect** if
    the connection stopped working, and approve the Google consent screen in
    the pop-up. Cube asks for your email address and access to your Google
-   Sheets spreadsheets.
+   Sheets spreadsheets. If the section has no button, an admin has
+   [turned Google connections off](#turn-off-google-connections-for-everyone).
 3. Optionally, paste the spreadsheet URL under **Test access to a
    spreadsheet** and click **Test access**. Cube opens the spreadsheet as your
    account and lists its tabs. The test confirms that the account can open the
@@ -199,6 +218,59 @@ To connect or reconnect:
     alt="Connected accounts page, listed below Preferences in the settings sidebar, with the Google Sheets section and its Connect button"
   />
 </Frame>
+
+### Turn off Google connections for everyone
+
+Each user chooses which Google account to connect. If your organization
+doesn't want users to link their own Google accounts to Cube, an admin can
+delete every connected account and block new ones: go to **Admin → Settings**
+and turn off **Allow Google account connections**.
+
+{/* TODO: video — turning off Google account connections for everyone (GTM-423) */}
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/bf9c8a19-4c71-4155-8b1d-17efe37c2ac5/-/format/auto/-/quality/smart/google-connections-light.png"
+    alt="Google connections section in Admin → Settings with the Allow Google account connections switch turned on"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/94bc7d51-bb10-476c-9e52-14b2bd614b96/-/format/auto/-/quality/smart/google-connections-dark.png"
+    alt="Google connections section in Admin → Settings with the Allow Google account connections switch turned on"
+  />
+</Frame>
+
+<Warning>
+
+Turning the switch off deletes every user's connected Google account and
+revokes Cube's access at Google. This can't be undone: after you turn it back
+on, each user has to connect again. A user who connected the same Google
+account in another Cube account has to reconnect there too.
+
+</Warning>
+
+While the switch is off:
+
+- **Scheduled → Report deliveries** and the **Deliver a report to Google
+  Sheets** template are hidden.
+- Deliveries and automations that write to Google Sheets skip their runs and
+  keep their schedules. Skipped runs notify nobody, so tell the owners
+  yourself.
+
+Signing in with Google isn't affected. The
+[Cube for Sheets][ref-cube-for-sheets] add-on stays available, but users who
+connected the Google account they use it with may have to approve the add-on's
+access at Google again.
+
+After you turn the switch back on, deliveries and automations run on their
+schedules again, but Cube doesn't make up the skipped runs. Each run fails
+until the owner of the delivery or automation
+[connects a Google account](#connect-a-google-account). A delivery moves to the
+**Reconnect Google** [status](#statuses) on its first failed run. These failures
+count toward an automation's
+[**Pause the automation after**](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails)
+limit, so you may have to unpause it.
 
 ### Write modes
 
@@ -275,8 +347,9 @@ Common failures:
 
 Authenticate with a [Platform API key][ref-platform-api] or an OAuth token.
 OAuth tokens need `report.read` for reads and `report.write` for changes.
-The API refuses embed tokens and returns `404` until Google Sheets deliveries
-are enabled for your account. See the
+The API refuses embed tokens. It returns `404` until Google Sheets deliveries
+are enabled for your account. It also returns `404` while an admin has
+[Google connections turned off](#turn-off-google-connections-for-everyone). See the
 [Report Deliveries reference][ref-api-deliveries] for request and response
 fields. Paths are relative to `/api/v1/deployments/{deploymentId}`.
 

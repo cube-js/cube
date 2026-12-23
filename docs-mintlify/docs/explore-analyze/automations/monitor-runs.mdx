@@ -26,7 +26,7 @@ didn't succeed, shows its status:
 | **Stopped at its time limit** | The run took longer than its **Run time**. |
 | **Stopped at its cost limit** | The run spent its **AI usage per run**. |
 | **Stopped** | Someone [stopped the run](#stop-a-run). |
-| **Skipped** | The run didn't start: the owner's account was deactivated, or the dashboard or report it uses was deleted or can't be opened by the person it runs as. |
+| **Skipped** | The run didn't start: see [why a run was skipped](#why-a-run-was-skipped). |
 
 An agent run shows the instructions and the agent's answer. The side panel
 lists its **Artifacts**, such as a **Summary** or a file, which you can
@@ -47,6 +47,22 @@ see the list of runs, and a run you select shows **Run details are private**.
 A run that someone else started on your automation with **Run now** or the
 Platform API used their access. To see what the agent answered, you need **View
 all automations**, **Manage all automations** or **Access chat history**.
+
+### Why a run was skipped
+
+A run doesn't start when:
+
+- The automation's owner was deactivated. Someone has to
+  [take it over](#take-over-an-automation).
+- The dashboard or report it uses was deleted. Restore it from the
+  [Trash](/docs/organize-content/trash). If it isn't there, pick another one in
+  the automation's form.
+- The person whose data access the run uses can't open the dashboard or report.
+  Share it with that person.
+- It writes to Google Sheets while an admin has
+  [Google connections turned off](/docs/explore-analyze/report-deliveries#turn-off-google-connections-for-everyone).
+  After an admin turns them on, runs start again, but each one fails until the
+  owner [connects a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account).
 
 ## Stop a run
 
@@ -125,6 +141,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
 | The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. |
 | The run finished, but its results couldn't be sent. | Check the recipients and Slack channels. |
+| The results couldn't be written to the spreadsheet, or the agent stopped with an error. | Select **Run now** to try again. If it fails again, contact the [Cube support team](/admin/account-billing/support). |
 | The AI usage limit was reached. | Your account used up its AI usage. Ask an administrator. |
 | The run couldn't start. | Run it again. |
 
