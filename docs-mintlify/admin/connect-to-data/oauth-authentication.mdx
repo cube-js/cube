@@ -40,11 +40,12 @@ the service account the least access it needs, such as read-only access to the
 schemas your data model uses. To reject these users' queries instead, have
 `driver_factory` return a non-empty token that the data source rejects for
 user requests, and use the service account only for the refresh worker, as in
-the [per-user OIDC token example][ref-oidc-per-user]. Don't throw from
-`driver_factory`: Cube also calls it with the context of an earlier request,
-so an exception fails queries for every user. Don't return an empty token
-either: the Databricks and Snowflake drivers then read a credential from the
-environment instead.
+the [per-user OIDC token example][ref-oidc-per-user]. You can add a message that
+[asks them to authorize the app](#ask-users-to-authorize-the-app). Don't throw
+from `driver_factory`: Cube also calls it with the context of an earlier
+request, so an exception fails queries for every user. Don't return an empty
+token either: the Databricks and Snowflake drivers then read a credential from
+the environment instead.
 
 All users share pre-aggregations, whoever built them. The refresh worker
 builds them as the service account. [Shared deployments][ref-deployment-types]
@@ -204,8 +205,8 @@ Click **Create**.
 
 ## Configure Cube
 
-Cube passes each user's credentials to two options in the
-[configuration file][ref-config]:
+Cube passes each user's credentials to the [configuration file][ref-config]. Use
+them in two options:
 
 - [`driver_factory`][ref-driver-factory] connects to the data source with the
   user's token, or with the service account when the user has no valid token.
@@ -449,6 +450,84 @@ module.exports = {
 
 </Tabs>
 
+### Ask users to authorize the app
+
+With the configuration above, a user who never authorized the app gets the
+service account's data, and sees a hint to authorize it only when a query
+[fails](#how-it-works). To ask them on every query, reject it in
+[`query_rewrite`][ref-query-rewrite] with a message that links to **Connected
+accounts**. Add this function to your configuration file, and replace
+`databricks` with the **Name** of your app:
+
+<Tabs>
+
+<Tab title="Python">
+
+```python cube.py
+from cube import config, UserError
+
+
+@config("query_rewrite")
+def query_rewrite(query: dict, ctx: dict) -> dict:
+    databricks_creds = (
+        ctx["securityContext"]
+        .get("cubeCloud", {})
+        .get("userCredentials", {})
+        .get("databricks")
+    )
+
+    # Requests that no Cube user makes have no credentials, so they pass
+    if databricks_creds and databricks_creds["status"] != "active":
+        raise UserError(
+            f"Authorize Databricks at {databricks_creds['connectUrl']}, "
+            "then run the query again."
+        )
+
+    return query
+```
+
+</Tab>
+
+<Tab title="JavaScript">
+
+```javascript cube.js
+module.exports = {
+  // ...driverFactory and contextToOrchestratorId
+  queryRewrite: (query, { securityContext }) => {
+    const databricksCreds =
+      securityContext?.cubeCloud?.userCredentials?.databricks;
+
+    // Requests that no Cube user makes have no credentials, so they pass
+    if (databricksCreds && databricksCreds.status !== "active") {
+      throw new Error(
+        `Authorize Databricks at ${databricksCreds.connectUrl}, then run the query again.`
+      );
+    }
+
+    return query;
+  },
+};
+```
+
+</Tab>
+
+</Tabs>
+
+In Python, raise [`UserError`][ref-user-error], not `Exception`: Analytics Chat
+hides the message of an `Exception` from users who can't edit the data model.
+
+This rejects every query to the data model from a user whose credential is
+`missing`, `expired` or in `error`, even a query that reads another data source or
+a pre-aggregation. Before you add it, check two things:
+
+- **Users who can't authorize the app are blocked too.** Give users a role with the
+  **Issue OAuth tokens** permission. Users of [signed embedding][ref-signed-embedding]
+  have no **Connected accounts** page, so if you embed Cube this way, reject only
+  users in a group that you choose, from `cubeCloud.groups`.
+- **Source SQL queries skip `query_rewrite`.** With the configuration above, they
+  still run as the service account. To reject them too, return a token that the
+  data source rejects, as in the [per-user OIDC token example][ref-oidc-per-user].
+
 ## Authorize the app
 
 Each user authorizes the app once for their own account, so that their queries
@@ -456,7 +535,8 @@ run under their own identity. When an admin authorizes it, other users stay
 unconnected. To authorize, a user needs a role with the **Issue OAuth tokens**
 permission, such as Admin or Developer (see [custom roles][ref-custom-roles]).
 Users whose role lacks this permission don't see the app in **Connected
-accounts**, so their queries always run as the service account.
+accounts**, so their queries run as the service account, unless you
+[reject them](#ask-users-to-authorize-the-app).
 
 Open **Connected accounts**, listed below **Preferences** in the settings
 sidebar. Under **OAuth**, find the app and click **Authorize**, then sign in to
@@ -495,8 +575,9 @@ empty: enter a value only to replace the secret.
   they click **Re-authorize**, and the error carries no hint to
   **Connected accounts**, because the credential is still `active`.
 - Renaming the app keeps users connected, but changes the key of their
-  credentials in the security context. Update `driver_factory` and
-  `context_to_orchestrator_id` to the new name.
+  credentials in the security context. Update `driver_factory`,
+  `context_to_orchestrator_id` and `query_rewrite` to the new name. Until then,
+  `query_rewrite` finds no credentials and rejects nobody.
 
 To delete an OAuth app, open it, click **Delete** and confirm. Cube deletes
 the tokens of every user for it, and the app disappears from **Connected
@@ -516,8 +597,8 @@ accounts**.
    - `issuedAt`: when the token was issued. It changes whenever Cube replaces
      the token.
    - `connectUrl`: the URL of the **Connected accounts** page, where the user
-     authorizes the app again. Use it to tell users how to fix a `missing` or
-     `expired` credential.
+     authorizes the app. Use it to [ask users to authorize
+     it](#ask-users-to-authorize-the-app) when their credential isn't `active`.
 
    Requests that no Cube user makes carry no user credentials, so they use the
    service account. This includes requests authenticated with your own JWT or
@@ -558,11 +639,14 @@ accounts**.
 
 [ref-config]: /reference/configuration/config
 [ref-driver-factory]: /reference/configuration/config#driver_factory
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-user-error]: /reference/data-modeling/cube-package#usererror-class
 [ref-context-to-orchestrator-id]: /reference/configuration/config#context_to_orchestrator_id
 [ref-oidc-per-user]: /admin/deployment/oidc/per-user-tokens#query-as-the-user
 [ref-databricks-jdbc]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-environments]: /admin/deployment/environments#pre-aggregations
 [ref-deployment-types]: /admin/deployment/deployment-types

@@ -1157,7 +1157,8 @@ A function that receives each query before Cube runs it and returns the query to
 run. Use it to add filters for row-level security, or to reject a query. The
 function gets the query and the request context.
 
-Cube calls it for each query, from every API.
+Cube calls it for each query to the data model, from every API. Source SQL queries
+skip it.
 
 <CodeGroup>
 
@@ -1229,12 +1230,11 @@ module.exports = {
 In `cube.py`, raise
 [`UserError`](/reference/data-modeling/cube-package#usererror-class) instead of
 `Exception` when the message is written for the person who sent the query, such
-as a step they can take. Apps can recognise it by the `Python error: UserError: `
-text in the `error` field and show its message to the user. In
-[Analytics Chat](/docs/explore-analyze/analytics-chat), every user sees the
-message of a `UserError` and of any error that `cube.js` throws. The message of
-any other exception from `cube.py` is shown only to users whose role can
-[edit the data model](/admin/users-and-permissions/roles-and-permissions).
+as a step they can take. Apps can recognize it by the `Python error: UserError: `
+text in the `error` field and show its message to the user. Analytics Chat hides
+the message of any other exception from
+[some users](/reference/data-modeling/cube-package#usererror-class). It shows
+every user the message of an error that `cube.js` throws.
 
 ### `sql_cache`
 
