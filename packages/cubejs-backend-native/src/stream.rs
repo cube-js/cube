@@ -388,3 +388,38 @@ pub async fn call_js_with_stream_as_callback(
 
     Ok(receiver)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use cubesql::compile::engine::df::scan::Schema;
+
+    #[tokio::test]
+    async fn reject_reaches_a_reader_which_left_the_channel_full() {
+        let schema: SchemaRef = Arc::new(Schema::empty());
+        let (sender, mut receiver) = mpsc_channel::<Chunk>(1);
+        sender
+            .try_send(Some(Ok(RecordBatch::new_empty(schema.clone()))))
+            .unwrap();
+
+        let stream = JsWriteStream {
+            sender,
+            ready_sender: Mutex::new(None),
+            tokio_handle: tokio::runtime::Handle::current(),
+            schema,
+            member_fields: Arc::new(vec![]),
+            rows_hint: Arc::new(AtomicUsize::new(0)),
+        };
+        stream.reject("boom".to_string());
+        // Closes the channel once the error is delivered, so a dropped error fails the test
+        // instead of hanging it
+        drop(stream);
+
+        assert!(matches!(receiver.recv().await, Some(Some(Ok(_)))));
+        match receiver.recv().await {
+            Some(Some(Err(err))) => assert!(err.message.contains("boom"), "{}", err.message),
+            other => panic!("expected the error, got {:?}", other),
+        }
+        assert!(receiver.recv().await.is_none());
+    }
+}
