@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/time_member_join.rs
+expression: result
+---
+dates__dt_year | dates__dt_ts        | carts__count
+---------------+---------------------+-------------
+2025           | 2025-12-30 18:00:00 | 1           
+2026           | 2025-12-31 18:00:00 | 1           
+2026           | 2026-01-30 18:00:00 | 1

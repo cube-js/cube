@@ -143,12 +143,16 @@ pub fn evaluate_with_context(
     visitor.apply(node, node_processor, templates)
 }
 
-pub fn evaluate_sql_call_with_context(
+/// Renders a join condition. It relates stored rows, so its members are read
+/// as stored, like filters: no query-timezone conversion.
+pub fn evaluate_join_condition_with_context(
     sql_call: &Rc<SqlCall>,
     context: Rc<VisitorContext>,
     templates: &PlanSqlTemplates,
 ) -> Result<String, CubeError> {
-    let visitor = context.make_visitor(context.query_tools());
+    let visitor = context
+        .make_visitor(context.query_tools())
+        .with_ignore_tz_convert();
     let node_processor = context.node_processor();
     sql_call.eval(&visitor, node_processor, context.query_tools(), templates)
 }

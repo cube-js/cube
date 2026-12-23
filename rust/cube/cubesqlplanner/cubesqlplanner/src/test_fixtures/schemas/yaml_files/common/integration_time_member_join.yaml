@@ -1,0 +1,26 @@
+cubes:
+  - name: dates
+    sql_table: dates_dim
+    dimensions:
+      - name: dt_ts
+        sql: dt_ts
+        type: time
+        primary_key: true
+      - name: dt_year
+        sql: dt_year
+        type: string
+
+  - name: carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE}.created_date = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+    measures:
+      - name: count
+        type: count
