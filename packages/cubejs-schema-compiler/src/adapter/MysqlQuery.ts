@@ -62,6 +62,10 @@ export class MysqlQuery extends BaseQuery {
     return 'YYYY-MM-DDTHH:mm:ss.SSS';
   }
 
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
   public dateTimeCast(value: string) {
     return `TIMESTAMP(${value})`;
   }

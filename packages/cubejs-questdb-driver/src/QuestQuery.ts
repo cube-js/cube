@@ -90,6 +90,10 @@ export class QuestQuery extends BaseQuery {
     return value;
   }
 
+  public override partitionBoundPrecision(): number {
+    return 6;
+  }
+
   public dateTimeCast(value: string) {
     return value;
   }
