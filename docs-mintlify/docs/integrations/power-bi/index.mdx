@@ -36,7 +36,10 @@ deployments of the Large [deployment size][ref-deployment-tiers].
 - Set up an [authentication method](#choose-an-authentication-method) for Power BI
   Desktop or Power BI Service.
 
-{/* TODO: screenshot — Settings → Configuration with Enable SQL API, Enable DAX API and MDX API, and Token-based authentication in DAX API and MDX API */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/257001ce-8dec-45be-878b-70eb62241697/-/format/auto/-/quality/smart/dax-api-flags-light.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79ffd3cd-53ad-4f77-8405-0b4eb2958458/-/format/auto/-/quality/smart/dax-api-flags-dark.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+</Frame>
 
 ## Choose an authentication method
 
@@ -49,16 +52,21 @@ Pick the method by where Power BI runs and whether you're testing or in producti
 | Power BI Desktop | [NTLM][ref-ntlm-testing] with the XMLA service account | Testing only |
 | Power BI Service | [NTLM][ref-ntlm-service] through the on-premises data gateway | Production |
 
-Set up Kerberos, and the **XMLA service account** that the NTLM testing flow and the
-on-premises data gateway sign in with, on the **Settings → Power BI** page of your
-deployment:
+Set up Kerberos and NTLM on the **Settings → Power BI** page of your deployment. The NTLM
+testing flow and the on-premises data gateway sign in with the **XMLA service account**
+that you set there:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
+
+To set up Kerberos, expand the **Kerberos** section of the same page:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-light.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/dax-api/kerberos/power-bi-kerberos-dark.png" alt="Kerberos section of the Power BI settings page with the Cube API domain, Windows domain, Keytab account, and the Register SPN and Generate keytab commands" />
 </Frame>
-
-{/* TODO: screenshot — Settings → Power BI, XMLA service account name and password */}
 
 ## Connect Power BI Desktop
 
@@ -68,7 +76,10 @@ deployment:
 In Cube, open the **DAX API** tab of **Settings → API credentials** and copy the
 **XMLA endpoint**.
 
-{/* TODO: screenshot — the DAX API tab of Settings → API credentials with the XMLA endpoint */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b9f041d6-bab9-4e56-8935-f2c182cb3ea3/-/format/auto/-/quality/smart/dax-api-credentials-light.png" alt="DAX API tab of the API credentials page with the XMLA endpoint, Username and masked Password, each with a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3530298c-9bd9-4cf0-a10d-69b473eea0e9/-/format/auto/-/quality/smart/dax-api-credentials-dark.png" alt="DAX API tab of the API credentials page with the XMLA endpoint, Username and masked Password, each with a copy button" />
+</Frame>
 
 </Step>
 <Step title="Connect live">
@@ -168,7 +179,10 @@ password from the **SQL API** tab of **Settings → API credentials**. In Cube C
 [SQL API configuration][ref-sql-api-config]. Then, in Power BI, choose the
 **PostgreSQL database** source.
 
-{/* TODO: screenshot — the SQL API tab of Settings → API credentials */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c35a6664-39a4-4470-9e32-d5124e27a985/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa4721e1-6d00-4f7b-a4ed-0f565f29ae45/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
 
 ## Limitations
 

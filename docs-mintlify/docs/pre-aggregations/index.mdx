@@ -273,7 +273,10 @@ Cube Core, the toolbar says whether the query was accelerated with a
 pre-aggregation. If it wasn't, click **Query was not accelerated with
 pre-aggregation** to get a suggested rollup for the query.
 
-{/* TODO: screenshot — Playground toolbar with the cache type bolt icon, the query duration and the button that opens the query in Query History */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f537e50b-5dbb-4703-b7ae-bcd442963a8e/-/format/auto/-/quality/smart/playground-request-bar-light.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc03e7bc-05a9-42ca-a853-50a0c2d6526d/-/format/auto/-/quality/smart/playground-request-bar-dark.png" alt="Playground after a query, with the bolt icon, the query duration and the Inspect the request button next to Run query" />
+</Frame>
 
 In an API response, `usedPreAggregations` names the pre-aggregations that served
 the query and is absent when none did. `external` is `true` when the data came
