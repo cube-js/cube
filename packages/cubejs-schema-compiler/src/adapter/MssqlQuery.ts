@@ -358,6 +358,8 @@ export class MssqlQuery extends BaseQuery {
       '{% else %}EXTRACT({{ date_part }} FROM {{ expr }}){% endif %}';
     // T-SQL can't subtract DATETIME2 values, so EXTRACT(EPOCH FROM (a - b)) needs its own form
     templates.expressions.extract_epoch_diff = '(DATEDIFF_BIG(MICROSECOND, {{ right }}, {{ left }}) / 1000000.0)';
+    // Makes cubesql post-process a date part over timestamp + or -, which T-SQL can't compute
+    templates.expressions.extract_no_interval_operand = 'true';
     // MSSQL uses + for string concatenation instead of ||
     templates.expressions.concat_strings = '{{ strings | join(\' + \' ) }}';
     // NOTE: this template contains a comma; two order expressions are being generated

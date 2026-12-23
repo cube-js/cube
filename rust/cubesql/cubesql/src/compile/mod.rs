@@ -17517,6 +17517,124 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
     }
 
     #[tokio::test]
+    async fn test_extract_no_interval_operand_pushdown() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        // MSSQL-style: EXTRACT is pushed down, but not over timestamp arithmetic.
+        let templates = vec![
+            // SQL Server has no DATE_PART function, so only the extract rule pushes a date part down
+            ("functions/DATEPART".to_string(), "".to_string()),
+            (
+                "expressions/extract".to_string(),
+                "EXTRACT({{ date_part }} FROM {{ expr }})".to_string(),
+            ),
+            (
+                "expressions/extract_epoch_diff".to_string(),
+                "DATEDIFF_BIG(MICROSECOND, {{ right }}, {{ left }}) / 1000000.0".to_string(),
+            ),
+        ];
+        let mut marked_templates = templates.clone();
+        marked_templates.push((
+            "expressions/extract_no_interval_operand".to_string(),
+            "true".to_string(),
+        ));
+
+        // Date parts, each with what a dialect without the marker renders in the pushed down SQL
+        let query = |date_part: &str| {
+            format!(
+                "
+                SELECT {date_part}, total
+                FROM (
+                    SELECT order_date, last_mod, SUM(sumPrice) AS total
+                    FROM KibanaSampleDataEcommerce
+                    GROUP BY 1, 2
+                ) AS t
+                ORDER BY 1, 2
+                "
+            )
+        };
+        for (date_part, pushed_down) in [
+            ("EXTRACT(DAY FROM (order_date - last_mod))", "EXTRACT(day"),
+            ("date_part('DAY', order_date - last_mod)", "EXTRACT(day"),
+            (
+                "EXTRACT(MONTH FROM CAST(order_date + INTERVAL '1 day' AS DATE))",
+                "EXTRACT(month",
+            ),
+            (
+                "EXTRACT(MONTH FROM order_date + INTERVAL '1 day')",
+                "EXTRACT(month",
+            ),
+            (
+                "EXTRACT(MONTH FROM order_date - INTERVAL '1 day')",
+                "EXTRACT(month",
+            ),
+            (
+                "EXTRACT(EPOCH FROM order_date + INTERVAL '1 day')",
+                "EXTRACT(epoch",
+            ),
+            (
+                "EXTRACT(EPOCH FROM order_date - INTERVAL '1 day')",
+                "DATEDIFF_BIG(",
+            ),
+            (
+                "EXTRACT(EPOCH FROM order_date - INTERVAL '1 day' * 2)",
+                "DATEDIFF_BIG(",
+            ),
+            (
+                "EXTRACT(EPOCH FROM order_date - INTERVAL '1 day' - last_mod)",
+                "DATEDIFF_BIG(",
+            ),
+        ] {
+            for (templates, expected) in [(&templates, true), (&marked_templates, false)] {
+                let query_plan = convert_select_to_query_plan_customized(
+                    query(date_part),
+                    DatabaseProtocol::PostgreSQL,
+                    templates.clone(),
+                )
+                .await;
+
+                let wrapped_sqls = query_plan
+                    .as_logical_plan()
+                    .find_cube_scan_wrapped_sqls_deep();
+                assert_eq!(
+                    wrapped_sqls
+                        .iter()
+                        .any(|node| node.wrapped_sql.sql.contains(pushed_down)),
+                    expected,
+                    "{date_part}"
+                );
+            }
+        }
+
+        // What the dialect renders is still pushed down
+        for (date_part, pushed_down) in [
+            ("EXTRACT(DAY FROM order_date)", "EXTRACT(day"),
+            (
+                "EXTRACT(EPOCH FROM (order_date - last_mod))",
+                "DATEDIFF_BIG(",
+            ),
+            (
+                "date_part('EPOCH', order_date - last_mod)",
+                "DATEDIFF_BIG(",
+            ),
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query(date_part),
+                DatabaseProtocol::PostgreSQL,
+                marked_templates.clone(),
+            )
+            .await;
+
+            let logical_plan = query_plan.as_logical_plan();
+            let sql = logical_plan.find_cube_scan_wrapped_sql().wrapped_sql.sql;
+            assert!(sql.contains(pushed_down), "{}: {}", date_part, sql);
+        }
+    }
+
+    #[tokio::test]
     async fn test_push_down_to_grouped_query_with_filters() {
         if !Rewriter::sql_push_down_enabled() {
             return;
