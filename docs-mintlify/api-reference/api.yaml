@@ -1820,9 +1820,8 @@ paths:
           name: userEmail
           schema:
             description: >-
-              User emails, matched case-insensitively against Cube users and against the email an
-              embedded user signed in with. Repeat the parameter to match any of several values, up
-              to 100.
+              User emails, matched case-insensitively against the emails of Cube users and of
+              `external` users. Repeat the parameter to match any of several values, up to 100.
             oneOf:
               - items:
                   type: string
@@ -1833,8 +1832,8 @@ paths:
           name: externalUserId
           schema:
             description: >-
-              External ids of embedded-analytics users, as your application passed them. Repeat the
-              parameter to match any of several values, up to 100.
+              External ids of users of embedded Cube and the Chat API, as your application passed
+              them. Repeat the parameter to match any of several values, up to 100.
             oneOf:
               - items:
                   type: string
@@ -1845,8 +1844,9 @@ paths:
           name: userType
           schema:
             description: >-
-              `internal` for Cube users, `external` for embedded-analytics users. Combines with the
-              user filters above, which match any of their values.
+              `internal` for Cube users, `external` for people who chat through embedded Cube or the
+              Chat API without being Cube users. Combines with the user filters above, which match
+              any of their values.
             oneOf:
               - $ref: '#/components/schemas/ChatHistoryThreadsQueryUserType'
               - type: 'null'
@@ -13702,19 +13702,19 @@ components:
     ChatHistoryUser:
       properties:
         email:
-          description: Null when the Cube user was deleted, or the embedded user had no email.
+          description: Null when the Cube user was deleted, or the `external` user had no email.
           oneOf:
             - type: string
             - type: 'null'
         externalId:
-          description: Embedded users only.
+          description: '`external` users only.'
           oneOf:
             - type: string
             - type: 'null'
         id:
           description: >-
-            For a Cube user, their user id. For an embedded user, an id in a separate number space:
-            identify them by `externalId`.
+            For an `internal` user, their Cube user id. For an `external` user, an id in a separate
+            number space: identify them by `externalId`.
           type: integer
         name:
           description: Cube users only.
