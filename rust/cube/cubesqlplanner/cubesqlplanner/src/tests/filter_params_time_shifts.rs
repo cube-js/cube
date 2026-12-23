@@ -220,7 +220,7 @@ fn each_stage_binds_the_binding_written_for_its_shift() {
         predicates
     );
     assert!(
-        unshifted[0].contains("day_d >=") && unshifted[0].contains("day_d <="),
+        unshifted[0].contains("day_d >=") && unshifted[0].contains("day_d <"),
         "the unshifted stage still narrows its scan\npredicates: {:?}",
         predicates
     );

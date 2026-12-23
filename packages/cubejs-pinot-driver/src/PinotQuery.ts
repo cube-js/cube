@@ -74,6 +74,11 @@ export class PinotQuery extends BaseQuery {
     return '?';
   }
 
+  public exclusiveDateRangeEnd() {
+    // Pinot reads the bound from text, and its timestamps have no more than milliseconds
+    return false;
+  }
+
   public timeStampCast(value: string) {
     return `CAST(${value} as TIMESTAMP)`;
   }

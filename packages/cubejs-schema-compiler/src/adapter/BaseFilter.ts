@@ -10,6 +10,7 @@ const DATE_OPERATORS = ['inDateRange', 'notInDateRange', 'onTheDate', 'beforeDat
 const dateTimeLocalMsRegex = /^\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d\d\d$/;
 const dateTimeLocalURegex = /^\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d\d\d\d\d\d$/;
 const dateRegex = /^\d\d\d\d-\d\d-\d\d$/;
+const lastMsRegex = /^(\d\d\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.999)(Z?)$/;
 
 export class BaseFilter extends BaseDimension {
   public static readonly ALWAYS_TRUE: string = '1 = 1';
@@ -187,6 +188,40 @@ export class BaseFilter extends BaseDimension {
     });
   }
 
+  /**
+   * The first millisecond after a date filter's end, or null when the end is compared as is:
+   * unless it is the last millisecond of a second, it is a moment the user chose.
+   * It is derived from the end in the database time zone, so a DST change can't move it.
+   */
+  protected exclusiveDateEnd(to: unknown): string | null {
+    if (this.dateFieldType() === 'string' || !this.query.exclusiveDateRangeEnd()) {
+      return null;
+    }
+    const [, lastMs, zone] = (typeof to === 'string' && to.match(lastMsRegex)) || [];
+    if (!lastMs) {
+      return null;
+    }
+    const end = new Date(Date.parse(`${lastMs}Z`) + 1);
+    // An open range can end in 9999, the last year that databases accept
+    return end.getUTCFullYear() > 9999 ? null : end.toJSON().replace('Z', zone);
+  }
+
+  /**
+   * Renders a filter whose parameter at `endIndex` is an end of a range that includes its whole
+   * last millisecond.
+   */
+  protected dateEndWhere(endIndex: number, render: (params: string[], exclusiveEnd: boolean) => string): string {
+    const params = this.filterParams();
+    if (!params.length) {
+      return BaseFilter.ALWAYS_TRUE;
+    }
+    const end = this.exclusiveDateEnd(params[endIndex]);
+    if (end) {
+      params[endIndex] = end;
+    }
+    return render(params.map(p => this.allocateTimestampParam(p)), !!end);
+  }
+
   public allParamsRepeat(basePart: string): string[] {
     return this.filterParams().map(p => this.query.paramAllocator.allocateParamsForQuestionString(basePart, [p]));
   }
@@ -346,27 +381,19 @@ export class BaseFilter extends BaseDimension {
   }
 
   public inDateRangeWhere(column: string): string {
-    const [from, to] = this.allocateTimestampParams();
-    if (!from || !to) {
-      return BaseFilter.ALWAYS_TRUE;
-    }
-    return this.query.timeRangeFilter(column, from, to);
+    return this.dateEndWhere(1, ([from, to], exclusiveEnd) => (exclusiveEnd ?
+      `${this.query.afterOrOnDateFilter(column, from)} AND ${this.query.beforeDateFilter(column, to)}` :
+      this.query.timeRangeFilter(column, from, to)));
   }
 
   public notInDateRangeWhere(column: string): string {
-    const [from, to] = this.allocateTimestampParams();
-    if (!from || !to) {
-      return BaseFilter.ALWAYS_TRUE;
-    }
-    return this.query.timeNotInRangeFilter(column, from, to);
+    return this.dateEndWhere(1, ([from, to], exclusiveEnd) => (exclusiveEnd ?
+      `${this.query.beforeDateFilter(column, from)} OR ${this.query.afterOrOnDateFilter(column, to)}` :
+      this.query.timeNotInRangeFilter(column, from, to)));
   }
 
   public onTheDateWhere(column: string): string {
-    const [from, to] = this.allocateTimestampParams();
-    if (!from || !to) {
-      return BaseFilter.ALWAYS_TRUE;
-    }
-    return this.query.timeRangeFilter(column, from, to);
+    return this.inDateRangeWhere(column);
   }
 
   public beforeDateWhere(column: string): string {
@@ -378,19 +405,15 @@ export class BaseFilter extends BaseDimension {
   }
 
   public beforeOrOnDateWhere(column: string): string {
-    const [before] = this.allocateTimestampParams();
-    if (!before) {
-      return BaseFilter.ALWAYS_TRUE;
-    }
-    return this.query.beforeOrOnDateFilter(column, before);
+    return this.dateEndWhere(0, ([before], exclusiveEnd) => (exclusiveEnd ?
+      this.query.beforeDateFilter(column, before) :
+      this.query.beforeOrOnDateFilter(column, before)));
   }
 
   public afterDateWhere(column: string): string {
-    const [after] = this.allocateTimestampParams();
-    if (!after) {
-      return BaseFilter.ALWAYS_TRUE;
-    }
-    return this.query.afterDateFilter(column, after);
+    return this.dateEndWhere(0, ([after], exclusiveEnd) => (exclusiveEnd ?
+      this.query.afterOrOnDateFilter(column, after) :
+      this.query.afterDateFilter(column, after)));
   }
 
   public afterOrOnDateWhere(column: string): string {

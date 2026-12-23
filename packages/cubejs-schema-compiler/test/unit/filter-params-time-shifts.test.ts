@@ -99,7 +99,7 @@ async function queryFor(bindings: string, useNativeSqlPlanner: boolean, options 
 // The band a shifted stage reads, stated by the binding written for that shift.
 const SHIFTED_BAND = /day_d >= \$\d+::timestamptz - interval '364 day'/g;
 // The reporting band, stated by the plain binding.
-const REPORTING_BAND = /day_d >= \$\d+::timestamptz AND day_d <= \$\d+::timestamptz/g;
+const REPORTING_BAND = /day_d >= \$\d+::timestamptz AND day_d < \$\d+::timestamptz/g;
 
 describe('FILTER_PARAMS addressing a time shift', () => {
   it('binds the shift its stage applies, and the plain column nowhere else', async () => {

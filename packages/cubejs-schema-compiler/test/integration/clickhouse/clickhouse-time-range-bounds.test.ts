@@ -39,6 +39,13 @@ cubes:
         sql: amount
         type: sum
 
+  - name: events_with_microseconds
+    extends: events
+    sql: >
+      SELECT 1 AS id, toDateTime64('2026-01-20 23:59:59.999500', 6, 'UTC') AS ts, 1 AS amount
+      UNION ALL
+      SELECT 2 AS id, toDateTime64('2026-01-21 00:00:00.000000', 6, 'UTC') AS ts, 10 AS amount
+
   - name: events_rollup
     extends: events
     pre_aggregations:
@@ -73,6 +80,21 @@ cubes:
     const [row] = await dbRunner.testQuery(query.buildSqlAndParams(), noDataSet);
 
     expect(Number(row.events__amount)).toEqual(11);
+  });
+
+  it('keeps the rows within the last millisecond of a date range', async () => {
+    const query = new ClickHouseQuery(compilers, {
+      measures: ['events_with_microseconds.amount'],
+      timeDimensions: [{
+        dimension: 'events_with_microseconds.ts',
+        dateRange: ['2026-01-20', '2026-01-20'],
+      }],
+      timezone: 'UTC',
+    });
+
+    const [row] = await dbRunner.testQuery(query.buildSqlAndParams(), noDataSet);
+
+    expect(Number(row.events_with_microseconds__amount)).toEqual(1);
   });
 
   it('keeps the rows within the last second of each partition', async () => {

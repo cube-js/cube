@@ -249,6 +249,7 @@ export const driverToolsFixture = (): unknown => ({
   hllMergeOnly: () => 'h',
   hllCardinalityMerge: () => 'h',
   countDistinctApprox: () => 'c',
+  exclusiveDateRangeEnd: () => true,
   supportGeneratedSeriesForCustomTd: () => false,
   dateBin: () => 'b',
 });

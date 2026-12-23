@@ -167,6 +167,7 @@ const BRIDGES: BridgeSpec[] = [
       'count_distinct_approx',
       'date_bin',
       'date_time_cast',
+      'exclusive_date_range_end',
       'get_allocated_params',
       'hll_cardinality_merge',
       'hll_init',

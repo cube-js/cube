@@ -554,7 +554,7 @@ views:
     ...sql.matchAll(new RegExp(`AS \\w\\(${columns}\\)\\s+WHERE ([^]*?)\\)\\s+AS "${table}"`, 'g')),
   ].map((m) => m[1].replace(/\s+/g, ' ').trim());
 
-  const pushed = (column: string) => new RegExp(`\\(${column} >= \\$\\d+::timestamptz AND ${column} <= \\$\\d+::timestamptz\\)`);
+  const pushed = (column: string) => new RegExp(`\\(${column} >= \\$\\d+::timestamptz AND ${column} < \\$\\d+::timestamptz\\)`);
 
   const expectSubscriptionBranches = (sql: string) => {
     const scans = bindingsOf(sql, 'subscriptions', 'id, purchase_date, cancel_date');
@@ -720,7 +720,7 @@ views:
     ...sql.matchAll(/AS s\(id, purchase_date, cancel_date\)\s+WHERE ([^]*?)\)\s+AS "subscriptions"/g),
   ].map((m) => m[1].replace(/\s+/g, ' ').trim());
 
-  const range = (column: string) => `\\(${column} >= \\$\\d+::timestamptz AND ${column} <= \\$\\d+::timestamptz\\)`;
+  const range = (column: string) => `\\(${column} >= \\$\\d+::timestamptz AND ${column} < \\$\\d+::timestamptz\\)`;
 
   if (getEnv('nativeSqlPlanner')) {
     it('restates a filter on one role only', async () => {
