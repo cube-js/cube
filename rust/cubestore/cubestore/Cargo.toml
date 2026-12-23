@@ -1,6 +1,6 @@
 [package]
 name = "cubestore"
-version = "1.8.46"
+version = "1.8.47"
 authors = ["Cube Dev, Inc."]
 edition = "2021"
 license = "Apache-2.0"
