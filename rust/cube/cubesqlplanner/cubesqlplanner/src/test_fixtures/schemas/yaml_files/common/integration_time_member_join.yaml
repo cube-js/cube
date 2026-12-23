@@ -51,6 +51,9 @@ cubes:
       - name: first_visited_at_via_dimension
         sql: "{CUBE.visited_at}"
         type: min
+      - name: first_visit_day
+        sql: "CAST({CUBE.visited_at} AS DATE)"
+        type: min
 
   - name: visit_carts_via_dimension
     sql_table: carts
@@ -175,6 +178,28 @@ cubes:
       - name: created_at
         sql: created_at
         type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: visit_carts_day_key
+    sql_table: carts
+    joins:
+      - name: visits
+        relationship: one_to_many
+        sql: "{CUBE}.id = {visits.cart_id}"
+      - name: dates
+        relationship: many_to_one
+        sql: "{CUBE.first_visit_day} = CAST({dates.dt_ts} AS DATE)"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: first_visit_day
+        sql: "{visits.first_visit_day}"
+        type: string
+        sub_query: true
     measures:
       - name: count
         type: count

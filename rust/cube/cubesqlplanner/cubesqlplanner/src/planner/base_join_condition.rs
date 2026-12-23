@@ -43,7 +43,8 @@ impl SqlJoinCondition {
 
     /// A cube join relates stored rows, so it reads its time members as stored,
     /// unless one of them is converted anyway (an interval granularity, or a
-    /// `sub_query` dimension its sub-query may convert): then all of them are.
+    /// `sub_query` dimension, whose sub-query may convert whatever its type):
+    /// then all of them are.
     pub fn try_new_cube_join(
         sql_call: Rc<SqlCall>,
         joined_cube: CubeId,
@@ -77,7 +78,7 @@ fn reads_converted_time(sql_call: &SqlCall) -> bool {
                 pending.push(time_dimension.base_symbol().clone());
             }
             MemberSymbol::Dimension(dimension) => {
-                if dimension.is_sub_query() && dimension.dimension_type() == "time" {
+                if dimension.is_sub_query() {
                     return true;
                 }
             }

@@ -78,6 +78,33 @@ async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
     }
 }
 
+// The same, with a `sub_query` dimension of another type holding a value
+// derived from a time dimension.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_non_time_sub_query_dimension_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - visit_carts_day_key.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains(CONVERTED_CALENDAR_KEY),
+        "join condition must convert the calendar side, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // The same, with the join condition reaching the `sub_query` dimension through
 // another dimension.
 #[tokio::test(flavor = "multi_thread")]
