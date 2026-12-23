@@ -1309,11 +1309,13 @@ environment variable. The option takes precedence.
 Only in `cube.js`. A list of secrets that Cube accepts when it verifies JSON Web
 Tokens: a token is valid if any of them verifies it. Use it to rotate
 [`api_secret`](#api_secret) without rejecting valid tokens. List the outgoing and
-the incoming secret until every client signs with the new one, then remove the
-outgoing one. Unless `check_auth` is set or `jwt` sets a `key` or a `jwkUrl`,
-Cube verifies tokens with these secrets only and ignores `api_secret`. Keep
-[`api_secret`](#api_secret) or `CUBEJS_API_SECRET` set as well: Cube fails to
-start without it.
+the incoming secret together, and sign new tokens with the incoming one. Once the
+tokens signed with the outgoing secret have expired, set `api_secret` or
+`CUBEJS_API_SECRET` to the incoming secret and remove `apiSecrets`.
+
+Unless `check_auth` is set or `jwt` sets a `key` or a `jwkUrl`, Cube verifies tokens
+with these secrets only and ignores `api_secret`. Keep `api_secret` or
+`CUBEJS_API_SECRET` set as well: Cube fails to start without it.
 
 ```javascript
 module.exports = {
@@ -1338,7 +1340,7 @@ in the table takes precedence over its environment variable.
 | Option | Description | Environment variable |
 | --- | --- | --- |
 | `jwkUrl` | The URL of the JSON Web Key Set (JWKS) to verify tokens with, or a function that receives the decoded token (`header`, `payload` and `signature`) and returns the URL. Tokens must have a `kid` header. | [`CUBEJS_JWK_URL`](/reference/configuration/environment-variables#cubejs_jwk_url) |
-| `key` | The key to verify tokens with: a PEM-encoded public key, or the shared secret for `HS256` tokens. It takes precedence over [`api_secret`](#api_secret) and [`apiSecrets`](#apisecrets). | [`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key) |
+| `key` | The key to verify tokens with: a PEM-encoded public key, or a shared secret for an HMAC algorithm, such as `HS256`. It takes precedence over [`api_secret`](#api_secret) and [`apiSecrets`](#apisecrets). | [`CUBEJS_JWT_KEY`](/reference/configuration/environment-variables#cubejs_jwt_key) |
 | `algorithms` | The accepted signing algorithms, such as `RS256`, out of the [algorithms that `jsonwebtoken` supports][gh-jsonwebtoken-algs]. | [`CUBEJS_JWT_ALGS`](/reference/configuration/environment-variables#cubejs_jwt_algs) |
 | `issuer` | The accepted values of the [`iss` claim][link-jwt-ref-iss], a list. | [`CUBEJS_JWT_ISSUER`](/reference/configuration/environment-variables#cubejs_jwt_issuer) |
 | `audience` | The required value of the [`aud` claim][link-jwt-ref-aud]. | [`CUBEJS_JWT_AUDIENCE`](/reference/configuration/environment-variables#cubejs_jwt_audience) |
