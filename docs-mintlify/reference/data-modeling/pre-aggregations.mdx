@@ -869,6 +869,13 @@ rebuild only some periods, such as the latest ones with an
 [`granularity`][self-granularity], or [`time_dimensions`][self-timedimensions]
 in place of both.
 
+A partition stores only the rows with a time dimension value in its period, so
+rows where the value is `NULL` aren't stored. If an `original_sql`
+pre-aggregation is partitioned by a time dimension that reads another cube,
+filter the cube's `sql` by that dimension with
+[`FILTER_PARAMS`][ref-filter-params]. Without the filter, queries to the cube
+fail.
+
 <CodeGroup>
 
 ```yaml title="YAML"
@@ -2115,6 +2122,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 [ref-schema-types-dim-time]: /reference/data-modeling/dimensions#type
 [ref-time-zones]: /admin/time-zones
 [ref-watermarks]: /reference/data-modeling/context-variables#watermarks
+[ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [self-buildrange]: #build_range_start-and-build_range_end
 [self-fallback]: #fallback_to_source_outside_build_range
 [self-granularity]: #granularity
