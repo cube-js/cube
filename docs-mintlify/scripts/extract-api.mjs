@@ -644,7 +644,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       ' On such a workbook:\n\n- an `embedTenantName` that names another tenant returns `400`;\n- `"none"` also removes **General access** set in the share dialog;\n- `"read"` never lowers **General access**.'],
     ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put',
       /Returns\s+`404`\s+if\s+the\s+workbook\s+does\s+not\s+exist\s+or\s+the\s+named\s+embed\s+tenant\s+does\s+not\s+exist\s+\(main\s+workspace\s+workbooks\),\s+and\s+`400`\s+if/,
-      'Returns `404` if the workbook does not exist, or if `embedTenantName` names an embed tenant that does not exist on a main workspace workbook. Returns `400` if'],
+      'Returns `404` if the workbook does not exist. For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed tenant that does not exist. Returns `400` if'],
     // An enabled staging environment still suspends when idle.
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at/,
       'lets its staging environment answer queries at any time at'],

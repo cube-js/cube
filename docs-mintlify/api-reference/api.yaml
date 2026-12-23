@@ -6485,10 +6485,10 @@ paths:
           - `"read"` never lowers **General access**.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist,
-          or if `embedTenantName` names an embed tenant that does not exist on a main workspace
-          workbook. Returns `400` if the request specifies no change or sets `allowEmbed` on a
-          workbook that has no published dashboard.
+          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist.
+          For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed
+          tenant that does not exist. Returns `400` if the request specifies no change or sets
+          `allowEmbed` on a workbook that has no published dashboard.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
       operationId: suggestWorkbookName
