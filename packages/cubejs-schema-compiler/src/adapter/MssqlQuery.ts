@@ -314,6 +314,13 @@ export class MssqlQuery extends BaseQuery {
     return res;
   }
 
+  // `@_N` carries the param index, so placeholders for one value can share a param.
+  // SQL Server rejects a grouped query when the SELECT and GROUP BY copies of an
+  // expression bind different param names, even if the values are equal.
+  public get shouldReuseParams() {
+    return true;
+  }
+
   public sqlTemplates() {
     const templates = super.sqlTemplates();
     // One-argument trimming also works on SQL Server versions before 2017.

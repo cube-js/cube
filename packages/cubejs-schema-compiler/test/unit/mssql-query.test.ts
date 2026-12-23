@@ -105,6 +105,21 @@ describe('MssqlQuery', () => {
 
   const joinedSchemaCompilers = prepareJsCompiler(createJoinedCubesSchema());
 
+  it('binds a repeated placeholder to one param', async () => {
+    await compilers.compile();
+    const query = compilers.createQuery(MssqlQuery, { measures: ['visitors.count'], timezone: 'UTC' });
+
+    const value = query.paramAllocator.allocateParam('a');
+    const [sql, params] = query.paramAllocator.buildSqlAndParams(
+      `SELECT LOWER(${value}) GROUP BY LOWER(${value})`,
+      false,
+      query.shouldReuseParams
+    );
+
+    expect(sql).toEqual('SELECT LOWER(@_1) GROUP BY LOWER(@_1)');
+    expect(params).toEqual(['a']);
+  });
+
   it('renders a scalar null discriminator for SQL API pushdown sorting', async () => {
     await compilers.compile();
 
