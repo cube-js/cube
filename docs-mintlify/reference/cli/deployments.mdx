@@ -530,9 +530,11 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
 
 A token with the `dev-token` scope can call the endpoints under `/cubejs-system/v1` that Cube's own
-**Pre-Aggregations** page uses. Without the scope, they answer `403`. These endpoints return rows of
-built pre-aggregations, the SQL that builds them, and the security contexts they're built for. With
-this token, the REST (JSON) API also returns private cubes and members, and refresh key values.
+[**Pre-Aggregations**](/admin/monitoring/pre-aggregations) page uses. Without the scope, they answer
+`403`. These endpoints start and cancel pre-aggregation builds. They also return rows of built
+pre-aggregations, the SQL that builds them, and the security contexts they're built for. With this
+token, [`/v1/meta`](/api-reference/data/load-metadata) and [`/v1/load`](/api-reference/data/json-query)
+answer as they do to the Playground, with private cubes and members, and with refresh key values.
 Request the scope only for your own debugging. To build pre-aggregations from a pipeline, use the
 [Orchestration API](/reference/orchestration-api).
 
