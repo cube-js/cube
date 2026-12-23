@@ -389,6 +389,8 @@ export type PreAggregationDescription = {
   timestampFormat: string;
   timestampPrecision: number;
   expandedPartition: boolean;
+  /** Set on a partition: `tableName` of the pre-aggregation itself, which the SQL built from it reads */
+  unpartitionedTableName?: string;
   unionWithSourceData: boolean;
   /** A query whose date range isn't fully within the build range runs on the data source instead */
   fallbackToSourceOutsideBuildRange?: boolean;
@@ -1082,10 +1084,7 @@ export class PreAggregations {
         // A table of the same structure, so the query still runs
         return `(SELECT * FROM ${partitions[partitions.length - 1].targetTableName} WHERE 1 = 0)`;
       }
-      if (selected.length === 1) {
-        return selected[0].targetTableName;
-      }
-      return `(${selected.map(p => `SELECT * FROM ${p.targetTableName}`).join(' UNION ALL ')})`;
+      return PreAggregationPartitionRangeLoader.unionOfTables(selected.map(p => p.targetTableName));
     };
 
     const selected = partitionsFor(preAggregation.matchedTimeDimensionDateRange);
@@ -1111,23 +1110,39 @@ export class PreAggregations {
     };
   }
 
+  protected static readsTable(sql: string, tableName: string): boolean {
+    for (let at = sql.indexOf(tableName); at !== -1; at = sql.indexOf(tableName, at + 1)) {
+      // Not a table whose name only starts with this one
+      if (!/\w/.test(sql.charAt(at + tableName.length))) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   /**
    * Whether a later pre-aggregation of the list is built from this one, as a rollup is from
    * an `original_sql` it uses. A false match only keeps the pre-aggregation off the snapshot.
    */
   protected isBuildDependency(preAggregations: PreAggregationDescription[], index: number): boolean {
     const { tableName } = preAggregations[index];
-    return preAggregations.slice(index + 1).some(({ loadSql }) => {
-      const sql = loadSql?.[0] || '';
+    return preAggregations.slice(index + 1).some(({ loadSql }) => PreAggregations.readsTable(loadSql?.[0] || '', tableName));
+  }
 
-      for (let at = sql.indexOf(tableName); at !== -1; at = sql.indexOf(tableName, at + 1)) {
-        // Not a table whose name only starts with this one
-        if (!/\w/.test(sql.charAt(at + tableName.length))) {
-          return true;
-        }
-      }
-      return false;
-    });
+  /**
+   * The pre-aggregations this one is built from that were loaded as expanded partitions, each partition
+   * under its own name. The SQL reads the name without a partition, so it stands for all of them.
+   */
+  protected expandedDependencyTables(
+    { loadSql }: PreAggregationDescription,
+    loadedPartitions: Map<string, LoadPreAggregationResult[]>,
+  ): PreAggregationTableToTempTable[] {
+    return [...loadedPartitions]
+      .filter(([tableName]) => PreAggregations.readsTable(loadSql?.[0] || '', tableName))
+      .map(([tableName, partitions]) => [tableName, {
+        ...partitions[partitions.length - 1],
+        targetTableName: PreAggregationPartitionRangeLoader.unionOfTables(partitions.map(({ targetTableName }) => targetTableName)),
+      }]);
   }
 
   protected preAggBuildStatusRedisKey(tableName: string): string {
@@ -1442,6 +1457,8 @@ export class PreAggregations {
     const waitForRenew = queryBody.cacheMode === 'must-revalidate';
     // Watermarks of the groups whose snapshot served the query: its own WATERMARKS reads them too
     const servedWatermarks: WatermarkValues = {};
+    // Of the expanded pre-aggregations, by `unpartitionedTableName`
+    const loadedPartitions = new Map<string, LoadPreAggregationResult[]>();
 
     const preAggregationsTablesToTempTablesPromise =
       preAggregations.map((p: PreAggregationDescription, i) => async (preAggregationsTablesToTempTables: PreAggregationTableToTempTable[]) => {
@@ -1481,7 +1498,7 @@ export class PreAggregations {
           this.queryCache,
           this,
           loaded,
-          preAggregationsTablesToTempTables,
+          preAggregationsTablesToTempTables.concat(this.expandedDependencyTables(p, loadedPartitions)),
           loadCache,
           {
             maxPartitions: this.options.maxPartitions,
@@ -1543,6 +1560,11 @@ export class PreAggregations {
         };
 
         return preAggregationPromise().then(([tableName, result]) => {
+          if (p.unpartitionedTableName) {
+            const partitions = loadedPartitions.get(p.unpartitionedTableName) || [];
+            partitions.push(result);
+            loadedPartitions.set(p.unpartitionedTableName, partitions);
+          }
           const { usageTargetTableNames } = result;
           if (usageTargetTableNames && Object.keys(usageTargetTableNames).length > 0) {
             const entries = Object.entries(usageTargetTableNames).map<PreAggregationTableToTempTable>(

@@ -1320,42 +1320,22 @@ export class RefreshScheduler {
   ): Promise<PreAggJob[]> {
     const orchestratorApi = await this.serverCore.getOrchestratorApi(context);
     const preAggregations = await this.preAggregationPartitions(context, queryingOptions);
-    if (queryingOptions.dateRange) {
+    const { dateRange } = queryingOptions;
+    // Without a range of its own, a partition is rebuilt in any case
+    const inDateRange = ({ buildRangeStart, buildRangeEnd }: PreAggregationDescription) => !dateRange ||
+      (!buildRangeStart && !buildRangeEnd) ||
+      !!PreAggregationPartitionRangeLoader.intersectDateRanges([buildRangeStart, buildRangeEnd], dateRange);
+
+    if (dateRange) {
       preAggregations.forEach(preAggregation => {
-        preAggregation.partitions = preAggregation.partitions
-          .filter(p => {
-            if (!p.buildRangeStart && !p.buildRangeEnd) {
-              return true; // If there is no range specified - we should include it like rebuild in anyway
-            }
-
-            return PreAggregationPartitionRangeLoader.intersectDateRanges(
-              [p.buildRangeStart, p.buildRangeEnd],
-              queryingOptions.dateRange,
-            );
-          });
         preAggregation.partitionsWithDependencies.forEach(pd => {
-          pd.partitions = pd.partitions.filter(p => {
-            if (!p.buildRangeStart && !p.buildRangeEnd) {
-              return true; // If there is no range specified - we should include it like rebuild in any way
-            }
-
-            return PreAggregationPartitionRangeLoader.intersectDateRanges(
-              [p.buildRangeStart, p.buildRangeEnd],
-              queryingOptions.dateRange,
-            );
-          });
-
-          pd.dependencies = pd.dependencies.filter(p => {
-            if (!p.buildRangeStart && !p.buildRangeEnd) {
-              return true; // If there is no range specified - we should include it like rebuild in any way
-            }
-
-            return PreAggregationPartitionRangeLoader.intersectDateRanges(
-              [p.buildRangeStart, p.buildRangeEnd],
-              queryingOptions.dateRange,
-            );
-          });
+          pd.partitions = pd.partitions.filter(inDateRange);
+          // A build needs every dependency: a partition in the range is built whole, also from dates outside of it
+          if (dryRun) {
+            pd.dependencies = pd.dependencies.filter(inDateRange);
+          }
         });
+        preAggregation.partitions = preAggregation.partitionsWithDependencies.flatMap(pd => pd.partitions);
       });
     }
 
@@ -1385,17 +1365,21 @@ export class RefreshScheduler {
                       metadata: queryingOptions.metadata,
                       isJob: true,
                     });
-                    const descriptions = dependencies.concat([partition]);
+                    const descriptions = new Map(dependencies.concat([partition]).map(d => [d.tableName, d]));
                     job.forEach((j: JobedPreAggregation) => {
                       j.dataSource = j.dataSource || partition.dataSource;
                       j.timezone = j.timezone || partition.timezone;
-                      const description = descriptions.find(d => d.tableName === j.tableName);
+                      const description = descriptions.get(j.tableName);
                       j.refreshGroups = description?.refreshGroups;
                       j.refreshGroupsSchema = description &&
                         (description.sourcePreAggregationsSchema || description.preAggregationsSchema);
                     });
 
-                    return job;
+                    // Dependencies outside of the date range are loaded for the build, but not asked for
+                    return job.filter(({ tableName }: JobedPreAggregation) => {
+                      const description = descriptions.get(tableName);
+                      return !description || inDateRange(description);
+                    });
                   }
                 )
               )
