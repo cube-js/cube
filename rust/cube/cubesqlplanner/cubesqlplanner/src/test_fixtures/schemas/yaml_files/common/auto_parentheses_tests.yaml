@@ -65,6 +65,46 @@ cubes:
             type: number
             sql: "{atomic} * 2"
 
+          # Consumer 8: compound under a `::` cast → should WRAP.
+          - name: cast_op_over_compound
+            type: number
+            sql: "{compound_arith}::int"
+
+          # Consumer 9: atomic dep under a `::` cast — NO wrap.
+          - name: cast_op_over_atomic
+            type: number
+            sql: "{atomic}::int"
+
+          # Compound: interval arithmetic over a timestamp.
+          - name: compound_ts
+            type: time
+            sql: "{CUBE}.ts + INTERVAL '1 day'"
+
+          # Compound: `AT TIME ZONE` binds weaker than `::`.
+          - name: ts_at_utc
+            type: time
+            sql: "{CUBE}.ts AT TIME ZONE 'UTC'"
+
+          # Consumer 10: compound under `AT TIME ZONE` → should WRAP.
+          - name: time_zone_over_compound
+            type: time
+            sql: "{compound_ts} AT TIME ZONE 'UTC'"
+
+          # Consumer 11: `AT TIME ZONE` under a `::` cast → should WRAP.
+          - name: cast_op_over_time_zone
+            type: time
+            sql: "{ts_at_utc}::date"
+
+          # Compound ending in a line comment.
+          - name: ts_at_utc_commented
+            type: time
+            sql: "{CUBE}.ts AT TIME ZONE 'UTC' -- as UTC"
+
+          # Consumer 12: the wrap must close outside of the comment.
+          - name: arith_over_commented_time_zone
+            type: time
+            sql: "{ts_at_utc_commented}\n+ INTERVAL '1 day'"
+
       measures:
           - name: cnt
             type: count

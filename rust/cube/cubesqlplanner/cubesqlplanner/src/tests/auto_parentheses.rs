@@ -95,6 +95,59 @@ fn atomic_dep_in_arithmetic_stays_unwrapped() {
 }
 
 #[test]
+fn compound_under_cast_op_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_compound");
+    assert_eq!(sql, "(\"expr_cube\".a + \"expr_cube\".b)::int");
+}
+
+#[test]
+fn atomic_dep_under_cast_op_stays_unwrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_atomic");
+    assert_eq!(sql, "\"expr_cube\".col::int");
+}
+
+#[test]
+fn compound_under_at_time_zone_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.time_zone_over_compound");
+    assert_eq!(
+        sql,
+        "(\"expr_cube\".ts + INTERVAL '1 day') AT TIME ZONE 'UTC'"
+    );
+}
+
+#[test]
+fn at_time_zone_under_cast_op_is_wrapped() {
+    let ctx = ctx();
+    // Unwrapped, the cast would apply to the `'UTC'` literal.
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_time_zone");
+    assert_eq!(sql, "(\"expr_cube\".ts AT TIME ZONE 'UTC')::date");
+}
+
+#[test]
+fn at_time_zone_under_timezone_conversion_is_wrapped() {
+    let ctx = ctx();
+    // The conversion casts its input with `::timestamptz`.
+    let sql = dimension_sql(&ctx, "expr_cube.ts_at_utc.day");
+    assert_eq!(
+        sql,
+        "date_trunc('day', ((\"expr_cube\".ts AT TIME ZONE 'UTC')::timestamptz AT TIME ZONE 'UTC'))"
+    );
+}
+
+#[test]
+fn wrap_closes_outside_of_a_trailing_line_comment() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.arith_over_commented_time_zone");
+    assert_eq!(
+        sql,
+        "(\"expr_cube\".ts AT TIME ZONE 'UTC' -- as UTC\n)\n+ INTERVAL '1 day'"
+    );
+}
+
+#[test]
 fn aggregate_wrap_resets_flag_for_inner_compound() {
     let ctx = ctx();
     // `SUM(…)` already provides a safe context, so the compound expression

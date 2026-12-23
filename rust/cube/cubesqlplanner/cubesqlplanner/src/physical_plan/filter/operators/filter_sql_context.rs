@@ -3,7 +3,9 @@ use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::{PlanSqlTemplates, TemplateProjectionColumn};
 use crate::planner::time_dimension::{SeriesSpan, UNBOUNDED_INTERVAL};
 use crate::planner::QueryDateTimeHelper;
-use crate::utils::sql_expression_scanner::{ends_in_line_comment, is_top_level_compound};
+use crate::utils::sql_expression_scanner::{
+    ends_in_line_comment, is_top_level_compound, parenthesize,
+};
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
@@ -59,15 +61,13 @@ impl<'a> FilterSqlContext<'a> {
     // one operand; an atomic expression needs none and keeps its shape.
     fn as_operand(member_sql: &str) -> String {
         // An expression ending in a line comment swallows whatever the template
-        // appends on that line, so it needs the wrapping — and a line of its own
-        // for the closing parenthesis — however atomic it otherwise is.
-        if ends_in_line_comment(member_sql) {
-            return format!("({}\n)", member_sql);
+        // appends on that line, so it needs the wrapping however atomic it
+        // otherwise is.
+        if ends_in_line_comment(member_sql) || is_top_level_compound(member_sql) {
+            parenthesize(member_sql)
+        } else {
+            member_sql.to_string()
         }
-        if !is_top_level_compound(member_sql) {
-            return member_sql.to_string();
-        }
-        format!("({})", member_sql)
     }
 
     pub fn allocate_param(&self, value: &str) -> String {
