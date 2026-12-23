@@ -14,7 +14,7 @@ pub(super) struct PushDownBuilderContext {
     pub original_sql_pre_aggregations: HashMap<CubeId, String>,
     // Members the cube joins of the select being built reference.
     pub members_in_join_conditions: Option<Rc<HashSet<MemberId>>>,
-    // Members the cube joins of the select being built reference directly.
+    // Members the cube joins of the select being built reference, of any cube.
     pub members_read_by_cube_joins: Rc<HashSet<MemberId>>,
     pub reads_stored_time: bool,
     subqueries: HashMap<InputId, RegisteredSubquery>,

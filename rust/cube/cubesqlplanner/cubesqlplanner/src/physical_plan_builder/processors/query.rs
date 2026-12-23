@@ -19,13 +19,19 @@ pub struct QueryProcessor<'a> {
 }
 
 impl QueryProcessor<'_> {
-    fn members_in_join_conditions(logical_plan: &Query) -> Option<HashSet<MemberId>> {
+    /// The members the cube joins reference, through other members too: all
+    /// of them, and those of each join's own cube (`None` when the root is not
+    /// a cube).
+    fn members_in_join_conditions(
+        logical_plan: &Query,
+    ) -> (HashSet<MemberId>, Option<HashSet<MemberId>>) {
         let from = logical_plan.from();
         let Some(Relation::Cube { .. }) = from.root() else {
-            return None;
+            return (HashSet::new(), None);
         };
+        let mut all = HashSet::new();
         // Only a join into the member's own cube decides how rows reach it.
-        let mut members = HashSet::new();
+        let mut own_cube = HashSet::new();
         for join in from.joins() {
             let (Relation::Cube { cube, .. }, JoinOn::Sql(on_sql)) = (join.relation(), join.on())
             else {
@@ -49,26 +55,14 @@ impl QueryProcessor<'_> {
                     pending.extend(symbol.get_dependencies());
                 }
             }
-            members.extend(
-                seen.into_iter()
-                    .filter(|member| member.cube() == cube.cube_id()),
+            own_cube.extend(
+                seen.iter()
+                    .filter(|member| member.cube() == cube.cube_id())
+                    .cloned(),
             );
+            all.extend(seen);
         }
-        Some(members)
-    }
-
-    fn members_read_by_cube_joins(logical_plan: &Query) -> HashSet<MemberId> {
-        logical_plan
-            .from()
-            .joins()
-            .iter()
-            .filter_map(|join| match (join.relation(), join.on()) {
-                (Relation::Cube { .. }, JoinOn::Sql(on_sql)) => Some(on_sql.get_dependencies()),
-                _ => None,
-            })
-            .flatten()
-            .map(|member| member.id().clone())
-            .collect()
+        (all, Some(own_cube))
     }
 }
 
@@ -88,10 +82,10 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         if let Some(evaluation_context) = logical_plan.evaluation_context() {
             context.apply_evaluation_context(evaluation_context);
         }
-        context.members_in_join_conditions =
-            Self::members_in_join_conditions(logical_plan).map(Rc::new);
-        context.members_read_by_cube_joins =
-            Rc::new(Self::members_read_by_cube_joins(logical_plan));
+        let (members_read_by_cube_joins, members_in_join_conditions) =
+            Self::members_in_join_conditions(logical_plan);
+        context.members_read_by_cube_joins = Rc::new(members_read_by_cube_joins);
+        context.members_in_join_conditions = members_in_join_conditions.map(Rc::new);
         let mut context_factory = context.make_sql_nodes_factory()?;
         let mut conditional_measures = logical_plan.conditional_measures().clone();
 

@@ -106,6 +106,62 @@ async fn test_sub_query_time_dimension_over_time_dimension_in_join_condition() {
     }
 }
 
+// The join condition reaches the sub-query dimension through another
+// dimension.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_time_dimension_reached_through_dimension_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - visit_carts_indirect.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(
+        sql.matches("AT TIME ZONE").count(),
+        0,
+        "every time value the join reads is stored, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// The sub-query is joined back on a time primary key, which both sides of
+// that key condition read as stored.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_time_dimension_with_time_primary_key_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - timed_carts.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert_eq!(
+        sql.matches("AT TIME ZONE").count(),
+        0,
+        "every time value the join reads is stored, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // Outside cube join conditions a dimension sub-query still yields its time
 // value in the query timezone.
 #[tokio::test(flavor = "multi_thread")]

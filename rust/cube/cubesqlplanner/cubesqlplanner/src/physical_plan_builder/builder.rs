@@ -117,12 +117,13 @@ impl PhysicalPlanBuilder {
         // A cube join condition reads the stored values of the other members
         // it compares with, so a sub-query it reads has to yield stored values
         // too. Elsewhere the sub-query keeps rendering in the query timezone.
-        let read_by_cube_join = subquery
-            .schema()
-            .all_dimensions()
-            .any(|dimension| context.members_read_by_cube_joins.contains(dimension.id()));
+        let reads_stored_time = context.reads_stored_time
+            || subquery
+                .schema()
+                .all_dimensions()
+                .any(|dimension| context.members_read_by_cube_joins.contains(dimension.id()));
         let mut body_context = context.clone();
-        body_context.reads_stored_time = read_by_cube_join;
+        body_context.reads_stored_time = reads_stored_time;
         let plan = self.process_node(body.as_ref(), &body_context)?;
         let alias = subquery.name().clone();
         let conditions = keys
@@ -153,9 +154,15 @@ impl PhysicalPlanBuilder {
             Rc::new(QueryPlan::Select(plan)),
             Rc::new(Schema::new(exposed_columns)),
         );
+        // The keys are compared with what the sub-query projected.
+        let condition = if reads_stored_time {
+            JoinCondition::new_stored_time_dimension_join(conditions, null_safe)
+        } else {
+            JoinCondition::new_dimension_join(conditions, null_safe)
+        };
         join_builder.left_join_aliased_source(
             SingleAliasedSource::new_from_source(source, alias),
-            JoinCondition::new_dimension_join(conditions, null_safe),
+            condition,
         );
         Ok(())
     }

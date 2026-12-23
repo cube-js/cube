@@ -56,8 +56,12 @@ impl BaseJoinCondition for SqlJoinCondition {
     ) -> Result<String, CubeError> {
         // A cube join relates stored rows. Any other join, a SQL API sub-query
         // or a rollup join, compares with columns already in the query timezone.
-        let reads_stored_time = self.joined_cube.is_some();
-        evaluate_sql_call_with_context(&self.sql_call, context, templates, reads_stored_time)
+        let context = if self.joined_cube.is_some() {
+            context.with_reads_stored_time()
+        } else {
+            context
+        };
+        evaluate_sql_call_with_context(&self.sql_call, context, templates)
     }
 
     fn substitute(

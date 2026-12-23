@@ -148,6 +148,7 @@ pub struct DimensionJoinCondition {
     // AND (... OR ...)
     conditions: Vec<Vec<(Expr, Expr)>>,
     null_check: bool,
+    reads_stored_time: bool,
 }
 
 impl DimensionJoinCondition {
@@ -155,6 +156,7 @@ impl DimensionJoinCondition {
         Self {
             conditions,
             null_check,
+            reads_stored_time: false,
         }
     }
 
@@ -163,6 +165,11 @@ impl DimensionJoinCondition {
         templates: &PlanSqlTemplates,
         context: Rc<VisitorContext>,
     ) -> Result<String, CubeError> {
+        let context = if self.reads_stored_time {
+            context.with_reads_stored_time()
+        } else {
+            context
+        };
         let result = if self.conditions.is_empty() {
             format!("1 = 1")
         } else {
@@ -210,6 +217,18 @@ pub enum JoinCondition {
 impl JoinCondition {
     pub fn new_dimension_join(conditions: Vec<Vec<(Expr, Expr)>>, null_check: bool) -> Self {
         Self::DimensionJoinCondition(DimensionJoinCondition::new(conditions, null_check))
+    }
+
+    /// A dimension join whose members are read as stored, for a sub-query
+    /// that projects them stored.
+    pub fn new_stored_time_dimension_join(
+        conditions: Vec<Vec<(Expr, Expr)>>,
+        null_check: bool,
+    ) -> Self {
+        Self::DimensionJoinCondition(DimensionJoinCondition {
+            reads_stored_time: true,
+            ..DimensionJoinCondition::new(conditions, null_check)
+        })
     }
 
     pub fn new_regular_rolling_join(
@@ -267,6 +286,7 @@ impl JoinCondition {
                         })
                         .collect::<Result<Vec<_>, _>>()?,
                     null_check: cond.null_check,
+                    reads_stored_time: cond.reads_stored_time,
                 })
             }
             Self::BaseJoinCondition(cond) => {

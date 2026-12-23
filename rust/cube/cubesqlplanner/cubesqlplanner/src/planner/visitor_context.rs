@@ -3,7 +3,7 @@ use crate::planner::sql_call::SqlCallFilterParamsItem;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct FiltersContext {
     pub use_local_tz: bool,
     /// Per member, every `FILTER_PARAMS` binding the rendered group declares
