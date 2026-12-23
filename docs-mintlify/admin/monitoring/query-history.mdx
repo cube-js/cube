@@ -63,7 +63,7 @@ the list more room.
 
 Each row is one request:
 
-- The dot on the left shows whether it succeeded, failed or is still running.
+- The colored bar on the left shows whether it succeeded, failed or is still running.
 - **Query** shows the query in the REST (JSON) API [query format][ref-query-format].
   A SQL API query that has no such form is shown as raw SQL.
 - **API** is the API that received it: REST, WS (REST over WebSockets), GraphQL,
@@ -112,10 +112,10 @@ They combine, and **Clear** resets them all.
 | --- | --- | --- |
 | **Duration** | Requests in a duration band, from **0–500ms** to **> 1m** | **Any** |
 | **Response size** | Requests by result size: **0–1 MB**, **> 1 MB** or **> 10 MB** | **Any** |
-| **Query status** | **Errored**, **Successful** or **Running** requests. **Running** matches every request with no response yet, so it includes requests abandoned before Cube responded | **Any** |
+| **Query status** | **Errored**, **Successful** or **Running** requests. With **Running**, the list shows requests in progress, and the charts and **Top queries** also count requests abandoned before Cube responded | **Any** |
 | **Data output** | **Data queries** read data. **Service queries** are metadata calls and other requests that don't | **Data queries** |
 | **API** | Requests to one API: **DAX**, **MDX**, **SQL**, **REST**, **WS** or **GraphQL** | **Any** |
-| **Source** | Requests from one product, see the table below | **Any** |
+| **Source** | Requests from any of the sources you pick, see the table below | **Any** |
 | **User** | Requests made by one Cube user | **Any** |
 | **Data model compilation** | **Yes** for requests that waited for the data model to compile, **No** for the others | **Any** |
 | **Query** | Requests of one query, set from **Top queries** | None |
@@ -124,17 +124,20 @@ They combine, and **Clear** resets them all.
 compiled the data model. If many did, see how to [reduce waits for data model
 compilation][ref-perf-compilation].
 
-The **Source** filter shows the product that sent the query:
+On the **Source** filter, each source covers these queries:
 
 | Source | `request_source` | Queries |
 | --- | --- | --- |
-| Cube | `cube` | Workbooks, Explore, dashboards, and dashboard exports in the workspace |
+| Workbook | `workbook` | [Workbooks][ref-workbooks], including a dashboard you are building in one |
+| Explore | `explore` | [Explore][ref-explore], including when you open it from a dashboard |
+| Dashboard | `dashboard` | Published [dashboards][ref-dashboards], including drill-downs, and dashboard exports |
+| Cube (other traffic) | `cube` | Other requests from the Cube workspace, such as loading the data model, and requests with the token from the `curl` examples in **Settings → API credentials** |
 | Cube (SQL Runner) | `sql-runner` | [SQL Runner][ref-workspace-sqlrunner] |
 | Cube (Playground) | `playground` | [Playground][ref-playground] |
 | Embedding | `embedding` | [Embedded][ref-embedding] apps, both signed and private embedding |
 | Cube for Excel | `cube-excel-addin` | The [Cube for Excel][ref-excel] add-in |
 | Cube for Sheets | `cube-sheets-addon` | The [Cube for Sheets][ref-sheets] add-on |
-| AI agents | `ai-engineer` | Analytics Chat, the Chat API, Slack, the MCP server, and scheduled report deliveries |
+| AI agents | `ai-engineer` | Analytics Chat, the Chat API, Slack, the MCP server, [automations][ref-automations], and scheduled report deliveries |
 | Other | None, or your own value | All other queries, e.g., queries that your applications send with their own API tokens |
 
 On the **User** filter, pick **Me** for your own queries, or find another user
@@ -158,7 +161,7 @@ cache type. Tiles under the header sum up the request:
 | **Duration** | How long the request took |
 | **Type** | **Query**, or **Subscription** for a WebSocket subscription |
 | **Client** | **API**, or **Cube Playground** for a query from the [Playground][ref-playground] |
-| **Source** | The product that sent it, as in the [Source filter](#filtering) |
+| **Source** | Where it came from, as in the [Source filter](#filtering) |
 | **API type** | The API that received it |
 | **Cache status** | Whether a cache served it, shown when no pre-aggregation did |
 | **Response size** | The size of the result. Over 1 MB, a warning suggests a lower row limit |
@@ -391,6 +394,9 @@ returns `400`, and a request older than it returns `404`.
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-playground]: /docs/explore-analyze/playground
 [ref-explore]: /docs/explore-analyze/explore
+[ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-automations]: /docs/explore-analyze/automations
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-testing-security-context]: /docs/explore-analyze/workbooks/security-context
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-cli-query-history]: /reference/cli/deployments#query-history-list

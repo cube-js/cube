@@ -379,10 +379,11 @@ Metrics are exported with the following Prometheus labels:
 | `pod_name` | `cube_cpu_usage_ratio`, `cube_memory_usage_ratio` | Name of the pod that the measurement was taken on. |
 | `deployment_id` | `cube_requests_*` | Identifier of the [deployment][ref-deployments]. |
 | `api_type` | `cube_requests_*` | Type of [data API][ref-apis] that served the requests (`rest`, `sql`, etc.), the same values as in [Query History][ref-query-history]. `unknown` if the API type is not known. |
-| `request_source` | `cube_requests_*` | Source of the requests: `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer` (AI features), matching the **Source** filter in [Query History][ref-query-history]. `other` for any other source, `unknown` if the requests carry no source (both are shown as **Other** in Query History). |
+| `request_source` | `cube_requests_*` | Source of the requests: `workbook`, `explore`, `dashboard`, `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer`. See [what each source covers](/admin/monitoring/query-history#filtering). `other` for any other source, `unknown` if the requests carry no source (both are shown as **Other** in Query History). |
 
 Request metrics are reported for each combination of `api_type` and
-`request_source`, so you can break down request counts and latency by data API:
+`request_source`, so you can break down request counts and latency by data API
+and by source:
 
 ```text
 cube_requests_total{deployment_id="12345",api_type="rest",request_source="unknown"} 42
@@ -519,7 +520,7 @@ Records include the following fields:
 | `api_type` | Type of [data API][ref-apis] used: `rest`, `sql`, etc. |
 | `api_query` | Query executed by the API, as a string. |
 | `security_context` | [Security context][ref-security-context] of the request, as a string. |
-| `request_source` | Source of the request, as in the `request_source` [metric label](#labels-on-exported-metrics). |
+| `request_source` | [Source of the request](/admin/monitoring/query-history#filtering), or your own value if your token sets one. Empty if the request carries no source. |
 | `status` | Status of the request: `success` or `error`. |
 | `error_message` | Error message, if any. |
 | `start_time_unix_ms` | Start time of the execution, Unix timestamp in milliseconds. |
