@@ -498,6 +498,10 @@ impl PreAggregationOptimizer {
             return Ok(None);
         }
 
+        if self.reads_filtered_sub_query_dimension() {
+            return Ok(None);
+        }
+
         // The query's join groups answer both the multiplicativity gate
         // and the join-path comparison below, so build them once.
         let query_groups = self.query_join_groups(schema, &all_measures)?;
@@ -564,6 +568,13 @@ impl PreAggregationOptimizer {
         }
 
         Ok(Some(matched_measures))
+    }
+
+    // A rollup stores a sub-query dimension computed over all rows, so it can't
+    // serve one whose sub-query has to apply a filter of its own. Only the
+    // dimensions a query reaches get such a filter, wherever it reaches them from.
+    fn reads_filtered_sub_query_dimension(&self) -> bool {
+        self.query_tools.query_tools().has_sub_query_filters()
     }
 
     fn query_join_groups(

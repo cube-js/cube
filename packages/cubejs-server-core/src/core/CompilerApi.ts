@@ -31,6 +31,21 @@ import { DbTypeInternalFn, DialectClassFn, LoggerFn } from './types';
 
 type Context = any;
 
+type MemberAccess = { name: string; viaView: boolean };
+
+type SubQueryMemberAccesses = {
+  dimension: string;
+  accesses: MemberAccess[];
+  // Sub-query dimensions computed inside this one's sub-query: a restriction on any of them affects it too
+  nested: string[];
+};
+
+type EvaluatedMemberAccesses = {
+  rlsConstraints: any[];
+  maskedMembersSet: Set<string>;
+  memberMaskFiltersMap: Record<string, any>;
+};
+
 export interface CompilerApiOptions {
   dialectClass?: DialectClassFn;
   logger?: LoggerFn;
@@ -393,19 +408,23 @@ export class CompilerApi {
   }
 
   /**
-   * The members the query reads, each marked with whether it is read through a
-   * view member, for matching access policies.
+   * Collects members of the query with `collectFn`, for matching access policies.
+   * Cached under `cacheKey` per query.
    */
-  protected async getQueryMemberAccesses(query: NormalizedQuery): Promise<{ name: string; viaView: boolean }[]> {
+  protected async getQueryMembers<T>(
+    query: NormalizedQuery,
+    cacheKey: string,
+    collectFn: (sqlGenerator: any) => T,
+  ): Promise<T> {
     const { sqlGenerator, compilers } = await this.getSqlGenerator(query);
-    const collect = () => compilers.compiler.withQuery(sqlGenerator, () => sqlGenerator.collectAllMemberAccesses());
+    const collect = () => compilers.compiler.withQuery(sqlGenerator, () => collectFn(sqlGenerator));
 
     if (!this.sqlCache) {
       return collect();
     }
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { requestId, ...keyQuery } = query;
-    return compilers.compilerCache.getQueryCache({ query: keyQuery }).cache(['memberAccesses'], collect);
+    return compilers.compilerCache.getQueryCache({ query: keyQuery }).cache([cacheKey], collect);
   }
 
   protected async getRolesFromContext(context: Context): Promise<Set<string>> {
@@ -552,7 +571,183 @@ export class CompilerApi {
       return { query, denied: false };
     }
 
-    const memberAccesses = await this.getQueryMemberAccesses({ ...evaluatedQuery, requestId: context?.requestId });
+    // One generator serves both lists: building a second one would plan the query again
+    const { memberAccesses, subQueryAccesses } = await this.getQueryMembers(
+      { ...evaluatedQuery, requestId: context?.requestId },
+      'memberAccesses',
+      (sqlGenerator): { memberAccesses: MemberAccess[]; subQueryAccesses: SubQueryMemberAccesses[] } => {
+        const accesses = sqlGenerator.collectAllMemberAccesses();
+        return { memberAccesses: accesses, subQueryAccesses: sqlGenerator.collectSubQueryMemberAccesses(accesses) };
+      }
+    );
+
+    const denyAccess = (cubeName: string) => {
+      query.segments = query.segments || [];
+      query.segments.push({
+        expression: () => '1 = 0',
+        cubeName,
+        name: 'rlsAccessDenied',
+      } as unknown as MemberExpression);
+      return { query, denied: true };
+    };
+
+    const evaluated = await this.evaluateMemberAccesses(memberAccesses, context, compilers);
+    if ('deniedCube' in evaluated) {
+      return denyAccess(evaluated.deniedCube);
+    }
+    const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
+
+    let subQueryFilters: { dimension: string; filter: any }[] = [];
+    // Without `sub_query` dimensions in the model, neither the query nor a policy filter reaches one
+    if (cubeEvaluator.hasSubQueryDimensions()) {
+      const subQueries = await this.applySubQueryPolicies(subQueryAccesses, evaluated, context, compilers);
+      if ('deniedCube' in subQueries) {
+        return denyAccess(subQueries.deniedCube);
+      }
+      subQueryFilters = subQueries.subQueryFilters;
+    }
+
+    const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
+
+    // If the query already constrains rows to a subset of a conditionally-masked
+    // member's row filter, every returned row would satisfy that filter anyway —
+    // so the conditional `CASE WHEN {rowFilter} THEN value ELSE mask END` is
+    // redundant and the member can be unmasked. This is evaluated against the
+    // user-supplied query filters (before the RLS filter is appended below). It
+    // also lets a conditionally-masked aggregate measure render its real value
+    // (instead of being fully masked) when the query is already scoped to the
+    // filter's rows.
+    const isNumberDimension = (member: string) => cubeEvaluator.isDimension(member) &&
+      cubeEvaluator.dimensionByPath(member).type === 'number';
+    // Query filters prove nothing about rows read outside them: time shifts move them,
+    // and any exclude / keepOnly directive drops them — whatever it lists, since filters
+    // on members that only reference a listed member are dropped too.
+    const readsRowsOutsideFilters = memberNames.some((member) => {
+      if (cubeEvaluator.isMeasure(member)) {
+        const measure = cubeEvaluator.measureByPath(member);
+        return !!measure.timeShift?.length || !!measure.filter?.exclude || !!measure.filter?.keepOnly;
+      }
+      if (cubeEvaluator.isDimension(member)) {
+        const dimension = cubeEvaluator.dimensionByPath(member);
+        return !!dimension.filter?.exclude || !!dimension.filter?.keepOnly;
+      }
+      return false;
+    });
+
+    if (!readsRowsOutsideFilters) {
+      for (const member of Array.from(maskedMembersSet)) {
+        const maskFilter = memberMaskFiltersMap[member];
+        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter, isNumberDimension)) {
+          maskedMembersSet.delete(member);
+          delete memberMaskFiltersMap[member];
+        }
+      }
+    }
+
+    const rlsFilter = rlsConstraints.length > 0
+      ? this.removeEmptyFilters({ and: rlsConstraints })
+      : null;
+    if (rlsFilter) {
+      query.filters = query.filters || [];
+      query.filters.push(rlsFilter);
+    }
+    if (maskedMembersSet.size > 0) {
+      query.maskedMembers = Array.from(maskedMembersSet).map(member => ({
+        member,
+        filter: memberMaskFiltersMap[member],
+      }));
+    }
+    if (subQueryFilters.length > 0) {
+      query.subQueryFilters = subQueryFilters;
+    }
+    return { query, denied: false };
+  }
+
+  /**
+   * The sub-query of a `sub_query` dimension reads its members apart from the
+   * query: the policies of the cubes it reads apply inside it. Returns the row
+   * filters each sub-query has to apply, and adds the dimensions whose sub-query
+   * reads a masked member to the masks of `evaluated`.
+   */
+  protected async applySubQueryPolicies(
+    subQueryAccesses: SubQueryMemberAccesses[],
+    evaluated: EvaluatedMemberAccesses,
+    context: Context,
+    compilers: Compiler,
+  ): Promise<{ subQueryFilters: { dimension: string; filter: any }[] } | { deniedCube: string }> {
+    const { cubeEvaluator } = compilers;
+    const { rlsConstraints, maskedMembersSet, memberMaskFiltersMap } = evaluated;
+
+    const subQueryFilters: { dimension: string; filter: any }[] = [];
+    const seenFilters = new Set<string>();
+    // Filters of the policies read sub-query dimensions too, which the query may not
+    const policySubQueryAccesses = [...subQueryAccesses];
+    const knownDimensions = new Set(subQueryAccesses.map(({ dimension }) => dimension));
+    const policyFilterMembers = new Set<string>();
+    const addSubQueryAccessesOfFilters = async (filters: any[]) => {
+      for (const member of this.filterMemberNames(filters)) {
+        if (!policyFilterMembers.has(member)) {
+          policyFilterMembers.add(member);
+
+          for (const entry of await this.subQueryAccessesOfMember(member, context?.requestId, cubeEvaluator)) {
+            if (!knownDimensions.has(entry.dimension)) {
+              knownDimensions.add(entry.dimension);
+              policySubQueryAccesses.push(entry);
+            }
+          }
+        }
+      }
+    };
+    await addSubQueryAccessesOfFilters(rlsConstraints.concat(Object.values(memberMaskFiltersMap)));
+
+    // The list grows while a filter of a sub-query reads further sub-query dimensions
+    for (let i = 0; i < policySubQueryAccesses.length; i++) {
+      const { dimension, accesses } = policySubQueryAccesses[i];
+      const subQuery = await this.evaluateMemberAccesses(accesses, context, compilers);
+      if ('deniedCube' in subQuery) {
+        return { deniedCube: dimension.split('.')[0] };
+      }
+      if (subQuery.rlsConstraints.length > 0) {
+        const filter = this.removeEmptyFilters({ and: subQuery.rlsConstraints });
+        // The same dimension is listed once per place it is read from
+        const filterKey = JSON.stringify([dimension, filter]);
+        if (filter && !seenFilters.has(filterKey)) {
+          seenFilters.add(filterKey);
+          subQueryFilters.push({ dimension, filter });
+          await addSubQueryAccessesOfFilters([filter]);
+        }
+      }
+      // The sub-query aggregates the masked member, so the mask can't be
+      // rendered per row: the dimension is masked as a whole
+      if (subQuery.maskedMembersSet.size > 0) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+
+    // A sub-query computed inside another one isn't masked there, so the mask
+    // is carried up to every dimension whose sub-query contains it
+    for (const { dimension, nested } of policySubQueryAccesses) {
+      if (nested.some(d => maskedMembersSet.has(d))) {
+        maskedMembersSet.add(dimension);
+        delete memberMaskFiltersMap[dimension];
+      }
+    }
+
+    return { subQueryFilters };
+  }
+
+  /**
+   * Resolves the access policies for the members a query, or the sub-query of a
+   * `sub_query` dimension, reads: `deniedCube` when some member is not granted,
+   * otherwise the row constraints and the masked members.
+   */
+  protected async evaluateMemberAccesses(
+    memberAccesses: MemberAccess[],
+    context: Context,
+    compilers: Compiler,
+  ): Promise<EvaluatedMemberAccesses | { deniedCube: string }> {
+    const { cubeEvaluator } = compilers;
     const memberNames = Array.from(new Set(memberAccesses.map(({ name }) => name)));
     const queryCubes = new Set(memberNames.map(memberName => memberName.split('.')[0]));
 
@@ -784,13 +979,7 @@ export class CompilerApi {
         }
 
         if (cubeAccessDenied) {
-          query.segments = query.segments || [];
-          query.segments.push({
-            expression: () => '1 = 0',
-            cubeName: cube.name,
-            name: 'rlsAccessDenied',
-          } as unknown as MemberExpression);
-          return { query, denied: true };
+          return { deniedCube: cube.name };
         }
 
         if (memberRowConstraints.length > 0) {
@@ -803,55 +992,43 @@ export class CompilerApi {
       }
     }
 
-    // If the query already constrains rows to a subset of a conditionally-masked
-    // member's row filter, every returned row would satisfy that filter anyway —
-    // so the conditional `CASE WHEN {rowFilter} THEN value ELSE mask END` is
-    // redundant and the member can be unmasked. This is evaluated against the
-    // user-supplied query filters (before the RLS filter is appended below). It
-    // also lets a conditionally-masked aggregate measure render its real value
-    // (instead of being fully masked) when the query is already scoped to the
-    // filter's rows.
-    const isNumberDimension = (member: string) => cubeEvaluator.isDimension(member) &&
-      cubeEvaluator.dimensionByPath(member).type === 'number';
-    // Query filters prove nothing about rows read outside them: time shifts move them,
-    // and any exclude / keepOnly directive drops them — whatever it lists, since filters
-    // on members that only reference a listed member are dropped too.
-    const readsRowsOutsideFilters = memberNames.some((member) => {
-      if (cubeEvaluator.isMeasure(member)) {
-        const measure = cubeEvaluator.measureByPath(member);
-        return !!measure.timeShift?.length || !!measure.filter?.exclude || !!measure.filter?.keepOnly;
-      }
-      if (cubeEvaluator.isDimension(member)) {
-        const dimension = cubeEvaluator.dimensionByPath(member);
-        return !!dimension.filter?.exclude || !!dimension.filter?.keepOnly;
-      }
-      return false;
-    });
+    return { rlsConstraints, maskedMembersSet, memberMaskFiltersMap };
+  }
 
-    if (!readsRowsOutsideFilters) {
-      for (const member of Array.from(maskedMembersSet)) {
-        const maskFilter = memberMaskFiltersMap[member];
-        if (maskFilter && this.queryFiltersImplyFilter(query.filters || [], maskFilter, isNumberDimension)) {
-          maskedMembersSet.delete(member);
-          delete memberMaskFiltersMap[member];
-        }
+  protected filterMemberNames(filters: any[], acc: string[] = []): string[] {
+    for (const filter of filters) {
+      const group = filter?.and || filter?.or;
+      const member = this.filterMemberName(filter);
+      if (group) {
+        this.filterMemberNames(group, acc);
+      } else if (member && !acc.includes(member)) {
+        acc.push(member);
       }
     }
+    return acc;
+  }
 
-    const rlsFilter = rlsConstraints.length > 0
-      ? this.removeEmptyFilters({ and: rlsConstraints })
-      : null;
-    if (rlsFilter) {
-      query.filters = query.filters || [];
-      query.filters.push(rlsFilter);
-    }
-    if (maskedMembersSet.size > 0) {
-      query.maskedMembers = Array.from(maskedMembersSet).map(member => ({
-        member,
-        filter: memberMaskFiltersMap[member],
-      }));
-    }
-    return { query, denied: false };
+  /**
+   * The sub-query dimensions a single member reaches. Depends on the model only,
+   * so it is kept across requests whatever the filter values are.
+   */
+  protected async subQueryAccessesOfMember(
+    member: string,
+    requestId: string | undefined,
+    cubeEvaluator: any,
+  ): Promise<SubQueryMemberAccesses[]> {
+    const query = {
+      timezone: 'UTC',
+      measures: cubeEvaluator.isMeasure(member) ? [member] : [],
+      dimensions: cubeEvaluator.isDimension(member) ? [member] : [],
+      segments: cubeEvaluator.isSegment(member) ? [member] : [],
+      filters: [],
+      requestId,
+    } as unknown as NormalizedQuery;
+
+    return this.getQueryMembers(
+      query, 'subQueryMemberAccesses', sqlGenerator => sqlGenerator.collectSubQueryMemberAccesses()
+    );
   }
 
   protected filterMemberName(filter: any): string | undefined {

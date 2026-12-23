@@ -151,7 +151,8 @@ impl MultipliedMeasuresQueryPlanner {
     ) -> Result<Rc<AggregateMultipliedSubquery>, CubeError> {
         let pk_cube = self.common_utils.cube_from_path(key_cube_name.clone())?;
         let pk_cube = Cube::new(pk_cube);
-        let subquery_dimensions = collect_sub_query_dimensions_from_symbols(&measures, &key_join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_symbols(&measures, &key_join, &self.query_tools)?;
 
         let dimension_subquery_planner = DimensionSubqueryPlanner::try_new(
             &subquery_dimensions,
@@ -242,7 +243,8 @@ impl MultipliedMeasuresQueryPlanner {
         primary_keys_dimensions: &Vec<Rc<MemberSymbol>>,
         scope: &mut PlanningScope,
     ) -> Result<Rc<MeasureSubquery>, CubeError> {
-        let subquery_dimensions = collect_sub_query_dimensions_from_members(&measures, &key_join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_members(&measures, &key_join, &self.query_tools)?;
         let dimension_subquery_planner = DimensionSubqueryPlanner::try_new(
             &subquery_dimensions,
             self.query_tools.clone(),
@@ -275,7 +277,8 @@ impl MultipliedMeasuresQueryPlanner {
             .query_properties
             .get_member_symbols(true, true, false, true, &measures);
 
-        let subquery_dimensions = collect_sub_query_dimensions_from_symbols(&all_symbols, &join)?;
+        let subquery_dimensions =
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &join, &self.query_tools)?;
 
         let dimension_subquery_planner = DimensionSubqueryPlanner::try_new(
             &subquery_dimensions,
@@ -328,7 +331,7 @@ impl MultipliedMeasuresQueryPlanner {
                 .get_member_symbols(true, true, false, true, &dimensions);
 
         let subquery_dimensions =
-            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join)?;
+            collect_sub_query_dimensions_from_symbols(&all_symbols, &key_join, &self.query_tools)?;
 
         let dimension_subquery_planner = DimensionSubqueryPlanner::try_new(
             &subquery_dimensions,

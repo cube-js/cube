@@ -228,6 +228,10 @@ const querySchema = Joi.object().keys({
     member: Joi.string().required(),
     filter: Joi.object(),
   })),
+  subQueryFilters: Joi.array().items(Joi.object().keys({
+    dimension: Joi.string().required(),
+    filter: Joi.object().required(),
+  })),
 });
 
 const memberOrExpression = (path) => Joi.alternatives(
@@ -507,6 +511,8 @@ const normalizeQuery = (query, persistent, cacheMode, splitGranularity, memberEx
     .map(([, td]) => td)
     .filter(td => !!td);
   const timezone = value.timezone || 'UTC';
+  // Set by access policies, never by the request
+  const { subQueryFilters } = query;
 
   const def = getEnv('dbQueryDefaultLimit') <= getEnv('dbQueryLimit')
     ? getEnv('dbQueryDefaultLimit')
@@ -533,6 +539,12 @@ const normalizeQuery = (query, persistent, cacheMode, splitGranularity, memberEx
     limit: newLimit,
     timezone,
     filters: normalizeQueryFilters(query.filters || [], timezone),
+    ...(subQueryFilters ? {
+      subQueryFilters: subQueryFilters.map(({ dimension, filter }) => ({
+        dimension,
+        filter: normalizeQueryFilters([filter], timezone)[0],
+      })),
+    } : {}),
     dimensions: dimensionsAsTimeDimensions.filter(([, td]) => !td).map(([d]) => d),
     timeDimensions: (query.timeDimensions || []).map(td => {
       const compareDateRange = td.compareDateRange ? td.compareDateRange.map((currentDateRange) => (typeof currentDateRange === 'string' ? dateParser(currentDateRange, timezone) : currentDateRange)) : null;

@@ -1411,6 +1411,10 @@ class ApiGateway {
         throw new UserError('maskedMembers cannot be provided in the query');
       }
 
+      if ((currentQuery as any).subQueryFilters) {
+        throw new UserError('subQueryFilters cannot be provided in the query');
+      }
+
       let normalizedQuery = await normalize(currentQuery, memberExpressions);
       if (hasExpressionsInQuery) {
         normalizedQuery = this.parseMemberExpressionsInQuery(normalizedQuery);
@@ -1448,6 +1452,8 @@ class ApiGateway {
           }
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
+          // Policy filters name members by path, so these hold no member expressions to parse
+          rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
 
           if (hasExpressionsInQuery || this.hasExpressionsInQuery(rewrittenQuery)) {
             rewrittenQuery = this.parseMemberExpressionsInQuery(rewrittenQuery);
