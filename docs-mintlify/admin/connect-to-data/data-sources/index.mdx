@@ -56,7 +56,7 @@ pre-aggregation features it supports. A deployment can also use
     Connect to DuckDB or MotherDuck.
   </Card>
   <Card title="Hive / SparkSQL" icon="database" href="/admin/connect-to-data/data-sources/hive">
-    Connect to Hive or SparkSQL.
+    Connect to Hive or SparkSQL (deprecated).
   </Card>
   <Card title="Presto" icon="database" href="/admin/connect-to-data/data-sources/presto">
     Connect to Presto.
@@ -155,7 +155,8 @@ example while your database doesn't accept connections from Cube yet.
 Cube saves the form as environment variables, which you can see on the
 deployment's **Settings → Environment variables** page. To connect a data
 source that isn't in the list of types, such as Apache Pinot or Vertica, add
-the environment variables from its page there.
+the environment variables from its page there. For a named data source,
+[add the prefix](/admin/connect-to-data/multiple-data-sources#under-the-hood) to them.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -171,7 +172,18 @@ data source. On [BYOC][ref-byoc], connections leave through the NAT gateways
 that Cube creates in your cloud account, so allowlist their public IP addresses
 instead.
 
-{/* TODO: screenshot — Settings → Data sources with the list of data sources, the Add data source button and Allow queries from these IPs expanded */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/fb5770ed-33e0-4f5c-ae96-9bb7c65ebaab/-/format/auto/-/quality/smart/data-sources-list-light.png"
+    alt="Data sources page with Allow queries from these IPs expanded, the Add data source button, and the default and analytics data sources, each with the Edit button and the delete icon"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d1d46795-30a9-4daa-b238-fd43a11d768b/-/format/auto/-/quality/smart/data-sources-list-dark.png"
+    alt="Data sources page with Allow queries from these IPs expanded, the Add data source button, and the default and analytics data sources, each with the Edit button and the delete icon"
+  />
+</Frame>
 
 Some data sources are available only on some plans: ksqlDB, SingleStore,
 Microsoft Fabric, Dremio, Elasticsearch and OpenSearch. If your plan doesn't
@@ -227,7 +239,8 @@ The CrateDB and Dremio drivers are community-supported.
 The Cube team or the database vendor supports most drivers. Some are
 community-supported. The drivers that ship with Cube Core are in the
 `cubejs-*-driver` folders of the [Cube repository][link-github-packages], and
-each driver's README says who supports it.
+the README of a community-supported driver has a **Support** section that says
+so.
 
 ## Third-party drivers
 
