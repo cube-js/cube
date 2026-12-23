@@ -305,16 +305,22 @@ Store runs a separate import job for each file, so frequent builds with many
 files can overload it.
 
 To check, count the `data-*.csv.gz` files that one build leaves in the bucket. If
-there are hundreds, set `CUBEJS_DB_BQ_READ_ONLY=false` and give the service
-account **BigQuery Data Editor**. Cube then exports a BigQuery table instead,
-which produces far fewer files.
+there are hundreds, turn read-only mode off where you [turned it
+on](#read-only-mode): in the environment variable, in `driver_factory`, or in the
+pre-aggregation's `read_only` parameter. Then give the service account **BigQuery
+Data Editor**. Cube then exports a BigQuery table instead, which produces far
+fewer files.
+
+If the service account can't have that role, remove the export bucket. Cube then
+builds with [batching](#batching), which works while each build stays under the
+size cap in [Response too large to return](#response-too-large-to-return).
 
 ## Limitations
 
 - In [read-only mode](#read-only-mode) with an [export bucket](#export-bucket),
-  you can't control how many files BigQuery exports for a pre-aggregation, and
-  many small files slow down builds or make them fail. If that happens, turn
-  read-only mode off.
+  you can't control how many files BigQuery exports for a pre-aggregation. If
+  many small files make builds slow or fail, see [Some jobs are
+  orphaned](#some-jobs-are-orphaned).
 - `GCP_POOL_AUDIENCE` and `GCP_SERVICE_ACCOUNT_EMAIL` have no data source
   prefix, so a deployment has one OIDC identity for Google Cloud. With
   [multiple data sources][ref-multiple-data-sources], every BigQuery data

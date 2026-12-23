@@ -30,6 +30,7 @@ import {
   DownloadTableCSVData,
   DriverCapabilities,
   DriverInterface,
+  ExternalDriverCompatibilities,
   QueryColumnsResult,
   QueryOptions,
   QuerySchemasResult,
@@ -37,6 +38,7 @@ import {
   StreamOptions,
   StreamTableData,
   TableCSVData,
+  TableMemoryData,
   TableStructure,
   UnloadOptions,
 } from '@cubejs-backend/base-driver';
@@ -409,7 +411,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       try {
         return await super.downloadQueryResults(query, values, options);
       } catch (e) {
-        throw this.withReadOnlyResultHint(e);
+        throw this.withResultTooLargeHint(e);
       }
     }
 
@@ -429,7 +431,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     try {
       await this.waitForJobResult(job, options, false);
     } catch (e) {
-      throw this.withReadOnlyResultHint(e);
+      throw this.withResultTooLargeHint(e);
     }
 
     const rowStream = new HydrationStream();
@@ -442,10 +444,21 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
   }
 
   /**
+   * Builds that write a BigQuery table read it back here when there is no export bucket.
+   */
+  public override async downloadTable(table: string, options: ExternalDriverCompatibilities): Promise<TableMemoryData> {
+    try {
+      return await super.downloadTable(table, options);
+    } catch (e) {
+      throw this.withResultTooLargeHint(e);
+    }
+  }
+
+  /**
    * Without a destination table, BigQuery caps a query result at 10 GB compressed
    * and fails larger ones with `responseTooLarge`. Only the export bucket avoids the cap.
    */
-  protected withReadOnlyResultHint<T>(e: T): T {
+  protected withResultTooLargeHint<T>(e: T): T {
     const err = e as { message?: string, errors?: { reason?: string }[] } | null;
     const tooLarge = err?.errors?.some((item) => item?.reason === 'responseTooLarge') ||
       /response too large/i.test(err?.message ?? '');

@@ -50,8 +50,8 @@ before you run a command:
 - `<deployment-id>`: the number after `/d/` in your deployment's URL, such as
   `9` in `https://acme.cubecloud.dev/d/9`.
 - `<dataset>`: a BigQuery dataset that your data model reads, and
-  `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to,
-  if it writes any to BigQuery. It's `prod_pre_aggregations` by default.
+  `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to.
+  It's `prod_pre_aggregations` by default.
 
 ## How GCP federation works
 
@@ -241,8 +241,9 @@ account it impersonates. To skip the service account, use
     in location US][ref-bq-location]).
 
     In [read-only mode][ref-bq-read-only], pre-aggregations stored in Cube
-    Store need neither grant. Ones with [`external: false`][ref-external],
-    the default for `original_sql`, still do.
+    Store need only `roles/bigquery.jobUser` and `roles/bigquery.dataViewer`.
+    Ones with [`external: false`][ref-external], the default for
+    `original_sql`, still need write access to the pre-aggregations dataset.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
@@ -327,8 +328,9 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
-your data model reads. If Cube writes pre-aggregations to BigQuery, also
-grant the member `roles/bigquery.dataEditor` on the pre-aggregations dataset.
+your data model reads. If you build pre-aggregations, also grant the member
+`roles/bigquery.dataEditor` on the pre-aggregations dataset.
+[BigQuery](#bigquery) says when read-only mode makes this grant unnecessary.
 
 To let Cube create that dataset instead, grant `roles/bigquery.user` rather
 than `roles/bigquery.jobUser`, as in [BigQuery](#bigquery). Do that only if

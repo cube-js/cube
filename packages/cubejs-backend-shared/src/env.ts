@@ -1550,10 +1550,9 @@ const variables: Record<string, (...args: any) => any> = {
   ),
 
   /**
-   * BigQuery read-only flag. In read-only mode Cube creates no datasets or
-   * tables to build pre-aggregations stored in Cube Store. Off by default:
-   * with an export bucket it uses `EXPORT DATA`, which can split a small result
-   * into hundreds of files, each a separate Cube Store import job.
+   * BigQuery read-only flag. Off by default: with an export bucket, read-only
+   * builds use `EXPORT DATA`, which can split a small result into hundreds of
+   * files, each a separate Cube Store import job.
    */
   bigqueryReadOnly: ({
     dataSource,
