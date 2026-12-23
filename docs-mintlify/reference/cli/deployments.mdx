@@ -498,7 +498,8 @@ cube environments list DEPLOYMENT_ID --type staging
 
 ### `environments tokens` {#environments-tokens}
 
-Lists the tokens issued for an environment, with when each was created and when it expires.
+Lists the tokens you created for an environment that haven't expired yet, with when each was created
+and when it expires.
 
 ```bash
 cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
@@ -528,26 +529,14 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | `--scope SCOPE` | Add a scope to the token: `meta`, `sql-runner` or `dev-token`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
 | `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
 
-To list and build pre-aggregations from a script, request the `dev-token` scope. Without it, the
-deployment's `/cubejs-system/v1` endpoints answer `403`. `DEPLOYMENT_URL` is the REST API URL from
-`cube environments list DEPLOYMENT_ID --json`, without `/cubejs-api/v1`:
+A token with the `dev-token` scope can call the endpoints under `/cubejs-system/v1` that Cube's own
+**Pre-Aggregations** page uses, which answer `403` without it. It also shows private cubes and
+members and the generated SQL, so request it only for your own debugging. To build pre-aggregations
+from a pipeline, use the [Orchestration API](/reference/orchestration-api).
 
-```bash
-TOKEN=$(cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
-  --security-context '{"tenant_id":42}' --scope dev-token)
-
-# List the pre-aggregations and their ids
-curl "DEPLOYMENT_URL/cubejs-system/v1/pre-aggregations" -H "Authorization: $TOKEN"
-
-# Build one of them
-curl "DEPLOYMENT_URL/cubejs-system/v1/pre-aggregations/build" \
-  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
-  -d '{"query":{"timezones":["UTC"],"preAggregations":[{"id":"orders.orders_by_month"}]}}'
-```
-
-Admins can get this scope. So can users whose role lets them both edit the deployment and edit its
-data model, if only on dev branches. A token with it also shows private cubes and members and the
-generated SQL, so keep it out of code that your end users can read.
+Cube grants `dev-token` to admins, to developers, and to users whose
+[custom role](/admin/users-and-permissions/custom-roles) has **Edit deployment** and at least one of
+**Edit data model** and **Edit data model on dev branches**.
 
 ### `variables list` {#variables-list}
 
