@@ -23,7 +23,8 @@ database connection** step and in **Settings → Data sources**. Pick **Presto**
 and fill in these fields:
 
 - **Hostname:** the host name or IP address of the Presto coordinator.
-- **Port:** the coordinator's HTTP port. The form fills in `8080`.
+- **Port:** enter the coordinator's HTTPS port if you select **SSL**. Otherwise,
+  enter its HTTP port. The form fills in `8080`.
 - **Username** and **Password:** the Presto user and its password. To connect
   with a token instead, see [Token authentication](#token-authentication).
 - **Catalog:** the Presto catalog to query.
@@ -55,7 +56,7 @@ CUBEJS_DB_NAME=my_presto_schema
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
 | [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host name or IP address of the Presto coordinator | A valid host name or IP address | ✅ |
-| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTP port. Default: `8080`. | A valid port number | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The coordinator's HTTPS port when [SSL](#ssl) is enabled, or its HTTP port otherwise. Default: `8080`. | A valid port number | ❌ |
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The Presto user that runs the queries | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
@@ -149,8 +150,8 @@ query with its tenant. That makes it a multitenant setup, so also set these
 options:
 
 - [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
-  calls `driver_factory` once per data source for each orchestrator ID, and all
-  tenants share one ID by default.
+  creates one driver per data source for each orchestrator ID, and all tenants
+  share one ID by default.
 - [`pre_aggregations_schema`][ref-preaggs-schema]: return a schema per tenant,
   or the tenants' pre-aggregation tables clash.
 - [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the
@@ -318,8 +319,9 @@ fails with `Cannot sign data without client_email`.
 ## SSL
 
 To encrypt the connection between Cube and Presto, select **SSL** in the
-connection form or set `CUBEJS_DB_SSL` to `true`. Cube then connects over HTTPS
-but accepts any certificate. To verify the coordinator's certificate, also set
+connection form and set **Port** to the coordinator's HTTPS port. In Cube Core,
+set `CUBEJS_DB_SSL` to `true` and `CUBEJS_DB_PORT` to that port. Cube then
+connects over HTTPS but accepts any certificate. To verify the coordinator's certificate, also set
 `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`; in Cube, on the deployment's
 [**Environment variables**][ref-env-vars-page] page. To use your own CA or a client
 certificate, see [Using SSL connections to a data source][ref-recipe-enable-ssl].
