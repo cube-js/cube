@@ -1,6 +1,13 @@
-use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::cube_bridge::member_expression::MemberExpressionExpressionDef;
+use crate::cube_bridge::member_sql::MemberSql;
+use crate::test_fixtures::cube_bridge::{
+    members_from_strings, MockBaseQueryOptions, MockMemberExpressionDefinition, MockMemberSql,
+    MockSchema, MockSubqueryJoin,
+};
 use crate::test_fixtures::test_utils::TestContext;
+use cubenativeutils::CubeError;
 use indoc::indoc;
+use std::rc::Rc;
 
 const SEED: &str = "integration_time_member_join_tables.sql";
 
@@ -42,4 +49,87 @@ async fn test_time_member_in_join_condition_not_tz_converted() {
     if let Some(result) = ctx.try_execute_pg(query, SEED).await {
         insta::assert_snapshot!(result);
     }
+}
+
+// A `sub_query` dimension in a join condition is read from its sub-query's
+// stored column, so the other side of the condition has to stay stored too.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sub_query_time_dimension_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - visit_carts.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains(r#"= CAST("dates".dt_ts AS DATE)"#),
+        "join condition must read the stored column, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
+// A SQL API sub-query is a Cube query in the same timezone, so it projects a
+// raw time dimension converted. The outer side of its join condition has to be
+// converted too, or no row matches.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_sql_api_subquery_join_on_time_member() -> Result<(), CubeError> {
+    let ctx = create_context();
+    let inner_sql = ctx.build_sql(indoc! {"
+        dimensions:
+          - carts.id
+          - carts.created_at
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "})?;
+    let on_sql: Rc<dyn MemberSql> = Rc::new(MockMemberSql::new(
+        "{carts.created_at} = \"carts_local\".\"carts__created_at\"",
+    )?);
+    let subquery_join = Rc::new(
+        MockSubqueryJoin::builder()
+            .sql(inner_sql)
+            .join_type(Some("INNER".to_string()))
+            .alias("\"carts_local\"".to_string())
+            .on(Rc::new(
+                MockMemberExpressionDefinition::builder()
+                    .cube_name(Some("carts".to_string()))
+                    .expression(MemberExpressionExpressionDef::Sql(on_sql))
+                    .build(),
+            ))
+            .build(),
+    );
+    let options = Rc::new(
+        MockBaseQueryOptions::builder()
+            .cube_evaluator(ctx.query_tools().cube_evaluator().clone())
+            .base_tools(ctx.query_tools().base_tools().clone())
+            .join_graph(ctx.query_tools().join_graph().clone())
+            .security_context(ctx.security_context().clone())
+            .measures(Some(members_from_strings(vec!["carts.count"])))
+            .timezone(Some("America/Chicago".to_string()))
+            .convert_tz_for_raw_time_dimension(Some(true))
+            .subquery_joins(Some(vec![subquery_join]))
+            .build(),
+    );
+
+    let sql = ctx.build_sql_from_options(options.clone())?;
+    assert!(
+        sql.contains(
+            r#"ON ("carts".created_at::timestamptz AT TIME ZONE 'America/Chicago') = "carts_local"."carts__created_at""#
+        ),
+        "outer side must be converted like the sub-query's column, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg_from_options(options, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+    Ok(())
 }

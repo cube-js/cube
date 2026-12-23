@@ -1,6 +1,7 @@
 use super::{CubeId, SqlCall};
 use crate::physical_plan::{
-    evaluate_join_condition_with_context, ReferenceSubstitutions, VisitorContext,
+    evaluate_cube_join_condition_with_context, evaluate_sql_call_with_context,
+    ReferenceSubstitutions, VisitorContext,
 };
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::symbols::transforms;
@@ -54,7 +55,13 @@ impl BaseJoinCondition for SqlJoinCondition {
         context: Rc<VisitorContext>,
         templates: &PlanSqlTemplates,
     ) -> Result<String, CubeError> {
-        evaluate_join_condition_with_context(&self.sql_call, context, templates)
+        // A condition from outside the model, such as a SQL API sub-query
+        // join, compares with columns its query projected in the query timezone.
+        if self.joined_cube.is_some() {
+            evaluate_cube_join_condition_with_context(&self.sql_call, context, templates)
+        } else {
+            evaluate_sql_call_with_context(&self.sql_call, context, templates)
+        }
     }
 
     fn substitute(
