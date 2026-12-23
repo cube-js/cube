@@ -54,7 +54,7 @@ A Navigation resizes by width only, and never narrows below 2 columns. The **Tab
 
 A label too long for its item is cut with an ellipsis; hover the item to read it whole in a tooltip. A disabled item's tooltip gives the reason it is disabled instead, cut label or not.
 
-In a window narrower than 920 pixels, such as on a phone, a Navigation in the **Tabs**, **Buttons** or **Horizontal list** style is drawn as a full-width dropdown, so its items never run past the edge of the screen. Open it to see every item, each label wrapped whole; picking one does what pressing that item does on a wider screen. A **Vertical list** stays a list: a long label wraps onto as many lines as it needs, the items below it start under its last line, and the list grows to fit them.
+In a window narrower than 920 pixels, such as on a phone, a Navigation in the **Tabs**, **Buttons** or **Horizontal list** style is drawn as a full-width dropdown, so its items never run past the edge of the screen. Open it to see every item, each label wrapped whole. A **Vertical list** stays a list: a long label wraps onto as many lines as it needs, the items below it start under its last line, and the list grows to fit them.
 
 {/* TODO: screenshot — A Tabs-style Navigation on a phone, drawn as one full-width dropdown with its list open */}
 
@@ -72,7 +72,7 @@ Choose **Edit control** in the Navigation's **⋯** menu to open its settings si
 
 **Save** stores every change to the Navigation, and to this dashboard's tabs and widgets, as one step that **Undo** reverses. **Cancel** leaves the Navigation as it was, and renames nothing ([Labels](#labels)). Save stays disabled while an item is incomplete, with the reason in its tooltip.
 
-Closing the sidebar any other way with an unsaved change, by pressing <kbd>Esc</kbd>, clicking outside it, pressing its ✕ or opening another panel or control's settings, first asks **Discard changes?** **Discard** drops your changes and closes the sidebar, and **Keep editing** leaves it open with them. When nothing would be saved, because you changed nothing or changed it back, the sidebar closes at once.
+Closing the sidebar any other way asks you to confirm before it drops an unsaved change.
 
 <Warning>
 **Save** writes some changes outside the Navigation straight away, and **Undo** does not revert them: a slug or allowed fields it writes to another dashboard, and a dashboard name it changes through a bound label, this dashboard's included.
@@ -84,7 +84,7 @@ Pick the tabs container in **Tabs widget**, which lists every tabs container on 
 
 {/* TODO: screenshot — an open Tab item with the Tabs widget list open on its containers and New Tabs widget */}
 
-The last option of **Tabs widget** is **New Tabs widget**. While it is picked, **Tab** gives way to the hint *Save adds one below this Navigation*. **Save** then adds a tabs container with a single tab, **Tab 1**, full width, right below the Navigation ([Edge cases](#edge-cases) covers a Navigation inside a container), points the item at that tab and hides the new container's own strip. **Cancel** adds nothing. On a dashboard with no tabs container, it is the only option.
+The last option of **Tabs widget** is **New Tabs widget**. While it is picked, **Tab** gives way to the hint *Save adds one below this Navigation*. **Save** then adds a tabs container with a single tab, **Tab 1**, full width, right below the Navigation ([Edge cases](#edge-cases) covers a Navigation inside a container), points the item at that tab and hides the new container's own strip. On a dashboard with no tabs container, it is the only option.
 
 ### URL items
 
@@ -94,24 +94,24 @@ Type a web address starting with `https://` or `http://`, a `mailto:` address, o
 
 Pick the target in **Dashboard**, a searchable list of every dashboard you can see. **This dashboard**, the one you are editing, comes first; every other dashboard shows its [slug](/docs/explore-analyze/dashboards#dashboard-slug) under its name, or *no slug yet*.
 
-Until you pick one, **Save** stays disabled. **This dashboard** needs no slug, so it shows no **Slug** field.
+**This dashboard** needs no slug, so it shows no **Slug** field.
 
 A Navigation opens another dashboard by its slug, the way a [drill-through](/docs/explore-analyze/dashboards/drill-through) does, so once you pick another dashboard, a **Slug** field appears below the list. It shows the target's slug and follows the same rules:
 
 - For a dashboard you can edit that doesn't require [review](/docs/explore-analyze/dashboards/reviews), it is editable. One without a slug gets a slug made from its title, which you can change. **Save** writes a new or changed slug to the target, and stays disabled while the field is empty.
 - For a dashboard you can only view, or one that requires review, it is read-only. When that dashboard has no slug, ask its owner, named under the item's custom values, to set one; **Save** stays disabled until they do.
 
-While the target's settings load, **Save** stays disabled. When they fail to load, press **Retry** under the item's custom values.
+When the target's settings fail to load, press **Retry** under the item's custom values.
 
 **Forward current control values** is off on a new item. When on, it passes along the current value of every filter on a field, time granularity switcher and field switcher outside a tab or in an open one, **Hidden** ones and those a viewer added to the Dynamic controls widget included, whether the viewer picked it or it is the control's default. It also passes the current value of every [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter). A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset isn't passed, only the values it set. When off, an item that opens another dashboard sends only its custom values, and a **This dashboard** item clears the viewer's other control values before applying its own ([What a press does](#what-a-press-does)).
 
-**Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a semantic view picker, a field picker and the editor that control type uses for its value. Pick the view first: the field picker stays disabled until you do, then lists only that view's fields of the row's type, and picking another view clears the field. The value stays disabled until you pick a field, and changing the field clears the value. **Save** stays disabled while a row lacks a field or a value. Each row has a **✕** that removes it.
+**Custom values** are values the item always sends. **Add value** opens a menu of **Filter**, **Time granularity** and **Field switcher**; each adds a row with a semantic view picker, a field picker and the editor that control type uses for its value. Pick the view first: the field picker stays disabled until you do, then lists only that view's fields of the row's type, and picking another view clears the field. The value stays disabled until you pick a field, and changing the field clears the value. Each row has a **✕** that removes it.
 
 A dashboard other than an [app](/docs/explore-analyze/apps) applies a custom value only to a field it has a control for, or that its [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget allows. For any other field in a custom value, what **Save** does depends on the target:
 
 - **This dashboard**: **Save** adds the field to this dashboard's Dynamic controls widget, adding the widget if there is none, in the same **Undo** step as the item.
 - **A dashboard you can edit that doesn't require review**: **Save** allows the fields on the target's Dynamic controls widget and publishes that change at once, as drill-through's **Save** does. The fields it will allow are named under the custom values, above **Label**. A target that was never published gets the change in its draft only, and viewers can open it from the Navigation once it is published. When publishing would remove the target's [certification](/docs/organize-content/certification), **Save** first asks **Publish and remove certification?**, as drill-through's **Save** does: **Cancel** there stores nothing in the Navigation, but a slug and a draft change **Save** already wrote to the target stay.
-- **A dashboard you can only view, or one that requires review**: ask its owner, named under the custom values, to allow the fields, and to set a slug if it has none. **Save** stays disabled until the owner does.
+- **A dashboard you can only view, or one that requires review**: ask its owner, named under the custom values, to allow the fields. **Save** stays disabled until the owner does.
 
 **Save** prepares the target only for custom values, never for forwarded ones. The target applies a forwarded value as it applies any [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links): one on a field it has no control for, and can't place, is [ignored](/docs/explore-analyze/dashboards/widgets/control-values-in-links#why-a-link-value-is-ignored). To have the target take a forwarded value, add a control on that field to the target, or allow the field on its Dynamic controls widget.
 
@@ -121,7 +121,7 @@ An app has no controls to allow fields on, so **Save** allows no field on it ([E
 
 Every item but a URL item has a **Label** and a **Label source**, **Bound** or **Static**. A URL item's label is always static.
 
-- **Bound** — the label is the target's title and follows it: a tab's title, or a dashboard's name. Typing in a bound label renames the target when you press **Save**: the tab, this dashboard, or another dashboard you can edit that doesn't require review. For another dashboard you can only view, or one that requires review, the label is read-only. Someone with **Can edit** access can [rename that dashboard](/docs/explore-analyze/dashboards#workbook-menu) from its header.
+- **Bound** — the label is the target's title and follows it: a tab's title, or a dashboard's name. Typing in a bound label renames the target when you press **Save**: the tab, this dashboard, or another dashboard you have **Can edit** access to, whether or not it requires review, as [renaming it from its header](/docs/explore-analyze/dashboards#workbook-menu) does. For another dashboard you can only view, the label is read-only, and its tooltip names the owner to ask for edit access.
 - **Static** — the label is the text you type, and stays as it is when the target is renamed.
 
 A new Tab or Dashboard item starts bound. Switching an item between Tab and Dashboard keeps its label source, unless its static label is empty: then it goes back to **Bound**. Switching a label to **Static** keeps its current text; switching it back to **Bound** shows the target's title again.
@@ -148,8 +148,6 @@ In the dashboard builder, a **Tab** item shows its tab as selecting it in the co
 ### Which item is current
 
 A **Tab** item is current when its container shows its tab and every tab that holds that container is shown too ([Edge cases](#edge-cases) covers several items on one tab). **URL** and **Dashboard** items are never current. A Navigation driving two containers has a current item for each. In the **Tabs** style, its items sit side by side in one row, split into strips: each run of consecutive items pointing at one container's tabs is a strip of its own, which shades its current item if it holds one. A **URL** or **Dashboard** item joins the strip before it, or the first strip when it comes first. A **Dropdown** shows the first current item, or *Go to…* when there is none.
-
-Opening the dashboard with a `tab_` parameter in its URL marks that tab's item current.
 
 ## Hiding a tabs container's own strip {#hiding-a-tabs-containers-own-strip}
 
