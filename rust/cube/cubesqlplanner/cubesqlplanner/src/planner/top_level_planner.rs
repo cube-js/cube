@@ -1,7 +1,7 @@
 use super::planners::multi_stage::{check_multi_stage_depth, PlanningScope};
 use super::planners::QueryPlanner;
 use super::state::State;
-use super::QueryProperties;
+use super::{CubeId, QueryProperties};
 use crate::logical_plan::FilteredLeafMergeOptimizer;
 use crate::logical_plan::OriginalSqlCollector;
 use crate::logical_plan::PreAggregationOptimizer;
@@ -12,8 +12,16 @@ use crate::logical_plan::StageCalculationFusionOptimizer;
 use crate::logical_plan::StageLeafScanOptimizer;
 use crate::physical_plan_builder::PhysicalPlanBuilder;
 use cubenativeutils::CubeError;
+use itertools::Itertools;
 use std::collections::HashMap;
 use std::rc::Rc;
+
+pub struct PlannedSql {
+    pub sql: String,
+    pub usages: Vec<PreAggregationUsage>,
+    /// Names of the cubes read from their `originalSql` pre-aggregation instead of their own SQL
+    pub original_sql_cubes: Vec<String>,
+}
 
 pub struct TopLevelPlanner {
     query_tools: Rc<State>,
@@ -28,7 +36,7 @@ impl TopLevelPlanner {
         }
     }
 
-    pub fn plan(&self) -> Result<(String, Vec<PreAggregationUsage>), CubeError> {
+    pub fn plan(&self) -> Result<PlannedSql, CubeError> {
         let options = self.query_tools.request_options();
         check_multi_stage_depth(
             &self.request.all_used_symbols()?,
@@ -55,7 +63,13 @@ impl TopLevelPlanner {
         // refresh path doesn't provide (and which non-generated-time-series dialects can't
         // build without one). The pre-agg's own load SQL is built separately on the JS side.
         if options.is_pre_aggregations_match_only() {
-            return Ok((String::new(), usages));
+            let original_sql_tables =
+                self.original_sql_tables(&optimized_plan.without_unread_inline_subqueries())?;
+            return Ok(PlannedSql {
+                sql: String::new(),
+                usages,
+                original_sql_cubes: Self::cube_names(&original_sql_tables),
+            });
         }
 
         // Ordering is load-bearing: merging is only safe once rollups have been
@@ -112,27 +126,48 @@ impl TopLevelPlanner {
             union_full_key_aggregate,
         );
 
-        // Substitute a cube's base SQL with its `originalSql` pre-aggregation table when:
-        // reading (regular query), or building a rollup that opted in via
-        // `useOriginalSqlPreAggregationsInPreAggregation`.
-        let original_sql_pre_aggregations = if !self.request.is_pre_aggregation_query()
-            || options.use_original_sql_pre_aggregations_in_pre_aggregation()
-        {
-            OriginalSqlCollector::new(self.query_tools.query_tools().clone())
-                .collect(&optimized_plan, options.disable_external_pre_aggregations())?
-        } else {
-            HashMap::new()
-        };
+        let original_sql_tables = self.original_sql_tables(&optimized_plan)?;
+        let original_sql_cubes = Self::cube_names(&original_sql_tables);
 
         let physical_plan = physical_plan_builder.build(
             optimized_plan,
-            original_sql_pre_aggregations,
+            original_sql_tables,
             options.is_total_query(),
         )?;
 
         let sql = physical_plan.to_sql(&templates)?;
 
-        Ok((sql, usages))
+        Ok(PlannedSql {
+            sql,
+            usages,
+            original_sql_cubes,
+        })
+    }
+
+    /// The `originalSql` pre-aggregation tables to read instead of the cubes' base SQL. A regular
+    /// query reads them; a rollup build does only if the rollup opted in via
+    /// `useOriginalSqlPreAggregationsInPreAggregation`.
+    fn original_sql_tables(
+        &self,
+        plan: &Rc<RootQuery>,
+    ) -> Result<HashMap<CubeId, String>, CubeError> {
+        let options = self.query_tools.request_options();
+        if self.request.is_pre_aggregation_query()
+            && !options.use_original_sql_pre_aggregations_in_pre_aggregation()
+        {
+            return Ok(HashMap::new());
+        }
+        OriginalSqlCollector::new(self.query_tools.query_tools().clone())
+            .collect(plan, options.disable_external_pre_aggregations())
+    }
+
+    fn cube_names(tables: &HashMap<CubeId, String>) -> Vec<String> {
+        tables
+            .keys()
+            .map(|cube| cube.target().to_string())
+            .sorted()
+            .dedup()
+            .collect()
     }
 
     fn try_pre_aggregations(

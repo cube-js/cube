@@ -1,5 +1,5 @@
 use super::state::State;
-use super::top_level_planner::TopLevelPlanner;
+use super::top_level_planner::{PlannedSql, TopLevelPlanner};
 use super::{
     ModelContext, QueryModelContext, QueryProperties, QueryPropertiesCompiler, RequestOptions,
 };
@@ -93,7 +93,11 @@ impl<IT: InnerTypes> BaseQuery<IT> {
     pub fn build_sql_and_params(&self) -> Result<NativeObjectHandle<IT>, CubeError> {
         let planner = TopLevelPlanner::new(self.request.clone(), self.query_tools.clone());
 
-        let (sql, usages) = planner.plan()?;
+        let PlannedSql {
+            sql,
+            usages,
+            original_sql_cubes,
+        } = planner.plan()?;
 
         let is_external = if !usages.is_empty() {
             usages.iter().all(|usage| usage.pre_aggregation.external())
@@ -121,6 +125,9 @@ impl<IT: InnerTypes> BaseQuery<IT> {
             // Grouped by (cubeName, name), with the dates each usage reads.
             let grouped = Self::group_usages(&usages, single_usage);
             res.set(2, grouped.to_native(self.context.clone())?)?;
+        }
+        if !original_sql_cubes.is_empty() {
+            res.set(3, original_sql_cubes.to_native(self.context.clone())?)?;
         }
 
         let result = NativeObjectHandle::new(res.into_object());
