@@ -3,7 +3,8 @@ DROP TABLE IF EXISTS carts CASCADE;
 DROP TABLE IF EXISTS visits CASCADE;
 
 CREATE TABLE dates_dim AS
-SELECT d::timestamp AS dt_ts, to_char(d, 'YYYY') AS dt_year
+SELECT d::timestamp AS dt_ts, to_char(d, 'YYYY') AS dt_year,
+  date_trunc('month', d)::timestamp AS month_begin
 FROM generate_series(DATE '2025-12-01', DATE '2026-02-28', interval '1 day') d;
 
 CREATE TABLE carts (id int, created_date date, created_at timestamp);

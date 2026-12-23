@@ -42,7 +42,7 @@ impl SqlJoinCondition {
     }
 
     /// A cube join relates stored rows, so it reads its time members as stored,
-    /// unless one of them is always converted (a granular reference, or a
+    /// unless one of them is converted anyway (an interval granularity, or a
     /// `sub_query` dimension its sub-query may convert): then all of them are.
     pub fn try_new_cube_join(
         sql_call: Rc<SqlCall>,
@@ -66,7 +66,12 @@ fn reads_converted_time(sql_call: &SqlCall) -> bool {
         }
         match member.peel_refs().as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => {
-                if time_dimension.granularity().is_some() {
+                // A granularity with its own SQL renders that SQL unconverted.
+                let converts = time_dimension
+                    .granularity_obj()
+                    .as_ref()
+                    .is_some_and(|granularity| granularity.calendar_sql().is_none());
+                if converts {
                     return true;
                 }
                 pending.push(time_dimension.base_symbol().clone());
@@ -76,7 +81,8 @@ fn reads_converted_time(sql_call: &SqlCall) -> bool {
                     return true;
                 }
             }
-            _ => {}
+            MemberSymbol::Measure(_) | MemberSymbol::MemberExpression(_) | MemberSymbol::Ref(_) => {
+            }
         }
         pending.extend(member.get_dependencies());
     }

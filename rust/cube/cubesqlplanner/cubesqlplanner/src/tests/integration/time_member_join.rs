@@ -185,6 +185,33 @@ async fn test_granular_and_plain_time_members_in_join_condition() {
     }
 }
 
+// A granularity with its own SQL renders that SQL unconverted, so it does not
+// make the join condition convert its other members.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calendar_granularity_in_join_condition() {
+    let ctx = create_context();
+    let query = indoc! {"
+        measures:
+          - month_carts.count
+        dimensions:
+          - dates.dt_year
+        order:
+          - id: dates.dt_year
+        timezone: \"America/Chicago\"
+        convert_tz_for_raw_time_dimension: true
+    "};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains(r#"DATE_TRUNC('month', "month_carts".created_at) = "dates".month_begin"#),
+        "join condition must read the stored columns, got: {sql}"
+    );
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 // Outside cube join conditions a dimension sub-query still yields its time
 // value in the query timezone.
 #[tokio::test(flavor = "multi_thread")]

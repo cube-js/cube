@@ -6,6 +6,12 @@ cubes:
         sql: dt_ts
         type: time
         primary_key: true
+        granularities:
+          - name: month
+            sql: "{CUBE}.month_begin"
+      - name: month_begin
+        sql: month_begin
+        type: time
       - name: dt_year
         sql: dt_year
         type: string
@@ -143,6 +149,24 @@ cubes:
       - name: dates
         relationship: many_to_one
         sql: "DATE_TRUNC('day', {CUBE.created_at}) = {dates.dt_ts.day}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: created_at
+        sql: created_at
+        type: time
+    measures:
+      - name: count
+        type: count
+
+  - name: month_carts
+    sql_table: carts
+    joins:
+      - name: dates
+        relationship: many_to_one
+        sql: "DATE_TRUNC('month', {CUBE.created_at}) = {dates.dt_ts.month} AND {dates.dt_ts} = {dates.month_begin}"
     dimensions:
       - name: id
         sql: id
