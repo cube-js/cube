@@ -755,7 +755,7 @@ export class QueryQueue {
       timeInQueue: 0
     });
     let executionResult: QueueExecutionResult;
-    let handler: CancelHandlerFn | undefined;
+    let localCancelHandle: any;
 
     try {
       // TODO handle streams
@@ -763,8 +763,8 @@ export class QueryQueue {
         result: await this.queryTimeout(
           this.queryHandlers[query.queryHandler](
             query.query,
-            async (cancelHandler) => {
-              handler = cancelHandler;
+            async (cancelHandle) => {
+              localCancelHandle = cancelHandle;
             }
           )
         )
@@ -793,14 +793,18 @@ export class QueryQueue {
         error: (e.stack || e).toString()
       });
       if (e instanceof TimeoutError) {
-        if (handler) {
+        if (localCancelHandle) {
           this.logger('Cancelling query due to timeout', {
             queueId,
             queryKey: query.queryKey,
             queuePrefix: this.redisQueuePrefix,
             requestId: query.requestId,
           });
-          await handler(query, 'execution_timeout_skip_queue');
+          await this.processCancel(
+            { ...query, cancelHandler: localCancelHandle },
+            queueId,
+            'execution_timeout_skip_queue'
+          );
         }
       }
     }

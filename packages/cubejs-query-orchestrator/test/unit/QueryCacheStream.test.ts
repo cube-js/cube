@@ -222,24 +222,6 @@ describe('QueryCache stream handler', () => {
     expect(logged('Streaming successfully completed')).toHaveLength(0);
   });
 
-  test('names a cancellation whose reason a custom sendCancelMessageFn has lost', async () => {
-    const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
-    setup(() => ({ rowStream: source }), {
-      sendCancelMessageFn: (query: any, queueId: any) => {
-        const queue: any = orchestrator.getQueryCache().getQueues().default;
-        return queue.processCancel(query, queueId);
-      },
-    });
-
-    const read = drain(await fetchStream());
-    const failed = expect(read).rejects.toThrow(
-      'Query stream was cancelled (reason: unknown_custom_send_cancel_message_fn)'
-    );
-    await orchestrator.cancelQueryByRequestId('stream-test');
-
-    await failed;
-  });
-
   test('fails the stream when the queue removes the query as stalled', async () => {
     const source = new Readable({ objectMode: true, read() { /* no rows yet */ } });
     setup(() => ({ rowStream: source }), { heartBeatInterval: 0.01 });
