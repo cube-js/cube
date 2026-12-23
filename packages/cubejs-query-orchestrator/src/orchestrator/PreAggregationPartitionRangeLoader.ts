@@ -31,6 +31,7 @@ import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
 import { replaceWatermarksInQuery } from './Watermarks';
 import type { WatermarkValues } from './Watermarks';
+import { tableNamesRegExp } from './utils';
 
 const DEFAULT_TS_FORMAT = 'YYYY-MM-DDTHH:mm:ss.SSS';
 
@@ -208,7 +209,7 @@ export class PreAggregationPartitionRangeLoader {
     const updateWindowToBoundary = options?.incremental && addSecondsToLocalTimestamp(
       dateRange[1], this.preAggregation.timezone, options?.updateWindowSeconds || 0
     );
-    return [sql.replace(this.preAggregation.tableName, partitionTableName), params?.map(
+    return [sql.replace(tableNamesRegExp([this.preAggregation.tableName]), () => partitionTableName), params?.map(
       param => {
         if (param === FROM_PARTITION_RANGE) {
           return utcDateRange[0];

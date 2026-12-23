@@ -58,3 +58,12 @@ export function isValidLocalRefreshKey(descriptor?: LocalRefreshKeyDescriptor): 
     Number.isFinite(descriptor.utcOffset) &&
     Number.isFinite(descriptor.dayOffset);
 }
+
+/**
+ * Matches the table names in SQL, but not a longer name that only starts with one of them:
+ * a rollup `orders_main_monthly` can be built from `orders_main`, and the other way round.
+ */
+export function tableNamesRegExp(tableNames: string[], flags?: string): RegExp {
+  const escaped = tableNames.map(tableName => tableName.replace(/([/,!\\^${}[\]().*+?|<>\-&])/g, '\\$&'));
+  return new RegExp(`(?:${escaped.join('|')})(?!\\w)`, flags);
+}
