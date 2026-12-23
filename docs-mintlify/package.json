@@ -13,6 +13,11 @@
     "api:check": "node scripts/extract-api.mjs --check"
   },
   "devDependencies": {
-    "mintlify": "^4"
+    "mintlify": "^4.3.205"
+  },
+  "resolutions": {
+    "@mintlify/cli/sharp": "^0.35.5",
+    "js-yaml": "^4.3.2",
+    "semver": "^7.8.6"
   }
 }
