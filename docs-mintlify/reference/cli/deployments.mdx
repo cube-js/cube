@@ -529,14 +529,20 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | `--scope SCOPE` | Add a scope to the token: `meta`, `sql-runner` or `dev-token`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
 | `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
 
-A token with the `dev-token` scope can call the endpoints under `/cubejs-system/v1` that Cube's own
-[**Pre-Aggregations**](/admin/monitoring/pre-aggregations) page uses. Without the scope, they answer
-`403`. These endpoints start and cancel pre-aggregation builds. They also return rows of built
-pre-aggregations, the SQL that builds them, and the security contexts they're built for. With this
-token, [`/v1/meta`](/api-reference/data/load-metadata) and [`/v1/load`](/api-reference/data/json-query)
-answer as they do to the Playground, with private cubes and members, and with refresh key values.
-Request the scope only for your own debugging. To build pre-aggregations from a pipeline, use the
-[Orchestration API](/reference/orchestration-api).
+Request the `dev-token` scope only for your own debugging. It gives the token more access than your
+users have:
+
+- It can call the endpoints under `/cubejs-system/v1` that Cube's own
+  [**Pre-Aggregations**](/admin/monitoring/pre-aggregations) page uses. Without the scope, they answer
+  `403`. They start and cancel pre-aggregation builds, and return rows of built pre-aggregations, the
+  SQL that builds them, and the security contexts they're built for. These endpoints are internal, so
+  they aren't in the API reference and can change without notice. To build pre-aggregations from a
+  pipeline, use the [Orchestration API](/reference/orchestration-api).
+- [`/v1/meta`](/api-reference/data/load-metadata) also lists private members, and the members that
+  [data access policies](/docs/data-modeling/data-access-policies) hide. So, don't use this token to
+  check what a user can see.
+- [`/v1/load`](/api-reference/data/json-query) runs queries that select private members, and its
+  responses include refresh key values.
 
 Cube grants `dev-token` to admins, to developers, and to users whose
 [custom role](/admin/users-and-permissions/custom-roles) has **Edit deployment** and at least one of
