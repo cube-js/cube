@@ -749,6 +749,53 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@aws-sdk/client-redshift-serverless@npm:^3.1038.0":
+  version: 3.1038.0
+  resolution: "@aws-sdk/client-redshift-serverless@npm:3.1038.0"
+  dependencies:
+    "@aws-crypto/sha256-browser": "npm:5.2.0"
+    "@aws-crypto/sha256-js": "npm:5.2.0"
+    "@aws-sdk/core": "npm:^3.974.6"
+    "@aws-sdk/credential-provider-node": "npm:^3.972.37"
+    "@aws-sdk/middleware-host-header": "npm:^3.972.10"
+    "@aws-sdk/middleware-logger": "npm:^3.972.10"
+    "@aws-sdk/middleware-recursion-detection": "npm:^3.972.11"
+    "@aws-sdk/middleware-user-agent": "npm:^3.972.36"
+    "@aws-sdk/region-config-resolver": "npm:^3.972.13"
+    "@aws-sdk/types": "npm:^3.973.8"
+    "@aws-sdk/util-endpoints": "npm:^3.996.8"
+    "@aws-sdk/util-user-agent-browser": "npm:^3.972.10"
+    "@aws-sdk/util-user-agent-node": "npm:^3.973.22"
+    "@smithy/config-resolver": "npm:^4.4.17"
+    "@smithy/core": "npm:^3.23.17"
+    "@smithy/fetch-http-handler": "npm:^5.3.17"
+    "@smithy/hash-node": "npm:^4.2.14"
+    "@smithy/invalid-dependency": "npm:^4.2.14"
+    "@smithy/middleware-content-length": "npm:^4.2.14"
+    "@smithy/middleware-endpoint": "npm:^4.4.32"
+    "@smithy/middleware-retry": "npm:^4.5.6"
+    "@smithy/middleware-serde": "npm:^4.2.20"
+    "@smithy/middleware-stack": "npm:^4.2.14"
+    "@smithy/node-config-provider": "npm:^4.3.14"
+    "@smithy/node-http-handler": "npm:^4.6.1"
+    "@smithy/protocol-http": "npm:^5.3.14"
+    "@smithy/smithy-client": "npm:^4.12.13"
+    "@smithy/types": "npm:^4.14.1"
+    "@smithy/url-parser": "npm:^4.2.14"
+    "@smithy/util-base64": "npm:^4.3.2"
+    "@smithy/util-body-length-browser": "npm:^4.2.2"
+    "@smithy/util-body-length-node": "npm:^4.2.3"
+    "@smithy/util-defaults-mode-browser": "npm:^4.3.49"
+    "@smithy/util-defaults-mode-node": "npm:^4.2.54"
+    "@smithy/util-endpoints": "npm:^3.4.2"
+    "@smithy/util-middleware": "npm:^4.2.14"
+    "@smithy/util-retry": "npm:^4.3.5"
+    "@smithy/util-utf8": "npm:^4.2.2"
+    tslib: "npm:^2.6.2"
+  checksum: 10c0/441aa39599657f73fbb68f97ae21c3411605669939336b97aeefe3e6affc3bb39569d2cd35088235501a32d524ac80151f2e955aa2395cd23532212e9bcc1dba
+  languageName: node
+  linkType: hard
+
 "@aws-sdk/client-redshift@npm:^3.22.0":
   version: 3.1038.0
   resolution: "@aws-sdk/client-redshift@npm:3.1038.0"
@@ -4180,6 +4227,7 @@ __metadata:
   resolution: "@cubejs-backend/redshift-driver@workspace:packages/cubejs-redshift-driver"
   dependencies:
     "@aws-sdk/client-redshift": "npm:^3.22.0"
+    "@aws-sdk/client-redshift-serverless": "npm:^3.1038.0"
     "@aws-sdk/credential-providers": "npm:^3.22.0"
     "@cubejs-backend/base-driver": "npm:1.8.46"
     "@cubejs-backend/linter": "npm:1.8.46"

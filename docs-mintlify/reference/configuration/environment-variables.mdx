@@ -1401,12 +1401,13 @@ The AWS secret access key that goes with [`CUBEJS_AWS_KEY`](#cubejs_aws_key).
 These variables configure [IAM authentication][ref-ds-redshift-iam] for the
 [Amazon Redshift][ref-ds-redshift] data source. Cube uses it when
 [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](#cubejs_db_redshift_cluster_identifier)
-is set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
+or [`CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`](#cubejs_db_redshift_workgroup_name) is
+set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
 
 ### `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`
 
-The ARN of an IAM role Cube assumes to get the cluster's credentials, e.g.,
-for a cluster in another AWS account.
+The ARN of an IAM role Cube assumes to get the database credentials, e.g., for
+a cluster or workgroup in another AWS account.
 
 | Possible values  | Default |
 | ---------------- | ------- |
@@ -1424,7 +1425,7 @@ the role's trust policy requires one.
 
 ### `CUBEJS_DB_REDSHIFT_AWS_REGION`
 
-The AWS region of the cluster. IAM authentication requires it.
+The AWS region of the cluster or workgroup. IAM authentication requires it.
 
 | Possible values                     | Default |
 | ----------------------------------- | ------- |
@@ -1432,12 +1433,22 @@ The AWS region of the cluster. IAM authentication requires it.
 
 ### `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`
 
-The identifier of the Redshift cluster. Set it, and leave `CUBEJS_DB_PASS`
-unset, to connect with IAM authentication.
+The identifier of a provisioned Redshift cluster. Set it, and leave
+`CUBEJS_DB_PASS` unset, to connect with IAM authentication.
 
 | Possible values         | Default |
 | ----------------------- | ------- |
 | A cluster identifier    | None    |
+
+### `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`
+
+The name of a Redshift Serverless workgroup. Set it instead of
+`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`, and leave `CUBEJS_DB_PASS` unset, to
+connect with IAM authentication.
+
+| Possible values         | Default |
+| ----------------------- | ------- |
+| A workgroup name        | None    |
 
 ## ClickHouse
 

@@ -97,18 +97,20 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
     const preAggregations = config.preAggregations || false;
 
     const clusterIdentifier = getEnv('redshiftClusterIdentifier', { dataSource, preAggregations });
+    const workgroupName = getEnv('redshiftWorkgroupName', { dataSource, preAggregations });
     const dbPass = getEnv('dbPass', { dataSource, preAggregations });
     const dbUser = getEnv('dbUser', { dataSource, preAggregations });
     const dbName = getEnv('dbName', { dataSource, preAggregations });
 
     let credentialsProvider: RedshiftCredentialsProvider;
 
-    if (clusterIdentifier && !dbPass && !config.password) {
+    if ((clusterIdentifier || workgroupName) && !dbPass && !config.password) {
       credentialsProvider = new RedshiftIAMCredentialsProvider({
         region: getEnv('redshiftAwsRegion', { dataSource, preAggregations }),
         assumeRoleArn: getEnv('redshiftAssumeRoleArn', { dataSource, preAggregations }),
         assumeRoleExternalId: getEnv('redshiftAssumeRoleExternalId', { dataSource, preAggregations }),
         clusterIdentifier,
+        workgroupName,
         dbName,
       });
     } else {
