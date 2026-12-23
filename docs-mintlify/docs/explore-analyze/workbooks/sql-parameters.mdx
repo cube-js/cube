@@ -265,9 +265,10 @@ title, its type and the value the report runs with, such as *Number · runs with
 
 Every way a report runs uses the filled SQL: the report itself, drill-downs,
 period-over-period comparisons, dashboard charts, and [Python
-analysis][ref-python-analysis]. In a workbook, **Explore from here** in a
-drill-down keeps the `:name` placeholders instead; see [Exploring a report
-with parameters](#exploring-a-report-with-parameters).
+analysis][ref-python-analysis]. In a workbook, the SQL of a drill-down, and of
+**Explore** in its dialog, still shows each `:name`, so you can change its value
+there; see [Exploring a report with
+parameters](#exploring-a-report-with-parameters).
 
 ### Errors
 
@@ -341,12 +342,19 @@ the report's own value also has a ⋮ menu with **Reset to default**.
 
 ## Exploring a report with parameters
 
-To look deeper into a report that uses parameters, drill down and click
-**Explore from here**. Explore keeps each `:name` in the Semantic SQL and
-gives each parameter a chip in the filter row, with the value the report ran
-with, such as *Status | shipped*. So you can try other values without editing
-the SQL: click a chip, set a value, and Explore runs again. A **SQL
-expression** parameter's chip is read-only, as in a report.
+To look deeper into a report that uses parameters, [drill down][ref-drilling-down]
+from one of its values. In a workbook, the dialog has a chip for each parameter
+that the drill-down's query uses, such as one in a filter. The chip starts with
+the value the report ran with, such as *Status | shipped*. So you can try other values
+without editing the SQL: click a chip, set a value, and the drill-down runs
+again. The report keeps its own value. A **SQL expression** parameter's chip is
+read-only, as in a report.
+
+{/* TODO: screenshot — drill-down dialog of a workbook report, with the Status parameter chip set to shipped above the result */}
+
+To change more than the values, click **Explore** in the dialog. Explore keeps
+each `:name` in the Semantic SQL, and its chips start with the values the dialog
+ran with.
 
 <Frame>
   <img
@@ -375,9 +383,9 @@ parameter](#creating-a-parameter).
 clipboard**][ref-explore-clipboard] write the current values into the SQL,
 because the copy leaves the workbook that declares the parameters.
 
-On a published or embedded dashboard, **Explore** on a chart and **Explore
-from here** in a drill-down also write the values into the SQL, so the
-exploration has no parameter chips.
+On a published dashboard, **Explore** on a chart or in a drill-down also writes
+the values into the SQL, so the exploration has no parameter chips. The
+drill-down dialog has none there either.
 
 ## Filling parameters from a dashboard
 
@@ -409,16 +417,17 @@ the parameter's default. A chart can [opt out][ref-parameter-filters] in
 **Controls mapping**. A filter can't fill a [SQL expression
 parameter](#sql-expression-parameters).
 
-[ref-advanced-queries]: /docs/explore-analyze/workbooks/querying-data#advanced-semantic-queries
-[ref-edit-sql]: /docs/explore-analyze/workbooks/querying-data#editing-semantic-sql-by-hand
-[ref-function-reference]: /docs/explore-analyze/workbooks/querying-data#function-reference
-[ref-filtering]: /docs/explore-analyze/workbooks/querying-data#filtering
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-edit-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
+[ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
+[ref-filtering]: /docs/explore-analyze/workbooks/filtering
 [ref-auto-run]: /docs/explore-analyze/workbooks/querying-data#running-queries
 [ref-time-filter-values]: /docs/explore-analyze/dashboards/widgets/filters#time-values
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis#running-and-refreshing
 [ref-explore-convert]: /docs/explore-analyze/explore#converting-to-a-workbook
 [ref-explore-share]: /docs/explore-analyze/explore#sharing-an-exploration
 [ref-explore-clipboard]: /docs/explore-analyze/explore#adding-to-an-existing-workbook
+[ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
 [ref-filter-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab

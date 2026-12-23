@@ -210,7 +210,8 @@ The totals menu (**Σ**) above the results adds summary rows and columns:
   measure column, or for each pivoted column when the results are pivoted.
 - **Row totals** — a total for each row across the pivoted columns. It needs a
   pivot.
-- **Subtotals** — see below.
+- **Subtotals** — a total column after each pivot group's columns. It needs two
+  or more pivot dimensions; see [Subtotals](#subtotals).
 
 You can turn on all three. Each one is saved with the report and carries over
 when you switch the chart to a [Table][ref-table-chart]. Totals skip
@@ -333,20 +334,22 @@ cut as well. Then a row with no partner shows empty comparison columns, not
 `0`, while rows that found theirs keep their values. In a report with several
 comparisons, only the comparisons whose period was cut get empty columns.
 
-The **Results** tab then shows *Period comparison may be incomplete*, naming
-the row limit, the **Maximum row limit** or the `OFFSET` that cut it. A
-shorter notice, which doesn't say which one, shows in three more places:
+The **Results** tab and the [drill-down][ref-drilling-down] dialog then show
+*Period comparison may be incomplete*, naming the row limit, the **Maximum row
+limit** or the `OFFSET` that cut it. A shorter notice, which doesn't say which
+one, shows in two more places:
 
 - a workbook you preview in the [chat sidebar][ref-chat-sidebar], in the
   tooltip of a warning badge next to the row count;
-- a [drill-down][ref-drilling-down], above its table;
 - an exploration in the [MCP server's interactive
   views][ref-mcp-interactive-views], under its chart.
 
 A chart on a dashboard shows no notice, so check its report's **Results** tab.
 For a complete comparison, remove the `OFFSET` or raise the row limit. When the
-**Results** tab names the **Maximum row limit**, the row limit can't go higher, so
-narrow the query with [filters](#filtering).
+notice names the **Maximum row limit**, the row limit can't go higher, so narrow the
+query with [filters](#filtering). A drill-down's filters are read-only: to add one,
+[open the result in Explore][ref-exploring-from-a-drill-down], if **Explore** is
+[available to you][ref-who-can-drill-down].
 
 When you change the time dimension's granularity, each comparison keeps its
 preset: **Previous period** at month becomes the previous week at week. A
@@ -537,6 +540,8 @@ context][ref-asking-agent-security-context].
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
 [ref-time-drill-down]: /docs/explore-analyze/charts/drilling-down#drilling-into-a-finer-period
+[ref-exploring-from-a-drill-down]: /docs/explore-analyze/charts/drilling-down#exploring-from-a-drill-down
+[ref-who-can-drill-down]: /docs/explore-analyze/charts/drilling-down#who-can-drill-down
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination

@@ -15,9 +15,10 @@ or a [chart value](/docs/explore-analyze/charts#clicking-a-value), and choose:
 - [**Break out by**](#breaking-out-a-value) on a measure value, to see it split by another
   dimension.
 
-The result opens in a dialog over the report. Its table has the same menu, so you can drill
-again from there, and close the dialog to return to the report. To keep working on the
-result, [open it in Explore](#exploring-from-a-drill-down).
+The result opens in a dialog over the report. There, you can
+[sort, chart and download it](#working-with-the-result), drill into a finer period, or break
+out a value again. Close the dialog to return to the report. To change the query,
+[open it in Explore](#exploring-from-a-drill-down).
 
 You can drill down in table cells, pivots included, in the **Results** table of a workbook,
 and on chart values: bars, line and area points, pie slices, scatter points, heatmap cells,
@@ -93,8 +94,8 @@ query's filters and, on a dashboard, the dashboard's filters and
 value you clicked.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2bfb007-3edb-49ae-9cef-cc97d775af33/-/format/auto/-/quality/smart/table-break-out-dialog-light.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0a6d515d-04f5-4c67-9996-20298e4489c5/-/format/auto/-/quality/smart/table-break-out-dialog-dark.png" alt="Break out: Count by Status dialog with the Created at is 2028-01-01 filter, the Explore from here button, and four statuses sorted by Count" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a609f383-4eec-4c91-877e-98d55964caf6/-/format/auto/-/quality/smart/drill-down-dialog-results-light.png" alt="Break out: Count by Status dialog with the Results and Chart tabs, SQL, Order &amp; limit, Download and Explore in its toolbar, the Created at filter, and four statuses sorted by Count" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f70e503f-74d0-49ae-adf6-f34b5615a82a/-/format/auto/-/quality/smart/drill-down-dialog-results-dark.png" alt="Break out: Count by Status dialog with the Results and Chart tabs, SQL, Order &amp; limit, Download and Explore in its toolbar, the Created at filter, and four statuses sorted by Count" />
 </Frame>
 
 Some values can't be broken out, so their menu has no **Break out by**:
@@ -106,37 +107,85 @@ Some values can't be broken out, so their menu has no **Break out by**:
 - the **Other** slice of a pie chart, a Sankey ribbon that touches a grouped **Other** node,
   and a region of a region map.
 
-## Exploring from a drill-down
+## Working with the result
 
-To keep working on what you drilled into or broke out, click **Explore from here** in the
-dialog. It opens the dialog's query in the
-[Explore dialog](/docs/explore-analyze/explore#the-explore-dialog), with its filters and the
-period comparisons the dialog shows. There, you can change the query. The dialog has no
-**Save**, and that section lists how to keep your work.
+Answer a follow-up question about the result without leaving the report, such as which ten
+cities bring in the most revenue, or hand the rows to someone as a file.
+
+{/* TODO: video — drilling down, then sorting, charting and downloading the result in the dialog (GTM-418) */}
+
+In the dialog's toolbar, you can:
+
+- **Sort the result or change how many rows it shows** with **Order & limit**; see
+  [Sorting control](/docs/explore-analyze/workbooks/querying-data#sorting-control) and
+  [Limiting](/docs/explore-analyze/workbooks/querying-data#limiting). For a top ten, set
+  **Row limit** to 10. The result starts with at most 5,000 rows, on screen and in a CSV
+  file. If you need more, raise the limit.
+- **Chart it** on the **Chart** tab, if your role is Explorer or above: pick a
+  [chart type](/docs/explore-analyze/charts), and click **Design** to change its settings.
+  In an embed, [charting isn't available](#who-can-drill-down).
+- **Read its query** with **SQL**. If your role is Explorer or above, you can also edit the
+  Semantic SQL there, but [not in an embed](#who-can-drill-down).
+- **Download it** with the **Download** button: the rows as CSV, or the table or chart you're
+  looking at as PNG or PDF. The settings are the same as when you
+  [download a report's results](/docs/explore-analyze/workbooks/downloading-results).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-light.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png" alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d41f924e-381a-4193-9ca1-1c6815f7fb12/-/format/auto/-/quality/smart/drill-down-dialog-chart-light.png" alt="Break out: Count by Status dialog on the Chart tab, with a bar chart of Count by status and the Design button in the toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6702a25c-26ad-479f-a29b-1876fde745c9/-/format/auto/-/quality/smart/drill-down-dialog-chart-dark.png" alt="Break out: Count by Status dialog on the Chart tab, with a bar chart of Count by status and the Design button in the toolbar" />
+</Frame>
+
+The filters above the result show which values it covers, and they're read-only. In a
+workbook, you can still change the values of the
+[SQL parameters](/docs/explore-analyze/workbooks/sql-parameters#exploring-a-report-with-parameters)
+next to them. To add or change a filter, a measure or a dimension,
+[open the result in Explore](#exploring-from-a-drill-down).
+
+To go deeper, drill a time dimension cell of the dialog into a finer period, or break out a
+measure value in its table or chart. The next result replaces the current one. To see the rows
+behind a measure value, drill down from the report.
+
+## Exploring from a drill-down
+
+To change the query behind what you drilled into or broke out, click **Explore** in the
+dialog. The [Explore dialog](/docs/explore-analyze/explore#the-explore-dialog) opens on the
+same result, with its filters, sort order, row limit, period comparisons and chart. To keep
+your work there, click **Convert to workbook**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/129df96c-523b-4bfa-b416-e6349ab55ec2/-/format/auto/-/quality/smart/drill-down-dialog-comparison-light.png" alt="Drill-down dialog of the 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore button in its toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a429760f-4de7-4a37-8779-8a99cb948b03/-/format/auto/-/quality/smart/drill-down-dialog-comparison-dark.png" alt="Drill-down dialog of the 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore button in its toolbar" />
 </Frame>
 
 ## Who can drill down
 
-Anyone who can see a report can use **Drill down**. **Break out by** and **Explore from
-here** are for Explorers, Developers and Admins; Viewers don't get them. See the
+Anyone who can see a report can use **Drill down**, then sort the result, change its row limit
+and read its query. **Download** shows to anyone who
+[can download data](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+
+**Break out by**, charting the result, editing its Semantic SQL and **Explore** are for
+Explorers, Developers and Admins. Other users can't pick a chart type, so their **Chart**
+tab stays empty. See the
 [permissions matrix](/admin/users-and-permissions/roles-and-permissions#permissions-matrix).
 
 In an [embed](/embedding/iframe/dashboards):
 
 - **Break out by** shows in [Creator Mode](/embedding/iframe/creator-mode), and with
   [private embedding](/embedding/iframe/auth/private) if your role is Explorer or above.
-  With signed embedding, only Creator Mode shows it.
-- **Explore from here** never shows, because an embed can't open Explore.
+- **Explore** never shows, because an embed can't open Explore. The **Chart** tab stays empty
+  for every role, because nobody can pick a chart type in an embed.
+- **Download** needs [`allowExport=true`](/embedding/iframe/dashboards#allow-csv-export) in
+  the embed URL.
+- **SQL** shows what the account's
+  [SQL visibility settings](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility)
+  allow. Nobody can edit the Semantic SQL there, whatever their role.
 - Seeing the rows behind a value and breaking out a value emit the
   [`cube:event:drilldown`](/embedding/iframe/events#cube-event-drilldown) event, so the host
   app can record them. Drilling into a finer period doesn't emit it.
 
 ## Limitations
 
-- A break-out shows at most its first 5,000 rows. The dialog says when it cut the rest.
+- After you drill again in the dialog, you can't go back to the previous result. Close the
+  dialog and drill down from the report again.
 - On a row at a custom granularity, if the data source can't say which rows the row's
   bucket holds, the dialog runs no drill-down and shows the data source's error.
