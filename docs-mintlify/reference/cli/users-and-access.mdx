@@ -37,8 +37,9 @@ ROLE_ID=$(cube roles create \
   --tier develop \
   --deployment "$DEPLOYMENT_ID" \
   --action DeploymentRead \
+  --action DeploymentAgentRead \
   --action SchemaRead \
-  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}' \
+  --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "UIChatUse"], "resources": ["All"]}]}' \
   | jq -r '.id')
 
 cube roles assign "$ROLE_ID" USER_ID
@@ -51,10 +52,16 @@ holders' roles supplies one. A user with no tier can't use the product, and
 nothing says so until they sign in. Pick a tier that covers the actions you
 grant: `view`, `explore` or `develop`.
 
-`--tier` doesn't grant [Sign in to the console](/admin/users-and-permissions/custom-roles#console-access),
-so the example adds the `SignIn` action in `--data`. Leave it out for a role
-whose holders should reach Cube only through the API, such as a service
-account's.
+`--tier` sets only the tier, so the example adds two more actions in `--data`:
+
+- `SignIn` lets the role's holders [sign in to
+  Cube](/admin/users-and-permissions/custom-roles#console-access). Leave it out
+  for a role whose holders should reach Cube only through the API, such as a
+  service account's.
+- `UIChatUse` shows them the AI chat in Cube. It needs `DeploymentAgentRead` on
+  the deployment. Leave it out for a role that should [use AI only through
+  the MCP server and the Chat
+  API](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube).
 
 `--deployment` and `--action` build one `Deployment` policy together, so each
 needs the other: neither has a default, because a guessed one would grant
@@ -90,9 +97,9 @@ cube roles get ROLE_ID \
 `roles update` replaces all of a role's policies when you pass `--tier`,
 `--deployment`, or a `--data` that has a `policies` key. So
 `roles update ROLE_ID --deployment DEPLOYMENT_ID --action DeploymentRead`
-leaves the role with that one policy: its tier, `SignIn` and every other scope
-are dropped, and its holders lose that access. Read the role first, as above,
-and pass every policy you want to keep.
+leaves the role with that one policy: its tier, its global actions, such as
+`SignIn` and `UIChatUse`, and its other scopes are dropped, and its holders lose
+that access. Read the role first, as above, and pass every policy you want to keep.
 
 </Warning>
 

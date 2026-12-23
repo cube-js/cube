@@ -38,6 +38,7 @@ The API takes a flat list of policies instead of the role builder's cards:
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-global-permissions]: /admin/users-and-permissions/custom-roles#global-permissions
 [ref-console-access]: /admin/users-and-permissions/custom-roles#console-access
+[ref-ai-without-chat]: /admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube
 [ref-auto-bump]: /admin/users-and-permissions/custom-roles#auto-bump-to-developer
 
 ## Creating a role for a new deployment
@@ -73,12 +74,13 @@ The API takes a flat list of policies instead of the role builder's cards:
   </Step>
   <Step title="Create a role scoped to it">
     Give the role a Base role and `SignIn`. Neither is added for you. Without
-    `SignIn`, a user whose only role this is can't [sign in to the
-    console][ref-console-access]. Without a Base role, they can sign in but can't
+    `SignIn`, a user whose only role this is can't [sign in to
+    Cube][ref-console-access]. Without a Base role, they can sign in but can't
     use the product.
 
     To show the AI chat in Cube, also grant `UIChatUse` next to `SignIn` and, on
-    the deployment, `DeploymentAgentRead`.
+    the deployment, `DeploymentAgentRead`. Leave out `UIChatUse` to give the role
+    [AI without the chat in Cube][ref-ai-without-chat].
 
     In the CLI, `--tier` sends the Base role in a `Global` policy of its own, and
     `--data` sends the other global actions in another. In the API, put them all
@@ -90,9 +92,10 @@ The API takes a flat list of policies instead of the role builder's cards:
         ROLE_ID=$(cube roles create \
           --name team-analytics \
           --tier develop \
-          --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn"], "resources": ["All"]}]}' \
+          --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "UIChatUse"], "resources": ["All"]}]}' \
           --deployment "$DEPLOYMENT_ID" \
           --action DeploymentRead \
+          --action DeploymentAgentRead \
           --action SchemaRead | jq -r '.id')
         ```
       </Tab>
@@ -105,12 +108,12 @@ The API takes a flat list of policies instead of the role builder's cards:
           "policies": [
             {
               "resourceType": "Global",
-              "actions": ["AIBIDevelop", "SignIn"],
+              "actions": ["AIBIDevelop", "SignIn", "UIChatUse"],
               "resources": ["All"]
             },
             {
               "resourceType": "Deployment",
-              "actions": ["DeploymentRead", "SchemaRead"],
+              "actions": ["DeploymentRead", "DeploymentAgentRead", "SchemaRead"],
               "resources": ["1734"]
             }
           ]
@@ -189,8 +192,8 @@ The API checks the request, not the role builder's rules:
 | Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
 
 - **Updating** changes only the fields you send. Sending policies replaces all
-  of the role's policies, the Base role included, so read the role first and
-  send the full set, as in [Adding a deployment to a
+  of the role's policies, including the Base role, `SignIn` and `UIChatUse`. So
+  read the role first and send the full set, as in [Adding a deployment to a
   role][ref-cli-add-deployment]. With the CLI, `--tier`, `--deployment` and policies in
   `--data` each send policies.
 - **Assigning** and taking a role away are idempotent, so a script can re-run
@@ -257,7 +260,7 @@ See [Base role][ref-base-role] for what each tier licenses.
 
 | API name                       | Label                             |
 | ------------------------------ | --------------------------------- |
-| `SignIn`                       | Sign in to the console            |
+| `SignIn`                       | Sign in to Cube Platform          |
 | `AuditLogManage`               | Manage audit log                  |
 | `BillingRead`                  | View billing                      |
 | `UsageAnalyticsRead`           | View Usage Analytics              |
@@ -267,6 +270,7 @@ See [Base role][ref-base-role] for what each tier licenses.
 | `OAuthIntegrationsIssueTokens` | Issue OAuth tokens                |
 | `McpToolsManage`               | Manage MCP server and connectors  |
 | `DeploymentsManage`            | Manage deployments (account-wide) |
+| `UIChatUse`                    | Use AI chat in the UI             |
 | `SendEmailToSelf`              | Send email to yourself            |
 | `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
 
