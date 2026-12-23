@@ -331,9 +331,10 @@ role to get temporary database credentials.
     CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-cluster
     ```
 
-    For a Serverless workgroup, set the variables yourself under **Settings →
-    Environment variables**. `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME` takes the place
-    of the cluster identifier:
+    For a Serverless workgroup, remove `CUBEJS_DB_PASS` if the deployment has it,
+    because Cube signs in with the password whenever one is set. Then set these
+    variables yourself under **Settings → Environment variables**, with
+    `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME` in place of the cluster identifier:
 
     ```dotenv
     CUBEJS_DB_TYPE=redshift
@@ -755,10 +756,12 @@ wizard, the button is **Apply**. Cube assumes the role before it saves, shows
 any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
 **Test connection** in **Settings → Pre-aggregation storage**.
 
-Monitoring integrations, Bedrock and the S3 export bucket have no such check.
-A role that can't read or write the S3 export bucket fails the first
-pre-aggregation build that unloads to it. For
-monitoring integrations, the AWS errors appear in the
+Redshift Serverless workgroups, monitoring integrations, Bedrock and the S3
+export bucket have no such check. If Cube can't get database credentials for a
+workgroup, queries to it fail with `ResourceRequest timed out`, and the AWS error
+is in the deployment's logs under `Database Pool Error`. A role that can't read
+or write the S3 export bucket fails the first pre-aggregation build that unloads
+to it. For monitoring integrations, the AWS errors appear in the
 [Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
 can't assume makes the chat fail with an error the first time the agent calls
 the model.
