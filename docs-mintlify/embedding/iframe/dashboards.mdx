@@ -168,6 +168,17 @@ embed URL. Without it, the charts and the dashboard have no download action:
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&allowExport=true
 ```
 
+For a private embed, leave out `session` and start the parameters with
+`?allowExport=true`.
+
+Who gets the download actions depends on how you embed:
+
+- **[Signed embedding](/embedding/iframe/auth/signed):** every viewer of an
+  iframe with `allowExport=true`.
+- **[Private embedding](/embedding/iframe/auth/private#control-what-viewers-see):**
+  only viewers who also have the **Download data** permission on the dashboard's
+  deployment. Every built-in role has it, but a custom role may not.
+
 `allowExport=true` adds **Download** to each chart and to the dashboard. They
 open the same dialogs as in Cube: [Download a single
 chart](/docs/explore-analyze/dashboards/downloads#download-a-single-chart) and [Download
@@ -194,12 +205,10 @@ https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?sess
 It does nothing without `allowExport=true`. On a published-dashboard embed,
 which has no header, `showDashboardHeader=false` doesn't hide this button.
 
-Inside an embed, `allowExport` decides whether chart and dashboard download
-actions appear, not the viewer's Cube role. It doesn't cover the AI chat:
-viewers can download and copy the results of a chat answer without it. The
-account-wide **Allow data downloads** switch outranks `allowExport`, and turning
-it off also removes chat answer downloads: see [Restricting data
+The account-wide **Allow data downloads** switch outranks `allowExport`: see
+[Restricting data
 downloads](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+Neither covers [AI chat answers](#limitations).
 
 A chart's CSV holds the rows the chart loads, and downloading it doesn't run
 another query (see [CSV of a
@@ -403,3 +412,8 @@ You can style an embedded dashboard — background, padding, widget borders, tit
 - With [AI features](/embedding/iframe/feature-visibility#ai) off, viewers can
   download a chart's CSV but no PNG or PDF, so the dashboard's **Download**
   button has nothing to offer. Hide it with `showDashboardExportMenu=false`.
+- Viewers can download and copy the results of AI chat answers in any embed,
+  even without `allowExport` or with **Allow data downloads** off. To prevent
+  it on dashboards, [hide the AI chat](#show-or-hide-the-ai-chat). To prevent it
+  in every embed, Analytics Chat included, turn off [**Allow AI features in
+  embeds**](/embedding/iframe/feature-visibility#account-settings).
