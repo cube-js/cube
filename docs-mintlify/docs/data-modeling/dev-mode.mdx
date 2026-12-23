@@ -187,7 +187,7 @@ To send your changes on, use the button above the editor, at the right. On
 other pages, click **Changes** in the top bar: it shows your changes with the
 same button.
 
-{/* TODO: video — publishing a branch and deleting the branches it leaves behind (GTM-416) */}
+{/* TODO: video — publishing a branch and deleting the branches it leaves behind */}
 
 The button's label says what it does by default:
 
@@ -342,7 +342,8 @@ and merge on the **Change requests** screen in the **Model** menu.
 
 Once your changes are committed to a branch on GitHub, **Create pull request**
 above the editor opens a pull request from that branch to its parent. When the
-pull request exists, the link reads **View pull request**.
+pull request exists, the link reads **View pull request**. If there's no link,
+[update the branch](#updating-the-branch) first.
 
 {/* TODO: screenshot — Data model editor on a committed GitHub branch with the Create pull request link above it */}
 
@@ -350,8 +351,8 @@ pull request exists, the link reads **View pull request**.
 
 | Button | Why | What to do |
 | --- | --- | --- |
-| **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
-| **Pull request required** | The deploy branch takes changes only through a pull request. | Commit your changes to the branch, then open a pull request to the deploy branch: with **Create pull request** above the editor when the repository is on GitHub and the branch was created from the deploy branch, otherwise in your Git repository. |
+| **Resolve N conflicts** | Your files have conflicts from a commit or pull. Until you resolve them, you can't commit, merge or publish. | Open the IDE and click it to go to your files, then [resolve the conflicts](#when-a-commit-or-pull-conflicts). |
+| **Pull request required** | The deploy branch takes changes only through a pull request. | Commit your changes to a shared branch, then open a pull request from it to the deploy branch in your Git repository. |
 | **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
 | Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
 
@@ -362,13 +363,26 @@ The deploy branch requires a pull request when:
 - **Allow merging to this branch** is off in the deployment's [production
   branch settings][ref-production-branch-settings].
 
-Cube reads GitHub branch protection at most once a minute, so a rule you've
-just changed can take up to a minute to show.
+On GitHub, you can also open the pull request from Cube, outside development
+mode: open the shared branch in [Visual Model][ref-visual-model-git] and pick
+**Open pull request to …** in the ⋮ menu. Like **Create pull request**, it opens
+the pull request to the branch's parent, so use it on a branch created from the
+deploy branch.
 
-On GitHub, you can also open this pull request outside development mode: open the
-shared branch in [Visual Model][ref-visual-model-git] and pick **Open pull request
-to …** in the ⋮ menu. Like **Create pull request**, it opens the pull request to the
-branch's parent, so use it on a branch created from the deploy branch.
+### When GitHub requires a linear history
+
+If the target branch requires a linear history on GitHub, merging or publishing
+to it can fail with an error from GitHub, or with a message that asks for a pull
+request. GitHub refuses merge commits on such a branch, and Cube usually creates
+one when it combines branches.
+
+To send your changes, commit them to a shared branch, then do one of these:
+
+- If the shared branch was created from the target branch, exit development mode
+  and merge it with **Delete … after merging** selected. Cube squashes the branch
+  into a single commit.
+- To keep the shared branch, or if it was created from another branch, open a
+  pull request to the target branch and squash or rebase it on GitHub.
 
 ## Update the branch {#updating-the-branch}
 
@@ -413,17 +427,29 @@ with the branch:
 
 ## Resolve conflicts
 
-Committing, merging, publishing or pulling can conflict when the same lines
-changed on both sides. Then **Merge conflict** shows above the editor, each
-conflicting file has conflict markers, and the commit button reads **Resolve N
-conflicts**.
+Changes conflict when the same lines changed on both sides. Where you resolve
+the conflict depends on what you were doing:
 
-To resolve the conflicts:
+- [Committing or pulling](#when-a-commit-or-pull-conflicts), or publishing while
+  working on the deploy branch itself: the conflict is already in your files, so
+  you resolve it right there.
+- [Merging, or publishing from a shared
+  branch](#when-a-merge-or-publish-conflicts): nothing was merged. You pull the
+  target branch first, then resolve the conflict.
+
+### When a commit or pull conflicts
+
+**Merge conflict** shows above the editor, a warning icon marks each conflicting
+file, and the file has conflict markers.
+
+To resolve the conflicts in development mode:
 
 1. Edit each file to keep the lines you want, removing the markers.
 2. Click **Save all**.
-3. Click **Commit & resolve**, check the prefilled commit message, and
-   confirm.
+3. Click **Commit & resolve**, enter a commit message, and confirm. This commits
+   the result to the branch you're working on, so you don't need to commit again.
+   If that's the deploy branch, the result goes to production. You stay in
+   development mode.
 
 To give up the merge instead, click **Don't resolve** and confirm with
 **Revert**. Your branch returns to where it was before the merge, and unsaved
@@ -433,6 +459,30 @@ edits are lost.
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-light.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve, Commit & resolve and Resolve 1 conflict buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/merge-conflict-dark.png" alt="IDE with a merge conflict, conflict markers in the file, and the Don't resolve, Commit & resolve and Resolve 1 conflict buttons" />
 </Frame>
+
+### When a merge or publish conflicts
+
+Your files don't change and get no conflict markers. The popover lists the
+conflicting files and names the branch to resolve them on, which is the one
+right below the target.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0e6b9f67-0c8a-4276-961f-3569c1846cd3/-/format/auto/-/quality/smart/publish-conflict-light.png" alt="Publish popover with the message Conflicts with master, the conflicting file model/cubes/orders.yml, and the next step: pull from master on add-order-metrics" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c97e88d2-3545-4028-8e2e-ed5d4dfbd572/-/format/auto/-/quality/smart/publish-conflict-dark.png" alt="Publish popover with the message Conflicts with master, the conflicting file model/cubes/orders.yml, and the next step: pull from master on add-order-metrics" />
+</Frame>
+
+For example, publishing your work on `add-order-metrics` to `master` conflicts.
+To resolve it:
+
+1. If you're in development mode, click **Commit** to send your changes to
+   `add-order-metrics`. If the popover names a branch further up, also use
+   **Merge into …** until your changes reach that branch.
+2. Enter development mode on the branch that the popover names, and click **Pull
+   from master**. If the button isn't there, [commit or discard your
+   changes](#updating-the-branch) first.
+3. [Resolve the conflicts](#when-a-commit-or-pull-conflicts) in the files.
+4. Pick **Publish to master** with the arrow next to the button, and publish
+   again.
 
 ## Link to a branch in development mode
 
@@ -465,6 +515,11 @@ deployments][ref-deploy-with-cli-dev-mode].
 
 While the branch picker shows **Last CLI deploy**, **Dev mode** is unavailable.
 Pick a branch to edit.
+
+## Limitations
+
+- After you change a GitHub branch protection rule, Cube can take up to a minute
+  to apply it to the button.
 
 
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
