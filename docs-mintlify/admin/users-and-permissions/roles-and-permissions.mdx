@@ -54,8 +54,9 @@ their charts and workbook reports. You can restrict this for everyone or for
 some users.
 
 **For everyone:** go to **Admin → Settings** and turn off **Allow data
-downloads**. Download controls then disappear everywhere, for admins and in
-embedded dashboards too.
+downloads**. Download controls then disappear for everyone, admins included, and
+in embedded dashboards too. Only [AI chat answers in embeds][ref-embed-limitations]
+keep them.
 
 <Frame>
   <img
@@ -76,11 +77,15 @@ without the **Download data** permission, and take away their built-in role,
 which grants it. For many users at once, see [Replacing a
 built-in role](#replacing-a-built-in-role). The **Download data** permission
 doesn't apply to admins: they can download unless **Allow data downloads** is
-off. In an embedded dashboard, the [`allowExport`][ref-embed-export] parameter
-decides instead of the user's role.
+off.
 
-**Allow data downloads** and the **Download data** permission only hide download
-actions: users still see query results on screen.
+**In embedded dashboards,** chart and dashboard downloads also need the
+[`allowExport`][ref-embed-export] parameter in the iframe URL. The **Download
+data** permission applies to them in [private embeds][ref-private-embedding],
+but not in signed embeds.
+
+Neither **Allow data downloads** nor the **Download data** permission hides
+data: users still see query results on screen.
 
 ## What the agent can do for a user
 
@@ -202,6 +207,8 @@ specific deployments gets `403`.
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments
 [ref-embed-export]: /embedding/iframe/dashboards#allow-csv-export
+[ref-embed-limitations]: /embedding/iframe/dashboards#limitations
+[ref-private-embedding]: /embedding/iframe/auth/private#control-what-viewers-see
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-agent-views]: /admin/ai#properties
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user

@@ -81,7 +81,22 @@ viewer's [roles and permissions][ref-roles] and the data access policies of
 your data model.
 
 To let viewers download charts and data, add `allowExport=true` to the iframe
-URL: see [Allow chart and dashboard export][ref-allow-export].
+URL: see [Allow chart and dashboard export][ref-allow-export]. Each viewer also
+needs the **Download data** permission on the dashboard's deployment. Every
+built-in role has it, but a custom role may not.
+
+If a viewer sees no **Download** button despite `allowExport=true`, check that
+their custom role grants **Download data**, and that **Allow data downloads** is
+on for your account.
+
+To hide chart and dashboard downloads from some viewers, on the [Enterprise
+plan](https://cube.dev/pricing), replace their built-in role with a custom role
+that doesn't grant **Download data**. To hide them from everyone, turn off
+**Allow data downloads**. See [Restricting data
+downloads][ref-restrict-downloads].
+
+Neither setting covers AI chat answers. To stop those downloads too, see
+[Limitations](#limitations).
 
 ## Embed in Notion
 
@@ -111,12 +126,12 @@ URL: see [Allow chart and dashboard export][ref-allow-export].
 
 ## Limitations
 
-- The **Download data** role action doesn't apply in a private embed: a viewer
-  whose role lacks it can still download when the iframe URL has
-  `allowExport=true`, and anyone who opens the embed URL can add that
-  parameter. To stop downloads in embeds, turn off **Allow data downloads** in
-  [**Admin → Settings**][ref-restrict-downloads], which stops them for everyone
-  in your account.
+- Viewers can download AI chat answers in any embed, even without the
+  **Download data** permission or with **Allow data downloads** off. To prevent
+  it on dashboards, turn off **Show AI chat on embedded dashboards** in
+  [**Admin → Embed → Settings**][ref-embed-settings]. To prevent it in every
+  embed, turn off **Allow AI features in embeds** there, which also removes [PNG
+  and PDF downloads][ref-dashboard-limitations].
 
 [ref-dashboards]: /embedding/iframe/dashboards
 [ref-analytics-chat]: /embedding/iframe/analytics-chat
@@ -126,4 +141,6 @@ URL: see [Allow chart and dashboard export][ref-allow-export].
 [ref-sharing]: /docs/organize-content/sharing
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-allow-export]: /embedding/iframe/dashboards#allow-csv-export
+[ref-dashboard-limitations]: /embedding/iframe/dashboards#limitations
+[ref-embed-settings]: /embedding/iframe/feature-visibility#account-settings
 [ref-restrict-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
