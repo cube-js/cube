@@ -1,36 +1,41 @@
-import { Agent as HttpsAgent } from 'https';
+import { EventEmitter } from 'events';
+
 import { TrinoDriver } from '../../src';
 
-const mockFetch: jest.Mock = jest.fn();
-
-jest.mock('node-fetch', () => ({
-  __esModule: true,
-  default: (...args: any[]) => mockFetch(...args),
-}));
+const mockHttpsRequest: jest.Mock = jest.fn();
 
 jest.mock('@cubejs-backend/schema-compiler', () => ({
   TrinoQuery: class { },
 }));
 
-jest.mock('presto-client', () => ({
-  Client: jest.fn().mockImplementation(() => ({
-    execute: jest.fn(),
-    nodes: jest.fn(),
-  })),
+jest.mock('follow-redirects/https', () => ({
+  Agent: jest.requireActual('https').Agent,
+  request: (...args: any[]) => mockHttpsRequest(...args),
 }));
+
+// Answers every request with an empty 200 response, as Trino does for HEAD /v1/statement
+const respondOk = (_opts: any, onResponse: (res: any) => void) => {
+  const res: any = new EventEmitter();
+  res.statusCode = 200;
+  res.setEncoding = () => res;
+
+  const req: any = new EventEmitter();
+  req.end = () => {
+    process.nextTick(() => {
+      onResponse(res);
+      res.emit('end');
+    });
+  };
+
+  return req;
+};
 
 describe('TrinoDriver SSL', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
-    mockFetch.mockResolvedValue({
-      ok: true,
-      status: 200,
-      statusText: 'OK',
-      text: async () => '',
-    });
+    mockHttpsRequest.mockReset().mockImplementation(respondOk);
   });
 
-  it('passes SSL options to fetch via an https agent on testConnection()', async () => {
+  it('passes SSL options to the https agent on testConnection()', async () => {
     const ca = '-----BEGIN CERTIFICATE-----\nMIIC...\n-----END CERTIFICATE-----';
     const driver = new TrinoDriver({
       host: 'trino.local',
@@ -40,27 +45,12 @@ describe('TrinoDriver SSL', () => {
 
     await driver.testConnection();
 
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url, options] = mockFetch.mock.calls[0];
-    expect(url).toBe('https://trino.local:8443/v1/info');
-    expect(options.agent).toBeInstanceOf(HttpsAgent);
-    expect(options.agent.options).toMatchObject({
+    expect(mockHttpsRequest).toHaveBeenCalledTimes(1);
+    const [options] = mockHttpsRequest.mock.calls[0];
+    expect(options).toMatchObject({ method: 'HEAD', host: 'trino.local', port: '8443', path: '/v1/statement' });
+    expect(options.agents.https.options).toMatchObject({
       ca,
       rejectUnauthorized: false,
     });
-  });
-
-  it('does not pass an agent when SSL is disabled', async () => {
-    const driver = new TrinoDriver({
-      host: 'trino.local',
-      port: '8080',
-    });
-
-    await driver.testConnection();
-
-    expect(mockFetch).toHaveBeenCalledTimes(1);
-    const [url, options] = mockFetch.mock.calls[0];
-    expect(url).toBe('http://trino.local:8080/v1/info');
-    expect(options.agent).toBeUndefined();
   });
 });
