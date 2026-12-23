@@ -256,7 +256,7 @@ Options of a single request, passed as the `options` argument of most
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so the values come as strings by default. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
-| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. With a `signal`, the request has no `fetchTimeout`. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message is `network Error` or starts with `Failed to read the response`. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to show progress on a slow query. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: Cube gets `<baseRequestId>-span-1`, then `-span-2` for each retry or poll. Use a random, unique value. A random UUID by default. |
@@ -621,17 +621,18 @@ error from Cube, `status` the HTTP status, and `response` the response body.
 
 A request can also fail before Cube responds. It then rejects with a
 `RequestError` whose `status` is `undefined`, and whose `message` is `aborted`
-if you aborted it, or `network Error` otherwise.
+if you aborted it [without a reason](#loadmethodoptions), or `network Error`
+otherwise.
 
 When Cube responds with status `200` but the client can't read the whole
 response, `status` is `200` and `message` starts with one of these:
 
 | `message` | What happened |
 | --- | --- |
-| `The response is empty or too large to read` | The response is empty, or the result is larger than the browser or Node.js can hold in a string, about 512 MB in Chrome and Node.js. If the result is large, limit the number of rows or select fewer columns. |
+| `The response is empty or too large to read` | The response is empty, or the result is larger than the browser or Node.js can hold in a string, about 512 MB in Chrome and Node.js. If the result is large, limit the number of rows or select fewer columns. To read the whole result of a SQL API query, use [`cubeSqlStream`](#cubesqlstream). |
 | `Failed to read the response` | The connection was lost while the response was loading. `networkErrorRetries` doesn't apply here, so send the request again. |
 | `timeout` | The request ran past `fetchTimeout`, the `timeout` of [`cubeSql`](#cubesql), or an `AbortSignal.timeout()` in its `signal`. |
-| `aborted` | You aborted the request. |
+| `aborted` | You aborted the request without a reason. |
 
 ```javascript
 import { RequestError } from '@cubejs-client/core'
@@ -800,9 +801,10 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - A request that gets an HTTP 502 response is retried every `pollInterval`
   seconds without end, whatever `networkErrorRetries` is. To stop it, pass a
   `signal` and abort it.
-- When `fetchTimeout`, or the `timeout` of [`cubeSql`](#cubesql), cancels a
-  request before the response starts, the message is `network Error`, so you
-  can't tell a timeout from a network error.
+- When `fetchTimeout`, the `timeout` of [`cubeSql`](#cubesql), or an
+  `AbortSignal.timeout()` in a `signal` cancels a request before the response
+  starts, the message is `network Error`, so you can't tell a timeout from a
+  network error.
 - With `method: 'POST'`, [`meta`](#meta) fails with a 404 error, because Cube
   serves the data model only to `GET` requests.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
