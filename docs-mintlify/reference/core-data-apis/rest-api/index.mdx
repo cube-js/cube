@@ -326,7 +326,7 @@ Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
 | --- | --- |
 | `stale-if-slow`         | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, runs the query to return a fresh value. If the query is slow (hits [`Continue wait`](#continue-wait)), returns the stale value from cache. |
 | `stale-while-revalidate`| If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, returns the stale value from cache and updates the cache in the background. |
-| `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). |
+| `must-revalidate`       | If the cached value is [up to date][ref-in-memory-cache], returns it. If expired, always waits for a fresh value, even if the query is slow (hits one or more [`Continue wait`](#continue-wait) intervals). Where queries build pre-aggregations, such as on a Single-instance deployment, also rebuilds a pre-aggregation whose refresh key has changed, and waits for the build. |
 | `no-cache`              | Skips the in-memory cache and always runs the query. A query that a pre-aggregation serves still reads the pre-aggregation as of its last build. |
 
 ```mermaid actions={false}

@@ -261,7 +261,8 @@ queries don't wait for a build:
 - In Cube, Cluster and Multi-cluster deployments run a refresh worker for you.
   A [Single-instance deployment][ref-shared] builds a pre-aggregation when a query needs
   it, and doesn't rebuild it when its refresh key changes: queries keep getting
-  the data as of that build.
+  the data as of that build until one uses the `must-revalidate` [cache
+  strategy][ref-cache-control].
 - In Cube Core, your Cube instance does it in development mode. In production,
   run a [refresh worker][ref-refreshing]. An API instance doesn't build
   pre-aggregations, so without a refresh worker, queries that match them fail
@@ -291,6 +292,7 @@ Core production deployment. To fix it:
   instances use. Settings that change them, such as the time zones they're built
   for, must match. The error lists the table names it expected.
 
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-config-preagg-schema]: /reference/configuration/config#pre_aggregations_schema
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture

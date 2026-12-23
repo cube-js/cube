@@ -135,7 +135,8 @@ To let an API instance build missing pre-aggregations on demand, set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 to `true` on it. Such an instance builds a missing pre-aggregation while it
 answers the query, so the query waits for the build. When a pre-aggregation is
-outdated, the instance answers from it and rebuilds it in the background.
+outdated, the instance answers from it. Only a query with the `must-revalidate`
+[cache strategy][ref-cache-control] rebuilds it.
 
 ## Keep several pre-aggregations consistent
 
@@ -279,6 +280,7 @@ To reduce the load:
   without these parts, such as `sales`.
 
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-no-partitions-built]: /docs/pre-aggregations/getting-started-pre-aggregations#no-pre-aggregation-partitions-were-built-yet
