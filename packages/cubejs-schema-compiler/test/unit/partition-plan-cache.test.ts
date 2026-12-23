@@ -47,9 +47,12 @@ test('CompilerCache retains only the last partition plan per identity across hun
   const bounds = loaders.map(loader => jest.spyOn(loader, 'loadBuildRange'));
   let lastPlans: PreAggregationDescription[][] = [];
   let lastRange: QueryDateRange = ['2024-01-01T00:00:00.000', '2024-01-02T12:00:00.000'];
+  let loadEnd: string;
 
   for (let i = 0; i < 300; i++) {
     lastRange = [lastRange[0], new Date(Date.UTC(2024, 0, 2, 12, 0, i)).toISOString().slice(0, -1)];
+    // The last partition also loads the rows of the build range's last millisecond
+    loadEnd = lastRange[1].replace('.000', '.001');
 
     for (const spy of bounds) {
       spy.mockResolvedValue(lastRange);
@@ -59,7 +62,7 @@ test('CompilerCache retains only the last partition plan per identity across hun
     for (const [index, plan] of plans.entries()) {
       expect(plan).toHaveLength(2);
       expect(plan).not.toBe(lastPlans[index]);
-      expect(plan[1].buildRangeEnd).toBe(lastRange[1]);
+      expect(plan[1].buildRangeEnd).toBe(loadEnd);
     }
     lastPlans = plans;
   }
@@ -69,7 +72,7 @@ test('CompilerCache retains only the last partition plan per identity across hun
   expect(entries.size).toBe(2);
   expect([...entries.keys()].map(key => JSON.parse(key)[0])).toEqual(['partitionPlan', 'partitionPlan']);
   expect([...entries.values()]).toEqual(lastPlans.map(descriptions => ({
-    rangeKey: JSON.stringify([lastRange, lastRange[1]]), descriptions,
+    rangeKey: JSON.stringify([lastRange, loadEnd]), descriptions,
   })));
 
   for (const [index, loader] of loaders.entries()) {

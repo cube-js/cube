@@ -1587,12 +1587,14 @@ describe('PreAggregations', () => {
     // America/New_York enters DST on 2024-03-10, so the partition start is EST and its end is EDT.
     const start = '2024-03-10T00:00:00.000';
     const noon = '2024-03-10T12:00:00.000';
+    // Rows up to a millisecond after the build range end are loaded too.
+    const afterNoon = '2024-03-10T12:00:00.001';
     const end = '2024-03-10T23:59:59.999';
     const utcStart = '2024-03-10T05:00:00.000';
-    const utcNoon = '2024-03-10T16:00:00.000';
+    const utcAfterNoon = '2024-03-10T16:00:00.001';
     const utcEnd = '2024-03-11T03:59:59.999';
     // Widens the millisecond fraction of a fixture timestamp: .000 -> .000000, .999 -> .999999.
-    const withPrecision = (ts: string, precision: number) => ts + ts.slice(-1).repeat(precision - 3);
+    const withPrecision = (ts: string, precision: number) => ts + (ts.endsWith('999') ? '9' : '0').repeat(precision - 3);
     const originalParams = [FROM_PARTITION_RANGE, TO_PARTITION_RANGE, FROM_PARTITION_RANGE, 'literal'];
     const query: QueryWithParams = [
       'SELECT * FROM test_table WHERE ts >= ? AND ts <= ? AND ts >= ? AND label = ?',
@@ -1602,10 +1604,10 @@ describe('PreAggregations', () => {
 
     test.each([
       { name: 'unclipped', precision: 3, buildRangeEnd: end, partitionInvalidateKeyQueries: [query], loadEnd: end, utcLoadEnd: utcEnd, sharesLoadSql: true, conversions: 2 },
-      { name: 'clipped', precision: 3, buildRangeEnd: noon, partitionInvalidateKeyQueries: [query], loadEnd: noon, utcLoadEnd: utcNoon, sharesLoadSql: false, conversions: 4 },
+      { name: 'clipped', precision: 3, buildRangeEnd: noon, partitionInvalidateKeyQueries: [query], loadEnd: afterNoon, utcLoadEnd: utcAfterNoon, sharesLoadSql: false, conversions: 4 },
       // Real-time pre-aggregations never clip, so the build range end is ignored.
       { name: 'real-time', precision: 3, buildRangeEnd: noon, partitionInvalidateKeyQueries: [], loadEnd: end, utcLoadEnd: utcEnd, sharesLoadSql: true, conversions: 2 },
-      { name: 'microsecond-precision', precision: 6, buildRangeEnd: noon, partitionInvalidateKeyQueries: [query], loadEnd: noon, utcLoadEnd: utcNoon, sharesLoadSql: false, conversions: 4 },
+      { name: 'microsecond-precision', precision: 6, buildRangeEnd: noon, partitionInvalidateKeyQueries: [query], loadEnd: afterNoon, utcLoadEnd: utcAfterNoon, sharesLoadSql: false, conversions: 4 },
     ])('shares converted boundaries across SQL queries of a $name partition', async ({ precision, buildRangeEnd, partitionInvalidateKeyQueries, loadEnd, utcLoadEnd, sharesLoadSql, conversions }) => {
       const at = (ts: string) => withPrecision(ts, precision);
       const loader = createLoader({
@@ -1697,15 +1699,15 @@ describe('PreAggregations', () => {
         expect(partition.loadSql[2].renewalThreshold).toBe(30);
         expect(partition.structureVersionLoadSql[2].renewalThreshold).toBe(60);
         expect(partition.partitionInvalidateKeyQueries[0][2].renewalThreshold).toBe(60);
-        expect(partition.sealAt).toBe('2024-03-10T17:00:00.000Z');
+        expect(partition.sealAt).toBe('2024-03-10T17:00:00.001Z');
       } finally {
         jest.useRealTimers();
       }
     });
 
     test.each([
-      ['UTC', '2024-01-03T00:00:00.000', '2024-01-03T12:00:00.000', '2024-01-03T23:59:59.999'],
-      ['America/New_York', '2024-01-03T05:00:00.000', '2024-01-03T17:00:00.000', '2024-01-04T04:59:59.999'],
+      ['UTC', '2024-01-03T00:00:00.000', '2024-01-03T12:00:00.001', '2024-01-03T23:59:59.999'],
+      ['America/New_York', '2024-01-03T05:00:00.000', '2024-01-03T17:00:00.001', '2024-01-04T04:59:59.999'],
     ])('should keep separate load and structure SQL parameters for a clipped partition in %s', async (timezone, start, loadEnd, structureEnd) => {
       const loader = createLoader({
         timezone,
@@ -1726,7 +1728,32 @@ describe('PreAggregations', () => {
       const lastPartition = results[2];
       expect(lastPartition.loadSql[1]).toEqual([start, loadEnd]);
       expect(lastPartition.structureVersionLoadSql[1]).toEqual([start, structureEnd]);
-      expect(lastPartition.buildRangeEnd).toEqual('2024-01-03T12:00:00.000');
+      expect(lastPartition.buildRangeEnd).toEqual('2024-01-03T12:00:00.001');
+    });
+
+    test.each([
+      // The end may stand for a row anywhere within its millisecond
+      { precision: 3, buildRangeEnd: '2024-01-03T12:00:00.123', loadEnd: '2024-01-03T12:00:00.124' },
+      { precision: 6, buildRangeEnd: '2024-01-03T12:00:00.123', loadEnd: '2024-01-03T12:00:00.124', sqlLoadEnd: '2024-01-03T12:00:00.124000' },
+      { precision: 3, buildRangeEnd: '2024-01-03T12:00:00.009', loadEnd: '2024-01-03T12:00:00.010' },
+      { precision: 3, buildRangeEnd: '2024-01-03T23:59:59.998', loadEnd: '2024-01-03T23:59:59.999' },
+      // An end that closes an hour or a day doesn't load rows of the next one
+      { precision: 3, buildRangeEnd: '2024-01-03T12:59:59.999', loadEnd: '2024-01-03T12:59:59.999' },
+      { precision: 3, buildRangeEnd: '2024-01-03T23:59:59.999', loadEnd: '2024-01-03T23:59:59.999' },
+      { precision: 6, buildRangeEnd: '2024-01-03T23:59:59.999', loadEnd: '2024-01-03T23:59:59.999', sqlLoadEnd: '2024-01-03T23:59:59.999999' },
+    ])('loads rows within the last millisecond of a build range up to $buildRangeEnd (precision $precision)', async ({ precision, buildRangeEnd, loadEnd, sqlLoadEnd = loadEnd }) => {
+      const loader = createLoader({
+        timestampPrecision: precision,
+        timestampFormat: `YYYY-MM-DDTHH:mm:ss.${'S'.repeat(precision)}`,
+        partitionInvalidateKeyQueries: [['SELECT NOW()', [], {}]],
+      });
+      jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-01T00:00:00.000', buildRangeEnd]);
+
+      const partitions = await loader.partitionPreAggregations();
+
+      expect(partitions.map(p => p.tableName)).toEqual(['test_table20240101', 'test_table20240102', 'test_table20240103']);
+      expect(partitions[2].buildRangeEnd).toBe(loadEnd);
+      expect(partitions[2].loadSql[1][1]).toBe(sqlLoadEnd);
     });
 
     test('should construct correct partitionPreAggregations for dateRange in UTC (Day partitions)', async () => {
@@ -1991,6 +2018,9 @@ describe('PreAggregations', () => {
   describe('partitionPreAggregations', () => {
     const rangeA: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-02T12:00:00.000'];
     const rangeB: [string, string] = ['2024-01-01T00:00:00.000', '2024-01-02T12:00:01.000'];
+    // The last partition also loads the rows of the build range's last millisecond
+    const loadEndA = '2024-01-02T12:00:00.001';
+    const loadEndB = '2024-01-02T12:00:01.001';
     const nonRealTime: Partial<PreAggregationDescription> = { partitionInvalidateKeyQueries: [['SELECT 1', []]] };
     const cache = () => {
       const entries = new Map<string, unknown>();
@@ -2029,16 +2059,16 @@ describe('PreAggregations', () => {
       bounds.mockResolvedValue(rangeB);
       const second = await loader.partitionPreAggregations();
       expect(second).not.toBe(first);
-      expect(second[1].loadSql[1][1]).toBe(rangeB[1]);
-      expect(second[1].buildRangeEnd).toBe(rangeB[1]);
-      expect(first[1].loadSql[1][1]).toBe(rangeA[1]);
+      expect(second[1].loadSql[1][1]).toBe(loadEndB);
+      expect(second[1].buildRangeEnd).toBe(loadEndB);
+      expect(first[1].loadSql[1][1]).toBe(loadEndA);
       expect(JSON.stringify(first)).toBe(original);
       bounds.mockResolvedValue(rangeA);
       const third = await loader.partitionPreAggregations();
       expect(third).not.toBe(first);
       expect(third).toEqual(first);
       expect(entries.size).toBe(1);
-      expect([...entries.values()]).toEqual([{ rangeKey: JSON.stringify([rangeA, rangeA[1]]), descriptions: third }]);
+      expect([...entries.values()]).toEqual([{ rangeKey: JSON.stringify([rangeA, loadEndA]), descriptions: third }]);
     });
 
     test('checks the current limit on hits and keeps the previous plan after failures', async () => {
@@ -2134,12 +2164,12 @@ describe('PreAggregations', () => {
       const loader = createLoader({ matchedTimeDimensionDateRange, ...nonRealTime }, { compilerCacheFn });
       const bounds = jest.spyOn(loader, 'loadBuildRange').mockResolvedValue(['2024-01-01T00:00:00.000', '2024-01-02T12:00:00.000']);
       const first = await loader.partitionPreAggregations();
-      expect(first.map(p => p.buildRangeEnd)).toEqual(['2024-01-01T23:59:59.999', '2024-01-02T12:00:00.000']);
+      expect(first.map(p => p.buildRangeEnd)).toEqual(['2024-01-01T23:59:59.999', '2024-01-02T12:00:00.001']);
 
       bounds.mockResolvedValue(['2024-01-01T00:00:00.000', '2024-01-02T18:00:00.000']);
       const second = await loader.partitionPreAggregations();
       expect(second).not.toBe(first);
-      expect(second.map(p => p.buildRangeEnd)).toEqual(['2024-01-01T23:59:59.999', '2024-01-02T18:00:00.000']);
+      expect(second.map(p => p.buildRangeEnd)).toEqual(['2024-01-01T23:59:59.999', '2024-01-02T18:00:00.001']);
     });
 
     test('keeps the plan when the build range end moves past the last selected partition', async () => {
