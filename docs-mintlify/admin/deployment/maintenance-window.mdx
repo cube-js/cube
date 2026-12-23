@@ -44,7 +44,9 @@ away:
 
 Admins can also set the window from the CLI or the API. Write the day as a
 lowercase English name and the time as a full hour in UTC, from `00:00` to
-`23:00`. Send all three fields when you turn the window on:
+`23:00`. Values such as `Sunday` or `25:00` return an error. A day or time that you
+leave out keeps its saved value. If it was never set, turning the window on sets
+the day to Sunday and the time to 02:00 UTC. For example:
 
 <Tabs>
 <Tab title="CLI">
@@ -109,8 +111,8 @@ drop-down, which is there when **Enable scheduled maintenance window** is on. It
 lists the versions your account ran in the last 7 days, with the time each one was
 activated. Like an update, the switch usually takes less than 5 minutes.
 
-Roll back after the window's hour has ended (see [Limitations](#limitations)). The
-next window moves your account forward again, so report the problem to
+You can roll back at any time, even while the window is open. The next window moves
+your account forward again, so report the problem to
 [support](/admin/account-billing/support) before then. Also contact support to
 return to a version your account last ran more than 7 days ago.
 
@@ -121,12 +123,3 @@ now** under **Maintenance window**. The button is there when **Enable scheduled
 maintenance window** is on. Your account moves to the service releases that run in
 production at that moment, with no 24-hour wait. If it already runs them, nothing
 changes. To undo the upgrade, [roll it back](#active-version).
-
-## Limitations
-
-- If you roll back while the window is open, your account moves forward again
-  within a minute or so. Roll back after the window's hour has ended.
-- The CLI and the API don't check the day and the time. If one is missing or in
-  another format, such as `Sunday` instead of `sunday`, the window may never open,
-  and then your account gets no scheduled updates. Send both in the format shown
-  in [Set the window](#configuration).
