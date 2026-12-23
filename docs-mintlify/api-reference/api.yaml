@@ -6412,14 +6412,50 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Return the embed audience of a workbook's published dashboard: the global `allowEmbed`
-          (signed-embedding) flag, whether it is shared with **all embed users**, and the list of
-          individual embed **tenants** it is shared with.
+          Returns who a workbook and its dashboard are shared with: **all embed users**, individual
+          embed **tenants**, or neither. `allowEmbed` tells whether **Allow signed embedding** is on
+          for the published dashboard.
 
 
-          Embed access is a read-only share of the workbook with a system sharing group, so this is
-          scoped to the workbook that owns the dashboard. Requires **read** access to the workbook.
-          Returns `404` if the workbook does not exist or belongs to a different deployment.
+          The response covers only shares set on the workbook itself, not access inherited from a
+          shared folder. For the workbooks in your main workspace, [List workbooks accessible to an
+          embed
+          tenant](/api-reference/dashboard-embed-access/list-workbooks-accessible-to-an-embed-tenant)
+          includes inherited access.
+
+
+          Your credential decides which workbooks you can reach:
+
+
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`. It reaches only the workbooks of
+          that user's [embed tenant](/embedding/iframe/embed-tenants).
+
+
+          An API key can't reach a Creator Mode user's workbook, even if it belongs to an admin. It
+          looks up the ID in your main workspace, so the request returns `404`, or the embed access
+          of a different workbook with the same ID.
+
+
+          A Creator Mode user's workbook is shared with its embed tenant through **General access**
+          in the share dialog. When General access is set on the workbook, at any level, both
+          `allEmbedUsers` and the tenant's entry in `tenants` show `read`.
+
+
+          Requires **read** access to the workbook.
+
+
+          Errors:
+
+
+          - `403`: you don't have read access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
     put:
       operationId: updateEmbedAccess
       parameters:
@@ -6452,19 +6488,66 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Add, update, or remove one embed audience from a workbook's published dashboard, and/or
-          toggle signed embedding. Returns the updated embed-access view.
+          Shares a workbook and its dashboard with embed users, or stops sharing it. Can also turn
+          **Allow signed embedding** on or off for the published dashboard. Returns the updated
+          embed access.
 
 
-          Provide exactly one target — `embedTenantName` (a single embed tenant) or `allEmbedUsers:
-          true` (every embed tenant) — together with `action`: `"read"` grants access, `"none"`
-          removes it. Include `allowEmbed` to also flip "Allow signed embedding" in the same
-          request; omit both targets to change only `allowEmbed`.
+          To change the sharing, provide `action` and exactly one target: `embedTenantName` or
+          `allEmbedUsers: true`. `"read"` grants access, and `"none"` removes it. Access inherited
+          from a shared folder stays. To change **Allow signed embedding**, provide `allowEmbed`,
+          alone or in the same request.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook or the named
-          embed tenant does not exist, and `400` if the request specifies no change or sets
-          `allowEmbed` on a workbook that has no published dashboard.
+          Your credential decides which workbooks you can reach, and what a target means:
+
+
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+          `embedTenantName` shares with one embed tenant, and `allEmbedUsers` with every embed
+          tenant.
+
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`. You can share the workbook only with
+          its own [embed tenant](/embedding/iframe/embed-tenants): the tenant's `embedTenantName`
+          and `allEmbedUsers` both mean everyone in it.
+
+
+          An API key can't reach a Creator Mode user's workbook, even if it belongs to an admin. It
+          looks up the ID in your main workspace, so the request returns `404`, or changes a
+          different workbook with the same ID.
+
+
+          For a Creator Mode user's workbook, the request changes **General access**, the same
+          setting as in the share dialog:
+
+
+          - `"read"` sets it to **Organization** with **Can view**. Here, **Organization** means
+          everyone in the embed tenant. A higher level stays as it is.
+
+          - `"none"` removes the General access set on the workbook, at any level, even if someone
+          set it in the dialog.
+
+
+          Requires **manage** access (Full access) to the workbook.
+
+
+          Errors:
+
+
+          - `400`: the request specifies no change, names both targets, omits `action` for a target,
+          or sets `allEmbedUsers` to `false`.
+
+          - `400`: the request sets `allowEmbed` on a workbook that has no published dashboard, or
+          names another embed tenant for a Creator Mode user's workbook.
+
+          - `403`: you don't have Full access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
+
+          - `404`: the embed tenant you share a main workspace workbook with does not exist.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
       operationId: suggestWorkbookName
