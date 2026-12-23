@@ -291,15 +291,20 @@ Set **Location** in the connection form, or `CUBEJS_DB_BQ_LOCATION`, to the
 location of your datasets.
 
 The failed build leaves the dataset in `US`, and BigQuery can't change a
-dataset's location, so also delete it in BigQuery. It's named
-`prod_pre_aggregations` by default, or `dev_pre_aggregations` in [development
-mode][ref-dev-mode], unless you set the
+dataset's location. The dataset is named `prod_pre_aggregations` by default, or
+`dev_pre_aggregations` in [development mode][ref-dev-mode], unless you set the
 [`pre_aggregations_schema`][ref-conf-pre-aggs-schema] option or
-[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-env-pre-aggs-schema]. Before you delete
-it, check that nothing else uses it. The next build creates the dataset in the
-location you set. If the service account can't create datasets, create it there
-yourself and grant the service account **BigQuery Data Editor** on it: a role
-granted on the deleted dataset doesn't carry over.
+[`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-env-pre-aggs-schema].
+
+- If nothing else uses the dataset, delete it in BigQuery.
+- If another Cube deployment uses it, keep it, and set that option or variable
+  to a different name for this deployment. Cube then builds this deployment's
+  pre-aggregations again.
+
+The next build creates the dataset in the location you set. If the service
+account can't create datasets, create it there yourself and grant the service
+account **BigQuery Data Editor** on it: a role granted on the old dataset
+doesn't carry over.
 
 ### Response too large to return
 
