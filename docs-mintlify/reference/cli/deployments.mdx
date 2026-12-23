@@ -525,8 +525,29 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | --- | --- |
 | `--security-context JSON` | The security context, as a JSON object: inline, `@file`, or `-` for standard input. Required; pass `'{}'` for none. |
 | `--expires-in SECONDS` | How long the token is valid, from 1 to 3600 seconds. Default: 3600. |
-| `--scope SCOPE` | Add a scope to the token: `meta` or `sql-runner`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
+| `--scope SCOPE` | Add a scope to the token: `meta`, `sql-runner` or `dev-token`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
 | `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
+
+To list and build pre-aggregations from a script, request the `dev-token` scope. Without it, the
+deployment's `/cubejs-system/v1` endpoints answer `403`. `DEPLOYMENT_URL` is the REST API URL from
+`cube environments list DEPLOYMENT_ID --json`, without `/cubejs-api/v1`:
+
+```bash
+TOKEN=$(cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
+  --security-context '{"tenant_id":42}' --scope dev-token)
+
+# List the pre-aggregations and their ids
+curl "DEPLOYMENT_URL/cubejs-system/v1/pre-aggregations" -H "Authorization: $TOKEN"
+
+# Build one of them
+curl "DEPLOYMENT_URL/cubejs-system/v1/pre-aggregations/build" \
+  -H "Authorization: $TOKEN" -H "Content-Type: application/json" \
+  -d '{"query":{"timezones":["UTC"],"preAggregations":[{"id":"orders.orders_by_month"}]}}'
+```
+
+Admins can get this scope. So can users whose role lets them both edit the deployment and edit its
+data model, if only on dev branches. A token with it also shows private cubes and members and the
+generated SQL, so keep it out of code that your end users can read.
 
 ### `variables list` {#variables-list}
 
