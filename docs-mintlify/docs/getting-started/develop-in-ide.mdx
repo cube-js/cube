@@ -141,16 +141,26 @@ changes][ref-ide-review]). Then use the button above the editor, at the right:
 
 - **Commit** sends your saved changes to the branch you're working on, so other
   users can see them on that branch.
-- **Publish to …**, in the menu next to the button, sends the branch's changes
-  to the deploy branch, committed or not, which puts them in production. You
-  don't need to commit first. The menu shows the deploy branch's name, such as
-  **Publish to master**.
+- **Publish to …**, in the menu next to the button, puts the branch's changes in
+  production by sending them to the deploy branch. You don't need to commit
+  first. The menu shows the deploy branch's name, such as **Publish to master**.
 - **Discard all changes**, in the same menu, drops every change you haven't
   committed.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/commit-menu-light.png" alt="IDE Changes view with the list of changed files and the Commit menu open with the Commit, Publish to master and Discard all changes options" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/commit-menu-dark.png" alt="IDE Changes view with the list of changed files and the Commit menu open with the Commit, Publish to master and Discard all changes options" />
+</Frame>
+
+Either button opens a popover where you confirm. By default, publishing deletes
+the branches you no longer need: your personal development branch, where Cube
+keeps your saved changes, and the branch you're working on, unless someone's
+work on it would be lost. To keep a branch, clear its checkbox (see [Commit,
+merge or publish changes][ref-dev-mode-publish]).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/53fc2d4d-6508-424a-b6bf-5473727aca7f/-/format/auto/-/quality/smart/publish-delete-branches-light.png" alt="Publish popover in development mode with the Delete add-order-metrics after publishing and Delete my dev branch after publishing checkboxes selected, and the Publish to master button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/513b4dc9-7c72-4278-82a3-09e965a9ccc2/-/format/auto/-/quality/smart/publish-delete-branches-dark.png" alt="Publish popover in development mode with the Delete add-order-metrics after publishing and Delete my dev branch after publishing checkboxes selected, and the Publish to master button" />
 </Frame>
 
 When you publish, production switches to the new model once its build

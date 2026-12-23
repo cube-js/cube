@@ -185,7 +185,11 @@ separate deployment from another branch of the same repository.
 
 To send your changes on, use the button above the editor, at the right. On
 other pages, click **Changes** in the top bar: it shows your changes with the
-same button. The button's label says what it does by default:
+same button.
+
+{/* TODO: video — publishing a branch and deleting the branches it leaves behind (GTM-416) */}
+
+The button's label says what it does by default:
 
 - **Commit** sends your saved changes to the branch you're working on. This is
   the default in development mode on a shared branch.
@@ -200,21 +204,25 @@ same button. The button's label says what it does by default:
 ```mermaid actions={false}
 flowchart BT
   accTitle: Branches in development mode
-  accDescr: Saved changes on your personal development branch are committed to the branch you're working on. From there you merge into its parent branch or publish to the production deploy branch, and you can pull changes from the parent branch.
+  accDescr: Saved changes on your personal development branch are committed to the branch you're working on, or published straight to the deploy branch. From the branch you're working on, you merge into its parent branch or publish to the production deploy branch, and you can pull changes from the parent branch.
   P["<b>Personal development branch</b><br/>your saved changes"]:::tile
   W["<b>The branch you're working on</b>"]:::tile
   S["<b>Parent branch</b><br/>the branch a shared branch<br/>was created from"]:::tile
   D["<b>Deploy branch</b><br/>production"]:::out
   P -->|Commit| W
+  P -->|Publish to …| D
   W -->|Merge into …| S
   W -->|Publish to …| D
   S -.->|Pull from …| W
 ```
 
 To send the changes further up, for example straight to production with
-**Publish to …**, pick another target with the arrow next to the button. In the IDE, the same menu holds **Discard all changes**. It resets your
-personal development branch to the branch you're working on, dropping every
-change you haven't committed, saved or not.
+**Publish to …**, pick another target with the arrow next to the button.
+Everything on the branches in between goes along with your changes.
+
+In the IDE, the same menu holds **Discard all changes**. It resets your personal
+development branch to the branch you're working on, dropping every change you
+haven't committed, saved or not.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
@@ -240,17 +248,45 @@ first. In the popover:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-message-dark.png" alt="Commit popover in the Changes view with a commit message written by AI in the Message field" />
 </Frame>
 
-- **Delete … after merging** appears when you merge a shared branch into the
-  branch it was created from. It's selected by default; clear it to keep the
-  branch.
 - If you haven't marked every changed file as **Viewed** in the [**Changes**
   view][ref-ide-reviewing], you see how many are left. Click **View files** to
   review them first.
-- When you publish past the parent branch, for example straight to the deploy
-  branch from a branch created from another shared branch, the parent branch's
-  changes go along with yours.
+- **Delete … after merging** appears when you merge a shared branch into the
+  branch it was created from. It's selected by default, and deletes the branch
+  in Cube and on the connected Git provider. Clear it to keep the branch.
 
-{/* TODO: screenshot — Merge popover on a shared branch with the Delete … after merging checkbox and the "2 files haven't been viewed yet" note with View files */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4d9eb8f2-28f7-4c64-aa19-ef9be8a56d25/-/format/auto/-/quality/smart/merge-delete-branch-light.png" alt="Merge popover on a shared branch with the Message field, the Delete add-user-metrics after merging checkbox, and a note that 2 files haven't been viewed yet with View files" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/75b686a5-c635-49fa-a3fb-e64d31c0798c/-/format/auto/-/quality/smart/merge-delete-branch-dark.png" alt="Merge popover on a shared branch with the Message field, the Delete add-user-metrics after merging checkbox, and a note that 2 files haven't been viewed yet with View files" />
+</Frame>
+
+- When you publish in development mode on a shared branch, two checkboxes delete
+  the branches you no longer need. Both are selected by default; clear one to
+  keep its branch. If you pick another shared branch as the target, the labels
+  end in **after merging**.
+  - **Delete … after publishing** deletes the shared branch you're working on,
+    in Cube and on the connected Git provider. Other users working on it leave
+    development mode. They keep their personal development branches, which then
+    belong to the branch you published to.
+
+    The checkbox appears only when nobody's work would be lost: what you publish
+    must include every commit on the shared branch, and every change that other
+    users saved on it in development mode. It never appears for a branch that a
+    deployment deploys from.
+  - **Delete my dev branch after publishing** deletes your personal development
+    branch.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/53fc2d4d-6508-424a-b6bf-5473727aca7f/-/format/auto/-/quality/smart/publish-delete-branches-light.png" alt="Publish popover in development mode with the Delete add-order-metrics after publishing and Delete my dev branch after publishing checkboxes selected, and the Publish to master button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/513b4dc9-7c72-4278-82a3-09e965a9ccc2/-/format/auto/-/quality/smart/publish-delete-branches-dark.png" alt="Publish popover in development mode with the Delete add-order-metrics after publishing and Delete my dev branch after publishing checkboxes selected, and the Publish to master button" />
+</Frame>
+
+If someone changes one of these branches while you publish, your changes are
+still published. Cube keeps the changed branch and names it in a message.
+
+After you commit, merge or publish the branch you have open, you leave
+development mode, and Cube opens the branch your changes went to. To keep
+editing, enter development mode again.
 
 When you publish, production switches to the new data model once its build
 finishes.
@@ -336,8 +372,8 @@ branch's parent, so use it on a branch created from the deploy branch.
 
 ## Update the branch {#updating-the-branch}
 
-When the branch you're working on gets new commits, from the Git repository or
-from other users, **Pull from …** appears above the editor. It also appears when
+In development mode, **Pull from …** appears above the editor when the branch
+you're working on gets new commits, from the Git repository or from other users. It also appears when
 the branch your branch was created from has changes yours doesn't have. Click it
 to bring the changes into your branch.
 
