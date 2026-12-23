@@ -558,9 +558,8 @@ export class QueryCache {
    * `PreAggregations.checkPartitionsBuildRangeCache`. Derived here so the two cannot drift apart —
    * when each spelled it out itself, the read stopped finding what the write had stored.
    *
-   * The range queries are the same in every time zone, but the renewal key of the entry comes from
-   * the bounds of a partition, which aren't. Without the time zone here, time zones would share the
-   * entry and renew it in turns.
+   * Has the time zone because the renewal key depends on partition bounds, which differ by time
+   * zone: time zones would renew a shared entry in turns.
    */
   public static buildRangeInvalidateKey(
     preAggregation: { invalidateKeyQueries?: QueryWithParams[], dataSource?: string, timezone?: string },

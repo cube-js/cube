@@ -1192,7 +1192,7 @@ describe('PreAggregations', () => {
           preAggregations,
           mockPreAggregation({
             timezone,
-            invalidateKeyQueries: [['SELECT COUNT(*) FROM source_table WHERE ts >= $1', [FROM_PARTITION_RANGE], { renewalThreshold: 0.001 }]],
+            invalidateKeyQueries: [['SELECT COUNT(*) FROM source_table WHERE ts >= $1', [FROM_PARTITION_RANGE], { renewalThreshold: -1 }]],
           }) as PreAggregationDescription,
           [],
           new PreAggregationLoadCache(mockDriverFactory!, queryCache!, preAggregations, { dataSource: 'default' }),
