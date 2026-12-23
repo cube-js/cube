@@ -12,9 +12,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 An embed tenant holds one of your customers in [signed
 embedding][ref-signed]: their embed users, their tenant groups and, in [Creator
 Mode][ref-creator-mode], the content they build. Under **Admin → Embed**, you
-can see every embed tenant and its users, organize a customer's users into
-groups, remove a customer or a user, and preview an embed as one of a
-customer's users sees it. Only admins see **Admin → Embed**.
+can see every embed tenant and its users, create an embed tenant before a
+customer launches, organize a customer's users into groups, remove a customer
+or a user, and preview an embed as one of a customer's users sees it. Only
+admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
 with its `embedTenantName`, and an embed user on each user's first session. An
@@ -49,9 +50,9 @@ tenants][ref-api-list-tenants].
 
 A tenant's **Profile** page shows its name, which you can copy but not change,
 and its display name. Edit **Display name** to change how the tenant appears
-under **Admin → Embed**. A session that passes
-`embedTenantProfile.displayName` (see [Generate Session][ref-generate-session])
-replaces the display name you set here.
+in the **Embed tenant** picker under **Admin → Embed → Preview**. A session
+that passes `embedTenantProfile.displayName` (see [Generate
+Session][ref-generate-session]) replaces the display name you set here.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62839574-6f50-4fc7-adea-24d33685a1ed/-/format/auto/-/quality/smart/embed-tenant-profile-light.png" alt="Profile page of an embed tenant with Name, Display name and Delete under Danger zone" />
@@ -60,24 +61,18 @@ replaces the display name you set here.
 
 ## Create an embed tenant before its first session {#create-an-embed-tenant}
 
-<Note>
+You don't have to create embed tenants yourself: Cube creates each one on its
+first session. Create a customer's embed tenant ahead of time to [preview an
+embed](#preview) as one of their users before you launch it for them.
 
-Creating embed tenants other than the default one under **Admin → Embed** needs
-Creator Mode, which is available on the [Enterprise
-plan](https://cube.dev/pricing). Ask the [Cube support team][ref-support] to
-turn it on.
+If the customer will use [Creator Mode][ref-creator-mode], you can also create
+their [tenant groups](#groups), and [share starter
+dashboards](#share-content-from-your-main-workspace) with their embed tenant.
 
-</Note>
+On **Admin → Embed → Tenants**, click **Create embed tenant** and enter:
 
-Create a customer's embed tenant ahead of time to set it up before any of
-their users signs in: create its tenant groups, or share starter dashboards with
-it from your main workspace (see [Share content from your main
-workspace](#share-content-from-your-main-workspace)).
-
-Click **Create embed tenant** and enter:
-
-- **Display name**: a readable name, such as `Acme Corp`, shown only in
-  **Admin → Embed**.
+- **Display name**: a readable name, such as `Acme Corp`, shown in the **Embed
+  tenant** picker under **Admin → Embed → Preview**.
 - **Name (ID)**: the `embedTenantName` your backend passes, such as
   `acme-corp`. Cube suggests one from the display name. The name is 2–36
   characters long and contains only lowercase letters, digits and hyphens. It
@@ -87,10 +82,6 @@ Click **Create embed tenant** and enter:
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3f2138f4-052e-4a68-bb09-9dcca2467f42/-/format/auto/-/quality/smart/create-embed-tenant-light.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a724f378-b253-4f63-9d38-324eb0b0fff7/-/format/auto/-/quality/smart/create-embed-tenant-dark.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
 </Frame>
-
-Without Creator Mode, **Create embed tenant** creates only the default embed
-tenant, and is unavailable once it exists. Sessions still create embed tenants
-from their `embedTenantName`.
 
 ## Delete an embed tenant when a customer leaves {#delete-an-embed-tenant}
 
