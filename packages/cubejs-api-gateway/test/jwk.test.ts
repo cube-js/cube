@@ -83,9 +83,55 @@ describe('createJWKsFetcher', () => {
     const fetcher = createJWKsFetcher({}, { onBackgroundException: jest.fn() });
 
     try {
-      expect(await fetcher.getJWKbyKid(url, 'rsa-kid')).toEqual(rsa.publicKey.export({ type: 'spki', format: 'pem' }));
-      expect(await fetcher.getJWKbyKid(url, 'ec-kid')).toEqual(ec.publicKey.export({ type: 'spki', format: 'pem' }));
+      expect(await fetcher.getJWKbyKid(url, 'rsa-kid')).toEqual({
+        pem: rsa.publicKey.export({ type: 'spki', format: 'pem' }),
+        alg: 'RS256',
+      });
+      expect(await fetcher.getJWKbyKid(url, 'ec-kid')).toEqual({
+        pem: ec.publicKey.export({ type: 'spki', format: 'pem' }),
+        alg: 'ES256',
+      });
       expect(await fetcher.getJWKbyKid(url, 'unknown-kid')).toBeNull();
+    } finally {
+      fetcher.release();
+    }
+  });
+
+  test('leaves alg undefined when the JWK does not declare it', async () => {
+    const rsa = keyCases[0].generate();
+
+    jwks = {
+      keys: [{ ...rsa.publicKey.export({ format: 'jwk' }), kid: 'rsa-kid' }],
+    };
+
+    const fetcher = createJWKsFetcher({}, { onBackgroundException: jest.fn() });
+
+    try {
+      expect(await fetcher.getJWKbyKid(url, 'rsa-kid')).toEqual({
+        pem: rsa.publicKey.export({ type: 'spki', format: 'pem' }),
+        alg: undefined,
+      });
+    } finally {
+      fetcher.release();
+    }
+  });
+
+  test('skips keys that are not declared for signatures', async () => {
+    const sig = keyCases[0].generate();
+    const enc = keyCases[0].generate();
+
+    jwks = {
+      keys: [
+        { ...enc.publicKey.export({ format: 'jwk' }), kid: 'enc-kid', alg: 'RSA-OAEP', use: 'enc' },
+        { ...sig.publicKey.export({ format: 'jwk' }), kid: 'sig-kid', alg: 'RS256', use: 'sig' },
+      ],
+    };
+
+    const fetcher = createJWKsFetcher({ jwkRefetchWindow: 60 * 60 * 1000 }, { onBackgroundException: jest.fn() });
+
+    try {
+      expect(await fetcher.getJWKbyKid(url, 'enc-kid')).toBeNull();
+      expect(await fetcher.getJWKbyKid(url, 'sig-kid')).toMatchObject({ alg: 'RS256' });
     } finally {
       fetcher.release();
     }

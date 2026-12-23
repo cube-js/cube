@@ -3419,7 +3419,15 @@ class ApiGateway {
           );
         }
 
-        return verifyToken(auth, jwk);
+        if (jwk.alg && decoded.header.alg !== jwk.alg) {
+          throw new CubejsHandlerError(
+            403,
+            'Forbidden',
+            `Unable to verify, JWK with kid: "${decoded.header.kid}" is not intended for algorithm: "${decoded.header.alg}"`
+          );
+        }
+
+        return verifyToken(auth, jwk.pem);
       };
     }
 
