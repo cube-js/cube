@@ -310,7 +310,8 @@ impl RemoteFs for MINIORemoteFs {
         let path = self.s3_path(&remote_prefix);
         let bucket = self.bucket.load();
         let list = bucket.list(path, None).await?;
-        let leading_slash = Regex::new(format!("^{}", self.s3_path("")).as_str()).unwrap();
+        let leading_slash =
+            Regex::new(format!("^{}", regex::escape(&self.s3_path(""))).as_str()).unwrap();
         let result = list
             .iter()
             .flat_map(|res| {
@@ -343,16 +344,218 @@ impl RemoteFs for MINIORemoteFs {
 #[async_trait]
 impl ExtendedRemoteFs for MINIORemoteFs {}
 
-//TODO
+fn s3_path_for(sub_path: Option<&str>, remote_path: &str) -> String {
+    let sub_path = sub_path
+        .map(|p| p.trim_matches('/'))
+        .filter(|p| !p.is_empty());
+    match sub_path {
+        Some(p) => format!("{}/{}", p, remote_path),
+        None => remote_path.to_string(),
+    }
+}
+
 impl MINIORemoteFs {
     fn s3_path(&self, remote_path: &str) -> String {
-        format!(
-            "{}/{}",
-            self.sub_path
-                .as_ref()
-                .map(|p| p.to_string())
-                .unwrap_or_else(|| "".to_string()),
-            remote_path
+        s3_path_for(self.sub_path.as_deref(), remote_path)
+    }
+
+    #[cfg(test)]
+    fn new_for_test(
+        dir: PathBuf,
+        endpoint: String,
+        bucket_name: String,
+        sub_path: Option<String>,
+    ) -> Result<Arc<Self>, CubeError> {
+        let credentials = Credentials {
+            access_key: Some("test-access-key".to_string()),
+            secret_key: Some("test-secret-key".to_string()),
+            security_token: None,
+            session_token: None,
+            expiration: None,
+        };
+        let region = Region::Custom {
+            region: "us-east-1".to_string(),
+            endpoint,
+        };
+        let bucket = Bucket::new(&bucket_name, region, credentials)?.with_path_style();
+        Ok(Arc::new(Self {
+            dir,
+            bucket: arc_swap::ArcSwap::new(Arc::new(bucket)),
+            sub_path,
+            delete_mut: Mutex::new(()),
+        }))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+    use std::sync::Mutex as StdMutex;
+    use warp::Filter;
+
+    #[test]
+    fn s3_path_omits_leading_slash_without_sub_path() {
+        assert_eq!(
+            s3_path_for(None, "cachestore-123/CURRENT"),
+            "cachestore-123/CURRENT"
+        );
+        assert_eq!(s3_path_for(None, "cachestore-"), "cachestore-");
+        assert_eq!(s3_path_for(None, ""), "");
+        assert_eq!(s3_path_for(Some(""), "cachestore-"), "cachestore-");
+        assert_eq!(s3_path_for(Some("/"), "cachestore-"), "cachestore-");
+    }
+
+    #[test]
+    fn s3_path_joins_normalized_sub_path() {
+        assert_eq!(
+            s3_path_for(Some("sub"), "cachestore-123/CURRENT"),
+            "sub/cachestore-123/CURRENT"
+        );
+        assert_eq!(s3_path_for(Some("sub"), ""), "sub/");
+        assert_eq!(
+            s3_path_for(Some("/sub/"), "cachestore-123/CURRENT"),
+            "sub/cachestore-123/CURRENT"
+        );
+        assert_eq!(s3_path_for(Some("a/b"), "file.parquet"), "a/b/file.parquet");
+    }
+
+    async fn spawn_mock_s3() -> (
+        String,
+        Arc<StdMutex<BTreeMap<String, Vec<u8>>>>,
+        tokio::task::JoinHandle<()>,
+    ) {
+        let store: Arc<StdMutex<BTreeMap<String, Vec<u8>>>> =
+            Arc::new(StdMutex::new(BTreeMap::new()));
+
+        let put_store = store.clone();
+        let put = warp::put()
+            .and(warp::path("test-bucket"))
+            .and(warp::path::tail())
+            .and(warp::body::bytes())
+            .map(move |tail: warp::path::Tail, body: bytes::Bytes| {
+                put_store
+                    .lock()
+                    .unwrap()
+                    .insert(tail.as_str().to_string(), body.to_vec());
+                warp::reply::with_status("", warp::http::StatusCode::OK)
+            });
+
+        let list_store = store.clone();
+        let list = warp::get()
+            .and(warp::path("test-bucket"))
+            .and(warp::path::end())
+            .and(warp::query::<std::collections::HashMap<String, String>>())
+            .map(move |params: std::collections::HashMap<String, String>| {
+                let prefix = params.get("prefix").cloned().unwrap_or_default();
+                let entries: Vec<(String, usize)> = list_store
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .filter(|(k, _)| k.starts_with(&prefix))
+                    .map(|(k, v)| (k.clone(), v.len()))
+                    .collect();
+                let mut xml = String::from(
+                    r#"<?xml version="1.0" encoding="UTF-8"?><ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>test-bucket</Name><IsTruncated>false</IsTruncated>"#,
+                );
+                for (key, size) in &entries {
+                    xml.push_str(&format!(
+                        "<Contents><Key>{}</Key><LastModified>2026-01-01T00:00:00.000Z</LastModified><ETag>\"etag\"</ETag><Size>{}</Size><StorageClass>STANDARD</StorageClass></Contents>",
+                        key, size
+                    ));
+                }
+                xml.push_str("</ListBucketResult>");
+                warp::reply::with_header(xml, "content-type", "application/xml")
+            });
+
+        let get_store = store.clone();
+        let get = warp::get()
+            .and(warp::path("test-bucket"))
+            .and(warp::path::tail())
+            .map(move |tail: warp::path::Tail| {
+                match get_store.lock().unwrap().get(tail.as_str()).cloned() {
+                    Some(body) => warp::reply::with_status(body, warp::http::StatusCode::OK),
+                    None => warp::reply::with_status(Vec::new(), warp::http::StatusCode::NOT_FOUND),
+                }
+            });
+
+        let delete_store = store.clone();
+        let delete = warp::delete()
+            .and(warp::path("test-bucket"))
+            .and(warp::path::tail())
+            .map(move |tail: warp::path::Tail| {
+                delete_store.lock().unwrap().remove(tail.as_str());
+                warp::reply::with_status("", warp::http::StatusCode::NO_CONTENT)
+            });
+
+        let routes = put.or(list).or(get).or(delete);
+        let (addr, server) = warp::serve(routes).bind_ephemeral(([127, 0, 0, 1], 0));
+        let handle = tokio::spawn(server);
+        (format!("http://{}", addr), store, handle)
+    }
+
+    async fn run_minio_roundtrip(sub_path: Option<&str>, expected_stored_key: &str) {
+        let (endpoint, store, server) = spawn_mock_s3().await;
+        let tmp = tempfile::tempdir().unwrap();
+        let remote_fs = MINIORemoteFs::new_for_test(
+            tmp.path().to_path_buf(),
+            endpoint,
+            "test-bucket".to_string(),
+            sub_path.map(|s| s.to_string()),
         )
+        .unwrap();
+
+        let remote_path = "cachestore-1/CURRENT".to_string();
+        let upload_src = tmp.path().join("upload-src");
+        tokio::fs::write(&upload_src, b"MANIFEST-001")
+            .await
+            .unwrap();
+
+        // upload_file invokes check_upload_file, which lists the exact uploaded key.
+        // With a leading slash on LIST prefix, strict S3 stores return an empty list and fail here.
+        let uploaded_size = remote_fs
+            .upload_file(
+                upload_src.to_string_lossy().to_string(),
+                remote_path.clone(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(uploaded_size, 12);
+        assert!(store.lock().unwrap().contains_key(expected_stored_key));
+
+        // Prefix listing used by delete_old_snapshots / cold-start recovery.
+        let listed = remote_fs.list("cachestore-".to_string()).await.unwrap();
+        assert_eq!(listed, vec![remote_path.clone()]);
+
+        // Remove local copy and verify download from remote.
+        let local_file = remote_fs.local_file(remote_path.clone()).await.unwrap();
+        tokio::fs::remove_file(&local_file).await.unwrap();
+        let downloaded = remote_fs
+            .download_file(remote_path.clone(), None)
+            .await
+            .unwrap();
+        assert_eq!(tokio::fs::read(&downloaded).await.unwrap(), b"MANIFEST-001");
+
+        // Delete removes both remote object and local cached copy.
+        remote_fs.delete_file(remote_path.clone()).await.unwrap();
+        assert!(!store.lock().unwrap().contains_key(expected_stored_key));
+        assert!(!Path::new(&local_file).exists());
+        assert!(remote_fs
+            .list("cachestore-".to_string())
+            .await
+            .unwrap()
+            .is_empty());
+
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn minio_roundtrip_without_sub_path() {
+        run_minio_roundtrip(None, "cachestore-1/CURRENT").await;
+    }
+
+    #[tokio::test]
+    async fn minio_roundtrip_with_sub_path() {
+        run_minio_roundtrip(Some("prefix.v1"), "prefix.v1/cachestore-1/CURRENT").await;
     }
 }
