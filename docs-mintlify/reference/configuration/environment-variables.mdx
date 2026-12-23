@@ -1724,7 +1724,7 @@ The [location][bq-docs-locations] where Cube runs BigQuery jobs and creates the
 pre-aggregation dataset. Cube creates that dataset only for [pre-aggregations
 it writes to BigQuery][ref-ds-bigquery-read-only]: ones with
 [`external: false`][ref-preagg-external], and, with
-[`CUBEJS_DB_BQ_READ_ONLY=false`](#cubejs_db_bq_read_only), ones stored in Cube
+[read-only mode](#cubejs_db_bq_read_only) off, ones stored in Cube
 Store. If your datasets aren't in the `US` multi-region, set it to their
 location. Otherwise those builds fail with [`Dataset was not found
 in location US`][ref-ds-bigquery-location-us].
@@ -1746,19 +1746,19 @@ the project of the credentials.
 
 Whether Cube builds pre-aggregations stored in Cube Store without creating
 datasets or tables in BigQuery. For those pre-aggregations, the service account
-then needs no **BigQuery Data Editor**. Set it to `false` only to build them
-through BigQuery tables, which needs that role. Turning it off
-doesn't fix [`Response too large to return`][ref-ds-bigquery-response-too-large]:
-configure [an export bucket](#cubejs_db_export_bucket) instead. See [read-only
+then needs no **BigQuery Data Editor**. With [an export
+bucket](#cubejs_db_export_bucket), BigQuery can split each of them into hundreds
+of small files, which slows builds down and can make them fail with [`some jobs
+are orphaned`][ref-ds-bigquery-orphaned-jobs]. See [read-only
 mode][ref-ds-bigquery-read-only].
 
 | Possible values | Default |
 | --------------- | ------- |
-| `true`, `false` | `true`  |
+| `true`, `false` | `false` |
 
 Each prefixed form, such as `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` for a named data
 source or `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a [dedicated
-pre-aggregation connection][ref-preagg-data-source], has its own `true` default and
+pre-aggregation connection][ref-preagg-data-source], has its own `false` default and
 doesn't inherit this variable's value. The `readOnly` option that
 [`driver_factory`][ref-config-driver-factory] returns takes precedence over
 these variables, and [`read_only: true`][ref-preagg-read-only] on a
@@ -4591,8 +4591,8 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-ds-bigquery-location-us]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
+[ref-ds-bigquery-orphaned-jobs]: /admin/connect-to-data/data-sources/google-bigquery#some-jobs-are-orphaned
 [ref-ds-bigquery-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
-[ref-ds-bigquery-response-too-large]: /admin/connect-to-data/data-sources/google-bigquery#response-too-large-to-return
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page

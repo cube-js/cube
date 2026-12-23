@@ -12,11 +12,11 @@ pre-aggregations from them.
 - The [project ID][google-cloud-docs-projects] of the Google Cloud project
   that runs your BigQuery jobs.
 - A [service account][google-cloud-docs-service-accounts] with the **BigQuery
-  Data Viewer** and **BigQuery Job User** roles. Cube connects to BigQuery in
-  [read-only mode](#read-only-mode) by default, so these roles are enough to
-  build pre-aggregations stored in Cube Store. To build a pre-aggregation
-  stored in BigQuery, or with read-only mode off, give the service account
-  **BigQuery Data Editor** instead of **BigQuery Data Viewer**.
+  Data Editor** and **BigQuery Job User** roles. Cube needs **BigQuery Data
+  Editor** to build pre-aggregations, because it writes them to BigQuery tables
+  first. If you build none, or build them all in [read-only
+  mode](#read-only-mode), give the service account **BigQuery Data Viewer**
+  instead.
 - A way for Cube to authenticate: a [JSON key][google-cloud-docs-keys] for the
   service account; on Cube Core, [Application Default
   Credentials][google-cloud-docs-adc]; or, on the Enterprise plan, [OIDC
@@ -124,7 +124,7 @@ variables** page.
 | [`CUBEJS_DB_BQ_KEY_FILE`](/reference/configuration/environment-variables#cubejs_db_bq_key_file) | The path to the service account's JSON key file | A path to a JSON key file | ❌ |
 | [`CUBEJS_DB_BQ_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_bq_credentials) | The service account's JSON key, encoded in Base64. Takes precedence over `CUBEJS_DB_BQ_KEY_FILE` | A Base64-encoded JSON key | ❌ |
 | [`CUBEJS_DB_BQ_LOCATION`](/reference/configuration/environment-variables#cubejs_db_bq_location) | The location where Cube runs jobs and creates the pre-aggregation dataset. Set it when your data isn't in the `US` multi-region and Cube creates a pre-aggregation dataset (see [Dataset was not found in location US](#dataset-was-not-found-in-location-us)) | A [BigQuery location][bq-docs-locations], such as `EU` or `europe-west1` | ❌ |
-| [`CUBEJS_DB_BQ_READ_ONLY`](/reference/configuration/environment-variables#cubejs_db_bq_read_only) | Whether Cube builds pre-aggregations stored in Cube Store without creating datasets or tables in BigQuery. See [Read-only mode](#read-only-mode). Default: `true` | `true`, `false` | ❌ |
+| [`CUBEJS_DB_BQ_READ_ONLY`](/reference/configuration/environment-variables#cubejs_db_bq_read_only) | Whether Cube builds pre-aggregations stored in Cube Store without creating datasets or tables in BigQuery. See [Read-only mode](#read-only-mode). Default: `false` | `true`, `false` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET`](/reference/configuration/environment-variables#cubejs_db_export_bucket) | The Google Cloud Storage bucket to use as an [export bucket](#export-bucket) | A bucket name, with or without `gs://` | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_TYPE`](/reference/configuration/environment-variables#cubejs_db_export_bucket_type) | The cloud storage of the export bucket. Must be `gcp` | `gcp` | ❌ |
 | [`CUBEJS_DB_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubejs_db_query_timeout) | How long Cube waits for a query to a data source, including a pre-aggregation build, before it stops waiting. Default: `10m` | A number of seconds, or a duration such as `30s`, `10m` or `2h` | ❌ |
@@ -226,21 +226,26 @@ strategies][ref-caching-using-preaggs-build-strats].
 
 ### Read-only mode
 
-Cube connects to BigQuery in read-only mode by default. For pre-aggregations
-stored in Cube Store, it creates no dataset or tables in BigQuery. Cube builds
-them with the export bucket if you configure one, and with
-batching otherwise: it streams the query result to Cube Store without holding
-it in memory.
+Use read-only mode to build pre-aggregations stored in Cube Store when the
+service account can't have write access to BigQuery. By default, Cube writes each
+of them to a BigQuery table first. In read-only mode, it creates no dataset or
+tables for them, so **BigQuery Data Viewer** and **BigQuery Job User** are
+enough.
+
+To turn it on, set `CUBEJS_DB_BQ_READ_ONLY=true`, or
+`CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=true` for a [named data
+source][ref-multiple-data-sources]. For a single pre-aggregation, set
+[`read_only: true`][ref-read-only]. See
+[`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only] for dedicated connections and
+`driver_factory`.
+
+With an [export bucket](#export-bucket), read-only mode can slow builds down or
+make them fail, because BigQuery can split even a small result into hundreds of
+files (see [Some jobs are orphaned](#some-jobs-are-orphaned)).
 
 A pre-aggregation with [`external: false`][ref-external], the default for
-`original_sql`, is stored in BigQuery, and Cube builds it there.
-
-Read-only mode builds the same pre-aggregations with fewer permissions. To
-build through BigQuery tables instead, set `CUBEJS_DB_BQ_READ_ONLY=false`, or `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY=false` for
-a [named data source][ref-multiple-data-sources]. Cube then writes each
-pre-aggregation stored in Cube Store to a BigQuery table first, except one that
-sets [`read_only: true`][ref-read-only]. See [`CUBEJS_DB_BQ_READ_ONLY`][ref-env-bq-read-only]
-for dedicated connections and `driver_factory`.
+`original_sql`, is stored in BigQuery. Building it needs **BigQuery Data
+Editor** in either mode.
 
 ### Batching
 
@@ -284,16 +289,32 @@ location of your datasets.
 ### Response too large to return
 
 Without an export bucket, Cube reads each pre-aggregation stored in Cube Store
-with a query that has no destination table. With [read-only
-mode](#read-only-mode) off, it first writes the pre-aggregation to a BigQuery
-table and then reads that table the same way. BigQuery [caps such a
+with a query that has no destination table. This applies with [read-only
+mode](#read-only-mode) on or off. BigQuery [caps such a
 result][bq-docs-quotas-query] at 10 GB compressed, so a larger pre-aggregation
 fails with `Response too large to return`. Configure an [export
 bucket](#export-bucket): BigQuery then writes the result to the bucket, which
 has no such cap.
 
+### Some jobs are orphaned
+
+In [read-only mode](#read-only-mode) with an export bucket, a pre-aggregation
+build can fail with `some jobs are orphaned`. Cube exports the query result with
+BigQuery's `EXPORT DATA` statement, and BigQuery chooses the number of files. Cube
+Store runs a separate import job for each file, so frequent builds with many
+files can overload it.
+
+To check, count the `data-*.csv.gz` files that one build leaves in the bucket. If
+there are hundreds, set `CUBEJS_DB_BQ_READ_ONLY=false` and give the service
+account **BigQuery Data Editor**. Cube then exports a BigQuery table instead,
+which produces far fewer files.
+
 ## Limitations
 
+- In [read-only mode](#read-only-mode) with an [export bucket](#export-bucket),
+  you can't control how many files BigQuery exports for a pre-aggregation, and
+  many small files slow down builds or make them fail. If that happens, turn
+  read-only mode off.
 - `GCP_POOL_AUDIENCE` and `GCP_SERVICE_ACCOUNT_EMAIL` have no data source
   prefix, so a deployment has one OIDC identity for Google Cloud. With
   [multiple data sources][ref-multiple-data-sources], every BigQuery data

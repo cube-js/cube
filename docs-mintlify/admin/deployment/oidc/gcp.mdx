@@ -215,9 +215,7 @@ account it impersonates. To skip the service account, use
     ```
 
     Then grant `roles/bigquery.dataViewer` on each dataset that your data
-    model reads. That is enough for pre-aggregations stored in Cube Store,
-    because Cube connects to BigQuery in [read-only
-    mode][ref-bq-read-only] by default:
+    model reads:
 
     ```bash
     bq query --use_legacy_sql=false \
@@ -225,10 +223,8 @@ account it impersonates. To skip the service account, use
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
 
-    Cube writes a pre-aggregation to BigQuery when it's stored there, with
-    [`external: false`][ref-external], the default for `original_sql`. With
-    [read-only mode][ref-bq-read-only] off, it also writes pre-aggregations
-    stored in Cube Store to BigQuery. In either case, grant
+    To build pre-aggregations, Cube also writes to BigQuery: it writes each
+    one to a table there, even when it's stored in Cube Store. Grant
     `roles/bigquery.dataEditor` on the pre-aggregations dataset:
 
     ```bash
@@ -243,6 +239,10 @@ account it impersonates. To skip the service account, use
     the dataset it creates. It creates the dataset in the `US` multi-region
     unless you set **Location** in the next step (see [Dataset was not found
     in location US][ref-bq-location]).
+
+    In [read-only mode][ref-bq-read-only], pre-aggregations stored in Cube
+    Store need neither grant. Ones with [`external: false`][ref-external],
+    the default for `original_sql`, still do.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
