@@ -251,7 +251,7 @@ export default class ResultSet<T extends Record<string, any> = any> {
       },
       ...parentFilters
     ];
-    const timeDimensions = [];
+    const timeDimensions: TimeDimension[] = [];
 
     values.filter(([member]) => member !== 'measures')
       .forEach(([member, value]) => {
@@ -261,7 +261,10 @@ export default class ResultSet<T extends Record<string, any> = any> {
           // dayRange.snapTo now handles both predefined and custom granularities
           const range = dayRange(value, value, timeDimensionsAnnotation).snapTo(granularity);
 
-          const originalTimeDimension = query.timeDimensions?.find((td) => td.dimension);
+          const timeDimension = [cubeName, dimension].join('.');
+          const originalTimeDimension = query.timeDimensions?.find(
+            (td) => td.dimension === timeDimension && td.dateRange
+          );
 
           let dateRange = [
             range.start,
@@ -278,8 +281,8 @@ export default class ResultSet<T extends Record<string, any> = any> {
           }
 
           timeDimensions.push({
-            dimension: [cubeName, dimension].join('.'),
-            dateRange: dateRange.map((dt) => dt.format('YYYY-MM-DDTHH:mm:ss.SSS')),
+            dimension: timeDimension,
+            dateRange: dateRange.map((dt) => dt.format('YYYY-MM-DDTHH:mm:ss.SSS')) as [string, string],
           });
         } else if (value == null) {
           filters.push({
@@ -295,14 +298,12 @@ export default class ResultSet<T extends Record<string, any> = any> {
         }
       });
 
-    if (
-      timeDimensions.length === 0 &&
-      Array.isArray(query.timeDimensions) &&
-      query.timeDimensions.length > 0 &&
-      query.timeDimensions[0].granularity == null
-    ) {
-      timeDimensions.push(query.timeDimensions[0]);
-    }
+    // A time dimension without a granularity is on no axis, so the clicked values don't have its date range
+    query.timeDimensions?.forEach((td) => {
+      if (td.granularity == null && !timeDimensions.some(({ dimension }) => dimension === td.dimension)) {
+        timeDimensions.push(td);
+      }
+    });
 
     return {
       ...(drillQuery ? {
