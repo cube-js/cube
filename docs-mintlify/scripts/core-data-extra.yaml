@@ -1214,6 +1214,14 @@ paths:
         pre-aggregations while it serves queries. Restarting an instance stops the builds it
         runs; see [Jobs of stopped builds](#jobs-of-stopped-builds).
 
+        The response is `{"error": "Continue wait"}` with status `200` instead of tokens when Cube
+        needs more than 10 seconds, by default, before it can queue the jobs. This happens when
+        a refresh key query is slow, or when a rollup with
+        [`use_original_sql_pre_aggregations`](/reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations)
+        reads an `original_sql` pre-aggregation that has no table yet, as Cube builds that table
+        first. Send the same request again until you get the tokens, as with any
+        [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait) response.
+
         With `"force": false`, only partitions that lack their current version, or whose last
         build of it failed, are built. A job for an up-to-date partition reports `done` without
         a rebuild.
