@@ -3,6 +3,19 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.80](https://github.com/cube-js/cube/compare/v1.6.79...v1.6.80) (2026-12-23)
+
+### Bug Fixes
+
+- **api-gateway:** Require the dev-token scope for /cubejs-system/v1 routes ([#14272](https://github.com/cube-js/cube/issues/14272)) ([a2ff77e](https://github.com/cube-js/cube/commit/a2ff77e9e29a352ecd32845d3db490f26e7518c2))
+- **bigquery-driver:** Forward mid-stream errors in SQL API stream mode ([#10877](https://github.com/cube-js/cube/issues/10877)) ([5d28eb3](https://github.com/cube-js/cube/commit/5d28eb3e4dabe8e906a51ff247bf1fc04b01b239)), closes [#10875](https://github.com/cube-js/cube/issues/10875)
+- **cubesql:** Return an error for lists with an unsupported element type ([#13180](https://github.com/cube-js/cube/issues/13180)) ([8e99e38](https://github.com/cube-js/cube/commit/8e99e38537c4efe2c68f3aa89c3b4391e03e7995))
+- **cubesql:** Return an error when a SQL API query over HTTP panics ([#14339](https://github.com/cube-js/cube/issues/14339)) ([ef82ccb](https://github.com/cube-js/cube/commit/ef82ccbbc638fa91a026ebdeeb4aecd82eef285a))
+
+### Features
+
+- **cubesql:** Authentication timeout for SQL API connections ([#13185](https://github.com/cube-js/cube/issues/13185)) ([bd23741](https://github.com/cube-js/cube/commit/bd23741a94b329701292b3c18e13a26879b510b5))
+
 ## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
 
 ### Bug Fixes

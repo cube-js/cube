@@ -1,5 +1,5 @@
 {
-  "version": "1.6.79",
+  "version": "1.6.80",
   "npmClient": "yarn",
   "command": {
     "bootstrap": {

@@ -3,6 +3,10 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.80](https://github.com/cube-js/cube/compare/v1.6.79...v1.6.80) (2026-12-23)
+
+**Note:** Version bump only for package @cubejs-backend/oracle-driver
+
 ## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-backend/oracle-driver

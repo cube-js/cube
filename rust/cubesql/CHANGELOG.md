@@ -3,6 +3,16 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.80](https://github.com/cube-js/cube/compare/v1.6.79...v1.6.80) (2026-12-23)
+
+### Bug Fixes
+
+- **cubesql:** Return an error for lists with an unsupported element type ([#13180](https://github.com/cube-js/cube/issues/13180)) ([8e99e38](https://github.com/cube-js/cube/commit/8e99e38537c4efe2c68f3aa89c3b4391e03e7995))
+
+### Features
+
+- **cubesql:** Authentication timeout for SQL API connections ([#13185](https://github.com/cube-js/cube/issues/13185)) ([bd23741](https://github.com/cube-js/cube/commit/bd23741a94b329701292b3c18e13a26879b510b5))
+
 ## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-backend/cubesql

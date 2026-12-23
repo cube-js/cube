@@ -3,6 +3,12 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.6.80](https://github.com/cube-js/cube/compare/v1.6.79...v1.6.80) (2026-12-23)
+
+### Bug Fixes
+
+- **bigquery-driver:** Forward mid-stream errors in SQL API stream mode ([#10877](https://github.com/cube-js/cube/issues/10877)) ([5d28eb3](https://github.com/cube-js/cube/commit/5d28eb3e4dabe8e906a51ff247bf1fc04b01b239)), closes [#10875](https://github.com/cube-js/cube/issues/10875)
+
 ## [1.6.79](https://github.com/cube-js/cube/compare/v1.6.78...v1.6.79) (2026-12-18)
 
 **Note:** Version bump only for package @cubejs-backend/bigquery-driver
