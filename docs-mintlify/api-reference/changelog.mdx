@@ -20,7 +20,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Changed
 
   - **BREAKING (TypeScript):** `type` is required on `MetadataSelector` (`POST /api/v1/meta`), and `cube` is its only value. A selector without `type`, or with `d3`, answers `400` instead of an environment with no cubes.
-  - `POST /api/v1/meta` rejects selectors it used to ignore or answer with another model:
+  - **BREAKING:** `POST /api/v1/meta` rejects selectors it used to ignore or answer with another model:
     - `404` when the deployment or the branch in `environment` doesn't exist, or when the branch is another user's dev branch;
     - `400` when `security_context` isn't empty. Omit it: the data model is read without a security context.
 

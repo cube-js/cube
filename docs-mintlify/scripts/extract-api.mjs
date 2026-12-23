@@ -635,6 +635,16 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Admins can email any active workspace member, and the other built-in roles can email only themselves. Custom roles set who you can send to with the [email permissions](/admin/users-and-permissions/custom-roles#global-permissions). The email tool must be enabled for the workspace: while it is off, nobody can send email, admins included.'],
     // Without `embedTenantName`, a session uses the default embed tenant, which takes tenant groups too.
     ['/api/v1/embed/generate-session', 'post', /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`;/, 'Requires `creatorMode: true`;'],
+    // One rule per sentence for what a Creator Mode session reaches.
+    ...['get', 'put'].map((m) => ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', m,
+      /A\s+creator-mode\s+session\s+of\s+an\s+embed\s+user[\s\S]*?both\s+mean\s+everyone\s+in\s+that\s+tenant\./,
+      "In a Creator Mode session of an embed user (`externalId`), this operation reaches only workbooks in the user's own embed tenant. With any other credential, it reaches only main workspace workbooks. A workbook in an embed tenant is shared through its **General access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names its own tenant mean everyone in that tenant."]),
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put',
+      /\s*For\s+such\s+a\s+session,\s+naming\s+any\s+other\s+tenant\s+returns\s+`400`,\s+`"none"`\s+also\s+removes\s+General\s+access\s+set\s+in\s+the\s+share\s+dialog,\s+and\s+`"read"`\s+never\s+lowers\s+it\./,
+      ' On such a workbook:\n\n- an `embedTenantName` that names another tenant returns `400`;\n- `"none"` also removes **General access** set in the share dialog;\n- `"read"` never lowers **General access**.'],
+    ['/api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access', 'put',
+      /Returns\s+`404`\s+if\s+the\s+workbook\s+does\s+not\s+exist\s+or\s+the\s+named\s+embed\s+tenant\s+does\s+not\s+exist\s+\(main\s+workspace\s+workbooks\),\s+and\s+`400`\s+if/,
+      'Returns `404` if the workbook does not exist, or if `embedTenantName` names an embed tenant that does not exist on a main workspace workbook. Returns `400` if'],
     // An enabled staging environment still suspends when idle.
     ['/build/api/v1/deployments/{deploymentId}/branches/staging-environment', 'put', /keeps its staging environment always active and accessible at/,
       'lets its staging environment answer queries at any time at'],
@@ -696,6 +706,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       "Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`: on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come back empty while matching threads sit on later pages. A thread carries all of its replies, so keep `first` modest where threads run long."],
   ];
   const PROP_DESCRIBE = [
+    ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
     ['TenantSettings', 'allowedAgentModels', 'Models agents can run on, as set under [Restricting models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or `byom:<id>` for one of your own models.'],
     ['TenantSettingsInput', 'allowedAgentModels', "Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]` allows every model. A model name Cube doesn't host, or one that [can't be approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked against your models. `auto` is accepted but approves nothing."],
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],
