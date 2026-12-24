@@ -425,10 +425,8 @@ impl RollingOptimizerRule {
         to_col: &'a Column,
         input_schema: &DFSchema,
     ) -> Option<(&'a Column, Expr, bool, bool)> {
-        // Coercion casts the dimension when its timestamp unit is coarser than the series one, e.g.
-        // microseconds to nanoseconds. The rolling window exec casts the raw column to the series
-        // type itself, so only such a lossless cast can be dropped: any other one, e.g. to `DATE`,
-        // changes which rows match.
+        // Only a lossless timestamp widening may be dropped, since the exec casts the raw column to
+        // the series type itself. Any other cast, e.g. to `DATE`, changes which rows match.
         let dimension_column = |expr: &'a Expr| -> Option<&'a Column> {
             let (col, cast_to) = match expr {
                 Expr::Column(col) => (col, None),

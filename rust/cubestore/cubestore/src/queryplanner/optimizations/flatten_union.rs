@@ -1,7 +1,6 @@
 use datafusion::common::config::ConfigOptions;
 use datafusion::common::tree_node::Transformed;
 use datafusion::common::DFSchema;
-use datafusion::logical_expr::expr::WildcardOptions;
 use datafusion::logical_expr::{Expr, LogicalPlan, Projection, SubqueryAlias, Union};
 use datafusion::optimizer::AnalyzerRule;
 use std::collections::HashSet;
@@ -185,20 +184,12 @@ fn select_star_input(plan: &Arc<LogicalPlan>) -> Option<Arc<LogicalPlan>> {
     if schema != input.schema() {
         return None;
     }
-    #[allow(deprecated)]
-    let is_select_star = match expr.as_slice() {
-        [Expr::Wildcard {
-            qualifier: None,
-            options,
-        }] => **options == WildcardOptions::default(),
-        // DataFusion expands `*` into the input's columns while planning SQL.
-        _ => is_identity_projection(expr, input.schema()),
-    };
-    is_select_star.then(|| input.clone())
+    // DataFusion expands `*` into the input's columns while planning SQL.
+    is_identity_projection(expr, input.schema()).then(|| input.clone())
 }
 
 /// Whether `expr` lists exactly the columns of `input_schema`, in order.
-pub fn is_identity_projection(expr: &[Expr], input_schema: &DFSchema) -> bool {
+fn is_identity_projection(expr: &[Expr], input_schema: &DFSchema) -> bool {
     expr.len() == input_schema.fields().len()
         && expr.iter().enumerate().all(|(i, e)| match e {
             Expr::Column(c) => {

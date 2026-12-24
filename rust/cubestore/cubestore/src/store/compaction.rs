@@ -1813,7 +1813,9 @@ mod tests {
     use datafusion::arrow::array::{ArrayRef, Decimal128Array, Int64Array, StringArray};
     use datafusion::arrow::datatypes::{Field, Schema};
     use datafusion::arrow::record_batch::RecordBatch;
+    use datafusion::datasource::physical_plan::parquet::DefaultParquetFileReaderFactory;
     use datafusion::physical_plan::collect;
+    use object_store::local::LocalFileSystem;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -2727,12 +2729,13 @@ mod tests {
 
         let task_ctx = Arc::new(TaskContext::default());
 
+        let reader_factory = DefaultParquetFileReaderFactory::new(Arc::new(LocalFileSystem::new()));
         let parquet_source = new_parquet_source(
-Arc::new(arrow_schema(aggr_index.get_row())),
-TableParquetOptions::default(),
-task_ctx.session_config(),
-Arc::new(datafusion::datasource::physical_plan::parquet::DefaultParquetFileReaderFactory::new(Arc::new(object_store::local::LocalFileSystem::new()))),
-);
+            Arc::new(arrow_schema(aggr_index.get_row())),
+            TableParquetOptions::default(),
+            task_ctx.session_config(),
+            Arc::new(reader_factory),
+        );
 
         let file_scan = FileScanConfigBuilder::new(
             ObjectStoreUrl::local_filesystem(),

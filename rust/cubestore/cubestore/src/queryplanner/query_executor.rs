@@ -955,25 +955,7 @@ impl CubeTable {
                 )
                 .with_file(PartitionedFile::from_path(local_path.to_string())?)
                 .with_projection(index_projection_or_none_on_schema_match.clone())
-                .with_output_ordering(
-                    LexOrdering::new(
-                        (0..key_len)
-                            .map(|i| -> Result<_, DataFusionError> {
-                                Ok(PhysicalSortExpr::new(
-                            Arc::new(
-                                datafusion::physical_expr::expressions::Column::new_with_schema(
-                                    index_schema.field(i).name(),
-                                    &index_schema,
-                                )?,
-                            ),
-                            SortOptions::default(),
-                        ))
-                            })
-                            .collect::<Result<Vec<_>, _>>()?,
-                    )
-                    .into_iter()
-                    .collect::<Vec<_>>(),
-                )
+                .with_output_ordering(key_ordering(&index_schema, key_len)?.into_iter().collect())
                 .build();
 
                 let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
@@ -1050,16 +1032,16 @@ impl CubeTable {
                         parquet_source
                     };
 
-                    let file_scan = FileScanConfigBuilder::new(ObjectStoreUrl::local_filesystem(), Arc::new(parquet_source))
-                        .with_file(PartitionedFile::from_path(local_path.to_string())?)
-                        .with_projection(index_projection_or_none_on_schema_match.clone())
-                        .with_output_ordering(LexOrdering::new((0..key_len).map(|i| -> Result<_, DataFusionError> { Ok(PhysicalSortExpr::new(
-                            Arc::new(
-                                datafusion::physical_expr::expressions::Column::new_with_schema(index_schema.field(i).name(), &index_schema)?
-                            ),
-                            SortOptions::default(),
-                        ))}).collect::<Result<Vec<_>, _>>()?).into_iter().collect::<Vec<_>>())
-.build();
+                    let file_scan = FileScanConfigBuilder::new(
+                        ObjectStoreUrl::local_filesystem(),
+                        Arc::new(parquet_source),
+                    )
+                    .with_file(PartitionedFile::from_path(local_path.to_string())?)
+                    .with_projection(index_projection_or_none_on_schema_match.clone())
+                    .with_output_ordering(
+                        key_ordering(&index_schema, key_len)?.into_iter().collect(),
+                    )
+                    .build();
 
                     let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
                     Arc::new(data_source_exec)
@@ -1497,6 +1479,26 @@ impl ExecutionPlan for CubeTableExec {
     fn required_input_distribution(&self) -> Vec<Distribution> {
         vec![Distribution::SinglePartition; self.children().len()]
     }
+}
+
+/// The ordering by the first `key_len` columns of `schema`.
+fn key_ordering(
+    schema: &SchemaRef,
+    key_len: usize,
+) -> Result<Option<LexOrdering>, DataFusionError> {
+    let columns = (0..key_len)
+        .map(|i| {
+            let column = datafusion::physical_expr::expressions::Column::new_with_schema(
+                schema.field(i).name(),
+                schema,
+            )?;
+            Ok(PhysicalSortExpr::new(
+                Arc::new(column),
+                SortOptions::default(),
+            ))
+        })
+        .collect::<Result<Vec<_>, DataFusionError>>()?;
+    Ok(LexOrdering::new(columns))
 }
 
 // TODO upgrade DF: Make this return LexOrdering?
