@@ -221,3 +221,128 @@ pub fn new_parquet_source(
         None => source,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
+    use datafusion::arrow::datatypes::{DataType, Field, Schema};
+    use datafusion::config::EncryptionFactoryOptions;
+    use datafusion::datasource::physical_plan::FileScanConfigBuilder;
+    use datafusion::datasource::source::DataSourceExec;
+    use datafusion::execution::object_store::ObjectStoreUrl;
+    use datafusion::execution::TaskContext;
+    use datafusion::parquet::arrow::ArrowWriter;
+    use datafusion::parquet::encryption::decrypt::FileDecryptionProperties;
+    use datafusion::parquet::encryption::encrypt::FileEncryptionProperties;
+    use datafusion::parquet::file::properties::WriterProperties;
+    use datafusion::physical_plan::collect;
+
+    const KEY: &[u8] = b"0123456789012345";
+
+    /// Reads encrypted files only, as a deployment without the unencrypted mode does.
+    #[derive(Debug)]
+    struct TestEncryptionFactory;
+
+    #[async_trait]
+    impl EncryptionFactory for TestEncryptionFactory {
+        async fn get_file_encryption_properties(
+            &self,
+            _config: &EncryptionFactoryOptions,
+            _schema: &SchemaRef,
+            _file_path: &object_store::path::Path,
+        ) -> datafusion::error::Result<Option<Arc<FileEncryptionProperties>>> {
+            Ok(None)
+        }
+
+        async fn get_file_decryption_properties(
+            &self,
+            _config: &EncryptionFactoryOptions,
+            _file_path: &object_store::path::Path,
+        ) -> datafusion::error::Result<Option<Arc<FileDecryptionProperties>>> {
+            Ok(Some(
+                FileDecryptionProperties::builder(KEY.to_vec())
+                    .with_encrypted_footer_required(true)
+                    .build()?,
+            ))
+        }
+    }
+
+    async fn read(
+        path: &std::path::Path,
+        schema: SchemaRef,
+        session_config: &SessionConfig,
+        reader_factory: Arc<dyn ParquetFileReaderFactory>,
+    ) -> datafusion::error::Result<Vec<RecordBatch>> {
+        let source = new_parquet_source(
+            schema,
+            TableParquetOptions::default(),
+            session_config,
+            reader_factory,
+        );
+        let scan = FileScanConfigBuilder::new(ObjectStoreUrl::local_filesystem(), Arc::new(source))
+            .with_file(PartitionedFile::from_path(
+                path.to_str().unwrap().to_string(),
+            )?)
+            .build();
+        let exec = Arc::new(DataSourceExec::new(Arc::new(scan)));
+        collect(exec, Arc::new(TaskContext::default())).await
+    }
+
+    #[tokio::test]
+    async fn scans_decrypt_with_the_factory_from_the_session_config() {
+        let schema = Arc::new(Schema::new(vec![Field::new("n", DataType::Int64, false)]));
+        let column: ArrayRef = Arc::new(Int64Array::from(vec![1, 2, 3]));
+        let batch = RecordBatch::try_new(schema.clone(), vec![column]).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let write = |name: &str, properties: WriterProperties| {
+            let path = dir.path().join(name);
+            let file = std::fs::File::create(&path).unwrap();
+            let mut writer = ArrowWriter::try_new(file, schema.clone(), Some(properties)).unwrap();
+            writer.write(&batch).unwrap();
+            writer.close().unwrap();
+            path
+        };
+        let encryption = FileEncryptionProperties::builder(KEY.to_vec())
+            .build()
+            .unwrap();
+        let encrypted = write(
+            "encrypted.parquet",
+            WriterProperties::builder()
+                .with_file_encryption_properties(encryption)
+                .build(),
+        );
+        let plain = write("plain.parquet", WriterProperties::builder().build());
+
+        let without_keys = SessionConfig::new();
+        let with_keys =
+            SessionConfig::new().with_extension(Arc::new(ParquetEncryptionFactoryConfig {
+                factory: Arc::new(TestEncryptionFactory),
+            }));
+
+        let caches = BasicMetadataCacheFactory::new();
+        // The scans use both kinds of cache. Each read gets a new one, so none sees metadata that
+        // an earlier read decrypted.
+        let new_cache = |lru| match lru {
+            true => caches.make_lru_cache(1 << 20, Duration::from_secs(60)),
+            false => caches.make_noop_cache(),
+        };
+        for lru in [false, true] {
+            let rows = read(&encrypted, schema.clone(), &with_keys, new_cache(lru)).await;
+            assert_eq!(rows.unwrap(), vec![batch.clone()]);
+            let rows = read(&plain, schema.clone(), &without_keys, new_cache(lru)).await;
+            assert_eq!(rows.unwrap(), vec![batch.clone()]);
+
+            let error = read(&encrypted, schema.clone(), &without_keys, new_cache(lru)).await;
+            let error = error.unwrap_err().to_string();
+            assert!(
+                error.contains("decryption properties were not provided"),
+                "{error}"
+            );
+            let error = read(&plain, schema.clone(), &with_keys, new_cache(lru)).await;
+            let error = error.unwrap_err().to_string();
+            assert!(error.contains("is not encrypted"), "{error}");
+        }
+    }
+}
