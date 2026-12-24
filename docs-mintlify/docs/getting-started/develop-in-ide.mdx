@@ -61,9 +61,10 @@ same branch again.
 
 ## Change the model by hand
 
-Click a file in the file list to open it, edit it, and click **Save all** above
-the editor. Cube compiles the model and reloads your development environment.
-The file list marks the files you added (**A**) and changed (**M**).
+On **Files**, click a file in the list to open it, edit it, and click **Save
+all** above the editor. Cube compiles the model and reloads your development
+environment. The file list marks the files you added (**A**), changed (**M**)
+and deleted (**D**). Click a deleted file to see its diff.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/dev-mode-ide-light.png" alt="IDE in development mode on a branch, with the branch picker, the file tree with new files marked, and the Commit button" />
@@ -107,7 +108,7 @@ When the agent is done, the edited file shows **View changes**, **Reject** and
   <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
-**View changes** shows the file's diff in the **Changes** view. **Accept**
+**View changes** shows the file's diff on the **Changes** tab. **Accept**
 keeps the edit, and **Reject** restores the file as it was before. **Edited
 files (N)** lists every file the agent changed, to review them one by one or
 all at once (see [Semantic Model IDE][ref-ide]).
@@ -135,8 +136,8 @@ endpoints: see [Test your changes][ref-dev-mode-test].
 
 ## Publish or discard the change {#commit-and-push-to-production}
 
-When the change works, publish it to production. First, switch the editor from
-**Files** to **Changes** to see every changed file with its diff (see [Review
+When the change works, publish it to production. First, check every changed file
+and its diff on the **Changes** tab, above the file list (see [Review
 changes][ref-ide-review]). Then use the button above the editor, at the right:
 
 - **Commit** sends your saved changes to the branch you're working on, so other
