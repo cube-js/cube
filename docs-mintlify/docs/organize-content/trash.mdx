@@ -5,10 +5,10 @@ description: Get back folders, team spaces, workbooks, dashboards and exploratio
 
 When you delete a folder, a team space, a workbook or a saved exploration, or
 unpublish (take down) a dashboard, it goes to the **Trash**, so you can get it
-back if you change your mind. A folder or a team space goes there with
-everything inside it. To get an item back, click **Restore** on its row on the
-[Trash page](#finding-a-deleted-item). Items stay in the Trash until someone
-restores them or deletes them permanently.
+back. A folder or a team space goes there with everything inside it. To get an
+item back, click **Restore** on its row on the [Trash
+page](#finding-a-deleted-item). Items stay in the Trash until someone restores
+them or deletes them permanently.
 
 Restoring an item brings back its versions, sharing, comments, reviews,
 schedules (alerts included), and a workbook's tabs. The report deliveries and
@@ -142,9 +142,9 @@ to the Trash, and so does deleting an exploration through the MCP server.
 
 ## Finding a deleted item
 
-To find a deleted item, click **Trash** at the top right of the **Workspace**
-page. The Trash page lists the folders, team spaces, workbooks, dashboards, and
-explorations in the Trash that you can access, newest first.
+Click **Trash** at the top right of the **Workspace** page. The Trash page lists
+the folders, team spaces, workbooks, dashboards, and explorations in the Trash
+that you can access, newest first.
 
 Each row shows who moved the item and when, and the folder it came from
 (**Workspace** if it had none or that folder was deleted permanently). With
@@ -164,8 +164,9 @@ item.
 
 Cube puts a restored item back in its folder and opens that folder. If that
 folder was deleted permanently, or the item had none, the item goes to the
-workspace root, and Cube opens the **Workspace** page. A team space goes back only into the
-workspace root or another team space.
+workspace root, and Cube opens the **Workspace** page. A team space can sit only
+at the workspace root or inside a team space, so restoring one can fail: see
+[When Restore fails](#when-restore-fails).
 
 To restore an item, click **Restore** on its row on the [Trash
 page](#finding-a-deleted-item). Right after the move, **Undo** in the
@@ -249,10 +250,9 @@ restore it.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/trash/trashed-dashboard-dark.png" alt="Dashboard in the Trash opened by its link, under the banner In the Trash. Moved by Igor on Dec 4, 2026, with the Restore button" />
 </Frame>
 
-Clicking a folder's row on the Trash page opens the folder on the
-**Workspace** page, so you can check what's inside before you restore it or
-delete it. Nothing in it can be changed, moved, or shared until you restore the
-folder.
+Clicking a folder's row on the Trash page opens the folder on the **Workspace**
+page, so you can check what's inside first. Nothing in it can be changed, moved,
+or shared until you restore the folder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c4f497fe-bb8c-4e24-8196-82fddbc47739/-/format/auto/-/quality/smart/trashed-folder-light.png" alt="Marketing folder opened from the Trash, with Workspace / Trash / Marketing in the path, the banner In the Trash. Moved by Igor on Dec 18, 2026 with the Restore button, and its folder and workbooks listed" />
