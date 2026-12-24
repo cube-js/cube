@@ -171,6 +171,19 @@ PRs are squash-merged. When merging one, use the `merge-pr` skill: always pass `
 `--subject`) to `gh pr merge`, otherwise the raw PR description (template checklist included)
 becomes the squash commit body.
 
+## Code Review
+
+`/cube-review <pr>` runs the review CI runs on a PR. What it checks beyond the general criteria
+in `.claude/agents/cube-review-*.md`:
+
+- `.github/review-rules/`: concrete mistakes, one per rule. `manifest.txt` picks the files by the
+  paths a PR touches; `cross-cutting.md` applies to every PR.
+- `.github/architecture-rules/`: decisions about how the system is built. Each has one owner, and
+  only that owner's comment on the PR accepts an exception.
+
+When a bug fix shows a mistake others will repeat, add a rule in the same PR, following the README
+in either directory. `.github/actions/check-review-rules.py` checks the format.
+
 ## Common File Patterns
 
 - `*.test.ts/js`: Jest unit tests

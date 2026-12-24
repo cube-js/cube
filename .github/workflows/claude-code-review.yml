@@ -98,6 +98,8 @@ jobs:
           path: .review-base
           sparse-checkout: |
             .github/actions
+            .github/review-rules
+            .github/architecture-rules
             .claude
           fetch-depth: 1
           persist-credentials: false
@@ -108,9 +110,33 @@ jobs:
           rm -rf .claude .mcp.json CLAUDE.md CLAUDE.local.md
           cp -R "$RUNNER_TEMP/review-base/.claude" .claude
           cp "$RUNNER_TEMP/review-base/CLAUDE.md" CLAUDE.md
+          # A symlinked .github would send the copies below outside the checkout.
+          if [ -L .github ]; then rm .github; fi
+          mkdir -p .github
+          for dir in .github/review-rules .github/architecture-rules; do
+            rm -rf "$dir"
+            # A base commit from before these directories existed has none.
+            if [ -d "$RUNNER_TEMP/review-base/$dir" ]; then
+              cp -R "$RUNNER_TEMP/review-base/$dir" "$dir"
+            fi
+          done
 
       - name: Configure gh aliases for review-thread operations
         run: bash "$RUNNER_TEMP/review-base/.github/actions/setup-claude-code-review.sh"
+
+      - name: Resolve review rules
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          script="$RUNNER_TEMP/review-base/.github/actions/resolve-review-rules.sh"
+          if [ ! -f "$script" ]; then exit 0; fi
+          files="$(bash "$script" "$PR_NUMBER")"
+          printf '%s\n' "$files"
+          {
+            echo 'REVIEW_RULES<<CUBE_RULES_EOF'
+            printf '%s\n' "$files"
+            echo 'CUBE_RULES_EOF'
+          } >> "$GITHUB_ENV"
 
       # `track_progress: true` puts the action in tag mode, where `prompt:` is
       # embedded inside the action's own prompt — a slash command there would
@@ -148,6 +174,7 @@ jobs:
           exclude_comments_by_actor: "claude[bot]"
           prompt: |
             PR NUMBER: ${{ env.PR_NUMBER }}
+            ${{ env.REVIEW_RULES }}
 
             ${{ env.REVIEW_PROMPT }}
 
