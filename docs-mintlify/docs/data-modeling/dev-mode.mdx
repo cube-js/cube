@@ -358,9 +358,9 @@ the deploy branch itself, Cube creates a branch for the pull request, named
 
 To see if the pull request is ready to merge, look at the tag next to the
 button. It names what to fix or wait for, such as **Checks failing**, **Changes
-requested**, **Conflicts with …** or **Awaiting review**. It reads **Approved**
-when the reviewers approved the pull request and nothing else blocks it. The tag
-catches up with GitHub within about a minute.
+requested**, **Conflicts with …** or **Awaiting review**. When nothing is left to
+fix or wait for, it reads **Approved**, or **Open** if nobody had to review the
+pull request. The tag catches up with GitHub within about a minute.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3bcd025f-09ca-4e8d-baae-00d237bfd08f/-/format/auto/-/quality/smart/pull-request-status-light.png" alt="Changes view with the tag #7 · Checks failing next to the View pull request button" />
@@ -387,7 +387,9 @@ What happens after the merge depends on who created the branch:
 
 If the repository is connected [over SSH or HTTP][ref-connect-other-git], you
 create the pull request on the page of its host: GitLab, Bitbucket, Azure DevOps
-or GitHub. Cube doesn't show the pull request's status.
+or GitHub. Cube doesn't show the pull request's status. If you don't see the
+buttons described here, check [Limitations](#limitations) for the hosts that Cube
+can't link to.
 
 Cube can't read the branch protection on these connections. To have Cube ask for
 a pull request, turn off **Allow merging to this branch**.
