@@ -168,10 +168,10 @@ uses the URL-safe alphabet (`-` and `_`), lacks the trailing `=`, or contains
 line breaks. Generate it again with `openssl rand -base64 32` and paste the
 output as is.
 
-### Queries fail with "Invalid Parquet file in unencrypted mode"
+### Queries fail with "Parquet file has an encrypted footer"
 
 ```text
-Invalid Parquet file in unencrypted mode.  File is encrypted
+Parquet file has an encrypted footer but decryption properties were not provided
 ```
 
 You dropped all keys, but the query needs a partition that was encrypted with
