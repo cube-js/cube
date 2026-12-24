@@ -323,8 +323,8 @@ permission to edit the data model.
 {/* TODO: screenshot — Build job page of a failed build with Status, Scheduled, the Logs tab and the Trigger build and deploy button */}
 
 To check the latest build of a branch from a script, for example in CI, get its
-build status. Without a branch, it reports the branch your API key or CLI login
-has open in development mode, or the deploy branch if none is open:
+build status. Without a branch, it reports the branch that you, or the API key's
+owner, have open in Cube, or the deploy branch if none is open:
 
 <Tabs>
 <Tab title="CLI">
@@ -370,8 +370,9 @@ To read the latest log lines of a deployment from a script:
 cube logs DEPLOYMENT_ID
 ```
 
-By default, the output comes from the production instances. Pass `--source dev`
-to read the development environments instead. `--pod` limits the output to one
+By default, the output comes from the production instances. To read the logs of
+the branch you have open in Cube, or of a deployment with no running production
+instance, pass `--source dev`. `--pod` limits the output to one production
 instance and `-c` to one container. See [`logs`][ref-cli-logs] in the CLI reference.
 
 </Tab>
@@ -383,9 +384,10 @@ curl \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/logs?source=production"
 ```
 
-Without `source`, the response merges the production instances and the
-development environments. See [Recent runtime logs][ref-api-logs] in the API
-reference.
+To get the logs of the branch that the API key's owner has open in Cube, or of a
+deployment with no running production instance, pass `source=dev`. Without
+`source`, the response merges both. See [Recent runtime logs][ref-api-logs] in
+the API reference.
 
 </Tab>
 </Tabs>

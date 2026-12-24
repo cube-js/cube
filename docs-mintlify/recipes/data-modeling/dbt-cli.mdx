@@ -171,7 +171,8 @@ deployment to CLI deploy mode once:
 cube deployments update "$DEPLOYMENT_ID" -d '{"deployMode":"cli"}'
 ```
 
-Then, on every run, regenerate the cubes in your project directory and deploy it:
+Then, on every run, regenerate the cubes in your project directory and deploy it. Set
+`DEPLOY_BRANCH` to the `deployBranchName` that `cube deployments settings` shows:
 
 ```bash
 set -euo pipefail
@@ -183,7 +184,7 @@ for project in sales finance; do
 done
 
 cube deploy "$DEPLOYMENT_ID" --directory . -m "Regenerate dbt cubes"
-cube deployments build-status "$DEPLOYMENT_ID" --wait
+cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEPLOY_BRANCH" --wait
 cube validate "$DEPLOYMENT_ID"
 ```
 
