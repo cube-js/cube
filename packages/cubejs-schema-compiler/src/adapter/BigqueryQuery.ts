@@ -89,10 +89,17 @@ export class BigqueryQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const [intervalFormatted, timeUnit] = this.formatInterval(interval);
     const beginOfTime = this.dateTimeCast('\'1970-01-01T00:00:00\'');
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    const sourceTs = this.dateTimeCast(source);
+    // DATETIME_DIFF counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `DATETIME_DIFF(${sourceTs}, ${originTs}, ${timeUnit})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+        IF(DATETIME_ADD(${originTs}, INTERVAL ${boundariesCrossed} ${timeUnit}) > ${sourceTs}, 1, 0))`;
 
-    return `(${this.dateTimeCast(`'${origin}'`)} + INTERVAL ${intervalFormatted} *
+    return `(${originTs} + INTERVAL ${intervalFormatted} *
       CAST(FLOOR(
-        DATETIME_DIFF(${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)}, ${timeUnit}) /
+        ${wholeUnitsElapsed} /
         DATETIME_DIFF(${beginOfTime} + INTERVAL ${intervalFormatted}, ${beginOfTime}, ${timeUnit})
       ) AS INT64))`;
   }
@@ -343,6 +350,10 @@ export class BigqueryQuery extends BaseQuery {
     return `HLL_COUNT.MERGE(${sql})`;
   }
 
+  public hllMergeOnly(sql: string) {
+    return `HLL_COUNT.MERGE_PARTIAL(${sql})`;
+  }
+
   public countDistinctApprox(sql: string) {
     return `APPROX_COUNT_DISTINCT(${sql})`;
   }
@@ -380,6 +391,8 @@ export class BigqueryQuery extends BaseQuery {
     delete templates.functions.WIDTH_BUCKET;
     templates.expressions.binary = '{% if op == \'%\' %}MOD({{ left }}, {{ right }}){% else %}({{ left }} {{ op }} {{ right }}){% endif %}';
     templates.expressions.interval = 'INTERVAL {{ interval }}';
+    // TIMESTAMP ± INTERVAL rejects month parts (years render as months); DATETIME arithmetic accepts them
+    templates.expressions.timestamp_interval = '{% if \'MONTH\' in interval %}TIMESTAMP(CAST({{ timestamp }} AS DATETIME) {{ op }} {{ interval }}){% else %}({{ timestamp }} {{ op }} {{ interval }}){% endif %}';
     // BigQuery `/` on INT64 operands returns FLOAT64; DIV() is integer division
     // truncating toward zero, matching PostgreSQL (DIV(12, -7) = -1)
     templates.expressions.int_division = 'DIV({{ left }}, {{ right }})';

@@ -3,6 +3,56 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+### Bug Fixes
+
+- **schema-compiler:** Apply access policies to members read in sub-query join conditions ([#14336](https://github.com/cube-js/cube/issues/14336)) ([05562cc](https://github.com/cube-js/cube/commit/05562cce44e4eaad89e27d98709b40eacbefafde))
+
+### Features
+
+- **schema-compiler:** Fall back to the data source outside a rollup's build range ([#13981](https://github.com/cube-js/cube/issues/13981)) ([dce0881](https://github.com/cube-js/cube/commit/dce088177ef393fd4ec6094466103947d6118898))
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+**Note:** Version bump only for package @cubejs-backend/schema-compiler
+
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+### Bug Fixes
+
+- **server-core:** Allow views whose join path crosses a cube with hidden join keys ([#13386](https://github.com/cube-js/cube/issues/13386)) ([0271ea2](https://github.com/cube-js/cube/commit/0271ea2aac38ff419f4a7d68ddb2f6984723c437))
+- **tesseract:** Count each shared dimension remap along its own join path ([#14036](https://github.com/cube-js/cube/issues/14036)) ([b5698a6](https://github.com/cube-js/cube/commit/b5698a674acb009f6fe9d1622285edf810419e3a))
+
+### Features
+
+- **schema-compiler:** Allow default filters on shared view dimensions ([#14047](https://github.com/cube-js/cube/issues/14047)) ([4711140](https://github.com/cube-js/cube/commit/47111406788e503f6e0522d51e4522074761c533))
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+**Note:** Version bump only for package @cubejs-backend/schema-compiler
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **playground:** Start the Rollup Designer on the format of the cube's file ([#13888](https://github.com/cube-js/cube/issues/13888)) ([89aeb88](https://github.com/cube-js/cube/commit/89aeb88436c36163c8e62df860b0354027df7cc0))
+- **schema-compiler:** Keep the HLL sketch in a rolling window's leaf over Snowflake, BigQuery and Presto rollups ([#12935](https://github.com/cube-js/cube/issues/12935)) ([b83c855](https://github.com/cube-js/cube/commit/b83c85599ca1d9fda1d053db3be80657db424ab1))
+- **schema-compiler:** Start custom granularity buckets at or before their rows ([#13920](https://github.com/cube-js/cube/issues/13920)) ([e31b1a6](https://github.com/cube-js/cube/commit/e31b1a6cd54ba76ed2e126482b2a9d4c6784aad2))
+- **server-core:** Answer Query Compatibility in the Rollup Designer instead of returning 500 ([#13887](https://github.com/cube-js/cube/issues/13887)) ([b920239](https://github.com/cube-js/cube/commit/b9202390a38fb9097d4ad7fbc6485112bacd7dc3))
+- **tesseract:** Apply calendar time shifts in joins that reference the calendar date at a granularity ([#13919](https://github.com/cube-js/cube/issues/13919)) ([3c91bad](https://github.com/cube-js/cube/commit/3c91bad11e9977b6982bdfdfc2e6a0d75e4e9b71)), closes [#13875](https://github.com/cube-js/cube/issues/13875)
+- **tesseract:** Keep filter.exclude and keep_only from narrowing OR filter groups ([#12902](https://github.com/cube-js/cube/issues/12902)) ([2c196aa](https://github.com/cube-js/cube/commit/2c196aab3322819f131b2967036b665ffd8af70e))
+
+### Features
+
+- **server-core:** Apply access policies inside sub-query dimensions ([#13916](https://github.com/cube-js/cube/issues/13916)) ([037301a](https://github.com/cube-js/cube/commit/037301ad4221552c258d7f5ab11010aaa44a7faa))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+### Bug Fixes
+
+- **tesseract:** Push FILTER_PARAMS down through join aliases ([#13467](https://github.com/cube-js/cube/issues/13467)) ([c3d4d66](https://github.com/cube-js/cube/commit/c3d4d66b075e73e4b2567365bcf03ca081f7d743))
+
 ## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
 
 **Note:** Version bump only for package @cubejs-backend/schema-compiler

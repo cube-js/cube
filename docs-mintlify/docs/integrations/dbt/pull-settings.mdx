@@ -36,16 +36,19 @@ Go to **Settings → Data sources**, click **Edit** on the default data source, 
 expand **dbt project (optional) → Pull options**. Change the options, then click
 **Save dbt settings**. The next pull uses them.
 
-{/* TODO: screenshot — Pull options section of the dbt project card, with Path, Name prefix, Title prefix, Model selector and the option checkboxes */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b216676b-43e0-4a3d-9735-8aa8e64246df/-/format/auto/-/quality/smart/dbt-pull-options-light.png" alt="Pull options section of the dbt project card with the Path, Name prefix, Title prefix and Model selector fields and the first option checkboxes" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2cc65484-3074-4e72-95b5-ab90f0ad7b45/-/format/auto/-/quality/smart/dbt-pull-options-dark.png" alt="Pull options section of the dbt project card with the Path, Name prefix, Title prefix and Model selector fields and the first option checkboxes" />
+</Frame>
 
 | Option | Default | What it does |
 | --- | --- | --- |
 | **Path** | `/model/cubes/dbt` | The folder the cube files are written to. Each pull replaces the files directly in it, never in its subfolders. The default follows your data model folder, if you changed it. |
 | **Name prefix** | `dbt_` | Added to each cube's name and file name. |
 | **Title prefix** | `(dbt) ` | Added to each cube's title. |
-| **Model selector** | Empty | **Git source only.** A dbt selector, in `dbt ls --select` syntax, that limits which models are pulled, such as `tag:cube` or `marts.*`. Empty pulls all models. |
-| **Only pull marts** | Off | Pulls only the models whose path starts with **Marts folder**. |
-| **Marts folder** | `marts` | The path prefix that **Only pull marts** keeps. Shown when that option is on. |
+| **Model selector** | Empty | **Git source only.** A dbt selector, in `dbt ls --select` syntax, that limits which models are pulled, such as `tag:cube` or `marts.*`. Empty pulls all models. A [versioned model](/docs/integrations/dbt/generated-cubes#versioned-models) is pulled when the selector picks its latest version. Select it by the model's name, such as `dim_customers`, so its cube follows the latest version. A selector that names a version, such as `dim_customers.v2`, pulls nothing for that model once that version isn't the latest. The model's cube then keeps pointing at the version you named. |
+| **Only pull marts** | Off | Pulls only the models in **Marts folder**. |
+| **Marts folder** | `marts` | The folder that **Only pull marts** keeps, relative to your dbt models folder, such as `marts` or `marts/core`. It matches whole folder names: `marts` keeps `marts/` and `marts/core/`, not `marts_legacy/`. Shown when that option is on. |
 | **Add default count measures** | On | Adds a `count` measure to every cube, and a sum measure for numeric columns whose names suggest an amount (see [Measures](/docs/integrations/dbt/generated-cubes#measures)). |
 | **Import dbt semantic metrics** | Off | Turns supported dbt metrics into measures. See [Import dbt semantic metrics](#import-dbt-semantic-metrics). |
 | **Auto-detect primary keys from column names** | On | Marks a key column by its name when dbt declares no key. See [Primary keys](#primary-key-detection). |
@@ -158,10 +161,10 @@ which reads column types from the warehouse:
 
 - **It connects to your warehouse,** unlike the rest of the pull, so the models
   must be built.
-- **It works on Snowflake, Amazon Redshift, PostgreSQL and ClickHouse.** On other
-  warehouses, the pull skips it.
+- **It works on Snowflake, Amazon Redshift, PostgreSQL, ClickHouse and Trino.**
+  On other warehouses, the pull skips it.
 - **It never fails the pull.** If the catalog can't be generated or read, the
-  pull continues with declared and name-based types.
+  pull continues with the other sources listed above.
 
 A manifest upload runs no dbt, so it can't read the catalog. Declare
 `data_type` in dbt for those pulls.
@@ -186,6 +189,10 @@ cubes:
 The pull imports a metric only if Cube can reproduce it exactly:
 
 - It's a `simple` metric over one semantic model.
+- The semantic model's dbt model gets a cube. A model that's ephemeral, or a
+  version of a [versioned
+  model](/docs/integrations/dbt/generated-cubes#versioned-models) other than the
+  latest, doesn't.
 - Its aggregation is `sum`, `average`, `min`, `max` or `count_distinct` over one
   column of the model, or `count` with `expr: 1`. The column must be listed in
   the model's `columns:`.
@@ -202,6 +209,13 @@ If a metric that an earlier pull imported can no longer be imported, the pull
 stops before writing any files, so a measure that dashboards use doesn't
 disappear. Its error lists the metrics. Make them importable in dbt, or delete
 their measures from the generated files, then pull again.
+
+The exception is a metric whose semantic model's dbt model no longer gets a
+cube, because you made it ephemeral or made a newer version the latest. The pull
+drops that metric's measure and goes on, so check the views and dashboards that
+use it. To keep the measure, materialize the model as a table or view, or
+reference the model without a version, `ref('dim_customers')`, so the semantic
+model follows the latest version.
 
 ## Cube visibility
 
@@ -280,6 +294,11 @@ Without the variable, `dbt deps` fails in the pull.
 In **Settings → Environment variables**, add the variable, such as
 `DBT_PACKAGES_TOKEN`, if it isn't there yet.
 
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 </Step>
 
 <Step title="Select it in the dbt settings">
@@ -287,7 +306,10 @@ In **Settings → Environment variables**, add the variable, such as
 In the dbt project card, expand **Environment variables**, select the variable
 in **Variables**, and click **Save dbt settings**.
 
-{/* TODO: screenshot — Environment variables section of the dbt project card with a variable selected in the Variables picker */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7c5ec2bb-fe86-4011-a195-dd5a2c9cac70/-/format/auto/-/quality/smart/dbt-env-variables-light.png" alt="Environment variables section of the dbt project card with DBT_PACKAGES_TOKEN selected in the Variables picker" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d858c4c7-5ef5-49de-8134-358b2330af07/-/format/auto/-/quality/smart/dbt-env-variables-dark.png" alt="Environment variables section of the dbt project card with DBT_PACKAGES_TOKEN selected in the Variables picker" />
+</Frame>
 
 </Step>
 
@@ -309,8 +331,8 @@ This section applies only to the Git source. For a manifest upload,
 your pipeline's dbt version produces the manifest.
 
 A pull runs dbt Core 1.12.3 with the adapter for your warehouse. To run the
-version your dbt project is built with, set `DBT_SANDBOX_VERSION` in **Settings →
-Environment variables**:
+version your dbt project is built with, set `DBT_SANDBOX_VERSION` in [**Settings →
+Environment variables**](#pass-environment-variables-to-dbt):
 
 ```text
 DBT_SANDBOX_VERSION=1.9.2

@@ -617,6 +617,96 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     tokenizer.open_line_comment
 }
 
+/// Returns `true` if a `SqlCall` template reads nothing but its placeholders, so
+/// it can be evaluated where no table column is in scope. Any word that is not a
+/// keyword, a type name or a call over a dependency is taken for a column.
+pub fn template_reads_only_placeholders(template: &str) -> bool {
+    const KEYWORDS: &[&str] = &["NULL", "TRUE", "FALSE", "DISTINCT", "INTERVAL"];
+    let tokens = tokenize_all(template);
+    let kind_at = |i: usize| tokens.get(i).map(|t| t.kind);
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = &tokens[i];
+        match tok.kind {
+            // The type of `CAST(x AS <words>)`: the words must close the call.
+            TokenKind::Word if tok.text.eq_ignore_ascii_case("AS") => {
+                let mut end = i + 1;
+                while kind_at(end) == Some(TokenKind::Word) {
+                    end += 1;
+                }
+                if end == i + 1 || kind_at(end) != Some(TokenKind::Close(')')) {
+                    return false;
+                }
+                i = end;
+                continue;
+            }
+            TokenKind::Word => {
+                let is_call = kind_at(i + 1) == Some(TokenKind::Open('('))
+                    && call_reads_a_dependency(&tokens, i + 1);
+                if !(is_call
+                    || is_operator_keyword(tok.text)
+                    || is_case_keyword(tok.text)
+                    || matches_any_keyword(tok.text, KEYWORDS))
+                {
+                    return false;
+                }
+            }
+            // The type of `x::<word>`.
+            TokenKind::CastOp => {
+                if kind_at(i + 1) != Some(TokenKind::Word) {
+                    return false;
+                }
+                i += 1;
+            }
+            TokenKind::QuotedIdent
+            | TokenKind::Dot
+            | TokenKind::Semicolon
+            | TokenKind::OpaqueBraces
+            | TokenKind::Unknown => return false,
+            TokenKind::Placeholder { kind, .. } => {
+                if matches!(
+                    kind,
+                    PlaceholderKind::FilterParam | PlaceholderKind::FilterGroup
+                ) {
+                    return false;
+                }
+            }
+            TokenKind::Number
+            | TokenKind::StringLit
+            | TokenKind::Param
+            | TokenKind::Open(_)
+            | TokenKind::Close(_)
+            | TokenKind::Comma
+            | TokenKind::Operator => {}
+        }
+        i += 1;
+    }
+    true
+}
+
+// A call with no dependency among its arguments, such as `COUNT(*)`, reads the
+// rows it is evaluated over rather than the values it is given.
+fn call_reads_a_dependency(tokens: &[Token<'_>], open: usize) -> bool {
+    let mut depth = 0usize;
+    for tok in &tokens[open..] {
+        match tok.kind {
+            TokenKind::Open(_) => depth += 1,
+            TokenKind::Close(_) => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            TokenKind::Placeholder {
+                kind: PlaceholderKind::Arg,
+                ..
+            } => return true,
+            _ => {}
+        }
+    }
+    false
+}
+
 // ---------- Template analyzer: compile-time placeholder contexts ----------
 
 /// Analyses an `SqlCall` template and returns, for each `{arg:N}` index present,
@@ -1198,5 +1288,50 @@ mod tests {
     fn multiple_occurrences_merge_with_or() {
         // One occurrence safe, another unsafe — overall must be unsafe.
         assert!(is_unsafe("FN({arg:0}) + {arg:0}", 0));
+    }
+
+    #[test]
+    fn reads_only_placeholders() {
+        assert!(template_reads_only_placeholders(
+            "{arg:0} / NULLIF({arg:1}, 0)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "ROUND(100.0 * {arg:0} / NULLIF({arg:1}, 0), 2)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CASE WHEN {arg:0} IS NULL THEN 'none' ELSE {arg:1} END"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CAST({arg:0} AS DOUBLE PRECISION) / {arg:1}::numeric"
+        ));
+    }
+
+    #[test]
+    fn reads_columns() {
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(MAX(amount), 0)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "COUNT(*) FILTER (WHERE answered)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / {arg:1}.amount"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} + \"amount\""));
+        assert!(!template_reads_only_placeholders("{arg:0} + {fp:0}"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0}::boolean AND answered"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "CAST({arg:0} AS INT) + CAST(amount AS INT)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} AS amount"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(COUNT(*), 0)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} / SUM(1)"));
+        assert!(!template_reads_only_placeholders(
+            "ROUND({arg:0} / COUNT(1), 2)"
+        ));
     }
 }

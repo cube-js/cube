@@ -10,7 +10,7 @@ use datafusion::arrow::buffer::ScalarBuffer;
 use datafusion::arrow::datatypes::{DataType, IntervalUnit, TimeUnit};
 use datafusion::error::DataFusionError;
 use datafusion::logical_expr::function::AccumulatorArgs;
-use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyInfo};
+use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
 use datafusion::logical_expr::{
     AggregateUDF, AggregateUDFImpl, Expr, ScalarUDF, ScalarUDFImpl, Signature, TypeSignature,
     Volatility, TIMEZONE_WILDCARD,
@@ -18,7 +18,6 @@ use datafusion::logical_expr::{
 use datafusion::physical_plan::{Accumulator, ColumnarValue};
 use datafusion::scalar::ScalarValue;
 use serde_derive::{Deserialize, Serialize};
-use std::any::Any;
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -70,7 +69,7 @@ pub fn aggregate_kind_by_name(n: &str) -> Option<CubeAggregateUDFKind> {
 // The rest of the file are implementations of the various functions that we have.
 // TODO: add custom type and use it instead of `Binary` for HLL columns.
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 struct Now {
     signature: Signature,
 }
@@ -90,10 +89,6 @@ impl Now {
 impl ScalarUDFImpl for Now {
     fn name(&self) -> &str {
         "NOW"
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 
     fn signature(&self) -> &Signature {
@@ -135,7 +130,7 @@ impl ScalarUDFImpl for Now {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 struct UnixTimestamp {
     signature: Signature,
 }
@@ -154,10 +149,6 @@ impl UnixTimestamp {
 impl ScalarUDFImpl for UnixTimestamp {
     fn name(&self) -> &str {
         "unix_timestamp"
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 
     fn signature(&self) -> &Signature {
@@ -198,14 +189,15 @@ impl ScalarUDFImpl for UnixTimestamp {
     fn simplify(
         &self,
         _args: Vec<Expr>,
-        info: &dyn SimplifyInfo,
+        info: &SimplifyContext,
     ) -> datafusion::common::Result<ExprSimplifyResult> {
-        let unix_time = info
-            .execution_props()
-            .query_execution_start_time
-            .timestamp();
+        let Some(start_time) = info.query_execution_start_time() else {
+            return Ok(ExprSimplifyResult::Original(_args));
+        };
+        let unix_time = start_time.timestamp();
         Ok(ExprSimplifyResult::Simplified(Expr::Literal(
             ScalarValue::Int64(Some(unix_time)),
+            None,
         )))
     }
 }
@@ -214,23 +206,23 @@ fn interval_dt_duration(interval_days: i32, interval_nanos: i64) -> Duration {
     Duration::days(interval_days as i64) + Duration::nanoseconds(interval_nanos)
 }
 
+fn add_months(dt: NaiveDateTime, months: i32) -> Option<NaiveDateTime> {
+    if months >= 0 {
+        dt.checked_add_months(Months::new(months as u32))
+    } else {
+        dt.checked_sub_months(Months::new(months.unsigned_abs()))
+    }
+}
+
 fn calc_intervals(start: NaiveDateTime, end: NaiveDateTime, interval: i32) -> i32 {
-    let years_diff = end.year() - start.year();
-    let months_diff = end.month() as i32 - start.month() as i32;
-    let mut total_months = years_diff * 12 + months_diff;
-
-    if total_months > 0 && end.day() < start.day() {
-        total_months -= 1; // If the day in the final date is less, reduce by 1 month
+    let mut whole_months =
+        (end.year() - start.year()) * 12 + end.month() as i32 - start.month() as i32;
+    // Compare against the clamped step: from a 31st origin, Nov 30 is a whole month past Oct 31.
+    if add_months(start, whole_months).map_or(false, |step| step > end) {
+        whole_months -= 1;
     }
 
-    let rem = months_diff % interval;
-    let mut num_intervals = total_months / interval;
-
-    if num_intervals < 0 && rem == 0 && end.day() < start.day() {
-        num_intervals -= 1;
-    }
-
-    num_intervals
+    whole_months.div_euclid(interval)
 }
 
 /// Calculate date_bin timestamp for source date for year-month interval
@@ -290,7 +282,7 @@ fn calc_bin_timestamp_dt(
     nearest_timestamp
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 struct DateBin {
     signature: Signature,
 }
@@ -316,15 +308,13 @@ impl DateBin {
                     ]),
                 ]),
                 volatility: Volatility::Immutable,
+                parameter_names: None,
             },
         }
     }
 }
 
 impl ScalarUDFImpl for DateBin {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
     fn name(&self) -> &str {
         "date_bin"
     }
@@ -334,7 +324,11 @@ impl ScalarUDFImpl for DateBin {
     fn return_type(&self, _arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
         Ok(DataType::Timestamp(TimeUnit::Nanosecond, None))
     }
-    fn invoke(&self, inputs: &[ColumnarValue]) -> Result<ColumnarValue, DataFusionError> {
+    fn invoke_with_args(
+        &self,
+        args: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> Result<ColumnarValue, DataFusionError> {
+        let inputs = &args.args[..];
         assert_eq!(inputs.len(), 3);
         let interval = match &inputs[0] {
             ColumnarValue::Scalar(i) => i.clone(),
@@ -517,7 +511,7 @@ impl ScalarUDFImpl for DateBin {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 struct DateAddSub {
     is_add: bool,
     signature: Signature,
@@ -560,6 +554,7 @@ impl DateAddSub {
                     ]),
                 ]),
                 volatility: Volatility::Immutable,
+                parameter_names: None,
             },
         }
     }
@@ -581,9 +576,6 @@ impl DateAddSub {
 }
 
 impl ScalarUDFImpl for DateAddSub {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
     fn name(&self) -> &str {
         self.name_static()
     }
@@ -605,7 +597,11 @@ impl ScalarUDFImpl for DateAddSub {
             ))),
         }
     }
-    fn invoke(&self, inputs: &[ColumnarValue]) -> Result<ColumnarValue, DataFusionError> {
+    fn invoke_with_args(
+        &self,
+        args: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> Result<ColumnarValue, DataFusionError> {
+        let inputs = &args.args[..];
         use datafusion::arrow::compute::kernels::numeric::add;
         use datafusion::arrow::compute::kernels::numeric::sub;
         assert_eq!(inputs.len(), 2);
@@ -620,7 +616,7 @@ impl ScalarUDFImpl for DateAddSub {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub(crate) struct HllCardinality {
     signature: Signature,
 }
@@ -646,9 +642,6 @@ impl HllCardinality {
 }
 
 impl ScalarUDFImpl for HllCardinality {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
     fn name(&self) -> &str {
         Self::static_name()
     }
@@ -658,7 +651,11 @@ impl ScalarUDFImpl for HllCardinality {
     fn return_type(&self, _arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
         Ok(Self::static_return_type())
     }
-    fn invoke(&self, args: &[ColumnarValue]) -> Result<ColumnarValue, DataFusionError> {
+    fn invoke_with_args(
+        &self,
+        args: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> Result<ColumnarValue, DataFusionError> {
+        let args = &args.args[..];
         assert_eq!(args.len(), 1);
         let sketches = args[0].clone().into_array(1)?;
         let sketches = sketches
@@ -686,7 +683,7 @@ impl ScalarUDFImpl for HllCardinality {
     }
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 pub(crate) struct HllMergeUDF {
     signature: Signature,
 }
@@ -701,10 +698,6 @@ impl HllMergeUDF {
 impl AggregateUDFImpl for HllMergeUDF {
     fn name(&self) -> &str {
         return "merge";
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
     }
 
     fn signature(&self) -> &Signature {
@@ -839,7 +832,7 @@ pub fn read_sketch(data: &[u8]) -> Result<Hll, DataFusionError> {
     return Hll::read(&data).map_err(|e| DataFusionError::Execution(e.message));
 }
 
-#[derive(Debug)]
+#[derive(Debug, PartialEq, Eq, Hash)]
 struct ConvertTz {
     signature: Signature,
 }
@@ -853,15 +846,13 @@ impl ConvertTz {
                     DataType::Utf8,
                 ]),
                 volatility: Volatility::Immutable,
+                parameter_names: None,
             },
         }
     }
 }
 
 impl ScalarUDFImpl for ConvertTz {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
     fn name(&self) -> &str {
         "convert_tz"
     }
@@ -871,7 +862,11 @@ impl ScalarUDFImpl for ConvertTz {
     fn return_type(&self, _arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
         Ok(DataType::Timestamp(TimeUnit::Nanosecond, None))
     }
-    fn invoke(&self, inputs: &[ColumnarValue]) -> Result<ColumnarValue, DataFusionError> {
+    fn invoke_with_args(
+        &self,
+        args: datafusion::logical_expr::ScalarFunctionArgs,
+    ) -> Result<ColumnarValue, DataFusionError> {
+        let inputs = &args.args[..];
         match (&inputs[0], &inputs[1]) {
             (
                 ColumnarValue::Scalar(ScalarValue::TimestampNanosecond(t, _)),
@@ -1011,4 +1006,37 @@ pub fn convert_tz_precomputed_shift(
         ScalarBuffer::<i64>::from(result),
         timestamps.nulls().map(|null_buffer| null_buffer.clone()),
     )))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bin_ym(interval: i32, source: &str, origin: &str) -> String {
+        let parse = |s: &str| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap();
+        let source = parse(source).and_utc().timestamp_nanos_opt().unwrap();
+        calc_bin_timestamp_ym(parse(origin), &source, interval)
+            .format("%Y-%m-%d %H:%M")
+            .to_string()
+    }
+
+    #[test]
+    fn year_month_bin_starts_at_or_before_its_row() {
+        // From a 31st origin, short months clamp their bucket start to the last day.
+        let origin = "2019-12-31 00:00";
+        assert_eq!(bin_ym(1, "2020-11-30 00:00", origin), "2020-11-30 00:00");
+        assert_eq!(bin_ym(1, "2020-02-29 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(1, "2020-03-30 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(1, "2019-11-30 00:00", origin), "2019-11-30 00:00");
+        assert_eq!(bin_ym(1, "2019-11-29 00:00", origin), "2019-10-31 00:00");
+        assert_eq!(bin_ym(2, "2020-02-29 00:00", origin), "2020-02-29 00:00");
+        assert_eq!(bin_ym(2, "2020-02-28 00:00", origin), "2019-12-31 00:00");
+        assert_eq!(bin_ym(2, "2019-12-30 00:00", origin), "2019-10-31 00:00");
+
+        // The time of day decides a row on the origin's day of month.
+        let origin = "2000-01-15 12:00";
+        assert_eq!(bin_ym(1, "2020-02-15 06:00", origin), "2020-01-15 12:00");
+        assert_eq!(bin_ym(1, "2020-02-15 12:00", origin), "2020-02-15 12:00");
+        assert_eq!(bin_ym(1, "1999-12-15 06:00", origin), "1999-11-15 12:00");
+    }
 }

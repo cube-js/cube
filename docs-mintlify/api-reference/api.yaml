@@ -32,6 +32,7 @@ tags:
   - name: Databricks Metric View Integration
   - name: Snowflake Semantic View Sync
   - name: Folders
+  - name: Folder Members
   - name: Reports
   - name: External Documents
   - name: Workbooks
@@ -50,6 +51,7 @@ tags:
   - name: Agents
   - name: Users
   - name: Users Admin
+  - name: User Groups
   - name: API Keys
   - name: Roles
   - name: User Attributes
@@ -191,7 +193,7 @@ paths:
         - in: query
           name: eventName
           required: false
-          description: Only events with this name.
+          description: Only events with this name, as the Audit log page shows it (for example `Logged in`).
           schema:
             type: string
         - in: query
@@ -218,6 +220,12 @@ paths:
 
 
           An API key scoped to specific deployments answers `403` here.
+
+
+          Use it to keep [audit log](/admin/monitoring/audit-log) events for compliance reviews or
+          to send them to a SIEM tool. An API key [limited to specific
+          endpoints](/admin/account-billing/api-keys#endpoint-scope) must include this one. For a
+          SIEM integration, use a key limited to this endpoint only.
   /api/v1/automation-settings:
     get:
       operationId: getAutomationSettings
@@ -300,26 +308,6 @@ paths:
                 items:
                   $ref: '#/components/schemas/CreationStep'
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -338,6 +326,8 @@ paths:
       summary: Get deployments
       tags:
         - Deployments
+      x-mint:
+        content: Lists the deployments you can access.
   /api/v1/deployments/{deploymentId}:
     delete:
       operationId: deleteDeployment
@@ -2044,7 +2034,7 @@ paths:
 
           Pass `filters`, `timeGrains` and `memberSwitchers` to render the board with specific
           control values, exactly as a scheduled notification does; omit them and the dashboard's
-          published defaults apply.
+          published defaults apply, or the draft's for a `workbookId` export.
 
 
           `format` and `layout` are the Format and Layout of the dashboard's Download settings. The
@@ -2082,6 +2072,15 @@ paths:
           built-in scheduled notification does — and `429` when there are already too many exports
           in flight for the identity being rendered as. Returns `503` when a `workbookId` export
           could not start for now; submit it again.
+
+
+          Passing none of `dashboardId`, `dashboardPublicId` and `workbookId`, or more than one,
+          returns `400`. A print version larger than the export size limit ends `failed`, with an
+          `error` that asks you to narrow the dashboard's filters.
+
+
+          Use `renderAs` for scheduled per-recipient reports: one API key produces a file scoped to
+          each person, in either layout.
   /api/v1/deployments/{deploymentId}/dashboard-exports/{jobId}:
     get:
       operationId: getExportStatus
@@ -2861,14 +2860,15 @@ paths:
           existing values. Passing the `[ENCRYPTED]` placeholder (the masked read value) is rejected
           — omit variables you do not intend to change. New variable names must be POSIX identifiers
           (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be resent
-          unchanged so a legacy name can still be updated or removed. A deployment connects to its
-          databases through these variables — there is no separate connections endpoint. The default
-          data source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`,
-          `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or
-          `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources are listed in
-          `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the
-          connection: a wrong value is accepted here and only fails when the deployment next
-          connects to the database.
+          unchanged so a legacy name can still be updated. This endpoint only adds or updates
+          variables by name: the Platform API cannot delete an environment variable. Remove a
+          variable in the Cube Cloud console. A deployment connects to its databases through these
+          variables — there is no separate connections endpoint. The default data source uses
+          `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`,
+          `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*`
+          families some drivers use. Additional data sources are listed in `CUBEJS_DATASOURCES` and
+          configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value
+          is accepted here and only fails when the deployment next connects to the database.
   /api/v1/deployments/{deploymentId}/environments:
     get:
       operationId: getDeploymentEnvironments
@@ -2891,26 +2891,6 @@ paths:
               - staging
               - development
         - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
           name: after
           schema:
             type: string
@@ -2929,6 +2909,11 @@ paths:
       summary: Get deployment environments
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Lists the environments of a deployment: production, the staging environment of each shared
+          branch that has one enabled, and your own development environment. Pass `type` to list one
+          kind.
   /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens:
     get:
       operationId: getDeploymentEnvironmentTokens
@@ -2943,26 +2928,6 @@ paths:
           required: true
           schema:
             type: integer
-        - in: query
-          name: offset
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
-        - in: query
-          name: limit
-          required: false
-          schema:
-            oneOf:
-              - minimum: 0
-                type: integer
-              - type: 'null'
-            type: integer
-            minimum: 0
         - in: query
           name: after
           schema:
@@ -2982,6 +2947,8 @@ paths:
       summary: Get deployment environment tokens
       tags:
         - Environments
+      x-mint:
+        content: Lists the tokens you created for the environment that haven't expired yet.
     post:
       operationId: createDeploymentEnvironmentToken
       parameters:
@@ -3012,6 +2979,14 @@ paths:
       summary: Create deployment environment token
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Creates a JWT for querying the environment through its [REST (JSON)
+          API](/reference/core-data-apis/rest-api), e.g., a branch's staging environment from CI.
+          Take the environment's `id` from [Get deployment
+          environments](/api-reference/environments/get-deployment-environments). The token carries
+          the security context only if you can edit the deployment, as [Query an environment from a
+          script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
   /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync:
     post:
       operationId: createDeploymentEnvironmentTokenForMetaSync
@@ -3043,6 +3018,34 @@ paths:
       summary: Create deployment environment token for meta sync
       tags:
         - Environments
+      x-mint:
+        content: >-
+          Creates a JWT for the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), for
+          integrations such as data catalogs and lineage tools that read the data model but don't
+          query data. The token always carries the `meta` scope, which reads metadata but can't
+          query data through the [REST (JSON) API](/reference/core-data-apis/rest-api).
+
+
+          The `security_context` selects the compiled data model under your multi-tenancy
+          configuration, and [data access policies](/docs/data-modeling/data-access-policies)
+          evaluate it to decide which members are visible. The token carries it only if you can edit
+          the deployment.
+
+
+          To also read [private cubes, views, and
+          members](/reference/core-data-apis/rest-api#private-cubes-and-members) and call [model
+          export](/api-reference/data/export-the-data-model), pass `"scopes": ["meta-private"]`. The
+          scope is granted to admins and, on an account that enforces [roles and
+          permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View
+          data model** permission on the deployment. For anyone else it is left out rather than
+          refused, so check `scopes` in the response. Any other scope you request is ignored.
+
+
+          With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
+          owner. So a personal key gets `meta-private` only if its owner has **View data model** on
+          the deployment, and data access policies hide from the token whatever they hide from that
+          user. The key must be scoped to this deployment or to all deployments. A dedicated user
+          for the integration keeps what the catalog sees independent of any one person's access.
   /api/v1/deployments/{deploymentId}/folders:
     get:
       operationId: getFolders
@@ -3058,6 +3061,15 @@ paths:
             oneOf:
               - minimum: 0
                 type: integer
+              - type: 'null'
+        - in: query
+          name: teamSpace
+          schema:
+            description: >-
+              `true` lists only team spaces, at every depth unless `parentId` is set; `false` lists
+              only plain folders.
+            oneOf:
+              - type: boolean
               - type: 'null'
         - in: query
           name: after
@@ -3092,12 +3104,18 @@ paths:
           created it or a folder above or inside it, or has been granted access to something inside
           it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders
           are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't
-          been granted access to doesn't surface the folders above it.
+          been granted access to doesn't surface the folders above it. Admins see every folder
+          outside the Trash.
 
 
-          This endpoint is not recursive — it returns a single level of the folder tree per call.
-          Use `parentId` to walk deeper, or `GET /folders/{folderId}/ancestors` to resolve a
-          breadcrumb path.
+          Except with `teamSpace=true`, this endpoint is not recursive — it returns a single level
+          of the folder tree per call. Use `parentId` to walk deeper, or `GET
+          /folders/{folderId}/ancestors` to resolve a breadcrumb path.
+
+
+          Pass `teamSpace=true` to list only team spaces. Without `parentId`, it lists every team
+          space the user can see, at any depth: each one's `parentId` says where it sits. Pass
+          `teamSpace=false` to list only plain folders.
 
 
           Results are returned in pages using cursor-based pagination: pass `first` to set the page
@@ -3143,6 +3161,13 @@ paths:
           additionally have **edit** or **manage** access to that parent folder.
 
 
+          Set `isTeamSpace: true` to create a team space, with an optional `description` of up to
+          1,000 characters. Admins create team spaces at the workspace root, and directly inside a
+          team space where they have **edit** access. Anyone with **manage** access to a team space
+          creates team spaces directly inside it. The caller becomes the owner, with **Full
+          access**; add members with `PUT /folders/{folderId}/members`.
+
+
           Folders can be nested up to a fixed maximum depth; exceeding it returns `400`.
   /api/v1/deployments/{deploymentId}/folders/{folderId}:
     delete:
@@ -3158,6 +3183,11 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
@@ -3171,16 +3201,27 @@ paths:
           Delete a folder from a deployment's workspace. Responds with `204 No Content` on success.
 
 
-          The folder must be empty of sub-folders: if it still has child folders, the request is
-          rejected with `400` — delete or move the sub-folders first.
+          Pass `trash=true` to move the folder to the Trash instead, with everything inside it:
+          sub-folders, workbooks with their dashboards, and explorations. They disappear from every
+          list until the folder is restored from the Trash, which brings back its place, contents
+          and sharing. Items inside that were already in the Trash stay there. Embedded sessions
+          ignore `trash` and always delete.
 
 
-          Content directly inside the folder (workbooks, dashboards, reports) is **not** deleted. It
-          is detached and returned to the workspace root.
+          Without `trash`, a folder that is already in the Trash is deleted permanently with
+          everything inside it, including items inside that went to the Trash on their own.
 
 
-          Requires **manage** access to the folder. Returns `404` if the folder does not exist or
-          belongs to a different deployment.
+          Without `trash`, an active folder must be empty of sub-folders: if it still has child
+          folders, including ones in the Trash, the request is rejected with `400` — delete or move
+          the sub-folders first. Content directly inside the folder (workbooks, dashboards, reports)
+          is **not** deleted. It is detached, unpinned and returned to the workspace root.
+
+
+          Requires **manage** access to the folder, and the right to delete everything inside it:
+          when the caller can't delete an item inside, such as a workbook their role can't edit, the
+          request is rejected with `403` naming those items, and nothing changes. Returns `404` if
+          the folder does not exist or belongs to a different deployment.
     put:
       operationId: updateFolder
       parameters:
@@ -3213,8 +3254,22 @@ paths:
         - Folders
       x-mint:
         content: >-
-          Update a folder's metadata — its `name` and/or its `position` among its siblings. Both
-          fields are optional; only the fields you send are changed.
+          Update a folder's metadata — its `name` and/or its `position` among its siblings — or make
+          it a team space. Every field is optional; only the fields you send are changed.
+
+
+          Set `isTeamSpace` to `true` to convert a folder to a team space, or to `false` to convert
+          a team space back to a folder. Converting changes nobody's access: a team space's members
+          are the people it's shared with. Converting needs **manage** access to the folder. At the
+          workspace root, only admins convert; inside a team space, anyone with **manage** access to
+          that team space does too. A team space sits at the workspace root or directly inside
+          another team space, and one that holds team spaces can't be converted back.
+
+
+          Set `description` to describe a team space, up to 1,000 characters; an empty string clears
+          it. It requires **manage** access, and a team space: send `isTeamSpace: true` in the same
+          request to convert a folder and describe it. Renaming a team space also requires
+          **manage** access.
 
 
           This endpoint does **not** move a folder to a different parent. To re-parent a folder, use
@@ -3261,6 +3316,190 @@ paths:
 
           Requires visibility access to the target folder. Returns `404` if the folder does not
           exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members:
+    get:
+      operationId: getFolderMembers
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderMembersListResponse'
+          description: ''
+      summary: List folder members
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          List the users and groups a folder or team space is shared with, and their levels: `VIEW`
+          (Can view), `EDIT` (Can edit) or `FULL` (Full access).
+
+
+          Each member's `level` is the highest they hold. `directLevel` is granted on this folder.
+          `inheritedLevel` comes from a folder above, named in `inheritedFrom`. When the folder is
+          shared with everyone in the organization, the list has a member with `type: organization`.
+          The owner of the folder has `isOwner: true` and Full access, and the owner of a folder
+          above has Full access inherited from it.
+
+
+          The list shows sharing, as the **Share** dialog does. It doesn't show admins, who see
+          every folder, access that comes from roles, or deactivated and external users.
+
+
+          Requires **read** access to the folder: a team space you see only on the way to something
+          inside it returns `403`. Returns `404` if the folder does not exist or belongs to a
+          different deployment.
+    put:
+      operationId: putFolderMember
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PutFolderMemberInput'
+        description: PutFolderMemberInput
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FolderMember'
+          description: ''
+      summary: Add or change a folder member
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Share a folder or team space with a user or a group, or change their level. Send `userId`
+          or `groupId`, and a `level`: `VIEW` (Can view), `EDIT` (Can edit) or `FULL` (Full access).
+          Find a group's id with `GET /api/v1/user-groups?search=`.
+
+
+          The call is safe to repeat: when the member already has the level, nothing changes and the
+          call succeeds. It returns the member as `GET /folders/{folderId}/members` lists them.
+
+
+          Sharing only adds access, so a level below what the member gets from a folder above is
+          refused with `400`, which names that folder. A higher level is allowed. Levels are per
+          member: access a user gets through a group or from everyone in the organization doesn't
+          count. A system group can only get `VIEW`.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `400` if the user or the
+          group does not exist, or the user is deactivated or external, and `404` if the folder does
+          not exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members/groups/{groupId}:
+    delete:
+      operationId: deleteFolderGroup
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: groupId
+          required: true
+          schema:
+            type: number
+      responses:
+        '204':
+          description: The group has no direct level on the folder.
+      summary: Remove a group from a folder
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Remove the level a group is granted directly on a folder or team space. Responds with `204
+          No Content`, also when the group has no level there and no access from elsewhere, so
+          cleaning up twice is safe.
+
+
+          Access that comes from a folder above can't be removed here: the request is refused with
+          `400`, which names that folder, also when the direct level was removed by an earlier call.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `404` if the folder does
+          not exist or belongs to a different deployment.
+  /api/v1/deployments/{deploymentId}/folders/{folderId}/members/users/{userId}:
+    delete:
+      operationId: deleteFolderUser
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: folderId
+          required: true
+          schema:
+            type: number
+        - in: path
+          name: userId
+          required: true
+          schema:
+            type: number
+      responses:
+        '204':
+          description: The user has no direct level on the folder.
+      summary: Remove a user from a folder
+      tags:
+        - Folder Members
+      x-mint:
+        content: >-
+          Remove the level a user is granted directly on a folder or team space. Responds with `204
+          No Content`, also when the user has no level there and no access from elsewhere, so
+          cleaning up twice is safe.
+
+
+          Access that comes from a folder above can't be removed here: the request is refused with
+          `400`, which names that folder, also when the direct level was removed by an earlier call.
+          Neither can the owner's Full access.
+
+
+          Requires **manage** access (Full access) to the folder. Returns `404` if the folder does
+          not exist or belongs to a different deployment.
   /api/v1/deployments/{deploymentId}/logs:
     get:
       operationId: logs
@@ -3953,11 +4192,12 @@ paths:
         content: >-
           API requests to the deployment, newest first. Covers the deployment's production API
           requests that queried data (REST, GraphQL, SQL and WebSocket), as the Query History page
-          in Cube Cloud shows them; requests to development branches and metadata calls are left
-          out. How far back it reaches is the deployment's Query History retention. Filters combine
-          with AND. A page holds up to 200 requests (100 by default). An `endCursor` keeps its first
-          page's filters: with `after`, the other filters are ignored. Open a request with `GET
-          …/query-history/requests/{id}` to see the SQL it generated.
+          in Cube shows them; requests to development branches and metadata calls are left out.
+          Requires `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll`
+          gets only their own requests. How far back it reaches is the deployment's Query History
+          retention. Filters combine with AND. A page holds up to 200 requests (100 by default). An
+          `endCursor` keeps its first page's filters: with `after`, the other filters are ignored.
+          Open a request with `GET …/query-history/requests/{id}` to see the SQL it generated.
   /api/v1/deployments/{deploymentId}/query-history/requests/{id}:
     get:
       operationId: getQueryHistoryRequest
@@ -3987,9 +4227,60 @@ paths:
         content: >-
           One API request with the SQL it generated, to the data source and to Cube Store, and how
           long each query waited and ran. Covers the deployment's production API requests that
-          queried data (REST, GraphQL, SQL and WebSocket), as the Query History page in Cube Cloud
-          shows them; requests to development branches and metadata calls are left out. How far back
-          it reaches is the deployment's Query History retention.
+          queried data (REST, GraphQL, SQL and WebSocket), as the Query History page in Cube shows
+          them; requests to development branches and metadata calls are left out. Requires `APMRead`
+          on the deployment. A caller who has it without `QueryHistoryReadAll` can open only their
+          own requests: another user's request returns `404`. How far back it reaches is the
+          deployment's Query History retention.
+  /api/v1/deployments/{deploymentId}/queryable-branches:
+    get:
+      operationId: listQueryableBranches
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryableBranchesListResponse'
+          description: ''
+      summary: List the branches the caller can query now
+      tags:
+        - Environments
+      x-mint:
+        content: >-
+          Lists the branches you can query now, for example to test a branch through the [REST
+          (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch
+          and the shared branches, without the deploy branch. Your dev branch is listed while you're
+          in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while
+          someone has it selected in Cube, or at any time once its [staging
+          environment](/admin/deployment/environments#keep-a-staging-environment-available) is
+          enabled.
+
+
+          Query a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not
+          URL-encoded. Take `deploymentUrl` from [Get
+          deployment](/api-reference/deployments/get-deployment).
+
+
+          Requires **Edit data model** or **Edit data model on dev branches** on the deployment.
   /api/v1/deployments/{deploymentId}/report-deliveries:
     get:
       operationId: getReportDeliveries
@@ -4564,14 +4855,28 @@ paths:
           required: true
           schema:
             type: number
+        - in: query
+          name: trash
+          required: false
+          schema:
+            type: boolean
       responses:
         '200':
           content:
             application/json: {}
           description: Successful response
+        '400':
+          description: '`trash=true` names a workbook tab, which only goes with its workbook.'
       summary: Delete report
       tags:
         - Reports
+      x-mint:
+        content: >-
+          Deletes the report permanently, which stays the default. Pass `trash=true` to move an
+          exploration (a report outside a workbook) to the Trash instead, where it can be restored;
+          a workbook tab is refused with `400`. Embedded sessions ignore `trash` and always delete
+          permanently. Requires **manage** access to an exploration, or **edit** access to its
+          workbook for a workbook tab.
     get:
       operationId: getReport
       parameters:
@@ -5252,9 +5557,9 @@ paths:
       x-mint:
         content: >-
           Pulls Snowflake Semantic Views into a Cube branch and returns a job ID to poll. Generated
-          files are committed to the branch. Requires SQL runner access; an OAuth token needs the
-          deployment.write scope. This is currently in preview — reach out to the Cube support team
-          to activate it for your account.
+          files are committed to the branch. Requires the **Edit data model** and **Query data
+          sources with SQL** permissions; an OAuth token needs the deployment.write scope. This is
+          currently in preview — reach out to the Cube support team to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}:
     delete:
       operationId: cancelSnowflakeSemanticViewPull
@@ -5402,8 +5707,10 @@ paths:
       x-mint:
         content: >-
           Queues a push of selected Cube views to Snowflake and returns a syncJobId for polling.
-          Requires SQL DDL access; an OAuth token needs the deployment.write scope. This is
-          currently in preview — reach out to the Cube support team to activate it for your account.
+          Requires the **Edit data model** and **Query data sources with SQL** permissions and the
+          **Enable DDL operations in SQL** configuration flag; an OAuth token needs the
+          deployment.write scope. This is currently in preview — reach out to the Cube support team
+          to activate it for your account.
   /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}:
     delete:
       operationId: cancelSnowflakeSemanticViewPush
@@ -6162,8 +6469,17 @@ paths:
           individual embed **tenants** it is shared with.
 
 
-          Embed access is a read-only share of the workbook with a system sharing group, so this is
-          scoped to the workbook that owns the dashboard. Requires **read** access to the workbook.
+          Embed access is a share of the workbook, so this is scoped to the workbook that owns the
+          dashboard. Requires **read** access to the workbook.
+
+
+          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
+          workbooks in the user's own embed tenant. With any other credential, it reaches only main
+          workspace workbooks. A workbook in an embed tenant is shared through its **General
+          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
+          its own tenant mean everyone in that tenant.
+
+
           Returns `404` if the workbook does not exist or belongs to a different deployment.
     put:
       operationId: updateEmbedAccess
@@ -6207,8 +6523,23 @@ paths:
           request; omit both targets to change only `allowEmbed`.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook or the named
-          embed tenant does not exist, and `400` if the request specifies no change or sets
+          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
+          workbooks in the user's own embed tenant. With any other credential, it reaches only main
+          workspace workbooks. A workbook in an embed tenant is shared through its **General
+          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
+          its own tenant mean everyone in that tenant. On such a workbook:
+
+
+          - an `embedTenantName` that names another tenant returns `400`;
+
+          - `"none"` also removes **General access** set in the share dialog;
+
+          - `"read"` never lowers **General access**.
+
+
+          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist.
+          For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed
+          tenant that does not exist. Returns `400` if the request specifies no change or sets
           `allowEmbed` on a workbook that has no published dashboard.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
@@ -6751,9 +7082,14 @@ paths:
           `REPORT`, `FOLDER`. Repeated references to the same item are collapsed, so the response
           holds exactly one entry per distinct item requested.
 
-          - `trash` — optional. When `true`, workbooks move to the Trash, where they can be
-          restored, instead of being deleted permanently. Reports and folders are always deleted.
+          - `trash` — optional. When `true`, workbooks and explorations (reports outside a workbook)
+          move to the Trash, where they can be restored, instead of being deleted permanently.
+          Workbook tabs are always deleted, and so are folders unless `trashFolders` is set.
           Embedded sessions always delete permanently.
+
+          - `trashFolders` — optional, with `trash`. When `true`, folders move to the Trash too,
+          each with everything inside it, and an item inside a folder of the same request goes with
+          that folder and shares its outcome. Without it, folders are deleted as described below.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -6769,14 +7105,19 @@ paths:
 
           An empty `failed` array means the whole batch applied. Items are deleted one at a time in
           the order given, each in its own transaction, so **deletions are not rolled back** when a
-          later item fails — the response is the record of what was applied. Deleting a folder does
-          not delete the workbooks, dashboards, and reports directly inside it: they are detached
-          and returned to the workspace root, matching `DELETE /folders/:folderId`.
+          later item fails — the response is the record of what was applied. Unless it moves to the
+          Trash, deleting an active folder does not delete the workbooks, dashboards, and reports
+          directly inside it: they are detached and returned to the workspace root, and a folder
+          already in the Trash is deleted permanently with everything inside, matching `DELETE
+          /folders/:folderId`.
 
 
           Access is checked per item with the same rules as the per-type delete endpoints:
-          **manage** access for a workbook or folder, and **edit** access plus the report-manage
-          permission for a report.
+          **manage** access for a workbook or an exploration; **edit** access to its workbook for a
+          workbook tab; and for a folder, **manage** access plus the right to delete each item
+          inside it. A folder that holds an item the caller can't delete, such as a workbook their
+          role can't edit, lands in `failed` with `403` naming those items, and stays with its
+          contents in place.
   /api/v1/deployments/{deploymentId}/workspace/bulk-move:
     post:
       operationId: bulkMoveWorkspaceObjects
@@ -6883,6 +7224,12 @@ paths:
           - `organizationLevel` — optional. Grants everyone in the organization this level. Omit it,
           or pass `null`, to leave organization-wide access unchanged.
 
+          - `shareId` — optional UUID. Each user the request shares an item with gets one inbox
+          notification listing the items they couldn't open before. Send the same `shareId` with
+          every request of a share you split, so they get one notification for all of it, and a new
+          one for each new share: requests with a `shareId` you already used add to that
+          notification.
+
 
           The request is rejected with `400`, before any item is shared, when:
 
@@ -6898,6 +7245,8 @@ paths:
 
           **Sharing only ever adds access.** A grantee who already holds a higher level on an item
           keeps it, and nobody's access is removed. Sharing a folder covers everything inside it.
+          Only items new to a user count toward their notification, so a share that only raises
+          their access sends them none.
 
 
           **This endpoint is partially successful.** It returns `200` whenever the request itself is
@@ -6948,7 +7297,9 @@ paths:
       x-mint:
         content: >-
           Move a workbook, report, or folder to folderId (null for root). Source and destination
-          permissions are checked, and a report's destination must be in the route deployment.
+          permissions are checked, and a report's destination must be in the route deployment. Only
+          admins move a team space to the root; a non-admin moving one into a team space also needs
+          **manage** access to that team space.
   /api/v1/email:
     post:
       operationId: sendEmail
@@ -7084,7 +7435,9 @@ paths:
 
           Lists the embed tenant's own groups (`embed_user_groups`), cursor-paginated, newest first,
           each with its member count. These are the groups an embed session references through
-          `tenantGroups`; the implicit `system:tenant:*` sharing group is not included.
+          `tenantGroups`; the implicit `system:tenant:*` sharing group is not included. An embed
+          tenant that does not exist lists as empty, and nothing is created: only the provisioning
+          endpoints create an embed tenant on demand.
     post:
       operationId: createGroup
       parameters:
@@ -7121,7 +7474,8 @@ paths:
           not start with `system:` (that prefix is reserved for platform-managed groups). The group
           is immediately usable as a `tenantGroups` entry when generating a creator-mode embed
           session, and reaches the data model as `system:tenant:{embedTenantName}:{name}`. Returns
-          `400` if the name is taken or reserved.
+          `400` if the name is taken or reserved. The embed tenant itself is created on demand, so
+          it need not exist yet.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}:
     delete:
       operationId: deleteGroup
@@ -7155,7 +7509,9 @@ paths:
 
 
           Deletes one of the embed tenant’s groups. Returns `400` while the group still has members
-          — remove them first — and `404` if the group does not exist in this tenant.
+          — remove them first — and `404` if the group does not exist in this tenant. Returns `404`
+          if no embed tenant has this name, and creates nothing: only the provisioning endpoints
+          create an embed tenant on demand.
     get:
       operationId: getGroup
       parameters:
@@ -7188,7 +7544,8 @@ paths:
 
 
           Returns one of the embed tenant’s groups with its member count, or `404` if no such group
-          exists in this tenant.
+          exists in this tenant. Returns `404` if no embed tenant has this name, and creates
+          nothing: only the provisioning endpoints create an embed tenant on demand.
     patch:
       operationId: updateGroup
       parameters:
@@ -7230,7 +7587,9 @@ paths:
           Updates a group’s description. The name is deliberately immutable: it is part of the
           security context an embed session carries (`system:tenant:{embedTenantName}:{name}`), so
           renaming would silently detach the data-model access policies written against it — create
-          a new group instead. Pass an empty `description` to clear it.
+          a new group instead. Pass an empty `description` to clear it. Returns `404` if no embed
+          tenant has this name, and creates nothing: only the provisioning endpoints create an embed
+          tenant on demand.
   /api/v1/embed-tenants/{embedTenantName}/groups/{id}/users:
     delete:
       operationId: removeGroupMembers
@@ -7275,7 +7634,8 @@ paths:
           membership is dropped; the users themselves and their other groups are left alone, and
           unlike adding, an unknown `externalId` is never provisioned. Idempotent: removing a user
           who is not a member is a no-op. Returns `204 No Content`, or `404` if the group does not
-          exist in this tenant.
+          exist in this tenant. Returns `404` if no embed tenant has this name, and creates nothing:
+          only the provisioning endpoints create an embed tenant on demand.
     get:
       operationId: getGroupMembers
       parameters:
@@ -7322,7 +7682,8 @@ paths:
 
           Lists the embed users that belong to a group, cursor-paginated, most recently added first.
           Each member carries both its numeric `id` and its `externalId`. Returns `404` if the group
-          does not exist in this tenant.
+          does not exist in this tenant. Returns `404` if no embed tenant has this name, and creates
+          nothing: only the provisioning endpoints create an embed tenant on demand.
     post:
       operationId: addGroupMembers
       parameters:
@@ -7368,7 +7729,8 @@ paths:
           `embedUserId` is a `404` instead. Memberships are added, never replaced: the user’s other
           groups — including the account-wide `groups` that drive data-model access — are left
           untouched. Idempotent: the response buckets every requested member into `addedMembers` or
-          `unchangedMembers`.
+          `unchangedMembers`. Returns `404` if no embed tenant has this name, and creates nothing:
+          only the provisioning endpoints create an embed tenant on demand.
   /api/v1/embed-tenants/{embedTenantName}/user:
     post:
       operationId: provisionEmbedUser
@@ -7467,7 +7829,9 @@ paths:
           the account — users provisioned before it was recorded come back without an `externalId`,
           though they stay addressable by it everywhere it is accepted as input. Use `search` to
           match a substring of the email or external id, or a complete external id, which resolves a
-          user even when the response cannot echo it back.
+          user even when the response cannot echo it back. An embed tenant that does not exist lists
+          as empty, and nothing is created: only the provisioning endpoints create an embed tenant
+          on demand.
     post:
       operationId: provisionEmbedUsers
       parameters:
@@ -7545,15 +7909,21 @@ paths:
 
 
           Access is authorized against the embed user: the dashboard is returned when the user owns
-          its workbook, has been granted workbook access (folder-based or direct), holds
-          `EmbedDashboardRead` on the dashboard, or when it has been shared with all embed users
-          (creator-mode flow). Returns `404` if the dashboard does not exist or is not visible to
-          the caller.
+          its workbook or has been granted workbook access (folder-based or direct). Outside Creator
+          Mode, a session generated with `externalId` can also read the dashboard it names in
+          `publicDashboardId`, or every dashboard if it doesn't pass `publicDashboardId`. A Creator
+          Mode session can also read a dashboard shared with all embed users or with the session's
+          embed tenant. Returns `404` if the dashboard does not exist, is in the Trash or has no
+          published version. A Creator Mode session also gets `404` for a main-workspace dashboard
+          that isn't shared with all embed users or with the session's embed tenant. Any other
+          dashboard the session can't read returns `403`, including one outside the session's
+          `publicDashboardId`.
 
 
-          Signed embedding additionally requires the dashboard to have "Allow signed embedding"
-          enabled; the trusted screenshoter and creator-mode session flows are exempt. Returns `403`
-          when embedding is not permitted for the dashboard.
+          Signed embedding additionally requires the dashboard to have **Allow signed embedding**
+          turned on. Creator Mode sessions are exempt, and so are PNG and PDF renders of the
+          dashboard, such as downloads and deliveries. Returns `403` when embedding is not permitted
+          for the dashboard.
     patch:
       operationId: updateDashboardEmbedding
       parameters:
@@ -7585,15 +7955,16 @@ paths:
           key, embed JWT, or any bearer token) must belong to a user with the admin role.
 
 
-          Sets the dashboard's "Allow signed embedding" flag (`allowEmbed`), which gates the
-          customer-signed embedding path: with the flag off, embed sessions fetching `GET
-          /api/v1/embed/dashboard/{publicId}` receive `403`. Trusted cube-cloud session flows
-          (screenshoter, creator mode) and dashboards shared with all embed users are not affected
-          by this flag.
+          Sets the dashboard's **Allow signed embedding** flag (`allowEmbed`), which gates signed
+          embedding: with the flag off, embed sessions fetching `GET
+          /api/v1/embed/dashboard/{publicId}` receive `403`. The flag doesn't affect Creator Mode
+          sessions, including ones that reach the dashboard through a share with all embed users. It
+          also doesn't affect PNG and PDF renders of the dashboard, such as downloads and
+          deliveries.
 
 
-          Note that the flag alone does not make a dashboard embeddable — it must also be published
-          and shared with the embed tenant. Returns `404` if the dashboard does not exist.
+          Note that the flag alone does not make a dashboard embeddable — it must also be published.
+          Returns `404` if the dashboard does not exist.
   /api/v1/embed/dashboard/{publicId}/comments:
     get:
       operationId: listDashboardComments
@@ -7609,21 +7980,25 @@ paths:
             oneOf:
               - type: boolean
               - type: 'null'
+          description: '`true` returns resolved threads as well as open ones.'
         - in: query
           name: resolvedOnly
           schema:
             oneOf:
               - type: boolean
               - type: 'null'
+          description: '`true` returns only resolved threads. Takes precedence over `includeResolved`.'
         - in: query
           name: after
           schema:
             type: string
+          description: The previous page's `pageInfo.endCursor`.
         - in: query
           name: first
           schema:
             minimum: 1
             type: integer
+          description: Page size. Defaults to `100`. A larger value than `200` returns 200 items.
       responses:
         '200':
           content:
@@ -7645,14 +8020,21 @@ paths:
           widen the page to resolved ones too, or `resolvedOnly` to replace the set with just those.
 
 
-          A comment whose author deleted it is returned with an empty `body` and `removedAt` set, so
-          a thread keeps its shape and the surviving replies stay readable.
+          Deleted comments are not returned: a deleted reply drops out of its thread's `replies`,
+          and a deleted thread root takes its whole thread with it.
 
 
           Requires a signed embed session scoped to an embed tenant. Every comment endpoint does: a
           conversation lives inside one embed tenant's partition, so a credential that names no
           tenant — an API key, a console session — has no conversation to be served and receives
           `403`.
+
+
+          Page with `first` and `after`, and keep requesting while `pageInfo.hasNextPage` is `true`:
+          on an empty page, both cursors are `null` or absent. Filter with `includeResolved` and
+          `resolvedOnly` rather than filtering a page yourself, since a client-side filter can come
+          back empty while matching threads sit on later pages. A thread carries all of its replies,
+          so keep `first` modest where threads run long.
     post:
       operationId: createDashboardComment
       parameters:
@@ -7703,15 +8085,18 @@ paths:
               - maxLength: 255
                 type: string
               - type: 'null'
+          description: Case-insensitive match on the username or email.
         - in: query
           name: after
           schema:
             type: string
+          description: The previous page's `pageInfo.endCursor`.
         - in: query
           name: first
           schema:
             minimum: 1
             type: integer
+          description: Page size. Defaults to `100`. A larger value than `200` returns 200 items.
       responses:
         '200':
           content:
@@ -7746,10 +8131,8 @@ paths:
           schema:
             type: number
       responses:
-        '200':
-          content:
-            application/json: {}
-          description: Successful response
+        '204':
+          description: The comment is deleted.
       summary: Delete a comment on an embeddable dashboard
       tags:
         - Embed
@@ -7759,8 +8142,8 @@ paths:
 
 
           Deleting a thread root takes its replies with it, so a deleted thread leaves nothing
-          behind. Deleting a reply re-derives its thread's last-activity marker, so the thread does
-          not keep its position on the strength of a message that is gone.
+          behind. Deleting a reply removes it from its thread's `replies`; the thread keeps its
+          position in the list.
     patch:
       operationId: updateDashboardComment
       parameters:
@@ -7841,9 +8224,7 @@ paths:
 
 
           Threads only — a reply has no resolve state of its own, and one carrying it would put two
-          answers on the same thread, so `400` is returned for a reply's id. A thread whose root was
-          deleted while replies survive is still resolvable, or it would sit in the unresolved list
-          forever.
+          answers on the same thread, so `400` is returned for a reply's id.
   /api/v1/embed/dashboard/{publicId}/python-run:
     post:
       operationId: postDashboardPythonRun
@@ -7913,8 +8294,8 @@ paths:
         - Embed
       x-mint:
         content: >-
-          Returns the `publicId` and title of the published dashboard whose workbook holds `slug` in
-          the deployment, so an embedded view can open it.
+          Returns the `publicId`, title and live `widgets` of the published dashboard whose workbook
+          holds `slug` in the deployment, so an embedded view can check a link into it and open it.
 
 
           Access is authorized exactly as for `GET /api/v1/embed/dashboard/{publicId}`. Returns
@@ -7967,8 +8348,8 @@ paths:
 
           - **`tenantGroups`** — per-embed-tenant groups for **sharing and organizing content within
           a single embed tenant** (e.g. sharing a workbook or dashboard with a group in Creator
-          Mode). Requires `creatorMode: true` and `embedTenantName`; create them inline via
-          `tenantGroupDefinitions`. In the security context they are namespaced as
+          Mode). Requires `creatorMode: true`; create them inline via `tenantGroupDefinitions`. In
+          the security context they are namespaced as
           `system:tenant:{embedTenantName}:group:{group}`, so they never collide with a same-named
           global group.
 
@@ -7978,6 +8359,40 @@ paths:
 
           `deploymentId` is required and the caller must have read access to it. Embedding must be
           enabled for the tenant, otherwise `403` is returned.
+
+
+          With `internalId`, the Cube user's own groups, attributes and permissions apply. Then
+          `groups`, `tenantGroups`, `tenantGroupDefinitions` and `userAttributes` must be empty or
+          omitted, and `securityContext`, `userProfile` and `embedTenantProfile` must be omitted.
+
+
+          Errors:
+
+
+          - `400`: `deploymentId` is missing; both or neither of `externalId` and `internalId` are
+          passed; `externalId` isn't lowercase and trimmed; a field isn't allowed with `internalId`;
+          or the branch isn't being served.
+
+          - `400`: a name in `groups`, `tenantGroups` or `userAttributes` doesn't exist, or a value
+          doesn't match its attribute's type.
+
+          - `400`: `tenantGroups` or `tenantGroupDefinitions` is passed without `creatorMode: true`;
+          a name is passed twice in `userAttributes` or `tenantGroupDefinitions`; a group
+          definition's name starts with `system:`; or `embedTenantName` doesn't match its pattern.
+
+          - `400`: a switch in `settings` is neither `true`, `false` nor `null`.
+
+          - `401`: the API key is missing or invalid.
+
+          - `403`: embedding isn't enabled for your account; the API key doesn't belong to an admin,
+          is scoped to deployments that don't include `deploymentId`, or is limited to endpoints
+          that don't include this one; `internalId` is passed with a key limited to specific
+          endpoints; or `creatorMode` is `true` and Creator Mode isn't activated for your account.
+
+          - `404`: `branchName` isn't a branch of the deployment, no Cube user has the `internalId`
+          username, or `publicDashboardId` names no dashboard.
+
+          - `429`: the embed tenant reached its limit of 50,000 external users.
   /api/v1/embed/session/revoke:
     post:
       operationId: revokeSession
@@ -8059,6 +8474,31 @@ paths:
           This endpoint is unauthenticated — it is called from the embedding client and the session
           id itself is the credential. Returns `401` if the session id is unknown or has already
           been redeemed.
+  /api/v1/external-documents/{externalWorkbookId}/legacy-key:
+    post:
+      operationId: issueLegacyDocumentKey
+      parameters:
+        - in: path
+          name: externalWorkbookId
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LegacyDocumentKeyResponse'
+          description: ''
+      summary: Get the document key of a legacy Excel workbook
+      tags:
+        - External Documents
+      x-mint:
+        content: >-
+          An Excel workbook set up before document keys has an id with no key, so it cannot be
+          proven for placement. This returns a key for it, which the add-in stores in the workbook
+          and sends to `placement-proof` as `documentKey`. Only a caller who already placed an
+          exploration in that workbook gets one; anyone else gets `403`.
   /api/v1/external-documents/{externalWorkbookId}/placement-proof:
     post:
       operationId: issuePlacementProof
@@ -8458,7 +8898,8 @@ paths:
         '400':
           description: >-
             The name is one of the built-in role names, or a policy grants no action, names no
-            resource, or scopes a `Deployment` to something that is not a deployment id.
+            resource, or scopes a `Deployment` to something that is not a deployment id, or
+            `ownQueryHistory: true` has no policy to limit.
         '409':
           description: A role with that name already exists.
       summary: Create a custom role
@@ -8476,13 +8917,15 @@ paths:
 
           To scope the role to specific deployments, send a `Deployment` policy whose `resources`
           are the deployment ids as strings. A role usually also needs a `Global` policy naming the
-          holder's license tier — `AIBIView`, `AIBIExplore` or `AIBIDevelop` — which is what the
-          console calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent
-          without it does not let its holders sign in to the console. Pick a tier that covers the
-          deployment actions you grant: the console forces Developer (`AIBIDevelop`) for every
-          deployment action except `DeploymentRead`, `DeploymentAgentRead`, `DownloadData` and
-          `ChatHistoryRead`, so a lower tier here produces a role its role builder would not have
-          let you save:
+          holder's license tier — `AIBIView`, `AIBIExplore` or `AIBIDevelop` — which is what the UI
+          calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
+          it does not let its holders sign in to Cube. List `UIChatUse` there as well to show them
+          the AI chat in the UI. Pick a tier that covers the deployment actions you grant: the UI
+          forces Developer (`AIBIDevelop`) for every deployment action outside the [eleven it allows
+          at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
+          tier here produces a role its role builder would not have let you save. `APMRead` opens
+          Query History with every user's queries, unless `ownQueryHistory` limits it to the
+          holder's own. For example, this role is scoped to one deployment:
 
 
           ```json
@@ -8492,7 +8935,7 @@ paths:
             "policies": [
               {
                 "resourceType": "Global",
-                "actions": ["AIBIDevelop", "SignIn"],
+                "actions": ["AIBIDevelop", "SignIn", "UIChatUse"],
                 "resources": ["All"]
               },
               {
@@ -8511,9 +8954,9 @@ paths:
           gets the deployment grants and still cannot use the product. That is deliberate — a user
           holds the union of their roles, so a role that only adds a deployment scope beside another
           role carrying the tier is valid — but it means nothing warns you. Omit the `Global` policy
-          only when some other role supplies the tier. Note the console does require one on every
-          role it writes, so a role created here without a tier shows an unset Base Role when opened
-          in the role builder.
+          only when some other role supplies the tier. Note the UI does require one on every role it
+          writes, so a role created here without a tier shows an unset Base Role when opened in the
+          role builder.
 
 
           Use `["All"]` as `resources` to cover every deployment, and `"All"` as the single action
@@ -8612,7 +9055,8 @@ paths:
         '400':
           description: >-
             `name` or `policies` was `null`, the new name is one of the built-in role names, or a
-            policy is not a valid one.
+            policy is not a valid one, or `ownQueryHistory` was sent without `policies` or, when
+            `true`, with none to limit.
         '404':
           description: No custom role has that id.
         '409':
@@ -8629,8 +9073,9 @@ paths:
           Updates the fields present in the body and leaves the rest alone. Sending `policies`
           replaces the role's policies outright, so read the role first if you mean to add one
           rather than start over. Policies sent without a `Global` `SignIn` stop the role's holders
-          signing in to the console. Renaming to a name another role already holds answers `409`.
-          Built-in roles cannot be updated.
+          signing in to Cube, and without a `Global` `UIChatUse` hide the AI chat in the UI.
+          `ownQueryHistory` says whether `APMRead` shows only the holder's own queries. Renaming to
+          a name another role already holds answers `409`. Built-in roles cannot be updated.
 
 
           An API key scoped to specific deployments answers `403` here.
@@ -8988,6 +9433,47 @@ paths:
       summary: Update user attribute
       tags:
         - User Attributes
+  /api/v1/user-groups:
+    get:
+      operationId: listGroups
+      parameters:
+        - in: query
+          name: sortBy
+          schema:
+            description: Sort by group name A–Z.
+            oneOf:
+              - $ref: '#/components/schemas/GetUserGroupsQuerySortBy'
+              - type: 'null'
+        - in: query
+          name: search
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: after
+          schema:
+            type: string
+        - in: query
+          name: first
+          schema:
+            minimum: 1
+            type: integer
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserGroupsConnectionResponse'
+          description: ''
+      summary: List groups
+      tags:
+        - User Groups
+      x-mint:
+        content: >-
+          List user groups, newest first by default or alphabetically by name with `sortBy=name`.
+          The list is cursor-paginated via `first`/`after`. Pass `search` for a case-insensitive
+          substring match on the group name: it searches every group, not only the current page.
   /api/v1/users:
     post:
       operationId: createUser
@@ -9333,11 +9819,15 @@ paths:
         - Data Model
       x-mint:
         content: >-
-          Enabling a branch keeps its staging environment always active and accessible at
+          Enabling a branch lets its staging environment answer queries at any time at
           `<deploymentUrl>/dev-mode/{branchName}/cubejs-api/v1`; disabled (the default) it is only
           active while the branch is viewed in Cube Cloud. Enabled branches are the ones listed by
           `GET /api/v1/deployments/{deploymentId}/environments?type=staging`. Only shared branches
           qualify — personal dev branches and the deploy branch are rejected.
+
+
+          An enabled staging environment still suspends after 10 minutes without requests and
+          resumes on the next one.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge:
     post:
       operationId: approveAndMerge
@@ -9372,14 +9862,42 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges its branch into the deploy branch and deletes the branch. `409` when it is
-          not open or has no branch left; when its branch moved past `headHash` (`code:
-          "change_request_moved"`); when the merge conflicts (`"change_request_conflicting"`); or
-          when the deploy branch moved after the merge was checked (`"merge_target_moved"`: review
-          again, then merge). `400` when the deployment turns merging off or its repository accepts
-          changes only through a pull request. `500` when Cube couldn't check how it merges: try
-          again. Only requests of automations the caller owns, or every one for admins and roles
-          granting `AutomationsManage` on the deployment; others get `404`.
+          Squash-merges the change request's branch into the deploy branch and deletes the branch.
+
+
+          When GitHub accepts changes to the deploy branch only through a pull request, send
+          `openPullRequest: true` to open one instead. The response has the change request still
+          `open`, with its `pullRequestUrl`. The change request turns `merged` when the pull request
+          lands. Approving again opens no second pull request.
+
+
+          Errors:
+
+
+          - `400`: **Allow merging to this branch** is off for the deploy branch, and GitHub doesn't
+          require a pull request. `openPullRequest` has no effect then: open the pull request in
+          your Git repository.
+
+          - `400` with `change_request_pull_request_required`: GitHub accepts changes to the deploy
+          branch only through a pull request, and `openPullRequest` is not set.
+
+          - `400` with `change_request_pull_request_refused`: GitHub refused the pull request. The
+          message has GitHub's reason.
+
+          - `409`: the change request is not open or has no branch left.
+
+          - `409` with `change_request_moved`: the branch moved past `headHash`.
+
+          - `409` with `change_request_conflicting`: the merge conflicts.
+
+          - `409` with `merge_target_moved`: the deploy branch moved after the merge was checked.
+          Review again, then merge.
+
+          - `500`: Cube couldn't check how the change request merges. Try again.
+
+
+          Only requests of automations the caller owns, or every one for admins and roles granting
+          `AutomationsManage` on the deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -10464,6 +10982,8 @@ components:
             - type: 'null'
         floatChatEnabled:
           type: boolean
+        hideScheduledPage:
+          type: boolean
         restrictDataDownload:
           type: boolean
         sheetsAgentChatEnabled:
@@ -10483,6 +11003,7 @@ components:
         - dashboardAppsEnabled
         - boardDashboardsEnabled
         - floatChatEnabled
+        - hideScheduledPage
         - aiPaywalled
       type: object
     AppTheme:
@@ -10674,6 +11195,14 @@ components:
           description: The latest revision's `headHash`, as reviewed. `409` when the branch has moved past it.
           minLength: 1
           type: string
+        openPullRequest:
+          default: false
+          description: >-
+            When GitHub accepts changes to the deploy branch only through a pull request, opens one
+            on GitHub, or links the one already open, instead of refusing.
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - headHash
       type: object
@@ -11939,6 +12468,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        trashFolders:
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - items
       type: object
@@ -12001,6 +12534,11 @@ components:
         organizationLevel:
           oneOf:
             - $ref: '#/components/schemas/BulkShareWorkspaceObjectsInputOrganizationLevel'
+            - type: 'null'
+        shareId:
+          oneOf:
+            - format: uuid
+              type: string
             - type: 'null'
       required:
         - items
@@ -12297,6 +12835,20 @@ components:
         number:
           description: Shown as `#12`; the API takes it in place of the UUID.
           type: integer
+        pullRequestRequired:
+          description: >-
+            Whether GitHub accepts changes to the deploy branch only through a pull request, so
+            approving with `openPullRequest` opens one instead of merging. Also `true` when GitHub
+            did not say but `pullRequestUrl` is set. `false` when the request is not open, or when
+            only **Allow merging to this branch** is off.
+          type: boolean
+        pullRequestUrl:
+          description: >-
+            The GitHub pull request open from its branch into the deploy branch, or the one it was
+            merged through.
+          oneOf:
+            - type: string
+            - type: 'null'
         resolvedByUserId:
           description: Who merged or closed it; null when it ended on its own.
           oneOf:
@@ -12325,6 +12877,7 @@ components:
           type: string
       required:
         - revisions
+        - pullRequestRequired
         - uuid
         - number
         - title
@@ -13375,17 +13928,24 @@ components:
               type: integer
               minimum: 1
             - type: 'null'
+          description: Token lifetime in seconds, at most `3600`. Defaults to `3600`.
         scopes:
           oneOf:
             - items:
                 type: string
               type: array
             - type: 'null'
+          description: >-
+            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope Cube doesn't
+            grant is left out, so check `scopes` in the response. See [`environments
+            create-token`](/reference/cli/deployments#environments-create-token) for who gets each
+            one. For the metadata sync token, only `meta-private` applies.
         security_context:
           additionalProperties: true
           not:
             type: 'null'
           type: object
+          description: '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'
       required:
         - security_context
       type: object
@@ -13422,7 +13982,7 @@ components:
           type: string
         template:
           description: >-
-            Deployment type: `single` (Shared, the default), `simpleCluster` (Dedicated) or
+            Deployment type: `single` (Single-instance, the default), `simpleCluster` (Cluster) or
             `multiCluster`. `simpleCluster` needs a paid plan.
           oneOf:
             - $ref: '#/components/schemas/CreateDeploymentInputTemplate'
@@ -13487,6 +14047,7 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the thread root to reply to. Omit it to start a thread.
       required:
         - body
       type: object
@@ -13510,6 +14071,19 @@ components:
       type: object
     CreateFolderInput:
       properties:
+        description:
+          description: 'The team space''s description. Requires `isTeamSpace: true`.'
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        isTeamSpace:
+          description: >-
+            Creates a team space, at the root (admins only) or directly in a team space (admins with
+            edit access to it, and anyone with manage access to it).
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           maxLength: 255
           type: string
@@ -13547,9 +14121,14 @@ components:
             - type: 'null'
         subFormat:
           oneOf:
-            - pattern: ^(?:[A-Za-z0-9:_-]|\{(?:deployment_id|component|region)\})+$
+            - pattern: >-
+                ^(?:[A-Za-z0-9:_.@+-]|\{(?:deployment_id|component|region|user_email|username|user_id)\})+$
               type: string
               maxLength: 200
+            - type: 'null'
+        subjectType:
+          oneOf:
+            - $ref: '#/components/schemas/CreateOidcTokenConfigInputSubjectType'
             - type: 'null'
         targetEnvVar:
           oneOf:
@@ -13560,6 +14139,11 @@ components:
       required:
         - audienceType
       type: object
+    CreateOidcTokenConfigInputSubjectType:
+      enum:
+        - deployment
+        - user
+      type: string
     CreateReportInput:
       properties:
         endResultCell:
@@ -14505,6 +15089,8 @@ components:
         - not_starts_with
         - ends_with
         - not_ends_with
+        - in_week
+        - not_in_week
         - in_month
         - not_in_month
         - in_quarter
@@ -14534,6 +15120,8 @@ components:
         - not_starts_with
         - ends_with
         - not_ends_with
+        - in_week
+        - not_in_week
         - in_month
         - not_in_month
         - in_quarter
@@ -16320,6 +16908,13 @@ components:
       type: object
     Deployment:
       properties:
+        canDownloadData:
+          description: >-
+            Whether the caller may download data from this deployment (the `DownloadData` action).
+            Returned only when you get a single deployment, and never to an embed session.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         creationStep:
           $ref: '#/components/schemas/CreationStep'
         deploymentUrl:
@@ -16423,12 +17018,6 @@ components:
       type: object
     DeploymentEnvironmentTokensListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironmentToken'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironmentToken'
@@ -16437,15 +17026,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentEnvironmentType:
       enum:
@@ -16455,12 +17037,6 @@ components:
       type: string
     DeploymentEnvironmentsListResponse:
       properties:
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/DeploymentEnvironment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/DeploymentEnvironment'
@@ -16469,15 +17045,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-          oneOf:
-            - $ref: '#/components/schemas/DeploymentsPagination'
-            - type: 'null'
       required:
         - items
-        - data
       type: object
     DeploymentLogLine:
       properties:
@@ -16761,21 +17330,6 @@ components:
       type: object
     DeploymentsListResponse:
       properties:
-        count:
-          deprecated: true
-          description: >-
-            Deprecated: total number of accessible deployments, ignoring pagination. Kept for
-            backward compatibility.
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
-        data:
-          deprecated: true
-          description: 'Deprecated: use `items` instead. Kept for backward compatibility.'
-          items:
-            $ref: '#/components/schemas/Deployment'
-          type: array
         items:
           items:
             $ref: '#/components/schemas/Deployment'
@@ -16784,37 +17338,8 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PageInfo'
             - type: 'null'
-        pagination:
-          $ref: '#/components/schemas/DeploymentsPagination'
-          deprecated: true
-          description: 'Deprecated: use `pageInfo` instead. Kept for backward compatibility.'
-        totalCount:
-          deprecated: true
-          description: 'Deprecated: use `count`. Kept for backward compatibility.'
-          oneOf:
-            - minimum: 0
-              type: integer
-            - type: 'null'
       required:
         - items
-        - data
-        - pagination
-      type: object
-    DeploymentsPagination:
-      properties:
-        limit:
-          minimum: 0
-          type: integer
-        offset:
-          minimum: 0
-          type: integer
-        total:
-          minimum: 0
-          type: integer
-      required:
-        - total
-        - offset
-        - limit
       type: object
     DevBranchResponse:
       properties:
@@ -16936,22 +17461,33 @@ components:
           type: string
         title:
           type: string
+        widgets:
+          description: >-
+            The published version's widget tree, so a link into it can be checked against its
+            filters before it is offered.
+          items:
+            $ref: '#/components/schemas/DashboardWidget'
+          type: array
       required:
         - publicId
         - title
+        - widgets
       type: object
     EmbedDashboardComment:
       properties:
         body:
           type: string
+          description: Comment text, up to 10,000 characters, stored and returned verbatim.
         createdAt:
           oneOf:
             - format: date
               type: string
             - format: date-time
               type: string
+          description: When the comment was posted.
         dashboardId:
           type: string
+          description: The dashboard's `publicId`.
         editedAt:
           oneOf:
             - oneOf:
@@ -16960,10 +17496,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: When the author last edited the comment, or `null` if never.
         id:
           type: integer
+          description: ID of the comment. Pass it as `commentId`.
         isOwn:
           type: boolean
+          description: >-
+            Whether the calling embed user wrote the comment. Use it to decide which controls to
+            render.
         removedAt:
           oneOf:
             - oneOf:
@@ -16972,10 +17513,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: '`null` or absent: deleted comments aren''t returned.'
         userId:
           oneOf:
             - type: integer
             - type: 'null'
+          description: >-
+            ID of the author's embed user, not of a Cube user: the two are numbered independently.
+            Resolve it with the list of mentionable users. `null` once that embed user is deleted,
+            since the comment outlives them.
       required:
         - id
         - dashboardId
@@ -16989,6 +17535,7 @@ components:
           items:
             $ref: '#/components/schemas/EmbedDashboardComment'
           type: array
+          description: Replies to the root, oldest first.
         resolvedAt:
           oneOf:
             - oneOf:
@@ -16997,12 +17544,15 @@ components:
                 - format: date-time
                   type: string
             - type: 'null'
+          description: When the thread was resolved. `null` or absent while it is open, so test with `== null`.
         resolvedBy:
           oneOf:
             - type: integer
             - type: 'null'
+          description: ID of the embed user who resolved the thread. `null` or absent while it is open.
         root:
           $ref: '#/components/schemas/EmbedDashboardComment'
+          description: The thread's first comment.
       required:
         - root
         - replies
@@ -17074,6 +17624,7 @@ components:
             - type: 'null'
         id:
           type: integer
+          description: ID of the embed user, matching `userId` on a comment.
         username:
           type: string
       required:
@@ -17335,19 +17886,6 @@ components:
             - $ref: '#/components/schemas/EmbedThemeAnalyticsChat'
               type: object
             - type: 'null'
-        chat:
-          oneOf:
-            - $ref: '#/components/schemas/EmbedThemeChat'
-              type: object
-            - type: 'null'
-        font:
-          oneOf:
-            - type: string
-            - type: 'null'
-        primaryColor:
-          oneOf:
-            - type: string
-            - type: 'null'
       type: object
     EmbedThemeAnalyticsChat:
       properties:
@@ -17368,13 +17906,6 @@ components:
             - type: string
             - type: 'null'
         borderColor:
-          oneOf:
-            - type: string
-            - type: 'null'
-      type: object
-    EmbedThemeChat:
-      properties:
-        inputColor:
           oneOf:
             - type: string
             - type: 'null'
@@ -17668,6 +18199,10 @@ components:
       type: object
     Folder:
       properties:
+        color:
+          oneOf:
+            - type: string
+            - type: 'null'
         createdAt:
           oneOf:
             - format: date
@@ -17678,12 +18213,22 @@ components:
           type: integer
         deploymentId:
           type: integer
+        description:
+          oneOf:
+            - type: string
+            - type: 'null'
         folderPath:
           items:
             $ref: '#/components/schemas/WorkspaceFolderPathEntry'
           type: array
+        icon:
+          oneOf:
+            - type: string
+            - type: 'null'
         id:
           type: integer
+        isTeamSpace:
+          type: boolean
         name:
           type: string
         parentId:
@@ -17692,6 +18237,24 @@ components:
             - type: 'null'
         position:
           type: integer
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+              type: string
+              format: date-time
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
+          oneOf:
+            - type: integer
+            - type: 'null'
         type:
           $ref: '#/components/schemas/FolderType'
         updatedAt:
@@ -17711,11 +18274,122 @@ components:
       required:
         - name
         - position
+        - isTeamSpace
         - id
         - deploymentId
         - createdAt
         - updatedAt
         - type
+      type: object
+    FolderMember:
+      properties:
+        directLevel:
+          description: The level granted on this folder, which you can change or remove here.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberDirectLevel'
+            - type: 'null'
+        group:
+          description: Set when `type` is `group`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberGroup'
+            - type: 'null'
+        inheritedFrom:
+          description: The folder above that gives `inheritedLevel`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderRef'
+            - type: 'null'
+        inheritedLevel:
+          description: The highest level from a folder above, which you change on that folder.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberInheritedLevel'
+            - type: 'null'
+        isOwner:
+          description: The member created this folder, which gives Full access.
+          type: boolean
+        level:
+          $ref: '#/components/schemas/FolderMemberLevel'
+          description: The highest level the member holds on the folder, from any source.
+        type:
+          $ref: '#/components/schemas/FolderMemberType'
+        user:
+          description: Set when `type` is `user`.
+          oneOf:
+            - $ref: '#/components/schemas/FolderMemberUser'
+            - type: 'null'
+      required:
+        - type
+        - level
+        - isOwner
+      type: object
+    FolderMemberDirectLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberGroup:
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
+      type: object
+    FolderMemberInheritedLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
+    FolderMemberType:
+      enum:
+        - user
+        - group
+        - organization
+      type: string
+    FolderMemberUser:
+      properties:
+        email:
+          type: string
+        id:
+          type: integer
+        name:
+          oneOf:
+            - type: string
+            - type: 'null'
+      required:
+        - id
+        - email
+      type: object
+    FolderMembersListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/FolderMember'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
+    FolderRef:
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+      required:
+        - id
+        - name
       type: object
     FolderType:
       enum:
@@ -17780,43 +18454,51 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            `true` creates a [Creator Mode](/embedding/iframe/creator-mode) session, in which the
+            user can build their own workbooks and dashboards. Creator Mode must be activated for
+            your account: reach out to the [Cube support team](/admin/account-billing/support).
         deploymentId:
           type: number
+          description: ID of the deployment the session grants access to.
         email:
           oneOf:
             - type: string
             - type: 'null'
+          description: Email of the embed user, saved when the user is created. Used only with `externalId`.
         embedTenantName:
           oneOf:
             - pattern: ^[a-z][a-z0-9-]{0,34}[a-z0-9]$
               type: string
             - type: 'null'
+          description: >-
+            Embed tenant the user belongs to. Omit it to use the default embed tenant, named after
+            your account.
         embedTenantProfile:
           oneOf:
             - $ref: '#/components/schemas/EmbedTenantProfile'
               type: object
             - type: 'null'
+          description: >-
+            A readable `displayName` for the embed tenant, shown in the admin UI. Omit it to keep
+            the saved one.
         embedTheme:
           oneOf:
             - $ref: '#/components/schemas/EmbedTheme'
               type: object
             - type: 'null'
+          description: >-
+            Colors of the AI chat. Cube keeps them for the user until the next Generate Session call
+            for that user. A call without `embedTheme` resets them to the defaults. See [Set AI chat
+            colors for a user](/embedding/iframe/customization#app-customization).
         externalId:
           oneOf:
             - type: string
             - type: 'null'
-        groupDefinitions:
-          deprecated: true
           description: >-
-            Deprecated and ignored. Global groups can no longer be created through this endpoint —
-            define them beforehand via the Cube UI or admin API. Still accepted for backward
-            compatibility (no error), but it has no effect. To create per-embed-tenant groups, use
-            `tenantGroupDefinitions`.
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/GroupDefinition'
-              type: array
-            - type: 'null'
+            Stable ID of the user in your application. The first session for an `externalId` creates
+            an embed user, and later sessions update it. Pass either `externalId` or `internalId`.
+            Must be lowercase, with no leading or trailing spaces.
         groups:
           description: >-
             Global user groups — defined once at the tenant level and shared across every embed
@@ -17837,25 +18519,29 @@ components:
           oneOf:
             - type: string
             - type: 'null'
-        isEphemeral:
-          oneOf:
-            - type: boolean
-            - type: 'null'
+          description: >-
+            Username of an existing Cube user, to embed content with that user's own permissions.
+            Pass either `externalId` or `internalId`.
         publicDashboardId:
           oneOf:
             - type: string
             - type: 'null'
-        roles:
-          oneOf:
-            - items:
-                type: string
-              type: array
-            - type: 'null'
+          description: >-
+            `publicId` of a dashboard, the one its [embed URL](/embedding/iframe/dashboards)
+            carries. The session can read only that dashboard, even if an earlier session for the
+            same `externalId` could read more. Omit it to let the session read every dashboard. In
+            [Creator Mode](/embedding/iframe/creator-mode), a session that passes it still reads
+            every workbook the embed user can read on their own: the ones they own, and the ones
+            shared with them, their embed tenant, their tenant groups or **All embed users**,
+            directly or through a folder. Used only with `externalId`.
         securityContext:
           oneOf:
             - type: object
               additionalProperties: true
             - type: 'null'
+          description: >-
+            Security context for the user's Cube queries. It's saved on the user: an object replaces
+            the saved one, `{}` clears it, and omitting the field keeps it.
         settings:
           description: >-
             Per-session overrides for embed behavior, stored in the signed embed token. Each
@@ -17868,10 +18554,9 @@ components:
         tenantGroupDefinitions:
           description: >-
             Idempotently create or update the per-embed-tenant groups referenced by `tenantGroups`,
-            before they are assigned. Requires `creatorMode: true` and `embedTenantName`. Use this
-            to declare a tenant’s groups in the same call that assigns them, so you do not need a
-            separate admin request. Applies only to per-embed-tenant groups; global groups must be
-            defined beforehand.
+            before they are assigned. Requires `creatorMode: true`. Use this to declare a tenant’s
+            groups in the same call that assigns them, so you do not need a separate admin request.
+            Applies only to per-embed-tenant groups; global groups must be defined beforehand.
           oneOf:
             - items:
                 $ref: '#/components/schemas/GroupDefinition'
@@ -17883,9 +18568,9 @@ components:
             `embedTenantName` — to assign this embed user to. Use `tenantGroups` for **content
             sharing and organization within one embed tenant**: for example, so a creator can share
             a workbook, dashboard, or folder with a group of that tenant’s users. These are the only
-            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true` and
-            `embedTenantName`. Define the groups beforehand — or in the same request — via
-            `tenantGroupDefinitions`. In the Cube security context they appear namespaced as
+            groups shown in the embed tenant’s Creator Mode UI. Requires `creatorMode: true`. Define
+            the groups beforehand — or in the same request — via `tenantGroupDefinitions`. In the
+            Cube security context they appear namespaced as
             `system:tenant:{embedTenantName}:group:{groupName}`, so a tenant group can never collide
             with — or be mistaken for — a global `groups` entry of the same name. For
             organization-wide data-model access policies, use `groups`.
@@ -17894,23 +18579,23 @@ components:
                 type: string
               type: array
             - type: 'null'
-        userAttributeDefinitions:
-          oneOf:
-            - items:
-                $ref: '#/components/schemas/UserAttributeDefinition'
-              type: array
-            - type: 'null'
         userAttributes:
           oneOf:
             - items:
                 $ref: '#/components/schemas/UserAttributeInput'
               type: array
             - type: 'null'
+          description: >-
+            Attribute values for row-level security. See [User
+            attributes](/reference/embed-apis/generate-session#user-attributes).
         userProfile:
           oneOf:
             - $ref: '#/components/schemas/EmbedUserProfile'
               type: object
             - type: 'null'
+          description: >-
+            Display name and picture of the embed user. See [User
+            profile](/reference/embed-apis/generate-session#user-profile).
       required:
         - deploymentId
       type: object
@@ -17918,6 +18603,9 @@ components:
       properties:
         sessionId:
           type: string
+          description: >-
+            Single-use session ID, valid for 5 minutes. Pass it to the embed, or exchange it for an
+            embed token.
       required:
         - sessionId
       type: object
@@ -17994,6 +18682,10 @@ components:
         - boolean
         - string_array
         - number_array
+      type: string
+    GetUserGroupsQuerySortBy:
+      enum:
+        - name
       type: string
     GetWorkspaceObjectsQueryOrderByDirection:
       enum:
@@ -18189,9 +18881,31 @@ components:
             SHA-256 of `content`. Send it back as `expectedHash` to reject the write if the
             configuration changed since you read it.
           type: string
+        strandedPresets:
+          description: >-
+            Parent control presets this write left applying nothing: the child control no longer
+            allows the value, ranking measure, granularity or member the preset sets. Present only
+            when the write left at least one that the stored draft did not.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/StrandedPreset'
+              type: array
+            - type: 'null'
+        strandedPresetsHasMore:
+          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - content
         - hash
+      type: object
+    LegacyDocumentKeyResponse:
+      properties:
+        documentKey:
+          type: string
+      required:
+        - documentKey
       type: object
     ListDatabricksMetricViewSyncsQueryStatus:
       enum:
@@ -18472,6 +19186,8 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        subjectType:
+          $ref: '#/components/schemas/OidcTokenConfigSubjectType'
         targetEnvVar:
           oneOf:
             - type: string
@@ -18488,9 +19204,15 @@ components:
         - audience
         - name
         - isEnabled
+        - subjectType
         - createdAt
         - updatedAt
       type: object
+    OidcTokenConfigSubjectType:
+      enum:
+        - deployment
+        - user
+      type: string
     OssieConversionCounts:
       properties:
         cubes:
@@ -18875,6 +19597,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsMeasuresPosition'
             - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSort'
+            - type: 'null'
+          description: >-
+            Orders the pivot's rows by the row total of `measure`, ascending or descending by
+            `direction`. With several row dimensions, only the innermost one is sorted, inside its
+            parent. Rows without a total go last. Ignored while `showRowTotals` is off, while
+            `columns` or `rows` is empty, or when `measure` isn't in the pivot.
         rows:
           items:
             type: string
@@ -18887,6 +19618,14 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        showGroupSubtotals:
+          oneOf:
+            - type: boolean
+            - type: 'null'
+          description: >-
+            In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension
+            but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored
+            with fewer than two `rows`.
         showRowTotals:
           oneOf:
             - type: boolean
@@ -18931,6 +19670,15 @@ components:
           oneOf:
             - $ref: '#/components/schemas/PivotItemsInputMeasuresPosition'
             - type: 'null'
+        rowTotalsSort:
+          oneOf:
+            - $ref: '#/components/schemas/RowTotalsSortInput'
+            - type: 'null'
+          description: >-
+            Orders the pivot's rows by the row total of `measure`, ascending or descending by
+            `direction`. With several row dimensions, only the innermost one is sorted, inside its
+            parent. Rows without a total go last. Ignored while `showRowTotals` is off, while
+            `columns` or `rows` is empty, or when `measure` isn't in the pivot.
         rows:
           items:
             type: string
@@ -18943,6 +19691,14 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        showGroupSubtotals:
+          oneOf:
+            - type: boolean
+            - type: 'null'
+          description: >-
+            In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension
+            but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored
+            with fewer than two `rows`.
         showRowTotals:
           oneOf:
             - type: boolean
@@ -18989,6 +19745,7 @@ components:
               - All
               - DeploymentsManage
               - SignIn
+              - UIChatUse
               - SendEmailToSelf
               - SendEmailToWorkspaceMembers
               - DeploymentCreate
@@ -19002,6 +19759,7 @@ components:
               - SchemaUpdate
               - SchemaUpdateDevBranches
               - APMRead
+              - QueryHistoryReadAll
               - ChatHistoryRead
               - PreAggregationRead
               - PreAggregationBuild
@@ -19268,9 +20026,10 @@ components:
     PullRequest:
       properties:
         branchName:
-          type: string
-      required:
-        - branchName
+          description: The branch to pull. Defaults to the deployment’s deploy branch when omitted.
+          oneOf:
+            - type: string
+            - type: 'null'
       type: object
     PullResponse:
       properties:
@@ -19279,6 +20038,32 @@ components:
       required:
         - buildTriggered
       type: object
+    PutFolderMemberInput:
+      properties:
+        groupId:
+          description: The group to add or change. Set this or `userId`.
+          oneOf:
+            - minimum: 1
+              type: integer
+            - type: 'null'
+        level:
+          $ref: '#/components/schemas/PutFolderMemberInputLevel'
+          description: '`VIEW` (Can view), `EDIT` (Can edit) or `FULL` (Full access).'
+        userId:
+          description: The user to add or change. Set this or `groupId`.
+          oneOf:
+            - minimum: 1
+              type: integer
+            - type: 'null'
+      required:
+        - level
+      type: object
+    PutFolderMemberInputLevel:
+      enum:
+        - VIEW
+        - EDIT
+        - FULL
+      type: string
     PythonAnalysisFilteredRun:
       properties:
         at:
@@ -19545,6 +20330,30 @@ components:
         - dataSource
         - cubeStore
       type: string
+    QueryableBranchResponse:
+      properties:
+        isPersonal:
+          type: boolean
+          description: '`true` for the caller''s own dev branch, `false` for a shared branch.'
+        name:
+          type: string
+      required:
+        - name
+        - isPersonal
+      type: object
+    QueryableBranchesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/QueryableBranchResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
     RecordInstructionsCheckInput:
       properties:
         instructionsHash:
@@ -19816,6 +20625,14 @@ components:
         name:
           maxLength: 255
           type: string
+        pinnedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
         pivotItems:
           oneOf:
             - $ref: '#/components/schemas/PivotItems'
@@ -19852,6 +20669,24 @@ components:
         title:
           oneOf:
             - type: string
+            - type: 'null'
+        trashedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+              type: string
+              format: date-time
+            - type: 'null'
+        trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
+          oneOf:
+            - type: integer
             - type: 'null'
         type:
           $ref: '#/components/schemas/ReportType'
@@ -20549,6 +21384,12 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        ownQueryHistory:
+          description: >-
+            Set to `true` to let a policy with `APMRead` and without `QueryHistoryReadAll` show only
+            the holder's own queries in Query History. Otherwise `QueryHistoryReadAll` is added to
+            it.
+          type: boolean
         policies:
           description: >-
             What the role grants. Scope a policy to specific deployments by setting `resourceType`
@@ -20615,6 +21456,14 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        ownQueryHistory:
+          description: >-
+            Applies to the `policies` sent. `true` lets a policy with `APMRead` and without
+            `QueryHistoryReadAll` show only the holder's own queries; `false` adds
+            `QueryHistoryReadAll` to it. When you omit it, a role that already limits Query History
+            this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added
+            to each policy with `APMRead`.
+          type: boolean
         policies:
           description: >-
             Replaces the role's policies outright when present — there is no per-policy merge. Omit
@@ -20633,6 +21482,7 @@ components:
               - All
               - DeploymentsManage
               - SignIn
+              - UIChatUse
               - SendEmailToSelf
               - SendEmailToWorkspaceMembers
               - DeploymentCreate
@@ -20646,6 +21496,7 @@ components:
               - SchemaUpdate
               - SchemaUpdateDevBranches
               - APMRead
+              - QueryHistoryReadAll
               - ChatHistoryRead
               - PreAggregationRead
               - PreAggregationBuild
@@ -20717,6 +21568,36 @@ components:
         - items
         - pageInfo
       type: object
+    RowTotalsSort:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
+    RowTotalsSortInput:
+      properties:
+        direction:
+          $ref: '#/components/schemas/RowTotalsSortInputDirection'
+        measure:
+          type: string
+      required:
+        - measure
+        - direction
+      type: object
+    RowTotalsSortInputDirection:
+      enum:
+        - ASC
+        - DESC
+      type: string
     RunAutomationInput:
       properties:
         data:
@@ -21239,12 +22120,17 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+          description: >-
+            ID of the branch, as `GET /build/api/v1/deployments/{deploymentId}/branches` returns it.
+            Pass `branchName` or `branchId`.
         branchName:
           oneOf:
             - type: string
             - type: 'null'
+          description: Name of the branch. Pass `branchName` or `branchId`.
         enabled:
           type: boolean
+          description: '`true` enables the branch''s staging environment, `false` disables it.'
       required:
         - enabled
       type: object
@@ -21259,6 +22145,7 @@ components:
       properties:
         resolved:
           type: boolean
+          description: '`true` resolves the thread, `false` re-opens it.'
       required:
         - resolved
       type: object
@@ -21865,6 +22752,48 @@ components:
         - transaction
         - deploymentName
       type: object
+    StrandedPreset:
+      properties:
+        childTitle:
+          description: The child control title, when it has one.
+          oneOf:
+            - type: string
+            - type: 'null'
+        childWidgetId:
+          description: The child control widget id.
+          type: string
+        optionId:
+          description: The preset (Parent option) id.
+          type: string
+        optionLabel:
+          description: The preset label.
+          type: string
+        parentTitle:
+          description: The Parent control title, when it has one.
+          oneOf:
+            - type: string
+            - type: 'null'
+        parentWidgetId:
+          description: The Parent control widget id.
+          type: string
+        value:
+          description: >-
+            What the child refuses: the filter values its allowed values leave out, or the ranking
+            measure, granularity or member the preset sets.
+          not:
+            type: 'null'
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+      required:
+        - parentWidgetId
+        - optionId
+        - optionLabel
+        - childWidgetId
+        - value
+      type: object
     SuggestWorkbookNameInput:
       properties:
         fallbackName:
@@ -21886,6 +22815,15 @@ components:
           type: boolean
         aiTokensAutoPurchaseThreshold:
           type: integer
+        allowedAgentModels:
+          items:
+            type: string
+          type: array
+          description: >-
+            Models agents can run on, as set under [Restricting
+            models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is
+            the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or
+            `byom:<id>` for one of your own models.
         auditLogEnabled:
           type: boolean
         auditLogEnabledCurrent:
@@ -21917,6 +22855,7 @@ components:
         - aiTokensAutoPurchaseEnabled
         - aiTokensAutoPurchaseThreshold
         - aiTokensAutoPurchaseAmount
+        - allowedAgentModels
       type: object
     TenantSettingsInput:
       properties:
@@ -21928,6 +22867,18 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        allowedAgentModels:
+          oneOf:
+            - items:
+                type: string
+              type: array
+              maxItems: 200
+            - type: 'null'
+          description: >-
+            Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]`
+            allows every model. A model name Cube doesn't host, or one that [can't be
+            approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked
+            against your models. `auto` is accepted but approves nothing.
         auditLogEnabled:
           oneOf:
             - type: boolean
@@ -22214,10 +23165,12 @@ components:
       properties:
         allowEmbed:
           description: >-
-            Whether customer-signed embedding is allowed for this dashboard ("Allow signed
-            embedding" in the UI). `true` lets embed sessions fetch the dashboard via `GET
+            Whether signed embedding is allowed for this dashboard (**Allow signed embedding** in
+            the UI). `true` lets embed sessions fetch the dashboard via `GET
             /api/v1/embed/dashboard/{publicId}`; `false` makes that fetch return `403`. Does not
-            affect creator-mode sessions or dashboards shared with all embed users.
+            affect Creator Mode sessions, including ones that reach the dashboard through a share
+            with all embed users, or PNG and PDF renders of the dashboard, such as downloads and
+            deliveries.
           type: boolean
       required:
         - allowEmbed
@@ -22307,6 +23260,9 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+          description: >-
+            A version that `GET /api/v1/deployments/{deploymentId}/versions` lists, as `1.7.20`,
+            `v1.7.20` or `cubejs/cube:v1.7.20`.
         releaseChannelVersionHold:
           oneOf:
             - type: boolean
@@ -22394,6 +23350,17 @@ components:
       type: object
     UpdateFolderInput:
       properties:
+        description:
+          description: The team space's description. An empty string clears it.
+          oneOf:
+            - maxLength: 1000
+              type: string
+            - type: 'null'
+        isTeamSpace:
+          description: Converts the folder to a team space (`true`) or back (`false`). Nobody's access changes.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           oneOf:
             - maxLength: 255
@@ -22437,7 +23404,8 @@ components:
             - type: 'null'
         subFormat:
           oneOf:
-            - pattern: ^(?:[A-Za-z0-9:_-]|\{(?:deployment_id|component|region)\})+$
+            - pattern: >-
+                ^(?:[A-Za-z0-9:_.@+-]|\{(?:deployment_id|component|region|user_email|username|user_id)\})+$
               type: string
               maxLength: 200
             - type: 'null'
@@ -22455,6 +23423,7 @@ components:
             - type: string
             - type: 'null'
         threadId:
+          pattern: ^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$
           type: string
         widgetId:
           type: string
@@ -22872,36 +23841,6 @@ components:
         - type
       type: object
     UserAttributeCreateInputType:
-      enum:
-        - string
-        - number
-        - boolean
-        - string_array
-        - number_array
-      type: string
-    UserAttributeDefinition:
-      properties:
-        defaultValue:
-          oneOf:
-            - type: string
-            - type: 'null'
-        description:
-          oneOf:
-            - type: string
-            - type: 'null'
-        displayName:
-          oneOf:
-            - type: string
-            - type: 'null'
-        name:
-          type: string
-        type:
-          $ref: '#/components/schemas/UserAttributeDefinitionType'
-      required:
-        - name
-        - type
-      type: object
-    UserAttributeDefinitionType:
       enum:
         - string
         - number
@@ -23413,6 +24352,14 @@ components:
                 $ref: '#/components/schemas/WorkbookParameter'
               type: array
             - type: 'null'
+        pinnedAt:
+          oneOf:
+            - oneOf:
+                - format: date
+                  type: string
+                - format: date-time
+                  type: string
+            - type: 'null'
         promotion:
           oneOf:
             - $ref: '#/components/schemas/WorkbookPromotionSummary'
@@ -23434,6 +24381,10 @@ components:
                   type: string
             - type: 'null'
         trashedById:
+          oneOf:
+            - type: integer
+            - type: 'null'
+        trashedWithFolderId:
           oneOf:
             - type: integer
             - type: 'null'
@@ -23477,6 +24428,21 @@ components:
         dashboardPublished:
           oneOf:
             - $ref: '#/components/schemas/DashboardConfig'
+            - type: 'null'
+        strandedPresets:
+          description: >-
+            Parent control presets this write left applying nothing: the child control no longer
+            allows the value, ranking measure, granularity or member the preset sets. Present only
+            when the write left at least one that the stored draft did not.
+          oneOf:
+            - items:
+                $ref: '#/components/schemas/StrandedPreset'
+              type: array
+            - type: 'null'
+        strandedPresetsHasMore:
+          description: True when the write left more presets applying nothing than `strandedPresets` lists.
+          oneOf:
+            - type: boolean
             - type: 'null'
       required:
         - dashboardDraftHash
@@ -23761,12 +24727,24 @@ components:
       type: object
     WorkspaceFolderPathEntry:
       properties:
+        color:
+          oneOf:
+            - type: string
+            - type: 'null'
         hidden:
           oneOf:
             - type: boolean
             - type: 'null'
+        icon:
+          oneOf:
+            - type: string
+            - type: 'null'
         id:
           type: integer
+        isTeamSpace:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         name:
           type: string
       required:

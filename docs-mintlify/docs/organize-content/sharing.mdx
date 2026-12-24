@@ -18,7 +18,8 @@ to content they can't open or edit.
   [Microsoft Excel][ref-excel] add-ins list every exploration you can access,
   so sharing one also lets people pull its results into a spreadsheet.
 - **Folders**, with everything inside them. See
-  [Permission inheritance](#permission-inheritance).
+  [Permission inheritance](#permission-inheritance). Sharing a
+  [team space][ref-team-spaces] makes people its members.
 - **Chats**, for reading only. See [Sharing a chat][ref-chat-sharing].
 
 ## Access levels
@@ -29,7 +30,11 @@ to content they can't open or edit.
 | **Can edit** | View and modify the content |
 | **Full access** | Full control, including who the content is shared with |
 
-The owner of an item, the person who created it, always has **Full access**.
+The owner of an item always has **Full access**. The owner starts as the
+person who created the item, and the owner of a workbook or an exploration
+can change (see [Transferring ownership](#transferring-ownership)). An admin
+can also [hand a user's workbooks, explorations, schedules and folders to
+someone else][ref-transfer].
 
 An access level on a workbook or an exploration never grants more than the
 user's [role][ref-roles] allows. A Viewer given **Can edit** on a workbook
@@ -37,10 +42,39 @@ still can't edit it or its dashboard.
 
 ### Workbooks and dashboards
 
+With **Can view** on a workbook that has a published dashboard, you see only
+the dashboard, not the workbook's tabs. On a workbook without one, a Viewer
+can't open the workbook. With a role that can edit workbooks, such as Explorer,
+you see the workbook itself, and you can [explore it][ref-read-only-workbooks]:
+
+- You can pick other fields and filters in its reports, but nothing you change
+  is saved. Reloading the page brings back the shared version.
+- You can't add, rename, delete, reorder or paste tabs.
+- You can't change a chart's settings, a [Python analysis][ref-python] or
+  [SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
+
+When a workbook is read-only to you, its header shows a **Read only** lock after
+the **Workbook actions** menu, the down arrow after the workbook's name.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0776ec88-f050-4f06-851d-7983c3992206/-/format/auto/-/quality/smart/workbook-can-view-read-only-light.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/584d306c-061e-4562-ad7b-b8f99cbf0441/-/format/auto/-/quality/smart/workbook-can-view-read-only-dark.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+</Frame>
+
 On a workbook, **Can edit** lets a user rename it, edit its dashboard in the
 dashboard builder, and publish it. **Full access** is needed to delete or move
-the workbook, to change who it's shared with, and to
-[unpublish its dashboard][ref-workbook-menu], whoever published it.
+the workbook, to change who it's shared with, to
+[transfer its ownership](#transferring-ownership), to
+[deprecate it][ref-deprecation], and to [unpublish its
+dashboard][ref-workbook-menu], whoever published it.
 
 On a dashboard that requires [review][ref-reviews], **Can edit** lets a user
 request a review, comment on it, and publish it once a reviewer approves it.
@@ -78,6 +112,7 @@ To share an item with specific people or [user groups][ref-groups]:
 
 1. Open the item's **Share** dialog:
    - For a workbook, a dashboard, or a folder, click **Share** in its header.
+   - For a team space, click **Members** in its header or in its action menu.
    - For an exploration or a folder, choose **Share** in its row's menu on the
      **Workspace** page.
    - For a chat, click **Share** in the chat header.
@@ -85,19 +120,20 @@ To share an item with specific people or [user groups][ref-groups]:
    <Frame>
      <img
        className="block dark:hidden"
-       src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-light.png"
-       alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+       src="https://lgo0ecceic.ucarecd.net/8c87e4c2-04e3-41d6-a233-fc3875c91d78/-/format/auto/-/quality/smart/folder-menu-share-v5-light.png"
+       alt="Workspace page with the Finance and Sales team space cards and the action menu of the Marketing folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Share highlighted"
      />
      <img
        className="hidden dark:block"
-       src="https://static.cube.dev/docs/organize-content/sharing/folder-menu-share-v2-dark.png"
-       alt="Workspace page with the action menu of the Marketing folder open and Share highlighted, above Move, Rename, and Delete"
+       src="https://lgo0ecceic.ucarecd.net/4d071497-1237-4e06-985c-8f4c4d6275b5/-/format/auto/-/quality/smart/folder-menu-share-v5-dark.png"
+       alt="Workspace page with the Finance and Sales team space cards and the action menu of the Marketing folder open, listing Rename, Label, Convert to team space, Move, Share and Move to Trash, with Share highlighted"
      />
    </Frame>
 
 2. Type a name or an email in the search field.
 3. Pick the user or group. It's added under **Additional access**, above the
-   search field, with **Can view**.
+   search field, with **Can view**. In a [team space's][ref-team-spaces]
+   **Members**, it's added with **Can edit**.
 4. To give another [access level](#access-levels), pick it in the dropdown
    next to the user or group.
 
@@ -178,6 +214,8 @@ edit**.
 To share several workbooks, explorations, or folders in one go (a workbook's
 dashboard is shared with it):
 
+{/* TODO: video — the Owner filter and sharing several items at once (GTM-378) */}
+
 1. On the **Workspace** page, [select the items][ref-folders-several].
 2. Click **Share** in the bar at the bottom of the page. You need **Full
    access** to every selected item.
@@ -189,15 +227,14 @@ dashboard is shared with it):
 5. Click **Share**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9cd58c1b-f55c-4d15-9361-637c3e0a9704/-/format/auto/-/quality/smart/share-several-items-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3770f1fb-acac-4184-92b7-cd616c4e3892/-/format/auto/-/quality/smart/share-several-items-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the search field below" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4b66154e-f40d-492a-bbd5-4094ec07e603/-/format/auto/-/quality/smart/share-several-items-v2-light.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the bar at the bottom showing 3 selected, Share, Move, Label and Move to Trash" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df002a05-73d6-4515-817c-5110c328ac2b/-/format/auto/-/quality/smart/share-several-items-v2-dark.png" alt="Share 3 items dialog with the General access menu open on No change, above Organization, and the bar at the bottom showing 3 selected, Share, Move, Label and Move to Trash" />
 </Frame>
 
 You can also share several items with the
 [API][ref-api-bulk-share].
 
-Sharing several items only adds access, and it sends no notifications or
-emails. If someone already has the same or a higher level on an item, that
+Sharing several items only adds access. If someone already has the same or a higher level on an item, that
 level stays. This holds whether the level was set on the item or comes from a
 folder. To lower access, use the
 [Share dialog](#changing-access-for-existing-collaborators) of each item. For
@@ -205,6 +242,25 @@ access that comes from a folder, see [How inheritance works](#how-inheritance-wo
 
 If some items can't be shared, Cube tells you, and they stay selected, so you
 can click **Share** again to retry just those.
+
+Each person you share with, including each member of a group, gets at most
+one [inbox][ref-inbox] notification and one email for the whole share. The
+email follows the same **Shared with you** switch as sharing one item. With
+[Skip email if already read][ref-preferences-skip-email] on, Cube holds it for
+5 minutes and doesn't send it if the person reads the notification by then.
+
+The notification and the email list the items that are new to the person, up
+to 10, and say how many more there are. For someone you share with directly,
+an item is new if they couldn't open it before. For a group member, an item is
+new if the group couldn't open it before. If only one item is new, the person
+gets the same notification as for sharing one item. If none is, for example
+when the share only raises their access, they get nothing. Explorations don't
+count as new items: they're never listed, and a share whose only new items are
+explorations sends nothing.
+
+The notification's **Go to folder** button opens the folder that holds all the
+items. When the items are in different folders or at the workspace root, the
+button is **Go to Workspace**.
 
 ## Permission inheritance
 
@@ -265,11 +321,15 @@ You see a folder on the **Workspace** page when any of these apply:
 - You own the folder, a folder above it, or a subfolder inside it.
 - A subfolder, or content anywhere inside the folder, is shared with you, so
   you can navigate down to it.
+- You're an admin, and the folder isn't in the [Trash][ref-trash].
 
 Inside a folder, you see only the content you have access to and the
 subfolders these rules make visible. Owning a workbook, an exploration, or a
 dashboard doesn't count: it makes the folders above it visible only if it's
 also shared with you. See [Opening an item's folder][ref-folders-path].
+
+Admins see and can open every workbook, dashboard, and exploration outside the
+Trash, including those that aren't shared with them or have no owner.
 
 ### Duplicating shared content {#duplicates}
 
@@ -305,6 +365,143 @@ On a published dashboard where you added controls, the duplicate dialog also
 asks whether the copy keeps them. See
 [Keeping the controls you added][ref-duplicate-added-controls].
 
+## Transferring ownership
+
+Hand a workbook to another user when its owner changes teams or leaves, so
+its dashboard and schedules keep a current owner. Users with **Full access**
+to a workbook and admins can transfer it. The option is not available in
+[signed embedding][ref-signed-embedding] or for a workbook in the
+[Trash][ref-trash].
+
+{/* TODO: video — transferring a workbook's ownership from its row menu (GTM-378) */}
+
+1. Open the workbook's menu in either of these places:
+   - On the **Workspace** page, the row's action menu.
+   - The **Workbook actions** menu: the down arrow after the workbook's name
+     on its tabs, in the dashboard builder, or on its published dashboard
+     (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
+2. Select **Transfer ownership**.
+3. In **New owner**, pick a user.
+4. To let the previous owner keep access, leave **Keep my Full access**
+   selected, or **Keep Full access for** and the owner's name when you aren't
+   the owner.
+5. Click **Transfer**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/43a0b6fe-3e0d-4e57-a885-de12d027a12c/-/format/auto/-/quality/smart/transfer-ownership-dialog-v2-light.png"
+    alt="Transfer ownership dialog saying that E-commerce Analytics and its dashboard move to the new owner, with the New owner picker open and a user tagged Can only view"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/bcd27ebb-a806-46b2-81a2-c4f4d78dd656/-/format/auto/-/quality/smart/transfer-ownership-dialog-v2-dark.png"
+    alt="Transfer ownership dialog saying that E-commerce Analytics and its dashboard move to the new owner, with the New owner picker open and a user tagged Can only view"
+  />
+</Frame>
+
+The **New owner** picker lists active users. A user who can't own the
+workbook is shown with a tag and can't be picked:
+
+| Tag | Reason |
+| --- | --- |
+| **Current owner** | The user already owns the workbook. |
+| **No deployment access** | The user can't open the workbook's deployment. |
+| **Can only view** | The user's [role][ref-roles] can't edit workbooks, as with a Viewer. |
+
+With the checkbox selected, the previous owner keeps **Full access** to the
+workbook, or **Can view** if their role can't edit workbooks. With it
+cleared, they keep only the access they have in other ways, for example
+through a group, a folder, or the organization.
+
+### What moves to the new owner
+
+The workbook, its published dashboard, and the previous owner's
+[schedules][ref-schedules] on that dashboard move to the new owner. Schedules
+that other users created stay theirs.
+
+A schedule that moves runs with the new owner's data access from then on,
+and still delivers to the recipients the previous owner chose. A schedule
+that was running keeps running, and a paused one stays paused. An
+[alert][ref-alerts-reset] that moves starts over: it forgets its last check,
+its [remembered values][ref-alerts-remembered], and whether its condition
+held. Its next check notifies if the condition holds. On a chart without a
+time dimension, though, a **changes by** alert can notify only from its second
+check after the move, and an **is unusual** alert only from its ninth.
+
+[Automations][ref-automations] that use the dashboard and
+[report deliveries][ref-report-deliveries] to Google Sheets don't move with
+the workbook. To become an automation's owner,
+[take it over][ref-take-over].
+
+### Transferring an exploration {#explorations}
+
+Users with **Full access** to a saved exploration and admins can hand it to
+another user. Only the exploration moves: report deliveries to Google Sheets
+that use it keep their owner.
+
+1. On the **Workspace** page, open the exploration's action menu and select
+   **Transfer ownership**.
+2. In **New owner**, pick a user.
+3. To let the previous owner keep access, leave **Keep my Full access**
+   selected, or **Keep Full access for** and the owner's name when you aren't
+   the owner.
+4. Click **Transfer**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/1b550c6c-b73d-44a3-968c-1ab154ee1c8f/-/format/auto/-/quality/smart/exploration-transfer-ownership-light.png"
+    alt="Transfer ownership dialog of the Orders by status exploration with the New owner picker and Keep my Full access selected"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/a70a4763-531e-4b92-a38b-972f0e1cb9e3/-/format/auto/-/quality/smart/exploration-transfer-ownership-dark.png"
+    alt="Transfer ownership dialog of the Orders by status exploration with the New owner picker and Keep my Full access selected"
+  />
+</Frame>
+
+With the checkbox selected, the previous owner keeps **Full access** to the
+exploration, or **Can view** if their role can't edit explorations, as with a
+Viewer.
+
+### Assigning an owner
+
+A workbook has no owner when an admin deletes its owner and picks
+**Leave without an owner**, or deletes them along with other users or from a
+script. The schedules they created on its dashboard have no owner either, and
+stop running. Until the workbook has an owner, admins have **Full access** to
+it, so they can open it, check what it holds, and decide who should own it.
+In the workbook's menu, **Assign owner** takes the place of
+**Transfer ownership**. Select it, pick a user in **New owner**, and click
+**Assign**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/9ba33aa8-288c-4150-8f6f-73c1623e4bba/-/format/auto/-/quality/smart/assign-owner-light.png"
+    alt="Assign owner dialog of a workbook with a user picked in New owner and the Assign button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/c709e391-f5ce-4add-b4a4-3e7bfe1e0384/-/format/auto/-/quality/smart/assign-owner-dark.png"
+    alt="Assign owner dialog of a workbook with a user picked in New owner and the Assign button"
+  />
+</Frame>
+
+The workbook, its dashboard, and the schedules on that dashboard that have no
+owner move to that user. Those that weren't paused run again, with that
+user's data access. An alert among them starts over, as it does after a
+[transfer](#what-moves-to-the-new-owner).
+
+A saved exploration has no owner when an admin deletes its owner and picks
+**Leave without an owner**, or deletes them along with other users or from a
+script. To list them, pick
+**No owner** in the [**Owner** filter][ref-owner-filter] on the **Workspace**
+page. The exploration's menu there shows **Assign owner** for admins and users
+with **Full access** to it. Pick a user in **New owner** and click **Assign**,
+as for a workbook.
+
 ## Requesting access
 
 <Warning>
@@ -317,9 +514,8 @@ was not found.
 </Warning>
 
 When you need content that you can't open or can't edit, request access to
-it. The item's owner and the people given **Full access** on it directly get
-your request, and they can approve or decline it. See
-[Who gets the request](#who-gets-the-request).
+it. [Who gets the request](#who-gets-the-request) lists who can approve or
+decline it.
 
 ### Requesting access to an item you can't open
 
@@ -366,7 +562,10 @@ With **Can view**, you can also request edit access from the bottom of the
 dashboard's **Comments** panel. This button also shows only when your role can
 edit.
 
-{/* TODO: screenshot — Comments panel of a dashboard with Can view, with Request access at the bottom */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e74e3e1b-59cc-4441-9917-2e59191de22f/-/format/auto/-/quality/smart/sharing-comments-request-access-light.png" alt="Published dashboard with the Comments panel open for a user with Can view: a comment thread, and at the bottom of the panel the note that only editors can add comments with the Request access button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fad0e04c-6d6d-464b-a378-4d3ed266cb73/-/format/auto/-/quality/smart/sharing-comments-request-access-dark.png" alt="Published dashboard with the Comments panel open for a user with Can view: a comment thread, and at the bottom of the panel the note that only editors can add comments with the Request access button" />
+</Frame>
 
 A folder you can view but not edit has **Request access** in its header. The
 request is for **Can edit** on the folder, so that you can add workbooks and
@@ -382,11 +581,34 @@ it to see when you sent the request.
 
 ### Who gets the request
 
-The request goes to the item's owner and to the users given **Full access**
-directly on the item, 10 people at most, starting with the owner. **Full access** through a group or a
-folder doesn't count. For a chat, only its owner gets the request. Each of
-them gets an [inbox][ref-inbox] notification. They also get an email, unless
-they turned off the **Access requests** switch in their
+Your request goes to up to 10 people who can approve it, starting with those
+closest to the item:
+
+1. The item's owner.
+2. The people with **Full access** on the item, directly or through a
+   [group][ref-groups].
+3. For each folder above the item, from the nearest up: the folder's owner and
+   the people with **Full access** on it, directly or through a group.
+
+**Full access** given to your whole organization doesn't count, because it
+names nobody in particular. For a workbook, people other than its owner whose
+[role][ref-roles] can't edit are skipped, because they can't share it.
+
+If nobody qualifies, for example because the owner was deactivated and nobody
+has **Full access**, the request goes to your organization's admins, and any of
+them can approve or decline it. A request for a chat goes only to its owner,
+because only the owner can share a chat. If the chat's owner was deactivated,
+nobody gets the request.
+
+To see who gets your request before you send it, hover over **Send**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2758dc0-24fd-4b26-a18f-7ab364dc1ea0/-/format/auto/-/quality/smart/sharing-request-send-tooltip-light.png" alt="Request access card with the pointer over Send and its tooltip: Goes to Ana Costa and Jules Martin" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9a21a1ad-8b26-4707-aee3-b31e39efc789/-/format/auto/-/quality/smart/sharing-request-send-tooltip-dark.png" alt="Request access card with the pointer over Send and its tooltip: Goes to Ana Costa and Jules Martin" />
+</Frame>
+
+Each recipient gets an [inbox][ref-inbox] notification. They also get an email,
+unless they turned off the **Access requests** switch in their
 [notification settings][ref-preferences-notifications].
 
 ### Approving or declining
@@ -439,6 +661,7 @@ Requests aren't available to embedded users.
   doesn't pick up your new access. Reload the page to start editing.
 
 [ref-folders]: /docs/organize-content/folders
+[ref-team-spaces]: /docs/organize-content/team-spaces
 [ref-folders-path]: /docs/organize-content/folders#opening-an-items-folder
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-groups]: /admin/users-and-permissions/user-groups
@@ -456,4 +679,18 @@ Requests aren't available to embedded users.
 [ref-comments-delete]: /docs/explore-analyze/dashboards/comments#editing-and-deleting
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
+[ref-preferences-skip-email]: /docs/preferences#skip-email-if-already-read
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
+[ref-deprecation]: /docs/organize-content/deprecation
+[ref-trash]: /docs/organize-content/trash
+[ref-schedules]: /docs/explore-analyze/dashboard-deliveries
+[ref-alerts-reset]: /docs/explore-analyze/alerts#when-an-alert-notifies
+[ref-alerts-remembered]: /docs/explore-analyze/alerts#comparing-with-previous-checks
+[ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-automations]: /docs/explore-analyze/automations
+[ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
+[ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content
+[ref-owner-filter]: /docs/organize-content/folders#filtering-the-workspace
+[ref-read-only-workbooks]: /docs/explore-analyze/workbooks#read-only-workbooks
+[ref-python]: /docs/explore-analyze/workbooks/python-analysis
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters

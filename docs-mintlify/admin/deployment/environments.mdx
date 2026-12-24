@@ -40,10 +40,10 @@ Cube version they run:
 | | Production | Staging | Development |
 | --- | --- | --- | --- |
 | Available | Always, unless the deployment is [suspended][ref-suspend] | While someone has the branch selected, or always if you [enable it](#keep-a-staging-environment-available) | While its user is in development mode |
-| Runs on | The [deployment type][ref-deployment-types]: Shared, Dedicated or Multi-cluster | One Cube instance on shared compute | One Cube instance on shared compute |
-| Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
+| Runs on | The [deployment type][ref-deployment-types]: Single-instance, Cluster or Multi-cluster | One Cube instance on pooled compute | One Cube instance on pooled compute |
+| Costs | The deployment type's [rate][ref-pricing-tiers] | The Single-instance deployment rate of the deployment's size, only while running: it suspends after 10 minutes without requests | The Single-instance deployment rate of the deployment's size, only while running: it suspends after 10 minutes without requests |
 | Cube version | The version set for the deployment, which you can pin unless its [version controls are disabled][ref-managed-versions] | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
-| Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
+| Scheduled refresh of pre-aggregations | On Cluster and Multi-cluster deployments | No | No |
 | [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
 
 ## Production environment
@@ -54,16 +54,16 @@ with **Deploy with Git**, or the project last uploaded with `cube deploy` with
 [**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
 and embedded content query it unless you point them at a branch.
 
-A Shared deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
+A Single-instance deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
 without activity, depending on the account. On some accounts, it doesn't
-suspend. A Dedicated one auto-suspends only if you turn on
+suspend. A Cluster one auto-suspends only if you turn on
 auto-suspension, after the threshold you set. Either resumes on the next
 request. You can also [suspend][ref-suspend-deployment] a deployment yourself
-under **Settings → General**: a Shared one that has the **Suspend deployment**
-row, or a Dedicated one with auto-suspension on. To pin
-the Cube version, see [update channels][ref-update-channels]. On some accounts,
-Cube keeps a Shared deployment on the newest version, and you can't pin it (see
-[Shared][ref-deployment-types-shared]).
+under **Settings → General**: a Single-instance one that has the **Suspend deployment**
+row, or a Cluster one with auto-suspension on. To pin
+the Cube version, turn off [Auto-upgrade][ref-pin-version]. On some accounts,
+Cube keeps a Single-instance deployment on the newest version, and you can't pin it (see
+[Single-instance][ref-deployment-types-shared]).
 
 ## Staging environments
 
@@ -110,7 +110,7 @@ reference.
 <Tab title="API">
 
 The API takes an [API key][ref-api-keys] in the `Authorization` header. Replace
-`YOUR_CUBE_CLOUD_HOST` with the host you open Cube at, e.g.,
+`YOUR_CUBE_HOST` with the host you open Cube at, e.g.,
 `TENANT.cubecloud.dev`, and `DEPLOYMENT_ID` with the ID in the deployment's URL.
 
 ```bash
@@ -118,7 +118,7 @@ curl -X PUT \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"branchName": "BRANCH_NAME", "enabled": true}' \
-  "https://YOUR_CUBE_CLOUD_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
+  "https://YOUR_CUBE_HOST/build/api/v1/deployments/DEPLOYMENT_ID/branches/staging-environment"
 ```
 
 See [Enable or disable a branch's staging environment][ref-api-staging] in the
@@ -174,8 +174,8 @@ so tables built from different branches coexist in the shared schema:
 
 Building pre-aggregations from a staging or development environment also runs
 the regular cleanup of unused tables in the shared schema. It can remove older
-production tables that are no longer in use. A Dedicated or Multi-cluster
-deployment rebuilds them on its next scheduled refresh, and a Shared deployment
+production tables that are no longer in use. A Cluster or Multi-cluster
+deployment rebuilds them on its next scheduled refresh, and a Single-instance deployment
 when a query next needs them. Until then, queries served by those
 pre-aggregations can return incomplete results or fail. Avoid building large
 partitioned pre-aggregations from a branch. To test pre-aggregation builds
@@ -201,8 +201,8 @@ environment once you select the branch, and your development environment while
 you're in development mode.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/02bc0db7-e9dd-4acb-b57f-bea4cbbad367/-/format/auto/-/quality/smart/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/262d352e-44c5-4fac-8c2e-c370b54da726/-/format/auto/-/quality/smart/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
 To get the endpoints in a script, list the environments with the CLI or the API.
@@ -228,7 +228,7 @@ user. Omit `--type` to list all environments. See
 ```bash
 curl \
   -H "Authorization: Bearer YOUR_API_KEY" \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments?type=staging"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/environments?type=staging"
 ```
 
 See [Get deployment environments][ref-api-environments] in the API reference.
@@ -266,7 +266,7 @@ curl -X POST \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
   -d '{"security_context": {"user_id": 42}, "expires_in": 3600}' \
-  "https://YOUR_CUBE_CLOUD_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/environments/ENVIRONMENT_ID/tokens"
 ```
 
 The token is in `data.token`. Pass it in the `Authorization` header of requests
@@ -283,7 +283,7 @@ tokens][ref-api-list-tokens] in the API reference.
 <Note>
 
 The DAX API and MDX API are available on the [Enterprise plan](https://cube.dev/pricing)
-with the Performance M [deployment tier][ref-pricing-tiers], and the Chat API on
+with the Large [deployment size][ref-pricing-tiers], and the Chat API on
 [Premium and above plans](https://cube.dev/pricing). On other plans, you see an
 upgrade offer on their tabs instead.
 
@@ -300,7 +300,10 @@ upgrade offer on their tabs instead.
   credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
   See the [SQL API][ref-sql-api].
 
-  {/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User, the masked Password and the Psql connection string */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c35a6664-39a4-4470-9e32-d5124e27a985/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa4721e1-6d00-4f7b-a4ed-0f565f29ae45/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  </Frame>
 - **DAX API**: the **XMLA endpoint** that Power BI connects to, with a
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
@@ -346,14 +349,13 @@ on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab sti
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
 
-
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
-[ref-env-vars]: /admin/deployment#environment-variables
-[ref-update-channels]: /admin/deployment#update-channels
-[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
+[ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-pin-version]: /admin/deployment/cube-version#auto-upgrade
+[ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
-[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-deployment-types]: /admin/deployment/deployment-types

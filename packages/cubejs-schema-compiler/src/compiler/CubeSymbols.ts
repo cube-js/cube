@@ -10,7 +10,7 @@ import {
   QueryContextConditionFn,
   isQueryContextPredicate,
 } from './QueryContext';
-import { camelizeCube } from './utils';
+import { camelizeCube, isFilterParamsPathStep } from './utils';
 import {
   DrillQueryModel,
   ResolvedDrillQuery,
@@ -159,6 +159,8 @@ export type PreAggregationDefinitionRollup = BasePreAggregationDefinition & {
   rollupReferences: (...args: any[]) => ToString[];
   scheduledRefresh: boolean;
   external: boolean;
+  /** Run a query whose date range isn't fully within the build range against the data source */
+  fallbackToSourceOutsideBuildRange?: boolean;
 };
 
 // PreAggregationDefinition is widely used in the codebase, but it's assumed to be rollup,
@@ -2048,21 +2050,30 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
         // and do not check cube validity as it's part of compilation step.
         // @ts-ignore
         const cubeName = this.cubeNameFromPath(name);
-        return new Proxy({ cube: cubeName }, {
-          get: (cubeNameObj, propertyName) => ({
-            filter: (column: unknown) => ({
-              __column() {
-                return column;
-              },
-              __member() {
-                // @ts-ignore
-                return this.pathFromArray([cubeNameObj.cube, propertyName]);
-              },
-              toString() {
-                return '';
-              }
-            })
-          })
+        const followPathSteps = getEnv('nativeSqlPlanner');
+        // `propertyName` is the member, or a path to it through join aliases.
+        const memberProxy = (propertyName: string): object => new Proxy({}, {
+          get: (memberTarget, prop) => {
+            if (prop === 'filter') {
+              return (column: unknown) => ({
+                __column() {
+                  return column;
+                },
+                __member: () => this.pathFromArray([cubeName, propertyName]),
+                toString() {
+                  return '';
+                }
+              });
+            }
+            // Paths through joins are a Tesseract feature; without it a path step reads as undefined.
+            if (followPathSteps && isFilterParamsPathStep(prop)) {
+              return memberProxy(`${propertyName}.${prop}`);
+            }
+            return Reflect.get(memberTarget, prop);
+          }
+        });
+        return new Proxy({}, {
+          get: (_cubeTarget, propertyName) => memberProxy(propertyName as string)
         });
       }
     });

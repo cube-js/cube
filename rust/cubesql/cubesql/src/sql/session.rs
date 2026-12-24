@@ -418,18 +418,19 @@ impl SessionState {
         Arc::clone(&self.temp_tables)
     }
 
-    pub fn get_load_request_meta(&self, api_type: &str) -> LoadRequestMeta {
-        let application_name = if let Some(var) = self.get_variable("application_name") {
-            Some(var.value.to_string())
-        } else {
-            None
-        };
+    pub fn application_name(&self) -> Option<String> {
+        self.get_variable("application_name")
+            .map(|var| var.value.to_string())
+    }
 
-        LoadRequestMeta::new(
+    pub fn get_load_request_meta(&self, api_type: &str) -> LoadRequestMeta {
+        let mut meta = LoadRequestMeta::new(
             self.protocol.get_name().to_string(),
             api_type.to_string(),
-            application_name,
-        )
+            self.application_name(),
+        );
+        meta.set_database(self.database());
+        meta
     }
 }
 
@@ -515,7 +516,7 @@ impl From<&Session> for SessionStatActivity {
 
         Self {
             oid: session.state.connection_id,
-            datname: session.state.database(),
+            datname: Some(session.state.database().unwrap_or("db".to_string())),
             pid: session.state.connection_id,
             leader_pid: None,
             usesysid: None,

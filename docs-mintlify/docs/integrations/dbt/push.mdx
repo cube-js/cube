@@ -20,9 +20,9 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 dbt push turns a cube into a dbt model and delivers it to your dbt repository as
 a pull request. Use it to prototype a model quickly in Cube on inline SQL, then
 hand it to dbt, where your analytics engineers materialize, test and own it.
-Cube runs dbt on the model before anything reaches your repository, so a model
-that fails validation never lands. How far validation goes depends on the
-[**Validation level**](#turn-on-push) and your warehouse.
+Cube runs `dbt parse` before pushing the model. Whether Cube also compiles or
+builds it depends on the [**Validation level**](#turn-on-push), your warehouse
+and, when you [ask the agent](#ask-the-agent-to-push), your permissions.
 
 <iframe
   width="100%"
@@ -35,15 +35,18 @@ that fails validation never lands. How far validation goes depends on the
 />
 
 Once the pull request merges, the next [dbt pull](/docs/integrations/dbt) brings
-the model back into Cube as a generated cube, if the pull's **Model selector**
-and **Only pull marts** options include it. Push leaves your original cube in
-place. Once the generated cube arrives, move the original's measures to a cube
-that
-[`extends`](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes)
-the generated one, and delete the original.
+the model back into Cube as a generated cube, and you [switch your cube to
+it](#switch-to-the-dbt-model-after-the-merge).
 
 ## Prerequisites
 
+- To push from the IDE, the **Manage deployments (account-wide)** permission,
+  which the Admin and Developer roles have. Without it, you see that you can't
+  push to dbt here (see
+  [Troubleshooting](/docs/integrations/dbt#the-dialog-says-you-cant-pull-from-dbt-or-push-to-dbt-here)).
+- To [ask the agent to push](#ask-the-agent-to-push), the **Edit data model**
+  or **Edit data model on dev branches**
+  [permission](/admin/users-and-permissions/custom-roles).
 - A [connected dbt repository](/docs/integrations/dbt#connect-your-dbt-repository)
   whose credential can write to it. Pulls need only read access, so you may have
   to update it:
@@ -54,6 +57,11 @@ the generated one, and delete the original.
 - Cube opens the pull request for you when the repository is on github.com or
   gitlab.com and you connect with an HTTPS token. With an SSH key or another Git
   host, Cube pushes the branch, and you open the pull request from it.
+- On Trino with password or token authentication, select **SSL** on the data
+  source (see [SSL](/admin/connect-to-data/data-sources/trino#ssl)). Without
+  it, every push at **Compile** or **Build in a validation schema** fails.
+  dbt also verifies the certificate, so use a publicly trusted one or turn
+  verification off as described in [Limitations](/docs/integrations/dbt#limitations).
 
 ## Turn on push
 
@@ -79,21 +87,48 @@ or a commit.
 | Setting | What it does |
 | --- | --- |
 | **Models path** | The folder in the dbt project for pushed models. `models/marts/cube/` by default. |
-| **Validation level** | The dbt check that must pass before Cube pushes: **Parse only**, **Compile (recommended)**, or **Build in a validation schema**. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**. If **Compile** can't connect to the warehouse, Cube validates with **Parse only** and pushes. |
-| **Validation schema** | For **Build in a validation schema**: an existing schema where Cube creates and drops temporary relations. Cube never creates or drops the schema itself. |
+| **Validation level** | The dbt check a model must pass before Cube pushes it. **Parse only** runs `dbt parse`, which doesn't connect to your warehouse. **Compile (recommended)**, the default, also compiles the model against your warehouse. **Build in a validation schema** runs the model and its tests in the **Validation schema**, so it also catches SQL that compiles but fails to run, and failing tests. On Google BigQuery, Databricks and Amazon Athena, every level runs **Parse only**; the other warehouses support all three. |
+| **Validation schema** | For **Build in a validation schema**, use an existing schema where Cube can create and drop temporary relations. Cube never creates or drops the schema itself. On Trino, enter only the schema name within the [data source's catalog](/docs/integrations/dbt/generated-cubes#table-and-schema), such as `cube_validation` for `hive.cube_validation`. |
 | **How changes land** | **Open a pull request (recommended)** pushes a new `cube/dbt-push/…` branch for review. **Commit directly to a branch** commits to **Target branch**, after the same validation. |
 | **Base branch** | The branch pull requests go into. **Branch (optional)** of the dbt project card by default. |
 | **Target branch** | The branch direct commits land on. |
 
 Then click **Save dbt settings**.
 
-{/* TODO: screenshot — Push to dbt section of the dbt project card with Enable push to dbt checked, Verify write access, Models path, Validation level and How changes land */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/369f3965-bf6a-4b14-82c6-37b47de700da/-/format/auto/-/quality/smart/dbt-push-settings-light.png" alt="Push to dbt section of the dbt project card with Enable push to dbt selected, the Verify write access button and the Models path, Validation level, How changes land and Base branch settings" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e11c3a09-fc2e-4fe9-aee4-a14ce191caa4/-/format/auto/-/quality/smart/dbt-push-settings-dark.png" alt="Push to dbt section of the dbt project card with Enable push to dbt selected, the Verify write access button and the Models path, Validation level, How changes land and Base branch settings" />
+</Frame>
 
 </Step>
 
 </Steps>
 
+### When Compile falls back to Parse only
+
+If dbt can't connect to your warehouse or log in to it during **Compile**,
+Cube still pushes the model, validated by **Parse only**, so a warehouse outage
+doesn't block your push. Cube recognizes these failures only by [phrases in
+dbt's output](#a-push-stops-at-compile-instead-of-falling-back). If your
+warehouse words its error differently, the push stops. The model that lands
+hasn't been compiled, so let your dbt CI check the pull request before you
+merge it. When Cube opens the pull request, its description says that
+`dbt compile` didn't run because the warehouse connection was unavailable.
+
+Nothing records the fallback for a direct commit, or for a branch you open the
+pull request from yourself. After a direct commit with **Compile** selected,
+run `dbt compile` on **Target branch** once your warehouse is reachable, or let
+your dbt CI check it. The same fallback applies when you [ask the agent to
+push](#ask-the-agent-to-push).
+
+Any other error stops the push, such as a model error or a failed **Build in a
+validation schema** (see [A push stops at Compile instead of falling
+back](#a-push-stops-at-compile-instead-of-falling-back)).
+
 ## Push a cube
+
+Push a cube from the IDE when you want to see and edit the generated files
+before they reach your repository.
 
 <Steps>
 
@@ -119,7 +154,7 @@ lowercase `snake_case`; the files are named after it. Click **Generate preview**
 
 The preview shows the `.sql` and `.yml` files that Cube will push, and any
 conversion warnings. You can edit both files; what you see is what Cube pushes.
-If the cube can't be converted, the preview shows why (see [What you can
+If the cube can't be converted, you see why in the preview (see [What you can
 push](#what-you-can-push)).
 
 For a pull request, you can change its **Pull request title** and add a **Pull
@@ -132,16 +167,82 @@ request description (optional)**.
 <Step title="Push">
 
 Click **Push & open pull request**, or **Push commit** in direct-commit mode.
-Cube clones the repository, adds the files, runs `dbt deps` and the validation
-level's check. If the check fails, the push stops with dbt's output, and nothing
-reaches your repository. Otherwise, Cube pushes the branch or commit, and opens
-the pull request where it can (see [Prerequisites](#prerequisites)); elsewhere,
-open it from the pushed branch in your Git host. When the push finishes or fails,
-you get a **Model sync** notification in your [inbox](/docs/inbox).
+Cube clones the repository, adds the files, runs `dbt deps` and validates the
+model at the [**Validation level**](#turn-on-push). If validation fails, Cube
+pushes nothing (see [A push fails during
+validation](#a-push-fails-during-validation)). The exception is **Compile** when dbt can't connect
+to your warehouse or log in to it: Cube then [pushes the model validated by **Parse
+only**](#when-compile-falls-back-to-parse-only).
+
+After validation, Cube pushes the branch or direct commit. In pull request
+mode, Cube opens the pull request [when your Git host and credential support
+it](#prerequisites). Otherwise, open it from the pushed branch in your Git host.
+
+When the push finishes or fails, you get a **dbt push finished** or **dbt push
+failed** notification in your [inbox](/docs/inbox). To find it, pick **Model
+syncs** in **Filter by kind**.
 
 </Step>
 
 </Steps>
+
+## Ask the agent to push
+
+Ask the agent to push when you want the model to follow your dbt project's
+layout and naming, or to change a model that's already in your repository. In
+[Analytics Chat](/docs/explore-analyze/analytics-chat), ask it to "push the
+`orders` cube to dbt as `orders`".
+
+The agent drafts the model with the same conversion as the push dialog, so the
+cube must meet [What you can push](#what-you-can-push). It then adapts the draft
+to the layout and naming of the models in your dbt project, validates it with
+dbt and fixes what dbt reports. Once the model passes, it shows you the files
+and the result, and asks you to confirm. Then it pushes a branch or commits, as
+set in **How changes land**, and replies with the branch, and with the pull
+request where Cube can open one (see [Prerequisites](#prerequisites)).
+
+To change a model that's already in your dbt repository, ask the agent, for
+example, to "add a `status` column to the `orders` dbt model".
+
+The agent needs push [turned on](#turn-on-push), and validates at the same
+**Validation level** as the push dialog. Without the **Access SQL Runner**
+permission, it runs **Parse only**, which doesn't connect to your warehouse.
+
+{/* TODO: screenshot — Analytics Chat after "push the orders cube to dbt as orders", with the generated files, the dbt validation result and the agent asking to confirm */}
+
+## Switch to the dbt model after the merge
+
+Once dbt has built the model in your warehouse and a dbt pull has brought in
+`dbt_<model>`, point your original cube at it: replace its `sql:` with `extends:
+dbt_<model>`. Then delete each dimension that only exposes a column and that
+`dbt_<model>` has under the same name and type. Keep the rest of the cube, so
+the queries, views and dashboards that use it keep working:
+
+- its name, measures, joins, segments and pre-aggregations;
+- each dimension that sets more than its column, such as a title, a format,
+  custom granularities or `public: false`. A dimension you keep overrides the
+  generated one with the same name.
+
+`dbt_` is the pull's default **Name prefix**. The pull brings in the model only
+if its **Model selector** and **Only pull marts** options include it.
+
+```yaml
+cubes:
+  - name: orders
+    extends: dbt_orders
+
+    measures:
+      - name: total_amount
+        sql: amount
+        type: sum
+```
+
+Your cube inherits the generated cube's title, such as `(dbt) orders`, and its
+visibility. If your cube has no `title`, set one, such as `title: Orders`, to
+keep the label it shows in Explore and on dashboards. If the generated cube is
+[private](/docs/integrations/dbt/pull-settings#cube-visibility), set
+`public: true` on your cube. See [Build on top of the generated
+cubes](/docs/integrations/dbt/generated-cubes#build-on-top-of-the-generated-cubes).
 
 ## What you can push
 
@@ -154,7 +255,7 @@ A cube can be pushed when:
 
 ## What gets pushed
 
-Each push adds two files to the models path:
+Each push from the push dialog adds two files to the models path:
 
 - **`<model>.sql`:** the cube's `sql:`. If dimensions rename or compute columns,
   the SQL becomes `WITH base AS (<cube sql>) SELECT base.*, <dimensions> FROM
@@ -163,10 +264,47 @@ Each push adds two files to the models path:
 - **`<model>.yml`:** the model's properties: the cube's and dimensions'
   descriptions, `unique` and `not_null` tests on the primary key, `relationships`
   tests from the cube's joins to cubes that came from dbt, and the cube's measures
-  under `meta.cube.measures` for reference. A pull ignores them.
+  under `meta.cube.measures` for reference. A dbt pull doesn't turn
+  `meta.cube.measures` into measures (see [Switch to the dbt model after the
+  merge](#switch-to-the-dbt-model-after-the-merge)).
+
+When the agent pushes a cube, it starts from the same draft, then adapts it to
+your project's conventions, so its file names and where it puts the model's
+properties can differ.
+
+## Troubleshooting
+
+### A push fails during validation
+
+The error names the dbt command that failed and shows an excerpt of dbt's
+output. You see it in the IDE and in the **dbt push failed** notification in
+your [inbox](/docs/inbox). Fix what dbt reports, then push again.
+
+### A push stops at Compile instead of falling back
+
+On Trino, a TLS handshake or certificate error doesn't fall back to **Parse
+only**: dbt's output for it contains none of the phrases below, so the push
+stops. Password or token authentication without **SSL** fails with the same TLS
+error, so the push stops too. See [dbt can't
+connect to Trino over TLS](/docs/integrations/dbt#dbt-cant-connect-to-trino-over-tls).
+
+To [fall back](#when-compile-falls-back-to-parse-only), Cube needs
+`Database Error` or `Connection Error` and one of these phrases in dbt's
+output. Case doesn't matter.
+
+| Failure | Phrase in dbt's output |
+| --- | --- |
+| Connection failed | `could not connect` or `connection refused` |
+| Timeout | `connection timed out` or `timeout expired` |
+| Host name lookup failed | `name or service not known` or `no such host` |
+| Authentication failed | `authentication failed` |
+
+Cube decides by these phrases alone, so that a model error never lowers the
+validation level.
 
 ## Limitations
 
-- Push only creates files and never force-pushes. If a file with the model's name already exists in the
-  dbt repository, the push fails. To change a model you pushed, edit it in dbt,
-  or push it under a new name.
+- The push dialog only creates files, and never force-pushes. If a file with the
+  model's name already exists in the dbt repository, the push fails. To change a
+  model you pushed, [ask the agent](#ask-the-agent-to-push), edit it in dbt, or
+  push it under a new name.

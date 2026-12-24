@@ -30,64 +30,77 @@ comment**, and some let you act on it there, such as **Run again**. New
 notifications appear as they arrive, without reloading the page.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/inbox/inbox-page-light.png" alt="Inbox with notifications grouped by day and a selected scheduled task notification shown in the right pane with a Go to chat button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/inbox/inbox-page-dark.png" alt="Inbox with notifications grouped by day and a selected scheduled task notification shown in the right pane with a Go to chat button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8f5bfbcf-69e6-4da7-8580-dfb601059ea0/-/format/auto/-/quality/smart/inbox-page-light.png" alt="Inbox with notifications grouped by day and a selected scheduled task notification shown in the right pane with a Go to chat button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/25967f6e-3bfb-4694-ae74-4478f338fa81/-/format/auto/-/quality/smart/inbox-page-dark.png" alt="Inbox with notifications grouped by day and a selected scheduled task notification shown in the right pane with a Go to chat button" />
 </Frame>
 
 To see only some kinds of notifications, click **Filter by kind** in the header
 and pick them.
 
-{/* TODO: screenshot — Inbox with the Filter by kind menu open, listing kinds with their counts */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7c27771a-af86-4ada-a4ac-10aa25260b93/-/format/auto/-/quality/smart/inbox-filter-by-kind-light.png" alt="Inbox with the Filter by kind menu open, listing kinds of notifications with their counts, Access requests selected, and the Clear filter button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5a3c5f5b-7b0a-4445-93e3-0e8976ba0e8c/-/format/auto/-/quality/smart/inbox-filter-by-kind-dark.png" alt="Inbox with the Filter by kind menu open, listing kinds of notifications with their counts, Access requests selected, and the Clear filter button" />
+</Frame>
 
 ## Notification types
 
-The **Email** column shows which notifications also arrive by email. To stop
-the email for a kind and keep the inbox notification, turn off its switch under
-[Notifications][ref-preferences-notifications] on the **Preferences** page.
-Budget emails use the **Alerts** switch, and declined access requests use
-**Access requests**. Only admins see the **Model syncs** switch. Other users on
-a dbt project's notification list turn that email off with the unsubscribe link
-in the email, and can't turn it back on.
+Use this table to see what you'll hear about, who else hears about it, and
+where each notification takes you. The **Email** column shows which ones also
+arrive by email (see [Get notification emails](#get-notification-emails)).
 
 | Notification | When you get it | Who gets it | Email | Buttons |
 | --- | --- | --- | --- | --- |
-| Mention | Someone mentions you in a [dashboard comment][ref-comments], or edits a comment to add a mention of you | Each mentioned user, except the author | Yes, after 5 minutes | **Go to comment** |
-| Reply | Someone replies in a [dashboard comment thread][ref-comment-replies] you wrote in | Everyone who started or replied in the thread before, except the author. A reply that also mentions you sends a mention instead | Yes, after 5 minutes | **Go to comment** |
+| Mention | Someone mentions you in a [dashboard comment][ref-comments], or edits a comment to add a mention of you | Each mentioned user, except the author | Yes | **Go to comment** |
+| Reply | Someone replies in a [dashboard comment thread][ref-comment-replies] you wrote in | Everyone who started or replied in the thread before, except the author. A reply that also mentions you sends a mention instead | Yes | **Go to comment** |
 | Monitoring alert | A [monitoring alert][ref-alerts] fires or resolves | Recipients of the alert who are Cube users | Yes | **Go to status**, for the deployment's **Status** page |
 | Budget | Usage crosses a [budget][ref-budgets] threshold | Users who get the budget's notifications and have a Cube account | Yes | None |
-| Scheduled task run | A run of a [scheduled task][ref-scheduled-tasks] finishes or fails, if the task notifies by **Inbox**. A task with a condition notifies only when the condition starts to hold | The task's recipients who can view the task and read its deployment. For a failed run, only its creator, if they are a recipient | No. The task sends its own email if it notifies by **Email** | **Go to chat**, for the run's chat thread, or **Go to task** if the run failed before it started one. A failed run also has **Run again** |
+| Scheduled task run | A run of a [scheduled task][ref-scheduled-tasks] finishes or fails, if the task notifies by **Inbox**. A task with a condition notifies only when the condition starts to hold | The task's recipients who can view the task and read its deployment. A failed run notifies only its creator, if they're a recipient | No. The task sends its own email if it notifies by **Email** | **Go to chat**, for the run's chat thread, or **Go to task** if the run failed before it started one. A failed run also has **Run again** |
 | New Cube version | A deployment runs an older version than the latest one on its [update channel][ref-update-channels] | Users who can change the deployment's settings. Each user's notification lists only the deployments they can upgrade | No | **Go to settings** |
 | End of support | A deployment runs a Cube version that is about to reach end of support | Admins | Yes | **Go to settings** |
-| Production build failed | A build of a deployment's production branch fails | The user who started the build. Admins get it instead when no user started the build, such as a Git push, or when that user is deactivated | No | **Go to build**, for the build and its logs, and **Rebuild** |
+| Production build failed | A build of a deployment's production branch fails | The user who started the build, or admins if that user is deactivated. Admins also get it for a build that no user started, such as after a Git push | No | **Go to build**, for the build and its logs, and **Rebuild** |
 | Dashboard review | Someone requests a [review][ref-reviews] of a dashboard or a new revision of it, comments on the review, approves, requests changes, or publishes the review | Everyone taking part in the review who can still view the dashboard: the requester, the reviewers, and anyone who commented. The person who acted doesn't get it | Yes | **Go to review**. For a published review, **Go to dashboard** |
 | Dashboard schedule failed | A [refresh, dashboard delivery, or alert][ref-dashboard-deliveries] of a dashboard fails, or doesn't reach some or all of its recipients or Slack channels | The schedule's owner | No | **Go to dashboard** |
-| Access request | Someone [requests access][ref-request-access] to a workbook, a dashboard, a folder, or a chat. A request for a dashboard is a request for its workbook | The owner and up to 9 users with direct **Full access**. For a chat, only its owner | Yes, after 5 minutes | **Approve**, **Decline**, and **Go to sharing**, for the item's **Share** dialog |
-| Access request declined | Someone declines your [access request][ref-request-access] | The requester | Yes, after 5 minutes | **Request again** |
-| Shared with you | Someone shares a workbook, a folder, or a chat with you, directly or through a group, or gives you more access to one. Approving your access request also sends it | The user, or each member of the group, except the person who shared it | Yes, after 5 minutes | **Go to workbook**, or **Go to dashboard** if the workbook's dashboard is published. **Go to folder** for a folder, **Go to chat** for a chat |
-| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails. A Databricks publish that a deploy started notifies only when it fails, ends **Partial**, or withholds a member | The user who started the sync. A Databricks publish that a deploy started notifies the user it runs as: who deployed, or, after a Git push, whoever last saved the publication settings. A dbt sync that a webhook started notifies the users on the project's notification list, or admins when there is no list. Any other sync that no user started notifies admins | Only when a dbt sync that a webhook started [starts failing][ref-dbt-review]. The email goes to the users on the list who have a Cube account. If none do, or there is no list, it goes to admins | **Go to IDE**, for the [IDE][ref-ide], or **Go to changes** if the sync made a branch to review |
+| Access request | Someone [requests access][ref-request-access] to a workbook, a dashboard, a folder, or a chat. A request for a dashboard is a request for its workbook | Up to 10 people who can approve it, or the admins if nobody qualifies. For a chat, only its owner, and nobody if the owner was deactivated. See [Who gets the request][ref-who-gets-request] | Yes | **Approve**, **Decline**, and **Go to sharing**, for the item's **Share** dialog |
+| Access request declined | Someone declines your [access request][ref-request-access] | The requester | Yes | **Request again** |
+| Shared with you | Someone shares a workbook, a folder, or a chat with you, directly or through a group, or gives you more access to one. Approving your access request also sends it. When someone [shares several items at once][ref-share-several], you get one notification that lists the items new to you. If none are new, you get nothing | The user, or each member of the group, except the person who shared it | Yes | **Go to workbook**, or **Go to dashboard** if the workbook's dashboard is published. **Go to folder** for a folder, **Go to chat** for a chat. For several items, **Go to folder** if they're in one folder, otherwise **Go to Workspace** |
+| Model sync | A [dbt][ref-dbt] pull or push, a [Snowflake semantic view][ref-snowflake] pull or push, or a [Databricks metric view][ref-databricks] publish finishes or fails. A Databricks publish that a deploy started notifies only when it fails, ends **Partial**, or withholds a member | The user who started the sync. A [dbt sync that a webhook started][ref-dbt-review] notifies the users on the project's notification list, or admins when there is no list. A [Databricks publish that a deploy started][ref-databricks-deploy] notifies the user it runs as. Any other sync that no user started notifies admins | Only when a dbt sync that a webhook started [starts failing][ref-dbt-review] | **Go to IDE**, for the [IDE][ref-ide], or **Go to changes** if the sync made a branch to review |
 | dbt sync ready to review | A [dbt sync][ref-dbt-review] that a webhook started makes a branch to review, and the dbt project has no notification list | Admins, alongside **Model sync**. With a notification list, every address on the list gets an email instead | Yes | **Go to changes**, for the sync's branch in the [IDE][ref-ide] |
 | AI tokens | The account runs out of [AI tokens][ref-ai-tokens], or an automatic AI tokens top-up fails | Admins | Only for a failed top-up | **Go to billing** |
 | Invite accepted | A user [accepts your invite][ref-invites] and joins the account | The admin who sent the invite | No | **Go to user** |
-| Report delivery | A [report delivery][ref-report-deliveries] fails or starts working again | The owner of the delivery, if it has **Inbox** or **Email** notifications on. While the owner's Google account can't open the spreadsheet, admins too, at most once a day | For the owner, if the delivery has **Email** notifications on. For admins, yes | **Go to delivery**. A failure also has **Run again** |
+| Report delivery | A [report delivery][ref-report-deliveries] fails or starts working again | The owner of the delivery, if it has **Inbox** or **Email** notifications on. Admins get it at most once a day while the owner's Google account can't open the spreadsheet | For the owner, if the delivery has **Email** notifications on. For admins, yes | **Go to delivery**. A failure also has **Run again** |
 | Automation | An automation fails, is paused after failed runs in a row, or, when **Also tell them when it works again** is on, [works again][ref-automation-failures] | The people chosen under **If it fails** who can still open the automation. By default, that's the owner. They get it when those settings notify by **Inbox** or **Email** | If the settings notify by **Email** | **Go to automation**, for the run on the automation's page |
 | Automation message | An automation sends you a message, in its agent's words. To have it send one, type `@` in its [instructions][ref-automation-instructions] and pick **Inbox** | The user the run acts as: the owner, or whoever started the run | No | **Open**, if the message links to a page in Cube |
 | Reconnect | Cube can no longer renew your token for a [per-user OAuth][ref-oauth] app, for example because it was revoked | The user who authorized the app | No | **Reconnect**, and **Go to connected accounts** |
 | App navigation blocked | An [app][ref-apps-blocked] is blocked from opening a site. You get one for each new site, for up to 3 flagged sites per app at a time. Clearing a flag makes room for a notification about the next new site | Admins | No | **Go to dashboard**, for the app's workbook |
 | Changelog | Cube publishes a new changelog entry | All users | No | None, since the entry shows in full. If the entry is no longer in Cube, **Go to changelog**, for the public Cube changelog |
 
-For a scheduled task with a condition, the notification's title ends in
-**condition met**, and only the task's creator sees the figures the check
-found.
-
-Cube holds the email about a mention, reply, share, access request, or declined
-request for 5 minutes. If you read or delete the notification by then, Cube doesn't send the
-email. To get these emails at once, turn off
-[Skip email if already read][ref-preferences-skip-email]. Other emails go out
-at once.
-
 Automations can also send failure notices by Slack DM or to Slack channels, as
 set in [**If it fails**][ref-automation-failures]. Scheduled tasks, dashboard
 deliveries, and report deliveries can also post to Slack, as set up on each.
+
+## Get notification emails
+
+The **Email** column in [Notification types](#notification-types) shows which
+notifications also arrive by email, so you hear about them while Cube isn't
+open. By default, each email waits 5 minutes, and Cube doesn't send it if you
+read or delete the notification in your inbox by then. To get each email as
+soon as its notification arrives, for example while you're on call for
+monitoring alerts, turn off
+[Skip email if already read][ref-preferences-skip-email] on the
+**Preferences** page.
+
+Selecting a notification, **Mark read** and **Mark all read** count as reading
+it (see [Mark notifications read or unread](#mark-notifications-read-or-unread)).
+Opening what it's about from anywhere else, such as the comment, doesn't. Cube
+also skips the email if it [deletes the notification](#notifications-cube-deletes-for-you)
+by then, for example when a failed automation works again.
+
+To stop the emails of one kind and keep its inbox notifications, turn off its
+switch under [Notifications][ref-preferences-notifications] on the
+**Preferences** page. Budget emails use the **Alerts** switch, and declined
+access requests use **Access requests**. Only admins see the **End of
+support**, **Model syncs** and **AI tokens** switches (see
+[Limitations][ref-preferences-limitations]).
 
 ## Mark notifications read or unread
 
@@ -101,8 +114,8 @@ touch screen. To mark all notifications read, open the **⋯** menu in the heade
 and choose **Mark all read**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/inbox/row-menu-light.png" alt="Inbox with the ⋮ menu of a notification open, offering Mark read and Delete" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/inbox/row-menu-dark.png" alt="Inbox with the ⋮ menu of a notification open, offering Mark read and Delete" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1f1cf37f-a0c8-4205-af98-f0ea134601d3/-/format/auto/-/quality/smart/row-menu-light.png" alt="Inbox with the ⋮ menu of a notification open, offering Mark read and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6df5d820-4088-47b5-8591-b5d624e32699/-/format/auto/-/quality/smart/row-menu-dark.png" alt="Inbox with the ⋮ menu of a notification open, offering Mark read and Delete" />
 </Frame>
 
 ## Delete notifications
@@ -119,8 +132,8 @@ Cube asks you to confirm both. You can't undo a delete. While a
 [filter](#open-the-inbox) is on, both are turned off. To use them, open **Filter by kind** and click **Clear filter**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/inbox/delete-notifications-menu-light.png" alt="Inbox with the ⋯ menu in the header open, offering Mark all read, Delete read notifications and Delete all notifications" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/inbox/delete-notifications-menu-dark.png" alt="Inbox with the ⋯ menu in the header open, offering Mark all read, Delete read notifications and Delete all notifications" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/75adb74e-0d2b-46e3-8041-2ebb5f4f51fc/-/format/auto/-/quality/smart/delete-notifications-menu-light.png" alt="Inbox with the ⋯ menu in the header open, offering Mark all read, Delete read notifications and Delete all notifications" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/21aba0dc-d0d2-443a-b791-814711836014/-/format/auto/-/quality/smart/delete-notifications-menu-dark.png" alt="Inbox with the ⋯ menu in the header open, offering Mark all read, Delete read notifications and Delete all notifications" />
 </Frame>
 
 ## Notifications Cube deletes for you
@@ -160,23 +173,27 @@ review comments stay.
 
 [ref-preferences-notifications]: /docs/preferences#notifications
 [ref-preferences-skip-email]: /docs/preferences#skip-email-if-already-read
+[ref-preferences-limitations]: /docs/preferences#limitations
 [ref-comments]: /docs/explore-analyze/dashboards/comments#mentions
 [ref-comment-replies]: /docs/explore-analyze/dashboards/comments#reply-notifications
 [ref-alerts]: /admin/monitoring/alerts
 [ref-budgets]: /admin/account-billing/budgets
 [ref-scheduled-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
-[ref-update-channels]: /admin/deployment#update-channels
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-dbt]: /docs/integrations/dbt
 [ref-dbt-review]: /docs/integrations/dbt/sync#review-notifications
 [ref-snowflake]: /docs/integrations/snowflake-semantic-views
 [ref-databricks]: /docs/integrations/databricks-metric-views
+[ref-databricks-deploy]: /docs/integrations/databricks-metric-views/automate#publish-after-each-deployment
 [ref-ide]: /docs/data-modeling/data-model-ide
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-invites]: /admin/users-and-permissions/manage-users#inviting-users
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries#notifications
 [ref-request-access]: /docs/organize-content/sharing#requesting-access
+[ref-who-gets-request]: /docs/organize-content/sharing#who-gets-the-request
+[ref-share-several]: /docs/organize-content/sharing#sharing-several-items-at-once
 [ref-automation-failures]: /docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails
 [ref-automation-instructions]: /docs/explore-analyze/automations/create#write-instructions-for-an-agent-run
 [ref-oauth]: /admin/connect-to-data/oauth-authentication#authorize-the-app

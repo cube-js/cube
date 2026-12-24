@@ -145,7 +145,8 @@ To keep dashboard definitions in Git and apply them to several deployments, see
 
 Lists the folders at the workspace root, or the folders directly inside a folder.
 It lists one level of the tree; use [`folders ancestors`](#folders-ancestors) to
-go up. Newest folders come first.
+go up. Newest folders come first. Folders in the [Trash][ref-trash] aren't
+listed.
 
 ```bash
 cube folders list DEPLOYMENT_ID --parent FOLDER_ID
@@ -186,16 +187,26 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 
 ### `folders delete`
 
-Deletes a folder. The workbooks and explorations in it move to the workspace root,
-and lose the access that came from the folder. A folder that still holds folders
-can't be deleted: delete or move them first.
+Deletes a folder permanently. A folder in the [Trash][ref-trash] is deleted
+with everything inside it. A folder outside the Trash is deleted on its own:
+its workbooks and explorations move to the workspace root and lose the access
+that came from the folder and the folders above it. The command fails while
+such a folder holds subfolders, including ones in the Trash: move or delete
+them first, and delete any in the Trash permanently. When the folder or its
+subfolders hold workbooks and your role can't create and edit them, the command
+fails and names those workbooks.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
 ```
 
-Deleting a folder on the **Workspace** page moves its workbooks to the Trash instead:
-see [Deleting folders][ref-deleting-folders].
+<Warning>
+
+To move a folder to the Trash with everything inside it instead, as the
+**Workspace** page does, see [Deleting with the CLI or the
+API][ref-trash-cli].
+
+</Warning>
 
 ### `folders ancestors`
 
@@ -231,8 +242,9 @@ cube workbooks list DEPLOYMENT_ID --folder FOLDER_ID
 
 ### `workbooks get`
 
-Shows a workbook as JSON, with its dashboard draft and its published dashboard. The
-published dashboard's `id` and `publicId` identify it in
+Shows a workbook as JSON. `dashboardDraft` holds the widgets and layout of the dashboard
+draft, and `dashboardPublished` those of the published dashboard. `publishedDashboard` is
+the published dashboard itself: its `id` and `publicId` identify it in
 [`notifications`](#dashboard-schedules) commands.
 
 ```bash
@@ -332,10 +344,14 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 
 ### `workbooks ai-thread`
 
-Points an [Analysis widget][ref-analysis] on a published dashboard at another chat
+Points an [Analysis widget][ref-analysis] on a published dashboard at another AI
 thread, so viewers see that thread's analysis. Cube publishes a new version that
-changes only this widget, and leaves other unpublished draft changes out. The draft
-gets the same thread.
+changes only this widget, and leaves other unpublished draft changes out. If the
+draft has an Analysis widget with the same `id`, Cube points that widget at the
+thread too.
+
+Use a thread that an Analysis widget of this workbook created. The widget shows no analysis for any other thread,
+such as one from [Analytics Chat][ref-analytics-chat].
 
 ```bash
 cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --thread-id THREAD_ID
@@ -343,8 +359,8 @@ cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --threa
 
 | Option | Description |
 | --- | --- |
-| `--widget-id WIDGET_ID` | Required. The `id` of the Analysis widget in the published dashboard. |
-| `--thread-id THREAD_ID` | Required. The ID of the chat thread whose analysis the widget shows. |
+| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. In the output of [`workbooks get`](#workbooks-get), Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. Cube answers `400` if the widget isn't an Analysis widget. |
+| `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube answers `400` otherwise. In the output of [`workbooks get`](#workbooks-get), an Analysis widget with a saved run holds that run's thread ID in `config.threadId`: under `dashboardDraft` for a run in the draft, and under `dashboardPublished` for the published dashboard. |
 
 ## Reports
 
@@ -367,12 +383,21 @@ cube reports list DEPLOYMENT_ID --workbook WORKBOOK_ID --sort-by updatedAt --sor
 
 ### `reports get`, `reports delete`
 
-`reports get` shows a report as JSON, with its query. `reports delete` deletes it.
+`reports get` shows a report as JSON, with its query. `reports delete` deletes
+it.
 
 ```bash
 cube reports get DEPLOYMENT_ID REPORT_ID
 cube reports delete DEPLOYMENT_ID REPORT_ID
 ```
+
+<Warning>
+
+`reports delete` deletes the report permanently: it doesn't go to the
+[Trash][ref-trash], and you can't restore it. To move an exploration to the
+Trash instead, see [Deleting with the CLI or the API][ref-trash-cli].
+
+</Warning>
 
 ### `reports create`
 
@@ -404,7 +429,7 @@ cube reports update DEPLOYMENT_ID REPORT_ID --name "Monthly orders" \
 | Option | Description |
 | --- | --- |
 | `--name NAME` | The new name. |
-| `--folder FOLDER_ID` | Move the exploration into this folder. To move it to the workspace root, use [`workspace move`](#workspace-move). |
+| `--folder FOLDER_ID` | Move the exploration into this folder. Pass `0` to move it to the workspace root. |
 | `--sql-query SQL` | The new query in [Semantic SQL][ref-sql-query-format]. |
 | `--json-query JSON` | The new query in the [REST (JSON) API query format][ref-json-query-format], converted to Semantic SQL. `--sql-query` wins when you pass both. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Update a report](/api-reference/reports/update-a-report). With `expectedVersion`, Cube refuses the update with `409` if the report changed since that version. The options above win over the same fields in it. |
@@ -595,7 +620,6 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 
 [ref-folders]: /docs/organize-content/folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
-[ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-workbook-names]: /docs/explore-analyze/workbooks#workbook-names
 [ref-duplicating]: /docs/explore-analyze/workbooks#duplicating-workbooks
@@ -605,7 +629,9 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-dashboards-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-trash]: /docs/organize-content/trash
+[ref-trash-cli]: /docs/organize-content/trash#deleting-with-the-cli-or-the-api
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
 [ref-json-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-excel]: /docs/integrations/microsoft-excel

@@ -3,6 +3,46 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+### Bug Fixes
+
+- **cubesql:** Return an error when a query stream closes before its end ([#14413](https://github.com/cube-js/cube/issues/14413)) ([a8f0af3](https://github.com/cube-js/cube/commit/a8f0af38a588be960c83b44f49b903fb25700935)), closes [#13931](https://github.com/cube-js/cube/issues/13931)
+- **cubesql:** Return an error when a SQL API query over HTTP panics ([#14339](https://github.com/cube-js/cube/issues/14339)) ([00a41db](https://github.com/cube-js/cube/commit/00a41dba8676b54836f392aa6353b1bc42405c8d))
+
+### Features
+
+- **schema-compiler:** Fall back to the data source outside a rollup's build range ([#13981](https://github.com/cube-js/cube/issues/13981)) ([dce0881](https://github.com/cube-js/cube/commit/dce088177ef393fd4ec6094466103947d6118898))
+
+## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
+
+**Note:** Version bump only for package @cubejs-backend/native
+
+## [1.8.45](https://github.com/cube-js/cube/compare/v1.8.44...v1.8.45) (2026-12-18)
+
+**Note:** Version bump only for package @cubejs-backend/native
+
+## [1.8.44](https://github.com/cube-js/cube/compare/v1.8.43...v1.8.44) (2026-12-16)
+
+**Note:** Version bump only for package @cubejs-backend/native
+
+## [1.8.43](https://github.com/cube-js/cube/compare/v1.8.42...v1.8.43) (2026-12-16)
+
+### Bug Fixes
+
+- **query-orchestrator:** Forward stream errors on pre-aggregation import ([#12865](https://github.com/cube-js/cube/issues/12865)) ([1285b2f](https://github.com/cube-js/cube/commit/1285b2f60e73af438d4c1cc028ec70e186d5711b)), closes [#10877](https://github.com/cube-js/cube/issues/10877)
+
+### Features
+
+- **cubesql:** Expose the client database name in SQL API request meta ([#10935](https://github.com/cube-js/cube/issues/10935)) ([d582b3d](https://github.com/cube-js/cube/commit/d582b3d1b24caf751d077bf9d364fbe98b267af4)), closes [#10934](https://github.com/cube-js/cube/issues/10934)
+- **server-core:** Apply access policies inside sub-query dimensions ([#13916](https://github.com/cube-js/cube/issues/13916)) ([037301a](https://github.com/cube-js/cube/commit/037301ad4221552c258d7f5ab11010aaa44a7faa))
+
+## [1.8.42](https://github.com/cube-js/cube/compare/v1.8.41...v1.8.42) (2026-12-14)
+
+### Features
+
+- **native:** Drop x86_64-apple-darwin builds ([#13473](https://github.com/cube-js/cube/issues/13473)) ([7114c1e](https://github.com/cube-js/cube/commit/7114c1ef530989b2071b00ac023b955082800787))
+
 ## [1.8.41](https://github.com/cube-js/cube/compare/v1.8.40...v1.8.41) (2026-12-14)
 
 ### Bug Fixes

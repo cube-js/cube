@@ -7,6 +7,7 @@ use cubenativeutils::CubeError;
 /// interval bounds of a rolling window relative to each time-series
 /// point.
 ///
+/// `time_series` names the series the window walks over.
 /// `scan_range` holds the span the base scan reads — the series' own bounds
 /// with the frame already folded in — when that is known at plan time. A
 /// literal span is one an engine can eliminate partitions by; without it the
@@ -17,6 +18,7 @@ use cubenativeutils::CubeError;
 pub struct RegularRollingWindowOp {
     pub(crate) trailing: Option<String>,
     pub(crate) leading: Option<String>,
+    pub(crate) time_series: String,
     pub(crate) scan_range: Option<SeriesSpan>,
 }
 
@@ -24,11 +26,13 @@ impl RegularRollingWindowOp {
     pub fn new(
         trailing: Option<String>,
         leading: Option<String>,
+        time_series: String,
         scan_range: Option<SeriesSpan>,
     ) -> Self {
         Self {
             trailing,
             leading,
+            time_series,
             scan_range,
         }
     }

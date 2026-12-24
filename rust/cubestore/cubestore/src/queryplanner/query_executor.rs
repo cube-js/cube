@@ -9,13 +9,17 @@ use crate::metastore::{Column, ColumnType, IdRow, Index, Partition};
 use crate::queryplanner::filter_by_key_range::FilterByKeyRangeExec;
 use crate::queryplanner::in_memory_chunks::{InMemoryChunksExec, MergeInMemoryChunks};
 use crate::queryplanner::merge_sort::LastRowByUniqueKeyExec;
+use crate::queryplanner::metadata_cache::new_parquet_source;
 use crate::queryplanner::metadata_cache::{MetadataCacheFactory, NoopParquetMetadataCache};
 use crate::queryplanner::optimizations::{CubeQueryPlanner, PreOptimizeRule};
 use crate::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use crate::queryplanner::planning::{get_worker_plan, Snapshot, Snapshots};
 use crate::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, pp_plan, PPOptions};
-use crate::queryplanner::serialized_plan::{IndexSnapshot, RowFilter, RowRange, SerializedPlan};
+use crate::queryplanner::serialized_plan::{
+    expand_expr_without_execution, IndexSnapshot, RowFilter, RowRange, SerializedPlan,
+};
 use crate::queryplanner::trace_data_loaded::DataLoadedSize;
+use crate::queryplanner::AsAnyCompat;
 use crate::store::DataFrame;
 use crate::table::data::rows_to_columns;
 use crate::table::parquet::CubestoreParquetMetadataCache;
@@ -28,7 +32,8 @@ use core::fmt;
 use datafusion::arrow::array::{
     make_array, Array, ArrayRef, BinaryArray, BooleanArray, Decimal128Array, Float32Array,
     Float64Array, Int16Array, Int32Array, Int64Array, MutableArrayData, NullArray, StringArray,
-    TimestampMicrosecondArray, TimestampNanosecondArray, UInt16Array, UInt32Array, UInt64Array,
+    StringViewArray, TimestampMicrosecondArray, TimestampNanosecondArray, UInt16Array, UInt32Array,
+    UInt64Array,
 };
 use datafusion::arrow::compute::{filter_record_batch, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
@@ -40,10 +45,7 @@ use datafusion::common::ToDFSchema;
 use datafusion::config::TableParquetOptions;
 use datafusion::datasource::listing::PartitionedFile;
 use datafusion::datasource::object_store::ObjectStoreUrl;
-use datafusion::datasource::physical_plan::parquet::get_reader_options_customizer;
-use datafusion::datasource::physical_plan::{
-    FileScanConfig, ParquetFileReaderFactory, ParquetSource,
-};
+use datafusion::datasource::physical_plan::{FileScanConfigBuilder, ParquetFileReaderFactory};
 use datafusion::datasource::{TableProvider, TableType};
 use datafusion::error::DataFusionError;
 use datafusion::error::Result as DFResult;
@@ -89,7 +91,6 @@ use itertools::Itertools;
 use log::{debug, error, trace, warn};
 use mockall::automock;
 use serde_derive::{Deserialize, Serialize};
-use std::any::Any;
 use std::cmp::min;
 use std::collections::{HashMap, HashSet};
 use std::fmt::{Debug, Formatter};
@@ -131,7 +132,22 @@ fn record_pool_peak(memory_pool: &TrackingMemoryPool) {
     );
 }
 
+impl std::fmt::Display for TrackingMemoryPool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "TrackingMemoryPool(used: {}, peak: {})",
+            self.used.load(Ordering::Relaxed),
+            self.peak()
+        )
+    }
+}
+
 impl MemoryPool for TrackingMemoryPool {
+    fn name(&self) -> &str {
+        "TrackingMemoryPool"
+    }
+
     fn grow(&self, _reservation: &MemoryReservation, additional: usize) {
         let used = self.used.fetch_add(additional, Ordering::Relaxed) + additional;
         // Partitions of one query grow concurrently; below the peak they only read it.
@@ -897,7 +913,7 @@ impl CubeTable {
             &index_projection_schema,
         )?);
         // Merging needs a sort order; it is empty when the leading key column isn't projected.
-        let merge_in_memory_chunks = !in_memory_chunks_order.is_empty()
+        let merge_in_memory_chunks = in_memory_chunks_order.is_some()
             && state
                 .config()
                 .get_extension::<MergeInMemoryChunks>()
@@ -924,37 +940,26 @@ impl CubeTable {
                 let mut options = TableParquetOptions::new();
                 options.global = state.config_options().execution.parquet.clone();
 
-                let parquet_source =
-                    ParquetSource::new(options, get_reader_options_customizer(state.config()))
-                        .with_parquet_file_reader_factory(self.parquet_metadata_cache.clone());
+                let parquet_source = new_parquet_source(
+                    index_schema.clone(),
+                    options,
+                    state.config(),
+                    self.parquet_metadata_cache.clone(),
+                );
                 let parquet_source = if let Some(phys_pred) = &physical_predicate {
-                    parquet_source.with_predicate(index_schema.clone(), phys_pred.clone())
+                    parquet_source.with_predicate(phys_pred.clone())
                 } else {
                     parquet_source
                 };
 
-                let file_scan = FileScanConfig::new(
+                let file_scan = FileScanConfigBuilder::new(
                     ObjectStoreUrl::local_filesystem(),
-                    index_schema.clone(),
                     Arc::new(parquet_source),
                 )
                 .with_file(PartitionedFile::from_path(local_path.to_string())?)
                 .with_projection(index_projection_or_none_on_schema_match.clone())
-                .with_output_ordering(vec![LexOrdering::new(
-                    (0..key_len)
-                        .map(|i| -> Result<_, DataFusionError> {
-                            Ok(PhysicalSortExpr::new(
-                            Arc::new(
-                                datafusion::physical_expr::expressions::Column::new_with_schema(
-                                    index_schema.field(i).name(),
-                                    &index_schema,
-                                )?,
-                            ),
-                            SortOptions::default(),
-                        ))
-                        })
-                        .collect::<Result<Vec<_>, _>>()?,
-                )]);
+                .with_output_ordering(key_ordering(&index_schema, key_len)?.into_iter().collect())
+                .build();
 
                 let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
 
@@ -1002,7 +1007,12 @@ impl CubeTable {
                             index_schema.clone(),
                             index_projection_or_none_on_schema_match.clone(),
                         )?
-                        .try_with_sort_information(vec![in_memory_chunks_order.clone()])?,
+                        .try_with_sort_information(
+                            in_memory_chunks_order
+                                .clone()
+                                .into_iter()
+                                .collect::<Vec<_>>(),
+                        )?,
                     )))
                 } else {
                     let remote_path = chunk.get_row().get_full_name(chunk.get_id());
@@ -1013,25 +1023,28 @@ impl CubeTable {
 
                     let mut options = TableParquetOptions::new();
                     options.global = state.config_options().execution.parquet.clone();
-                    let parquet_source =
-                        ParquetSource::new(options, get_reader_options_customizer(state.config()))
-                            .with_parquet_file_reader_factory(self.parquet_metadata_cache.clone());
+                    let parquet_source = new_parquet_source(
+                        index_schema.clone(),
+                        options,
+                        state.config(),
+                        self.parquet_metadata_cache.clone(),
+                    );
                     let parquet_source = if let Some(phys_pred) = &physical_predicate {
-                        parquet_source.with_predicate(index_schema.clone(), phys_pred.clone())
+                        parquet_source.with_predicate(phys_pred.clone())
                     } else {
                         parquet_source
                     };
 
-                    let file_scan = FileScanConfig::new(ObjectStoreUrl::local_filesystem(), index_schema.clone(), Arc::new(parquet_source))
-                        .with_file(PartitionedFile::from_path(local_path.to_string())?)
-                        .with_projection(index_projection_or_none_on_schema_match.clone())
-                        .with_output_ordering(vec![LexOrdering::new((0..key_len).map(|i| -> Result<_, DataFusionError> { Ok(PhysicalSortExpr::new(
-                            Arc::new(
-                                datafusion::physical_expr::expressions::Column::new_with_schema(index_schema.field(i).name(), &index_schema)?
-                            ),
-                            SortOptions::default(),
-                        ))}).collect::<Result<Vec<_>, _>>()?)])
-                        ;
+                    let file_scan = FileScanConfigBuilder::new(
+                        ObjectStoreUrl::local_filesystem(),
+                        Arc::new(parquet_source),
+                    )
+                    .with_file(PartitionedFile::from_path(local_path.to_string())?)
+                    .with_projection(index_projection_or_none_on_schema_match.clone())
+                    .with_output_ordering(
+                        key_ordering(&index_schema, key_len)?.into_iter().collect(),
+                    )
+                    .build();
 
                     let data_source_exec = DataSourceExec::new(Arc::new(file_scan));
                     Arc::new(data_source_exec)
@@ -1041,12 +1054,13 @@ impl CubeTable {
                 partition_execs.push(node);
             }
 
-            if !merged_chunks.is_empty() {
+            // Chunks are merged only when there is a sort order to merge them by.
+            if let (false, Some(order)) = (merged_chunks.is_empty(), &in_memory_chunks_order) {
                 let node: Arc<dyn ExecutionPlan> = Arc::new(InMemoryChunksExec::try_new(
                     merged_chunks,
                     index_schema.clone(),
                     index_projection_or_none_on_schema_match.clone(),
-                    in_memory_chunks_order.clone(),
+                    order.clone(),
                 )?);
                 partition_execs.push(FilterByKeyRangeExec::issue_filters(
                     node,
@@ -1123,13 +1137,16 @@ impl CubeTable {
         // }
 
         if partition_execs.len() == 0 {
-            partition_execs.push(Arc::new(SortExec::new(
-                LexOrdering::new(lex_ordering_for_index(
+            let empty = Arc::new(EmptyExec::new(table_projected_schema.clone()));
+            partition_execs.push(
+                match LexOrdering::new(lex_ordering_for_index(
                     self.index_snapshot.index.get_row(),
                     &table_projected_schema,
-                )?),
-                Arc::new(EmptyExec::new(table_projected_schema.clone())),
-            )));
+                )?) {
+                    Some(ordering) => Arc::new(SortExec::new(ordering, empty)),
+                    None => empty,
+                },
+            );
         }
 
         let schema = table_projected_schema;
@@ -1162,8 +1179,10 @@ impl CubeTable {
                     ))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            let mut exec: Arc<dyn ExecutionPlan> =
-                Arc::new(SortPreservingMergeExec::new(sort_columns.into(), read_data));
+            let mut exec: Arc<dyn ExecutionPlan> = Arc::new(SortPreservingMergeExec::new(
+                LexOrdering::new(sort_columns).expect("unique key sort columns must not be empty"),
+                read_data,
+            ));
             exec = Arc::new(LastRowByUniqueKeyExec::try_new(
                 exec,
                 key_columns
@@ -1219,15 +1238,12 @@ impl CubeTable {
                     ))
                 })
                 .collect::<Result<Vec<_>, _>>()?;
-            Arc::new(SortPreservingMergeExec::new(
-                LexOrdering::new(join_columns),
-                read_data,
-            ))
-        } else if !table_ordering.is_empty() {
-            Arc::new(SortPreservingMergeExec::new(
-                LexOrdering::new(table_ordering),
-                read_data,
-            ))
+            match LexOrdering::new(join_columns) {
+                Some(ordering) => Arc::new(SortPreservingMergeExec::new(ordering, read_data)),
+                None => Arc::new(CoalescePartitionsExec::new(read_data)),
+            }
+        } else if let Some(ordering) = LexOrdering::new(table_ordering) {
+            Arc::new(SortPreservingMergeExec::new(ordering, read_data))
         } else {
             Arc::new(CoalescePartitionsExec::new(read_data))
         };
@@ -1264,7 +1280,7 @@ impl CubeTable {
 
 pub struct CubeTableExec {
     schema: SchemaRef,
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
     pub(crate) index_snapshot: IndexSnapshot,
     partition_execs: Vec<Arc<dyn ExecutionPlan>>,
     pub(crate) filter: Option<Expr>,
@@ -1285,15 +1301,12 @@ impl CubeTableExec {
             .sum();
         let ordering = lex_ordering_for_index(index_snapshot.index.get_row(), &schema)?;
         Ok(CubeTableExec {
-            properties: PlanProperties::new(
-                EquivalenceProperties::new_with_orderings(
-                    schema.clone(),
-                    &[LexOrdering::new(ordering)],
-                ),
+            properties: Arc::new(PlanProperties::new(
+                EquivalenceProperties::new_with_orderings(schema.clone(), [ordering]),
                 Partitioning::UnknownPartitioning(partition_count),
                 EmissionType::Incremental,
                 Boundedness::Bounded,
-            ),
+            )),
             schema,
             partition_execs,
             index_snapshot,
@@ -1319,10 +1332,6 @@ impl DisplayAs for CubeTableExec {
 
 #[async_trait]
 impl ExecutionPlan for CubeTableExec {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
@@ -1343,7 +1352,9 @@ impl ExecutionPlan for CubeTableExec {
         )?))
     }
 
-    fn required_input_ordering(&self) -> Vec<Option<LexRequirement>> {
+    fn required_input_ordering(
+        &self,
+    ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
         let sort_order;
         if let Some(snapshot_sort_on) = self.index_snapshot.sort_on() {
             // Note that this returns `None` if any of the columns were not found.
@@ -1368,26 +1379,24 @@ impl ExecutionPlan for CubeTableExec {
                 sort_order = None
             }
         }
-        let order = sort_order.map(|order| {
-            order
-                .into_iter()
-                .map(|col_index| {
-                    PhysicalSortRequirement::from(PhysicalSortExpr::new(
-                        // TODO unwrap()
-                        Arc::new(
-                            physical_expr::expressions::Column::new_with_schema(
-                                self.schema.field(col_index).name(),
-                                self.schema.as_ref(),
-                            )
-                            .unwrap(),
-                        ),
-                        SortOptions::default(),
-                    ))
-                })
-                .collect()
+        let order = sort_order.and_then(|order| {
+            LexRequirement::new(order.into_iter().map(|col_index| {
+                PhysicalSortRequirement::from(PhysicalSortExpr::new(
+                    // TODO unwrap()
+                    Arc::new(
+                        physical_expr::expressions::Column::new_with_schema(
+                            self.schema.field(col_index).name(),
+                            self.schema.as_ref(),
+                        )
+                        .unwrap(),
+                    ),
+                    SortOptions::default(),
+                ))
+            }))
         });
 
-        (0..self.children().len()).map(|_| order.clone()).collect()
+        let order = order.map(datafusion::physical_expr::OrderingRequirements::new);
+        vec![order; self.children().len()]
     }
 
     // TODO upgrade DF
@@ -1423,8 +1432,19 @@ impl ExecutionPlan for CubeTableExec {
     //     }
     // }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
     }
 
     #[tracing::instrument(level = "trace", skip_all, fields(partition = partition))]
@@ -1462,6 +1482,26 @@ impl ExecutionPlan for CubeTableExec {
     fn required_input_distribution(&self) -> Vec<Distribution> {
         vec![Distribution::SinglePartition; self.children().len()]
     }
+}
+
+/// The ordering by the first `key_len` columns of `schema`.
+fn key_ordering(
+    schema: &SchemaRef,
+    key_len: usize,
+) -> Result<Option<LexOrdering>, DataFusionError> {
+    let columns = (0..key_len)
+        .map(|i| {
+            let column = datafusion::physical_expr::expressions::Column::new_with_schema(
+                schema.field(i).name(),
+                schema,
+            )?;
+            Ok(PhysicalSortExpr::new(
+                Arc::new(column),
+                SortOptions::default(),
+            ))
+        })
+        .collect::<Result<Vec<_>, DataFusionError>>()?;
+    Ok(LexOrdering::new(columns))
 }
 
 // TODO upgrade DF: Make this return LexOrdering?
@@ -1533,7 +1573,7 @@ impl Debug for InlineTableProvider {
 }
 
 pub struct ClusterSendExec {
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
     pub partitions: Vec<(
         /*node*/ String,
         (Vec<PartitionWithFilters>, Vec<InlineTableId>),
@@ -1603,19 +1643,19 @@ impl ClusterSendExec {
     pub fn compute_properties(
         input_properties: &PlanProperties,
         partitions_num: usize,
-    ) -> PlanProperties {
+    ) -> Arc<PlanProperties> {
         // Coalescing partitions (on the worker side) loses existing orderings:
         let mut eq_properties = input_properties.eq_properties.clone();
         if input_properties.output_partitioning().partition_count() > 1 {
             eq_properties.clear_orderings();
             eq_properties.clear_per_partition_constants();
         }
-        PlanProperties::new(
+        Arc::new(PlanProperties::new(
             eq_properties,
             Partitioning::UnknownPartitioning(partitions_num),
             EmissionType::Final, // We should implement streaming.
             input_properties.boundedness.clone(),
-        )
+        ))
     }
 
     pub fn worker_planning_params(&self) -> WorkerPlanningParams {
@@ -1959,10 +1999,6 @@ impl DisplayAs for ClusterSendExec {
 
 #[async_trait]
 impl ExecutionPlan for ClusterSendExec {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![&self.input_for_optimizations]
     }
@@ -2077,12 +2113,28 @@ impl ExecutionPlan for ClusterSendExec {
         "ClusterSendExec"
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
     }
 
-    fn required_input_ordering(&self) -> Vec<Option<LexRequirement>> {
-        vec![self.required_input_ordering.clone()]
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
+    }
+
+    fn required_input_ordering(
+        &self,
+    ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
+        vec![self
+            .required_input_ordering
+            .clone()
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {
@@ -2126,10 +2178,6 @@ pub fn find_topmost_cluster_send_exec(mut p: &Arc<dyn ExecutionPlan>) -> Option<
 
 #[async_trait]
 impl TableProvider for CubeTable {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.schema.clone()
     }
@@ -2151,10 +2199,6 @@ impl TableProvider for CubeTable {
 
 #[async_trait]
 impl TableProvider for InlineTableProvider {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn schema(&self) -> SchemaRef {
         self.data.get_schema()
     }
@@ -2183,7 +2227,7 @@ impl TableProvider for InlineTableProvider {
 
         let batches = dataframe_to_batches(
             self.data.as_ref(),
-            state.config_options().execution.batch_size,
+            state.config_options().execution.batch_size.into(),
         )?;
         let projection = projection.cloned();
         Ok(try_make_memory_data_source(
@@ -2329,6 +2373,17 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                         });
                     }
                 }
+                // Some functions return views, e.g. `md5` and `substr`.
+                DataType::Utf8View => {
+                    let a = array.as_any().downcast_ref::<StringViewArray>().unwrap();
+                    for i in 0..num_rows {
+                        rows[i].push(if a.is_null(i) {
+                            TableValue::Null
+                        } else {
+                            TableValue::String(a.value(i).to_string())
+                        });
+                    }
+                }
                 DataType::Boolean => {
                     let a = array.as_any().downcast_ref::<BooleanArray>().unwrap();
                     for i in 0..num_rows {
@@ -2357,7 +2412,7 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
 pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeError> {
     match arrow_type {
         DataType::Binary => Ok(ColumnType::Bytes),
-        DataType::Utf8 | DataType::LargeUtf8 => Ok(ColumnType::String),
+        DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View => Ok(ColumnType::String),
         DataType::Timestamp(_, _) => Ok(ColumnType::Timestamp),
         DataType::Float16 | DataType::Float32 | DataType::Float64 => Ok(ColumnType::Float),
         // TODO upgrade DF
@@ -2505,9 +2560,12 @@ pub fn filter_in_memory_chunks_for_worker(
     }
     let session_state =
         QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build();
+    let task_ctx = datafusion::execution::TaskContext::from(&session_state);
     'group: for (bytes, chunk_ids) in groups {
-        let predicate = match Expr::from_bytes_with_registry(&bytes, &session_state) {
-            Ok(p) => p,
+        let predicate = match Expr::from_bytes_with_ctx(&bytes, &task_ctx)
+            .and_then(expand_expr_without_execution)
+        {
+            Ok(p) => p.data,
             Err(e) => {
                 warn!("Skipping in-memory chunk pre-filter, can't decode predicate: {e}");
                 continue;
@@ -2651,6 +2709,29 @@ mod tests {
         assert_eq!(params.worker_partition_count, 2);
         assert_eq!(params.flags, Some(flags));
         Ok(())
+    }
+
+    #[test]
+    fn string_views_become_string_values() {
+        let strings =
+            StringViewArray::from(vec![Some("a"), None, Some("longer than twelve bytes")]);
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8View, true)]));
+        let batch = RecordBatch::try_new(schema, vec![Arc::new(strings)]).unwrap();
+
+        let result = batches_to_dataframe(vec![batch]).unwrap();
+        assert_eq!(
+            result.get_columns()[0].get_column_type(),
+            &ColumnType::String
+        );
+        let string = |s: &str| TableValue::String(s.to_string());
+        assert_eq!(
+            result.get_rows(),
+            &vec![
+                Row::new(vec![string("a")]),
+                Row::new(vec![TableValue::Null]),
+                Row::new(vec![string("longer than twelve bytes")]),
+            ]
+        );
     }
 
     #[test]

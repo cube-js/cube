@@ -165,7 +165,8 @@ cube data-model delete DEPLOYMENT_ID model/cubes/old_orders.yml model/views/old_
 
 ### `data-model rename`
 
-Renames or moves a file on a `dev-…` branch.
+Renames or moves a file on a `dev-…` branch. If the new path names a folder that
+doesn't exist yet, `rename` creates it.
 
 ```bash
 cube data-model rename DEPLOYMENT_ID model/cubes/orders.yml model/cubes/sales/orders.yml --branch "$DEV"
@@ -281,24 +282,32 @@ cube data-model pull DEPLOYMENT_ID --branch my-branch
 
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Required. Branch to update. |
+| `--branch BRANCH` | Branch to update. Defaults to the deploy branch. |
 
 ### `data-model merge`
 
-Merges a shared branch into the branch it was created from: the deploy branch, for a
-branch that `create-branch` made. Cube writes the merge commit's message from the
-changes, as in [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+Merges a branch into the branch it was created from. Cube writes the merge commit's
+message from the changes, as in [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+
+- A shared branch merges into its parent: the deploy branch, for a branch that
+  `create-branch` made.
+- A `dev-…` branch merges into its parent, the shared branch it was forked from. Cube
+  commits the branch's changes and lands them there.
 
 ```bash
 cube data-model merge DEPLOYMENT_ID --branch my-branch --squash --delete-branch
 ```
 
+If the branch conflicts with its parent, the command fails.
+[Resolve the conflict](/docs/data-modeling/dev-mode#resolve-conflicts) in the Cube UI,
+then merge again.
+
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Shared branch to merge. Always pass it: the default, your active dev-mode branch, merges its uncommitted changes into the deploy branch (see [Limitations](#limitations)). |
-| `--squash` | Squash the branch's commits into one. |
+| `--branch BRANCH` | Branch to merge. Defaults to your active dev-mode branch. |
+| `--squash` | Squash the branch's commits into one. A `dev-…` branch always lands as one commit, so it has no effect there. |
 | `--switch-to-parent` | Switch your dev-mode session to the parent branch after merging. |
-| `--delete-branch` | Delete the merged branch. |
+| `--delete-branch` | Delete the merged branch. For a `dev-…` branch, Cube moves your session onto the parent branch, then deletes only the `dev-…` branch. If a change is saved to the `dev-…` branch during the merge, the command fails and keeps the branch. Merge again to land that change. |
 
 ### `data-model merge-to-default`
 
@@ -320,11 +329,4 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 ## Limitations
 
-- `data-model merge` on a `dev-…` branch, which is the default when you omit
-  `--branch`, merges its uncommitted changes into the deploy branch rather than into
-  the branch it was forked from. Pass the shared branch with `--branch`, and `commit`
-  your `dev-…` branch first.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch.
-- After `data-model rename`, `validate --dev-mode` and your development environment
-  stop picking up file changes. Run `data-model dev-mode` on the same shared branch
-  again: it reuses your `dev-…` branch and picks up the current files.

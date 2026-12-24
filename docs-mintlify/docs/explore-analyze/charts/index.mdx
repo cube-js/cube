@@ -128,41 +128,44 @@ When no chart type draws what you need, you have two options:
 
 ## Clicking a value
 
-Click a value in a chart to open a menu where you can drill down into it, copy it, filter the dashboard by it or comment on it. It's the same menu as a measure cell in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). You can click a bar, a line or area point, a pie slice, a scatter point, a heatmap cell, a funnel stage, a box, a Sankey ribbon, a map marker or a region of a region map, or the value of a KPI chart's **Number** or **Sparkline** block. The menu opens in workbooks and on dashboards: in the dashboard builder, on published dashboards and on embedded ones.
+Click a value in a chart to open a menu where you can [drill down](/docs/explore-analyze/charts/drilling-down) into it, break it out by another dimension, copy it, filter the dashboard by it or comment on it. It's the same menu as a measure cell in a [table](/docs/explore-analyze/charts/chart-types/table#cell-menu). You can click a bar, a line or area point, a pie slice, a scatter point, a heatmap cell, a funnel stage, a box, a Sankey ribbon, a map marker or a region of a region map, or the value of a KPI chart's **Number** or **Sparkline** block. The menu opens in workbooks, on dashboards (in the dashboard builder, on published dashboards and on embedded ones), and on the charts the agent draws in [Analytics Chat](/docs/explore-analyze/analytics-chat#reading-a-query-result).
 
 {/* TODO: video — clicking a chart value opens the value menu, then Drill down (GTM-334) */}
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/value-menu-light.png"
-    alt="Value menu on a bar chart with a title, Drill down and Copy value"
+    src="https://lgo0ecceic.ucarecd.net/e8e5a7f3-d0ef-46eb-8426-2f1a0092f0a1/-/format/auto/-/quality/smart/chart-value-menu-break-out-light.png"
+    alt="Value menu on a bar chart with a title naming the state and the count, Break out by and Copy value"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/value-menu-dark.png"
-    alt="Value menu on a bar chart with a title, Drill down and Copy value"
+    src="https://lgo0ecceic.ucarecd.net/0e841466-b95d-47df-ba2f-7bc69f76b322/-/format/auto/-/quality/smart/chart-value-menu-break-out-dark.png"
+    alt="Value menu on a bar chart with a title naming the state and the count, Break out by and Copy value"
   />
 </Frame>
 
 The menu lists, from top to bottom:
 
 - A title that names the clicked value: each dimension's title and value, then the measure's title and formatted value.
-- **Open in** and the target dashboard's title, on a chart with a [drill-through](/docs/explore-analyze/dashboards/drill-through).
-- **Drill down**, when the measure has [`drill_members`](/reference/data-modeling/measures#drill_members) defined, and **Copy value**, which copies the raw (unformatted) value.
-- The [cross-filter](/docs/explore-analyze/dashboards/cross-filtering) items: **Filter dashboard by this point**, **Narrow filter to this point** and **Reset this filter**. On a chart in a tab, the first reads [**Filter tab by this point**](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs).
+- **Open in** and the target dashboard's title, on a published or embedded dashboard, on a chart with a [drill-through](/docs/explore-analyze/dashboards/drill-through) whose target [can take it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through).
+- [**Drill down**](/docs/explore-analyze/charts/drilling-down#seeing-the-rows-behind-a-value), to see the rows behind the value, and [**Break out by**](/docs/explore-analyze/charts/drilling-down#breaking-out-a-value), to see it split by another dimension. See [Drilling down](/docs/explore-analyze/charts/drilling-down) for when each is offered and who gets it.
+- **Copy value**, which copies the raw (unformatted) value.
+- The [cross-filter](/docs/explore-analyze/dashboards/cross-filtering) items, on a published or embedded dashboard with cross-filtering on: **Filter dashboard by this point**, **Narrow filter to this point** and **Reset this filter**. On a chart in a tab, the first reads [**Filter tab by this point**](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs).
 - **Comment on this point** and **Comment on whole chart**, on a published dashboard with [comments](/docs/explore-analyze/dashboards/comments#comments-on-a-data-point) on.
 
-Each item appears only where it applies. Some values get a shorter menu:
+Some values get a shorter menu:
 
-- The **Other** slice of a pie chart, and a Sankey ribbon that touches a grouped **Other** node, offer only **Copy value**. They cover several members, so they have no title and no **Drill down**.
+- The **Other** slice of a pie chart, and a Sankey ribbon that touches a grouped **Other** node, offer only **Copy value**. They cover several members, so they have no title, no **Drill down** and no **Break out by**.
 - A KPI total with no dimension has no title.
-- A region of a region map offers the drill-through, comment and cross-filter items only, with no title and no **Copy value**.
+- A region of a region map offers only the drill-through, comment and cross-filter items, with no title and no **Copy value**. Where none of them applies, such as in a workbook or in Analytics Chat, a click on a region opens no menu.
 - A KPI value opens no menu while you edit a dashboard.
 
-Dragging across the plot of a chart whose horizontal axis is a date or a number [selects a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range), and the menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
+On a published or embedded dashboard with cross-filtering on, you can also drag across the plot of a chart whose horizontal axis is a date or a number to [select a range](/docs/explore-analyze/dashboards/cross-filtering#selecting-a-range). The menu then has one item, **Filter dashboard by these points** (**Filter tab by these points** on a chart in a tab). Once a chart's cross-filter holds values rather than a dragged range, <kbd>Cmd</kbd>/<kbd>Ctrl</kbd>+click [adds a value](/docs/explore-analyze/dashboards/cross-filtering#adding-and-removing-values) to it without opening the menu.
 
 An item that can't run on the value you clicked, such as **Filter dashboard by this point** on an empty value, is greyed out, with the reason under its label.
+
+In Analytics Chat, the menu leaves out the drill-through, cross-filter and comment items, because they act on a dashboard.
 
 ### Opening the menu from the keyboard
 

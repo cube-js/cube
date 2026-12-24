@@ -3,11 +3,11 @@ title: Chart palettes
 description: Create custom chart palettes in your brand colors, and set the default palette that charts across your account use.
 ---
 
-A chart palette is a set of colors that a chart gives to its categories, such as one
-color per order status. Besides the built-in palettes, you can create custom palettes, for
-example in your brand colors, and use them on any chart that colors by category in
-[workbooks][ref-workbooks] and [dashboards][ref-dashboards]. You can also make a custom palette
-the default, so every such chart whose palette nobody picked uses it.
+A chart palette is a set of colors that a chart gives to its categories, such as one color per
+order status. Besides the built-in palettes, you can create custom palettes, for example in your
+brand colors, and use them on any chart that colors by category, in [workbooks][ref-workbooks] and
+on the [dashboards][ref-dashboards] built from them. You can also make a custom palette the
+default, so every such chart whose palette nobody picked uses it.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -23,8 +23,9 @@ it to other users with a [custom role][ref-custom-roles].
 
 ## Browse palettes
 
-Go to **Admin → Customization → Chart palettes** to see every palette in your account. Custom palettes are listed first, with a **Custom** badge. You can edit,
-delete or set as default only a custom palette, from the menu on its row.
+Go to **Admin → Customization → Chart palettes** to see every palette in your account. Custom
+palettes are listed first, with a **Custom** badge. You can edit, delete or set as default only a
+custom palette, from the menu on its row.
 
 <Frame>
   <img
@@ -63,6 +64,9 @@ delete or set as default only a custom palette, from the menu on its row.
 The palette is available right away on every chart that colors by category, in every
 deployment (see [Use a palette on a chart](#apply-a-palette-to-a-chart)).
 
+In dark mode, Cube shifts each palette color slightly so it reads on a dark background. Each
+color keeps its hue, so a series keeps its color across modes.
+
 ## Edit a custom palette
 
 To change a palette's name or colors, select **Edit** in the menu on its row, make your changes
@@ -70,8 +74,7 @@ and click **Save**. Every chart that uses the palette shows the new colors.
 
 ## Set a default palette
 
-The default palette colors every chart that colors by category and whose palette nobody
-picked. A chart where someone picked
+The default palette colors every chart whose palette nobody picked. A chart where someone picked
 a palette, even the built-in **Default**, keeps that palette. The default palette also sets the
 chart colors of [apps](/admin/customization/app-theme#apps). Until you set one, the default is
 the built-in **Default** palette.
@@ -83,24 +86,15 @@ the same menu.
 ## Delete a custom palette
 
 Select **Delete** in the menu on the palette's row, then confirm. Charts that used the palette
-switch to the account's [default palette](#set-a-default-palette), except pie charts (see
-[Limitations](#limitations)). The default palette's menu has no **Delete**: clear the default
-first.
+switch to the account's [default palette](#set-a-default-palette). The default palette's menu has
+no **Delete**: clear the default first.
 
 ## Use a palette on a chart {#apply-a-palette-to-a-chart}
 
-In a workbook, open the chart, click **Design**, and open the **Style** tab. Where you pick the
-palette depends on the chart:
-
-- On a bar, line, area or scatter chart, open the **Palette** chip of a measure that has a
-  **Break down by** field. Measures that share a **Break down by** field share one palette.
-- On a pie, funnel or sankey chart, use the **Palette** dropdown.
-- On a heatmap whose **Color** field is a text dimension, or a map colored by a dimension, use
-  the **Palette** dropdown in the **Color** section.
-
-Custom palettes come first, under **Custom**. A chart on a dashboard takes its palette from the
-chart in its workbook. See
-[Color & stacking](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes).
+In a workbook, open the chart, click **Design**, and pick the palette on the **Style** tab. Where
+the palette control is depends on the chart type: see
+[Choose a palette](/docs/explore-analyze/charts/configuration/color-and-stacking#palettes). A chart
+on a dashboard takes its palette from the chart in its workbook.
 
 <Frame>
   <img
@@ -115,15 +109,6 @@ chart in its workbook. See
   />
 </Frame>
 
-A palette gives one color to each category, so custom palettes apply to charts that color by
-category. A chart that colors by a number or a date, such as a heatmap whose **Color** field is
-a measure, takes its gradient from a color scale instead (see [Set a color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale)).
-
-In dark mode, Cube shifts each palette color slightly so it reads on a dark background. Each
-color keeps its hue, so a series keeps its color across modes.
-
-## Limitations
-
-- A pie chart that used a deleted palette goes back to the colors the palette had when you
-  picked it for the chart, instead of the default palette. Its **Palette** dropdown shows the
-  built-in **Default**. Pick a palette in it to recolor the chart.
+A chart that colors by a number or a date, such as a heatmap whose **Color** field is a measure,
+takes its gradient from a [color scale](/docs/explore-analyze/charts/configuration/color-and-stacking#color-scale)
+instead of a palette.

@@ -43,7 +43,7 @@ pass `--branch`. The branch stays until you delete it with
 [`cube data-model delete-branch`](/reference/cli/data-model#data-model-delete-branch).
 With `--wait`, the command reports each stage, prints the generated files, and exits
 non-zero if the sync fails. Without `--wait`, it prints the sync job id, which you pass
-to `status`, `result` and `cancel`.
+to `status`, `result`, `logs` and `cancel`.
 
 To sync the dbt branch under review rather than the one saved on the dbt project connection, pass
 `--ref`:
@@ -110,7 +110,7 @@ When a sync fails, `sync --wait` and `status --wait` print the reason and the
 error: dbt sync 3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10 failed: Compilation Error in model fct_orders. See which phase failed with `cube dbt logs DEPLOYMENT_ID '3f1c9a2e-5b7d-4c11-9e2a-7d0b6c8e4f10'`
 ```
 
-`dbt history` lists a deployment's recent syncs: how each one started, whether Cube
+`dbt history` lists a deployment's recent syncs: each one's sync job id, how it started, whether Cube
 cloned the dbt repository (`git`) or converted an uploaded manifest (`manifest`), how
 it ended, how long it took, and the branch it wrote. `dbt logs` prints one sync's phase
 timeline, with each phase's duration and the text a failed phase produced:
@@ -219,8 +219,9 @@ steps:
   [`Continue wait`](/reference/core-data-apis/rest-api#continue-wait) responses until
   data arrives.
 - Give the gate its own API key, so no other job re-points its dev-mode session. The key
-  needs `SchemaUpdate`, `SchemaRead`, `SchemaUpdateDevBranches` and `DeploymentRead` on
-  the deployment. See [API keys](/admin/account-billing/api-keys) and
+  needs **Edit data model** (`SchemaUpdate`), **View data model** (`SchemaRead`), **Edit
+  data model on dev branches** (`SchemaUpdateDevBranches`) and **Access deployment**
+  (`DeploymentRead`) on the deployment. See [API keys](/admin/account-billing/api-keys) and
   [custom roles](/admin/users-and-permissions/custom-roles).
 - `dbt sync --ref` and `--branch`, `evals run --branch`, the branch name of
   `data-model create-branch`, `delete-branch`, `dev-mode`, `enable-branch` and
@@ -238,7 +239,9 @@ merging a sync once it compiles, see
 ## Commands
 
 Every command takes the deployment id as its first argument. `status`, `result`, `logs`
-and `cancel` also take the sync job id that `sync` prints.
+and `cancel` also take a sync job id: `sync` prints it, `history` lists it in the
+`SYNC JOB ID` column, and the [sync history](/docs/integrations/dbt#review-sync-history)
+in Cube shows it as **Sync ID**.
 
 ### `dbt sync` {#dbt-sync-command}
 
@@ -341,5 +344,7 @@ cube dbt cancel DEPLOYMENT_ID SYNC_JOB_ID
 
 - An uploaded manifest can be at most 50 MiB. For a larger dbt project, sync from the
   [Git source](/docs/integrations/dbt#how-it-works) instead.
-- `dbt generate` doesn't remove a cube whose dbt model was deleted, and `--check`
-  doesn't report it. Delete such files yourself.
+- `dbt generate` doesn't delete files it no longer generates, and `--check`
+  doesn't report them: the cube of a dbt model you deleted, renamed or made
+  ephemeral, and the old files after a **Name prefix** change. Delete such files
+  yourself.

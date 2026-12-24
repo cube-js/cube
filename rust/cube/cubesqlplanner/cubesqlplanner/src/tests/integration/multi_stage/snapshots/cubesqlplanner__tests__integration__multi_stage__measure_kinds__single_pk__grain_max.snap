@@ -1,0 +1,5 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/measure_kinds.rs
+expression: message
+---
+Multi-stage member single_pk.grain_max reads dimension single_pk.status, which is not part of the grain it is computed at (no dimensions). Adding it to `grain.include` of single_pk.grain_max computes the member at (single_pk.status), and its value depends on that grain: for a non-additive aggregation it changes. For the ordinary reading of the expression at the query grain, use a plain (non-multi-stage) measure that aggregates the underlying columns directly instead. Otherwise remove it from the member's sql.

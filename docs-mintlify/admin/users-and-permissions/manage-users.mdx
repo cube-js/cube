@@ -1,12 +1,12 @@
 ---
 title: Manage users
-description: Invite people to your Cube account, give them roles, see Cube as one of them, and take away access when they leave.
+description: Invite people to your Cube account, give them roles, see Cube as one of them, hand their content to a colleague, and take away access when they leave.
 ---
 
 As an admin, you manage who can use your Cube account on the **Admin → Users**
 page. You invite people, give each of them a role that decides what they can
-do, and deactivate or delete their accounts when they no longer need access.
-Only admins can open this page.
+do, hand their content to someone else, and deactivate or delete their accounts
+when they no longer need access. Only admins can open this page.
 
 ## Find a user
 
@@ -40,7 +40,11 @@ row.
 To give people access to your account:
 
 1. Go to **Admin → Users** and click **Invite users**.
-2. Enter one or more email addresses, separated by spaces, commas or new lines.
+2. Type or paste the email addresses, separated by spaces, commas, semicolons,
+   tabs or line breaks. You can paste a column copied from a spreadsheet. Each
+   address becomes a chip under the field, which you can remove with its **×**.
+   An address that isn't valid stays in the field with an error. Fix or clear
+   it before you click **Invite**.
 3. Pick a **Role**. You can pick one built-in role and any number of
    [custom roles][ref-custom-roles]. Which roles you can pick depends on your
    plan (see [Change a user's role](#changing-a-users-role)).
@@ -49,13 +53,13 @@ To give people access to your account:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/invite-users-dialog-light.png"
-    alt="Invite users dialog with two email addresses, the Role dropdown set to Explorer, and the Invite button"
+    src="https://lgo0ecceic.ucarecd.net/e03f6b34-9b60-4b32-82db-d93e7a685efb/-/format/auto/-/quality/smart/invite-users-dialog-chips-light.png"
+    alt="Invite users dialog with three email addresses as chips under the Email addresses field, the Role dropdown set to Explorer, and the Invite button"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/invite-users-dialog-dark.png"
-    alt="Invite users dialog with two email addresses, the Role dropdown set to Explorer, and the Invite button"
+    src="https://lgo0ecceic.ucarecd.net/3048b1cd-8ea5-45b5-aa9f-e7759d1e2199/-/format/auto/-/quality/smart/invite-users-dialog-chips-dark.png"
+    alt="Invite users dialog with three email addresses as chips under the Email addresses field, the Role dropdown set to Explorer, and the Invite button"
   />
 </Frame>
 
@@ -94,6 +98,19 @@ If someone can't find their invitation, open the actions menu in their row.
 **Resend invitation** and **Copy invite link** both email them a new link, and
 **Copy invite link** also copies it, so you can send it another way. Both
 actions are there until the user signs in for the first time.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/07bda17d-551d-4697-869c-ae326fa17467/-/format/auto/-/quality/smart/manage-users-invited-row-actions-light.png"
+    alt="Actions menu of an invited user's row with Edit, Resend invitation, Copy invite link, Deactivate, and Delete"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/96f8436c-3e5d-4674-b68a-a2d7c02be5c9/-/format/auto/-/quality/smart/manage-users-invited-row-actions-dark.png"
+    alt="Actions menu of an invited user's row with Edit, Resend invitation, Copy invite link, Deactivate, and Delete"
+  />
+</Frame>
 
 ## Change a user's role {#changing-a-users-role}
 
@@ -135,8 +152,9 @@ list` leaves them out.
 To change a role from a script, give the user the new role, then take away the
 old one. Give only a role your plan offers in the table above. Roles go by
 their [IDs][ref-role-ids]: on Premium and above, this moves a user from
-Developer (`-3`) to Explorer (`-4`). Some users hold Developer under the ID
-`-1`, so take that one away as well.
+Developer (`-3`) to Explorer (`-4`). A user whose role was never changed in
+Cube may hold Developer under the ID `-1` instead, so take that one away as
+well.
 
 <Tabs>
   <Tab title="CLI">
@@ -206,12 +224,12 @@ which access policies use to decide what data they see.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/4126f06a-80e4-48a9-bcc3-190693aa7d80/-/format/auto/-/quality/smart/user-page-v2-light.png"
     alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-page-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/39fd90f7-9a9b-4ea2-a1cc-a6f45ceedf8d/-/format/auto/-/quality/smart/user-page-v2-dark.png"
     alt="User page with the Name, Email, Status, Role, and Last login fields and the User groups picker"
   />
 </Frame>
@@ -272,12 +290,72 @@ impersonation** to go back to your own account.
 The admin pages are closed to you while you impersonate a user. When [Audit Log][ref-audit-log] is turned on, Cube records
 when you start and stop impersonating.
 
+## Hand a user's content to someone else {#transfer-content}
+
+When someone leaves your team or moves to another job, give their content to a
+colleague, so that someone can still manage it. A transfer moves, in one step,
+the user's workbooks with their dashboards, their saved explorations, all of
+their schedules and their folders. Workbooks and saved explorations in the
+Trash move too.
+Nothing changes folder.
+
+On the user's page, **Content** shows how many workbooks, saved explorations,
+schedules, folders and [report deliveries][ref-deliveries] the user owns.
+
+{/* TODO: video — handing a user's content to someone else, and picking a new owner when deleting a user (GTM-393) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2d2dd82a-45fa-4f1b-b9a7-26f427aec393/-/format/auto/-/quality/smart/user-content-content-light.png" alt="Content section of a user's page, with the counts of workbooks and explorations they own, the Report deliveries count and the Transfer content button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/29c68c3f-792a-48d9-9705-9ad1ab02fe0c/-/format/auto/-/quality/smart/user-content-content-dark.png" alt="Content section of a user's page, with the counts of workbooks and explorations they own, the Report deliveries count and the Transfer content button" />
+</Frame>
+
+1. Click **Transfer content**.
+2. Under **New owner**, pick the user who takes the content.
+3. To let the previous owner keep access, leave **Keep Full access** selected.
+4. Click **Transfer**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f29d86b1-2338-4c0d-8865-53175a004c6a/-/format/auto/-/quality/smart/user-content-transfer-light.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c86e8ae7-20af-44dd-9119-b5ec65dc836e/-/format/auto/-/quality/smart/user-content-transfer-dark.png" alt="Transfer content dialog with the New owner picker, the Keep Full access checkbox and the Transfer button" />
+</Frame>
+
+You can pick a user who can open every deployment the content is in and whose
+role can edit workbooks. For anyone else, the picker shows why they can't take
+the content.
+
+With **Keep Full access** selected, the previous owner keeps **Full access** to
+the content, or **Can view** if their role can't edit workbooks. A deactivated
+user keeps nothing, so the option isn't there.
+
+Schedules on the user's own workbooks run with the new owner's data access
+from then on: a running one keeps running, and a paused one stays paused.
+Schedules they set up on other people's dashboards move paused, because the
+new owner may not be able to open those dashboards.
+
+Report deliveries can't change owner, so they stay with the user. Once the user
+is deactivated or deleted, their deliveries become
+[orphaned][ref-delivery-statuses]. Click **Open in Scheduled tasks** to find
+them. To keep one working, replace it with an
+[automation][ref-delivery-replace], then pause or delete the delivery, so both
+don't write to the spreadsheet.
+
+Automations don't move either. Once the user is deactivated or deleted, their
+automations stop running, so [take over][ref-take-over] the ones that should
+keep running.
+
+To give a single workbook or saved exploration to someone else instead,
+[transfer its ownership][ref-transfer-ownership].
+
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
 Deactivate a user when they leave your team or no longer need access. They
 can't sign in, and their open sessions end right away. Their account stays, so
 you can give access back later. A deactivated user stops counting as a
 [seat][ref-seats] from the next day.
+
+Their workbooks, saved explorations, schedules and folders stay theirs. To give them
+to a colleague, and to see what stops running, see
+[Hand a user's content to someone else](#transfer-content).
 
 To deactivate a user, open the actions menu in their row and select
 **Deactivate**, or click **Deactivate user** in the **Danger zone** on their
@@ -342,14 +420,33 @@ select your own row.
 </Frame>
 
 Cube applies the action to each user it can and names the users it couldn't
-change, such as the last admin. To act on up to 100 users from a script,
+change, such as the last admin. Deleting several users leaves their content
+without an owner (see [Delete users](#deleting-users)). To act on up to 100 users from a script,
 call [Apply an action to many users][ref-api-bulk].
 
 ## Delete users {#deleting-users}
 
-To keep the option of giving a user access again,
-[deactivate](#deactivating-and-reactivating-users) them instead of deleting
-them.
+Deleting a user removes their account. Their content either moves to
+a new owner or stays without one:
+
+- **New owner:** the user's workbooks, saved explorations, schedules and
+  folders move as they do when you
+  [hand them to someone else](#transfer-content), Trash included. You're the
+  default new owner. You pick a new owner only when you delete one user in
+  Cube. Deleting several users at once or from a script leaves their content
+  without an owner. To avoid that, hand it to someone else first.
+- **Leave without an owner:** nothing moves. The user's workbooks, saved
+  explorations and folders stay without an owner, and their schedules stop.
+  You can [assign an owner][ref-assign-owner] to a workbook or a saved
+  exploration later.
+
+Either way, the user's report deliveries become
+[orphaned][ref-delivery-statuses] and their automations stop running. To keep
+an automation running, [take it over][ref-take-over] before you delete the
+user.
+
+To keep the option of giving the user access again,
+[deactivate](#deactivating-and-reactivating-users) them instead.
 
 <Warning>
 
@@ -358,9 +455,8 @@ You can't undo deleting a user.
 </Warning>
 
 To delete a user, open the actions menu in their row and select **Delete**, or
-click **Delete user** in the **Danger zone** on their page. Then confirm. To
-delete several users, [select them](#act-on-several-users-at-once). You can't
-delete yourself or the last admin who isn't deactivated. To delete the last one,
+click **Delete user** in the **Danger zone** on their page. You can't delete
+yourself or the last admin who isn't deactivated. To delete the last one,
 first make another user an admin, as described under [Deactivate and reactivate
 users](#deactivating-and-reactivating-users).
 
@@ -376,6 +472,17 @@ users](#deactivating-and-reactivating-users).
     alt="Danger zone of a user's page with the Deactivate user and Delete user buttons, below the User aliases section"
   />
 </Frame>
+
+When the user owns workbooks, saved explorations, schedules or folders, pick a
+**New owner** or **Leave without an owner**, then confirm.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/331e07a2-128a-46a6-a992-4d8613a652d4/-/format/auto/-/quality/smart/user-content-delete-light.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d76a1ebc-c970-43fa-9a25-e82c56c2db43/-/format/auto/-/quality/smart/user-content-delete-dark.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
+</Frame>
+
+To delete several users, [select them](#act-on-several-users-at-once). To
+delete a user from a script:
 
 <Tabs>
   <Tab title="CLI">
@@ -427,6 +534,12 @@ of the SAML section.
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
+[ref-delivery-replace]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets
+[ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
+[ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-kerberos-scim]: /reference/core-data-apis/dax-api/kerberos#provisioning-users-with-scim
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-api-update-user]: /api-reference/users-admin/update-user

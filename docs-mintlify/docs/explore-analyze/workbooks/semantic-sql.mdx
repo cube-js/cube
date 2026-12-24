@@ -15,8 +15,8 @@ and **Chart**. Use it to check what runs where, to debug a slow query, or to
 copy the query into your own application.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-light.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/inspect-query-tabs-dark.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8887b3f5-566a-4703-b618-ed9f3a79044a/-/format/auto/-/quality/smart/inspect-query-tabs-light.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2669f7a7-6867-4de7-a889-c1f7de1cb836/-/format/auto/-/quality/smart/inspect-query-tabs-dark.png" alt="SQL panel with the Semantic SQL and Generated SQL tabs and the Semantic SQL dropdown open on Semantic JSON and Semantic GraphQL" />
 </Frame>
 
 The SQL panel has two tabs:
@@ -30,7 +30,7 @@ The SQL panel has two tabs:
 - **Generated SQL** — the SQL that Cube compiles from it and runs in your data
   sources, in Cube Store or in its own post-processing; see [Where each part
   runs](#where-each-part-runs). In a workbook, the tab shows only to users with
-  the [**Access SQL Runner**][ref-custom-roles-deployment] permission.
+  the [**Query data sources with SQL**][ref-custom-roles-deployment] permission.
   Playground can show it without the permission, and in embedded apps it
   follows the [**Show generated SQL**][ref-creator-mode-sql] setting instead.
 
@@ -59,8 +59,8 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
 />
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-light.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/generated-sql-where-each-part-runs-dark.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5143e9e3-8cfa-493e-ab78-3d5f6794cbda/-/format/auto/-/quality/smart/generated-sql-where-each-part-runs-light.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aaf731a-46f5-4a2f-950f-afe2055cda23/-/format/auto/-/quality/smart/generated-sql-where-each-part-runs-dark.png" alt="Generated SQL tab with a Cube Store part tinted amber, a default data source part tinted green, and the Data sources legend under the SQL" />
 </Frame>
 
 - A legend under the SQL names each place: a data source by its name, or
@@ -74,8 +74,8 @@ Cube's post-processing. The **Generated SQL** tab shows where each part runs.
 - On Cube versions that don't report where a pushed-down query runs, that part
   is gray and listed as **Unknown data source**. When Cube can't name any place,
   there's no legend.
-- A data source shows its logo only to users with the **Access SQL Runner**
-  permission. Elsewhere, it shows a generic database icon.
+- A data source shows its logo only to users with the **Query data sources with SQL**
+  permission. Other users see a generic database icon.
 
 **Copy** keeps a comment line before each part that names its place, such as
 `-- <executed in data source: default>` or
@@ -103,8 +103,8 @@ source. It can use the workbook's [SQL parameters][ref-sql-parameters] as
 />
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-light.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/edit-semantic-sql-dark.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5a7d82c3-a568-48d5-a239-5c16c63fd5ef/-/format/auto/-/quality/smart/edit-semantic-sql-light.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/123e508b-b376-43e8-a475-b0e2faff5d42/-/format/auto/-/quality/smart/edit-semantic-sql-dark.png" alt="Semantic SQL editor with an edited ORDER BY clause and the Save and run and Discard buttons" />
 </Frame>
 
 The data pane, filter, sort and pivot controls follow your edit when they can
@@ -146,8 +146,8 @@ only while you can edit the Semantic SQL: not on **Generated SQL**, **Semantic
 JSON** or **Semantic GraphQL**, or in a read-only report.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-light.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/semantic-sql-insert-function-dark.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ed2d8f32-8193-4e78-a583-bb2c6436b1f7/-/format/auto/-/quality/smart/semantic-sql-insert-function-light.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/475ad5b4-fbc0-48dd-94bf-e519fb68ab96/-/format/auto/-/quality/smart/semantic-sql-insert-function-dark.png" alt="Semantic SQL editor with the Insert function list open, searched for date, over a query on the Orders view" />
 </Frame>
 
 ## Advanced semantic queries
@@ -160,8 +160,8 @@ sorting, are disabled. You edit the query in the SQL panel, or ask the agent
 to change it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/advanced-query-banner-dark.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b6ea8f91-3a87-4e00-970a-ed6bd9931e4e/-/format/auto/-/quality/smart/advanced-query-banner-light.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/15c6442a-1bcf-49d0-803b-f1aafcaf40e6/-/format/auto/-/quality/smart/advanced-query-banner-dark.png" alt="Advanced query banner in the data pane next to a Semantic SQL editor holding a query with a CTE and a window function" />
 </Frame>
 
 You can put an advanced query on a dashboard. Dashboard filters apply to its

@@ -1,15 +1,20 @@
 ---
 title: Tools
-description: Reference of the Cube MCP server's tools for chat, queries, dashboards, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
+description: Reference of the Cube MCP server's tools for chat, queries, dashboards, automation runs, data model editing and pre-aggregations, with their permissions, annotations and timeouts.
 ---
 
 The MCP server offers AI clients a set of tools: they ask the agent questions, query
-views, build dashboards, and edit and publish the data model.
+views, build dashboards, check automation runs, and edit and publish the data model.
 
 Every tool runs as the signed-in user. Queries respect the same
 [permissions][ref-roles] as the rest of Cube, including row-level security. Which tools a
 user sees depends on their role, as each section below says, and on the tools an admin
 has [disabled][ref-disable-tools].
+
+Clients list each tool by its snake_case name, such as `run_query`. A call that uses the
+tool's earlier camelCase name, such as `runQuery`, still works. A client that saved the
+earlier names, or checks a cached tool list before it calls a tool, may need to refresh
+its tool list.
 
 ## Read and write tools
 
@@ -23,7 +28,7 @@ The tables below give each tool's annotation under **Access**:
   pre-aggregation build, without changing what exists.
 - **Destructive — prompts:** changes or deletes something that exists, or publishes it.
 
-One write tool can publish to production without a prompt: `commitDataModelChanges`. See
+One write tool can publish to production without a prompt: `commit_data_model_changes`. See
 [How model edits stay safe](#how-model-edits-stay-safe).
 
 ## Select a deployment and agent
@@ -49,7 +54,7 @@ deployments the connection's endpoint serves.
     access.
   </Step>
   <Step title="Discover">
-    Call `listDeployments` to get the `deploymentId` and `agentId` values you can target.
+    Call `list_deployments` to get the `deploymentId` and `agentId` values you can target.
     It lists only the deployments that the admin's deployment access settings and your
     permissions allow. A deployment offers an **Auto** agent (`agentId: null`) next to its
     configured agents, unless an admin has turned Auto off for it. A deployment that
@@ -96,7 +101,7 @@ default. With Auto turned off, `agentId: null` runs on the default agent too.
 By default, a session reads and queries the deployed data model. To try a
 [development mode][ref-dev-mode] branch before it's committed, with its data model change
 and its agent configuration (skills, rules, spaces), connect with the dev `branchName`
-that [`startDataModelEdit`](#data-model-editing) returns:
+that [`start_data_model_edit`](#data-model-editing) returns:
 
 ```text
 https://cubecloud.dev/mcp?branchName=dev-<user>-<hash>
@@ -125,12 +130,12 @@ Cube or with the tools below.
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `listDeployments` | Lists the deployments and agents you can access over MCP, and names the endpoint for each deployment this connection can't use. | Read-only |
+| `list_deployments` | Lists the deployments and agents you can access over MCP, and names the endpoint for each deployment this connection can't use. | Read-only |
 | `chat` | Asks a question of a Cube agent and returns its answer with the SQL it generated, and a `chatId` to continue the conversation. Optionally targets a deployment and agent. Pass `branchName` to have the agent answer from a dev branch's data model. | Read-only |
-| `loadQueryResults` | Pages through the results of a previous query. | Read-only |
+| `load_query_results` | Pages through the results of a previous query. | Read-only |
 
 Use `chat` for summaries, trends and ad-hoc analysis: the agent plans the queries, and
-`loadQueryResults` pages through large results. To run an
+`load_query_results` pages through large results. To run an
 [Agent Skill](/docs/explore-analyze/skills), ask for it in the question.
 
 <Frame>
@@ -138,25 +143,25 @@ Use `chat` for summaries, trends and ad-hoc analysis: the agent plans the querie
 </Frame>
 
 A conversation stays on the branch that answered its first message, and
-`loadQueryResults` pages on that branch too. To switch branches, start a new conversation
+`load_query_results` pages on that branch too. To switch branches, start a new conversation
 by omitting `chatId`. Passing another `branchName` with an existing `chatId` fails.
 
 ## Query and discovery
 
 To drive the queries yourself instead of the agent, find the right view and members with
-`searchDataModel`, then run SQL against them with `runQuery`. These tools are available to
+`search_data_model`, then run SQL against them with `run_query`. These tools are available to
 every user who can use the MCP server.
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `searchDataModel` | Searches the data model by similarity, returning views and their measures and dimensions as compact records (name, title, description, type) to use in `runQuery`. A time dimension's record also lists its custom granularities, each with its `name` and `title`. Pass a dev `branchName` to search that branch's model, including members that aren't deployed yet. | Read-only |
-| `runQuery` | Runs a Cube SQL query (PostgreSQL dialect) through the [SQL API][ref-sql-api]. Returns a schema, a page of rows, and `hasMore` and `totalRows` for paging with `offset`. Pass a dev `branchName` to query that branch, `securityContext` to run this one query under [another security context][ref-agent-security-context] (the result echoes it), and `periodComparisons` to add [period comparison](#period-comparisons) columns. | Read-only |
+| `search_data_model` | Searches the data model by similarity, returning views and their measures and dimensions as compact records (name, title, description, type) to use in `run_query`. A time dimension's record also lists its custom granularities, each with its `name` and `title`. Pass a dev `branchName` to search that branch's model, including members that aren't deployed yet. | Read-only |
+| `run_query` | Runs a Cube SQL query (PostgreSQL dialect) through the [SQL API][ref-sql-api]. Returns a schema, a page of rows, and `hasMore` and `totalRows` for paging with `offset`. Pass a dev `branchName` to query that branch, `securityContext` to run this one query under [another security context][ref-agent-security-context] (the result echoes it), and `periodComparisons` to add [period comparison](#period-comparisons) columns. | Read-only |
 
 Pass the same `branchName` to both tools, so the members you find are the ones the query
 sees. A `branchName` that isn't an active dev branch, such as the deploy branch's own name,
 fails with an error instead of answering from the deployed model.
 
-`runQuery` takes an IANA `timezone`, such as `America/New_York`, to bucket time, read date
+`run_query` takes an IANA `timezone`, such as `America/New_York`, to bucket time, read date
 filters and resolve relative dates such as `today` in that
 [time zone](/admin/time-zones#time-zones-in-apis). Without it, the query runs in the
 deployment's default time zone. Pass the same `timezone` on every page of a result, or the
@@ -164,7 +169,7 @@ pages bucket time differently.
 
 ### Period comparisons
 
-Pass `periodComparisons` to `runQuery` to compare measures with an earlier period, such as
+Pass `periodComparisons` to `run_query` to compare measures with an earlier period, such as
 month over month or year over year, without writing `LAG()` or a self-join. Cube runs the
 same query over the shifted period and adds the derived columns to `schema` and `data`,
 next to each measure. The values, titles and formats are the same as in a workbook report
@@ -206,7 +211,7 @@ Cube computes the comparison before it slices the page, so a row is compared cor
 even when its earlier period is on another page. If the earlier period has no rows, an
 additive measure such as a sum or a count reads `0`, and other measures read `null`.
 
-If a comparison can't be computed, `runQuery` still returns the rows, without that
+If a comparison can't be computed, `run_query` still returns the rows, without that
 comparison's columns, and explains why in `periodComparisonErrors`.
 
 A call can have up to 8 distinct comparisons, and a call with more is rejected. Each
@@ -223,11 +228,11 @@ that runs past its limit fails with a timeout error.
 
 | Tool | How long it can run | How to change it |
 | --- | --- | --- |
-| `runQuery` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
-| `loadQueryResults` | 5 minutes, as it runs the query again for each page | — |
+| `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
+| `load_query_results` | 5 minutes, as it runs the query again for each page | — |
 | `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below |
 
-`runQuery` uses the query timeout of the agent
+`run_query` uses the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
 default agent or Auto. The deployment's
 [query timeout](/docs/data-modeling/configuration#query-timeout), 10 minutes by default,
@@ -251,31 +256,31 @@ needs the Explorer role or higher, and a call your role doesn't allow fails.
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `readWorkbook` | Reads a workbook: its name, its dashboard draft as `dashboard.json` text, and the draft's `hash`. Pass `includePublished: true` to also get the published configuration. | Read-only |
-| `createWorkbook` | Creates an empty workbook, the container that holds reports and a dashboard. | Write |
-| `createReport` | Saves a query and its visualization. Pass `workbookId` to create a report in a workbook and get the `reportId` a chart widget references. Omit `workbookId` to save a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) instead, and pass `folderId` to file it in a [workspace folder][ref-folders]. | Write |
-| `readReport` | Reads one workbook report or standalone exploration by ID: its title, SQL, chart configuration, placement and a link to share. | Read-only |
-| `updateReport` | Edits a workbook report or exploration in place, keeping its `reportId`. Send only the fields to change: the title, SQL or visualization; `workbookId` to move the report to another workbook, or `null` to make it a standalone exploration; or `folderId` to move a standalone exploration into a [workspace folder][ref-folders]. | Destructive — prompts |
-| `deleteReport` | Deletes a workbook report or exploration. | Destructive — prompts |
-| `listWorkspaceItems` | Lists the [workspace folders][ref-folders], workbooks and standalone explorations, each with its `type`, `id`, `name` and the `folderId` it's filed in. Lists one folder level, or pass `search` to match names across every folder. Pass `url` with a dashboard or workbook link to get that one workbook and its `workbookId`. | Read-only |
-| `moveWorkspaceItem` | Moves a folder, workbook or standalone exploration into another folder or to the workspace root. A folder moves with everything in it. | Destructive — prompts |
-| `createFolder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
-| `renameFolder` | Renames a workspace folder. | Destructive — prompts |
-| `deleteFolder` | Deletes a workspace folder. The items in it move to the workspace root. A folder that holds subfolders can't be deleted. Needs only **Full access** to the folder, not a role that can create and edit workbooks ([Limitations][ref-folders-limitations]). | Destructive — prompts |
-| `updateDashboard` | Saves the whole dashboard layout to the workbook **draft**, replacing every widget. Doesn't go live. Takes the `hash` from `readWorkbook` as `expectedHash` and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once. If the rename fails, the draft stays saved and the result carries a warning. | Destructive — prompts |
-| `editDashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `readWorkbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets: resize those with `updateDashboard`. | Destructive — prompts |
-| `publishDashboard` | Publishes the current draft to make it live. Publishing an unchanged draft again does nothing. | Destructive — prompts |
+| `read_workbook` | Reads a workbook: its name, its dashboard draft as `dashboard.json` text, and the draft's `hash`. Pass `includePublished: true` to also get the published configuration. | Read-only |
+| `create_workbook` | Creates an empty workbook, the container that holds reports and a dashboard. | Write |
+| `create_report` | Saves a query and its visualization. Pass `workbookId` to create a report in a workbook and get the `reportId` a chart widget references. Omit `workbookId` to save a standalone [exploration](/docs/explore-analyze/explore#saving-explorations) instead, and pass `folderId` to file it in a [workspace folder][ref-folders]. | Write |
+| `read_report` | Reads one workbook report or standalone exploration by ID: its title, SQL, chart configuration, placement and a link to share. | Read-only |
+| `update_report` | Edits a workbook report or exploration in place, keeping its `reportId`. Send only the fields to change: the title, SQL or visualization; `workbookId` to move the report to another workbook, or `null` to make it a standalone exploration; or `folderId` to move a standalone exploration into a [workspace folder][ref-folders]. | Destructive — prompts |
+| `delete_report` | Moves a standalone exploration to the [Trash][ref-trash], where you can restore it, or deletes a workbook report permanently. | Destructive — prompts |
+| `list_workspace_items` | Lists the [workspace folders][ref-folders], workbooks and standalone explorations, each with its `type`, `id`, `name` and the `folderId` it's filed in. Lists one folder level, or pass `search` to match names across every folder. Pass `url` with a dashboard or workbook link to get that one workbook and its `workbookId`. | Read-only |
+| `move_workspace_item` | Moves a folder, workbook or standalone exploration into another folder or to the workspace root. A folder moves with everything in it. | Destructive — prompts |
+| `create_folder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
+| `rename_folder` | Renames a workspace folder. | Destructive — prompts |
+| `delete_folder` | Moves a workspace folder to the [Trash][ref-trash] with everything in it: subfolders, workbooks with their dashboards, and explorations. You can restore the folder whole from the Trash. A folder can't be moved to the Trash when it or its subfolders hold workbooks and your role can't create and edit workbooks, and the error names those workbooks ([Deleting folders][ref-folders-deleting]). | Destructive — prompts |
+| `update_dashboard` | Saves the whole dashboard layout to the workbook **draft**, replacing every widget. Doesn't go live. Takes the `hash` from `read_workbook` as `expectedHash` and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once. If the rename fails, the draft stays saved and the result carries a warning. | Destructive — prompts |
+| `edit_dashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `read_workbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets: resize those with `update_dashboard`. | Destructive — prompts |
+| `publish_dashboard` | Publishes the current draft to make it live. Publishing an unchanged draft again does nothing. | Destructive — prompts |
 
 Every tool in this table takes an optional `deploymentId`, and without it uses the
-session's deployment. `listWorkspaceItems` gives the IDs the other tools take: a folder's
+session's deployment. `list_workspace_items` gives the IDs the other tools take: a folder's
 `id` is the `folderId`, a workbook's `id` is the `workbookId`, and a standalone
 exploration's `id` is its `reportId`.
 
 When a user pastes a link to a dashboard, an embedded dashboard or a workbook, call
-`listWorkspaceItems` with the link as `url`. It returns the workbook as one `WORKBOOK`
+`list_workspace_items` with the link as `url`. It returns the workbook as one `WORKBOOK`
 item, whose `id` is the `workbookId`. If the link points to another deployment, the call
 fails with an error that names that deployment's `deploymentId`. Call
-`listWorkspaceItems` again with the link and that `deploymentId`, and pass the same
+`list_workspace_items` again with the link and that `deploymentId`, and pass the same
 `deploymentId` to the workbook tools that follow. If the link points to nothing the user
 can open, the call fails.
 
@@ -285,22 +290,22 @@ Build a new dashboard with four tools, in this order:
 
 <Steps>
   <Step title="Create the workbook">
-    Call `createWorkbook` with a name. It returns the `workbookId` every later step needs.
-    To build into an existing workbook, call `readWorkbook` instead. If you have a link to
-    its dashboard, get the `workbookId` with `listWorkspaceItems` first.
+    Call `create_workbook` with a name. It returns the `workbookId` every later step needs.
+    To build into an existing workbook, call `read_workbook` instead. If you have a link to
+    its dashboard, get the `workbookId` with `list_workspace_items` first.
   </Step>
   <Step title="Create a report per chart">
-    Call `createReport` once per chart, KPI tile or table, with the `workbookId` and the SQL
+    Call `create_report` once per chart, KPI tile or table, with the `workbookId` and the SQL
     query behind it. Each call returns a `reportId`.
   </Step>
   <Step title="Lay out the dashboard">
-    Call `updateDashboard` with the complete widget set, referencing each `reportId`. It
+    Call `update_dashboard` with the complete widget set, referencing each `reportId`. It
     saves to the workbook draft, so the live dashboard is unchanged, and your client asks
-    you to confirm. If the draft already has widgets, pass the `hash` from `readWorkbook`
+    you to confirm. If the draft already has widgets, pass the `hash` from `read_workbook`
     as `expectedHash`.
   </Step>
   <Step title="Publish">
-    Review the draft, then call `publishDashboard` to make it live. Your client asks you to
+    Review the draft, then call `publish_dashboard` to make it live. Your client asks you to
     confirm. It returns the dashboard's URL.
   </Step>
 </Steps>
@@ -309,19 +314,19 @@ Anyone with the workbook open in the dashboard builder sees each saved change, a
 published dashboard open sees each publish, without reloading
 ([Live updates](/docs/explore-analyze/dashboards#live-updates)).
 
-To change a dashboard later, call `readWorkbook` first. It returns the draft as
+To change a dashboard later, call `read_workbook` first. It returns the draft as
 `dashboard.json` text and its `hash`. For a small change, such as retitling, moving or
-adding one widget, call `editDashboard` with the `hash` as `expectedHash`, and with edits
+adding one widget, call `edit_dashboard` with the `hash` as `expectedHash`, and with edits
 whose `oldText` is a short snippet copied from that text. Each call returns a new `hash`
-for the next one. To replace the whole layout, call `updateDashboard`. If someone changed
+for the next one. To replace the whole layout, call `update_dashboard`. If someone changed
 the draft since your read, both tools save nothing, and you read it again.
 
-**To change a chart, use `updateReport`, never a new report.** A chart widget points at a
+**To change a chart, use `update_report`, never a new report.** A chart widget points at a
 `reportId`, so replacing a report with a new one empties every widget that references it.
-Call `readReport` on the widget's `reportId` and edit it with `updateReport`, which keeps
-the ID. Changing a report's `workbookId` with `updateReport` empties its tiles on the old
+Call `read_report` on the widget's `reportId` and edit it with `update_report`, which keeps
+the ID. Changing a report's `workbookId` with `update_report` empties its tiles on the old
 workbook's dashboard too, because a widget looks up its report in its own workbook.
-Re-point those widgets with `updateDashboard` first.
+Re-point those widgets with `update_dashboard` first.
 
 ## Interactive views
 
@@ -333,19 +338,22 @@ open the views, and every user sees them in a client that supports MCP Apps:
 | Tool | Description | Access |
 | --- | --- | --- |
 | `visualize` | Shows the data of a question as an interactive chart, table or dashboard-style view. | Write |
-| `showDashboard` | Shows a workbook's dashboard as an interactive view. | Read-only |
-| `cubeHome` | Opens Cube's home page with recent dashboards, saved explorations and views. | Read-only |
-| `editExploration` | Makes an unsaved change to the open exploration's title, query or chart, which you then save or discard in the view. | Write |
-| `cubeArtifacts` | Opens the list of files you downloaded from the views. | Read-only |
+| `show_dashboard` | Shows a workbook's dashboard as an interactive view. | Read-only |
+| `cube_home` | Opens Cube's home page with recent dashboards, saved explorations and views. | Read-only |
+| `edit_exploration` | Makes an unsaved change to the open exploration's title, query or chart, which you then save or discard in the view. | Write |
+| `cube_artifacts` | Opens the list of files you downloaded from the views. | Read-only |
 
 The views call more tools of their own, which clients don't offer to the model:
-`loadDashboardTiles`, `exportDashboard`, `getDashboardExport`,
-`exportQueryResults`, `exportChart`, `readArtifact`, `rememberHostFile`, `browseWorkspace`,
-`openExploration`, `loadExplorationComparisons`, `saveExplorationEdit`,
-`discardExplorationEdit` and `checkExplorationChanges`. Disabling one of them breaks the
+`load_dashboard_tiles`, `export_dashboard`, `get_dashboard_export`,
+`export_query_results`, `export_chart`, `read_artifact`, `remember_host_file`, `browse_workspace`,
+`open_exploration`, `load_exploration_comparisons`, `save_exploration_edit`,
+`discard_exploration_edit` and `check_exploration_changes`. Disabling one of them breaks the
 views that call it.
 
-{/* TODO: screenshot — a published dashboard shown in Claude as an interactive view, with the Download menu of one chart open */}
+When a row limit, an `OFFSET` or the deployment's [maximum row limit][ref-row-limit] cuts
+the earlier period of an exploration's [period comparison][ref-period-comparison], a line
+under the exploration's chart says that the comparison may be incomplete and some previous
+values are empty.
 
 ### Downloads in the interactive views {#downloads-in-the-views}
 
@@ -362,12 +370,45 @@ download.
   and **Print version** are disabled. Download the image from the exploration in Cube
   instead.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/924a1920-29c3-4488-9a95-8d5c0559a3ab/-/format/auto/-/quality/smart/mcp-dashboard-download-light.png" alt="Revenue review dashboard as an interactive view, by chart, with the Download menu of the Revenue by month chart open on CSV, PNG image and PDF" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/47672979-c77b-42e4-b6f2-7e0351f85dff/-/format/auto/-/quality/smart/mcp-dashboard-download-dark.png" alt="Revenue review dashboard as an interactive view, by chart, with the Download menu of the Revenue by month chart open on CSV, PNG image and PDF" />
+</Frame>
+
 **CSV** runs the chart's query again on the server, on the deployment and branch the view
 shows, and writes every row the query returns, up to 50,000. **CSV** is disabled while the
 view loads the chart's rows, and when there are none.
 
 The **Download** buttons are shown only to users who may download data, and hidden when an
 admin turns off the account-wide [data download controls][ref-data-download-controls].
+
+## Automation runs
+
+These tools let a client check how [automations][ref-automations] ran, such as why last
+night's run failed or what the agent answered, without opening Cube. They're available to
+every user who can use the MCP server. See [Test and monitor runs][ref-monitor-runs] for
+what a run holds.
+
+| Tool | Description | Access |
+| --- | --- | --- |
+| `list_automation_runs` | Lists the runs of the automations you can see, newest first, with each run's status and when it ran. To list one automation's runs, pass its `automationUuid`. Each run carries it, and it's the last part of the automation's link in Cube. Returns 10 runs per page; pass `first` for another page size. While `hasNextPage` is `true`, pass the page's `endCursor` as `after` to get the next page. | Read-only |
+| `read_automation_run` | Reads one run's details, including its status, the instructions it ran with and its error. Pass `view: "result"` to get the summary and the final answer of a finished run instead. Takes the `runUuid` from `list_automation_runs`, or from the `run` parameter of a run's link in Cube. | Read-only |
+
+Both tools read the session's deployment; pass `deploymentId` to read another one.
+
+You see the runs of your own automations. With **View all automations** or **Manage all
+automations** on the deployment ([deployment permissions][ref-deployment-permissions]),
+`list_automation_runs` also lists the runs of other people's automations. Without **Manage all
+automations**, those runs are listed with their status and times, but without their AI usage,
+cost or other details. `read_automation_run` can't read them either, just as Cube keeps their
+[run details private][ref-inspect-a-run].
+
+A run uses its owner's access, unless someone started it with **Run now** or the Platform
+API: then it uses theirs ([access to automations][ref-automation-access]).
+`read_automation_run` with `view: "result"` returns the answer of a run that used someone
+else's access only if you have **Access chat history** on the deployment. That includes a
+run of your own automation that someone else started. **View all automations** and **Manage
+all automations** don't count here, even where they show the answer in Cube.
 
 ## Data model editing
 
@@ -376,24 +417,24 @@ whose role can edit the data model, Admin and Developer by default.
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `listDataModelFiles` | Lists the data model's source files (YAML, JavaScript or Python). Pass `branchName` to list a dev branch's files instead of the deploy branch's. | Read-only |
-| `readDataModelFile` | Reads one file's source. Pass `branchName` to read it from a dev branch. | Read-only |
-| `startDataModelEdit` | Enters [development mode][ref-dev-mode] and returns the dev `branchName` that every write tool requires. | Write |
-| `writeDataModelFile` | Creates or replaces a whole source file on the dev branch. Compiles the data model and returns `valid` and any `validationError`. | Destructive — prompts |
-| `deleteDataModelFile` | Deletes a source file on the dev branch. | Destructive — prompts |
-| `getDataModelChanges` | Shows the pending changes on your dev branch against its parent: the changed files with line counts per file, the unified diff, and a link that opens the changes in the [Data model IDE][ref-reviewing-changes]. | Read-only |
-| `getBranchDiff` | Shows what any branch changed against the deploy branch: the changed files with line counts per file, and the unified diff. | Read-only |
-| `getDataModelHistory` | Lists the commits on the deploy branch, newest first, with their SHA, author, date and subject. Pass `filePath` to list one file's commits, `branchName` to read another branch, and `limit` to get up to 100 commits (20 by default). `hasMore: true` means older commits exist. | Read-only |
-| `getCommitDiff` | Shows what committed changes did: one commit against its parent (`toCommit` alone), or every change between two commits (`fromCommit` and `toCommit`). Pass `branchName` to read another branch. Returns the changed files with line counts per file, and the unified diff. | Read-only |
-| `getDeploymentEnv` | Lists the deployment's environment variables. Cube replaces every value that looks like a secret with `[ENCRYPTED]`, so a client can check that a variable is set without seeing its value. | Read-only |
-| `listDataSources` | Lists the deployment's data sources, with the name and database type of each. | Read-only |
-| `runSourceQuery` | Runs SQL directly against a data source, in its own dialect, to inspect data the data model doesn't cover yet. Needs the **Access SQL Runner** [permission][ref-custom-roles]. With **Enable DDL operations in SQL** on in the deployment's [configuration flags][ref-config-flags], the query can also write to or drop data in the data source. | Destructive — prompts |
+| `list_data_model_files` | Lists the data model's source files (YAML, JavaScript or Python). Pass `branchName` to list a dev branch's files instead of the deploy branch's. | Read-only |
+| `read_data_model_file` | Reads one file's source. Pass `branchName` to read it from a dev branch. | Read-only |
+| `start_data_model_edit` | Enters [development mode][ref-dev-mode] and returns the dev `branchName` that every write tool requires. | Write |
+| `write_data_model_file` | Creates or replaces a whole source file on the dev branch. Compiles the data model and returns `valid` and any `validationError`. | Destructive — prompts |
+| `delete_data_model_file` | Deletes a source file on the dev branch. | Destructive — prompts |
+| `get_data_model_changes` | Shows the pending changes on your dev branch against its parent: the changed files with line counts per file, the unified diff, and a link that opens the changes in the [Data model IDE][ref-reviewing-changes]. | Read-only |
+| `get_branch_diff` | Shows what any branch changed against the deploy branch: the changed files with line counts per file, and the unified diff. | Read-only |
+| `get_data_model_history` | Lists the commits on the deploy branch, newest first, with their SHA, author, date and subject. Pass `filePath` to list one file's commits, `branchName` to read another branch, and `limit` to get up to 100 commits (20 by default). `hasMore: true` means older commits exist. | Read-only |
+| `get_commit_diff` | Shows what committed changes did: one commit against its parent (`toCommit` alone), or every change between two commits (`fromCommit` and `toCommit`). Pass `branchName` to read another branch. Returns the changed files with line counts per file, and the unified diff. | Read-only |
+| `get_deployment_env` | Lists the deployment's environment variables. Cube replaces every value that looks like a secret with `[ENCRYPTED]`, so a client can check that a variable is set without seeing its value. | Read-only |
+| `list_data_sources` | Lists the deployment's data sources, with the name and database type of each. | Read-only |
+| `run_source_query` | Runs SQL directly against a data source, in its own dialect, to inspect data the data model doesn't cover yet. Needs the **Query data sources with SQL** [permission][ref-custom-roles]. With **Enable DDL operations in SQL** on in the deployment's [configuration flags][ref-config-flags], the query can also write to or drop data in the data source. | Destructive — prompts |
 
-To answer "what have I changed?", call `getDataModelChanges` on your dev branch. To review
-a branch you didn't write, such as a colleague's feature branch, call `getBranchDiff` with
+To answer "what have I changed?", call `get_data_model_changes` on your dev branch. To review
+a branch you didn't write, such as a colleague's feature branch, call `get_branch_diff` with
 its name: it returns the full list of changed files even when a change edits existing
 cubes and the file lists look the same on both branches. To find who changed a file and
-when, call `getDataModelHistory`, then `getCommitDiff` with the SHAs it returns.
+when, call `get_data_model_history`, then `get_commit_diff` with the SHAs it returns.
 
 A large change can come back trimmed. `diffTruncated` and `diffOmittedReason` mean the diff
 was cut or left out, and `filesTruncated` means the file list was cut. The `insertions` and
@@ -401,14 +442,14 @@ was cut or left out, and `filesTruncated` means the file list was cut. The `inse
 
 ### Edit the data model
 
-1. Call `startDataModelEdit` to enter development mode and get a dev `branchName`.
-2. Read the current source with `listDataModelFiles` and `readDataModelFile`.
-3. Apply changes with `writeDataModelFile` or `deleteDataModelFile`, passing the
+1. Call `start_data_model_edit` to enter development mode and get a dev `branchName`.
+2. Read the current source with `list_data_model_files` and `read_data_model_file`.
+3. Apply changes with `write_data_model_file` or `delete_data_model_file`, passing the
    `branchName`. Each write compiles the data model and reports errors, so you can repeat
    until it compiles.
-4. Call `runQuery` with the same `branchName` and check the numbers. `valid: true` means
+4. Call `run_query` with the same `branchName` and check the numbers. `valid: true` means
    only that the data model compiles, not that it returns the right data.
-5. Review the change with `getDataModelChanges`, then
+5. Review the change with `get_data_model_changes`, then
    [commit and publish it](#committing-and-publishing-changes).
 
 ### How model edits stay safe
@@ -416,11 +457,11 @@ was cut or left out, and `filesTruncated` means the file list was cut. The `inse
 These rules keep a client's edits off production until you publish them:
 
 - **File writes never touch production.** Every write goes to a personal dev branch named
-  `dev-<user>-<hash>`. `writeDataModelFile` and `deleteDataModelFile` reject any branch
+  `dev-<user>-<hash>`. `write_data_model_file` and `delete_data_model_file` reject any branch
   that isn't a dev branch.
-- **Every edit starts with `startDataModelEdit`.** It returns the dev `branchName`, and the
+- **Every edit starts with `start_data_model_edit`.** It returns the dev `branchName`, and the
   write tools require it.
-- **Merging to production prompts.** `mergeToDefaultBranch`, which publishes a committed
+- **Merging to production prompts.** `merge_to_default_branch`, which publishes a committed
   branch, is annotated destructive, so clients that honor annotations ask you to confirm
   it.
 - **Only some roles get these tools.** Every tool in this section,
@@ -428,18 +469,18 @@ These rules keep a client's edits off production until you publish them:
   [Pre-aggregations](#pre-aggregations) is offered only to users whose role can edit the
   data model. A Viewer never sees them.
 - **Deploy-branch writes are checked on each call.** A role with **Edit data model on dev
-  branches** sees all these tools, but `mergeToDefaultBranch` and `commitDataModelChanges`
+  branches** sees all these tools, but `merge_to_default_branch` and `commit_data_model_changes`
   with `confirmPublishToDefaultBranch` fail for it.
 
 <Warning>
 
-`commitDataModelChanges` can publish to production without a prompt. When the dev branch
+`commit_data_model_changes` can publish to production without a prompt. When the dev branch
 was created from the deploy branch and the call sets `confirmPublishToDefaultBranch`, the
 commit lands on the deploy branch and goes live. The tool isn't annotated destructive, so a
 client may run it without asking you. For a role with full **Edit data model**, only the
 tool's own description stands in the way: it tells the agent to set the flag only when you
 explicitly ask, and never to retry a refusal on its own. To rule this out,
-[disable](/docs/integrations/mcp-server#3-disable-tools) `commitDataModelChanges`, or give
+[disable](/docs/integrations/mcp-server#3-disable-tools) `commit_data_model_changes`, or give
 users **Edit data model on dev branches** instead of **Edit data model**.
 
 </Warning>
@@ -453,31 +494,31 @@ tools are offered to the same roles as [Data model editing](#data-model-editing)
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `getBranchState` | Reports the branch this session works on, the branch you're on in the Cube UI, the deploy branch, and whether the session's branch has uncommitted edits. | Read-only |
-| `commitDataModelChanges` | Commits the dev branch's edits onto the branch it was created from. If that's the deploy branch, the call must set `confirmPublishToDefaultBranch`, and the commit goes live. | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
-| `commitToNewBranch` | Commits the dev branch's edits to a new branch, optionally opening a pull request. | Write |
-| `mergeToDefaultBranch` | Merges a committed branch into the deploy branch, making it live for everyone. | Destructive — prompts |
-| `discardDataModelChanges` | Resets the dev branch to its parent, or to a given commit, throwing away pending edits. | Destructive — prompts |
-| `switchUserBranch` | Switches your Cube UI to a branch, like its branch switcher, so you can see and test what was committed. | Write |
+| `get_branch_state` | Reports the branch this session works on, the branch you're on in the Cube UI, the deploy branch, and whether the session's branch has uncommitted edits. | Read-only |
+| `commit_data_model_changes` | Commits the dev branch's edits onto the branch it was created from. If that's the deploy branch, the call must set `confirmPublishToDefaultBranch`, and the commit goes live. | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
+| `commit_to_new_branch` | Commits the dev branch's edits to a new branch, optionally opening a pull request. | Write |
+| `merge_to_default_branch` | Merges a committed branch into the deploy branch, making it live for everyone. | Destructive — prompts |
+| `discard_data_model_changes` | Resets the dev branch to its parent, or to a given commit, throwing away pending edits. | Destructive — prompts |
+| `switch_user_branch` | Switches your Cube UI to a branch, like its branch switcher, so you can see and test what was committed. | Write |
 
 These match the **Commit** and **Publish to …** actions and the branch switcher in
-[Development mode][ref-dev-mode]. `mergeToDefaultBranch` matches **Publish to …**: it
+[Development mode][ref-dev-mode]. `merge_to_default_branch` matches **Publish to …**: it
 always targets the deploy branch.
 
 ### Ship a model edit
 
-1. Call `getBranchState` to check whether the session's branch and the branch your Cube UI
+1. Call `get_branch_state` to check whether the session's branch and the branch your Cube UI
    shows are the same.
-2. Once the edits compile and `runQuery` returns the right data, call
-   `commitDataModelChanges` to commit them to the branch the dev branch was created from.
+2. Once the edits compile and `run_query` returns the right data, call
+   `commit_data_model_changes` to commit them to the branch the dev branch was created from.
    If that's the deploy branch, read [How model edits stay safe](#how-model-edits-stay-safe)
    first. To put them on a new branch, optionally with a pull request, call
-   `commitToNewBranch` instead.
-3. Call `switchUserBranch` to point your Cube UI at the result and check it.
-4. To make the branch live for everyone, call `mergeToDefaultBranch`. No tool reverts a
+   `commit_to_new_branch` instead.
+3. Call `switch_user_branch` to point your Cube UI at the result and check it.
+4. To make the branch live for everyone, call `merge_to_default_branch`. No tool reverts a
    merge.
 
-If an edit isn't working out, call `discardDataModelChanges` instead of committing. It
+If an edit isn't working out, call `discard_data_model_changes` instead of committing. It
 resets the dev branch only, so it doesn't undo a merge.
 
 ## Pre-aggregations
@@ -487,7 +528,7 @@ prove that a rollup was used, and an external pre-aggregation can fail in ways o
 build shows, such as a missing export bucket or denied bucket permissions.
 
 The tools are offered to the same roles as [Data model editing](#data-model-editing).
-`buildPreAggregation` also needs one of these permissions, the same ones that allow builds
+`build_pre_aggregation` also needs one of these permissions, the same ones that allow builds
 on the Pre-Aggregations page. Without one, the call fails, even on a dev branch:
 
 - **Build pre-aggregations** or **Edit deployment** on that deployment
@@ -496,20 +537,20 @@ on the Pre-Aggregations page. Without one, the call fails, even on a dev branch:
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `getPreAggregationStatus` | Lists the data model's pre-aggregations with their definitions and, for each, how many partitions exist, how many were built, when the newest build finished, and the error if a build failed. Pass `branchName` to check a dev branch's pre-aggregations. | Read-only |
-| `buildPreAggregation` | Queues a build of one pre-aggregation and returns once Cube accepts it. The build runs in the background. Pass `branchName` to build a dev branch's definition. | Write |
+| `get_pre_aggregation_status` | Lists the data model's pre-aggregations with their definitions and, for each, how many partitions exist, how many were built, when the newest build finished, and the error if a build failed. Pass `branchName` to check a dev branch's pre-aggregations. | Read-only |
+| `build_pre_aggregation` | Queues a build of one pre-aggregation and returns once Cube accepts it. The build runs in the background. Pass `branchName` to build a dev branch's definition. | Write |
 
-After you add or change a pre-aggregation, call `getPreAggregationStatus` to see whether
+After you add or change a pre-aggregation, call `get_pre_aggregation_status` to see whether
 its partitions exist and when they were last built. If nothing is built yet, or to check
-that an external pre-aggregation's export bucket works, call `buildPreAggregation`, then
-call `getPreAggregationStatus` again until the build finishes or fails. A failed build
+that an external pre-aggregation's export bucket works, call `build_pre_aggregation`, then
+call `get_pre_aggregation_status` again until the build finishes or fails. A failed build
 reports its error, which usually points to the configuration rather than the data model.
-Call `getDeploymentEnv` to check that the variables it needs, such as
+Call `get_deployment_env` to check that the variables it needs, such as
 `CUBEJS_DB_EXPORT_BUCKET`, are set.
 
 <Info>
 
-`buildPreAggregation` runs real queries against your data warehouse and, for external
+`build_pre_aggregation` runs real queries against your data warehouse and, for external
 pre-aggregations, writes through the export bucket, so each build has a cost.
 
 </Info>
@@ -522,10 +563,15 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
   additive measures included, and `periodComparisonErrors` says the comparison may be
   incomplete. For a complete comparison, raise or remove the `LIMIT`, or remove the
   `OFFSET`.
+- A query with no `LIMIT` still stops at the deployment's [maximum row
+  limit][ref-row-limit], which can cut the earlier period the same way.
+  `periodComparisonErrors` then names that limit. Narrow the query with filters for a
+  complete comparison.
 - A **CSV** downloaded from an interactive view heads each column with the member title,
   even if you renamed the column in Cube.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-disable-tools]: /docs/integrations/mcp-server#3-disable-tools
@@ -539,6 +585,11 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
-[ref-folders-limitations]: /docs/organize-content/folders#limitations
-[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-folders-deleting]: /docs/organize-content/folders#deleting-folders
+[ref-trash]: /docs/organize-content/trash
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
+[ref-automations]: /docs/explore-analyze/automations
+[ref-automation-access]: /docs/explore-analyze/automations#access-to-automations
+[ref-monitor-runs]: /docs/explore-analyze/automations/monitor-runs
+[ref-inspect-a-run]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run

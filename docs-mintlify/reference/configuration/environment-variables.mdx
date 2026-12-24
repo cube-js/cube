@@ -517,9 +517,8 @@ templates depend on the security context.
 | ---------------- | ------- |
 | `true`, `false`  | `false` |
 
-<Warning>
-Data models run in one JavaScript realm, which differs from a realm per data
-model in these ways:
+With this variable set to `true`, data models run in one JavaScript realm,
+which differs from a realm per data model in these ways:
 
 - Built-in objects (`Object`, `Array`, `JSON`, ...) are shared, so a data model
   that changes them, e.g., by adding to `Array.prototype`, affects every
@@ -535,7 +534,6 @@ model in these ways:
   indirect eval (`(0, eval)(...)`) and a function constructor reached through a
   prototype (`(function () {}).constructor`) run in the shared global scope,
   where they don't.
-</Warning>
 
 ### `CUBEJS_MAX_COMPILED_MEMBERS`
 
@@ -759,27 +757,27 @@ How long a query to a data source, or a pre-aggregation build, may run before
 Cube cancels it. On the Cube cloud platform, set it with **Query timeout** in
 [Model configuration][ref-model-config-query-timeout].
 
-| Possible values                                                       | Default |
-| --------------------------------------------------------------------- | ------- |
-| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
-
-Drivers that also read this variable for their own timeout, such as Postgres,
-BigQuery and Snowflake, read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT` for a named
-data source and `CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT` for a dedicated
-pre-aggregation connection. Each has its own `10m` default, so when you raise
-`CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
-[Model configuration limitations][ref-model-config-limitations]).
-
-Cube Store has its own limit for loading a pre-aggregation's data: each import
-job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
-10 minutes by default, and the whole load for twice that.
+| Possible values                                                                       | Default |
+| ------------------------------------------------------------------------------------- | ------- |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `20m` | `10m`   |
 
 The `executionTimeout` queue option in the
 [`orchestrator_options`][ref-config-orchestrator-options] configuration option
 takes precedence over this variable. Set it in `queryCacheOptions.queueOptions`
 for queries and in `preAggregationsOptions.queueOptions` for pre-aggregation
-builds. Drivers that also read this variable for their own timeout, such as
-Postgres, BigQuery and Snowflake, still use the variable.
+builds.
+
+Some drivers, such as Postgres, BigQuery and Snowflake, also read this
+variable for their own timeout, even when `executionTimeout` is set. For a
+named data source, they read `CUBEJS_DS_<NAME>_DB_QUERY_TIMEOUT`, and for a
+dedicated pre-aggregation connection,
+`CUBEJS_PRE_AGGREGATIONS_DB_QUERY_TIMEOUT`. Each has its own `10m` default, so
+when you raise `CUBEJS_DB_QUERY_TIMEOUT`, set those forms too (see
+[Model configuration limitations][ref-model-config-limitations]).
+
+Cube Store has its own limit for loading a pre-aggregation's data: each import
+job may run for [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout),
+10 minutes by default, and the whole load for twice that.
 
 ### `CUBEJS_DEFAULT_TIMEZONE`
 
@@ -884,7 +882,7 @@ service name; for SQLite, the database file.
 ### `CUBEJS_DB_PASS`
 
 The password Cube connects with. For Amazon Redshift, leave it unset to
-connect with [IAM authentication](#cubejs_db_redshift_cluster_identifier). For
+connect with [IAM authentication](#amazon-redshift). For
 Presto and Trino, don't set it together with
 [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](#cubejs_db_presto_auth_token).
 
@@ -898,18 +896,18 @@ The longest wait between two checks of a running query's status on Amazon
 Athena, Google BigQuery and Dremio. Cube waits longer after each check, up to
 this value.
 
-| Possible values                                          | Default |
-| -------------------------------------------------------- | ------- |
-| A number of seconds, or a duration such as `5s` or `1m`  | `5s`    |
+| Possible values                                                                      | Default |
+| ------------------------------------------------------------------------------------ | ------- |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `5s` | `5s`    |
 
 ### `CUBEJS_DB_POLL_TIMEOUT`
 
 How long Cube checks a running query's status on Amazon Athena, Google BigQuery
 and Dremio before it gives up on the query.
 
-| Possible values                                          | Default                                                  |
-| -------------------------------------------------------- | -------------------------------------------------------- |
-| A number of seconds, or a duration such as `10m` or `1h` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
+| Possible values                                                                       | Default                                                            |
+| ------------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| A whole number of seconds, or a whole number followed by `s`, `m` or `h`, e.g., `10m` | The value of [`CUBEJS_DB_QUERY_TIMEOUT`](#cubejs_db_query_timeout) |
 
 ### `CUBEJS_DB_PORT`
 
@@ -940,6 +938,17 @@ Microsoft SQL Server and Pinot also fetch rows in pages of this size. It applies
 | Possible values | Default |
 | --------------- | ------- |
 | A whole number  | `8192`  |
+
+### `CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT`
+
+How long a streamed query's result may go without a new row before Cube closes
+the stream with an error, e.g., for the [SQL API's streaming][ref-sql-api-streaming].
+The time counts from when the query is queued, so it also covers the wait for
+the first rows. It applies to every data source.
+
+| Possible values                                                           | Default                          |
+| ------------------------------------------------------------------------- | -------------------------------- |
+| A number of seconds, or a number followed by `s`, `m` or `h`, e.g., `20m` | `CUBEJS_DB_QUERY_TIMEOUT` value  |
 
 ### `CUBEJS_DB_SCHEMA`
 
@@ -1290,7 +1299,13 @@ and secret aren't required.
 
 ### `CUBEJS_DB_EXPORT_GCS_CREDENTIALS`
 
-A Base64 encoded JSON key file for connecting to Google Cloud.
+The Google Cloud service account key that Cube uses to read pre-aggregation
+data from a `gcs` [export bucket](#cubejs_db_export_bucket_type), with
+Snowflake, Databricks, Presto or Trino. BigQuery, whose bucket type is `gcp`,
+doesn't read it.
+
+Snowflake requires it. Without it, Databricks, Presto and Trino use Google
+Cloud's application default credentials, which must be able to sign blobs.
 
 | Possible values                                          | Default |
 | -------------------------------------------------------- | ------- |
@@ -1386,12 +1401,13 @@ The AWS secret access key that goes with [`CUBEJS_AWS_KEY`](#cubejs_aws_key).
 These variables configure [IAM authentication][ref-ds-redshift-iam] for the
 [Amazon Redshift][ref-ds-redshift] data source. Cube uses it when
 [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](#cubejs_db_redshift_cluster_identifier)
-is set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
+or [`CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`](#cubejs_db_redshift_workgroup_name) is
+set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
 
 ### `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`
 
-The ARN of an IAM role Cube assumes to get the cluster's credentials, e.g.,
-for a cluster in another AWS account.
+The ARN of an IAM role Cube assumes to get the database credentials, e.g., for
+a cluster or workgroup in another AWS account.
 
 | Possible values  | Default |
 | ---------------- | ------- |
@@ -1409,7 +1425,7 @@ the role's trust policy requires one.
 
 ### `CUBEJS_DB_REDSHIFT_AWS_REGION`
 
-The AWS region of the cluster. IAM authentication requires it.
+The AWS region of the cluster or workgroup. IAM authentication requires it.
 
 | Possible values                     | Default |
 | ----------------------------------- | ------- |
@@ -1417,12 +1433,22 @@ The AWS region of the cluster. IAM authentication requires it.
 
 ### `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`
 
-The identifier of the Redshift cluster. Set it, and leave `CUBEJS_DB_PASS`
-unset, to connect with IAM authentication.
+The identifier of a provisioned Redshift cluster. Set it, and leave
+`CUBEJS_DB_PASS` unset, to connect with IAM authentication.
 
 | Possible values         | Default |
 | ----------------------- | ------- |
 | A cluster identifier    | None    |
+
+### `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`
+
+The name of a Redshift Serverless workgroup. Set it instead of
+`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`, and leave `CUBEJS_DB_PASS` unset, to
+connect with IAM authentication.
+
+| Possible values         | Default |
+| ----------------------- | ------- |
+| A workgroup name        | None    |
 
 ## ClickHouse
 
@@ -1439,8 +1465,11 @@ responses.
 
 ### `CUBEJS_DB_CLICKHOUSE_READONLY`
 
-Set it to `true` when the ClickHouse user has read-only access (`readonly = 1`). Cube then doesn't change session settings and doesn't ask for compressed
-responses, which such a user isn't allowed to do.
+Set it to `true` when the ClickHouse user has read-only access (`readonly = 1`).
+Cube then doesn't change session settings and doesn't ask for compressed
+responses, which such a user isn't allowed to do. On the Cube cloud platform,
+set it with **Read-only user** in the [ClickHouse connection
+form](/admin/connect-to-data/data-sources/clickhouse#connection-form).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1691,9 +1720,14 @@ The path to the JSON key file of a service account.
 
 ### `CUBEJS_DB_BQ_LOCATION`
 
-The [location][bq-docs-regional-locations] Cube runs BigQuery jobs in. Set it
-for datasets outside the US: without it, building a pre-aggregation fails with
-`Dataset was not found in location US`.
+The [location][bq-docs-locations] where Cube runs BigQuery jobs and creates the
+pre-aggregation dataset. Cube creates that dataset only for [pre-aggregations
+it writes to BigQuery][ref-ds-bigquery-read-only]: ones with
+[`external: false`][ref-preagg-external], and, with
+[read-only mode](#cubejs_db_bq_read_only) off, ones stored in Cube
+Store. If your datasets aren't in the `US` multi-region, set it to their
+location. Otherwise those builds fail with [`Dataset was not found
+in location US`][ref-ds-bigquery-location-us].
 
 | Possible values                                   | Default |
 | ------------------------------------------------- | ------- |
@@ -1707,6 +1741,27 @@ the project of the credentials.
 | Possible values  | Default |
 | ---------------- | ------- |
 | A project ID     | None    |
+
+### `CUBEJS_DB_BQ_READ_ONLY`
+
+Whether Cube builds pre-aggregations stored in Cube Store without creating
+datasets or tables in BigQuery. Set it to `true` if the service account can't
+have **BigQuery Data Editor**, which these builds need otherwise. With `true` and
+[an export bucket](#cubejs_db_export_bucket), builds can be slow or fail (see
+[Some jobs are orphaned][ref-ds-bigquery-orphaned-jobs]). See [read-only
+mode][ref-ds-bigquery-read-only].
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `false` |
+
+Each prefixed form, such as `CUBEJS_DS_<NAME>_DB_BQ_READ_ONLY` for a named data
+source or `CUBEJS_PRE_AGGREGATIONS_DB_BQ_READ_ONLY` for a [dedicated
+pre-aggregation connection][ref-preagg-data-source], has its own `false` default and
+doesn't inherit this variable's value. The `readOnly` option that
+[`driver_factory`][ref-config-driver-factory] returns takes precedence over
+these variables, and [`read_only: true`][ref-preagg-read-only] on a
+pre-aggregation takes precedence over both.
 
 ## Hive
 
@@ -2265,19 +2320,17 @@ exactly like the SQL result, and scheduled refresh warms it without querying the
 database. Without it, local keys are computed from the current time on every
 check.
 
-<Warning>
-
-Cube trusts each machine's clock, so they all have to agree. Set this variable
+Cube trusts each machine's clock, so the clocks have to agree. Set this variable
 to the same value on every API instance and refresh worker and keep them
 synchronized with NTP. Instances on opposite sides of an interval boundary
 compute different refresh keys, which can build the same pre-aggregation twice.
 
-</Warning>
-
 ### `CUBEJS_ROLLUP_ONLY`
 
-If `true`, the API instance answers queries only from pre-aggregations. See
-[rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
+If `true`, the API instance answers queries only from pre-aggregations. A query
+to a rollup with
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+can still run on the data source; see [rollup-only mode][ref-rollup-only-mode]. On the Cube cloud platform, turn on
 the **Rollup Only mode** [configuration flag][ref-configuration-flags]
 instead.
 
@@ -2359,10 +2412,11 @@ builds pre-aggregations. It still serves the APIs.
 With the `cubejs-server` command that the Docker images run, the default
 follows development mode (see [`NODE_ENV`](#node_env)). The
 [`scheduled_refresh_timer`][ref-config-scheduled-refresh-timer] configuration
-option takes precedence over this variable, unless
+option takes precedence over this variable. The exception is a number in that
+option while
 [`CUBEJS_SCHEDULED_REFRESH_TIMER_INTERVAL_ONLY`](#cubejs_scheduled_refresh_timer_interval_only)
-is `true` and the option is a number: then the option only sets the interval,
-and this variable decides.
+is `true`. Then the option only sets the interval, and the instance refreshes
+only when this variable is `true`, whatever `NODE_ENV` is.
 
 ### `CUBEJS_REFRESH_WORKER_CONCURRENCY`
 
@@ -2787,6 +2841,8 @@ If `true`, the [SQL API][ref-sql-api] can [push queries
 down][ref-sql-api-pushdown] to the data source. It's also the default of
 [`CUBESQL_REWRITE_CACHE`](#cubesql_rewrite_cache) and
 [`CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY`](#cubejs_allow_ungrouped_without_primary_key).
+If `true`, Cube also converts a `time` dimension that a query lists in
+`dimensions` to the query's [time zone][ref-query-timezone].
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -2824,8 +2880,7 @@ them only when a `LIMIT` at or below that limit bounds its whole result:
 - A `LIMIT` below a join or grouping sets doesn't bound it.
 - In a `UNION`, the rows of each query add up.
 
-With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), which doesn't allow querying
-the data source, a streamed query fails unless a pre-aggregation stored in the
+With [`CUBEJS_ROLLUP_ONLY`](#cubejs_rollup_only), a streamed query fails unless a pre-aggregation stored in the
 data source serves it. For clients that can't add such a `LIMIT`, turn off the
 streaming mode, which caps results at that limit.
 
@@ -3097,6 +3152,19 @@ workers ignore it.
 | --------------- | ------- |
 | A port number   | `3306`  |
 
+### `CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS`
+
+Whether query plans that nodes send each other leave out the locations each
+table was imported from. Queries never read them, and with many long import URLs
+they can make up most of a plan for a query over many tables. Nodes of any
+version read plans either way. Only the router uses it, but every node checks its
+value: a value not listed below, including an empty one, stops the node at
+startup.
+
+| Possible values                                        | Default |
+| ------------------------------------------------------ | ------- |
+| `true`, `false` (also `1`/`0`, `yes`/`no`, `on`/`off`) | `true`  |
+
 ### `CUBESTORE_SELECT_WORKER_STACK_SIZE`
 
 The stack size, in bytes, of each thread of a select worker. This stack holds
@@ -3126,6 +3194,21 @@ Cube Store logs a warning when a worker's name isn't in that list.
 | Possible values               | Default     |
 | ----------------------------- | ----------- |
 | A host name, or `host:port`   | `localhost` |
+
+### `CUBESTORE_SLIM_SELECT_PLANS`
+
+Whether nodes send each other query plans in a smaller form, which keeps down
+the memory a node needs to send a query over many tables or partitions to every
+worker. Cube Store versions without this variable can't read plans in that form,
+and queries fail when a node sends one to them. Once every node of the cluster
+runs a version with this variable, set `true` on the router and on every worker.
+Before you roll a cluster back to
+a version without it, set `false` on every node. A value not listed below,
+including an empty one, stops Cube Store at startup.
+
+| Possible values                                        | Default |
+| ------------------------------------------------------ | ------- |
+| `true`, `false` (also `1`/`0`, `yes`/`no`, `on`/`off`) | `false` |
 
 ### `CUBESTORE_STARTUP_WARMUP`
 
@@ -3364,32 +3447,14 @@ from persistent storage. Use it to inspect a dump offline.
 | ------------------------ | ------- |
 | A path to a directory    | None    |
 
-### `CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES`
-
-If `true`, Cube Store deletes Parquet files in remote storage that its
-metastore no longer refers to, once they're older than
-[`CUBESTORE_REMOTE_FILES_CLEANUP_DELAY_SECS`](#cubestore_remote_files_cleanup_delay_secs).
-It frees the space that files left by failed or interrupted jobs take.
-
-| Possible values | Default |
-| --------------- | ------- |
-| `true`, `false` | `false` |
-
-<Warning>
-
-Cube Store deletes every Parquet file in its bucket path that its own metastore
-doesn't refer to. Don't turn it on when another Cube Store cluster writes to
-the same bucket path or directory.
-
-</Warning>
-
 ### `CUBESTORE_GCP_CREDENTIALS`
 
 A [Google Cloud service account JSON key][gcp-docs-creds-json], encoded as
 Base64, that Cube Store uses for the GCS bucket. Set it or
-[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file): Cube Store doesn't use
-application default credentials. When both are set, the key file takes
-precedence.
+[`CUBESTORE_GCP_KEY_FILE`](#cubestore_gcp_key_file). Cube Store needs one of
+them: it doesn't get credentials from the Google Cloud metadata server, so GKE
+Workload Identity and a Compute Engine service account don't work. When both
+are set, the key file takes precedence.
 
 | Possible values                                  | Default |
 | ------------------------------------------------ | ------- |
@@ -3568,17 +3633,6 @@ remote storage, Cube Store keeps its data only in
 | ------------------------------- | ------- |
 | A path to a writable directory  | None    |
 
-### `CUBESTORE_REMOTE_FILES_CLEANUP_DELAY_SECS`
-
-How old, in seconds, a file in remote storage that the metastore doesn't refer
-to must be before
-[`CUBESTORE_ENABLE_REMOVE_ORPHANED_REMOTE_FILES`](#cubestore_enable_remove_orphaned_remote_files)
-deletes it. It leaves time for files that jobs are still writing.
-
-| Possible values           | Default         |
-| ------------------------- | --------------- |
-| A whole number of seconds | `3600` (1 hour) |
-
 ### `CUBESTORE_S3_BUCKET`
 
 The name of an AWS S3 bucket to use as remote storage. S3 also needs
@@ -3648,6 +3702,22 @@ CSV imports. `0` turns them off.
 | Possible values        | Default |
 | ---------------------- | ------- |
 | A non-negative integer | `1`     |
+
+### `CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`
+
+The memory that a Cube Store node may use at once to write batches of rows
+from CSV imports, inserts and streams into the indexes of their tables. Before it writes a batch into an index,
+Cube Store reserves a share of the budget, estimated from the batch's size and
+its number of columns. Indexes whose share doesn't fit wait for running writes
+to finish. An index whose share is larger than the whole budget runs alone, and
+its memory can go past the budget. Set it to bound the memory of imports into
+tables with many indexes or many columns, at the cost of writing fewer indexes
+in parallel. To make each batch of a CSV import smaller instead, set
+[`CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`](#cubestore_wal_split_size_threshold).
+
+| Possible values                | Default   |
+| ------------------------------ | --------- |
+| A size, e.g., `512MiB`, or `0` | `0` (off) |
 
 ### `CUBESTORE_IMPORT_JOB_TIMEOUT`
 
@@ -3783,8 +3853,8 @@ once.
 
 If `true`, Cube Store batches its metastore requests when it writes new data
 from imports and streams, and during compaction and repartitioning, which cuts
-the number of requests to the metastore. Set it to `false` to go back to one
-request for each item.
+the number of requests to the metastore. Set it to `false` to send one request
+for each item.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3828,8 +3898,10 @@ splits][ref-cubestore-partition-splits] and
 
 ### `CUBESTORE_CHUNKS_COUNT_THRESHOLD`
 
-The number of persisted chunks a partition holds before Cube Store compacts
-them into the partition's main file.
+Cube Store compacts a partition's persisted chunks into its main file once
+the partition holds more than this many of them. In-memory chunks don't count.
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+scales this value.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3846,12 +3918,34 @@ Store compacts the partition's chunks.
 
 ### `CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`
 
-The number of rows in a partition's persisted chunks past which Cube Store
-compacts them. It also caps the rows one compaction takes in.
+Cube Store compacts a partition's persisted chunks once all of its chunks,
+in-memory ones included, hold more than this many rows. It also caps the rows
+one compaction takes in.
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+scales this value.
 
 | Possible values        | Default   |
 | ---------------------- | --------- |
 | A number of rows       | `2097152` |
+
+### `CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`
+
+A factor that Cube Store multiplies
+[`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold) and
+[`CUBESTORE_CHUNKS_TOTAL_SIZE_THRESHOLD`](#cubestore_chunks_total_size_threshold)
+by, rounding down. Raise it to compact less often, in larger batches. Lower it
+to compact sooner.
+
+| Possible values                    | Default |
+| ---------------------------------- | ------- |
+| A non-negative number, e.g., `1.5` | `1.0`   |
+
+Cube Store checks
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+against the count threshold without this factor. With a factor above `1`, set
+it to at least the multiplied count. Otherwise a table can stay not ready until
+its chunks reach
+[`CUBESTORE_CHUNKS_MAX_LIFETIME_THRESHOLD`](#cubestore_chunks_max_lifetime_threshold).
 
 ### `CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`
 
@@ -3859,7 +3953,9 @@ If set, Cube Store marks a table that it loads from files as ready only when
 each of its partitions has at most this many chunks, so that queries don't
 read a table before compaction. It can't be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube
-Store then doesn't start.
+Store then doesn't start. With
+[`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
+above `1`, set it to at least the multiplied count.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -3888,10 +3984,13 @@ See [streaming data and unique keys][ref-cubestore-streaming].
 
 ### `CUBESTORE_MAX_DATA_FRAMES`
 
-The number of batches of imported rows that a node writes into chunks at
-once. A batch holds up to
-[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, so the
-two bound the memory that imports use. Imports wait for a free slot.
+The number of batches of rows from CSV imports and inserts that a node writes
+into chunks at once. Further batches wait until one of them finishes. Streaming
+imports aren't limited by it. A batch holds up to
+[`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows, and
+Cube Store writes it into every index of its table. To bound the memory that
+writing those indexes uses, set
+[`CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET`](#cubestore_import_index_memory_budget).
 
 | Possible values    | Default |
 | ------------------ | ------- |
@@ -4010,10 +4109,11 @@ The maximum number of partitions that one split of a new table creates when
 
 ### `CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD`
 
-The estimated in-memory size past which Cube Store ends a chunk of imported
-rows, even before it reaches
+The estimated in-memory size past which Cube Store ends a batch of rows from a
+CSV import, even before it reaches
 [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows. Set
-it to bound the memory of imports of wide rows. `0` turns it off.
+it to bound the memory of CSV imports of wide rows. Inserts and streams aren't
+limited by it. `0` turns it off.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -4021,7 +4121,8 @@ it to bound the memory of imports of wide rows. `0` turns it off.
 
 ### `CUBESTORE_WAL_SPLIT_THRESHOLD`
 
-The maximum number of rows in one chunk that an import or a stream writes.
+The maximum number of rows in one batch that a CSV import, an insert or a
+stream writes into chunks.
 
 | Possible values  | Default  |
 | ---------------- | -------- |
@@ -4155,7 +4256,9 @@ off.
 When the data a query reads has changed since its result was cached, Cube
 Store returns the cached result if it's at most this many seconds old, and
 runs the query again in the background for later requests. `0` turns this
-off.
+off. It keeps the stale results in a second cache as large as
+[`CUBESTORE_QUERY_CACHE_MAX_CAPACITY`](#cubestore_query_cache_max_capacity), so
+query results can take up to twice that memory.
 
 | Possible values           | Default |
 | ------------------------- | ------- |
@@ -4430,7 +4533,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [aws-docs-irsa]: https://docs.aws.amazon.com/eks/latest/userguide/iam-roles-for-service-accounts.html
 [aws-docs-regions]: https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/using-regions-availability-zones.html#concepts-available-regions
 [aws-docs-vpc-endpoints]: https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html
-[bq-docs-regional-locations]: https://cloud.google.com/bigquery/docs/locations#regional-locations
+[bq-docs-locations]: https://cloud.google.com/bigquery/docs/locations
 [databricks-catalog]: https://docs.databricks.com/en/data-governance/unity-catalog/create-catalogs.html
 [databricks-docs-dbfs]: https://docs.databricks.com/data/databricks-file-system.html#mount-object-storage-to-dbfs
 [databricks-docs-pat]: https://docs.databricks.com/dev-tools/api/latest/authentication.html#token-management
@@ -4496,7 +4599,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-config-sql-user]: /reference/configuration/config#sql_user
 [ref-config-telemetry]: /reference/configuration/config#telemetry
 [ref-config-web-sockets]: /reference/configuration/config#web_sockets
-[ref-configuration-flags]: /admin/deployment#configuration-flags
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
 [ref-connection-pooling]: /admin/connect-to-data/concurrency#connection-pooling
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
@@ -4520,6 +4623,9 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-dev-mode]: /admin#development-mode
 [ref-ds-athena]: /admin/connect-to-data/data-sources/aws-athena
 [ref-ds-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+[ref-ds-bigquery-location-us]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
+[ref-ds-bigquery-orphaned-jobs]: /admin/connect-to-data/data-sources/google-bigquery#some-jobs-are-orphaned
+[ref-ds-bigquery-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-ds-clickhouse]: /admin/connect-to-data/data-sources/clickhouse
 [ref-ds-databricks]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-ds-dremio]: /admin/connect-to-data/data-sources#drivers-without-a-page
@@ -4558,19 +4664,21 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-orchestration-api]: /reference/orchestration-api
 [ref-pre-aggs]: /reference/data-modeling/pre-aggregations
 [ref-preagg-data-source]: /docs/pre-aggregations/refreshing-pre-aggregations#pre-aggregation-data-source
+[ref-preagg-external]: /reference/data-modeling/pre-aggregations#external
 [ref-preagg-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-preagg-limitations]: /docs/pre-aggregations/refreshing-pre-aggregations#limitations
+[ref-preagg-read-only]: /reference/data-modeling/pre-aggregations#read_only
 [ref-preagg-union-source]: /reference/data-modeling/pre-aggregations#union_with_source_data
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-queue-concurrency]: /docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once
-[ref-ref-cubesql]: /reference/core-data-apis/rest-api/reference#base_path/v1/cubesql
+[ref-ref-cubesql]: /api-reference/data/sql-query
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-refresh-groups-latest]: /docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables
 [ref-refresh-worker]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-rest-api-websocket]: /reference/core-data-apis/rest-api#websocket-transport
-[ref-rest-data-sources]: /reference/core-data-apis/rest-api/reference#base_path/v1/data-sources
-[ref-rest-jobs]: /reference/core-data-apis/rest-api/reference#base_path/v1/pre-aggregations/jobs
+[ref-rest-data-sources]: /api-reference/data/list-data-sources
+[ref-rest-jobs]: /api-reference/data/pre-aggregation-jobs
 [ref-rest-scopes]: /reference/core-data-apis/rest-api#api-scopes
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
@@ -4580,6 +4688,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-source-sql-row-limit]: /docs/explore-analyze/workbooks/source-sql-tabs#row-limit
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-query-timezone]: /reference/core-data-apis/queries#time-zone
 [ref-sql-api-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
 [ref-sql-api-cloud]: /reference/core-data-apis/sql-api#cube-cloud
 [ref-sql-api-pushdown]: /reference/core-data-apis/sql-api/query-format#query-pushdown

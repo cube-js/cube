@@ -102,8 +102,8 @@ Go to **Admin → MCP server**. The page shows the endpoint to hand to users und
 **MCP endpoint**, and setup instructions for each AI client under **AI clients**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/mcp-page-light.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/mcp-page-dark.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/552075a1-15cf-4cb8-966a-bd6e84d68c73/-/format/auto/-/quality/smart/mcp-page-light.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6177440c-dce0-4512-92d5-0360e8a92e59/-/format/auto/-/quality/smart/mcp-page-dark.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
 </Frame>
 
 **MCP endpoint** shows the region-specific endpoint, unless it has a **Use the
@@ -142,27 +142,28 @@ You can turn off [tools][ref-tools] that you don't want any AI client to use, su
 [data model editing](/docs/integrations/mcp-server/tools#data-model-editing) and
 [publishing](/docs/integrations/mcp-server/tools#committing-and-publishing-changes)
 tools. In **Disabled tools**, select the tools and click **Save**.
-Disabled tools are hidden from every MCP client and refuse calls, for every user. This
+Disabled tools are hidden from every MCP client and refuse calls, for every user, including
+calls that use a tool's earlier camelCase name, such as `runQuery`. This
 applies to interactive sign-in and to [tokens issued for an API key][ref-api-key-auth]. To
 turn a tool back on, deselect it and click **Save**.
 
-To stop clients from changing the data model, disable `startDataModelEdit`,
-`writeDataModelFile`, `deleteDataModelFile`, `commitDataModelChanges`, `commitToNewBranch`
-and `mergeToDefaultBranch`. Add `runSourceQuery` if clients mustn't run SQL directly
+To stop clients from changing the data model, disable `start_data_model_edit`,
+`write_data_model_file`, `delete_data_model_file`, `commit_data_model_changes`, `commit_to_new_branch`
+and `merge_to_default_branch`. Add `run_source_query` if clients mustn't run SQL directly
 against your data sources.
 
 <Warning>
 
 **Disabling a tool doesn't limit the agent behind `chat`.** The agent queries data with its
-own tools, not the MCP ones. For example, with `runQuery` disabled, a client can still get
+own tools, not the MCP ones. For example, with `run_query` disabled, a client can still get
 data through [`chat`][ref-chat]. To block that too, disable `chat`. A `chat` turn is
 read-only, so it can't change the data model.
 
 </Warning>
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-light.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/mcp-server/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, runQuery and exportQueryResults selected, and the Save button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5f9d7e5-bf88-4fa5-9ba1-1d7eb8a2d8a1/-/format/auto/-/quality/smart/disabled-tools-light.png" alt="Disabled tools section of the Admin MCP server page with the picker open, run_query and export_query_results selected, and the Save button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df9f605d-91c4-4490-847e-e67b6865733b/-/format/auto/-/quality/smart/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, run_query and export_query_results selected, and the Save button" />
 </Frame>
 
 A change reaches each client with its next access token, within 24 hours. Until then, a
@@ -171,7 +172,7 @@ client that is already connected can still list and call a tool you've disabled.
 The picker lists every tool the MCP server can offer, by the names on the
 [Tools][ref-tools] page, including the tools behind the
 [interactive views](/docs/integrations/mcp-server/tools#interactive-views), such as
-`loadDashboardTiles` and `openExploration`. Disabling one of those breaks the views that
+`load_dashboard_tiles` and `open_exploration`. Disabling one of those breaks the views that
 call it.
 
 ## Allow other OAuth clients
@@ -243,7 +244,7 @@ query views, build dashboards and edit the data model.
 ### Deployments and chat
 
 `chat` asks a question of a Cube agent and returns its answer with the SQL it generated.
-A `chat` turn is read-only: it can't change anything in Cube. `listDeployments` lists the
+A `chat` turn is read-only: it can't change anything in Cube. `list_deployments` lists the
 deployments and agents a client can target. See [Deployments and chat][ref-chat].
 
 ### Pin an agent for the session
@@ -254,23 +255,23 @@ that agent. See
 
 ### Query and discovery
 
-`searchDataModel` finds views and members, and `runQuery` runs SQL against them. See
+`search_data_model` finds views and members, and `run_query` runs SQL against them. See
 [Query and discovery](/docs/integrations/mcp-server/tools#query-and-discovery).
 
 #### Period comparisons
 
-`runQuery` can add month-over-month or year-over-year columns to a query's result. See
+`run_query` can add month-over-month or year-over-year columns to a query's result. See
 [Period comparisons](/docs/integrations/mcp-server/tools#period-comparisons).
 
 ### Pre-aggregations
 
-`getPreAggregationStatus` and `buildPreAggregation` check and build pre-aggregations. See
+`get_pre_aggregation_status` and `build_pre_aggregation` check and build pre-aggregations. See
 [Pre-aggregations](/docs/integrations/mcp-server/tools#pre-aggregations).
 
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. One tool can skip it: `commitDataModelChanges` with
+separate step. One tool can skip it: `commit_data_model_changes` with
 `confirmPublishToDefaultBranch` can publish to production without a prompt. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
@@ -293,7 +294,7 @@ account, check [Deployment access](#2-configure-deployment-access). Turn off
 A request fails with `403 Forbidden` and
 `Deployment <id> is not available via MCP for this account`. Either
 **Limit available deployments** is on and the deployment isn't among
-**Available deployments**, or the signed-in user can't access it. Call `listDeployments`
+**Available deployments**, or the signed-in user can't access it. Call `list_deployments`
 to see which deployments the client can reach. An admin can add the deployment under
 [Deployment access](#2-configure-deployment-access).
 

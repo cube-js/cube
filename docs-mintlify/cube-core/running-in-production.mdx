@@ -203,11 +203,44 @@ them:
   [`/readyz`][ref-api-readyz] endpoint as its health check. The load balancer
   then routes traffic away from a cluster whose Cube Store router is down.
 
+```mermaid actions={false}
+%%{init: {"flowchart": {"subGraphTitleMargin": {"top": 12, "bottom": 12}}}}%%
+flowchart TB
+  accTitle: High availability with redundant clusters
+  accDescr: A load balancer health-checks the /readyz endpoint of the API instances in two or more independent clusters and routes queries only to healthy ones. Each cluster has its own API instances, Cube Store router and workers with their own persistent storage location, and refresh worker. Every refresh worker sends refresh queries to the same data source and builds pre-aggregations in its own cluster's Cube Store. API instances send queries that match no pre-aggregation to the same data source, unless they run in rollup-only mode.
+  LB(["<b>Load balancer</b><br/>Health check: <code>/readyz</code>"]):::start
+  subgraph C1["Cluster 1"]
+    A1["<b>API instances</b>"]:::tile
+    S1["<b>Cube Store</b><br/>Router and workers,<br/>own persistent storage"]:::tile
+    R1["<b>Refresh worker</b>"]:::tile
+  end
+  subgraph C2["Cluster 2"]
+    A2["<b>API instances</b>"]:::tile
+    S2["<b>Cube Store</b><br/>Router and workers,<br/>own persistent storage"]:::tile
+    R2["<b>Refresh worker</b>"]:::tile
+  end
+  DS(["<b>Data source</b>"]):::out
+  LB -..->|queries| C1
+  LB -..->|queries| C2
+  A1 -.-> S1
+  A2 -.-> S2
+  S1 ~~~ R1
+  S2 ~~~ R2
+  R1 -.->|pre-aggregations| S1
+  R2 -.->|pre-aggregations| S2
+  R1 -.->|refresh queries| DS
+  R2 -.->|refresh queries| DS
+  A1 -.-> DS
+  A2 -.-> DS
+```
+
 `/readyz` also checks the connection to the data source. So, a data source
 outage marks every cluster as unhealthy. To avoid that, set
 [`CUBEJS_ROLLUP_ONLY`][ref-rollup-only] to `true` on the API instances. They
 then serve only queries that match pre-aggregations, and `/readyz` skips the
-data source.
+data source. Leave
+[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
+off: queries that fall back still need the data source.
 
 Alternatively, configure the load balancer to fail open when all backends are
 unhealthy.
@@ -486,7 +519,7 @@ Configure MinIO for strong consistency, or switch to AWS S3 or GCS.
 [ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
 [ref-env-db-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
-[ref-api-readyz]: /reference/core-data-apis/rest-api/reference#readyz
+[ref-api-readyz]: /api-reference/data/readiness-check
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-deployment-memory-cpu]: /cube-core/deployment#memory-and-cpu
 [ref-cubestore-connect]: /reference/cubestore/sql-commands#connecting

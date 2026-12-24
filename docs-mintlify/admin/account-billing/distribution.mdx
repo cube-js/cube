@@ -30,20 +30,17 @@ Cube Core ships as Docker images for [Cube][link-dockerhub-cube] and
 
 Pick a tag by how far you want an image pull to move your deployment:
 
-- **Minor tags,** such as `v1.8`, point to the most recently published release
-  within that minor version. Pin one to stay on a release line and still get its
+- **Minor tags,** such as `v1.8`, point to the most recently published stable
+  release within that minor version. Pin one to stay on a release line and still get its
   patch releases.
 - **Version tags,** such as `v1.8.40`, point to a single release. Pin one when every
   pull must return the same image.
-- **Major tags,** such as `v1`, point to the most recently published release within
-  that major version. An LTS patch release, such as v1.6.78, moves `v1` too, so `v1`
-  can point to an older minor version until the next release of the newest one.
-- **`latest`** points to the most recently published release, LTS patch releases
-  included, so it can point to an older minor version the same way.
+- **`latest`** points to the highest stable release. A patch release of an older
+  minor version, such as v1.6.78, or a pre-release doesn't move it.
 - **`dev`** for Cube and **`edge`** for Cube Store point to images built from the
   `master` branch. Use them to try changes that aren't released yet.
 
-Two image variants add a suffix to the version, minor and major tags, e.g.,
+Two image variants add a suffix to the version and minor tags, e.g.,
 `cubejs/cube:v1.8.40-jdk` or `cubejs/cubestore:v1.8-non-avx`:
 
 - `-jdk` Cube images include Java, which JDBC drivers such as
@@ -66,9 +63,7 @@ Cube images, and Cube Store images from v1.8.22 on, support both `linux/amd64` a
 `-non-avx` Cube Store images are built for `linux/amd64` only.
 
 For Cube Store releases before v1.8.22, v1.6 LTS releases included, use the
-`-arm64v8` tag on `linux/arm64`, e.g., `cubejs/cubestore:v1.6-arm64v8`. An LTS patch
-release moves the Cube Store `latest` and `v1` tags to its `linux/amd64` image, so
-pin a minor tag such as `v1.8` on `linux/arm64`.
+`-arm64v8` tag on `linux/arm64`, e.g., `cubejs/cubestore:v1.6-arm64v8`.
 
 ## Versions
 
@@ -132,6 +127,6 @@ in the `docs` folder instead, and open [http://localhost:3000](http://localhost:
 [ref-infrastructure]: /admin/deployment/infrastructure
 [ref-workspace]: /docs/data-modeling/data-model-ide
 [ref-deployment]: /cube-core/deployment
-[ref-update-channels]: /admin/deployment#update-channels
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
 [ref-databricks-jdbc]: /admin/connect-to-data/data-sources/databricks-jdbc
 [ref-verifying-images]: /cube-core/verifying-images

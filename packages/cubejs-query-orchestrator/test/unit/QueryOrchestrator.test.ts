@@ -22,6 +22,10 @@ class TestQueryOrchestrator extends QueryOrchestrator {
     return super.fetchQuery(queryBody as QueryBody);
   }
 
+  public streamQuery(queryBody: TestQueryBody) {
+    return super.streamQuery(queryBody as QueryBody);
+  }
+
   public queryStage(queryBody: TestQueryBody) {
     return super.queryStage(queryBody as QueryBody);
   }
@@ -197,8 +201,8 @@ class MockDriver {
     return null;
   }
 
-  public loadPreAggregationIntoTable(preAggregationTableName: string, loadSql: string, _params?: unknown[], _options?: unknown) {
-    this.tablesObj.push({ tableName: preAggregationTableName.substring(0, 100) });
+  public loadPreAggregationIntoTable(preAggregationTableName: string, loadSql: string, _params?: unknown[], options?: { buildRangeEnd?: string; streamOffset?: string }) {
+    this.tablesObj.push({ tableName: preAggregationTableName.substring(0, 100), buildRangeEnd: options?.buildRangeEnd });
     const promise = this.query(loadSql);
     const resPromise: CancelableQuery<number> = promise.then(() => this.tablesReady.push(preAggregationTableName.substring(0, 100)));
     resPromise.cancel = promise.cancel;
@@ -366,6 +370,7 @@ describe('QueryOrchestrator', () => {
   let queryOrchestrator: TestQueryOrchestrator;
   let queryOrchestratorExternalRefresh: TestQueryOrchestrator;
   let queryOrchestratorDropWithoutTouch: TestQueryOrchestrator;
+  let queryOrchestratorRollupOnly: TestQueryOrchestrator;
   let testCount = 1;
   // Clients poll on `Continue wait`
   const fetchLongPolling = (orchestrator: TestQueryOrchestrator, q: TestQueryBody): ReturnType<TestQueryOrchestrator['fetchQuery']> => orchestrator.fetchQuery(q).catch(e => {
@@ -450,6 +455,11 @@ describe('QueryOrchestrator', () => {
           touchTablePersistTime: 1,
         },
       });
+    queryOrchestratorRollupOnly =
+      new TestQueryOrchestrator(redisPrefix, driverFactory, testLogger, {
+        ...options('p1'),
+        rollupOnlyMode: true,
+      });
     mockDriver = mockDriverLocal;
     fooMockDriver = fooMockDriverLocal;
     barMockDriver = barMockDriverLocal;
@@ -462,6 +472,7 @@ describe('QueryOrchestrator', () => {
     await queryOrchestrator.cleanup();
     await queryOrchestratorExternalRefresh.cleanup();
     await queryOrchestratorDropWithoutTouch.cleanup();
+    await queryOrchestratorRollupOnly.cleanup();
   });
 
   test('basic', async () => {
@@ -1583,6 +1594,234 @@ describe('QueryOrchestrator', () => {
     };
     const result = await queryOrchestrator.fetchQuery(query);
     expect(result.data[0]).toMatch(/orders_d20210601/);
+  });
+
+  describe('fallback to source outside build range', () => {
+    // The build range is [2021-05-01, 2021-06-01], see MockDriver
+    const query = ({ fallback = true, matchedTimeDimensionDateRange, dateRangeUnresolved, requestId, monthlyUntil }: {
+      fallback?: boolean,
+      matchedTimeDimensionDateRange?: QueryDateRange,
+      dateRangeUnresolved?: boolean,
+      requestId: string,
+      // Monthly partitions, with the build range ending on this date
+      monthlyUntil?: string,
+    }): TestQueryBody => ({
+      query: 'SELECT * FROM stb_pre_aggregations.orders_fallback',
+      values: [],
+      cacheKeyQueries: {
+        queries: []
+      },
+      preAggregations: [{
+        preAggregationId: 'orders.fallback',
+        preAggregationsSchema: 'stb_pre_aggregations',
+        tableName: 'stb_pre_aggregations.orders_fallback',
+        loadSql: [
+          'CREATE TABLE stb_pre_aggregations.orders_fallback AS SELECT * FROM public.orders WHERE timestamp >= ? AND timestamp <= ?',
+          ['__FROM_PARTITION_RANGE', '__TO_PARTITION_RANGE']
+        ],
+        invalidateKeyQueries: [['SELECT 1', []]],
+        indexesSql: [],
+        preAggregationStartEndQueries: [
+          ['SELECT MIN(timestamp) FROM orders', []],
+          [monthlyUntil ? `SELECT '${monthlyUntil}'` : 'SELECT MAX(timestamp) FROM orders', []],
+        ],
+        matchedTimeDimensionDateRange,
+        dateRangeUnresolved,
+        partitionGranularity: monthlyUntil ? 'month' : 'day',
+        timestampPrecision: 3,
+        timezone: 'UTC',
+        fallbackToSourceOutsideBuildRange: fallback,
+      }],
+      sourceFallbackQuery: {
+        sql: ['SELECT * FROM public.orders WHERE timestamp >= ?', ['2021-05-25T00:00:00.000Z']],
+        external: false,
+        preAggregations: [],
+        cacheKeyQueries: { queries: [] },
+      },
+      requestId,
+    });
+
+    const builtFallbackPartitions = () => mockDriver.tables.filter(t => t.match(/orders_fallback/));
+
+    test('a query within the build range reads the pre-aggregation', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-11T23:59:59.999'],
+        requestId: 'within the build range',
+      }));
+      expect(result.data[0]).toMatch(/orders_fallback20210510/);
+      expect(Object.keys(result.usedPreAggregations)).toEqual(['stb_pre_aggregations.orders_fallback']);
+    });
+
+    test('a query that can\'t run on the data source reads the pre-aggregation within the build range', async () => {
+      const result = await queryOrchestrator.fetchQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-11T23:59:59.999'],
+          requestId: 'no source query within the build range',
+        }),
+        sourceFallbackQuery: undefined,
+        sourceFallbackError: 'The query failed to plan without rollups',
+      });
+      expect(result.data[0]).toMatch(/orders_fallback20210510/);
+    });
+
+    test('a query that can\'t run on the data source fails outside the build range', async () => {
+      await expect(queryOrchestrator.fetchQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'no source query past the end of the build range',
+        }),
+        sourceFallbackQuery: undefined,
+        sourceFallbackError: 'The query failed to plan without rollups',
+      })).rejects.toThrow(/can't run on the data source: The query failed to plan without rollups/);
+    });
+
+    test('a query reaching past the end of the build range runs on the data source, building nothing', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+        requestId: 'past the end of the build range',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+      expect(result.usedPreAggregations).toEqual({});
+      expect(result.external).toBe(false);
+      expect(builtFallbackPartitions()).toEqual([]);
+      expect(mockDriver.executedValues.find(({ query: q }) => q === 'SELECT * FROM public.orders WHERE timestamp >= ?')?.values)
+        .toEqual(['2021-05-25T00:00:00.000Z']);
+    });
+
+    test('a query that fell back finds its cached result when it is too slow to renew', async () => {
+      const body = {
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'slow fallback',
+        }),
+        cacheMode: 'stale-if-slow' as const,
+      };
+      expect(await queryOrchestrator.resultFromCacheIfExists(body)).toBeNull();
+      await queryOrchestrator.fetchQuery(body);
+
+      const cached = await queryOrchestrator.resultFromCacheIfExists(body);
+      expect(cached?.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('a query reaching before the start of the build range runs on the data source', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-04-25T00:00:00.000', '2021-05-07T23:59:59.999'],
+        requestId: 'before the start of the build range',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('a query whose dates the compiler couldn\'t resolve to a range runs on the data source', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        dateRangeUnresolved: true,
+        requestId: 'unresolved date range',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+      expect(builtFallbackPartitions()).toEqual([]);
+    });
+
+    test('a query without a date range reads the pre-aggregation', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({ requestId: 'no date range' }));
+      expect(result.data[0]).toMatch(/orders_fallback/);
+    });
+
+    test('a pre-aggregation that doesn\'t set the option serves the query outside its build range', async () => {
+      const result = await queryOrchestrator.fetchQuery(query({
+        fallback: false,
+        matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+        requestId: 'option not set',
+      }));
+      expect(result.data[0]).toMatch(/orders_fallback20210525/);
+    });
+
+    test('rollup only mode lets the pre-aggregation fall back', async () => {
+      const result = await queryOrchestratorRollupOnly.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+        requestId: 'rollup only mode',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    const streamOutsideBuildRange = async (orchestrator: TestQueryOrchestrator) => {
+      const stream = await orchestrator.streamQuery({
+        ...query({
+          matchedTimeDimensionDateRange: ['2021-05-25T00:00:00.000', '2021-06-07T23:59:59.999'],
+          requestId: 'streamed outside the build range',
+        }),
+        persistent: true,
+        aliasNameToMember: { query: 'Foo.query' },
+      });
+      const row = await new Promise<Record<string, unknown>>((resolve, reject) => {
+        stream.on('data', resolve);
+        stream.on('error', reject);
+      });
+      expect(row['Foo.query']).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+      expect(builtFallbackPartitions()).toEqual([]);
+    };
+
+    test('a streamed query outside the build range streams from the data source', async () => {
+      await streamOutsideBuildRange(queryOrchestrator);
+    });
+
+    test('rollup only mode lets a streamed query fall back', async () => {
+      await streamOutsideBuildRange(queryOrchestratorRollupOnly);
+    });
+
+    test('with an external refresh, a partition of the range not built yet runs the query on the data source', async () => {
+      // Builds only the partition of May 10th
+      await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-10T23:59:59.999'],
+        requestId: 'build one partition',
+      }));
+
+      const built = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-10T23:59:59.999'],
+        requestId: 'built partition',
+      }));
+      expect(built.data[0]).toMatch(/orders_fallback20210510/);
+
+      const result = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-11T23:59:59.999'],
+        requestId: 'a partition not built',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('with an external refresh, a partition built before the build range moved past the query\'s end runs the query on the data source', async () => {
+      // Builds the May partition up to May 15th
+      await queryOrchestrator.fetchQuery(query({
+        monthlyUntil: '2021-05-15',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-14T23:59:59.999'],
+        requestId: 'build May up to the 15th',
+      }));
+
+      // The build range now ends on May 20th, but the refresh worker hasn't rebuilt May yet
+      const within = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        monthlyUntil: '2021-05-20',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-14T23:59:59.999'],
+        requestId: 'within what May holds',
+      }));
+      expect(within.data[0]).toMatch(/orders_fallback202105/);
+
+      const result = await queryOrchestratorExternalRefresh.fetchQuery(query({
+        monthlyUntil: '2021-05-20',
+        matchedTimeDimensionDateRange: ['2021-05-01T00:00:00.000', '2021-05-17T23:59:59.999'],
+        requestId: 'past what May holds',
+      }));
+      expect(result.data[0]).toEqual('SELECT * FROM public.orders WHERE timestamp >= ?');
+    });
+
+    test('with an external refresh, a query without a date range reads the partitions built so far', async () => {
+      // Builds only the partition of May 10th
+      await queryOrchestrator.fetchQuery(query({
+        matchedTimeDimensionDateRange: ['2021-05-10T00:00:00.000', '2021-05-10T23:59:59.999'],
+        requestId: 'build one partition',
+      }));
+
+      const result = await queryOrchestratorExternalRefresh.fetchQuery(query({ requestId: 'no date range, partitions not built' }));
+      expect(result.data[0]).toMatch(/orders_fallback20210510/);
+      expect(result.data[0]).not.toMatch(/public\.orders/);
+    });
   });
 
   test('lambda partitions', async () => {

@@ -1,14 +1,6 @@
-use crate::cube_bridge::cube_definition::CubeDefinition;
-use crate::cube_bridge::evaluator::CubeEvaluator;
-use crate::cube_bridge::member_sql::MemberSql;
-use crate::physical_plan::sql_nodes::SqlNode;
-use crate::physical_plan::SqlEvaluatorVisitor;
-use crate::planner::query_tools::QueryTools;
-use crate::planner::sql_templates::PlanSqlTemplates;
-use crate::planner::{Compiler, CubeId, SqlCall};
+use crate::planner::naming;
+use crate::planner::{CubeId, SqlCall};
 use cubenativeutils::CubeError;
-use lazy_static::lazy_static;
-use regex::Regex;
 use std::rc::Rc;
 
 /// Symbol for a cube referenced as an identifier (`{CUBE}` /
@@ -42,39 +34,12 @@ impl CubeNameSymbol {
         &self.path
     }
     pub fn alias(&self) -> String {
-        PlanSqlTemplates::alias_name(&self.cube_id.to_string())
-    }
-}
-
-pub struct CubeNameSymbolFactory {
-    cube_id: CubeId,
-    path: Vec<CubeId>,
-}
-
-impl CubeNameSymbolFactory {
-    pub fn try_new(
-        cube_id: &CubeId,
-        _cube_evaluator: Rc<dyn CubeEvaluator>,
-        path: Vec<CubeId>,
-    ) -> Result<Self, CubeError> {
-        //TODO check that cube exists
-        Ok(Self {
-            cube_id: cube_id.clone(),
-            path,
-        })
-    }
-}
-
-impl CubeNameSymbolFactory {
-    pub fn build(self, _compiler: &mut Compiler) -> Result<Rc<CubeNameSymbol>, CubeError> {
-        let Self { cube_id, path } = self;
-        Ok(CubeNameSymbol::new(cube_id, path))
+        naming::alias_name(&self.cube_id.to_string())
     }
 }
 
 /// Symbol for a cube referenced as a table expression
-/// (`{CUBE.sql()}`); renders by evaluating the cube's `sql:`
-/// function or its raw `sql_table:` value.
+/// (`{CUBE.sql()}`): the cube's `sql:` function or its raw `sql_table:` value.
 #[derive(Debug)]
 pub struct CubeTableSymbol {
     cube_id: CubeId,
@@ -105,41 +70,14 @@ impl CubeTableSymbol {
         })
     }
 
-    pub fn evaluate_sql(
-        &self,
-        visitor: &SqlEvaluatorVisitor,
-        node_processor: Rc<dyn SqlNode>,
-        query_tools: Rc<QueryTools>,
-        templates: &PlanSqlTemplates,
-    ) -> Result<String, CubeError> {
-        if let Some(member_sql) = &self.member_sql {
-            lazy_static! {
-                static ref SIMPLE_ASTERIX_RE: Regex =
-                    Regex::new(r#"(?i)^\s*select\s+\*\s+from\s+([a-zA-Z0-9_\-`".*]+)\s*$"#)
-                        .unwrap();
-            }
-            let sql = member_sql.eval(visitor, node_processor, query_tools, templates)?;
-            let res = if self.is_table_sql {
-                sql
-            } else {
-                if let Some(captures) = SIMPLE_ASTERIX_RE.captures(&sql) {
-                    if let Some(table) = captures.get(1) {
-                        table.as_str().to_owned()
-                    } else {
-                        format!("({})", sql)
-                    }
-                } else {
-                    format!("({})", sql)
-                }
-            };
-            Ok(res)
-        } else {
-            Err(CubeError::internal(format!(
-                "Cube {} doesn't have sql evaluator",
-                self.cube_id
-            )))
-        }
+    pub fn member_sql(&self) -> Option<&Rc<SqlCall>> {
+        self.member_sql.as_ref()
     }
+
+    pub fn is_table_sql(&self) -> bool {
+        self.is_table_sql
+    }
+
     pub fn cube_id(&self) -> &CubeId {
         &self.cube_id
     }
@@ -148,69 +86,13 @@ impl CubeTableSymbol {
         &self.path
     }
 
+    /// The cube part of its members' SQL aliases (`ModelCubes::alias_base`).
     pub fn alias(&self) -> String {
         self.alias.clone()
     }
 
     pub fn join_map(&self) -> &Option<Vec<Vec<String>>> {
         &self.join_map
-    }
-}
-
-pub struct CubeTableSymbolFactory {
-    cube_id: CubeId,
-    path: Vec<CubeId>,
-    sql: Option<Rc<dyn MemberSql>>,
-    definition: Rc<dyn CubeDefinition>,
-    is_table_sql: bool,
-}
-
-impl CubeTableSymbolFactory {
-    pub fn try_new(
-        cube_id: &CubeId,
-        cube_evaluator: Rc<dyn CubeEvaluator>,
-        path: Vec<CubeId>,
-    ) -> Result<Self, CubeError> {
-        let definition = cube_evaluator.cube_from_path(cube_id.target().to_string())?;
-        let table_sql = definition.sql_table()?;
-        let is_table_sql = table_sql.is_some();
-        let sql = definition.sql()?;
-        let sql = table_sql.or(sql);
-        Ok(Self {
-            cube_id: cube_id.clone(),
-            path,
-            sql,
-            definition,
-            is_table_sql,
-        })
-    }
-
-    pub fn build(self, compiler: &mut Compiler) -> Result<Rc<CubeTableSymbol>, CubeError> {
-        let Self {
-            cube_id,
-            path,
-            sql,
-            definition,
-            is_table_sql,
-        } = self;
-        let sql = if let Some(sql) = sql {
-            Some(compiler.compile_cube_sql_call(&cube_id, sql)?)
-        } else {
-            None
-        };
-        let alias = if let Some(alias) = definition.static_data().sql_alias.clone() {
-            alias.clone()
-        } else {
-            PlanSqlTemplates::alias_name(&cube_id.to_string())
-        };
-        Ok(CubeTableSymbol::new(
-            cube_id,
-            path,
-            sql,
-            alias,
-            is_table_sql,
-            definition.static_data().join_map.clone(),
-        ))
     }
 }
 

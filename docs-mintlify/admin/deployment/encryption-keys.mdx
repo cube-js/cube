@@ -13,7 +13,7 @@ meet compliance requirements.
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing), on
-[Dedicated][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
+[Cluster][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
 
 </Note>
 
@@ -30,15 +30,17 @@ after you add it.
 
 - The **Edit deployment**
   [permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
-- The **Access SQL Runner** permission, to
+- The **Query data sources with SQL** permission, to
   [check which key a partition uses](#check-which-key-a-partition-uses).
-- The Performance M or higher
-  [Cube Store Worker tier](/admin/account-billing/pricing#cube-store-worker-tiers).
-  To switch from Standard,
-  change **Cube Store Worker Tier** in the deployment's
-  **Settings → Configuration**.
+- The Large or a larger
+  [Cube Store Worker size](/admin/account-billing/pricing#cube-store-worker-tiers).
+  To switch from Standard, change **Cube Store Worker Size** in the
+  deployment's **Settings → Configuration**.
 
-  {/* TODO: screenshot — Cube Store Worker Tier picker in Settings → Configuration */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12ab45c3-bdfd-4010-8be5-0d26e2362173/-/format/auto/-/quality/smart/cube-store-worker-size-light.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4e9f17e1-2e8e-4e24-b095-c3c528c6b62b/-/format/auto/-/quality/smart/cube-store-worker-size-dark.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
+  </Frame>
 
 ## How Cube Store uses the keys
 
@@ -95,8 +97,8 @@ To rebuild every partition, open each pre-aggregation's **Partitions** tab and
 [click **Build all**][ref-pre-aggs-build-manually].
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64bc4571-3e9f-4854-a5b9-d345f5de1702/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f51281d0-6488-4030-bf21-dee484d168fe/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9a9cfbc4-6772-4259-89f5-e45a897a58bf/-/format/auto/-/quality/smart/partitions-single-light.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0310f925-7155-490a-8a61-5c048c8d127d/-/format/auto/-/quality/smart/partitions-single-dark.png" alt="Partitions tab of a pre-aggregation with a single partition and the Build all button" />
 </Frame>
 
 The tab lists the partitions for one security context and one time zone. Pick
@@ -166,10 +168,10 @@ uses the URL-safe alphabet (`-` and `_`), lacks the trailing `=`, or contains
 line breaks. Generate it again with `openssl rand -base64 32` and paste the
 output as is.
 
-### Queries fail with "Invalid Parquet file in unencrypted mode"
+### Queries fail with "Parquet file has an encrypted footer"
 
 ```text
-Invalid Parquet file in unencrypted mode.  File is encrypted
+Parquet file has an encrypted footer but decryption properties were not provided
 ```
 
 You dropped all keys, but the query needs a partition that was encrypted with

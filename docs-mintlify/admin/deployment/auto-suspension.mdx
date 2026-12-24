@@ -1,13 +1,13 @@
 ---
 title: Auto-suspension
-description: Suspend a Dedicated deployment automatically while nobody queries it, so it stops consuming CCUs, and know what that does to the queries that wake it.
+description: Suspend a Cluster deployment automatically while nobody queries it, so it stops consuming CCUs, and know what that does to the queries that wake it.
 hidden: true
 ---
 
 Auto-suspension stops a deployment's API instances and refresh worker after a
 period without [activity](#what-counts-as-activity), and starts them again on
 the next request. While a deployment is suspended, it doesn't consume
-[CCUs][ref-deployment-pricing] for them. Use it for Dedicated deployments that
+[CCUs][ref-deployment-pricing] for them. Use it for Cluster deployments that
 nobody queries around the clock, such as a staging or demo deployment.
 
 <Warning>
@@ -21,14 +21,14 @@ while it's suspended. See [effects on experience](#effects-on-experience).
 Whether a deployment auto-suspends depends on its
 [type][ref-deployment-types]:
 
-- A [Shared deployment][ref-deployment-shared] suspends after 10 or 30
+- A [Single-instance deployment][ref-deployment-shared] suspends after 10 or 30
   minutes without activity, depending on the account. On some accounts, it
   doesn't suspend at all, and on some, the threshold also depends on the
   deployment's version; see [suspending a deployment
   manually](#suspending-a-deployment-manually). You can't change the
   threshold. If the deployment's [configuration
   flags][ref-configuration-flags] include **Enable instance keep-alive**, turn it on to keep the deployment running.
-- A [Dedicated deployment][ref-deployment-dedicated] suspends only if you
+- A [Cluster deployment][ref-deployment-dedicated] suspends only if you
   [turn on auto-suspension](#configuration), after the threshold you set.
 - A [Multi-cluster deployment][ref-deployment-multi-cluster] never suspends.
 
@@ -40,7 +40,7 @@ Available on [Starter and above plans](https://cube.dev/pricing).
 
 </Note>
 
-1. Go to **Settings → Configuration** of a Dedicated deployment.
+1. Go to **Settings → Configuration** of a Cluster deployment.
 2. In the **Configuration flags** section, turn on
    **Enable auto-suspension (not recommended)**.
 3. Under **Auto-suspension threshold**, pick how long the deployment waits
@@ -83,9 +83,9 @@ These requests do **not** count as activity:
   their schedule.
 
 To keep a deployment running during work that sends no data queries, send a
-lightweight data query periodically. On a Shared deployment, if its
+lightweight data query periodically. On a Single-instance deployment, if its
 [configuration flags][ref-configuration-flags] include **Enable instance
-keep-alive**, turn it on instead. On a Dedicated deployment, you can also raise
+keep-alive**, turn it on instead. On a Cluster deployment, you can also raise
 **Auto-suspension threshold** or turn auto-suspension off.
 
 ## Effects on experience
@@ -119,12 +119,12 @@ deployment is suspended right now.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/deployment/auto-suspension/deployment-status-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/b2f39989-9b44-42f2-b874-1bebf507bc25/-/format/auto/-/quality/smart/deployment-status-v3-light.png"
     alt="Status column on the Deployments page with Always on, Active and Suspended deployments, and the tooltip of a suspended one"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/deployment/auto-suspension/deployment-status-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/7e3602f7-7a10-4024-8795-26778561939e/-/format/auto/-/quality/smart/deployment-status-v3-dark.png"
     alt="Status column on the Deployments page with Always on, Active and Suspended deployments, and the tooltip of a suspended one"
   />
 </Frame>
@@ -132,8 +132,8 @@ deployment is suspended right now.
 Opening a deployment in Cube resumes it, so check the **Status** column
 instead of opening the deployment.
 
-A Multi-cluster deployment, or a Dedicated deployment with auto-suspension
-turned off, shows **Always on**. A Shared deployment shows **Active** while it
+A Multi-cluster deployment, or a Cluster deployment with auto-suspension
+turned off, shows **Always on**. A Single-instance deployment shows **Active** while it
 runs, even on an account where it doesn't suspend.
 
 To find deployments that nobody uses, rather than ones suspended right now, go
@@ -141,7 +141,7 @@ to **Billing → Cost and usage** and, on the **Cost explorer** tab, set
 **Group by** to **Deployments**. This works for deployments that suspend:
 they consume CCUs only for the hours they run, so a low number means a
 deployment was rarely used. A deployment that doesn't suspend, e.g., a
-Dedicated one with auto-suspension turned off, consumes CCUs whether anyone
+Cluster one with auto-suspension turned off, consumes CCUs whether anyone
 queries it or not, so its row can't tell you that. This page doesn't resume
 deployments either.
 
@@ -165,16 +165,16 @@ its **Settings → General**, find **Suspend deployment** in the **Danger zone**
 section, and click **Suspend**. To start it again, click **Resume** in the
 same row, which then reads **Resume deployment**.
 
-Suspending works on Shared deployments, and on Dedicated deployments with
+Suspending works on Single-instance deployments, and on Cluster deployments with
 auto-suspension turned on. On other deployments, **Suspend** has no effect: to
-suspend a Dedicated deployment manually, first [turn on
+suspend a Cluster deployment manually, first [turn on
 auto-suspension](#configuration).
 
-Some Shared deployments don't have the **Suspend deployment** row, because
+Some Single-instance deployments don't have the **Suspend deployment** row, because
 Cube already stops them after 10 minutes without activity: those whose
 [version Cube manages][ref-managed-versions] and, on some accounts, those that
-run the newest version in their update channel. See [suspend or resume a
-deployment][ref-suspend-deployment].
+run the newest version in their update channel. If one of them keeps
+running, see [the Suspend deployment row is missing][ref-missing-suspend-row].
 
 {/* TODO: screenshot — Danger zone section in Settings → General with the Suspend deployment row and its Suspend button */}
 
@@ -188,10 +188,10 @@ deployment][ref-suspend-deployment].
 [ref-data-model]: /docs/data-modeling/overview
 [ref-multitenancy]: /embedding/multitenancy
 [ref-refresh-worker]: /cube-core/architecture#refresh-worker
-[ref-update-channels]: /admin/deployment#update-channels
-[ref-configuration-flags]: /admin/deployment#configuration-flags
-[ref-managed-versions]: /admin/deployment#versions-that-cube-manages
-[ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
+[ref-update-channels]: /admin/deployment/cube-version#update-channels
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
+[ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
+[ref-missing-suspend-row]: /admin/deployment#the-suspend-deployment-row-is-missing
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-sql-api]: /reference/core-data-apis/sql-api

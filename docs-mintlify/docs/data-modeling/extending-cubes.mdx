@@ -143,7 +143,7 @@ gets the members of both `product_purchases` and `base_events`. The parent and
 the child can be in different files and use different syntaxes, YAML or
 JavaScript.
 
-Extend cubes from cubes and views from views. A view can't extend a cube.
+A cube can extend only a cube, and a view only a view.
 
 ## What a child cube inherits {#what-a-child-cube-inherits}
 
@@ -157,11 +157,15 @@ For each parameter, a child cube combines its own value with the parent's:
 
 | Parameter | What the child cube gets |
 | --- | --- |
-| `measures`, `dimensions`, `segments`, `hierarchies`, `member_sets`, `pre_aggregations` | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
-| `joins` | The parent's joins and its own. A join of its own to a cube that the parent joins without an alias replaces the parent's join. Redeclaring an aliased join is a compile error (see [Limitations](#limitations)). |
+| `measures`, `dimensions`, `segments`, `hierarchies`, `member_sets`, `pre_aggregations`, `refresh_groups` | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
+| `joins` | The parent's joins and its own. A join of its own without an alias replaces the parent's unaliased join to the same cube. See [Limitations](#limitations) for aliased joins. |
 | `access_policy` | The parent's policies and its own. |
 | `sql_table`, `sql` | The parent's, unless the child sets either of them. |
-| Any other parameter, such as `title`, `description`, `public`, `data_source` or `refresh_key` | The parent's value, unless the child sets its own. So give each child its own `title` and `description`, and set `public: true` on a child of a hidden parent. |
+| Any other parameter, such as `title`, `description`, `public`, `data_source` or `refresh_key` | The parent's value, unless the child sets its own. |
+
+Give each child its own `title` and `description`, or tools show it with the
+parent's. To keep the parent out of tools, set `public: false` on it and
+`public: true` on each child.
 
 ## How references work in a child cube {#references}
 
@@ -173,8 +177,8 @@ members with `{CUBE.member}` or the bare member name:
 - Cube checks column references when it compiles the data model, so
   `{base_events}.time` in the parent is a compile error in each child.
 - A member reference such as `{base_events.count}` makes Cube join the parent
-  into each query on the child. The child doesn't join to the parent, so these
-  queries fail with `Can't find join path`.
+  into each query on the child that uses the referencing member. The child
+  doesn't join to the parent, so these queries fail with `Can't find join path`.
 
 Cube evaluates each inherited member in the child cube, as if the child had
 declared it. So these references in the parent's code point to the child:
@@ -186,26 +190,23 @@ declared it. So these references in the parent's code point to the child:
 - A reference to a member by its name, such as `{count}`, points to the
   child's member. If the child redefines `count`, inherited measures that
   reference `{count}` use the child's definition.
+- A group named without its cube in `refresh_group` is the child's own copy
+  of the group. To keep the child in the parent's group, see
+  [`refresh_groups`][ref-cube-refresh-groups].
 
 ## Extend a view {#extending-views}
 
-With [`extends`][ref-view-extends], a child view gets these items from the
-parent view:
+With [`extends`][ref-view-extends], a child view reuses the members and
+settings of a parent view, and adds its own. For each parameter, it combines
+its own value with the parent's:
 
-- The [`cubes`][ref-view-cubes] includes. The child view's own `cubes` items are
-  added to them.
-- The [measures][ref-view-measures] and [dimensions][ref-view-dimensions]
-  that the parent view defines itself. The child view's own items are added to
-  them, and an item of its own replaces the parent's item with the same name.
-- The [segments][ref-view-segments] and [member sets][ref-view-member-sets].
-  The child view's own items are added to them, and an item of its own replaces
-  the parent's item with the same name.
-- The [folders][ref-view-folders]. The child view's own folders are added to
-  them.
-- The [access policies][ref-view-access-policy]. The child view's own policies
-  are added to them.
-- Each other parameter that the child view does not set, such as `public` and
-  `description`.
+| Parameter | What the child view gets |
+| --- | --- |
+| [`cubes`][ref-view-cubes] | The parent's items and its own. |
+| [`measures`][ref-view-measures], [`dimensions`][ref-view-dimensions], [`segments`][ref-view-segments] | The items that the parent view defines itself, and its own. An item of its own replaces the parent's item with the same name. |
+| [`member_sets`][ref-view-member-sets] | The parent's items and its own. An item of its own replaces the parent's item with the same name. |
+| [`folders`][ref-view-folders], [`access_policy`][ref-view-access-policy] | The parent's items and its own. |
+| Any other parameter, such as `public` and `description` | The parent's value, unless the child sets its own. |
 
 In the example below, `sales_overview` gets `orders_total_amount`,
 `orders_count` and `average_order_value` from `orders_base`, and adds
@@ -323,10 +324,10 @@ cube(`product_purchases`, {
 
 </CodeGroup>
 
-If the children read the parent's table and set neither `sql_table` nor
-`sql`, you can instead put the filters for every cube into the parent's `sql`,
-joined with `AND`. A filter on a cube that the query doesn't filter renders as
-`1 = 1`, so only the queried cube's filter applies:
+If the children read the parent's table, you can instead put the filters for
+every cube into the parent's `sql`, joined with `AND`. A filter on a cube that
+the query doesn't filter renders as `1 = 1`, so only the queried cube's filter
+applies:
 
 <CodeGroup>
 
@@ -375,6 +376,7 @@ cube(`base_events`, {
   views][ref-recipe-view-trade-off].
 
 [ref-cube-extends]: /reference/data-modeling/cube#extends
+[ref-cube-refresh-groups]: /reference/data-modeling/cube#refresh_groups
 [ref-view-extends]: /reference/data-modeling/view#extends
 [ref-view-cubes]: /reference/data-modeling/view#cubes
 [ref-view-measures]: /reference/data-modeling/view#measures

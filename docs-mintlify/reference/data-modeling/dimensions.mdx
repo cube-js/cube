@@ -1025,9 +1025,7 @@ view that includes the dimension gets its link dimensions too (see
 
 The value that people get instead of the dimension's value when a
 [data masking][ref-data-masking] access policy masks it. Without `mask`, a
-masked dimension returns `NULL`, unless the `CUBEJS_ACCESS_POLICY_MASK_STRING`,
-`_NUMBER`, `_BOOLEAN` or `_TIME` environment variable [changes the
-default][ref-data-masking] for its type.
+masked dimension returns `NULL`.
 
 The mask is a number, a boolean, a string, or an object with `sql`, a SQL
 expression that can keep part of the value. In YAML, a string mask is read as
@@ -1223,8 +1221,9 @@ cube(`products`, {
 ### `propagate_filters_to_sub_query`
 
 Whether the query's filters also apply inside the subquery of a
-[`sub_query`](#sub_query) dimension. Defaults to `false`, so the measure counts
-every row, whatever the query filters by. Set it to `true` when the measure must
+[`sub_query`](#sub_query) dimension. Defaults to `false`, so the query's filters
+don't narrow the rows the measure counts. [Access policies][ref-dap-subquery] of
+the cubes the subquery reads apply either way. Set it to `true` when the measure must
 count only the rows that the query's filters select, such as the users from the
 country that a query filters by.
 
@@ -1387,15 +1386,15 @@ It needs the dimension's [`sql`](#sql): a dimension with `case` can't have it.
 
 | Key | Description |
 |---|---|
-| `exclude` | Members whose filters the inner stage drops. |
-| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters. |
+| `exclude` | Members whose filters the inner stage drops, together with any `or` group that has one of them as a branch. |
+| `keep_only` | Members whose filters the inner stage keeps. It drops all other filters, and any `or` group that has one of those as a branch. |
 | `include` | Filters that the inner stage adds, whatever the query filters by. |
 
-`exclude` and `keep_only` take dimensions and segments of the cube. They can't be
+`exclude` and `keep_only` take dimensions and segments of the cube, and treat
+`or` groups as the [`filter`][ref-measure-filter] of measures does. They can't be
 combined, but each can be combined with `include`. Each `include` entry is a
 filter in the [query format][ref-filters-query], with the member named with its
-cube, such as `orders.status`, as in the [`filter`][ref-measure-filter] of
-measures.
+cube, such as `orders.status`.
 
 ### `granularities`
 
@@ -1762,7 +1761,7 @@ cube(`fiscal_calendar`, {
 [link-d3-time-format]: https://d3js.org/d3-time-format
 [ref-case-measures]: /reference/data-modeling/measures#case
 [ref-matching-switch-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-switch-dimensions
-[ref-meta-api]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
+[ref-meta-api]: /api-reference/data/load-metadata
 [ref-string-time-dims]: /recipes/data-modeling/string-time-dimensions
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [link-target]: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/a#target
@@ -1786,3 +1785,4 @@ cube(`fiscal_calendar`, {
 [ref-primary-keys-guide]: /docs/data-modeling/dimensions#primary-keys
 [ref-table-links]: /docs/explore-analyze/charts/chart-types/table/columns#inline-links
 [ref-table-images]: /docs/explore-analyze/charts/chart-types/table/columns#images
+[ref-dap-subquery]: /docs/data-modeling/data-access-policies#subquery-dimensions

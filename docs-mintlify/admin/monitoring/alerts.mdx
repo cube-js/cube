@@ -43,7 +43,7 @@ create or edit the alert:
 
 | Event type | Cube emails you when | Resolved email |
 | --- | --- | --- |
-| **API outages** | A [health check](#how-api-outages-are-detected) of the deployment fails | Yes |
+| **API outages** | A [health check](#how-api-outages-are-detected) of the deployment fails 3 times in a row | Yes |
 | **Database response timeouts** | A query to the data source runs past the [query timeout](/docs/data-modeling/configuration#query-timeout), and Cube cancels it | Yes |
 | **Pre-aggregation build failures** | A [pre-aggregation](/admin/monitoring/pre-aggregations) build fails | Yes |
 | **Build completed** | A build of the deployment finishes, whether it succeeded or failed | No |
@@ -59,15 +59,19 @@ finished with status: failed`.
 ### How API outages are detected
 
 An API outage alert can fire while the deployment keeps serving queries,
-because its health check also tests your data source connections. A slow or
-briefly unavailable data source is enough.
+because its health check also tests your data source connections. A data
+source that keeps failing the check for about 3 minutes is enough.
 
 About once a minute, Cube checks the health of each running deployment. The
 check tests the connection to each data source of the deployment, then checks
 Cube Store. It fails when the deployment doesn't answer within about 50
-seconds, or answers with an error. You get the resolved email about an hour
-after the last failed check (see [When alerts are sent and
-resolved](#when-alerts-are-sent-and-resolved)).
+seconds, or answers with an error.
+
+The deployment counts as down after 3 failed checks in a row, so a single
+failed check sends no email. A check that passes starts the count over. The
+alert reaches you within about 8 minutes of the outage's start, and its
+resolution about an hour after the checks start passing again (see [When alerts
+are sent and resolved](#when-alerts-are-sent-and-resolved)).
 
 ## Choose deployments {#deployments}
 
@@ -106,12 +110,23 @@ Users of the account who have never signed in don't get alerts, even under
 
 ## When alerts are sent and resolved
 
-Every 5 minutes, Cube looks for failed health checks, timed-out queries and
-failed pre-aggregation builds since its last look. So you hear about an API
-outage or a database response timeout within about 5 minutes. For a
-pre-aggregation build failure, Cube waits about 10 minutes more: if a retry
-builds the pre-aggregation in that time, you get no email. A **Build completed** email
-doesn't wait for that check: it's sent as soon as the build finishes.
+Every 5 minutes, Cube looks for API outages, timed-out queries and failed
+pre-aggregation builds since its last look. So you hear about a database
+response timeout within about 5 minutes. You hear about an API outage within
+about 8 minutes of its start, because it takes about 3 minutes of failed
+health checks to count.
+
+For a pre-aggregation build failure, Cube waits about 10 minutes after it
+finds the failure: if a retry builds the pre-aggregation in that time, you get
+no email. A **Build completed** alert doesn't wait for the 5-minute look: its
+inbox notification arrives as soon as the build finishes.
+
+With [Skip email if already read](/docs/preferences#skip-email-if-already-read)
+on, as it is by default, a user of the account gets each alert email and
+resolution email 5 minutes after the inbox notification, and none if they read
+or delete the notification by then. Whoever is on call turns that switch off to
+get alert emails at once. An email address that doesn't belong to a user of the
+account gets its email at once.
 
 Cube emails you once when a problem starts on a deployment. More failures of
 the same event type on that deployment, such as more timed-out queries, send

@@ -95,11 +95,6 @@ views:
           - name
 `;
 
-const PLANNERS: [string, boolean][] = [
-  ['legacy planner', false],
-  ['native planner', true],
-];
-
 describe('PreAggregations and the join path of filter members', () => {
   jest.setTimeout(200000);
 
@@ -109,12 +104,12 @@ describe('PreAggregations and the join path of filter members', () => {
     await compilers.compile();
   });
 
-  const newQuery = (useNativeSqlPlanner: boolean, query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '', useNativeSqlPlanner } as any);
+  const newQuery = (query: Record<string, unknown>) => compilers.createQuery(PostgresQuery, { ...query, timezone: 'UTC', preAggregationsSchema: '' } as any);
 
   const usedTables = (query: any) => query.preAggregations?.preAggregationsDescription().map((d: any) => d.tableName);
 
-  it.each(PLANNERS)('reads a filter over another path than the rollup from the source (%s)', async (_label, useNativeSqlPlanner) => {
-    const query = newQuery(useNativeSqlPlanner, {
+  it('reads a filter over another path than the rollup from the source', async () => {
+    const query = newQuery({
       measures: ['sales_by_gross_brand.amount'],
       filters: [{ member: 'sales_by_gross_brand.name', operator: 'equals', values: ['A'] }],
     });
@@ -126,8 +121,8 @@ describe('PreAggregations and the join path of filter members', () => {
     ]);
   });
 
-  it.each(PLANNERS)('agrees with the same member as a dimension (%s)', async (_label, useNativeSqlPlanner) => {
-    const query = newQuery(useNativeSqlPlanner, {
+  it('agrees with the same member as a dimension', async () => {
+    const query = newQuery({
       measures: ['sales_by_gross_brand.amount'],
       dimensions: ['sales_by_gross_brand.name'],
       order: [{ id: 'sales_by_gross_brand.name', desc: false }],
@@ -140,8 +135,8 @@ describe('PreAggregations and the join path of filter members', () => {
     ]);
   });
 
-  it.each(PLANNERS)('serves a filter over the rollup path from the rollup (%s)', async (_label, useNativeSqlPlanner) => {
-    const query = newQuery(useNativeSqlPlanner, {
+  it('serves a filter over the rollup path from the rollup', async () => {
+    const query = newQuery({
       measures: ['sales_by_own_brand.amount'],
       filters: [{ member: 'sales_by_own_brand.name', operator: 'equals', values: ['A'] }],
     });
@@ -154,8 +149,8 @@ describe('PreAggregations and the join path of filter members', () => {
   });
 
   // Hcp 2 has gross sales 2 and 3, so `by_gross_sale` stores its sale under both.
-  it.each(PLANNERS)('does not roll a multiplied rollup up over a filter member (%s)', async (_label, useNativeSqlPlanner) => {
-    const query = newQuery(useNativeSqlPlanner, {
+  it('does not roll a multiplied rollup up over a filter member', async () => {
+    const query = newQuery({
       measures: ['sp_sales.amount'],
       filters: [{ member: 'gross_sales.id', operator: 'equals', values: ['2', '3'] }],
     });

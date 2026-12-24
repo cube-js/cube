@@ -186,10 +186,9 @@ next section.
   />
 </Frame>
 
-A chart that shows an error instead of data has no menu. Its tile has a
-**Comment on this chart** button next to the error instead, so you can tell the
-dashboard's author that the chart is broken. The button shows the number of
-unresolved threads on that chart.
+A chart that shows an error instead of data keeps its menu (`⋮`), so you can
+still choose **Comment on this chart** there to tell the dashboard's author that
+the chart is broken.
 
 To change which threads the panel shows, use the picker at the top of the panel.
 Choose **All threads** to see every thread on the dashboard, or choose one
@@ -211,8 +210,8 @@ instead, and shows the number of unresolved threads on the chart.
 
 The comment items are the last section of the same
 [menu](/docs/explore-analyze/charts#clicking-a-value). Above them, the menu has
-a title that names the data point, **Drill down** when the measure has drill
-members, and **Copy value**. On a published dashboard with
+a title that names the data point, [**Drill down** and **Break out by**](/docs/explore-analyze/charts/drilling-down)
+where they apply, and **Copy value**. On a published dashboard with
 [cross-filtering](/docs/explore-analyze/dashboards/cross-filtering) on, it also
 has **Filter dashboard by this point** (**Filter tab by this point** on a
 chart in a [tab](/docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs)),
@@ -221,8 +220,10 @@ own cross-filter, that item reads **Narrow filter to this point** and is
 followed by **Reset this filter**. A point whose values are exactly the
 cross-filter offers **Reset this filter** in its place.
 On a published dashboard, a chart with a
-[drill-through](/docs/explore-analyze/dashboards/drill-through) lists its
-**Open in** item first, above the others.
+[drill-through](/docs/explore-analyze/dashboards/drill-through) whose target
+[can take
+it](/docs/explore-analyze/dashboards/drill-through#when-the-target-cant-take-the-drill-through)
+lists its **Open in** item first, above the others.
 
 <Frame>
   <img

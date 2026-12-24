@@ -937,6 +937,24 @@ describe('Single datasources', () => {
     expect(getEnv('bigqueryLocation', { dataSource: 'wrong' })).toBeUndefined();
   });
 
+  test('getEnv("bigqueryReadOnly")', () => {
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toEqual(true);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'wrong';
+    expect(() => getEnv('bigqueryReadOnly', { dataSource: 'default' })).toThrow(
+      'env-var: "CUBEJS_DB_BQ_READ_ONLY" should be either "true", "false", "TRUE", "FALSE", 1, or 0'
+    );
+
+    delete process.env.CUBEJS_DB_BQ_READ_ONLY;
+  });
+
   test('getEnv("bigqueryExportBucket")', () => {
     process.env.CUBEJS_DB_BQ_EXPORT_BUCKET = 'default1';
     expect(getEnv('bigqueryExportBucket', { dataSource: 'default' })).toEqual('default1');

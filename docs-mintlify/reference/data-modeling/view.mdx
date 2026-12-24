@@ -388,8 +388,10 @@ view(`orders_view`, {
 ##### Operators
 
 Operators use the labels data consumers see in the workbook filter bar, except
-`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`.
-Operators and values are case-insensitive and whitespace-tolerant.
+`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`, and
+the period comparisons below, which it shows as `is` and `is not` on a whole
+week, month, quarter or year. Operators and values are case-insensitive and
+whitespace-tolerant.
 
 - Any member: `is`, `is not`, `is null`, `is not null`.
 - Strings: `contains`, `not contains`, `starts with`, `not starts with`,
@@ -402,10 +404,11 @@ Operators and values are case-insensitive and whitespace-tolerant.
   `{ member: status, operator: top n, value: 3, measure: count }`. The ranking
   is across the whole report; see the [Top N filter][ref-workbook-top-n].
 - Dates and times: `after`, `after or on`, `before`, `before or on`, `between`,
-  and the period comparisons `in the month`, `not in the month`,
-  `in the quarter`, `not in the quarter`, `in the year`, `not in the year`. A
-  period comparison takes any date inside the period, so `in the year` with
-  `2026-03-14` means all of 2026.
+  and the period comparisons `in the week`, `not in the week`, `in the month`,
+  `not in the month`, `in the quarter`, `not in the quarter`, `in the year`,
+  `not in the year`. A period comparison takes any date inside the period, so
+  `in the year` with `2026-03-14` means all of 2026, and the filter bar shows it
+  as `is` · `2026`. A week runs from Monday to Sunday.
 
 On a date or time member, `is` with a relative value is an equality at that
 value's grain, not a range — `is yesterday` matches yesterday only (e.g.
@@ -444,10 +447,10 @@ rolls forward day over day.
 Both bounds are inclusive, so `["7 days ago", "today"]` covers 8 calendar days.
 A range that ends `now` includes today so far.
 
-A whole-period range is the exception: it starts with `start of …` or `now` and
-ends with `this …` or `start of …`. Its end is exclusive
-(`>= start AND < end`). So `["start of 1 month ago", "this month"]` covers last
-month and stops before the 1st of this month. For the current month, use
+A whole-period range is the exception: it starts with `now`, `this …` or
+`start of …` and ends with another `this …` or `start of …` value. Its end is
+exclusive (`>= start AND < end`). So `["start of 1 month ago", "this month"]`
+covers last month and stops before the 1st of this month. For the current month, use
 `is this month`.
 
 Common ranges:
@@ -845,9 +848,9 @@ This also holds for cubes that don't join to each other at all; see
 
 ### `dimensions`
 
-The `dimensions` parameter defines dimensions on the view itself, under the same
-rule as [`measures`](#measures): the `sql` may only combine members the view
-already includes.
+The `dimensions` parameter defines dimensions on the view itself. Their `sql`
+may only reference members of the view: members it includes, its [shared view
+dimensions](#shared) and other dimensions it defines.
 
 <CodeGroup>
 
@@ -888,9 +891,11 @@ view(`orders_overview`, {
 
 #### `shared`
 
-A dimension with `shared: true` has no `sql` of its own. It stands for a
-different dimension in each `cubes` entry of the view, which the entry sets in
-its [`dimension_remap`](#dimension_remap). Use it when one fact plays several roles
+A dimension with `shared: true` has no `sql` of its own. In each `cubes` entry
+of the view, it stands for the dimension the entry sets in its
+[`dimension_remap`](#dimension_remap). Entries can remap it to different
+dimensions, or to one dimension along their own joins, such as
+`orders.dates.date` and `returns.dates.date`. Use it when one fact plays several roles
 in a view, such as tickets opened and tickets resolved per day, or when facts
 with their own date or branch columns are put side by side. See [one fact in
 several roles][ref-multi-fact-roles] and [facts without a common dimension
@@ -906,21 +911,27 @@ type; nothing is cast. Display parameters, such as `title`, `description` and
 `format`, apply as for any view dimension.
 
 `shared: true` on a cube's dimension doesn't compile; only a view can declare
-it. A query that uses a shared view dimension needs
-something that picks the remap: a measure, or other dimensions from the view's
-includes that all remap it to the same member. A view measure can't reference a shared view
+it. A query that uses a shared view dimension reads it
+through the remap of each measure's `cubes` entry. A query without measures
+takes the remap from the members of `cubes` entries that it groups, filters or
+orders by, directly or through a dimension or segment that the view declares on
+them. A segment included from a `cubes` entry doesn't pick the remap. All of those members must come from entries with the same
+`dimension_remap` value for the shared view dimension. A view measure can't reference a shared view
 dimension, directly or through a view dimension or segment built on one: only
 included members have a remap for it.
 
 Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
 SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails.
+`false`, a query that uses a shared view dimension fails. A query that uses
+one only through a [default filter](#default_filters) runs without that filter
+instead, unless an access policy rejects it; see the [multi-fact views
+limitations](/docs/data-modeling/multi-fact-views#limitations).
 
 ### `segments`
 
 The `segments` parameter defines [segments][ref-ref-segments] on the view
-itself, under the same rule as [`measures`](#measures): the `sql` may only
-reference members the view includes. Use it for a filter that data consumers
+itself. Their `sql` may only reference members the view includes, its own
+[shared view dimensions](#shared) and the dimensions it defines. Use it for a filter that data consumers
 apply by name, such as completed orders, when the cube doesn't define it.
 
 <CodeGroup>
@@ -1294,7 +1305,15 @@ Each default filter accepts the following parameters:
 
 #### `member`
 
-The dimension to filter on. The view must include it.
+The dimension to filter on: one the view includes or, in Cube v1.8.45 or later,
+one it declares itself, such as a [shared view dimension](#shared). A default
+filter on a shared view dimension, or on a view dimension built on one, applies
+to each measure through the remap of its `cubes` entry, like the same filter in
+a query. Every query that doesn't
+release the filter with [`unless`](#unless) counts as using the shared view
+dimension, even if it doesn't name it. So the [limitations of shared view
+dimensions](/docs/data-modeling/multi-fact-views#limitations) apply to every
+such query: for example, a `multi_stage` view measure fails in all of them.
 
 #### `operator`
 
@@ -1314,9 +1333,10 @@ A list of values for the filter operator. Required for all operators except
 #### `unless`
 
 Members that release the default filter: a query that filters on one of them
-gets its own filter instead of the default one. Grouping by a listed member
-doesn't release the filter. Without `unless`, the default filter always
-applies.
+gets its own filter instead of the default one. A date range on a listed member
+counts as a filter on it. So does a row filter on a listed member that an
+[access policy](#access_policy) of the view applies to the user. Grouping by a
+listed member doesn't release the filter.
 
 <CodeGroup>
 
@@ -1426,10 +1446,6 @@ roles and groups can see which members and rows of the view.
   `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
   the measures of one `cubes` entry, define it on that entry's cube and add it
   to the entry's `includes`.
-- In [`default_ui_filters`](#default_ui_filters), a range that starts with
-  `this …` keeps its end inclusive, so
-  `["this month", "start of 1 month from now"]` also matches the 1st of next
-  month. Start the range with `start of 0 months ago` instead.
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-views-concept]: /docs/data-modeling/views
@@ -1465,8 +1481,8 @@ roles and groups can see which members and rows of the view.
 [ref-dim-format]: /reference/data-modeling/dimensions#format
 [ref-dim-meta]: /reference/data-modeling/dimensions#meta
 [ref-drill-queries]: /reference/data-modeling/measures#drill_queries
-[ref-meta]: /reference/core-data-apis/rest-api/reference#base_path/v1/meta
-[ref-sql-endpoint]: /reference/core-data-apis/rest-api/reference#base_path/v1/sql
+[ref-meta]: /api-reference/data/load-metadata
+[ref-sql-endpoint]: /api-reference/data/generate-sql
 [ref-multi-fact-roles]: /docs/data-modeling/multi-fact-views#one-fact-in-several-roles
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner

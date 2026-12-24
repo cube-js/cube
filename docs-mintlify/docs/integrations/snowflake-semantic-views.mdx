@@ -41,6 +41,9 @@ run in the IDE, from **Integrations → Snowflake semantic views**, or through t
 - In the IDE, you're in [development mode][ref-dev-mode]. Outside it, the item
   is disabled. A pull writes files to your development branch, and a push reads
   the views defined on it.
+- You have the **Edit data model** and **Query data sources with SQL**
+  [permissions][ref-custom-roles] on the deployment, in the IDE and through the
+  API alike.
 - The data source's Snowflake role, set with
   [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the database and
   the schema you pull from or push to, and on the warehouse set with
@@ -124,10 +127,15 @@ A semantic view's name is the prefix and the view's name in upper case: with
 the `CUBE_` prefix, the `orders_view` view becomes `CUBE_ORDERS_VIEW` in the
 schema you chose.
 
+Snowflake can't roll back what a push has already created. When Snowflake fails
+a push partway, for example on a missing grant, the semantic views and the
+[helper views](#cubes-defined-with-sql) created before the failure stay in
+Snowflake. Fix the cause and push again: Cube replaces them.
+
 ### Cubes defined with `sql`
 
 When a cube in a pushed view reads from a SQL query, such as `sql: SELECT id,
-status FROM raw.orders`, Cube creates a Snowflake view from that query in the
+status FROM raw.orders`, Cube creates a helper view from that query in the
 schema you push to. Its name is `CUBE_SV_SRC_` and the cube's name in upper
 case. The semantic view reads from it. A cube that reads a table with
 `sql_table`, such as `sql_table: raw.orders`, needs no helper view.
@@ -177,15 +185,16 @@ deployment][ref-find-deployment]).
 | List runs | [`GET …/snowflake-semantic-view-syncs`][api-push-runs] | [`GET …/snowflake-semantic-view-pulls`][api-pull-runs] |
 | Cancel | [`DELETE …/snowflake-semantic-view-syncs/{syncJobId}`][api-push-cancel] | [`DELETE …/snowflake-semantic-view-pulls/{syncJobId}`][api-pull-cancel] |
 
-To start a run, you need **Edit data model** and **Access SQL Runner** on the
-deployment; to follow and list runs, **View data model**; to cancel one, **Edit
-data model** (see [custom roles][ref-custom-roles]).
+Starting a run needs the permissions in [Prerequisites](#prerequisites).
+Following and listing runs needs **View data model**, and cancelling one needs
+**Edit data model** (see [custom roles][ref-custom-roles]).
 
 A push or pull start request runs against `branchName`, which defaults to the
 deployment's deploy branch. A pull commits its files to that branch, so set
 `branchName` to an existing review branch to check the files before they're
 deployed. The pull doesn't create the branch: a name that matches none fails
 the request.
+
 To retry a request safely, send the same UUID `idempotencyKey` with the same
 inputs: you get the original run back instead of a new one.
 
@@ -213,9 +222,10 @@ curl -X POST "https://<tenant>.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/sn
 </Tab>
 </Tabs>
 
-Unlike the IDE, the API doesn't validate views before a push. A view that
-can't be converted fails the run with `UNSUPPORTED_MODEL`, and views pushed
-before it stay in Snowflake.
+Unlike the IDE, the API doesn't let you leave out the views that can't be
+converted before a push. Cube converts every view you name before it changes
+anything in Snowflake. If one can't be converted, the run fails with
+`UNSUPPORTED_MODEL` and pushes nothing.
 
 A pull request takes the Snowflake `schema` and the repository-relative
 `outputPath`. Add semantic `viewNames`, `*` patterns included, or leave them out
@@ -279,8 +289,9 @@ the previous page's `pageInfo.endCursor` as `after`. A run has these fields:
 To stop an active run, send `DELETE` to its status endpoint. Cube returns HTTP
 `202`; poll the status endpoint until `run.status` is `CANCELLED`, or another
 final status if the run ended first. A run that has already ended returns HTTP
-`409`. Semantic views already pushed stay in Snowflake, and files already
-committed stay on the branch.
+`409`. A cancelled push keeps the semantic views and helper views it has already
+created, and a cancelled pull keeps the files it has already committed to the
+branch.
 
 ## Fix a failed run
 
@@ -289,6 +300,10 @@ to read the full message. You also get a
 [notification][ref-inbox] in your inbox when a run finishes or fails.
 
 {/* TODO: screenshot — Snowflake pull failed error toast with the View details button */}
+
+A push that Snowflake fails partway leaves the semantic views it has already
+created. Fix the cause and push again to replace them (see [Push Cube views to
+Snowflake](#push-cube-views-to-snowflake)).
 
 Through the API, a failed run's `error.code` says what went wrong:
 
@@ -315,7 +330,7 @@ Through the API, a failed run's `error.code` says what went wrong:
 
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-dev-mode]: /docs/data-modeling/dev-mode
-[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-env-role]: /reference/configuration/environment-variables#cubejs_db_snowflake_role
 [ref-env-warehouse]: /reference/configuration/environment-variables#cubejs_db_snowflake_warehouse
 [ref-env-schema]: /reference/configuration/environment-variables#cubejs_db_schema

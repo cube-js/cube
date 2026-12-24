@@ -1,0 +1,67 @@
+---
+title: Troubleshooting drill-through
+description: Find out why a chart offers no Open in item or a disabled one, or warns on its drill-through icon, and make the drill-through work again.
+---
+
+A chart with a [drill-through][ref-drill-through] checks its target, on the published dashboard and in the dashboard builder. When the target can't take the drill-through, the chart [offers no **Open in** item](#the-chart-offers-no-open-in-item). When you can't open the target, or it couldn't be loaded, [the **Open in** item is disabled](#the-open-in-item-is-disabled). In both cases, the chart's drill-through icon is in the warning color, and its tooltip starts with "Drill-through unavailable:" and gives the reason.
+
+## The chart offers no Open in item
+
+When the target can't take the drill-through, the chart's points and cells offer no **Open in** item, and the drill-through icon's tooltip says why:
+
+| Tooltip | When |
+|---|---|
+| Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each. An [app][ref-apps] target needs no filters, so it never gets this tooltip. |
+| Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, or it was deleted. |
+
+{/* TODO: screenshot — a chart header with the drill-through icon in the warning color and its tooltip "Drill-through unavailable: the target dashboard has no filter for Status" */}
+
+To make the drill-through work again, open the chart's [drill-through dialog][ref-adding] in the dashboard builder:
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-light.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/add-drill-through-dialog-dark.png"
+    alt="Add drill-through dialog with Order details picked in the dashboard list and the Slug field filled with order-details"
+  />
+</Frame>
+
+- **The target lacks a filter.** On a target you can edit, press **Save** to enable the missing filters. **Save** publishes them on the target at once. On one you can only view, or one that requires review, ask the owner that the dialog names to enable them.
+- **The target was never published.** On a target you can edit, press **Save** to add the missing filters to its draft, then publish the target. On one you can only view, or one that requires review, ask the owner that the dialog names to enable the filters and publish it.
+- **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one. On one you can only view, or one that requires review, ask the owner that the dialog names to set one.
+- **The target was deleted.** Pick another dashboard, or press **Remove** to delete the drill-through.
+
+Storing the slug again, picking another dashboard and removing the drill-through change the dashboard you are editing, so viewers get them once you publish it.
+
+The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. In both cases, the rest of the value menu stays, with **Copy value** and the other items that apply. To keep **Open in** for every field a switcher offers, place a filter, or allow a dynamic filter, for each of them on the target: see [How the target applies the values][ref-applies-values].
+
+## The Open in item is disabled
+
+When the menu offers the item but it can't open the target, the item is disabled, with the reason under its label. When you have no access to the target, or it couldn't be loaded, the drill-through icon warns too, and its tooltip gives the item's reason, such as "Drill-through unavailable: you don't have access to the target dashboard".
+
+{/* TODO: screenshot — a value menu with the disabled Open in dashboard item and the reason "You don't have access to the target dashboard" under its label */}
+
+| Reason | When | What to do |
+|---|---|---|
+| Loading the target dashboard | The target's title is still loading. | Nothing. The open menu shows the title as soon as it arrives, or drops the item when the target [can't take the drill-through](#the-chart-offers-no-open-in-item). |
+| Drill-through doesn't apply to empty values | A value of the clicked point is empty (null). | Nothing. An empty value can't filter the target. |
+| You don't have access to the target dashboard | You can't open the target. | Ask the owner of the target's workbook to [share it][ref-sharing] with you. |
+| You don't have access to the target dashboard | In a signed embed, signed embedding isn't allowed on the target. | Turn on [**Allow signed embedding**][ref-signed-embedding] on the target. |
+| You don't have access to the target dashboard | In a signed embed, the session was generated with [`publicDashboardId`][ref-public-dashboard-id], so it can read only the dashboard it named. | Generate the session without `publicDashboardId`, which lets it read every dashboard. |
+| Couldn't load the target dashboard | Any other error. | Reload the dashboard to try again. |
+| Finding the rows of this Fiscal Year bucket | You clicked a bucket of a custom granularity, here Fiscal Year, and Cube is still asking the data source which rows it holds. | Nothing. The open menu enables the item as soon as the rows arrive. |
+| Couldn't find the rows of this Fiscal Year bucket | The data source couldn't say which rows the bucket holds. | Reload the dashboard to try again. |
+
+[ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-adding]: /docs/explore-analyze/dashboards/drill-through#adding-a-drill-through
+[ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-apps]: /docs/explore-analyze/apps
+[ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
+[ref-public-dashboard-id]: /api-reference/embed/generate-an-embed-session

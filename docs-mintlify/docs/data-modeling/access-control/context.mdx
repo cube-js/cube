@@ -266,9 +266,10 @@ view(`revenue`, {
 </CodeGroup>
 
 Users whose security context has `"is_finance": true` can query the view.
-Everyone else doesn't see it in the data model, and their queries to it return
-no rows. In development mode, such as in Playground, the view stays listed for
-everyone, so check the policy by running a query.
+Everyone else doesn't see it in the data model, and their queries to it fail
+with `You requested hidden member`. In development mode, such as in Playground,
+the view stays listed for everyone, and their queries to it return no rows
+instead of failing.
 Policies can also match [groups][ref-dap-groups] and hide single members: see
 [member-level security][ref-mls].
 
@@ -325,9 +326,19 @@ In YAML, the `safe` filter inserts the value as it is. Without it, a string
 value is inserted in quotes, and the YAML file fails to parse.
 
 A token with `"tenant_id": 42` then queries `tenant_42.orders`. Without
-`context_to_app_id`, every request maps to one app ID. Cube compiles one data
-model with the security context of whichever request comes first, so every
-tenant queries the same tenant's tables.
+`context_to_app_id`, reading `COMPILE_CONTEXT` fails with an error.
+
+<Warning>
+
+Cube reads `COMPILE_CONTEXT` when it compiles the data model, so its value
+becomes part of the SQL as it is, not a query parameter, and Cube doesn't escape
+it for SQL. Check the value in
+[`extend_context`](/reference/configuration/config#extend_context) and in what
+[`scheduled_refresh_contexts`](/reference/configuration/config#scheduled_refresh_contexts)
+returns, unless your backend takes it from a source users can't change (see
+[`COMPILE_CONTEXT`][ref-compile-ctx]).
+
+</Warning>
 
 To hide a cube or view from some tenants, compute its `public` parameter
 ([cubes][ref-cube-public], [views][ref-view-public]) from `COMPILE_CONTEXT` the
@@ -412,7 +423,10 @@ Integration** in the [configuration flags][ref-config-flags] of your deployment
 and click **Apply**. If you don't see this flag, reach out to the [Cube support
 team][ref-support] to turn the integration on.
 
-{/* TODO: screenshot — Settings → Configuration with the Enable Cloud Auth Integration toggle */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd305c66-8b05-4c33-b47a-c9e25956d434/-/format/auto/-/quality/smart/cloud-auth-integration-flag-light.png" alt="Configuration flags in the deployment settings with the Enable Cloud Auth Integration toggle turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a69dca58-9520-4fdc-90b0-bb5f45e47d20/-/format/auto/-/quality/smart/cloud-auth-integration-flag-dark.png" alt="Configuration flags in the deployment settings with the Enable Cloud Auth Integration toggle turned on" />
+</Frame>
 
 ## Test a security context {#testing-during-development}
 
@@ -423,14 +437,17 @@ or paste a token. You need edit access to the deployment, and admins can also
 override groups and user attributes (see [testing a security
 context][ref-workbooks-sec-ctx]).
 
-{/* TODO: screenshot — Security context dialog with the JSON and Token fields, Groups and User attributes */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d898c11c-96c4-41b8-aa18-b574e98fc3e8/-/format/auto/-/quality/smart/security-context-dialog-light.png" alt="Security context dialog with the JSON editor, the Inherit, Custom and None options for Groups, and User attributes" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5daf7262-0de1-41b8-a576-b5edd09034c4/-/format/auto/-/quality/smart/security-context-dialog-dark.png" alt="Security context dialog with the JSON editor, the Inherit, Custom and None options for Groups, and User attributes" />
+</Frame>
 
 To see the security context that a real request used, open the request in
 [Query History][ref-query-history-sec-ctx]:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/security-context-light.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/security-context-dark.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30a504e0-d2bd-4720-9548-64a3f0db3d8b/-/format/auto/-/quality/smart/security-context-light.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7bae22e5-2fe9-4bce-964d-28d7ee45abf0/-/format/auto/-/quality/smart/security-context-dark.png" alt="Security context tab of a request in Query History showing the security context JSON with a tenant_id" />
 </Frame>
 
 **Open in Explore** reruns the request's query with its claims. Your own groups
@@ -449,7 +466,7 @@ which runs in development mode:
 </Frame>
 
 [ref-jwt]: /embedding/authentication/jwt
-[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-load]: /api-reference/data/json-query
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-dap]: /docs/data-modeling/data-access-policies
@@ -472,7 +489,7 @@ which runs in development mode:
 [ref-config-sched-refresh]: /reference/configuration/config#scheduled_refresh_contexts
 [ref-config-check-sql-auth]: /reference/configuration/config#check_sql_auth
 [ref-extend-context]: /reference/configuration/config#extend_context
-[ref-config-flags]: /admin/deployment#configuration-flags
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-support]: /admin/account-billing/support
 [ref-workbooks-sec-ctx]: /docs/explore-analyze/workbooks/security-context
 [ref-query-history-sec-ctx]: /admin/monitoring/query-history#security-context

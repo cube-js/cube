@@ -1,0 +1,91 @@
+# A rollup grouped by the primary key, so each stored row is one raw row,
+# storing every measure kind.
+cubes:
+    - name: single_pk
+      sql: "SELECT * FROM measure_kinds_facts"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: customer_id
+            type: number
+            sql: customer_id
+          - name: status
+            type: string
+            sql: status
+          - name: amount
+            type: number
+            sql: amount
+      measures:
+          - name: count
+            type: count
+          - name: sum
+            type: sum
+            sql: "amount"
+          - name: avg
+            type: avg
+            sql: "amount"
+          - name: min
+            type: min
+            sql: "amount"
+          - name: max
+            type: max
+            sql: "amount"
+          - name: count_distinct
+            type: count_distinct
+            sql: "customer_id"
+          - name: count_distinct_approx
+            type: count_distinct_approx
+            sql: "customer_id"
+          - name: number_agg
+            type: number_agg
+            sql: "sum({CUBE}.amount) - min({CUBE}.amount)"
+          - name: calculated
+            type: number
+            sql: "{CUBE.sum} / NULLIF({CUBE.count}, 0)"
+      pre_aggregations:
+          - name: by_key
+            type: rollup
+            measures:
+                - count
+                - sum
+                - avg
+                - min
+                - max
+                - count_distinct
+                - count_distinct_approx
+                - number_agg
+            dimensions:
+                - id
+                - status
+
+    - name: composite_pk
+      sql: "SELECT * FROM measure_kinds_facts"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: customer_id
+            type: number
+            sql: customer_id
+            primary_key: true
+          - name: status
+            type: string
+            sql: status
+          - name: amount
+            type: number
+            sql: amount
+      measures:
+          - name: count
+            type: count
+      pre_aggregations:
+          - name: by_key
+            type: rollup
+            measures:
+                - count
+            dimensions:
+                - id
+                - customer_id
+                - status

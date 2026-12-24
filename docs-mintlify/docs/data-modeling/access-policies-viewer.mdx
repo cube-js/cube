@@ -4,11 +4,11 @@ description: Review which cubes and views each user group can query, and how its
 ---
 
 The Access Policies viewer shows every [access policy][ref-access-policies] in
-your [data model][ref-data-modeling] on one screen, by the user
-[group][ref-user-groups] it applies to: member-level access, member masking and
-row-level filters. Use it to audit who can see which cubes and views, and to
-check how a policy you're writing resolves, without reading every data model
-file or running test queries.
+your [data model][ref-data-modeling] on one screen, grouped by the user
+[group][ref-user-groups] it applies to, with the member-level access, member
+masking and row-level filters each one sets. Use it to audit who can see which
+cubes and views, and to check how a policy you're writing resolves, without
+reading every data model file.
 
 <iframe
   width="100%"
@@ -25,8 +25,13 @@ data model, in the [IDE][ref-ide] or in [Visual Model][ref-visual-model].
 
 ## Prerequisites
 
-You can open the viewer as an admin, with the Developer role, or with a
-[custom role][ref-custom-roles] that has **Full access** to the deployment.
+You can open the viewer with any role that can read the data model: as an
+admin, with the Developer role, or with a [custom role][ref-custom-roles] that
+has **View data model**, **Edit data model** or **Edit data model on dev
+branches** on the deployment.
+
+To [test a policy](#testing-a-policy) by querying as one of its groups, you
+need the admin role. Without it, ask an admin to run the test.
 
 ## Opening the viewer
 
@@ -37,20 +42,24 @@ To start from a cube or view instead, click it on the
 of that cube or view, and **View in access policies** in a policy's menu opens
 the page of the policy's group.
 
-{/* TODO: screenshot — Visual Model sidebar listing a cube's access policies, with View in access policies in a policy's menu */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/51d1135f-749a-4331-be5f-c45737ed4154/-/format/auto/-/quality/smart/visual-model-access-policies-light.png" alt="Visual Model with the users cube selected and its access policies in the sidebar, with View in access policies in a policy's menu" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9793c0c0-e33e-4b5a-abb5-3bdebff47dfd/-/format/auto/-/quality/smart/visual-model-access-policies-dark.png" alt="Visual Model with the users cube selected and its access policies in the sidebar, with View in access policies in a policy's menu" />
+</Frame>
 
 The viewer shows the policies of the branch you're on: your branch in
 [development mode][ref-dev-mode], a shared branch you switched to, or the
-branch production runs. So policies you're editing show up as soon as your
-branch compiles.
+branch production runs. So policies you're editing show up once you save
+them and your branch compiles.
 
 ## Reviewing access by group
 
-The list has one row per group that an access policy names:
+The list has one row per group that an access policy names. Click a row to
+see that group's policies.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/access-policies-viewer/list-view-light.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/access-policies-viewer/list-view-dark.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9051d54b-3924-4eb5-86e7-cd844fd9667c/-/format/auto/-/quality/smart/access-policies-list-view-light.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/750d4787-d2c0-4628-8b86-6e5d8b648119/-/format/auto/-/quality/smart/access-policies-list-view-dark.png" alt="Access Policies list view with the Group, Policies and Default policy columns, one row per user group" />
 </Frame>
 
 | Column | What it shows |
@@ -63,19 +72,17 @@ To find the cubes and views that nobody wrote a policy for, hover **Default
 policy** on the **All groups** row. If there's no **All groups** row, any row's
 **Default policy** lists just those.
 
-Every user can query a cube with no access policy in full. Once a cube or view
-has a policy for some group, groups with no matching policy can't query it, even
-through a view. A view with no access policy exposes all its members, but the
-row filters and masking of the cubes behind it still apply.
+Every user can query a cube or view that has no access policy. Once it has
+one, only users who match one of its policies can query it. A query to a view
+also applies the row filters and [masking][ref-mls-masking] of the cubes behind
+it. When one of those cubes has access policies and the user matches none of
+them, the query returns no rows (see [Member access through
+views][ref-view-member-access]).
 
-A group that no policy names has no row. Its members get the **All groups**
-policies and the cubes and views with no access policy. Through a view, the row
-filters and masking of the cubes' **All groups** policies still apply, and a
-cube that has policies but no **All groups** policy denies the query.
+A group that no policy names has no row. Its users get the **All groups**
+policies and the cubes and views with no access policy.
 
 If no cube or view in the data model has an access policy, the list is empty.
-
-Click a row to see that group's policies.
 
 ## Inspecting a group's policies
 
@@ -95,19 +102,32 @@ it's on and what the policy grants:
 | **Member masking** | **Masked:** and the members the group sees [masked][ref-mls-masking], or `—` if the policy masks nothing. |
 | **Row-level access** | **Allow all** when the policy has no row filter, or **Filters on:** and the members its row filters use. |
 
-Members show by their short name: `orders.user.email` shows as `email`.
+Members show by their short name: `orders.status` shows as `status`.
 
 A user also gets every **All groups** policy, and the policies of each of their
 other groups, on top of this group's. So a single group's page doesn't show
-everything that user can see. See [Policy evaluation][ref-policy-evaluation]
-for how policies combine.
+everything that user can see. See [How policies combine][ref-policy-evaluation].
 
 ## Testing a policy
 
-To see what a group's members get, query with that group: in a workbook or
-in Explore, [apply a security context][ref-security-context] with
-**Custom** groups set to that group, and run a query. Overriding groups needs
-the admin role.
+To see what a user who is in only one group gets, query as that group: in a
+workbook or in Explore, [apply a security context][ref-security-context] with
+**Custom** groups set to that group. To see what one user gets, open
+[their page][ref-manage-users], which lists their groups and user attribute
+values. Set **Custom** groups to all of their groups. When a policy's conditions
+or row filters read user attributes or other claims, set those to that user's
+values (see [What you can override][ref-security-context-override]). Then query the
+members of the cube or view whose policy you're testing. The query runs on the
+branch the viewer shows, so in development mode you can test a policy as soon as
+the viewer shows it.
+
+{/* TODO: screenshot — Security context dialog with Groups set to Custom and a group picked */}
+
+Your query also gets every **All groups** policy. So the query can return
+members that this group's policies leave out, real values for members they mask,
+and rows that their row filters leave out. A query that selects a member that
+neither this group's policies nor the **All groups** policies grant or mask
+fails with [You requested hidden member][ref-hidden-member].
 
 To see who is in a group, go to [User groups][ref-user-groups].
 
@@ -115,11 +135,15 @@ To see who is in a group, go to [User groups][ref-user-groups].
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-policy-evaluation]: /docs/data-modeling/data-access-policies#policy-evaluation
+[ref-view-member-access]: /docs/data-modeling/data-access-policies#member-level-access
+[ref-hidden-member]: /docs/data-modeling/data-access-policies#hidden-member
 [ref-policy-condition]: /reference/data-modeling/data-access-policies#conditions
 [ref-mls-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-ide]: /docs/data-modeling/data-model-ide
 [ref-visual-model]: /docs/data-modeling/visual-modeler
 [ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
+[ref-security-context-override]: /docs/explore-analyze/workbooks/security-context#what-you-can-override

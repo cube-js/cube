@@ -1,5 +1,6 @@
 use std::future::Future;
 use std::net::SocketAddr;
+use std::panic::AssertUnwindSafe;
 use std::str::FromStr;
 use std::sync::Arc;
 
@@ -7,6 +8,7 @@ use cubesql::compile::DatabaseProtocol;
 use cubesql::config::ConfigObj;
 use cubesql::sql::{Session, SessionManager};
 use cubesql::CubeError;
+use futures::FutureExt;
 
 use crate::auth::NativeSQLAuthContext;
 use crate::config::NodeCubeServices;
@@ -51,6 +53,17 @@ pub async fn create_session(
     Ok(session)
 }
 
+/// Turns a panic into an error, so the caller gets its reason instead of Neon's generic
+/// rejection of a `Deferred` dropped by the unwinding task.
+pub async fn catch_panic<T>(
+    fut: impl Future<Output = Result<T, CubeError>>,
+) -> Result<T, CubeError> {
+    AssertUnwindSafe(fut)
+        .catch_unwind()
+        .await
+        .unwrap_or_else(|payload| Err(CubeError::panic(payload)))
+}
+
 pub async fn with_session<T, F, Fut>(
     services: &NodeCubeServices,
     native_auth_ctx: Arc<NativeSQLAuthContext>,
@@ -68,9 +81,33 @@ where
     let connection_id = session.state.connection_id;
 
     // From now there's a session we should close before returning, as in `finally`
-    let result = { f(session).await };
+    let result = catch_panic(async { f(session).await }).await;
 
     session_manager.drop_session(connection_id).await;
 
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn test_catch_panic() {
+        let result: Result<(), _> = catch_panic(async {
+            tokio::task::yield_now().await;
+            panic!("planning failed")
+        })
+        .await;
+        assert_eq!(
+            result.unwrap_err().message,
+            "Unexpected panic. Reason: planning failed"
+        );
+
+        let result: Result<(), _> =
+            catch_panic(async { Err(CubeError::user("bad query".to_string())) }).await;
+        assert_eq!(result.unwrap_err().message, "bad query");
+
+        assert_eq!(catch_panic(async { Ok(1) }).await.unwrap(), 1);
+    }
 }

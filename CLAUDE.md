@@ -103,11 +103,20 @@ yarn dev    # Start the Mintlify dev server
   method to `public` (`class TestFoo extends Foo { public bar() { return super.bar(); } }`)
   instead of casting the instance to `any`. Casts hide signature changes from the compiler;
   the subclass keeps the call type-checked. `private` members cannot be widened this way.
+- The `unit` CI job runs once, on the default planner (Tesseract). A unit test that has to
+  cover both SQL planners loops over them in the file and passes `useNativeSqlPlanner` to the
+  query; integration tests don't (see below).
 
 ### Integration Tests
 - Driver-specific integration tests in `/packages/cubejs-testing-drivers`
 - End-to-end tests in `/packages/cubejs-testing`
 - Docker-based testing environments for database drivers
+- Don't run an integration test under both SQL planners from inside the test file
+  (`describe.each` over Tesseract and the legacy planner, or setting
+  `CUBEJS_TESSERACT_SQL_PLANNER` in a hook). The planner comes from the environment: CI runs the
+  `integration` and `integration-smoke` jobs once per planner, and a local run takes
+  `CUBEJS_TESSERACT_SQL_PLANNER=false`. Where the planners differ, branch on
+  `getEnv('nativeSqlPlanner')`.
 
 ### Test Commands
 ```bash
@@ -161,6 +170,19 @@ not `feat(tesseract): support rolling windows`. This applies to PR titles too.
 PRs are squash-merged. When merging one, use the `merge-pr` skill: always pass `--body` (but not
 `--subject`) to `gh pr merge`, otherwise the raw PR description (template checklist included)
 becomes the squash commit body.
+
+## Code Review
+
+`/cube-review <pr>` runs the review CI runs on a PR. What it checks beyond the general criteria
+in `.claude/agents/cube-review-*.md`:
+
+- `.github/review-rules/`: concrete mistakes, one per rule. `manifest.txt` picks the files by the
+  paths a PR touches; `cross-cutting.md` applies to every PR.
+- `.github/architecture-rules/`: decisions about how the system is built. Each has one owner, and
+  only that owner's comment on the PR accepts an exception.
+
+When a bug fix shows a mistake others will repeat, add a rule in the same PR, following the README
+in either directory. `.github/actions/check-review-rules.py` checks the format.
 
 ## Common File Patterns
 

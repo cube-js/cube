@@ -19,8 +19,8 @@ these limits:
 | [API instances per deployment](#number-of-api-instances) | 1 | 10 | 10 | [Contact us][cube-contact-us] |
 | [Cube Store workers per deployment](#number-of-cube-store-workers) | 2 | 16 | 16 | [Contact us][cube-contact-us] |
 | [Clusters per Multi-cluster deployment](#clusters-per-multi-cluster-deployment) | — | — | 10 | [Contact us][cube-contact-us] |
-| [Queries per day](#queries-per-day), each [Shared deployment][ref-shared] | 1,000 for the account | 10,000 | Unlimited | Unlimited |
-| [Queries per day](#queries-per-day), each [Dedicated deployment][ref-dedicated] | — | 50,000 | Unlimited | Unlimited |
+| [Queries per day](#queries-per-day), each [Single-instance deployment][ref-shared] | 1,000 for the account | 10,000 | Unlimited | Unlimited |
+| [Queries per day](#queries-per-day), each [Cluster deployment][ref-dedicated] | — | 50,000 | Unlimited | Unlimited |
 | [Query History](#queries-processed-by-query-history-per-day) | 1,000 queries per day, 1 day retention | By [tier][ref-query-history-tiers] | By [tier][ref-query-history-tiers] | By [tier][ref-query-history-tiers] |
 | [Audit Log](#data-collected-and-retained-by-audit-log) | — | — | — | 365 days retention |
 | [Monitoring Integrations](#data-exported-via-monitoring-integrations) | — | — | — | By [tier][ref-monitoring-integrations-tiers] |
@@ -34,8 +34,8 @@ offers an upgrade instead. Delete a deployment you no longer need, or upgrade to
 ### API instances {#number-of-api-instances}
 
 This is the largest maximum you can set for API instance
-[auto-scaling][ref-scalability-api] in a Dedicated deployment. A Shared
-deployment runs one API instance. For more instances, use a [Multi-cluster
+[auto-scaling][ref-scalability-api] in a Cluster deployment. A
+Single-instance deployment runs one API instance. For more instances, use a [Multi-cluster
 deployment][ref-multi-cluster], available on Premium and above plans. On the
 Enterprise plan, you can also [contact us][cube-contact-us] for a higher
 maximum.
@@ -43,7 +43,7 @@ maximum.
 ### Cube Store workers {#number-of-cube-store-workers}
 
 This is the highest number of [Cube Store workers][ref-scalability-cube-store]
-you can choose for a deployment. A Shared deployment always runs 2 workers.
+you can choose for a deployment. A Single-instance deployment always runs 2 workers.
 On the Free plan, upgrade to [another plan][ref-pricing] for more. On the
 Enterprise plan, 32 workers are available in select regions: [contact
 us][cube-contact-us] for details.
@@ -61,8 +61,8 @@ such as loading the data model's metadata, don't count. The count resets at
 midnight UTC.
 
 - **Free plan:** all deployments in the account share 1,000 queries per day.
-- **Starter plan:** each Shared deployment can run 10,000 queries per day,
-  and each Dedicated deployment 50,000.
+- **Starter plan:** each Single-instance deployment can run 10,000 queries per day,
+  and each Cluster deployment 50,000.
 
 When the account or a deployment reaches its limit, Cube pauses its services
 until the count resets. On the Free plan, every deployment in the account
@@ -75,8 +75,8 @@ it pauses.
 
 To keep querying on the Free plan, upgrade to the Starter plan, which counts
 queries per deployment, or to the Premium plan, which has no daily limit. On
-the Starter plan, you can also [switch][ref-switch-type] a Shared deployment to
-a Dedicated one, which allows more queries per day.
+the Starter plan, you can also [switch][ref-switch-type] a Single-instance deployment to
+a Cluster one, which allows more queries per day.
 
 ### Query History {#queries-processed-by-query-history-per-day}
 
@@ -84,18 +84,18 @@ a Dedicated one, which allows more queries per day.
 and keeps them for its retention period. On the Free plan, it records 1,000
 queries per day across the account and keeps them for 1 day. On paid plans,
 both depend on the deployment's [Query History tier][ref-query-history-tiers],
-and a Shared deployment always uses the XS tier.
+and a Single-instance deployment always uses the X-Small tier.
 
 When the daily limit is reached, queries keep running, but Query History stops
 recording them until the next day and shows a **Query History limit exceeded**
 banner. To record more queries or keep them longer:
 
-- **Dedicated deployment:** choose a larger **Query History Tier** in
-  **Settings → Configuration**. You can choose up to M yourself; for L and XL,
+- **Cluster or Multi-cluster deployment:** choose a larger **Query History Tier** in
+  **Settings → Configuration**. You can choose up to Medium yourself; for Large and X-Large,
   [contact support][ref-support].
-- **Shared deployment on a paid plan:** [switch][ref-switch-type] it to a
-  Dedicated deployment, then choose a larger tier.
-- **Free plan:** upgrade to [another plan][ref-pricing], which allows Dedicated
+- **Single-instance deployment on a paid plan:** [switch][ref-switch-type] it to a
+  Cluster deployment, then choose a larger tier.
+- **Free plan:** upgrade to [another plan][ref-pricing], which allows Cluster
   deployments.
 
 {/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
@@ -149,7 +149,7 @@ The error names the quota that ran out: `select` for queries, `job` for
 pre-aggregation builds, `cache` or `queue`. To get more headroom:
 
 - For `select` and `job`, upgrade to a larger [Cube Store Worker
-  tier][ref-cube-store-worker-tiers]. A larger tier doesn't raise the `cache`
+  size][ref-cube-store-worker-tiers]. A larger size doesn't raise the `cache`
   and `queue` quotas.
 - For any of the four, turn on [Multi-router Cube Store][ref-multi-router]
   and give each request a router id. Each router id, up to **Number of
@@ -199,8 +199,8 @@ To store less on each worker:
 - Remove pre-aggregations that you no longer need from the data model. The
   refresh worker drops their tables once it hasn't touched them for a day.
 - Add [Cube Store workers][ref-scalability-cube-store], so that partitions are
-  spread over more workers. A Shared deployment always runs 2 workers: on a
-  paid plan, [switch][ref-switch-type] it to a Dedicated deployment first; on
+  spread over more workers. A Single-instance deployment always runs 2 workers: on a
+  paid plan, [switch][ref-switch-type] it to a Cluster deployment first; on
   the Free plan, upgrade to [another plan][ref-pricing].
 
 The space comes free a few minutes after Cube drops the old versions.

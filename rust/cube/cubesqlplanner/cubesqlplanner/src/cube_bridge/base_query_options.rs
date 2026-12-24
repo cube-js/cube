@@ -154,6 +154,14 @@ pub struct MaskedMemberItem {
     pub filter: Option<FilterItem>,
 }
 
+/// A filter the sub-query of a `sub_query` dimension always applies, whatever
+/// the query filters by.
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct SubQueryFilterItem {
+    pub dimension: String,
+    pub filter: FilterItem,
+}
+
 #[derive(Serialize, Deserialize, Debug, Clone)]
 pub struct TimeDimension {
     pub dimension: String,
@@ -230,12 +238,19 @@ pub struct BaseQueryOptionsStatic {
     pub max_member_resolution_depth: Option<usize>,
     #[serde(rename = "disableExternalPreAggregations")]
     pub disable_external_pre_aggregations: bool,
+    // Plans the query on the cubes' own SQL: no rollup is matched. A rollup
+    // that falls back to the source when a query reads outside its build range
+    // needs the same query without it.
+    #[serde(rename = "disableRollupPreAggregations", default)]
+    pub disable_rollup_pre_aggregations: Option<bool>,
     #[serde(rename = "preAggregationId")]
     pub pre_aggregation_id: Option<String>,
     #[serde(rename = "convertTzForRawTimeDimension")]
     pub convert_tz_for_raw_time_dimension: Option<bool>,
     #[serde(rename = "maskedMembers")]
     pub masked_members: Option<Vec<MaskedMemberItem>>,
+    #[serde(rename = "subQueryFilters", default)]
+    pub sub_query_filters: Option<Vec<SubQueryFilterItem>>,
     #[serde(rename = "memberToAlias", default)]
     pub member_to_alias: Option<HashMap<String, String>>,
     /// The data source whose dialect builds the query: its compiled templates are cached

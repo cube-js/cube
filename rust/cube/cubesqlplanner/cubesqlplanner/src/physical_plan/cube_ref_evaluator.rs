@@ -1,4 +1,5 @@
 use super::sql_nodes::SqlNode;
+use super::symbols::cube_table_sql;
 use super::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_call::CubeRef;
@@ -41,7 +42,7 @@ impl CubeRefEvaluator {
                 if let Some(pre_agg) = self.original_sql_pre_aggregations.get(symbol.cube_id()) {
                     return Ok(pre_agg.clone());
                 }
-                symbol.evaluate_sql(visitor, node_processor, query_tools, templates)
+                cube_table_sql(symbol, visitor, node_processor, query_tools, templates)
             }
         }
     }

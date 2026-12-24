@@ -12,9 +12,8 @@ customers, the same way every time.
 
 Each certified query belongs to a [space](/admin/ai/multi-agent#spaces), and the
 agents in that space use it. In the single-agent setup, the agent is **Auto**.
-With [code-first agent configuration](/admin/ai#agent-configuration), its space
-is `auto`. Without code-first agent configuration, Auto has no space and uses
-no certified queries.
+When [agent configuration](/admin/ai#agent-configuration) is on, its space is
+`auto`. When it's off, Auto has no space and uses no certified queries.
 
 When a user asks a data question, the agent searches the space's certified
 queries for ones similar to the question, by their user request and
@@ -127,34 +126,59 @@ answer.
 ## Certifying a query from chat
 
 To keep a query the agent ran, click **Certify** on its result card in chat.
-When the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true`, Cube
-saves the query as a file on a development branch. Otherwise, only admins see
-**Certify**, and only on agents other than Auto. There, **Certify** adds the
-query to the agent's space in Cube. An agent whose space is linked to the configuration
-doesn't use that query, and the query shows as **Not used**. See
-[Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
-for who can certify and where the query goes.
 
-{/* TODO: screenshot — a query result card in chat with the Certify button, next to a card with the Certified mark */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c3df251e-025a-4bae-b832-86d4539b74af/-/format/auto/-/quality/smart/certify-and-certified-cards-light.png" alt="Query result card in chat with the Certify button, above a card with the Certified mark" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ab551e12-fbcc-4bba-b865-ba2493cdf89d/-/format/auto/-/quality/smart/certify-and-certified-cards-dark.png" alt="Query result card in chat with the Certify button, above a card with the Certified mark" />
+</Frame>
+
+When [agent configuration](/admin/ai#agent-configuration) is on, anyone who
+can edit the data model sees **Certify**. Cube shows the file it will add on a
+development branch, and you can edit the file name and the content before you
+save it. The file has no `space` property, so it
+[belongs to the `auto` space](#attaching-a-certified-query-to-a-space). For an
+agent other than Auto to use the query, set `space` before you save, to the
+space that agent's entry in `agents/config.yml` names. An agent whose space
+isn't linked to the configuration can't use the file: an admin
+[adds the query to its space in the UI](#adding-certified-queries-in-the-ui)
+instead. See
+[Reading a query result](/docs/explore-analyze/analytics-chat#reading-a-query-result)
+for which branch the file goes to.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/48664bc9-d9e5-4e3e-b9d4-b745f356b470/-/format/auto/-/quality/smart/certify-dialog-light.png" alt="Certify dialog in chat with the file name and the file content" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfcd4012-60fd-4d95-9c77-56de741a9b90/-/format/auto/-/quality/smart/certify-dialog-dark.png" alt="Certify dialog in chat with the file name and the file content" />
+</Frame>
+
+Until you merge the branch, only chats in development mode on that branch use
+the query, so you can [check it](#checking-a-change-before-you-merge) there
+first.
+
+When agent configuration is off, only admins see **Certify**, and only on
+agents other than Auto. There, **Certify** adds the query to the agent's space
+in Cube. An agent whose space is linked to the configuration doesn't use that
+query, and the query shows as **Not used**.
 
 ## Adding a certified query in the UI {#adding-certified-queries-in-the-ui}
 
 Admins can add certified queries to a space in the UI, without changing the
 data model repository. Agents use them only in a space that isn't linked to an
-entry in the agent configuration: a space whose agents were set up in the UI,
-before code-first agent configuration. A linked space reads its certified
-queries from the data model alone, so queries added to it in the UI, such as
-before it was linked, are **Not used**. To see whether a space is linked, open
-it in **Admin → Spaces**: for a linked space, **Space config** names its entry.
-See [Reconciliation](/admin/ai/multi-agent#reconciliation) for how spaces are
-linked.
+entry in the agent configuration, such as the space of an agent set up before
+the configuration existed, and not linked since. A linked space reads its
+certified queries from the data model alone, so queries added to it in the UI,
+such as before it was linked, are **Not used**. To see whether a space is
+linked, open it in **Admin → Agent spaces**: for a linked space,
+**Agent space config** names its entry. Spaces created by
+[reconciling](/admin/ai/multi-agent#reconciliation) are linked. To link an
+existing space, see
+[Link an existing space to the configuration](/admin/ai/multi-agent#link-an-existing-space-to-the-configuration).
 
 In a linked space, **Certified queries** opens the
 [Certified content](#finding-broken-and-unused-certified-queries) page filtered
 to the space instead. From there, you can
 [move its UI queries into the data model](#moving-a-ui-query-into-the-data-model).
 
-{/* TODO: screenshot — a space's page in Admin → Spaces, with Space config naming its config entry and the Certified queries button */}
+{/* TODO: screenshot — a space's page in Admin → Agent spaces, with Agent space config naming its config entry and the Certified queries button */}
 
 In a space that isn't linked, click **Certified queries**. Click a query to
 edit it, or delete it from its row. To add one, click **Create certified
@@ -216,9 +240,9 @@ the question and description, the space and the status. For a query in its
 own file, it also shows who certified it and when: the author and the date of
 the commit that added the file. For a query added in the UI, it shows only the
 date, and for one in `agents/config.yml`, neither. Search by question,
-description, space or SQL, or narrow the list with the **Space** and **Status** filters.
+description, space or SQL, or narrow the list with the **Agent space** and **Status** filters.
 
-{/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Space and Status filters, and a Broken row */}
+{/* TODO: screenshot — Certified content page, Queries tab, with the deployment picker, the Agent space and Status filters, and a Broken row */}
 
 Cube checks the queries when you open the page, against the data model on the
 production branch. It reuses a **Valid** or **Broken** result for up to a day,
@@ -248,7 +272,7 @@ show their names when you hover them:
 - **Open in the data model**, next to the source of a query in the data model:
   open its file in the Semantic Model IDE. Fix the SQL, or delete the query,
   and merge the change.
-- **Edit in space**, next to the source of a query added in the UI to a space
+- **Edit in agent space**, next to the source of a query added in the UI to a space
   that isn't linked: open the space's **Certified queries** page to edit or
   delete it.
 

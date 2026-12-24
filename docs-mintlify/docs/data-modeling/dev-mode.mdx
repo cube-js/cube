@@ -25,8 +25,8 @@ data model on dev branches** [permission][ref-custom-roles-actions]. Go to
 **Model › IDE** and click **Dev mode** in the top bar.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c1b57b65-a06f-47c1-8d58-b5c702b5bb68/-/format/auto/-/quality/smart/ide-dev-mode-button-light.png" alt="IDE top bar with the branch picker and the Dev mode button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6189da5b-ac7a-4ffd-8c6e-3dce28abd3e0/-/format/auto/-/quality/smart/ide-dev-mode-button-dark.png" alt="IDE top bar with the branch picker and the Dev mode button" />
 </Frame>
 
 On a [shared branch][ref-environments-staging], development mode starts on
@@ -51,15 +51,51 @@ made from the branch you're working on. Other users don't see them until you
 commit. Each change you save reloads the data model in your development
 environment, so its API serves the new version right away.
 
-To exit, click **×** on **Dev mode** and confirm with **Continue**. Your
+In [Visual Model][ref-visual-model-save], your first save enters development mode
+for you.
+
+To exit, click **×** on **Dev mode** and confirm with **Exit**. Your
 development environment stops. The changes you saved but didn't commit stay on
 your personal development branch: you get them back when you enter development
 mode on the same branch again.
 
-{/* TODO: screenshot — Exiting Development Mode confirmation with the Don't show this message again checkbox and the Continue button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/af2ecbfe-a78c-4364-835c-4ae84432a554/-/format/auto/-/quality/smart/exit-dev-mode-dialog-light.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/91af6aa6-69d8-4ff9-ab99-019f4944b9ab/-/format/auto/-/quality/smart/exit-dev-mode-dialog-dark.png" alt="Exit development mode confirmation with the Don't show this message again checkbox and the Cancel and Exit buttons" />
+</Frame>
 
 To switch branches, use the branch picker in the top bar (see [Git
 integration][ref-ide-git]).
+
+To enter or exit development mode from a script, use the ID in the
+deployment's URL as `DEPLOYMENT_ID` and the shared branch to work on as
+`my-branch`:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model dev-mode DEPLOYMENT_ID my-branch
+cube data-model exit-dev-mode DEPLOYMENT_ID
+```
+
+See [`data-model dev-mode`][ref-cli-dev-mode] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Enter dev
+mode][ref-api-enter-dev-mode]) with the branch to work on:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+To exit, send `DELETE /build/api/v1/deployments/DEPLOYMENT_ID/dev-mode` ([Exit
+dev mode][ref-api-exit-dev-mode]).
+
+</Tab>
+</Tabs>
 
 ## Save changes
 
@@ -79,6 +115,34 @@ changes**, **Discard changes**, or **Go back** to the editor.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/unsaved-changes-dialog-dark.png" alt="You have unsaved changes dialog with the Go back, Discard changes and Save changes buttons" />
 </Frame>
 
+To save a file from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model put DEPLOYMENT_ID model/cubes/orders.yml --file orders.yml
+```
+
+Without `--branch`, it writes to your personal development branch. See
+[`data-model put`][ref-cli-put] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `PUT /build/api/v1/deployments/DEPLOYMENT_ID/data-model/files` ([Create
+or overwrite data-model source files][ref-api-put-files]) with each file's path
+and content:
+
+```json
+{ "files": [{ "path": "model/cubes/orders.yml", "content": "cubes: …" }] }
+```
+
+Without `branchName`, it writes to your personal development branch.
+
+</Tab>
+</Tabs>
+
 ## Test your changes {#finding-endpoints}
 
 Your development environment has its own endpoints, which follow the branch
@@ -87,8 +151,8 @@ credentials**. The [Environments][ref-environments-endpoints] page lists the
 endpoints each environment has.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-light.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/api-credentials-dev-mode-dark.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST API endpoint for the branch and the masked token" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/63e531ec-87aa-4812-ac71-f2e2493115fa/-/format/auto/-/quality/smart/api-credentials-dev-mode-light.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST (JSON) API endpoint for the branch and the masked token" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6f9e2e50-f780-412c-b1af-c554e07bad97/-/format/auto/-/quality/smart/api-credentials-dev-mode-dark.png" alt="API credentials page in development mode on the add-order-metrics branch, with the REST (JSON) API endpoint for the branch and the masked token" />
 </Frame>
 
 To test embedded content against your saved changes, pass the name of your
@@ -191,6 +255,51 @@ first. In the popover:
 When you publish, production switches to the new data model once its build
 finishes.
 
+To commit, merge or publish from a script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+# Commit your saved changes to the branch you're working on
+cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
+
+# Then merge that branch into the branch it was created from
+cube data-model merge DEPLOYMENT_ID --branch my-branch
+
+# Or publish it to the deploy branch instead. This deletes my-branch.
+cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch
+```
+
+`merge` and `merge-to-default` send only what's committed to `my-branch`, so
+run `commit` first, then one of the two. See [`data-model
+commit`][ref-cli-commit], [`data-model merge`][ref-cli-merge] and [`data-model
+merge-to-default`][ref-cli-merge-to-default] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+To commit, send `POST /build/api/v1/deployments/DEPLOYMENT_ID/commit`
+([Commit][ref-api-commit]) with a message:
+
+```json
+{ "message": "Add orders cube" }
+```
+
+Then send `POST /build/api/v1/deployments/DEPLOYMENT_ID/merge` ([Merge into the
+parent branch][ref-api-merge]) or
+`POST /build/api/v1/deployments/DEPLOYMENT_ID/merge-to-default` ([Merge into the
+deploy branch][ref-api-merge-to-default]) with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+Merging into the deploy branch deletes `my-branch`.
+
+</Tab>
+</Tabs>
+
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
 and merge on the **Change requests** screen in the **Model** menu.
@@ -220,12 +329,10 @@ The deploy branch requires a pull request when:
 Cube reads GitHub branch protection at most once a minute, so a rule you've
 just changed can take up to a minute to show.
 
-On a GitHub repository, you can also open the pull request from [Visual
-Model][ref-visual-model]: with a shared branch open outside development mode,
-pick **Open pull request to …** in the ⋮ menu. It reads **View pull request to
-…** once the pull request exists.
-
-{/* TODO: screenshot — Visual Model on a shared branch with the ⋮ menu open and Open pull request to … */}
+On GitHub, you can also open this pull request outside development mode: open the
+shared branch in [Visual Model][ref-visual-model-git] and pick **Open pull request
+to …** in the ⋮ menu. Like **Create pull request**, it opens the pull request to the
+branch's parent, so use it on a branch created from the deploy branch.
 
 ## Update the branch {#updating-the-branch}
 
@@ -242,6 +349,31 @@ unsaved edits.
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-light.png" alt="IDE in dev mode with the Pull from button above the editor" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/pull-from-parent-dark.png" alt="IDE in dev mode with the Pull from button above the editor" />
 </Frame>
+
+To bring a branch up to date with new commits in its Git repository from a
+script:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube data-model pull DEPLOYMENT_ID --branch my-branch
+```
+
+See [`data-model pull`][ref-cli-pull] in the CLI reference.
+
+</Tab>
+<Tab title="API">
+
+Send `POST /build/api/v1/deployments/DEPLOYMENT_ID/pull` ([Pull][ref-api-pull])
+with the branch:
+
+```json
+{ "branchName": "my-branch" }
+```
+
+</Tab>
+</Tabs>
 
 ## Resolve conflicts
 
@@ -304,7 +436,8 @@ Pick a branch to edit.
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
 [ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
-[ref-visual-model]: /docs/data-modeling/visual-modeler
+[ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions
+[ref-visual-model-save]: /docs/data-modeling/visual-modeler#save-and-publish-your-changes
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-endpoints]: /admin/deployment/environments#api-endpoints
@@ -315,3 +448,16 @@ Pick a branch to edit.
 [ref-generate-session]: /reference/embed-apis/generate-session
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-with-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-api-enter-dev-mode]: /api-reference/data-model/enter-dev-mode-switch-to-a-branch
+[ref-api-exit-dev-mode]: /api-reference/data-model/exit-dev-mode
+[ref-api-commit]: /api-reference/data-model/commit-and-push-the-active-branchs-pending-changes
+[ref-api-merge]: /api-reference/data-model/merge-a-branch-into-its-parent-branch-git-flow-merge
+[ref-api-merge-to-default]: /api-reference/data-model/merge-a-branch-straight-into-the-deploy-default-branch
+[ref-api-pull]: /api-reference/data-model/pull-the-latest-for-a-branch-from-its-remote-and-rebuild-if-changed
+[ref-cli-dev-mode]: /reference/cli/data-model#data-model-dev-mode
+[ref-cli-commit]: /reference/cli/data-model#data-model-commit
+[ref-cli-merge]: /reference/cli/data-model#data-model-merge
+[ref-cli-merge-to-default]: /reference/cli/data-model#data-model-merge-to-default
+[ref-cli-pull]: /reference/cli/data-model#data-model-pull
+[ref-cli-put]: /reference/cli/data-model#data-model-put
+[ref-api-put-files]: /api-reference/data-model/create-or-overwrite-data-model-source-files

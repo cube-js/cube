@@ -164,11 +164,13 @@
     "querying custom granularities ECommerce: count by fiscal_year_by_1st_april + no dimension",
     "querying custom granularities ECommerce: count by fiscal_year_by_15th_april + no dimension",
     "querying custom granularities ECommerce: count by monthly_from_15th + no dimension",
+    "querying custom granularities RetailCalendar: monthly_from_31st + day",
     "querying BigECommerce: rolling window by 2 day without date range",
     "querying BigECommerce: rolling window by 2 month without date range",
     "querying BigECommerce: rolling window YTD without date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByUnbounded",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing",
+    "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByTrailing with reversed date range",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading",
     "querying custom granularities ECommerce: count by two_mo_by_feb + no dimension + rollingCountByLeading without date range",
     "querying BigECommerce with Retail Calendar: totalCountRetailYearAgo",
@@ -226,7 +228,8 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation"
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ],
   "tesseractSkip": [
     "SQL API: BTRIM filters with default and explicit spaces",
@@ -273,6 +276,7 @@
     "querying BigECommerce: rolling window YTD (month + week + day + no gran)",
     "querying BigECommerce: rolling window YTD (month + week + day)",
     "querying BigECommerce: rolling window YTD (month)",
+    "querying BigECommerce: rolling window YTD with reversed date range",
     "querying BigECommerce: rolling window by 2 month without date range",
     "querying BigECommerce: rolling window by 2 month",
     "querying BigECommerce: rolling window by 2 week",
@@ -297,6 +301,7 @@
     "filtering ECommerce: equals several whole numbers beyond double precision",
     "filtering ECommerce: gt a fractional number on a whole-number column",
     "filtering ECommerce: lt a whole number beyond INT64",
-    "filtering ECommerce: gte a number in exponent notation"
+    "filtering ECommerce: gte a number in exponent notation",
+    "SQL API: Timestamp plus and minus month interval with SQL push down"
   ]
 }

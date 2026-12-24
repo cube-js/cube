@@ -11,9 +11,10 @@ that drive row-level security, and issue API keys. For the concepts, see
 [Custom roles](/admin/users-and-permissions/custom-roles) and
 [User attributes](/admin/users-and-permissions/user-attributes).
 
-When you run the `users`, `attributes`, `roles` or `api-keys` commands with an
-API key, use one that isn't scoped to specific deployments: a scoped key gets
-`403`.
+When you run the `users`, `attributes`, `roles`, `api-keys` or `scim` commands
+with an API key, use one with **All deployments**: a key limited to specific
+deployments gets `403`. Only `api-keys create` accepts such a key, under the rule in [Limit
+a key to some deployments](/admin/account-billing/api-keys#deployment-scope).
 
 ## Scoping a role to a deployment
 
@@ -102,17 +103,29 @@ Users are the people who sign in to your account. See [Manage
 users](/admin/users-and-permissions/manage-users) for invitations,
 deactivation and roles. The `USER_ID` that commands on this page take is the
 `id` that [`users create`](#users-create) prints for a new user. For an
-existing user, take the `id` from [List the users holding a
-role](/api-reference/roles/list-the-users-holding-a-role), called for a role
-they hold, such as the built-in Explorer role, `-4`:
+existing user, take it from [`users list`](#users-list). To find your own user
+ID, run [`cube whoami`](/reference/cli#log-in).
+
+### `users list`
+
+List the users who aren't deactivated, admins and invited users included, with
+their IDs, emails and first names.
 
 ```bash
-cube api GET /api/v1/roles/-4/users
+cube users list
 ```
 
-This doesn't find an admin who holds no other role: the Admin role's ID
-answers `404` when you list its holders. To find your own user ID, run
-[`cube whoami`](/reference/cli#log-in).
+```text
+ID  EMAIL              NAME
+42  alice@example.com  Alice
+```
+
+| Option | Description |
+| --- | --- |
+| [`--first`, `--after`](/reference/cli#pagination) | Page through the users. |
+
+For a deactivated user, take the ID from the end of their page URL in Cube,
+such as `42` in `/admin/users/42`.
 
 ### `users create`
 
@@ -159,11 +172,16 @@ security.
 
 ### `attributes list`
 
-List the attribute definitions, with their names, types, display names and
-default values.
+List the attribute definitions with their IDs, names, types, display names
+and default values.
 
 ```bash
-cube attributes list --type string
+cube attributes list --name region
+```
+
+```text
+ID  NAME    TYPE    DISPLAY NAME  DEFAULT
+7   region  string  Region        EMEA
 ```
 
 | Option | Description |
@@ -219,17 +237,27 @@ cube attributes values get USER_ID
 
 ### `attributes values set`
 
-Set a user's value for an attribute. This command sends no value, so Cube
-rejects it: use the workaround under [Limitations](#limitations).
+Set a user's value for an attribute, replacing the value they have. Both IDs
+are numeric: see [Users](#users) for `USER_ID`, and take `ATTRIBUTE_ID` from
+[`attributes list`](#attributes-list).
 
 ```bash
-cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value APAC
+```
+
+For a boolean attribute, pass `true` or `false`. For a `string_array` or
+`number_array` attribute, separate the items with commas, and write a comma
+inside an item as `\,`:
+
+```bash
+cube attributes values set --user USER_ID --attribute ATTRIBUTE_ID --value 'EMEA,APAC'
 ```
 
 | Option | Description |
 | --- | --- |
-| `--user USER_ID` | Required. The user. |
-| `--attribute ATTRIBUTE_ID` | Required. The attribute. |
+| `--user USER_ID` | Required. The user's ID. |
+| `--attribute ATTRIBUTE_ID` | Required. The attribute's ID. |
+| `--value VALUE` | Required. The value to set. It can't be empty. For a value that starts with `-`, such as `-1,-2`, write `--value=-1,-2`. |
 
 ## Roles
 
@@ -342,12 +370,11 @@ cube api GET /api/v1/users/USER_ID/roles
 
 [API keys](/admin/account-billing/api-keys) authenticate scripts, CI jobs and
 integrations. Use one with the CLI through `--token` or `CUBE_API_KEY` (see
-[Log in](/reference/cli#log-in)).
+[Log in](/reference/cli#log-in)). Every `api-keys` command is for admins only.
 
 ### `api-keys list`
 
-List the API keys you can see, with their IDs and names. An admin sees every
-key in the account.
+List every API key in the account, with their IDs and names.
 
 ```bash
 cube api-keys list
@@ -500,15 +527,3 @@ cube scim resource-types
 cube scim schemas
 cube scim service-provider-config
 ```
-
-## Limitations
-
-- `attributes values set` can't set a value: it sends none, and the request is
-  rejected. Set the value with [Upsert user attribute
-  value](/api-reference/user-attribute-values/upsert-user-attribute-value)
-  through `cube api`, with numeric IDs:
-
-  ```bash
-  cube api POST /api/v1/user-attribute-values --data '{"userId": 42, "userAttributeId": 7, "value": "APAC"}'
-  ```
-

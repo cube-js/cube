@@ -46,10 +46,16 @@ export class DuckDBQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const timeUnit = this.diffTimeUnitForInterval(interval);
     const beginOfTime = this.dateTimeCast('\'1970-01-01 00:00:00.000\'');
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // date_diff counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `date_diff('${timeUnit}', ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+        CASE WHEN ${originTs} + INTERVAL '1 ${timeUnit}' * ${boundariesCrossed} > ${source} THEN 1 ELSE 0 END)`;
 
-    return `${this.dateTimeCast(`'${origin}'`)} + INTERVAL '${interval}' *
+    return `${originTs} + INTERVAL '${interval}' *
       floor(
-        date_diff('${timeUnit}', ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+        ${wholeUnitsElapsed} /
         date_diff('${timeUnit}', ${beginOfTime}, ${beginOfTime} + INTERVAL '${interval}')
       )::int`;
   }

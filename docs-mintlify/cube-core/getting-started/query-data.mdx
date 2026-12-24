@@ -1,11 +1,12 @@
 ---
 title: Query data
-description: Run a query against the generated data model in Playground, then run the same query through the SQL API with psql and through the REST (JSON) API with curl.
+description: Run a query against the generated data model in Playground, run the same query through the SQL API with psql and through the REST (JSON) API with curl, then find the URLs and code to connect an app.
 ---
 
 In this step, you query the `orders` cube that you generated in the previous step.
 You build the query in Playground, then run it through the SQL API, which BI tools
-use, and through the REST (JSON) API, which apps use.
+use, and through the REST (JSON) API, which apps use. Last, you find the URLs and
+code to connect an app to Cube Core.
 
 ## Run a query in Playground
 
@@ -61,9 +62,9 @@ To connect a BI tool the same way, see [Visualization tools][ref-bi-tools].
 ## Query through the REST (JSON) API
 
 Apps query Cube Core through the [REST (JSON) API][ref-rest-api] or the
-[GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. The
-**REST API** and **GraphQL API** tabs show the query you built in Playground in
-the format of each API. Send the same measures and dimensions to the
+[GraphQL API][ref-graphql-api], often with the [JavaScript SDK][ref-js-sdk]. To
+use the query you built in Playground in an app, copy it from the **REST API** tab
+or the **GraphQL API** tab. Send the same measures and dimensions to the
 [`/v1/load` endpoint][ref-rest-load] of the REST (JSON) API:
 
 ```bash
@@ -85,22 +86,39 @@ field of the response (other fields omitted):
 }
 ```
 
-The **Frontend Integrations** tab lists the URLs of the REST (JSON) API, the
-GraphQL API and the WebSocket transport, which you need to configure an app. Its
-**Terminal**, **Vanilla JS**, **React**, **Angular** and **Vue** tabs show example
-code to adapt to your data model:
+## Connect an app
+
+To configure an app, copy the URLs of the REST (JSON) API and the GraphQL API
+from the **Frontend Integrations** tab. The WebSocket URL on the tab works only
+after you [turn on the WebSocket transport][ref-rest-ws]. When you configure the
+JavaScript SDK, drop the trailing `/load` from the REST (JSON) API URL: the SDK
+adds the path of each endpoint it calls, such as `/load` or `/meta`. The tab
+also shows code that connects to Cube Core with these URLs and a token that
+Playground issues. Outside development mode, every request needs a
+[token][ref-rest-auth] that your app generates.
+
+- The `curl` commands on the **Terminal** tab query a measure of your data
+  model, `orders.count` in this tutorial. You can run them as they are, and then
+  change the query.
+- The **Vanilla JS** and **React** tabs show the same query as JavaScript SDK
+  code to add to your app.
+- The **Angular** and **Vue** tabs show how to set up the JavaScript SDK client
+  for that framework.
 
 <Frame>
-  <img src="https://lgo0ecceic.ucarecd.net/8a3d45db-3c6b-4b17-9440-91e7d7c73b9f/-/format/auto/-/quality/smart/cube-core-frontend-integrations.png" alt="Frontend Integrations tab with the REST API, Websockets and GraphQL endpoint URLs and the Terminal, Vanilla JS, React, Angular and Vue tabs" />
+  <img src="https://lgo0ecceic.ucarecd.net/d2d4f848-ce78-4cb3-83b6-39ce12486ba9/-/format/auto/-/quality/smart/cube-core-frontend-integrations.png" alt="Frontend Integrations tab with the REST API, Websockets and GraphQL endpoint URLs, and the Terminal tab with the curl commands for the REST API and the GraphQL API that query orders.count" />
 </Frame>
 
-Next, [speed up this query with a pre-aggregation][ref-add-a-pre-aggregation].
+Next, [speed up the query you built in Playground with a
+pre-aggregation][ref-add-a-pre-aggregation].
 
 [ref-playground]: /docs/explore-analyze/playground
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-bi-tools]: /admin/connect-to-data/visualization-tools
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-auth]: /reference/core-data-apis/rest-api#authentication
+[ref-rest-ws]: /reference/core-data-apis/rest-api#websocket-transport
+[ref-rest-load]: /api-reference/data/json-query
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-js-sdk]: /reference/javascript-sdk
 [ref-add-a-pre-aggregation]: /cube-core/getting-started/add-a-pre-aggregation

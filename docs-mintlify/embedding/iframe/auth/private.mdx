@@ -64,10 +64,38 @@ AI features in embeds.
 A viewer who isn't signed in to Cube sees a sign-in prompt in place of the
 content. **Sign in** opens the Cube sign-in page in a pop-up window, with the
 same sign-in methods as the Cube app, such as single sign-on. Once the viewer
-signs in, the embed loads. Every other Cube embed on the same page reloads
-signed in too, so viewers sign in once per page.
+signs in, every Cube embed on the page loads, except in [Safari and on iPhone and
+iPad](#sign-in-on-safari-iphone-and-ipad). If an embed is blank instead, see
+[Limitations](#limitations).
 
-{/* TODO: screenshot — private embed sign-in prompt: Cube logo, "Authentication required" and the Sign in button */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/925eaa3d-92f9-4891-be2e-4816cfc1fe4e/-/format/auto/-/quality/smart/private-embed-sign-in-light.png" alt="Private embed sign-in prompt with the Cube logo, Authentication required and Sign in" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/01373392-f128-4946-a755-1a7ab0cb2b1d/-/format/auto/-/quality/smart/private-embed-sign-in-dark.png" alt="Private embed sign-in prompt with the Cube logo, Authentication required and Sign in" />
+</Frame>
+
+### Sign in on Safari, iPhone and iPad
+
+Safari and all iPhone and iPad browsers let an embed use the viewer's Cube
+session only if the viewer allows it. So, once viewers sign in there, the embed
+asks for one more step. They click **Continue**, then **Allow** if the browser
+asks.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eeefb0b2-0a1a-4294-89db-557571384e43/-/format/auto/-/quality/smart/private-embed-one-more-step-light.png" alt="Private embed prompt with the Cube logo, One more step and Continue" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ce4b5faa-1ccf-4f37-9e25-9d0dbc18a827/-/format/auto/-/quality/smart/private-embed-one-more-step-dark.png" alt="Private embed prompt with the Cube logo, One more step and Continue" />
+</Frame>
+
+Every other Cube embed on the page, and every embed on later visits, still shows
+**Sign in**. One click loads it, with no pop-up window, until the viewer's Cube
+session expires. The browser may ask for permission again.
+
+If a viewer refuses, the embed shows **Access not allowed**. They click **Try
+again**, sign in again, and then click **Continue** and **Allow**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4d064920-ce72-4182-af7c-40244d492f8d/-/format/auto/-/quality/smart/private-embed-access-not-allowed-light.png" alt="Private embed prompt with the Cube logo, Access not allowed and Try again" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3bb75de4-04d2-4390-93d4-ba78888acca2/-/format/auto/-/quality/smart/private-embed-access-not-allowed-dark.png" alt="Private embed prompt with the Cube logo, Access not allowed and Try again" />
+</Frame>
 
 ## Control what viewers see
 
@@ -103,6 +131,9 @@ URL: see [Allow chart and dashboard export][ref-allow-export].
    </apex:page>
    ```
 
+   Turn on the page's **Available for Lightning Experience** option: without it,
+   the Lightning App Builder doesn't list the page.
+
 2. In the Lightning App Builder, add a **Visualforce** component to the page
    where the dashboard should appear, and pick the Visualforce page.
 
@@ -114,6 +145,9 @@ URL: see [Allow chart and dashboard export][ref-allow-export].
   parameter. To stop downloads in embeds, turn off **Allow data downloads** in
   [**Admin → Settings**][ref-restrict-downloads], which stops them for everyone
   in your account.
+- In Chrome, an embed stays blank for viewers who block third-party cookies. Ask
+  them to add the site that hosts the embed, such as your internal portal, to
+  **Sites allowed to use third-party cookies** in Chrome's settings.
 
 [ref-dashboards]: /embedding/iframe/dashboards
 [ref-analytics-chat]: /embedding/iframe/analytics-chat

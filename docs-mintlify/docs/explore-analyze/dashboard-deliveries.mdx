@@ -41,11 +41,12 @@ To keep an open dashboard current, for example on a wall display, use
 
 Click the calendar button in the toolbar of the dashboard builder to open the
 sidebar. A published dashboard has the same button while it has schedules
-you can see. What you can do in the sidebar depends on your permission on the
-workbook:
+you can see. What you can do in the sidebar depends on your
+[access level][ref-access-levels] on the workbook:
 
-- **Edit** or **Manage** lets you run, pause, check, and delete schedules.
-- **View only** lets you see the schedules, under **Deliveries and alerts**,
+- **Can edit** or **Full access** lets you run, pause, check, and delete
+  schedules.
+- **Can view** lets you see the schedules, under **Deliveries and alerts**,
   and [stop the emails](#subscribing-to-notifications) they send you.
 
 <Frame>
@@ -84,7 +85,7 @@ Each card shows what the schedule does and how its last run went:
 - **Control values:** the [control values](#control-values) the schedule
   sets, for example "Control values: Status is completed · Region cleared".
 - **Channels:** how a [notification](#notifications) goes out, for example
-  "Email · #sales". People with **View only** see "Slack" in place of the
+  "Email · #sales". People with **Can view** see "Slack" in place of the
   channel names.
 - **Last check:** on an alert, the outcome of its last check. See
   [Following an alert in the sidebar][ref-following-alert].
@@ -102,7 +103,8 @@ browser's time zone is.
 A run renders the published dashboard with the
 [control][ref-controls] values the schedule saved. A control with a saved
 value uses it, a cleared control stays unset, and every other control uses
-its published default. The saved values apply to the dashboard link and the
+its published default. A cleared [required filter][ref-required-filters]
+uses its default instead. The saved values apply to the dashboard link and the
 attachment of a notification, and to an alert's check. A refresh ignores the
 saved values and uses the published defaults.
 
@@ -168,13 +170,13 @@ notification.
 
 ## Run, pause, or delete a schedule
 
-With **Edit** or **Manage** permission on the workbook, use the buttons on a
+With **Can edit** or **Full access** on the workbook, use the buttons on a
 schedule's card:
 
 | Action | Shown on | What it does |
 | --- | --- | --- |
 | **Send now** | A dashboard delivery or an alert | Sends the notification to every person and Slack channel now. On an alert, it doesn't check the condition, and leaves the alert's **Last check** as it was. |
-| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. On a paused alert, it sends each time it finds the condition met (see [Limitations](/docs/explore-analyze/alerts#limitations)). |
+| **Check condition** | An alert | Checks the condition now, and sends only if the condition starts to hold, as a scheduled run would. |
 | **Run now** | A refresh | Refreshes the dashboard now. It notifies nobody. |
 | **Delete** | Every schedule | Removes the schedule after you confirm. |
 
@@ -263,12 +265,12 @@ the calendar button on the published dashboard.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/f83e4e46-1aeb-42df-a816-fda53959b080/-/format/auto/-/quality/smart/all-schedules-tab-light.png"
+    src="https://lgo0ecceic.ucarecd.net/1ed5a0d7-3c21-4bed-b1c0-c8b7539051af/-/format/auto/-/quality/smart/all-schedules-tab-light.png"
     alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/dfdb8f06-162d-400b-a546-c3d55d72ab29/-/format/auto/-/quality/smart/all-schedules-tab-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/dff48940-00d0-4052-ade0-7abfafb0d53e/-/format/auto/-/quality/smart/all-schedules-tab-dark.png"
     alt="Refreshes, deliveries and alerts tab of the Scheduled page, listing three schedules with their Dashboard, Schedule, Condition, Next run, Control values, Notifications, and Last check columns, with the Edit button and the row menu button on a hovered row"
   />
 </Frame>
@@ -276,15 +278,16 @@ the calendar button on the published dashboard.
 To find a schedule, search by its dashboard title or its schedule text, such
 as "Weekly" or "UTC". Click the **Dashboard** or **Schedule** header to sort
 the list. **Schedule** sorts by frequency, then by day, time of day, and time
-zone. With **Edit** or **Manage** permission, hover a row to reveal **Edit**.
-It opens the dashboard in the builder; it doesn't edit the schedule.
+zone. With **Can edit** or **Full access** on a row's workbook, hover the row
+to reveal **Edit**. It opens the dashboard in the builder; it doesn't edit the
+schedule.
 
-What you can do with a row depends on your permission on its workbook:
+What you can do with a row depends on your access level on its workbook:
 
-- **Edit** or **Manage** lets you pause the schedule with the row's switch,
-  and run, check, or delete it from the row's menu. Admins can do
+- **Can edit** or **Full access** lets you pause the schedule with the row's
+  switch, and run, check, or delete it from the row's menu. Admins can do
   this on every row.
-- **View only** lets you stop the schedule's emails with its switch in the
+- **Can view** lets you stop the schedule's emails with its switch in the
   **Subscribe** column. The column appears when the list holds at least one
   schedule you can only view.
 
@@ -294,7 +297,10 @@ The **Report deliveries** tab lists [report deliveries][ref-report-deliveries].
 
 A scheduled task runs saved agent instructions with its creator's data access,
 and notifies its recipients by Inbox, email, or Slack. A task with a
-[condition][ref-alerts] notifies only when the condition starts to hold.
+[condition][ref-alerts] notifies only when the condition starts to hold. In
+Inbox and email notifications, only the task's creator sees the figures the
+check found. A failed run notifies only the task's creator, if they're a
+recipient.
 
 Open **Scheduled → Tasks** to list them. You can also open a task from a link
 to it or from a
@@ -305,12 +311,12 @@ last check.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/c8ea6584-2a5b-4554-9f95-a6bf64686c17/-/format/auto/-/quality/smart/tasks-tab-light.png"
+    src="https://lgo0ecceic.ucarecd.net/bea49a00-204f-4118-a720-612af23c341f/-/format/auto/-/quality/smart/tasks-tab-light.png"
     alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/a62e02ce-2e4d-4478-8f13-d2efcd584a4c/-/format/auto/-/quality/smart/tasks-tab-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/40ea6e01-0276-4d99-aca8-a056048d6632/-/format/auto/-/quality/smart/tasks-tab-dark.png"
     alt="Tasks tab of the Scheduled page listing four paused tasks with their Name, Description, Schedule, Condition, Next run, Notifications, and Last check columns and their switches"
   />
 </Frame>
@@ -363,10 +369,10 @@ delete the task.
 ## Stop receiving a schedule's emails {#subscribing-to-notifications}
 
 To stop a schedule's emails, use the **Unsubscribe** link at the bottom of
-one. With **Edit** or **Manage** permission on the workbook, use only the link:
+one. With **Can edit** or **Full access** on the workbook, use only the link:
 your switch on the card pauses the schedule for everyone.
 
-With **View only** permission, you can also turn off the switch on the
+With **Can view** on the workbook, you can also turn off the switch on the
 schedule's card in the sidebar of the published dashboard, or in the
 **Subscribe** column of the
 [Refreshes, deliveries and alerts](#viewing-all-scheduled-refreshes) tab. The
@@ -391,11 +397,12 @@ With the Explorer [role][ref-roles] or higher, ask the agent in
 open, for example "What alerts are on the Sales dashboard?". Only a schedule's
 owner sees the values its last alert check read.
 
-With **Edit** or **Manage** permission on the dashboard's workbook as well,
-you can also ask who receives a schedule, or ask the agent to delete it. The
+With **Can edit** or **Full access** on the dashboard's workbook as well, you
+can also ask who receives a schedule, or ask the agent to delete it. The
 chat on a published dashboard and embedded chat can't find or delete
 schedules.
 
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-chat]: /docs/explore-analyze/analytics-chat
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
@@ -408,3 +415,4 @@ schedules.
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-trash]: /docs/organize-content/trash
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters

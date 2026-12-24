@@ -9,13 +9,14 @@ use crate::planner::filter::tree_ops;
 use crate::planner::filter::BaseFilter;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
+use crate::planner::filter::IncludeFilters;
+use crate::planner::query_tools::QueryTools;
 use crate::planner::state::State;
-use crate::planner::symbols::AggregationType;
+use crate::planner::symbols::{AggregateWrap, RowCombination};
 use crate::planner::Case;
 use crate::planner::CaseSwitchDefinition;
 use crate::planner::CaseSwitchItem;
 use crate::planner::InputId;
-use crate::planner::MeasureKind;
 use crate::planner::MeasureTimeShifts;
 use crate::planner::MemberId;
 use crate::planner::MemberSymbol;
@@ -165,7 +166,11 @@ impl<'a> InodeStagePlanner<'a> {
             };
 
             if let Some(filter) = &directive_filter {
-                apply_filter_directive_to_state(filter, &mut filtered_state)?;
+                apply_filter_directive_to_state(
+                    filter,
+                    &mut filtered_state,
+                    self.query_tools.query_tools(),
+                )?;
             }
             filtered_state
         };
@@ -318,13 +323,10 @@ impl<'a> InodeStagePlanner<'a> {
         registry: &mut StageRegistry,
     ) -> Result<(MultiStageInodeMember, bool), CubeError> {
         let inode = if let Ok(measure) = base_member.as_measure() {
-            let member_type = match measure.kind() {
-                MeasureKind::Rank => MultiStageInodeMemberType::Rank,
-                MeasureKind::Calculated(_) => MultiStageInodeMemberType::Calculate,
-                MeasureKind::Count(_)
-                | MeasureKind::MultipliedCount(_)
-                | MeasureKind::Aggregated(_)
-                | MeasureKind::AggregatedState(_) => MultiStageInodeMemberType::Aggregate,
+            let member_type = match measure.kind().row_combination() {
+                RowCombination::Rank => MultiStageInodeMemberType::Rank,
+                RowCombination::Expression => MultiStageInodeMemberType::Calculate,
+                RowCombination::Aggregate => MultiStageInodeMemberType::Aggregate,
             };
 
             let time_shift = measure.time_shift().cloned();
@@ -406,16 +408,15 @@ impl<'a> InodeStagePlanner<'a> {
 
     /// Aggregate inode is window-path eligible when it has exactly one
     /// measure dep, the outer aggregation is `sum`, and the inner
-    /// aggregation rolls up as a sum (i.e. inner ∈ {sum, count}). This
-    /// is the narrow subset where `sum(sum(x)) OVER (...)` is a faithful
-    /// rollup — sum is associative and count rolls up as sum.
+    /// aggregation's partials merge by `sum`. This is the narrow subset
+    /// where `sum(sum(x)) OVER (...)` is a faithful rollup.
     fn is_window_path_eligible(base_member: &Rc<MemberSymbol>) -> bool {
         let Ok(outer) = base_member.as_measure() else {
             return false;
         };
         let outer_is_sum = matches!(
-            outer.kind(),
-            MeasureKind::Aggregated(a) if a.agg_type() == AggregationType::Sum
+            outer.kind().aggregate_wrap(),
+            AggregateWrap::Function("sum")
         );
         if !outer_is_sum {
             return false;
@@ -432,14 +433,10 @@ impl<'a> InodeStagePlanner<'a> {
         if computes_over_cumulative(dep) {
             return false;
         }
-        match inner.kind() {
-            MeasureKind::Count(_) => true,
-            MeasureKind::Aggregated(a) => a.agg_type() == AggregationType::Sum,
-            MeasureKind::MultipliedCount(_)
-            | MeasureKind::AggregatedState(_)
-            | MeasureKind::Calculated(_)
-            | MeasureKind::Rank => false,
-        }
+        matches!(
+            inner.kind().partial_merge(),
+            Some(AggregateWrap::Function("sum"))
+        )
     }
 
     /// Default child-generation path: for each measure or
@@ -858,6 +855,7 @@ fn computes_over_cumulative(member: &Rc<MemberSymbol>) -> bool {
 fn apply_filter_directive_to_state(
     filter: &MultiStageFilter,
     state: &mut QueryProperties,
+    query_tools: &Rc<QueryTools>,
 ) -> Result<(), CubeError> {
     if let Some(exclude) = &filter.exclude {
         let names: Vec<MemberId> = exclude.iter().map(|s| s.id().clone()).collect();
@@ -867,15 +865,16 @@ fn apply_filter_directive_to_state(
         let names: Vec<MemberId> = keep_only.iter().map(|s| s.id().clone()).collect();
         state.keep_only_filters_for_members(&names);
     }
-    if !filter.include_dimension.is_empty() {
-        state.add_dimension_filters(filter.include_dimension.clone());
+    let include = IncludeFilters::compile(&filter.include, query_tools)?;
+    if !include.dimension.is_empty() {
+        state.add_dimension_filters(include.dimension);
     }
-    if !filter.include_time_dimension.is_empty() {
-        narrow_time_dimensions_to_include(&filter.include_time_dimension, state)?;
-        state.add_time_dimension_filters(filter.include_time_dimension.clone());
+    if !include.time_dimension.is_empty() {
+        narrow_time_dimensions_to_include(&include.time_dimension, state)?;
+        state.add_time_dimension_filters(include.time_dimension);
     }
-    if !filter.include_measure.is_empty() {
-        state.add_measure_filters(filter.include_measure.clone());
+    if !include.measure.is_empty() {
+        state.add_measure_filters(include.measure);
     }
     Ok(())
 }

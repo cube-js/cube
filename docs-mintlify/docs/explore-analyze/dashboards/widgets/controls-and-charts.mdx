@@ -12,7 +12,10 @@ A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) has
 
 Adding a chart built on a different semantic view is the case where this needs attention. If at least one control has a [mapping suggestion](#controls-mapping) on the new chart's view, a prompt appears with **Review…**, which opens the chart's [Controls mapping](#controls-mapping) with the suggestions pre-selected, and **Dismiss**, which leaves the mappings as they are. If no control has a suggestion, no prompt appears, and you map controls to the chart by hand.
 
-{/* TODO: screenshot — the prompt with Review… and Dismiss after adding a chart on another semantic view */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f93af9d7-6223-4c1e-8398-efa1b281efb1/-/format/auto/-/quality/smart/mapping-prompt-light.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d7c5e2c1-fa39-4006-a9ec-1f678c396137/-/format/auto/-/quality/smart/mapping-prompt-dark.png" alt="Chart not connected to all filters prompt with the Review… and Dismiss buttons in the dashboard builder toolbar" />
+</Frame>
 
 ## Controls in a tab {#controls-in-a-tab}
 
@@ -75,7 +78,7 @@ To bring a chart back, or to map the control onto another member for it, open th
 
 ## Incompatible controls
 
-If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A [`top` or `bottom` filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) that can't be applied says so [on the chart itself](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch) rather than through the icons below.
+If controls of a certain type are incompatible with a particular chart's query, the chart skips all controls of that type and renders the data without them. A [`top` or `bottom` filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n) that can't run beside a chart's Top N field is the exception: only that filter is skipped. Each type is skipped independently — if filters fail but a time granularity switcher works, the chart shows the granularity-adjusted data without filtering, and vice versa. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) that can't be applied leaves the chart as it was built. See [When a chart can't take the switch](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch).
 
 The chart displays a warning icon to indicate the problem:
 
@@ -83,8 +86,9 @@ The chart displays a warning icon to indicate the problem:
 |---|---|
 | Crossed-out filter | Filters, or a `top` or `bottom` filter, were skipped for this chart |
 | Crossed-out clock | Time granularity override was skipped for this chart |
+| Crossed-out sliders | A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch) could be applied to the chart's query or to its column labels and formats, but not to both, so it was applied to neither. Or a period comparison couldn't follow a field switch and is hidden. Or a period comparison [isn't offered](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons) at the granularity a time granularity switcher picked, and its column is empty |
 
-Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible dimension or disable it for this chart. For a skipped `top` or `bottom` filter, remap it to the dimension of the chart's Top N field if that field ranks across the whole report. Otherwise, disable the filter for this chart, or change the Top N field so it [can run beside the filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n).
+Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible member or disable it for this chart. For a period comparison that isn't offered at the picked granularity, switch to the granularity the tooltip names. For a skipped `top` or `bottom` filter, remap it to the dimension of the chart's Top N field if that field ranks across the whole report. Otherwise, disable the filter for this chart, or change the Top N field so it [can run beside the filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
@@ -132,6 +136,11 @@ For filter, time granularity, and field switcher controls — the three that map
 A [filter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) set to **Parameter** in **Configure filter** fills a workbook SQL parameter instead of targeting a member. It reaches every chart whose SQL uses that parameter (`:name`), whatever semantic view the chart is built on, so it needs no mapping. Placed in a tab, it reaches only such charts in [that tab](#controls-in-a-tab). Its card in **Controls mapping** reads **Fills parameter** and the parameter, or **Fills parameters** and both of them for a filter that fills the start and the end of a range. Charts whose SQL doesn't use the parameter get no card.
 
 The card has no member picker. To opt the chart out, open the card's ⋮ menu and choose **Disable**: the chart runs with its own value of the parameter, and the card shows **Disabled**. **Enable** in the same menu brings the filter back. **Edit** opens the filter's settings.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c14b6a25-9aba-4756-bfc0-8a13074b9402/-/format/auto/-/quality/smart/param-card-light.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6eff4b96-75a3-4029-add5-a364fa152dcb/-/format/auto/-/quality/smart/param-card-dark.png" alt="Controls mapping card for the Status filter reading Fills parameter Status, with its ⋮ menu open on Edit and Disable" />
+</Frame>
 
 The controls icon on a chart counts these filters along with the other controls, as in *1 of 2 controls apply to this report*. Clicking it opens the chart's **Controls mapping**.
 

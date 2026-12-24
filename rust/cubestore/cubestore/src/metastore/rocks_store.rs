@@ -1326,7 +1326,10 @@ impl RocksStore {
         if events.len() > 0 {
             for listener in self.listeners.read().await.clone().iter_mut() {
                 for event in events.iter() {
-                    listener.send(event.clone())?;
+                    // `send` fails only when nothing subscribes to the channel yet, e.g. a write
+                    // that runs before the scheduler starts. The write has committed by then, so
+                    // failing it would report an error for a change that was made.
+                    let _ = listener.send(event.clone());
                 }
             }
         }
@@ -1743,10 +1746,25 @@ mod tests {
     use crate::metastore::rocks_table::RocksTable;
     use crate::metastore::schema::SchemaRocksTable;
     use crate::metastore::Schema;
-    use crate::metastore::{BaseRocksStoreFs, RocksMetaStoreDetails};
+    use crate::metastore::{BaseRocksStoreFs, MetaStore, RocksMetaStore, RocksMetaStoreDetails};
     use crate::remotefs::LocalDirRemoteFs;
     use chrono::Timelike;
     use std::{env, fs};
+
+    #[tokio::test]
+    async fn test_write_with_unsubscribed_listener() -> Result<(), CubeError> {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("write_with_unsubscribed_listener");
+        let (sender, receiver) = tokio::sync::broadcast::channel(16);
+        drop(receiver);
+        meta_store.add_listener(sender).await;
+
+        let schema = meta_store.create_schema("foo".to_string(), false).await?;
+        assert_eq!(meta_store.get_schema("foo".to_string()).await?, schema);
+
+        RocksMetaStore::cleanup_test_metastore("write_with_unsubscribed_listener");
+        Ok(())
+    }
 
     #[test]
     fn test_rocks_secondary_index_encoding_with_ttl() -> Result<(), CubeError> {

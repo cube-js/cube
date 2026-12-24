@@ -24,16 +24,16 @@ switch between its tabs and its dashboard.
 - **Workbook actions.** The down arrow after the name opens the
   [workbook menu][ref-workbook-menu], where you rename or duplicate the
   workbook, unpublish its dashboard, or move the workbook to the Trash.
-- **Markers.** **Certified** or **Deprecated** shows the workbook's
-  [certification][ref-certification], and **Read only** shows that you
-  [can only view it](#read-only-workbooks).
+- **Markers.** **Certified** or **Deprecated** shows that the workbook is
+  [certified][ref-certification] or [deprecated][ref-deprecation], and **Read
+  only** shows that you [can only view it](#read-only-workbooks).
 - **Star.** Click it to add the workbook to [**Favorites**][ref-favorites] in
   the sidebar, or to remove it.
 - **Workbook / Builder.** Switch between the workbook's tabs and its
   [dashboard builder][ref-dashboards].
 - **Dashboard actions.** **Revert**, the version button, **Publish** and
   **View**, which opens the published dashboard, act on the dashboard from
-  either view; see [Publishing and versions][ref-publishing].
+  either view; see [Publish a dashboard][ref-publishing].
 - **Share and Copy link.** **Share** opens the [Share dialog][ref-sharing],
   where you choose who can open the workbook. To send someone a link, click
   **Copy link**, the link icon next to **Share**. The link opens the workbook,
@@ -86,12 +86,14 @@ workbook for a day, Cube deletes it permanently, without moving it to the
 Each tab holds one query and its result, so you can keep related analyses side by
 side. The tab bar runs along the bottom of the workbook.
 
-{/* TODO: screenshot — tab bar with the tab list button, the Add tab button, a semantic query tab, a Source SQL tab with its database icon, and the tab menu's down arrow */}
+{/* TODO: screenshot — tab bar with the Add tab button, a semantic query tab, a Source SQL tab with its database icon, the tab menu's down arrow, and the scroll arrows and the All tabs list icon at the right end */}
 
 - **Add a tab:** click **+** near the start of the tab bar. The new tab opens on
   the [new tab page](#new-tab-page).
-- **Switch tabs:** click a tab, or pick one from the list of all tabs that the
-  **⋮** button before **+** opens. Use the list when the tabs don't fit.
+- **Switch tabs:** click a tab. To reach a tab that doesn't fit, click
+  **All tabs**, the list icon at the right end of the tab bar, and pick or search
+  for the tab. You can also scroll the tab bar with the mouse wheel or the arrows
+  next to **All tabs**.
 - **Reorder tabs:** drag a tab to a new place.
 - **Rename, duplicate, copy or delete a tab:** open the tab's menu with the down
   arrow on the tab, or right-click the tab.
@@ -231,7 +233,7 @@ semantic SQL.
 A [Source SQL query](/docs/explore-analyze/workbooks/source-sql-tabs) runs SQL
 directly against a connected data source, bypassing the data model. Use it to
 explore raw data that the model doesn't cover. Write the SQL yourself or ask the
-agent. The type is offered only to roles with the **Access SQL Runner**
+agent. The type is offered only to roles with the **Query data sources with SQL**
 [permission][ref-custom-roles].
 
 ## Copying and pasting tabs
@@ -252,14 +254,28 @@ A workbook is read-only to you when it's shared with you with **Can view**
 access (see [Sharing][ref-sharing]), or when your [role][ref-roles] is Viewer,
 whatever access it's shared with. If the
 workbook has a published dashboard, opening the workbook takes you to the
-published dashboard. Otherwise, the workbook opens with **Read only** in its
-header, after the workbook's name.
+published dashboard. Otherwise, a Viewer can't open the workbook. With a role
+that can edit workbooks, such as Explorer, and **Can view**, the workbook opens
+with a **Read only** lock in its header, after the **Workbook actions** menu.
 
-{/* TODO: screenshot — workbook header with the Read only marker and its tooltip */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0776ec88-f050-4f06-851d-7983c3992206/-/format/auto/-/quality/smart/workbook-can-view-read-only-light.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/584d306c-061e-4562-ad7b-b8f99cbf0441/-/format/auto/-/quality/smart/workbook-can-view-read-only-dark.png"
+    alt="Workbook header of Orders overview for a user with Can view, with the Read only lock after the Workbook actions menu and its tooltip, You can only view this workbook. Changes you make here aren't saved."
+  />
+</Frame>
 
-In a read-only workbook, you can switch tabs, and change and run a tab's query to
-explore its data, but Cube saves none of your changes. You can't add, rename,
-reorder or delete tabs, or paste a tab.
+With **Can view**, you can switch tabs, and change and run a tab's query to
+explore its data, but Cube saves none of your changes. Reloading the page brings
+back the shared version. You can't add, rename, reorder, delete or paste tabs.
+You can't change a chart's settings, a [Python analysis][ref-python] or
+[SQL parameters][ref-sql-parameters], or open the generated SQL in a new tab.
 
 To make changes that are saved, [duplicate the workbook](#duplicating-workbooks)
 and edit the copy, if your role allows it.
@@ -272,7 +288,18 @@ request asks for **Can edit** on the workbook, and the button reads **Access
 requested** until someone answers it. Otherwise, ask someone with **Full
 access** on the workbook to give you **Can edit**.
 
-{/* TODO: screenshot — published dashboard header with Request access open, the message field and Send */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2da9f9ba-a6a5-4d6f-96de-78ddc7cb6945/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-light.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1052d8ed-a20b-46b8-ac6a-6f9cf3695852/-/format/auto/-/quality/smart/sharing-dashboard-request-dialog-dark.png"
+    alt="Published dashboard header with Request access pressed and its form open: the description, a message, and the Cancel and Send buttons"
+  />
+</Frame>
 
 A workbook in the [Trash][ref-trash] also opens read-only, and its tabs take no
 edits at all. With **Full access**, click **Restore** in the banner at the top
@@ -407,7 +434,7 @@ version.
 
 In the workbook header, click the version button next to **Publish** (it reads
 **Draft** or the version number, such as **v2**) to open the
-[revision history][ref-revision-history]. Select an earlier version, click
+[version history][ref-revision-history]. Select an earlier version, click
 **Restore this version**, then confirm with **Restore**.
 
 <Frame>
@@ -428,6 +455,7 @@ Work in the workbook that you haven't published is lost.
 [ref-sharing]: /docs/organize-content/sharing
 [ref-sharing-duplicates]: /docs/organize-content/sharing#duplicates
 [ref-certification]: /docs/organize-content/certification
+[ref-deprecation]: /docs/organize-content/deprecation
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
@@ -441,3 +469,5 @@ Work in the workbook that you haven't published is lost.
 [ref-trash]: /docs/organize-content/trash
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-folder-path]: /docs/organize-content/folders#opening-an-items-folder
+[ref-python]: /docs/explore-analyze/workbooks/python-analysis
+[ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters

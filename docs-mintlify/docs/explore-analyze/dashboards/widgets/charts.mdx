@@ -7,7 +7,7 @@ Chart widgets show the tabs of the source [workbook][ref-workbooks] on the dashb
 
 ## Add a chart {#adding-a-chart}
 
-In the [dashboard builder][ref-workbooks], open the **Charts** picker, the first item in the toolbar, and select one or more workbook tabs. Each tab you select becomes a chart on the canvas. The picker lists every tab that has a query, with the tabs already on the dashboard first. To take a chart off the dashboard, choose **Remove chart** in its gear menu (`⚙`).
+In the [dashboard builder][ref-dashboards], open the **Charts** picker, the first item in the toolbar, and select one or more workbook tabs. Each tab you select becomes a chart on the canvas. The picker lists every tab that has a query, with the tabs already on the dashboard first. To take a chart off the dashboard, choose **Remove chart** in its gear menu (`⚙`).
 
 <Frame>
   <img
@@ -24,7 +24,7 @@ In the [dashboard builder][ref-workbooks], open the **Charts** picker, the first
 
 ### Create a chart from the builder {#creating-a-chart-from-the-builder}
 
-When the chart you need has no workbook tab yet, click **Create in workbook**, the first row of the **Charts** picker. Cube adds a tab at the end of the workbook and opens it on the [new tab page][ref-new-tab-page]. The tab is named **Tab** and a number, such as **Tab 3**, until its first query [names it][ref-tab-names]. Creating the tab doesn't change the charts already on the dashboard. To remove the tab before you build its query, press <kbd>⌘Z</kbd> (macOS) or <kbd>Ctrl+Z</kbd> (Windows and Linux) once in the workbook.
+When the chart you need has no workbook tab yet, click **Create in workbook**, the first row of the **Charts** picker. Cube adds a tab at the end of the workbook and opens it on the [new tab page][ref-new-tab-page]. The tab is named **Tab** and a number, such as **Tab 3**, until its first query [names it][ref-tab-names]. To remove the tab before you build its query, press <kbd>⌘Z</kbd> (macOS) or <kbd>Ctrl+Z</kbd> (Windows and Linux) once in the workbook.
 
 Build the chart's query on that tab. Then return to the builder with the **Builder** tab or the browser's back button, and select the tab in the **Charts** picker.
 
@@ -32,11 +32,16 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-When a chart's query can't take a control, the chart skips every control of that type and shows a warning icon. A `top` or `bottom` filter that can't run beside the chart's Top N field is the exception: the chart skips only that filter. When the chart can't take a field switcher, it shows a notice instead of the icon. See [Incompatible controls][ref-incompatible-controls].
+When a chart's query can't take a control, the chart skips controls of that type and shows a warning icon. In the builder, hover over the icon to see why, and click it to remap the control or turn it off for the chart in **Controls mapping**. A field switcher leaves a chart it can't be applied to as it was built. See [When a chart can't take the switch](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch). See [Incompatible controls][ref-incompatible-controls] for which controls a chart skips.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-dark.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
+</Frame>
 
 ## Sort a table {#sorting-a-table}
 
-Sort a table chart on the dashboard to change its order without changing the workbook tab.
+Sort a table chart on the dashboard to change which rows it shows and in what order, without changing the workbook tab. The table runs its query with the sort, so a table at its tab's [row limit][ref-row-limit] shows the first rows of the new order, including rows it didn't show before. A table that [pages past the limit][ref-row-limit-paging] fetches the next rows in that order too, and downloaded CSV files keep it.
 
 **In the dashboard builder**, click a column header to sort the table by that column. Click it again to reverse the order, and a third time to remove the sort. Hold <kbd>Shift</kbd> and click another header to add it as the next sort column. The sort is saved with the dashboard, and viewers see it once you publish. To remove it, choose **Reset sort** in the chart's gear menu (`⚙`).
 
@@ -44,13 +49,7 @@ Sort a table chart on the dashboard to change its order without changing the wor
 
 **On a published dashboard**, viewers can click column headers to sort the table for themselves. Their sort lasts until they reload the page, and other viewers don't see it.
 
-<Info>
-
-**The sort applies only to the rows the table has fetched.** When the result reaches the tab's [row limit][ref-row-limit], a sorted table doesn't [page past it][ref-row-limit-paging]. To change which rows the chart shows, set the order with the tab's [**Order & limit**][ref-sorting] button in the workbook.
-
-</Info>
-
-The sort doesn't apply to a table with [grouped rows][ref-row-grouping]. Downloaded CSV files keep the query's order.
+Some tables sort only the rows they have already fetched, and a table with grouped rows can't be sorted on the dashboard. See [Limitations](#limitations).
 
 ## Inspect, discuss or edit a published chart {#chart-menu}
 
@@ -80,7 +79,7 @@ To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a pub
 
 When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] come with it. The tab shows the same slice of data as the chart, so the numbers match.
 
-The carried filters sit in the tab's filter bar, tinted violet, with a **From dashboard** tooltip. They aren't the tab's own filters:
+The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
 
 - They apply to the results on screen and aren't saved to the tab. Publishing the dashboard again doesn't add them to the chart.
 - You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the dashboard's control and open the chart again.
@@ -99,7 +98,7 @@ Only filters are carried. A tab opened this way keeps its own time granularity a
 
 Use **Inspect** to see the query behind a chart, for example to check which filters produced a number. On a published dashboard, choose **Inspect** in the chart's menu (`⋮`). The dialog shows the query with the dashboard's current [control][ref-controls] values and [cross-filters][ref-cross-filtering] applied. Change a filter and open the dialog again to see the query change with it.
 
-In the [dashboard builder][ref-workbooks], **Inspect** is in the chart's gear menu (`⚙`). It shows the query with the values of the controls that apply to the chart.
+In the [dashboard builder][ref-dashboards], **Inspect** is in the chart's gear menu (`⚙`). It shows the query with the values of the controls that apply to the chart.
 
 **Inspect** is for Explorers, Developers and Admins, including users with a custom role whose [Base role][ref-base-role] is Explorer or Developer.
 
@@ -116,39 +115,34 @@ In the [dashboard builder][ref-workbooks], **Inspect** is in the chart's gear me
 Under its title, the dialog lists the filters that reach the chart. The **Query** tab shows the query as **Semantic SQL** and **Generated SQL**, as in a workbook's [SQL panel][ref-inspecting-queries]:
 
 - **Semantic SQL** is shown to everyone who gets **Inspect**.
-- **Generated SQL** is shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission.
-
-{/* TODO: screenshot — the dialog with the Query and Lineage tabs; the images below predate them */}
+- **Generated SQL** is shown only to roles with the [**Query data sources with SQL**][ref-custom-roles-actions] permission.
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-light.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/charts/inspect-dialog-dark.png"
-    alt="Inspect dialog for a filtered chart, with the applied Status filter under the title and the Semantic SQL and Generated SQL tabs"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae996d8f-9777-4cf6-b18a-b75b55eeab96/-/format/auto/-/quality/smart/inspect-dialog-query-light.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/392d1e34-0e48-4738-964f-887d5dc6e869/-/format/auto/-/quality/smart/inspect-dialog-query-dark.png" alt="Inspect dialog of a chart with the Users State is us-tx filter under the title, the Query and Lineage tabs, and the Semantic SQL and Generated SQL tabs" />
 </Frame>
 
-When a chart's query fails on a published dashboard, **Inspect** also appears as a button next to the error, so you can read the query that failed.
+When a chart's query fails on a published dashboard, the chart keeps its menu (`⋮`), so you can still choose **Inspect** there to read the query that failed.
 
-{/* TODO: screenshot — chart on a published dashboard with a failed query, its error and the Inspect button next to it */}
+For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with the **Query data sources with SQL** permission. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
 
-For a chart built on [source SQL][ref-source-sql], the dialog shows the SQL as written, and only to roles with **Access SQL Runner**. Other roles get no **Inspect** on such a chart. Dashboard filters don't apply to source SQL, so the dialog lists none, and it has no **Lineage** tab.
-
-**Inspect** isn't available on Python charts, on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history. In a workbook, the tab's [options menu][ref-inspecting-queries] has **Inspect** too, for a tab with a semantic query.
+**Inspect** isn't available on charts from [Python reports][ref-python-analysis], on [embedded][ref-embedding] dashboards, in printed or PDF dashboards, or in a dashboard's version history. In a workbook, the tab's [options menu][ref-inspecting-queries] has **Inspect** too, for a tab with a semantic query.
 
 ### Trace a chart's lineage {#tracing-a-charts-lineage}
 
 Open the **Lineage** tab of the **Inspect** dialog to see where a chart's numbers come from, from the fields down to the source tables. It has up to four columns:
 
-- **Fields**: the measures, dimensions and time dimensions the query uses, then its filters, colored by kind as in the data pane. A calculated field shows how many of the query's fields it reads.
+- **Fields**: the measures, dimensions and time dimensions the query uses, then its filters. A calculated field shows how many of the query's fields it reads.
 - **Views**: the view the query reads. Hidden when the query reads a cube directly.
 - **Cubes**: the cubes behind the view's fields, or the cube the query reads directly.
-- **Source tables**: the tables each cube reads, under the data source that holds them, colored as in the data source legend of **Generated SQL**. A cube defined with `sql` shows **Custom SQL** when Cube can't read a table from its SQL statement.
+- **Source tables**: the tables each cube reads, under the data source that holds them. A cube defined with `sql` shows **Custom SQL** when Cube can't read a table from its SQL statement.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/14885989-a213-4b4b-a37b-0ab3c398a71c/-/format/auto/-/quality/smart/inspect-dialog-lineage-light.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc9e9def-c3ba-4fb3-98b0-a7e3fb0ceb8c/-/format/auto/-/quality/smart/inspect-dialog-lineage-dark.png" alt="Lineage tab of the Inspect dialog with the Fields, Views, Cubes and Source tables columns, and a filter on Users State" />
+</Frame>
+
+Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
 
 <iframe
   width="100%"
@@ -160,14 +154,18 @@ Open the **Lineage** tab of the **Inspect** dialog to see where a chart's number
   allowFullScreen
 />
 
-Hover a row to highlight its path, or click it to keep the path highlighted. To start from the query, click a field, a view or a cube in **Semantic SQL**: **Lineage** opens with its path highlighted.
-
 When a [pre-aggregation][ref-pre-aggregations] served the query, **Source tables** lists it under **Cube Store**, or under the data source that stores it. Lines to source tables that this run of the query didn't read, such as those a pre-aggregation replaced, are dashed.
 
-- **Open in the data model** on a view or a cube opens its file in the Semantic Model IDE: on your branch in [development mode][ref-dev-mode], otherwise on the main branch. Only roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** [permission][ref-custom-roles-actions] get this button.
-- **Query table** on a source table opens it in [Explore][ref-explore] with a new [source SQL][ref-source-sql] query on that table.
-- Source tables and data sources are shown only to roles with the [**Access SQL Runner**][ref-custom-roles-actions] permission. Other roles see the number of tables instead.
-- A field that the data model no longer has shows a warning that opens the [Content Validator][ref-content-validator].
+From **Lineage**, you can:
+
+- Open a view's or a cube's file in the Semantic Model IDE with **Open in the data model**. It opens on your branch in [development mode][ref-dev-mode], otherwise on the main branch.
+- Open a source table in [Explore][ref-explore] with **Query table**, as a new [source SQL][ref-source-sql] query on that table.
+- Open the [Content Validator][ref-content-validator] from the warning on a field that the data model no longer has.
+
+What you see depends on your role's [permissions][ref-custom-roles-actions]:
+
+- **Open in the data model** is only for roles with the **View data model**, **Edit data model** or **Edit data model on dev branches** permission.
+- Source tables and data sources are shown only to roles with the **Query data sources with SQL** permission. Other roles see the number of tables instead.
 
 ## Rename or hide a chart's title {#title}
 
@@ -175,13 +173,25 @@ A chart's title is the name of its workbook tab. To rename the chart, rename the
 
 To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the builder. Hide it when the chart already makes its subject clear, or when a [text widget][ref-text] next to it gives the heading. **Show title** in the same menu brings it back. The published dashboard shows the change once you publish.
 
-{/* TODO: screenshot — a chart's gear menu in the dashboard builder with Edit in workbook, Inspect, Controls mapping, Reset sort, Hide title and Remove chart */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1c20c49f-9612-4adc-8e3b-783e12fcc07a/-/format/auto/-/quality/smart/chart-gear-menu-hide-title-light.png" alt="Gear menu of a chart in the dashboard builder with Hide title" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/71babef1-930e-408a-b00f-94e74ba3a8a6/-/format/auto/-/quality/smart/chart-gear-menu-hide-title-dark.png" alt="Gear menu of a chart in the dashboard builder with Hide title" />
+</Frame>
 
 ## Limitations
 
+- **Some tables sort only the rows they have fetched** when you sort them on the dashboard. Their downloaded CSV files keep the query's order. These are:
+  - a table with a dimension in **Columns** of its pivot, or with **Measures** in **Rows**;
+  - a table whose query has a [pivot][ref-pivoting] in the **Results** table, a [period comparison][ref-period-comparison] or [fills in missing rows][ref-fill-missing-rows];
+  - a table from a [Source SQL tab][ref-source-sql];
+  - a table from a [Python report][ref-python-analysis].
+
+  To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
+- **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
 [ref-tab-names]: /docs/explore-analyze/workbooks#tab-names
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
@@ -197,6 +207,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-pivoting]: /docs/explore-analyze/workbooks/querying-data#pivoting
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs
@@ -210,3 +221,6 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-row-limit-paging]: /docs/explore-analyze/charts/chart-types/table#pagination
 [ref-sorting]: /docs/explore-analyze/workbooks/querying-data#sorting
 [ref-row-grouping]: /docs/explore-analyze/charts/chart-types/table#row-grouping
+[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-fill-missing-rows]: /docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows
+[ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis

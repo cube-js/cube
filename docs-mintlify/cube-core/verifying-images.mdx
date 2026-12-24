@@ -19,11 +19,11 @@ distribute: the signing certificate is issued to the GitHub Actions workflow run
 and every signature is recorded in the public [Rekor][link-rekor] transparency
 log.
 
-Images from v1.8.36 on carry attestations: release images of
+Cube publishes attestations for `cubejs/cube:dev`, `cubejs/cubestore:edge` and
+[release images from v1.8.36 on](#verify-an-image) of
 [`cubejs/cube`][link-dockerhub-cube] and
-[`cubejs/cubestore`][link-dockerhub-cubestore], their `-jdk` and `-non-avx`
-variants, `cubejs/cube:dev` and `cubejs/cubestore:edge`. Earlier releases, v1.6
-LTS releases included, have none and fail verification.
+[`cubejs/cubestore`][link-dockerhub-cubestore], including the `-jdk` variants of
+`cubejs/cube` and the `-non-avx` variants of `cubejs/cubestore`.
 
 ## Prerequisites
 
@@ -36,26 +36,27 @@ LTS releases included, have none and fail verification.
 
 ## Verify an image
 
-Verify a version tag, such as `v1.8.41`: the check pins the Git tag the image was
-built from. Minor and major tags, `latest`, `jdk` and `non-avx` move as new releases
-are published, so verify the version tag the image points to. Read that version from
-the label of the image you pulled:
+Verify the version tag your image points to, such as `v1.8.41`, and pin the Git
+tag it was built from with `--source-ref`. For a `-jdk` or `-non-avx` image, keep
+the suffix on the image tag only. For example, if `cubejs/cube:v1.8-jdk` has the
+label `v1.8.41`, verify `cubejs/cube:v1.8.41-jdk` with
+`--source-ref refs/tags/v1.8.41`. These images cover `linux/amd64` only. Verify
+them by tag. To verify one by digest, see [Limitations](#limitations).
+
+Minor tags, `latest`, `jdk` and `non-avx` move as new releases are published.
+Read the version your image points to from its label, which has no `-jdk` or
+`-non-avx` suffix:
 
 ```bash
-docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' cubejs/cube:latest
+docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.version" }}' cubejs/cube:v1.8-jdk
 ```
 
 ```text
 v1.8.41
 ```
 
-The label has no `-jdk` or `-non-avx` suffix. Add your image's suffix back to the
-image tag, but not to the Git ref: for `cubejs/cube:v1.8-jdk`, a label of `v1.8.41`
-means you verify `cubejs/cube:v1.8.41-jdk` with `--source-ref refs/tags/v1.8.41`.
-
-If it prints a v1.6 version, the image is an LTS patch release and has no
-attestations: major tags, `latest`, `jdk` and `non-avx` move to LTS patch releases
-too.
+Images before v1.8.36, v1.6 LTS releases included, have no attestations and fail
+verification. To verify your image, upgrade to v1.8.36 or later.
 
 <Tabs>
   <Tab title="GitHub CLI">
@@ -98,11 +99,11 @@ too.
   </Tab>
 </Tabs>
 
-For other images, pin the workflow and the Git ref from this table.
+For `cubejs/cube:dev` and `cubejs/cubestore:edge`, pin the workflow and the Git
+ref from this table instead.
 
-| Images | `--signer-workflow` | `--source-ref` |
+| Image | `--signer-workflow` | `--source-ref` |
 | --- | --- | --- |
-| Releases of `cubejs/cube` and `cubejs/cubestore`, `-jdk` and `-non-avx` included | `cube-js/cube/.github/workflows/publish.yml` | `refs/tags/vX.Y.Z` |
 | `cubejs/cube:dev` | `cube-js/cube/.github/workflows/master.yml` | `refs/heads/master` |
 | `cubejs/cubestore:edge` | `cube-js/cube/.github/workflows/rust-cubestore-master.yml` | `refs/heads/master` |
 
@@ -131,8 +132,7 @@ scanner:
     ```
   </Tab>
   <Tab title="cosign">
-    cosign prints the attestation with the SBOM encoded in Base64, so decode it
-    with `jq` and `base64`:
+    Decode the payload with `jq` and `base64`:
 
     ```bash
     cosign verify-attestation cubejs/cube:vX.Y.Z \
@@ -153,15 +153,10 @@ image's SBOM its Debian packages. Neither lists Rust crates (see
 
 ## Verify the image for one platform
 
-Release tags of `cubejs/cube` and `cubejs/cubestore`, and `cubejs/cubestore:edge`,
-cover both `linux/amd64` and `linux/arm64`, and each platform's image carries its own
-provenance and SBOM. To verify the image your `linux/arm64` nodes run, or read its
+Release tags of `cubejs/cube` and `cubejs/cubestore` without a suffix, and
+`cubejs/cubestore:edge`, cover both `linux/amd64` and `linux/arm64`, and each
+platform's image carries its own provenance and SBOM. To verify the image your `linux/arm64` nodes run, or read its
 SBOM, verify it by its digest.
-
-`-jdk` and `-non-avx` tags cover `linux/amd64` only. Their attestations are on the
-digest the tag points to, which `docker buildx imagetools inspect` prints on its
-`Digest:` line. The `linux/amd64` image's digest has none and fails with
-`HTTP 404: Not Found`, so verify them by tag, as in [Verify an image](#verify-an-image).
 
 List the platform digests:
 
@@ -259,6 +254,10 @@ without reaching GitHub or Sigstore.
 
 ## Limitations
 
+- The `-jdk` and `-non-avx` images have no attestations on the digest of their
+  `linux/amd64` image, so verifying that digest fails with `HTTP 404: Not Found`.
+  Verify them by tag, or by the digest their tag points to, which
+  `docker buildx imagetools inspect` prints on its `Digest:` line.
 - The SBOMs don't list the Rust crates compiled into Cube and Cube Store. A Cube
   image's SBOM shows them only as the npm packages `@cubejs-backend/native` and
   `@cubejs-backend/cubestore`. Read them from the `Cargo.lock` files in the

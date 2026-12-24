@@ -1,6 +1,6 @@
 ---
 title: Generated cubes
-description: Know what dbt pull generates from each dbt model, build your own measures and views on top, and keep your changes when the next pull runs.
+description: Know what dbt pull generates from your dbt models, build your own measures and views on top, and keep your changes when the next pull runs.
 ---
 
 <Note>
@@ -9,17 +9,17 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-[dbt pull](/docs/integrations/dbt) turns each dbt model into one cube file. Use
-this page to check what a pull made of your project, to fix a cube that points
-at the wrong table, and to add your own semantics on top in a way the next pull
-doesn't undo.
+[dbt pull](/docs/integrations/dbt) turns your dbt models into cube files. Use this
+page to check what a pull made of your project, to fix a cube that points at the
+wrong table, and to add your own semantics on top in a way the next pull doesn't
+undo.
 
 ## What gets generated
 
 A pull converts dbt models, their columns, their relationships and, if you
 [turn it on](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics),
-simple dbt metrics. For each model, including models from installed dbt
-packages, it writes one `.yml` file with one cube:
+simple dbt metrics. For each model it pulls, including models from installed
+dbt packages, it writes one `.yml` file with one cube:
 
 - **Name and title:** the cube is named `<name prefix><model name>`, and titled
   `<title prefix><model alias or name>`.
@@ -30,10 +30,30 @@ packages, it writes one `.yml` file with one cube:
   in dbt's manifest, so it gets no dimension; document it in dbt to get one.
 - **Measures, primary key, joins and visibility,** described below.
 
-The pull skips models named `metricflow_time_spine`, and all sources, seeds and
-snapshots. Each file starts with a header that says it's generated, because the
-next pull overwrites it (see [Build on top of the generated
+The pull skips models named `metricflow_time_spine`, ephemeral models, and all
+sources, seeds and snapshots. dbt inlines an
+[ephemeral](https://docs.getdbt.com/docs/build/materializations#ephemeral) model
+into the models that use it, so there's no table for a cube to read.
+
+Each file starts with a header that says it's generated, because the next pull
+overwrites it (see [Build on top of the generated
 cubes](#build-on-top-of-the-generated-cubes)).
+
+### Versioned models
+
+A [versioned model](https://docs.getdbt.com/docs/mesh/govern/model-versions)
+gets one cube, named after the model, such as `dbt_dim_customers`. Its
+`sql_table` is the latest version's relation, the one `ref('dim_customers')`
+resolves to. Every other version, older or a prerelease above
+`latest_version`, gets no cube.
+
+When you make a newer version the latest in dbt, the next pull points the same
+cube at it, unless your [Model
+selector](/docs/integrations/dbt/pull-settings#change-pull-options) names the older
+version. Cubes and views built on the cube keep working, as long as the new
+version has the columns they use. An imported dbt metric whose semantic model
+still uses the older version loses its measure (see [Import dbt semantic
+metrics](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics)).
 
 ### Dimension types
 
@@ -93,6 +113,8 @@ from the data source's connection, so the database part comes from there:
 - On **Databricks**, it's the catalog in the deployment's
   `CUBEJS_DB_DATABRICKS_CATALOG` environment variable, or `hive_metastore` when
   it's not set.
+- On **Trino**, it's the **Catalog** from the connection form unless you
+  override it with `CUBEJS_DB_PRESTO_CATALOG`.
 
 ### Models in several schemas
 
@@ -152,18 +174,21 @@ Each pull makes the output folder match your current dbt project:
 
 - It overwrites the files of the models it pulls.
 - It deletes every other file directly in the output folder, including files you
-  added there yourself. The exception is a model outside a **Model selector** or
-  **Only pull marts** scope that's still in dbt: its file stays.
+  added there yourself. The exception is a model that a **Model selector** or
+  **Only pull marts** leaves out: its file stays as long as the model is in dbt.
+  A model you made ephemeral loses its file even when the pull leaves it out.
 - It never touches subfolders of the output folder or files elsewhere, which
   lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
   pull into folders of their own.
 
-`cube dbt generate` writes files but deletes none, so remove the cubes of deleted
-models yourself. Changing **Path** leaves the files in the old folder; delete
-them yourself too.
+Changing **Path** leaves the files in the old folder; delete them yourself.
 Changing **Name prefix** renames every cube and its file, so the next pull
 deletes the old files and writes new ones. Update the cubes and views that
 reference the old names.
+
+`cube dbt generate` writes files but deletes none, so delete the files it no
+longer generates yourself: the cubes of models you deleted, renamed or made
+ephemeral, and the old files after you change **Name prefix**.
 
 ## Troubleshooting
 
@@ -190,6 +215,20 @@ See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection).
 - **One cube is wrong:** check that model's `+schema` and `+database` in dbt.
 - **Databricks cubes use `hive_metastore`:** set `CUBEJS_DB_DATABRICKS_CATALOG` to
   the Unity Catalog catalog your models are in.
+
+### A pull from the Git source uses the wrong Trino catalog {#a-git-pull-uses-the-wrong-trino-catalog}
+
+The pull takes the catalog from `CUBEJS_DB_PRESTO_CATALOG` or, if it's unset,
+from **Catalog** in the data source's connection form. Change the one in effect
+to the catalog that holds your production models, then pull again.
+
+Check your other cubes before you change it, because queries use the same
+catalog. A `sql_table` without a catalog, such as `sales.orders`, resolves in
+the new one. To keep a cube on its old catalog, such as `iceberg`, prefix its
+table: `sql_table: iceberg.sales.orders`. With an
+[export bucket](/admin/connect-to-data/data-sources/trino#export-bucket), Cube
+writes temporary export tables to the new catalog, so check that the
+pre-aggregation schema exists there.
 
 ### A query can't join two cubes in one direction
 

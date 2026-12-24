@@ -80,8 +80,10 @@ schedule's [control values][ref-control-values] and
 other control, so it reads the data the notification's screenshot shows. As on
 the dashboard, a cross-filter doesn't filter the chart it comes from. For
 example, if the Status filter defaults to completed orders and the schedule
-clears it, the alert reads orders of every status. After you republish the
-dashboard or change a default, the next check uses the new version.
+clears it, the alert reads orders of every status, unless the filter is
+[required][ref-required-filters], which puts it back on completed orders.
+After you republish the dashboard or change a default, the next check uses the
+new version.
 
 **The last complete period.** On a chart with a time dimension, the alert
 skips the period still in progress, and any later periods the data holds. A
@@ -91,7 +93,9 @@ granularity the chart is drawn with, so a
 period the alert reads.
 
 **The owner's access.** The check runs once per run, with the data access of
-the alert's owner, the person who created it.
+the alert's owner: the person who created it, unless a
+[workbook transfer][ref-transfer-ownership] or an admin
+[handing over that person's content][ref-transfer] moved it to someone else.
 
 ## Comparing with previous checks
 
@@ -167,8 +171,7 @@ a task's page and its row menu on the **Tasks** tab:
   check** stay as they were.
 - **Check condition** checks the condition now, as a scheduled run would, and
   notifies only if the condition starts to hold. The result shows in **Last
-  check** when the run ends, which can take a few minutes. On a paused
-  dashboard alert, see [Limitations](#limitations).
+  check** when the run ends, which can take a few minutes.
 
 <Frame>
   <img
@@ -292,7 +295,7 @@ example:
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
 To pause an alert for everyone, turn off its switch. A dashboard alert needs
-**Edit** or **Manage** permission on the workbook. A task's switch is in its
+**Can edit** or **Full access** on the workbook. A task's switch is in its
 row on the **Tasks** tab, and its creator, admins, and users with **Manage all
 scheduled tasks** can turn it off. To stop only your own emails,
 [unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
@@ -318,15 +321,10 @@ don't run. They run again when you restore it.
 ## Find alerts from chat {#managing-alerts-from-chat}
 
 Ask the agent in [Analytics Chat][ref-chat] which alerts are on a dashboard.
-With **Edit** or **Manage** permission on its workbook, you can also ask the
+With **Can edit** or **Full access** on its workbook, you can also ask the
 agent to delete one. See
 [Find schedules from chat](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat)
 for who can ask.
-
-## Limitations
-
-- On a paused dashboard alert, **Check condition** notifies each time it
-  finds the condition met, not only when the condition starts to hold.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
@@ -335,6 +333,9 @@ for who can ask.
 [ref-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-added-controls]: /docs/explore-analyze/dashboard-deliveries#added-controls
 [ref-schedule-cross-filters]: /docs/explore-analyze/dashboard-deliveries#cross-filters
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-time-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
 [ref-trash]: /docs/organize-content/trash
+[ref-transfer-ownership]: /docs/organize-content/sharing#transferring-ownership
+[ref-transfer]: /admin/users-and-permissions/manage-users#transfer-content

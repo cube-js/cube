@@ -1,5 +1,5 @@
 ---
-description: Configure the agent that ships with every Cube deployment as code — its model, runtime, views, memory, query timeout and starter prompts.
+description: Configure the agent that ships with every Cube deployment as code — its model, runtime, views, memory, query timeout and starter prompts — and restrict the models agents can use.
 title: Overview
 ---
 
@@ -12,16 +12,16 @@ prompts users see. [Rules](/admin/ai/rules),
 live in the same place.
 
 This page covers the single agent every deployment has, called **Auto**. To run
-several agents in one deployment, see [Multi-agent](/admin/ai/multi-agent).
+several agents in one deployment, see [Multi-agent](/admin/ai/multi-agent). To
+limit every agent in your account to models you approve, see
+[Restricting models](#restricting-models).
 
 ## Agent configuration
 
 Agent configuration lives in the `agents/` directory of your data model
 repository, next to your cubes and views. It's on for every deployment on Cube
 1.6.38 or later. On Cube 1.6.5 to 1.6.37, turn it on by setting the
-`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`. Also set it
-to `true` explicitly if users certify queries from chat (see
-[Limitations](#limitations)).
+`CUBE_CLOUD_AGENTS_CONFIG_ENABLED` environment variable to `true`.
 
 To turn it off, set the variable to `false`: the agent then ignores the
 `agents/` directory. To read the configuration from a directory other than
@@ -51,7 +51,7 @@ The agent reads this configuration from the data model of its deployment. In
 development branch, so you can try a change before you merge it.
 
 In a [multi-agent setup](/admin/ai/multi-agent), **Admin → Agents** and
-**Admin → Spaces** show the properties each agent and space has in the
+**Admin → Agent spaces** show the properties each agent and space has in the
 configuration, read-only. To change one, edit the configuration. Admin sets
 only what the configuration doesn't hold, such as a space's
 [scope](/admin/ai/multi-agent#space-scope).
@@ -82,7 +82,7 @@ spelling against the table below.
 | `llm` | string or object | `auto` | The [LLM](#llm): `auto`, a predefined model name, or a [BYOM](/admin/ai/bring-your-own-model) reference. |
 | `small_llm` | string or object | `auto` | The [small LLM](/admin/ai/bring-your-own-model#small-llm) for short tasks: `auto`, `claude-haiku-5-5`, `gpt-6-luna`, or a BYOM reference. |
 | `embedding_llm` | string or object | `auto` | The [embedding model](#embedding-models): `auto`, a predefined model name, or a BYOM reference. |
-| `runtime` | string | `plain` | The [runtime](#runtime): `plain` or `reasoning`. |
+| `runtime` | string | `plain` | The [runtime](#runtime): `plain`, `reasoning` or `chassis`. |
 | `accessible_views` | array | _all views_ | Views the agent searches when it answers. Omitted or empty means all views. This guides the agent and isn't a security control: use [access policies](/docs/data-modeling/data-access-policies) to restrict data. |
 | `memory_mode` | string | `space` | How the agent [remembers](#memory) past chats: `space`, `user` or `disabled`. |
 | `query_timeout_seconds` | integer | _none_ (120 seconds in chat) | The [query timeout](#query-timeout) for the agent's SQL queries, from `1` to `600` seconds. |
@@ -132,6 +132,8 @@ To pin a model, set `llm` to one of these names:
 - `gpt_5_6_terra`
 - `gpt_6_astra`
 - `gpt_6_1_sol`
+- `gpt_6_2_sol`
+- `gpt_6_3_astra`
 - `o3`
 - `o4_mini`
 
@@ -153,12 +155,183 @@ pin one, set `embedding_llm` to
 Memories saved with one embedding model aren't found with another, so changing
 `embedding_llm` starts the agent's memory over.
 
+## Restricting models
+
+You can limit agents to models you approve, for example to keep them on models
+your company has cleared for its data, or to stop a development branch from
+switching an agent to a model nobody reviewed. The restriction covers every
+deployment, branch, chat, eval and automation in your account, and the
+[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
+of chat history export. It's available on every plan.
+
+{/* TODO: video — restrict agents to approved models in Admin → Models (GTM-316) */}
+
+### Approve models
+
+**Admin → Models** lists the models you can approve, on the **LLM** and
+**Small LLM** tabs: the models Cube hosts and
+[your own models](/admin/ai/bring-your-own-model). `auto` has no row, because it picks
+a model rather than being one (see
+[How models are checked](#how-models-are-checked)). Embedding models aren't
+restricted, so the **Embedding** tab has no approval.
+
+Under **Model access**, choose which models agents can run on:
+
+- **All models**, the default: an agent runs on any model its configuration
+  names.
+- **Approved only**: an agent runs only on a model you approved.
+
+Choosing **Approved only** approves every listed model, so only an agent on a
+model the page doesn't list stops working (see [Limitations](#limitations)).
+To change the list, select models and click **Remove approval** or
+**Approve**. **Remove approval** is unavailable when it would leave no LLM
+approved, because every agent needs one. An approved LLM of your own counts.
+`auto` can't run on your own models, so before you leave only your own models
+approved, see [Approve only your own models](#approve-only-your-own-models). A
+model added later, by Cube or by you, starts unapproved.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/fb1d4641-ddd2-4d38-9b87-450b26545ae3/-/format/auto/-/quality/smart/admin-models-approved-only-light.png"
+    alt="Admin → Models on Approved only, with the Status column, two models selected and the Approve and Remove approval buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/2324cd41-174f-4c76-ba2b-55f34a076562/-/format/auto/-/quality/smart/admin-models-approved-only-dark.png"
+    alt="Admin → Models on Approved only, with the Status column, two models selected and the Approve and Remove approval buttons"
+  />
+</Frame>
+
+To lift the restriction, choose **All models** and confirm with
+**Allow all models**. This clears your list of approved models: choosing
+**Approved only** again starts from every listed model.
+
+### How models are checked
+
+Cube checks the model each time an agent runs a task, so an unapproved model
+on a development branch doesn't stop the data model from compiling:
+
+- An `llm` set to a model name or to one of your own models needs that model
+  approved.
+- An `llm` on [`auto`](#llm) runs only on an approved model that Cube hosts,
+  never on one of your own. Cube takes the model `auto` would pick for the
+  task if you approved it, then `claude_5_5_sonnet`, then another approved
+  hosted LLM. It never falls back to `claude_4_sonnet`, `claude_4_5_sonnet`,
+  `gpt_5` or a `claude_3_*` model.
+- A [small LLM](/admin/ai/bring-your-own-model#small-llm) on `auto` needs no
+  approval of its own when the agent's LLM is one of your own models.
+- With a hosted LLM, a small LLM on `auto` runs on the hosted small LLM that
+  [matches the LLM](/admin/ai/bring-your-own-model#small-llm) if you approved
+  it, otherwise on another approved hosted small LLM.
+- Any other small LLM needs its own approval on the **Small LLM** tab.
+
+A chat, eval or other agent task on a model that isn't approved fails with
+"The model `<model>` is not allowed by your administrator. Ask them to allow
+it, or pick an allowed model." The `<model>` is the value from the
+configuration: a model name such as `claude_5_opus`, or `byom:<id>` for one
+of your own models. To fix it, approve the model or change the agent's
+configuration to an approved one.
+
+When `auto` finds no approved hosted model it can run on, the task fails with
+"Auto cannot find an approved hosted model. Ask your administrator to approve
+one or choose an approved model." To fix it, on the **LLM** tab, approve
+`claude_5_5_sonnet` or another hosted LLM that `auto` falls back to. For a small
+LLM, the message is "Auto cannot find an approved small model. Ask your
+administrator to approve one." To fix it, on the **Small LLM** tab, approve
+`claude-haiku-5-5` or `gpt-6-luna`. Either way, you can instead
+[take the agent off `auto`](#approve-only-your-own-models).
+
+### Approve only your own models
+
+To keep agents off the models Cube hosts, take every agent off `auto`, which
+runs only on hosted models. Under **Approved only**, in this order:
+
+1. Approve the
+   [models of your own](/admin/ai/bring-your-own-model#assigning-a-model-to-an-agent)
+   that agents will use, on the **LLM** and **Small LLM** tabs. A model you
+   added after choosing **Approved only** starts unapproved, and an agent you
+   point at it before you approve it fails.
+2. Set `llm` on every agent in every deployment of your account to one of
+   those models. Each deployment has its own agent configuration. Leave each
+   agent's `small_llm` on `auto`, or set it to one of your own models of type
+   **Small LLM**.
+3. In a [multi-agent setup](/admin/ai/multi-agent), Auto runs on `auto`, so
+   set a default agent and turn off **Let users choose Auto**, as
+   [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
+   describes.
+4. Remove approval from the hosted models. If you redact exported chats, keep
+   the redaction model approved, as described below. **Remove approval** is
+   available for the last hosted LLM only once one of your own LLMs is
+   approved.
+
+Approval doesn't cover [embedding models](#embedding-models), so agents still
+search memories and other context with Cube's built-in one. To keep those
+calls on your provider too, set `embedding_llm` to one of your own embedding
+models. This starts the agent's memory over.
+
+Approval does cover the
+[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
+of chat history export, and every redaction model is one Cube hosts. If you
+redact exported chats and remove approval from the redaction model, Cube
+exports every turn with its prompt, answer, SQL, query titles and errors
+replaced by `[REDACTED]`. Keeping the redaction model approved keeps the
+redaction working, and also lets agents use it.
+
+### Set the list from the CLI or API
+
+The list you send replaces the current one, so to change one entry, read
+`allowedAgentModels` from the current settings and send the whole list back
+with your change. A non-empty list is **Approved only**, and an empty list is **All models**. Each
+entry is a hosted [`llm`](#llm) or
+[`small_llm`](/admin/ai/bring-your-own-model#small-llm) name, or `byom:<id>`
+for one of your own models. The `<id>` is in the **ID** column of
+**Admin → Models**.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube tenant settings
+cube tenant update --data '{"allowedAgentModels": ["claude_5_5_sonnet", "claude-haiku-5-5", "byom:12"]}'
+```
+
+See [`tenant settings`](/reference/cli/administration#tenant-settings) and
+[`tenant update`](/reference/cli/administration#tenant-update).
+
+</Tab>
+<Tab title="API">
+
+Read `allowedAgentModels` from
+[Get tenant settings](/api-reference/tenant-settings/get-tenant-settings), then
+send the list to
+[Update tenant settings](/api-reference/tenant-settings/update-tenant-settings):
+
+```json
+{
+  "allowedAgentModels": ["claude_5_5_sonnet", "claude-haiku-5-5", "byom:12"]
+}
+```
+
+</Tab>
+</Tabs>
+
+A model name Cube doesn't host, or one you [can't approve](#limitations),
+returns `400`. A `byom:<id>` entry isn't checked against your models, so an ID
+that matches none approves nothing.
+Leave out `auto`: Cube accepts it but approves no model with it, and
+**Admin → Models** removes it the next time you change the list there.
+
 ## Runtime
 
-The runtime decides how the agent works through a question:
+The `runtime` property picks how the agent answers:
 
 - `plain`, the default, is optimized for speed and cost.
 - `reasoning` spends more time thinking before it answers.
+- `chassis`, on Cube 1.8.45 or later, succeeds `plain` and `reasoning`. It
+  places each
+  [result card](/docs/explore-analyze/analytics-chat#reading-a-query-result) in
+  the paragraph of the answer that discusses it.
 
 ```yaml agents/config.yml
 runtime: reasoning
@@ -201,7 +374,7 @@ The timeout also applies to:
 - the data that [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
   in chat loads. Without the property, it gets 120 seconds and no retry.
 - SQL that an MCP client runs with the [MCP server](/docs/integrations/mcp-server)'s
-  `runQuery` tool. Without the property, it gets 300 seconds. `runQuery` uses
+  `run_query` tool. Without the property, it gets 300 seconds. `run_query` uses
   the timeout of the agent
   [pinned for the session](/docs/integrations/mcp-server/tools#pin-an-agent-for-the-session),
   or else of the deployment's
@@ -248,17 +421,15 @@ suggestions:
 
 ## Limitations
 
-- In chat, **Certify** saves a query to `agents/certified_queries/` only when
-  the deployment sets `CUBE_CLOUD_AGENTS_CONFIG_ENABLED` to `true` explicitly.
-  Without the variable, a chat with Auto shows no **Certify**. In a multi-agent
-  setup, admins see it on agents other than Auto, and it saves the query to the
-  agent's space in Cube. An agent whose space is linked to the configuration
-  doesn't use queries certified this way.
-- Auto's `auto` space has no space page in **Admin → Spaces**, so you can't
-  delete Auto's memories in Cube. Every deployment of your account shares that
-  space. To keep Auto in a deployment from using them, set
-  `memory_mode: disabled` at the root of `agents/config.yml` in that
-  deployment. In a multi-agent setup, Auto takes no properties: set a default
-  agent and turn off **Let users choose Auto**, as
-  [Default agent and Auto](/admin/ai/multi-agent#default-agent-and-auto)
-  describes.
+- Auto's `auto` space has no page in **Admin → Agent spaces**, so you can't
+  delete its query memories, which every deployment of your account shares.
+  To keep Auto from using them, see
+  [Memories](/admin/ai/memory-isolation#limitations).
+- `gpt_4_1_mini` and `gpt_5_mini` aren't listed in **Admin → Models**, and
+  the API refuses them in `allowedAgentModels`, so you can't approve them.
+  Under [Approved only](#approve-models), an agent with `llm` set to either
+  fails. Pick a listed model instead.
+- `gpt_5` isn't listed in **Admin → Models** for most accounts, so choosing
+  **Approved only** doesn't approve it. To approve it, read the current list
+  and send it back with `gpt_5` added,
+  [through the CLI or API](#set-the-list-from-the-cli-or-api).

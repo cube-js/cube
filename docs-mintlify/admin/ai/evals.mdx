@@ -86,10 +86,10 @@ questions from the queries people run most on your deployment.
 The **Questions** tab shows how Cube read the question files on the branch you
 have open. Use it to check each question's ground truth **Type** (`sql` or
 `certified_query`), the **Ground truth** itself, the **Check** grader, the
-**Space**, and the **File** that defines the question. After you save a change
-to a question file, click **Refresh** to reload the list.
+**Agent space**, and the **File** that defines the question. After you save a
+change to a question file, click **Refresh** to reload the list.
 
-{/* TODO: screenshot — Questions tab with the question list, its Type, Ground truth, Check, Space and File columns, and the Refresh button */}
+{/* TODO: screenshot — Questions tab with the question list, its Type, Ground truth, Check, Agent space and File columns, and the Refresh button */}
 
 ## Running an eval {#running-an-eval}
 
@@ -145,10 +145,21 @@ Click **Run**. The run continues in the background, and the list on the
 | **Last updated** | When the run finished, or when it started if it's still in progress. |
 
 Click a run to see its results. To remove a run and its results, select
-**Delete run** in its row's menu. The run is deleted right away, with no
-confirmation.
+**Delete run** in its row's menu, then select **Delete run** again in the
+confirmation dialog. A deleted run can't be restored.
 
-{/* TODO: screenshot — Evals tab with the eval run list, a run's description and lock icon under Eval run, and the Run eval button */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/82fdf93e-67a6-48aa-958a-cf87e573d8af/-/format/auto/-/quality/smart/eval-runs-delete-run-light.png"
+    alt="Evals tab with two eval runs, one with a lock icon and the description EMEA sales team and one with the description baseline, a row's menu open on Delete run, and the Run eval button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/ab0fafae-6a7c-4eef-939a-e714c5d599f8/-/format/auto/-/quality/smart/eval-runs-delete-run-dark.png"
+    alt="Evals tab with two eval runs, one with a lock icon and the description EMEA sales team and one with the description baseline, a row's menu open on Delete run, and the Run eval button"
+  />
+</Frame>
 
 ### Running an eval under a security context {#running-an-eval-under-a-security-context}
 
@@ -174,11 +185,21 @@ agent at its root, first move it into an `agents` list with a space, as
 described in
 [What changes from the single-agent setup](/admin/ai/multi-agent#what-changes-from-the-single-agent-setup).
 
-Passing a security context requires the **Edit deployment**
+To pass a security context, you need the **Edit deployment**
 (`DeploymentUpdate`) or **Manage deployments (account-wide)**
-(`DeploymentsManage`) permission, or the admin role, and only an admin can set
-its `cubeCloud` key. The CLI and API reject a run that breaks either rule with
-`403`. Under `cubeCloud`, only `groups` and `userAttributes` take effect.
+(`DeploymentsManage`) permission, or the admin role. Without one, Cube refuses
+the run. It also refuses a run whose context it can't apply exactly as you
+passed it, so a run never shows results for a context it didn't use. It
+refuses a context with:
+
+- a `cubeCloud` key, unless you're an admin;
+- a key under `cubeCloud` other than `groups` and `userAttributes`, or
+  `cubeCloud.userAttributes.email`;
+- the reserved `cubeCloudScope` claim, or `scope` next to other keys.
+
+When Cube refuses a run, an error message after **Run** says why, and no run is
+added to the list. The CLI and API answer `403` with the reason. A context with
+only `scope` in it counts as no context, and the run uses your own.
 
 ### Run evals from CI {#run-evals-from-ci}
 
@@ -199,6 +220,8 @@ To set up the workflow:
    **View data model** (`SchemaRead`) or **Edit data model** to read runs and
    results (see
    [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
+   To [run under a security context](#running-an-eval-under-a-security-context),
+   the owner also needs the access that section lists.
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
    `CUBE_API_URL` variable, and the deployment ID, which
    `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.

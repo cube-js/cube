@@ -1,20 +1,45 @@
 ---
 title: Filters
-description: Add a filter to a dashboard, choose the value it opens on, and control what its value list shows.
+description: Add a filter to a dashboard, choose the value it opens on, and control what viewers can pick.
 ---
 
-Filters let viewers narrow down the data shown on the dashboard. In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and choose **Filter**. The new filter is added in an unconfigured state — click **Configure filter** (or open the filter's settings menu) to pick a semantic view and a dimension.
+A filter lets viewers narrow the data on a dashboard to the values they pick,
+such as one region or last month.
 
-## Operators by dimension type
+To add one, open the **Controls** menu in the toolbar of the [dashboard
+builder][ref-workbooks] and choose **Filter**. Then click **Configure filter**
+on the new filter and pick a semantic view and a dimension. To change these and
+the other options later, open the filter's settings: choose **Edit control** in
+the filter's menu.
 
-The available operators depend on the type of the underlying dimension:
+{/* TODO: screenshot — the toolbar's Controls menu open on Filter, and a new filter with Configure filter */}
+
+## Choose an operator {#operators-by-dimension-type}
+
+The operator decides how a filter matches its values, such as `is` for exact
+values or `contains` for part of a text. Viewers pick it in the filter's
+operator menu. The operators a filter offers depend on the type of its
+dimension:
 
 | Dimension type | Operators |
 |---|---|
 | **String** | `is`, `is not`, `contains`, `not contains`, `starts with`, `not starts with`, `ends with`, `not ends with`, [`top`, `bottom`](#top-n-and-bottom-n), `is null`, `is not null`, `is empty`, `is not empty` |
 | **Number** | `is`, `is not`, `greater than`, `greater than or equal`, `less than`, `less than or equal`, [`top`, `bottom`](#top-n-and-bottom-n), `is null`, `is not null` |
-| **Boolean** | `is` — no operator menu; the value picker's `is true` and `is false` set it |
-| **Time** | `is`, `is not`, `in the month`, `not in the month`, `in the quarter`, `not in the quarter`, `in the year`, `not in the year`, `after`, `after or on`, `before`, `before or on`, `between`, `is null`, `is not null` |
+| **Boolean** | `is`, set with the `is true` or `is false` picker |
+| **Time** | `is`, `is not`, `after`, `after or on`, `before`, `before or on`, `between`, `is null`, `is not null`. `is`, `is not` and `between` also take a [whole week, month, quarter or year](#whole-periods). |
+
+## Filter by a date or a date range {#time-values}
+
+You pick a time filter's value in a popover with three tabs and a search
+field:
+
+- **Presets** lists common values, such as **Last month** or **Year to
+  date**, each with its dates. Click one to apply it. To find one, type its
+  name or a short form, such as `mtd`, `ytd` or `7d`.
+- **Relative** offers values for one unit, from days to years, such as
+  **Past 3 months** or **Next 2 weeks**. Set the number, then click **Apply**.
+- **Fixed** picks calendar dates, or a [whole week, month, quarter or
+  year](#whole-periods). Click **Apply**.
 
 <iframe
   width="100%"
@@ -26,53 +51,183 @@ The available operators depend on the type of the underlying dimension:
   allowFullScreen
 />
 
-A time filter's *value* is picked in one popover, shared by the workbook filter and the dashboard filter. It has a search field and three tabs. It opens on the tab that the applied value came from. A value set elsewhere, such as a default or a URL parameter, opens on **Relative** if only that tab offers it, and on **Presets** otherwise, where a value that isn't a preset is listed above the presets:
+Values from **Presets** and **Relative** are [relative date
+values][ref-relative-date-values], such as `start of 1 month ago`. They resolve
+again every time the query runs, so a dashboard on **Last month** always shows
+the last month. On a time dimension with [custom granularities][ref-granularities],
+the popover offers only the **Fixed** tab, because relative values follow the
+Gregorian calendar.
 
-- **Presets** lists common values, each with its dates. Click one to apply it. Type in the search field to filter the list by name or by a short form such as `mtd`, `ytd` or `7d`. Then use ↑, ↓ and Enter to pick one.
-- **Relative** lists the options for one unit, from days to years, each with its dates. Set the number where an option has one, then click **Apply**.
-- **Fixed** picks calendar dates. Click **Apply**, or close the popover to apply the typed dates.
+`between` picks a range, from a **From** date to a **to** date. A range ends at
+midnight by default. To include today so far, check **Up to now**. To start a
+future range now, check **From now**. Your browser remembers this choice for new
+filters.
 
-A `between` filter picks a range. **Presets** lists **Today**, **Yesterday**, **Past 7 days**, **Past 30 days**, **Month to date**, **Last month**, **Past 3 months**, **Year to date** and **Past 12 months**. **Relative** offers **Last**, **This** and **Next** of the unit (**Yesterday**, **Today** and **Tomorrow** for days), **Past N**, **Last N whole** (not for days) and **Next N**. **Fixed** takes a **From** and a **to** date. A range ends at midnight by default:
+The other operators pick one value, such as **Start of last month** for
+`after`. On **Presets** and **Relative**, `is` and `is not` pick a day, so they
+list only values that name a day, such as **Yesterday** or **7 days ago**.
 
-- On **Presets** and **Relative**, check **Up to now** to end a past or to-date range now, so it includes today so far. For a future range, the same box reads **From now** and starts the range now. **Today** already runs to now, so the box does not change it. The browser remembers the box for new filters.
-- On **Fixed**, **Up to now** ends the range now and disables **to**, and **From now** starts it now and disables **From**. Each box is disabled when it would leave an empty range. When the dates are in the wrong order, **Apply** stays disabled.
+### Type a date range
 
-The filter shows the range's name, such as "Last month, up to now", with its dates in a tooltip.
+On `between`, you can type a range in the search field instead, in English.
+Each reading of your text is listed with its dates. Press Enter or click a
+reading to apply it. You can type:
 
-A `between` filter also reads a range typed in the search field. Each reading is a row with its dates, listed above the presets that match the text. Enter applies the highlighted row, and a click applies any row. Nothing applies on its own. The search field reads English:
+- the ranges the tabs offer, such as "past 5 years", "last 3 full quarters",
+  "ytd" or "past 90 days until now";
+- a past range moved back, such as "past 30 days, 1 year earlier", which only
+  typing can set;
+- dates, such as "2026-01-01 to 2026-03-31", "Q1 2026", "march 2026" or
+  "since 2026-01-01".
 
-- The ranges that **Presets** and **Relative** offer, such as "past 5 years", "last 3 full quarters", "ytd", "next 2 weeks", "next month from now" or "past 90 days until now". A phrase that names now keeps it; otherwise the **Up to now** box decides.
-- A past or to-date range moved back, such as "past 30 days, 1 year earlier". Its name says so, as in **Past 30 days, 1 year earlier**, and it cannot end now. Only typing moves a range back.
-- Dates, such as "2026-01-01 to 2026-03-31", "Q1 2026", "march 2026" or "since 2026-01-01".
+Text with two common meanings gives two readings: "last 3 months" reads as
+**Past 3 months** and **Last 3 whole months**.
 
-A phrase with two common meanings gives two rows: "last 3 months" reads as **Past 3 months** and **Last 3 whole months**.
-
-When neither these rules nor the presets read the text, and AI features are available for your account, Cube asks the Auto agent's [small LLM][ref-small-llm], or the [default agent][ref-default-agent]'s when Auto is turned off. It reads phrases such as "Q3", "H1 2026", "since Black Friday" or "same 30 days last year", and gives at most two readings. They are rows like any other reading, with their dates, and Enter or a click applies one. A named period, such as a quarter, a month or a holiday, is stored as specific dates, so "Q3" typed in 2026 stays Q3 2026 after the year turns. Without AI features, the search field reads only the phrases above, and no text is sent to a model.
+When AI features are available for your account, Cube asks a model to read
+text in other forms, such as "H1 2026", "since Black Friday" or
+"same 30 days last year". It uses the [small LLM][ref-small-llm] of the Auto
+agent, or of the [default agent][ref-default-agent] when Auto is turned off.
+The model gives up to two readings, listed like any other. A named period is saved
+as dates, so "Q3" typed in 2026 stays Q3 2026 next year. Without AI features,
+no text is sent to a model.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-light.png"
-    alt="Date range popover with “Q3” typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025"
+    alt="Date range popover with Q3 typed in the search field and two readings below it, each with its dates"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/date-range-filter-model-readings-dark.png"
-    alt="Date range popover with “Q3” typed in the search field and two readings, Jul 1 – Sep 30 and Jul 1 – Sep 30, 2025"
+    alt="Date range popover with Q3 typed in the search field and two readings below it, each with its dates"
   />
 </Frame>
 
-Text that nothing reads, the small LLM included, shows "Can't read … as dates." with examples to try; click one to type it.
+When Cube can't read your text, click one of the suggested phrases instead.
 
-`after`, `after or on`, `before`, `before or on`, `is` and `is not` pick one value, and they have no now box. **Presets** lists **Now**, **Today**, **Yesterday**, **7 days ago**, **30 days ago**, **Start of this month**, **Start of last month**, **3 months ago**, **Start of this year** and **1 year ago**. **Relative** offers moments such as **Start of last month**, **Start of 3 months ago** and **2 weeks from now**. **Fixed** picks one date in a sentence, such as "Before \[date\]" or "On \[date\]". On **Presets** and **Relative**, `is` and `is not` take a day rather than a moment, so they list only values that name a day: **Today**, **Yesterday**, **Tomorrow**, **7 days ago**, **30 days ago** and **1 year ago** on **Presets**, and *N* units ago or from now on **Relative**.
+### Pick a whole week, month, quarter or year {#whole-periods}
 
-**Presets** and **Relative** store the [relative date values][ref-relative-date-values] that `default_ui_filters` accept, such as `start of 1 month ago`, so the value resolves again every time the query runs. On a time dimension with [custom granularities][ref-granularities], the popover offers only calendar dates, because relative values resolve on the Gregorian calendar.
+{/* TODO: video — whole-period dashboard date filters, allowed operators, periods with data and the latest-period default (GTM-400) */}
 
-No tab offers a list of values: each field takes one, and a `between` filter's two fields fill its two-entry `value` array with one bound each rather than with alternatives. The [**Selection mode**](#single-vs-multiple-selection) switch is not offered for a time dimension either, so a time filter carries *several values* for one condition only when a hand-written [URL parameter](/docs/explore-analyze/dashboards/widgets/control-values-in-links) passes a list in its `value` — `f_orders.created_at={"type":"equals","value":["2026-01-01","2026-02-01"]}`.
+To filter on a whole period, such as November 2025, set the filter to `is`,
+open the **Fixed** tab and choose **Months**. Then pick the month. You can
+choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
+`is not` and `between`:
 
-## Top N and Bottom N
+- `is` matches the whole period, and `is not` everything outside it.
+- On `between`, **From** and **to** each pick a period. September 2025 to
+  November 2025 runs from Sep 1 to Nov 30, 2025.
 
-`top` and `bottom` keep the N members of the dimension with the highest or lowest value of a measure, such as the 10 cities with the most orders, on every chart the filter reaches. They work like the [Top N filter][ref-top-n-filter] in a workbook: every other filter applies before the ranking, ties are broken by the member's value, and a member with a null measure value never takes a slot. They are offered on string and number dimensions of the semantic view, not on [calculated dimensions](#calculated-dimensions), and only when the view has a measure.
+A week runs from Monday to Sunday. To pick a week, click any day in it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/41311e7f-e0ea-41d7-8cc8-496ffe02904f/-/format/auto/-/quality/smart/filter-whole-periods-months-light.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/db2155ed-ce20-4f46-9e06-2ba70905ec05/-/format/auto/-/quality/smart/filter-whole-periods-months-dark.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+</Frame>
+
+When you switch the row or the operator, the filter keeps the period you
+picked. For example, `is` November 2025 becomes `between` Nov 1 and Nov 30,
+2025.
+
+In [links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
+and in the `filters` of the [dashboard export
+API](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf), `is`
+on a period is `in_week`, `in_month`, `in_quarter` or `in_year`, and `is not`
+is `not_in_week`, `not_in_month`, `not_in_quarter` or `not_in_year`. The value
+can be any date in the period. Cube writes the period's first day, a Monday for
+a week.
+
+<Note>
+A filter saved with **in the month**, **in the quarter** or **in the year**, or
+their **not** forms, opens as `is` or `is not` on that whole period.
+</Note>
+
+### Offer only periods with data {#only-periods-with-data}
+
+To keep viewers from picking a period with no data, check **Allow to pick only
+periods with data** on the **Fixed** tab of an `is` or `is not` filter, in the
+dashboard builder.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae9748c7-1d58-4a65-ad42-8c1cf162dfc5/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-light.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d845a9cd-7b3d-42be-baeb-76ff52290349/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-dark.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+</Frame>
+
+Every date, week, month, quarter or year with no rows for the filter's
+dimension is then greyed out. This applies in the dashboard builder, on the
+published dashboard and in embedded dashboards.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ea6c7dad-2492-4b6e-800d-4fe8c6562466/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d2541b22-7cf1-4726-a8cc-8ab6ffd63c6e/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-dark.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+</Frame>
+
+On a [faceted filter](#faceted-filters), a period counts as having data only
+within what the filter's sources leave. A default value you saved stays on the
+filter, even when its period has no rows.
+
+### Limit the operators viewers can pick {#allowed-operators}
+
+To keep viewers to one kind of value, such as one month rather than a range,
+uncheck operators in **Allowed operators** in the time filter's settings. The
+filter then offers only the checked operators, in the dashboard builder, on the
+published dashboard and in embedded dashboards. You can't uncheck the filter's
+own operator. Only time filters have this setting.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5b385880-4efe-4ecf-a033-75970024f22f/-/format/auto/-/quality/smart/filter-allowed-operators-light.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d39082a9-a19a-4213-9860-fc6e6b4dc819/-/format/auto/-/quality/smart/filter-allowed-operators-dark.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
+</Frame>
+
+Allowing `is` allows every kind of `is` value: a day, a week, a month, a
+quarter or a year. So allowing only `is` keeps viewers from picking a range,
+but they can still pick a day instead of a month.
+
+A value with an operator the filter doesn't allow doesn't apply, and the filter
+shows its default value instead. This holds wherever the value comes from: a
+link, a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+preset, a dashboard delivery or alert, a drill-through or an embedding
+application. A parent control's **Set to** offers only the allowed operators.
+The [Dashboard Agent][ref-dashboard-agent] leaves the filter as it is and tells
+the viewer which operators it allows. A link with `in_week` to `in_year` counts
+as `is`, and one with `not_in_week` to `not_in_year` as `is not`.
+
+### Open on the latest month with data {#open-on-the-latest-month-with-data}
+
+A common setup is a filter that opens on the latest month with data and lets
+viewers pick another month:
+
+<Steps>
+  <Step title="Pick one month">
+    Set the filter to `is`, open the **Fixed** tab, choose **Months** and pick
+    any month.
+  </Step>
+  <Step title="Allow only is">
+    In **Allowed operators**, uncheck every operator but `is`.
+  </Step>
+  <Step title="Grey out empty months">
+    Check **Allow to pick only periods with data**.
+  </Step>
+  <Step title="Default to the latest month">
+    Set **Default value** to **Last value**, and its period to **Month**. See
+    [Default to a whole week, month, quarter or
+    year](#by-week-month-quarter-or-year).
+  </Step>
+</Steps>
+
+**Reset to default** (↩) takes the filter back to the latest month. See [Let
+viewers change a value the data picked](#changing-a-value-the-data-picked).
+
+## Keep the top or bottom N values {#top-n-and-bottom-n}
+
+`top` and `bottom` keep the N values with the highest or lowest value of a
+measure, such as the 10 cities with the most orders, on every chart the filter
+reaches. They work like the [Top N filter][ref-top-n-filter] in a workbook:
+every other filter applies before the ranking, ties go to the lower value of the
+dimension, and a value with no measure value is left out. They are offered on
+string and number dimensions of a semantic view that has a measure, but not on
+a [workbook calculated dimension](#calculated-dimensions).
 
 <iframe
   width="100%"
@@ -84,341 +239,640 @@ No tab offers a list of values: each field takes one, and a `between` filter's t
   allowFullScreen
 />
 
-In the filter's edit sidebar, **Viewers can rank by** lists the measures of the view the filter may rank by. At least one must stay checked. The filter itself has two settings: **Number of values** and, when more than one measure is allowed, **Ranked by**. It reads like "10 by Count". With a single allowed measure, viewers set only the number.
+Set the filter to `top` or `bottom`, then check the measures in **Viewers can
+rank by** in the filter's settings, keeping at least one. Viewers then set
+**Number of values** and, when you checked more than one measure, **Ranked
+by**.
 
-{/* TODO: screenshot — a Top N filter's edit sidebar with the Viewers can rank by list, and the filter on the dashboard showing Number of values and Ranked by */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/92cfbdde-9f5f-4256-b0da-ce0860096b99/-/format/auto/-/quality/smart/top-n-light.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8a8d5b2f-7259-41db-ae97-43519d4029f7/-/format/auto/-/quality/smart/top-n-dark.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
+</Frame>
 
-On a chart with a [Top N field][ref-top-n-field], a `top` or `bottom` filter applies only when it ranks the field's dimension and the field ranks across the whole report. Otherwise, the chart leaves that filter out and keeps every other filter. In the dashboard builder, the chart's [filter icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls) says why; on a published dashboard, the chart shows a notice that its Top N filter couldn't be applied.
+A chart with a [Top N field][ref-top-n-field] may leave the filter out. See [A
+chart leaves out a Top N filter](#chart-leaves-out-top-n-filter).
 
-A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s **Set to** can set a filter to `top` or `bottom`, with a number and a measure. The measures it offers are the ones checked in the filter's **Viewers can rank by**, so each preset can rank the filter by a different one of them. A filter whose own condition is not `top` or `bottom`, such as `is` or `contains`, shows no **Viewers can rank by** in its edit sidebar and limits no measures, so **Set to** offers every measure of the view, starting on the first one. When a filter ranks by a measure that is no longer in the semantic view, it says so; pick another measure in the filter.
+A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+**Set to** can set the filter to `top` or `bottom`, with a number and one of the
+measures in **Viewers can rank by**. When the filter's own operator is not
+`top` or `bottom`, **Set to** offers every measure of the view. A shared link,
+or a [download][ref-downloads] with **Control values** on **Current**, ranks by
+the same measure as the page.
 
-A preset's ranking applies only when the filter accepts the preset's measure: a measure checked in **Viewers can rank by**, or any measure when the filter's own condition is not `top` or `bottom`. Picking such a preset in the dashboard builder keeps every measure in the filter's **Viewers can rank by**, and adds the measure each of the parent's presets ranks the filter by. A shared link, or a [download][ref-downloads] with **Control values** on **Current**, ranks by the same measure as the page.
+## Pick one value or several {#single-vs-multiple-selection}
 
-If you uncheck a measure in **Viewers can rank by** while a preset ranks the filter by it, that preset's ranking stops applying. Saving the filter then removes the ranking from the preset, and no message says so. The filter's [mapping status](/docs/explore-analyze/dashboards/widgets/parent-controls#mapping-status-on-child-controls) counts that preset as not driving it. To keep the ranking, leave the measure checked, or pick another measure in the preset's **Set to** first. A preset saved earlier can already rank the filter by a measure the filter doesn't accept. Picking that preset leaves the filter as it is, though the preset's tab in the parent's settings still shows the ranking. The ranking applies again once you check its measure in **Viewers can rank by** and save the filter, or once you pick another preset of that parent whose ranking applies, which adds the measure. Otherwise, the filter's next **Save** removes it.
+A string filter on `is` takes several values by default. To let viewers pick
+only one, turn off **Enable multiple values** under **Selection mode** in the
+filter's settings.
 
-## Single vs. multiple selection
-
-Filters can allow either a single value or multiple values. The filter's edit sidebar sets this under **Selection mode**, on a switch labelled **Enable multiple values** — offered on a string filter using `is`, and on no other combination. What each filter holds:
+How many values each filter takes:
 
 | Filter | Values |
 |---|---|
-| **String** on `is` / `is not` | Several, unless you turn **Enable multiple values** off; what you set on `is` also governs `is not` |
-| **Number** on `is` / `is not` | Several |
-| **Number** comparisons (`greater than`, `less than` and their *or equal* forms) | One |
-| **Time** on any condition except `is null` and `is not null` | One per field in the UI; several only on `is` / `is not`, and only through a hand-written [URL parameter](/docs/explore-analyze/dashboards/widgets/control-values-in-links) |
-| **Boolean** | One, set by its `is true` / `is false` picker |
-| Substring conditions (`contains`, `starts with`, `ends with` and their negations) | One |
-| `top` / `bottom` | One: the number of members to keep |
+| **String** on `is` or `is not` | Several, unless you turn off **Enable multiple values**. The switch shows while the filter is on `is`, and the setting applies to `is not` too |
+| **Number** on `is` or `is not` | Several |
+| **Number** comparisons | One |
+| **Time** | One for each field: one date, or the two ends of a range. Only a hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) can give `is` or `is not` several dates. |
+| **Boolean** | One |
+| `contains`, `starts with`, `ends with` and their negations | One |
+| `top`, `bottom` | One: the number of values to keep |
 | `is null`, `is not null`, `is empty`, `is not empty` | None |
 
-## Default values
+## Limit the values viewers can pick {#allowed-values}
 
-You can set a default value that's applied when the dashboard loads. Defaults are useful for scoping the dashboard to "this quarter" or "the user's region" without requiring viewers to interact with the filter first.
+To offer viewers only some values of a string filter on `is`, check them in
+**Allowed values** in the filter's settings. With none checked, the filter
+offers every value, including values the data gains later. The filter's own
+value must be one of the checked values.
 
-Where the default comes from is set by the **Default value** dropdown in the filter's edit sidebar, below **Visibility**. It offers one source at a time:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/656027dc-a605-415d-9e2a-5f15221a6b10/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-light.png" alt="Settings of the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d728f718-9a6d-423d-af9e-a6c9466671ba/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-dark.png" alt="Settings of the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
+</Frame>
+
+To show the values as buttons, each applied in one click, set **Display** to
+**Buttons**. Buttons take 1 to 5 values. If no value is checked when you switch,
+Cube checks up to 5 for you: the filter's own value, then the values that
+parent control presets set, then the first values of the list. **Dropdown**,
+the default, shows the values in a list.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/81f81f6d-2090-4a57-b798-b6cf80dc386f/-/format/auto/-/quality/smart/filter-display-buttons-light.png" alt="Dashboard builder with the Status filter shown as completed, processing and shipped buttons, beside its settings with Display set to Buttons and those three values in Allowed values" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/14aa246b-a59b-4e46-8b4c-efb282d88e2b/-/format/auto/-/quality/smart/filter-display-buttons-dark.png" alt="Dashboard builder with the Status filter shown as completed, processing and shipped buttons, beside its settings with Display set to Buttons and those three values in Allowed values" />
+</Frame>
+
+If you can't save the filter, see [Save is
+unavailable](#save-is-unavailable).
+
+## Set the value a filter opens on {#default-values}
+
+A default value applies when the dashboard opens, so viewers see the dashboard
+scoped before they touch the filter. To open the dashboard on last month, pick
+**Last month** in the filter in the dashboard builder. The filter keeps that value,
+and it moves with the calendar.
+
+To open the dashboard on each viewer's region, or on the latest value in the
+data, choose where the default comes from in **Default value** in the filter's
+settings:
 
 | Default value | What the filter opens on |
 |---|---|
-| **Saved widget value** | A static default: the value (or values) you pick in the filter in the dashboard builder, saved on the widget. Every viewer sees the same default. This is the source of any filter you haven't set another one for. |
-| **From user attribute** | The viewer's [user attribute](#user-attribute-default), resolved at load time, so each viewer sees their own personalized default. [Time granularity switchers](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default), [field switchers](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default) and [parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#parent-user-attribute-default) offer this too — their **Default value** dropdown has only these first two options. |
-| **First value of dimension**, **Last value of dimension** | A value of the filter's dimension, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
-| **Max value by measure**, **Min value by measure** | The value of the filter's dimension with the highest or lowest value of a measure you pick, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
+| **Saved widget value** | The value you pick in the filter in the dashboard builder. Every viewer gets the same value. Filters start on this option. |
+| **From user attribute** | The viewer's own value of a [user attribute](#user-attribute-default). |
+| **First value**, **Last value** | A value of the filter's dimension, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
+| **Max by**, **Min by** | The value of the filter's dimension with the highest or lowest value of a measure, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-light.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-default-value-v2-dark.png" alt="Configure filter sidebar for the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value of dimension, Last value of dimension, Max value by measure and Min value by measure" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24e144d6-460b-47d8-85c1-596d841bec65/-/format/auto/-/quality/smart/filter-default-value-v3-light.png" alt="Settings of the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fd9e2f2-41fc-4ba0-8b4c-cdfa99cf88e8/-/format/auto/-/quality/smart/filter-default-value-v3-dark.png" alt="Settings of the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
 </Frame>
 
-<Warning>
-Saving the filter with a different **Default value** discards the value saved on the widget. Switching back to **Saved widget value** later does not restore it: the filter has no default until you pick a value in it again.
-</Warning>
+Saving the filter with another **Default value** discards the value saved on
+the widget. Switching back to **Saved widget value** doesn't restore it, so pick
+the value in the filter again.
 
-### User attribute default
+A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+preset that sets the filter to a value replaces the default. So does a value in the
+[link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) the
+viewer opened, unless the filter is **Disabled**. When a preset clears the
+filter, the default doesn't fill it again, and the charts are unfiltered. A
+[required](#required-filters) filter is the exception: it goes back to its
+default (see [Limitations](#limitations) for one case in the dashboard
+builder). A preset set to **Reset to default** returns any filter to its
+default.
 
-Set **Default value** to **From user attribute** in the filter's edit sidebar to pre-fill a filter from the viewer's [user attribute][ref-user-attributes]. When the dashboard loads, Cube looks up the attribute value for the current viewer and applies it as the filter's default.
+### Default to the viewer's user attribute {#user-attribute-default}
 
-This is useful for scoping a dashboard to the viewer's own slice of the data — for example, defaulting a **Region** filter to the viewer's `region` attribute, or a **Sales rep** filter to their `email`.
-
-To configure it:
+To open the dashboard on each viewer's own slice of the data, default the
+filter to a [user attribute][ref-user-attributes]. For example, a **Region**
+filter can open on the viewer's `region` attribute.
 
 <Steps>
- <Step title="Open the filter's settings">
-   In the dashboard builder, open the filter's settings menu and choose **Edit control**.
- </Step>
- <Step title="Choose From user attribute">
-   Set the **Default value** dropdown to **From user attribute**.
- </Step>
- <Step title="Pick the attribute">
-   Select the [user attribute][ref-user-attributes] whose value should be used as the default. Only attributes defined in your account appear in the picker. Until you pick one, the sidebar reads *Pick an attribute — otherwise the saved value is kept.*, and saving without one keeps the filter on **Saved widget value**.
- </Step>
+  <Step title="Open the filter's settings">
+    In the dashboard builder, choose **Edit control** in the filter's menu.
+  </Step>
+  <Step title="Choose From user attribute">
+    Set **Default value** to **From user attribute**.
+  </Step>
+  <Step title="Pick the attribute">
+    Pick one of the user attributes defined in your account. If you save
+    without one, the filter stays on **Saved widget value**.
+  </Step>
 </Steps>
 
-How the attribute value is matched to the filter:
+A **String** or **Number** attribute gives one value. A **String array** or
+**Number array** attribute gives one value for each entry.
+When the attribute has no value for a viewer, the filter opens on the value
+saved on the widget. Saving on **From user attribute** discards that value, so
+pick one in the filter after you save.
 
-| Attribute type | How it's applied |
+A filter doesn't limit what a viewer can see: a viewer who changes it, or opens
+a link with another value, sees other data. To limit data by user, use
+[row-level security](/docs/data-modeling/access-control/row-level-security).
+
+[Time granularity switchers](/docs/explore-analyze/dashboards/widgets/switchers#time-granularity-user-attribute-default),
+[field switchers](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-user-attribute-default)
+and [parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#parent-user-attribute-default)
+can default to a user attribute too.
+
+### Default to a value from the data {#defaults-resolved-from-the-data}
+
+A saved value goes stale as the data changes: a filter on the newest release
+keeps opening on that release after the next one ships. A default from the
+data is looked up every time the dashboard opens, for each viewer, so it
+follows the data without republishing:
+
+| Default value | Opens on |
 |---|---|
-| **String**, **Number** | Used as a single value, including in a filter that accepts several — it seeds a one-item selection there. |
-| **String array**, **Number array** | Used as a list of values, one per array entry. Empty values are dropped. |
+| **First value** | The first value of the filter's dimension, in the sort order you choose. |
+| **Last value** | The last value, in the same sort order. |
+| **Max by** | The value with the highest value of the measure you pick: on a **City** filter with **Count**, the city with the most rows. |
+| **Min by** | The value with the lowest value of that measure. |
 
-Empty, `null`, or unresolvable attribute values are skipped — the filter falls back to whatever static default it has, or no default if none is set. Saving the filter on **From user attribute** discards the value saved on the widget, as the warning above says, so a filter has this fallback only when you pick a value in it in the dashboard builder after that save.
+Empty (`null`) values of the dimension or the measure are left out. When
+values tie on the measure, **Max by** and **Min by** take the one that comes
+first in the dimension's own order, so every load opens on the same value.
 
-The user attribute default only seeds the filter's *initial* value. Viewers can't change the filter on the dashboard while its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. A filter value passed in the URL still replaces the attribute value, so deep links keep working, unless this filter is **Disabled**: a link [never sets a Disabled filter](/docs/explore-analyze/dashboards/widgets/control-values-in-links). A filter doesn't limit what a viewer can see. To do that, use [row-level security](/docs/data-modeling/access-control/row-level-security).
+For **First value** and **Last value**, choose the sort order:
 
-If a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) drives this filter, the preset the viewer is on decides it — unless the link they opened carries a value for this filter, which [wins at load](/docs/explore-analyze/dashboards/widgets/control-values-in-links). One that [keeps the filter as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children) lets the attribute seed it, and one set to **Reset to default** returns the filter to the value it opens on *for that viewer* — the attribute value when one resolves, otherwise its own static default; with neither, its default is no value, so the reset clears it. One set to **Clear** empties it and the attribute does *not* seed it back: the filter stays unfiltered until the viewer sets it or a value arrives [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+- **Natural**, the default, is the dimension's own order: alphabetical,
+  numeric or chronological. So **Last value** of a date is the latest one.
+- **Database**, for string dimensions only, is the order of the filter's
+  [value list](#the-value-list): ascending, as your data source sorts them. It
+  reads only the first values (see [Limitations](#limitations)). On a `switch`
+  dimension, that is the order the data model declares.
 
-### Defaults resolved from the data
+For **Max by** and **Min by**, pick the measure. The list offers the measures
+of the filter's view, then those of every other view that includes the same
+cube member as the filter's dimension. For a measure of another view, Cube ranks the values in that view and applies the result to this
+filter. When no view has a measure, **Max by** and **Min by** aren't offered.
 
-A saved value is fixed when you pick it, so it goes stale as the dimension's values change: a filter defaulting to the newest release keeps opening on that release after the next one ships. The four remaining **Default value** options look the value up in the data instead, every time the dashboard opens:
+If you change the filter's dimension, its default goes back to **Saved widget
+value**. Pick the option again for the new dimension.
 
-| Default value | Resolves to |
-|---|---|
-| **First value of dimension** | The first value of the filter's dimension, in the sort order you choose. |
-| **Last value of dimension** | The last value of the filter's dimension, in the same sort order. |
-| **Max value by measure** | The value of the filter's dimension whose row has the highest value of the measure you pick — on a **City** filter with **Count**, the city with the most rows. |
-| **Min value by measure** | The value of the filter's dimension whose row has the lowest value of that measure. |
-
-Rows where the dimension, or the measure you pick, is empty (`null`) are left out, so a default never resolves to an empty value while the dimension has others.
-
-When several values tie on the measure, **Max value by measure** and **Min value by measure** both take the one that comes first in the dimension's own order: alphabetical for a string, lowest for a number, earliest for a time dimension. The filter then opens on the same value in the dashboard builder, on the published dashboard and on every load.
-
-The first and last value are offered on string, number and time dimensions. Picking either shows a sentence — *The first value of Status, according to the selected sort order.* — and a sort order dropdown beneath it:
-
-- **Natural**, the default, is the dimension's own order: alphabetical for a string, numeric for a number, chronological for a time dimension. The first value is the lowest, and the last value is the highest.
-- **Database** is the order the database returns the dimension's values in when it's asked for no order, and is offered on a string dimension only. It reads the first 100 of them, so **Last value of dimension** under **Database** is the 100th value in that order, not the last value the dimension holds.
-
-The max and min options show a measure dropdown instead, grouped by semantic view, with nothing picked and the note *Measures of views that share this dimension.* under it. It lists the measures of the filter's own view first, followed by those of every other view that includes the same dimension — one the data model declares as the same underlying cube member, the way a **Customers** view and an **Orders** view can both include the users cube's city. For a measure of another view, the ranking query runs in that view, over its own copy of the dimension, and the value it returns is applied to this filter. A view is not matched by name: one holding a same-named dimension of a *different* cube offers no measures. Where no view has any measures to offer, neither option appears in the **Default value** dropdown.
-
-Until you pick a measure, the sidebar reads *Pick a measure — otherwise the saved value is kept.*, and saving without one keeps the filter on **Saved widget value**. Choosing a different dimension for the filter also puts a data-resolved default back on **Saved widget value**, so pick the option again for the new dimension.
-
-<Warning>
-A filter with a default resolved from the data cannot be changed by hand — in the dashboard builder or on the published dashboard, whatever its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility). Its operator and value are greyed out, and the action that [clears or resets](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting) it is unavailable. To change the value, change the **Default value** in the filter's settings.
-</Warning>
-
-A muted note right after the filter's title, on the same line, names the source of its value, such as *First value of Status* or *Max by Count*. On a published dashboard, the information icon at the end of the title line says the same: *This filter's value comes from First value of Status. Change it in the filter's settings.*
-
-The value is resolved for each viewer and never saved on the dashboard, so a published dashboard keeps following the data without being republished. A value set elsewhere still wins: a preset of a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) that sets this filter to a value replaces the resolved one, and so does a filter value passed [in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), unless this filter is **Disabled**. The resolved value itself is never written into the URL.
-
-A parent control's preset set to [**Reset to default**](/docs/explore-analyze/dashboards/widgets/parent-controls#children) returns the filter to the value the data resolves to, as if the dashboard had just opened. One set to **Clear** does not:
-
-<Warning>
-Moving the parent to a preset that sets or resets this filter gives it a value again. Until then, a parent preset set to **Clear** leaves a filter with a default resolved from the data empty: the default is not resolved again, and because the filter cannot be changed by hand, the viewer cannot fill it either. Its charts stay unfiltered while that preset is on.
-</Warning>
-
-A [faceted filter](#faceted-filters) resolves its default inside its facet scope, so the default is always a value its own value list offers, and it resolves again when a sibling filter changes. For a measure of another view, each sibling's condition is carried over to that view's matching dimension, and a condition with no match there leaves the filter with no value rather than resolving over rows its value list excludes. The warning icon described below names that case.
-
-When the data gives no value, the filter applies none: the note after its title reads *No value applied*, and a warning icon on the title line says why:
-
-- The dimension returned no rows — for example, because the filter is [faceted](#faceted-filters) and a sibling narrows it to a period with none.
-- The data could not be loaded — for example, because the query failed.
-- The measure you picked has been removed from its view.
-- The measure's view no longer includes the filter's dimension.
-- A faceted filter's sibling condition has no matching dimension in the view of the measure you picked, so it cannot be carried over. The measure itself is fine; the sibling filter's dimension has no counterpart in that view.
-
-In the dashboard builder, clicking the warning icon opens the filter's settings, where you can pick another measure or option.
-
-{/* TODO: screenshot — a filter's edit sidebar with Default value on First value of dimension and its sort order dropdown, and the filter on the dashboard with the muted source note after its title */}
-
-{/* TODO: screenshot — a filter with a default resolved from the data showing No value applied and the warning icon on its title line */}
-
-## The value list
-
-A string filter's value list shows the dimension's values in alphabetical order. It loads them 100 at a time: the second 100 load as soon as the list opens, and each next 100 load as you scroll toward the end, up to 10,000 values. The list loads nothing past the 10,000th value, so you reach a value further down by searching for it. When you reach the end before the next values arrive, a *Loading…* row shows below the last value. The values you've selected are listed first.
-
-{/* TODO: screenshot — a string filter's open value list with a search typed and its matches listed */}
-
-A filter on a [`switch` dimension](#switch-dimensions) is the exception: it lists every value the data model declares at once, in the declared order.
-
-Typing in the list searches all of the list's values, not only the ones loaded so far. For a [faceted filter](#faceted-filters), those are the values its sources leave. Once you pause typing, Cube runs a query for the values that contain the text, ignoring case. When the list already holds every value it can match, the search runs in your browser and sends no query. That is so once the list has loaded to its end below 10,000 values. It is also so when you extend a search whose matches have all loaded, such as typing `Client 024` after `Client 02`. Whether the search runs in your browser or as a query, the list shows its first 100 matches, and scrolling shows the next 100.
-
-When the next values fail to load, the ones already listed stay, and the bottom of the list reads *Couldn't load more values*. Click **Try again** to load them.
-
-The value list and its search group by the filter's dimension only, with no measure. A [rollup pre-aggregation][ref-pre-aggregations] serves them without querying the data source when its `dimensions` include the filter's dimension and every dimension that narrows the list. For a [faceted filter](#faceted-filters), that is the dimension of each source on the same semantic view, the dimension you [matched](#sources-on-another-semantic-view) each source on another view to, and, while its sources are left at **All**, the dimension of each cross-filter that reaches it. A date source narrows the list with a filter, not a time dimension, so its dimension goes under `dimensions` too, not only under `time_dimension`. See [Matching queries with pre-aggregations][ref-matching-pre-aggregations].
-
-## When the value list fails to load
-
-When the query behind a filter's value list fails, a warning sign appears inside the filter, left of its value. Hover it, or open the filter, to read *Couldn't load this filter's values:* followed by the reason; the open list shows that message instead of values. This applies whether the list failed when the dashboard opened or during a refresh, on a published dashboard and in the dashboard builder alike, and the sign goes away once the list loads. A dashboard refresh — with **Refresh** on the dashboard's [freshness][ref-data-freshness] leaf or by [live refresh][ref-auto-refresh] — in which only filter value lists failed reads **Couldn't load filter values** and points to the filter marked with the warning; when a chart's query fails too, it reads **Failed to refresh dashboard**.
+The filter shows where its default comes from next to its title, such as
+**Last value of Order date, by month**. The value from the data is never written
+into the dashboard's URL.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-light.png" alt="Filter with a warning sign left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-dark.png" alt="Filter with a warning sign left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5c519f8-675a-406d-a721-9bd4813a65be/-/format/auto/-/quality/smart/filter-first-value-default-light.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c4db3e38-0853-4d4f-aa31-12af9e779d9f/-/format/auto/-/quality/smart/filter-first-value-default-dark.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
 </Frame>
 
-## Faceted filters
+A [faceted filter](#faceted-filters) looks its default up within what its
+sources leave, so the default is always a value its list offers. It looks it
+up again when a source changes. When the data gives no value, see [A filter
+shows No value applied](#no-value-applied).
 
-When a dashboard carries more than one filter, you can mark one as **faceted**. A faceted filter scopes its value list to what its siblings are set to — selecting a value in one filter narrows the options shown in the faceted one, so viewers only see combinations that exist in the data. A sibling on the same semantic view narrows it directly; one on another semantic view narrows it once you [match it to a dimension of this one](#sources-on-another-semantic-view).
+#### Default to a whole week, month, quarter or year {#by-week-month-quarter-or-year}
 
-For example, on a sales dashboard with a **Country** filter and a **City** filter, marking the City filter as faceted means selecting `United States` in the Country filter limits the City filter to U.S. cities only. Mark both and each narrows the other.
+On a time dimension, set the period next to the dimension to **Week**,
+**Month**, **Quarter** or **Year**. The default is then a whole period:
+**Last value** by **Month** is the last month with rows, and **Max by**
+**Count** by **Month** is the month with the highest count. **Date**, the
+default, gives one date.
 
-A faceted filter can take as a source any sibling, on its own semantic view or another, whatever condition that sibling is set to and whether or not it carries **Facet** itself — `is` and `is not`, the substring conditions, the comparisons on a **Number** dimension and every date condition are all read, and a **Boolean** dimension counts here too, its `is true` / `is false` setting `is`. That comes with qualifications:
+What the filter applies depends on its operator:
 
-- `is null`, `is not null`, `is empty` and `is not empty` carry no value and narrow as soon as they are set. Every other condition waits for a value, and until it has one it leaves the value list alone, just as it leaves the charts unfiltered.
-- A condition and value that together leave nothing to scope by narrow nothing either, as the warning below sets out.
-
-To pick which siblings a filter listens to, turn the **Facet** switch on in its edit sidebar: the source picker appears with it, reading **All**. The picker lists every other filter on the dashboard and greys out the ones it cannot use — a sibling whose condition cannot be used for faceting — with a tooltip saying so. A filter on another semantic view is selectable, and picking one adds a row under the picker for [matching it to a dimension of this filter's view](#sources-on-another-semantic-view). Left at **All**, the filter listens to every sibling on its own semantic view that the picker leaves selectable; picking entries narrows it to those. A filter you picked that later stops qualifying stays in the list with a warning icon rather than disappearing from it.
+| Operator | Opens on |
+|---|---|
+| `is` | The period, such as **November 2025** |
+| `is not` | Everything outside the period |
+| `between` | The period's first day to its last day |
+| `after`, `after or on`, `before`, `before or on` | A date: these operators take only **Date** |
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-light.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-dark.png" alt="Configure filter sidebar for the State filter with the Enable facet switch on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f6382d37-e9c4-41d0-842f-b57d24a86198/-/format/auto/-/quality/smart/filter-default-value-by-period-light.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/657f2285-12f6-4607-b3ac-b109cde570d0/-/format/auto/-/quality/smart/filter-default-value-by-period-dark.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
 </Frame>
 
-**Cancel** leaves the filter on the sources it was last saved with — it discards every unsaved edit in the sidebar, not only the source list — while turning **Facet** back off clears the entries you picked, and the dimensions you matched them to, so switching it on again starts from **All**.
+#### Let viewers change a value the data picked {#changing-a-value-the-data-picked}
 
-A date source never scopes the value list to less than the window the charts are showing, so the list never drops a value the charts still have rows for. Which window it scopes to depends on the condition; `is null` and `is not null` name no window and scope by presence instead, to the rows with no date and to the rows with one:
+Viewers can change a filter whose default comes from the data, as long as its
+[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is
+**Visible**. Once they pick another value or clear the filter, **Reset to
+default** (↩) takes it back to the value from the data. Their pick stays when
+the dashboard refreshes, and a link copied from the dashboard carries it. To
+keep viewers from clearing the filter, make it [required](#required-filters).
 
-| Condition | Window the value list is scoped to |
-|---|---|
-| `is` | What its value names: the whole period of a whole-period preset, the whole day of a relative day such as **7 days ago**, the moment itself of a fixed date, and all of those windows for several values |
-| `in the month`, `in the quarter`, `in the year` | The whole period the value falls in |
-| `after`, `after or on`, `before`, `before or on` | Everything on one side of the date the value resolves to — for a whole-period preset, the day that period starts on |
-| `between` | The range itself, between its own bounds, fixed or relative |
-| `not in the month`, `not in the quarter`, `not in the year` | Everything *outside* the whole period the value falls in |
-| `is not` on a whole-period value or a relative day | Everything *outside* the period or day that value names |
+In the dashboard builder, picking a value in such a filter only re-runs the
+charts: the filter keeps its **Default value**. Changing the operator
+edits the filter, and Cube looks the default up again for the new operator.
 
-On `after`, `after or on`, `before`, `before or on` and `between`, a bound that names a day or the start of a period takes the same bound the charts do, so a window they return no rows for leaves the value list empty too. A `now` bound, such as the **Now** preset or the one **Up to now** and **From now** add, resolves to the moment the value list loads, in the charts' time zone. As an inclusive lower bound, on `after or on` or with **From now**, it scopes from the start of today instead, because on a date column the charts match today too.
+## Require a value {#required-filters}
 
-<Warning>
-A source can end up with nothing to scope by, leaving the value list as wide as it was while the charts narrow. These are the cases where the charts match on something the value list has no way to ask for:
+Make a filter required when the dashboard only makes sense with a value, such
+as a **Status** filter on a dashboard whose charts would otherwise mix every
+status. Viewers can change a required filter's value but can't clear it. Turn
+on **Require a value** under **Required** in the filter's settings.
 
-- `is not` on a fixed date — the charts compare it as one moment, and a moment has no period to exclude.
-- `is not` on several dates — the scope can exclude the period one value names, not one period apiece.
-- Several values on a substring condition, which only a [URL parameter](/docs/explore-analyze/dashboards/widgets/control-values-in-links) can give one — the charts match the values joined into a single term, not any of them, and the value list has no way to ask for that.
-- `not contains`, `not starts with` or `not ends with` carrying `"caseSensitive": true`, which that parameter is the only way to set — the value list can be narrowed case-insensitively alone, which would drop values the charts still show.
-</Warning>
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/uejh3_W89Tc"
+  title="Required filter values on Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
 
-A list that *is* being scoped does not necessarily look shorter — a long one fills the dropdown either way, and the values the window drops need not be the ones on screen. To check that a source is narrowing it, look for a value you know the window has no rows for and confirm it is gone from the list. Searching for that value is not a check: a filter's value box takes values that are not in its list, so it offers back whatever you type.
+Required applies only while viewers can change the filter. When its
+[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is
+**Hidden** or **Disabled**, the setting is kept but has no effect. Controls
+that viewers [add](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control)
+themselves can't be required.
 
-A faceted filter shows a facet icon on its title line, so you can tell which filters it is faceted by without opening its settings; a filter with **Facet** off shows none. Hovering the icon, or focusing it with the keyboard, lists the sources by title — *Faceted by: Status and Created at*. With the picker at **All** these are every sibling the filter follows, including filters placed in a stack, a grid or a tabs container; with entries picked, they are those entries and no other filter. A source the filter cannot use is left out: one on another semantic view you have not matched, and one whose condition cannot be used for faceting. A source is named by its condition, not its value, so it is listed while it waits for a value and in the cases the warning above lists, where its value leaves nothing to scope by. When no source is left — the filter is the only one on the dashboard, or every source you picked is one it cannot use — the icon stays and reads *Faceted by: no other filter*.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7ebcfe90-3bff-4775-92b0-d111352eff85/-/format/auto/-/quality/smart/required-filter-switch-light.png" alt="Dashboard builder with the settings of the Status filter open and Require a value turned on below Default value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3c6b8ec0-f52e-46a4-a42c-ca3f49bf7a58/-/format/auto/-/quality/smart/required-filter-switch-dark.png" alt="Dashboard builder with the settings of the Status filter open and Require a value turned on below Default value" />
+</Frame>
 
-In the dashboard builder, the tooltip adds *Click to configure.*, and clicking the icon opens the filter's edit sidebar, where the source picker is. The title line there ends with the widget's settings menu, after the facet icon and any warning icon. On a published dashboard the icon appears only while the pointer is over the filter or keyboard focus is inside it, as a chart's icons appear only while you hover the chart, and it only describes the filter and opens nothing. A source whose [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** is counted there rather than named — *Faceted by: Region and 1 hidden filter*, or *Faceted by: 1 hidden filter* when every source is hidden — so the tooltip never names a control the viewer cannot see; a **Disabled** source is named. The dashboard builder names every source, hidden ones included.
+A required filter has no **Clear** (✕), and viewers can't switch it to an
+operator that would leave it empty. **Reset to default** (↩) still works, as
+described in [Clearing and
+resetting](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting).
 
-On a published dashboard with [cross-filtering][ref-cross-filtering] on, a faceted filter whose picker is at **All** is also narrowed by the viewer's cross-filters that reach it, so a cross-filter from a chart in a tab narrows only a faceted filter in that tab, and its tooltip names each as *Status (cross-filter)*. One with entries picked is not; [How cross-filters combine][ref-cross-filters-combine] lists the other exceptions.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0611d75a-075d-4dce-af91-8ff8965817b1/-/format/auto/-/quality/smart/required-filter-operators-light.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/50dd1573-758a-419e-822c-aee13d9f9442/-/format/auto/-/quality/smart/required-filter-operators-dark.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
+</Frame>
 
-Deleting a filter takes it out of every source list it is picked in, together with the dimension it was matched to, and a filter left at **All** follows the siblings that remain.
+Anything else that would empty a required filter puts it back on its default
+value instead: the viewer's [user attribute](#user-attribute-default) value,
+the value saved on the widget, or the value its [default from the
+data](#defaults-resolved-from-the-data) last gave. That covers:
 
-<Warning>
-**Undo** puts a deleted filter back in every source list it was picked in. Otherwise, deleting the last filter left in a source list turns **Facet** off on the filter that listed it, rather than leaving its picker on **All**, which would make it follow every sibling. Its value list is no longer scoped and its facet icon goes away; to scope it again, turn **Facet** back on and pick its sources.
-</Warning>
+- a [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
+  that clears it, or clears another filter on the [same
+  field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field);
+- a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls#children)'s
+  preset set to **Clear**;
+- a [dashboard delivery][ref-schedule-control-values] that clears it;
+- an embedding application's [`cube:action:set-filter`][ref-action-set-filter]
+  with an empty value.
 
-### Sources on another semantic view
+A parent control's preset and a download's [custom values][ref-downloads] don't
+offer **Clear** for a required filter. For a preset that already had **Clear**
+before you made the filter required, see [Limitations](#limitations). The
+[Dashboard Agent][ref-dashboard-agent] leaves a required filter's value as it is when asked to clear filters.
 
-A filter on one semantic view can narrow a faceted filter on another, once you say which dimension of the faceted filter's own view the source stands for. Pick it in the source picker like any other sibling and a row appears under the picker: **Based on** names the source's own view and dimension, and the picker beneath it — **Matching dimension for "*the source's title*"** — takes a dimension of *this* filter's view. The value list is scoped through that dimension, so the query behind it never names the source's view. The match is part of the dashboard, so it applies on a published dashboard and in an embed too, including when the source's value arrives in a [URL parameter](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+A required filter with no default value opens empty, and the ways above can
+empty it again. To avoid that, set a default value.
 
-The match is pre-selected for you when the answer is unambiguous: a dimension of this view the model declares as the same underlying column, then one the dashboard already maps that control to for a chart, then one matching by name and type. Several equally good candidates count as no answer, as does one of a different data type, and the row then opens unmatched. Only the dimensions the scope can use are selectable: one of the same data type as the source's dimension, whose type can express the source's condition.
+To remove the value saved on a required filter in the dashboard builder, turn
+off **Require a value**, clear the filter, and turn it back on.
 
-Nothing is stored until you **Save**, and clearing a match or unchecking the source drops it from the dashboard: picking that source again suggests a match afresh rather than restoring the one you cleared.
+## Narrow a filter's values by other filters {#faceted-filters}
 
-<Warning>
-A source you picked but have not matched is not used for faceting, leaving the value list as wide as it was — match it, or uncheck it. Its row says so while it is unmatched: *Until you pick a matching dimension, this source is not used for faceting.*
-</Warning>
+A faceted filter lists only the values that fit the other filters, so viewers
+see only combinations that exist in the data. For example, on a dashboard with
+**Country** and **City** filters, a faceted **City** filter lists only U.S.
+cities once a viewer picks `United States` in **Country**. Make both faceted,
+and each narrows the other.
 
-## Calculated dimensions
+To make a filter faceted, turn on **Enable facet** under **Facet** in its
+settings. The source picker below it starts at **All**, so the filter follows
+every other filter on its semantic view. To follow only some filters, pick
+them.
+You can also pick a filter on another semantic view, then [match
+it](#sources-on-another-semantic-view) to a dimension of this filter's view.
 
-A filter can also target a [workbook calculated dimension][ref-calculated-fields] on the selected semantic view. The dimension picker lists them under **Workbook fields**, after the view's own dimensions.
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-light.png" alt="Settings of the State filter with Enable facet turned on and Status picked as its source, next to the State filter on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/faceted-filter-sources-v2-dark.png" alt="Settings of the State filter with Enable facet turned on and Status picked as its source, next to the State filter on the dashboard" />
+</Frame>
 
-Such a filter works like any other, with these differences:
+A source narrows the list once it has a value. `is null`, `is not null`, `is
+empty` and `is not empty` narrow it as soon as they are set. A source doesn't
+need to be faceted itself. The source picker greys out a filter whose condition
+can't narrow the list. A filter that fills a [SQL
+parameter](#filling-a-sql-parameter) can't be a source, and a `top` or `bottom`
+filter can't be faceted.
 
-- It applies only to charts on its own semantic view. It doesn't appear in the [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping) of a chart on another view, and on its own view you can exclude a chart from it but not remap it to another member.
-- It doesn't offer the [`top` and `bottom`](#top-n-and-bottom-n) conditions.
-- It can't be [faceted](#faceted-filters) or be a facet source, and its **Default value** can't be [resolved from the data](#defaults-resolved-from-the-data).
-- Cube computes the field at query time, so the filter doesn't use [pre-aggregations][ref-pre-aggregations] and can be slower. The filter settings say so.
+A date source narrows the list to the same period the charts show. For
+example, `is` **Last month** leaves the values that have rows in the last
+month. A source with **Up to now**, **From now** or the **Now** preset uses the time the
+list loads.
 
-### After a field's type changes {#calculated-dimension-type-change}
+Turning off **Enable facet** clears the sources you picked. When you delete a
+filter, it leaves every source picker it was picked in. If it was a faceted
+filter's last source, Cube turns off **Enable facet** on that faceted filter.
+**Undo** brings the deleted filter back into its source pickers.
 
-A filter is set up for the value type its workbook dimension had at the time: its operator and **Default value** fit that type. When you change the dimension's **Value type** in the [**Update calculated field** dialog][ref-calculated-fields-editing], the filter shows a warning icon in the dashboard builder, and its settings explain what saving will do.
+To see a faceted filter's sources, hover the facet icon on its title line. In
+the dashboard builder, click the icon to open the filter's settings. Viewers
+see a **Hidden** source counted rather than named, so they never see the name
+of a control they can't see.
 
-Saving the filter fits it to the new type:
+{/* TODO: screenshot — a faceted filter's facet icon with its tooltip listing the sources */}
 
-- It keeps its operator if the new type [offers it](#operators-by-dimension-type). Otherwise, it switches to the new type's default operator: for example, `contains` on a String dimension becomes `is` on a Number one.
-- Its **Default value** is cleared.
+[Cross-filters][ref-cross-filtering] also narrow a faceted filter whose source
+picker is at **All**. This happens on a published dashboard with
+cross-filtering on. [How cross-filters combine][ref-cross-filters-combine]
+lists the exceptions.
 
-A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches) with an alternative that became Time shows a warning too. Saving it removes the field from **Alternatives**, and if that field was the [default option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option), the switcher opens on the member it replaces, as it does with no default option.
+If the list doesn't look narrowed, see [A faceted filter isn't
+narrowed](#faceted-filter-not-narrowed).
 
-Until you save each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to save. A dashboard published through the API or by the [agent][ref-dashboard-agent], or copied along with its workbook, keeps such a control as it was saved, with the field's previous expression and type, so it runs as before the change.
+### Narrow by a filter on another semantic view {#sources-on-another-semantic-view}
 
-### After a field is deleted {#calculated-dimension-deleted}
+A filter on another semantic view can narrow a faceted filter once you tell
+Cube which dimension of this filter's view it stands for. Pick the source in
+the source picker. In the row that appears under it, **Based on** shows the
+source's view and dimension. Pick the matching dimension of this filter's view
+below it. The match is saved with the dashboard, so it also applies on the
+published dashboard, in embeds and to values from links.
 
-When you [delete a workbook dimension][ref-calculated-fields-on-dashboards], the confirmation names the filters and field switchers that use it, on the draft and on the published dashboard. Once you delete it, or rename it through the [API][ref-api-update-calculated-field], each of these controls shows a warning icon in the dashboard builder. Select the icon to open the control's settings:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/360371b9-9ec7-4175-b123-9ed333335bc3/-/format/auto/-/quality/smart/facet-other-view-light.png" alt="Configure filter sidebar for the Customer city filter faceted by the State filter, with Based on Orders, Users State and the Matching dimension for “State” picker set to State" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/53280482-67db-4a7c-9e86-71f9c22e1405/-/format/auto/-/quality/smart/facet-other-view-dark.png" alt="Configure filter sidebar for the Customer city filter faceted by the State filter, with Based on Orders, Users State and the Matching dimension for “State” picker set to State" />
+</Frame>
 
-- A filter's settings name the field. Pick another field in the filter, or delete the filter.
-- A field switcher's settings name the fields it no longer offers. Saving it removes them from **Alternatives**, and if one of them was the [default option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option), the switcher opens on the member it replaces.
+Cube picks the match for you when there is one clear answer, such as a
+dimension of this filter's view that is the same cube member as the source's.
+You can pick only a dimension of the same data type that can express the
+source's condition. A source you haven't
+matched doesn't narrow the list: match it, or uncheck it.
+
+## Search the value list {#the-value-list}
+
+A string filter's value list shows the dimension's values in ascending order,
+as your data source sorts them.
+Type to search all of the values, not only the ones on screen: the search finds
+values that contain your text, ignoring case.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd6d7cb6-8eab-47b2-bdd7-e181b06a025a/-/format/auto/-/quality/smart/value-list-search-light.png" alt="State filter's value list with us-n typed in the search and the six matching states listed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ef33035d-a0e1-4754-805e-7acb4bfadd16/-/format/auto/-/quality/smart/value-list-search-dark.png" alt="State filter's value list with us-n typed in the search and the six matching states listed" />
+</Frame>
+
+The list shows only the values that are allowed: those checked in [**Allowed
+values**](#allowed-values), and for a [faceted filter](#faceted-filters), those
+its sources leave. A filter on a [`switch` dimension][ref-switch-dimensions]
+lists every value the data model declares, in the declared order, and faceting
+doesn't narrow it. On Cube versions before v1.8.19, it lists them in ascending
+order instead.
+
+### Serve the value list from a pre-aggregation
+
+To load the value list and its search faster, serve them from a [rollup
+pre-aggregation][ref-pre-aggregations]. Its `dimensions` must include the
+filter's dimension and every dimension that narrows the list. For a faceted
+filter, those are:
+
+- the dimensions of its sources on the same view;
+- the dimensions you matched its other sources to;
+- the dimensions of cross-filters that reach it, while its source picker is at
+  **All**.
+
+A date source narrows the list with a filter, so put its dimension under
+`dimensions` too, not only under `time_dimension`. See [Matching queries with
+pre-aggregations][ref-matching-pre-aggregations].
+
+## Filter on a workbook calculated dimension {#calculated-dimensions}
+
+A filter can use a [workbook calculated dimension][ref-calculated-fields] of
+its semantic view. Pick it under **Workbook fields** in the dimension list.
+It works like any other filter, except:
+
+- It applies only to charts on its own semantic view. On that view, you can
+  exclude a chart from it in [Controls
+  mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping),
+  but not map it to another member.
+- It doesn't offer [`top` and `bottom`](#top-n-and-bottom-n).
+- Its default can't come [from the data](#defaults-resolved-from-the-data).
+- Cube computes the field at query time, so the filter doesn't use
+  [pre-aggregations][ref-pre-aggregations] and can be slower.
+
+### Fix filters after a field's type changes {#calculated-dimension-type-change}
+
+When you change the dimension's **Value type** in the [**Update calculated
+field** dialog][ref-calculated-fields-editing], its filters get a warning icon
+in the dashboard builder. Open each one's settings and save it. Saving keeps
+the operator if the new type [offers it](#operators-by-dimension-type), or
+switches to the new type's default operator, and clears the **Default value**.
+
+A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#choosing-what-it-switches)
+whose alternative became a time field gets a warning icon too. Saving it
+removes that field from **Alternatives**. If the field was the [default
+option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option),
+the switcher opens on the member it replaces.
+
+Until you save each flagged control, you can't publish the dashboard or send it
+for [review][ref-reviews].
+
+### Fix filters after a field is deleted {#calculated-dimension-deleted}
+
+When you [delete a workbook dimension][ref-calculated-fields-on-dashboards],
+the confirmation lists the filters and field switchers that use it. After you
+delete it, or rename it through the [API][ref-api-update-calculated-field],
+each of them gets a warning icon in the dashboard builder. Click the icon to
+open the control's settings:
+
+- For a filter, pick another field, or delete the filter.
+- For a field switcher, save it to remove the missing fields from
+  **Alternatives**. If one was the default option, the switcher opens on the
+  member it replaces.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/calculated-dimension-deleted-light.png"
-    alt="Dashboard builder with a filter flagged by a warning icon, and its Configure filter sidebar saying the workbook field was renamed or deleted"
+    alt="Dashboard builder with a filter flagged by a warning icon, and its settings saying the workbook field was renamed or deleted"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/calculated-dimension-deleted-dark.png"
-    alt="Dashboard builder with a filter flagged by a warning icon, and its Configure filter sidebar saying the workbook field was renamed or deleted"
+    alt="Dashboard builder with a filter flagged by a warning icon, and its settings saying the workbook field was renamed or deleted"
   />
 </Frame>
 
-Until you fix each flagged control, the builder doesn't publish the dashboard or send it for [review][ref-reviews], and says which controls to fix. The published dashboard keeps its published definition until you publish again, so viewers see these controls work as before. A dashboard published through the API or by the [agent][ref-dashboard-agent], or copied along with its workbook, isn't refused: it keeps such a control as it was saved, with the deleted field's expression, so it runs as before the deletion.
+Until you fix each flagged control, you can't publish the dashboard or send it
+for [review][ref-reviews]. Viewers keep the published dashboard as it was until
+you publish again.
 
-## Filling a SQL parameter
+A dashboard published through the API or by the [Dashboard
+Agent][ref-dashboard-agent], or copied with its workbook, isn't blocked by a
+changed or deleted field. Its controls keep the field's previous expression and
+type, so they work as before.
+
+## Fill a SQL parameter {#filling-a-sql-parameter}
 
 A filter can fill a workbook [SQL parameter][ref-sql-parameters] instead of
-targeting a member. In **Configure filter**, switch from **Member** to
-**Parameter**, then pick the **Parameter**. If the workbook has none, the tab
-says *This workbook has no parameters yet. Create one in the data pane.*
+filtering on a member, so viewers set a value that a chart's SQL uses. In the
+filter's settings, switch from **Member** to **Parameter**, then pick the
+**Parameter**. To create a parameter, use the data pane of the workbook.
 
-- For a **Date** parameter, **End of range** picks a second **Date** parameter.
-  It appears when the workbook has one. The filter then becomes a date range
-  that fills the first parameter with the range's start and the second with
-  its end. Cube fills **End of range** for you when the names pair up, such as
-  `start_date` and `end_date`, or `date_from` and `date_to`.
-- **Title** defaults to the parameter's title. For a range, it defaults to the
-  part the two titles share, such as *Date* for *Start date* and *End date*.
+- For a **Date** parameter, pick a second **Date** parameter in **End of
+  range** to make the filter a date range. It fills the first parameter with
+  the range's start and the second with its end. Cube pairs them for you when
+  their names match, such as `start_date` and `end_date`.
+- **Title** defaults to the parameter's title, or for a range, to the part the
+  two titles share, such as *Date* for *Start date* and *End date*.
 
 The **Parameter** list doesn't offer [SQL expression
-parameters][ref-sql-expression-parameters]: a filter's value is picked by
-viewers, and only the workbook's editors can set a SQL expression. A filter made
-before its parameter became a SQL expression shows *The :name parameter is an
-SQL expression, which a filter cannot change* instead of an input.
+parameters][ref-sql-expression-parameters]: only workbook editors can set a SQL
+expression, not viewers. A filter made before its parameter became a SQL
+expression shows a message instead of an input.
 
 <Frame>
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-light.png"
-    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
+    alt="Settings of a filter set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-by-parameter-v2-dark.png"
-    alt="Configure filter panel set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
+    alt="Settings of a filter set to Parameter, with the Parameter, End of range and Title fields and Applies to charts listing Orders by status, next to a date range filter on the dashboard"
   />
 </Frame>
 
-The filter looks like a member filter of the same type: a date or date range
-picker, a true/false select, or a text or number field. It fills every chart
-whose SQL uses the parameter, with no mapping. A chart can opt out in
+The filter looks like a member filter of the same type: a date or a date
+range picker, a true/false select, or a text or number field. It fills every
+chart whose SQL uses the parameter, with no mapping. To leave a chart out, use
 [Controls mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters).
 
-On those charts, the filter's value wins over the report's own value. Until a
-viewer picks a value, the filter fills the value you picked in the builder, or
-the parameter's default. On a published dashboard, a viewer's pick lasts for the
-session, and the URL carries it as `?p_<name>=<value>`, so a link opens the
-dashboard with the same values (see
-[Control values in links](/docs/explore-analyze/dashboards/widgets/control-values-in-links) for the
-format). A `p_` value applies only to a parameter that a filter fills.
-Publishing saves the parameters' defaults with the dashboard, so republish it
-after you change a default.
+On those charts, the filter's value replaces the report's own value. Until a
+viewer picks a value, the filter uses the value you picked in the dashboard builder, or
+the parameter's default. A viewer's pick lasts for the session, and the URL
+carries it as `?p_<name>=<value>`, so a link opens the dashboard with the same
+values (see [Control values in
+links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)).
+A `p_` value applies only to a parameter that a filter fills. Publishing saves
+the parameters' defaults with the dashboard, so republish it after you change a
+default.
 
-## Switch dimensions
+## Troubleshooting
 
-A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the data model declares, in the order it declares them, rather than alphabetically. The list doesn't depend on the data, so [faceting](#faceted-filters) doesn't narrow it, and under the **Database** order the first and last values are the first and last declared ones. This needs Cube v1.8.19 or later; on an older version, the values are listed alphabetically.
+### A chart leaves out a Top N filter {#chart-leaves-out-top-n-filter}
 
+A chart with a [Top N field][ref-top-n-field] applies a `top` or `bottom`
+filter only when both rank the same dimension on the chart's semantic view. The
+field must also rank across the whole report. Otherwise, the chart leaves the
+filter out and keeps every other filter. In the dashboard builder, the chart's
+[filter icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls)
+shows which filters it leaves out.
+
+### When the value list fails to load
+
+When a filter's values fail to load, you see a warning icon left of its value.
+Hover it, or open the filter, to read the reason. Fix the cause it names, then
+refresh the dashboard. If more values fail to load as you scroll the list,
+click **Try again** at the bottom of the list.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-light.png" alt="Filter with a warning icon left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/filter-values-failed-dark.png" alt="Filter with a warning icon left of its value and its open list reading Couldn't load this filter's values: followed by the reason, next to a filter whose values loaded" />
+</Frame>
+
+### Save is unavailable {#save-is-unavailable}
+
+You can't save a filter whose settings would leave a value it can't apply. You
+can see the value in the filter's settings, with the preset and parent control
+that set it, if any:
+
+- **A value not in Allowed values.** The filter's own value, or a value a
+  [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+  preset sets, is unchecked in **Allowed values**. Check the value, or change
+  it in the filter or in the preset's **Set to** row. With **Buttons**, a
+  preset's value may not fit among the 5. Uncheck another value, change the
+  preset, or switch **Display** back to **Dropdown**.
+- **A measure not in Viewers can rank by.** The filter's own value, or a
+  preset, ranks the filter by a measure you unchecked. Check the measure, or
+  pick another one in the filter or in the preset's **Set to** row.
+
+### A parent control's preset doesn't apply to the filter
+
+A preset applies nothing to the filter when it sets a value unchecked in
+**Allowed values**, or ranks the filter by a measure unchecked in **Viewers can
+rank by**, such as after an edit through the API. Picking that preset then
+leaves the filter as it is. You can see that preset in the filter's settings,
+and in the preset's row in the parent control's settings, as [Presets a control
+can't
+apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply)
+describes. To fix it, check the value or the measure and save the filter, or
+change the preset's **Set to** row.
+
+### A Top N filter ranks by a removed measure
+
+When a filter ranks by a measure that is no longer in its semantic view, the
+filter says so. Pick another measure in the filter.
+
+### A filter shows No value applied {#no-value-applied}
+
+A filter whose default comes [from the data](#defaults-resolved-from-the-data)
+applies no value when the data gives none. It shows **No value applied** next to
+its title. Hover the warning icon next to it to see why:
+
+- The dimension has no rows, such as when a [faceted](#faceted-filters)
+  filter's source narrows it to a period with none.
+- The query failed.
+- The measure you picked was removed from its view, or its view no longer
+  includes the filter's dimension. Click the warning icon in the dashboard
+  builder and pick another measure.
+- A source of a faceted filter has no matching dimension in the view of the
+  measure you picked. Pick a measure of a view that has one.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fa74a1e2-fdd1-4121-86e5-f5c6afa3533c/-/format/auto/-/quality/smart/defaults-no-value-light.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f25394d1-2c70-4ab7-8266-8d185c340988/-/format/auto/-/quality/smart/defaults-no-value-dark.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
+</Frame>
+
+### A faceted filter isn't narrowed {#faceted-filter-not-narrowed}
+
+A long value list looks the same length whether or not it is narrowed. To
+check, look for a value that you know has no rows for the sources' values. Don't
+search for it: the filter offers back any text you type.
+
+A source doesn't narrow the list when:
+
+- you picked other sources, and not this one;
+- it has no value yet;
+- it is on another semantic view and you haven't
+  [matched](#sources-on-another-semantic-view) it;
+- it is `is not` on a fixed date, or on several dates;
+- it is `not contains`, `not starts with` or `not ends with` with
+  `"caseSensitive": true`, which only a link can set.
+
+A filter on a `switch` dimension is never narrowed: it always lists every
+declared value.
+
+The facet icon's tooltip doesn't list a source you haven't matched. It does
+list a source with `is not` on a fixed date or on several dates, though that
+source narrows only the charts. The same goes for a source with `not contains`,
+`not starts with` or `not ends with` and `"caseSensitive": true`. A source
+you picked that can no longer narrow the list shows a warning icon in the
+source picker.
+
+## Limitations
+
+- With the **Database** sort order, a default from the data reads only the
+  first 100 values, so **Last value** may not be the last one. Use the
+  **Natural** sort order instead.
+- **Allow to pick only periods with data** can grey out a period that just
+  gained rows, because Cube can answer the check from its cache.
+- The check for periods with data fails after 30 seconds. To run it again,
+  click **Retry** under the period field. Viewers get **Retry** too, on the
+  published dashboard and in embeds.
+- A string filter's value list loads up to 10,000 values as you scroll. To
+  reach a value past that, search for it.
+- In the dashboard builder, a parent control's preset keeps a **Clear** you set
+  for a filter before you made the filter [required](#required-filters).
+  Picking that preset removes the filter's saved value, because the dashboard
+  builder saves the preset's result as each child's default (see [Default
+  preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option)).
+  To keep the value, set the preset's row for the filter to another state
+  before you pick the preset.
+
+[ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-api-update-calculated-field]: /api-reference/workbooks/update-a-workbook-calculated-field
-[ref-auto-refresh]: /docs/explore-analyze/dashboards/presentation-mode#auto-refresh
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-calculated-fields-editing]: /docs/explore-analyze/workbooks/calculated-fields#editing-a-calculated-field
 [ref-calculated-fields-on-dashboards]: /docs/explore-analyze/workbooks/calculated-fields#using-calculated-fields-on-dashboards
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filters-combine]: /docs/explore-analyze/dashboards/cross-filtering#how-cross-filters-combine
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
-[ref-data-freshness]: /docs/explore-analyze/dashboards#data-freshness
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#control-values-in-a-download
 [ref-granularities]: /docs/data-modeling/dimensions
@@ -426,6 +880,7 @@ A filter on a [`switch` dimension][ref-switch-dimensions] lists the values the d
 [ref-pre-aggregations]: /docs/pre-aggregations
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-small-llm]: /admin/ai/bring-your-own-model#small-llm
 [ref-sql-expression-parameters]: /docs/explore-analyze/workbooks/sql-parameters#sql-expression-parameters
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters

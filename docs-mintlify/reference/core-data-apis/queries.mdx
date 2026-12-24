@@ -1,6 +1,6 @@
 ---
 title: Querying data APIs
-description: Cross-cutting query behavior in Cube—default ordering and limits, query kinds, and how REST (JSON), GraphQL, and SQL APIs interpret them.
+description: Find out what order, row limit and time zone a query gets by default, and which query types each data API runs.
 ---
 
 Use this page to find out what order, row limit and time zone a query to your
@@ -65,15 +65,22 @@ environment variable in Cube Core.
 
 You can also use the `timezone` option with [REST (JSON) API][ref-rest-api-query-format-options]
 or [GraphQL API][ref-ref-graphql-api-args] to specify the time zone for a query.
-Also, you can use the [`SQL_UTILS` context variable][ref-sql-utils] to apply the
-time zone conversion to dimensions that are not used as time dimensions in a query.
+Cube converts `time` dimensions to the query's time zone. It also converts them
+when a query lists them in `dimensions` instead of `timeDimensions`, unless
+[`CUBESQL_SQL_PUSH_DOWN`](/reference/configuration/environment-variables#cubesql_sql_push_down)
+is set to `false`. To compute something else from a timestamp in
+the query's time zone, such as the hour of the day, use the
+[`SQL_UTILS` context variable][ref-sql-utils] in the member's SQL.
 
-Cube builds a separate copy of a rollup pre-aggregation for each time zone in
-[`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. In
-production, a query that a rollup serves fails with *No pre-aggregation
-partitions were built yet* if its time zone isn't listed there, because API
-instances don't build pre-aggregations by default. See [Matching time
-dimensions][ref-matching-preaggs-time-dimensions].
+Cube builds a copy of a rollup pre-aggregation that [converts values to the
+query's time zone][ref-conf-scheduled-refresh-time-zones], such as one with a
+time dimension, for each time zone in `scheduled_refresh_time_zones`, `UTC` by
+default. Other rollups have one table that serves every time zone. If the
+query's time zone isn't listed, a rollup that converts values has no copy for
+it. In production, API instances don't build pre-aggregations by default, so
+the query fails with *No pre-aggregation partitions were built yet*, unless the
+rollup [falls back to the data source][ref-fallback-to-source]. See also
+[Matching time dimensions][ref-matching-preaggs-time-dimensions].
 
 In the Cube cloud platform, queries run from the interface, dashboards, and Analytics Chat
 can resolve a time zone per account, per user, or per dashboard — see
@@ -83,8 +90,7 @@ can resolve a time zone per account, per user, or per dashboard — see
 
 Most queries are [regular queries](#regular-query). In the REST (JSON) API and
 the GraphQL API, the query's options set its type. In the SQL API, Cube picks
-the type from the shape of the SQL query. The table shows which APIs support
-each type.
+the type from the shape of the SQL query.
 
 | Query type | Supported by [APIs][ref-apis] | Supported in [Playground][ref-playground] |
 | --- | --- | --- |
@@ -419,7 +425,7 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
 [ref-sql-api-qpp]: /reference/core-data-apis/sql-api/query-format#query-post-processing
 [ref-sql-api-qpd]: /reference/core-data-apis/sql-api/query-format#query-pushdown
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-rest-api-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-api-load]: /api-reference/data/json-query
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-rest-api-query-format-options]: /reference/core-data-apis/rest-api/query-format#query-properties
@@ -428,6 +434,7 @@ called `count` to be defined in the cube or view. Add one to resolve this issue.
 [ref-sql-utils]: /reference/data-modeling/context-variables#sql_utils
 [ref-matching-preaggs-time-dimensions]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-dimensions
 [ref-conf-scheduled-refresh-time-zones]: /reference/configuration/config#scheduled_refresh_time_zones
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-env-allow-ungrouped]: /reference/configuration/environment-variables#cubejs_allow_ungrouped_without_primary_key
 [ref-matching-preaggs-ungrouped]: /docs/pre-aggregations/matching-pre-aggregations#matching-ungrouped-queries
 [ref-pagination-recipe]: /recipes/core-data-api/pagination

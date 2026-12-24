@@ -34,19 +34,19 @@ menu items below.
    - On the **Workspace** page, the row's action menu.
    - The **Workbook actions** menu, the down arrow after the title, on the
      workbook's tabs, in the dashboard builder or on the published dashboard
-     (see [Renaming, unpublishing and moving to the Trash][ref-workbook-menu]).
+     (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
 2. Select **Certify**.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/4ef878a5-0317-478d-92b1-f0191f364250/-/format/auto/-/quality/smart/certify-row-menu-v2-light.png"
-    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+    src="https://lgo0ecceic.ucarecd.net/9fe26cb3-be94-4c01-9241-9a005e05bd66/-/format/auto/-/quality/smart/certify-row-menu-v4-light.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/ff5ce8b5-76a5-43b6-8e30-26c828f91c4d/-/format/auto/-/quality/smart/certify-row-menu-v2-dark.png"
-    alt="Workspace page with a workbook row's action menu open, listing Duplicate, Rename, Copy to another deployment, Share, Move, Certify, Deprecate… and Move to Trash"
+    src="https://lgo0ecceic.ucarecd.net/d3f84fa8-9c81-4ae9-939e-b8c653e5192b/-/format/auto/-/quality/smart/certify-row-menu-v4-dark.png"
+    alt="Workspace page with a workbook row's action menu open, listing Add to favorites, Rename, Label, Move, Pin to top, Duplicate, Copy to another deployment, Share, Transfer ownership and Certify, with Deprecate… below"
   />
 </Frame>
 
@@ -61,19 +61,20 @@ menus, or on the [**Certified content**][self-reviewing] page.
 
 **A marker after the name.** A green shield follows the workbook's name on the
 **Workspace** page, in workspace search, on Home, in the search dialog
-(**Ctrl+K** or **⌘K**) and in **Favorites** in the sidebar. Hover it to see who
-certified the workbook and when.
+(**Ctrl+K** or **⌘K**), and in your [favorites][ref-favorites] on the
+**Workspace** start page and in the sidebar. Hover it to see who certified the
+workbook and when.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/c46e37ff-b5db-48e0-a101-372c92ccfe26/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-light.png"
-    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 9, 2026"
+    src="https://lgo0ecceic.ucarecd.net/c92c4ff6-c8fe-4fad-8bfb-5f21406fbdc0/-/format/auto/-/quality/smart/workspace-marker-tooltip-v4-light.png"
+    alt="Workspace page with a green shield after the Revenue overview workbook's name and its tooltip, Certified by Igor Lukanin on Dec 18, 2026"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/2380fd53-49a0-4fc0-b7ab-08075c3f6b97/-/format/auto/-/quality/smart/workspace-marker-tooltip-v2-dark.png"
-    alt="Workspace page with a green shield after the Sales performance workbook's name and its tooltip, Certified by Igor Lukanin on Dec 9, 2026"
+    src="https://lgo0ecceic.ucarecd.net/0241cfd2-c966-465d-b05b-205c9aa82a1c/-/format/auto/-/quality/smart/workspace-marker-tooltip-v4-dark.png"
+    alt="Workspace page with a green shield after the Revenue overview workbook's name and its tooltip, Certified by Igor Lukanin on Dec 18, 2026"
   />
 </Frame>
 
@@ -84,13 +85,13 @@ name.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-light.png"
-    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+    src="https://lgo0ecceic.ucarecd.net/b85c0a72-f3fc-4fb5-a7f1-2cb4e03ef7c7/-/format/auto/-/quality/smart/workbook-menu-v4-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/workbook-menu-v3-dark.png"
-    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing Rename, Duplicate, View all, Create workbook, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+    src="https://lgo0ecceic.ucarecd.net/9c1f1b0c-7f17-47e5-bc83-36473cdd4355/-/format/auto/-/quality/smart/workbook-menu-v4-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
   />
 </Frame>
 
@@ -103,6 +104,10 @@ shows no marker, ask the agent to add it.
 
 **Certified workbooks first.** Workspace search, the search dialog and **For
 you** on Home list certified workbooks before the others.
+
+**Only certified workbooks.** Click **Certified** in the **Workspace** page
+toolbar to list only the certified workbooks directly in the open folder. See
+[Filtering the Workspace][ref-filtering].
 
 [Embedded dashboards][ref-embedded-dashboards] show no certification: no
 marker, no header label and no menu items.
@@ -129,8 +134,13 @@ and says who certified the dashboard and when. Cube asks in all these places:
 
 - In the dashboard builder, when you click **Publish**.
 - On the review page, when you publish an approved review.
-- When you save a [drill-through][ref-drill-through] whose target is a
-  certified dashboard, since saving republishes the target.
+- When you save a [drill-through][ref-drill-through] that enables filters on a
+  certified target dashboard, since saving then republishes the target.
+
+The [Workbook Agent][ref-workbook-agent] doesn't show this dialog. When it adds
+a drill-through whose target lacks a filter, it asks in the chat before it
+publishes the target with the new filter, and says that publishing can remove
+the target's certification.
 
 <Frame>
   <img
@@ -156,12 +166,10 @@ to the Trash.
 
 ## Certification and deprecation
 
-Deprecating a certified workbook removes its certification. The **Deprecate
-workbook** dialog says so: "This removes its certification."
+[Deprecating][ref-deprecation] a certified workbook removes its certification.
 
-Only an admin can deprecate a certified workbook. For other users, **Deprecate…**
-is inactive on a certified workbook, and hovering it says "Only an admin can
-deprecate a certified item".
+Only an admin can deprecate a certified workbook. For other users with
+**Full access**, **Deprecate…** is inactive on a certified workbook.
 
 ## Reviewing certified dashboards and workbooks
 
@@ -182,13 +190,13 @@ Click a row to open its dashboard.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/173a114c-280a-468c-b040-3025d3c8d462/-/format/auto/-/quality/smart/certified-content-dashboards-tab-light.png"
-    alt="Certified content page, Dashboards and workbooks tab, with the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
+    src="https://lgo0ecceic.ucarecd.net/dc7fc64b-6c09-4a7f-9311-bb41c9ce2a71/-/format/auto/-/quality/smart/certified-content-dashboards-tab-light.png"
+    alt="Certified content page, Dashboards and workbooks tab, with the Deployment picker, the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/4170ea78-ad54-4516-b800-f8cd30b3c42a/-/format/auto/-/quality/smart/certified-content-dashboards-tab-dark.png"
-    alt="Certified content page, Dashboards and workbooks tab, with the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
+    src="https://lgo0ecceic.ucarecd.net/bd308abc-9fdf-4998-ab67-d26bebb6a343/-/format/auto/-/quality/smart/certified-content-dashboards-tab-dark.png"
+    alt="Certified content page, Dashboards and workbooks tab, with the Deployment picker, the search box, the Location and Status filters, and the Name, Location, Status, Viewers (30d), Certified by and Certified columns, one row marked Broken"
   />
 </Frame>
 
@@ -258,9 +266,12 @@ there only if you can open the
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-trash]: /docs/organize-content/trash
+[ref-deprecation]: /docs/organize-content/deprecation
+[ref-favorites]: /docs/organize-content/folders#favorites
 [ref-embedded-dashboards]: /embedding/iframe/dashboards
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-apps]: /docs/explore-analyze/apps#certified-workbooks
 [ref-certified-queries]: /admin/ai/certified-queries
 [ref-broken-queries]: /admin/ai/certified-queries#finding-broken-and-unused-certified-queries
@@ -270,3 +281,4 @@ there only if you can open the
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [self-reviewing]: #reviewing-certified-dashboards-and-workbooks
+[ref-filtering]: /docs/organize-content/folders#filtering-the-workspace

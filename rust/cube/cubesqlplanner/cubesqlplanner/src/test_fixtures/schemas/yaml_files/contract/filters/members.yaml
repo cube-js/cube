@@ -1,0 +1,45 @@
+# Members a filter is bound to, each named after the case it stands for.
+cubes:
+  - name: base
+    sql_table: base
+    dimensions:
+      - name: col
+        type: string
+        sql: col
+      - name: proxy
+        type: string
+        sql: "{col}"
+      - name: col_time
+        type: time
+        sql: col_time
+      - name: cube_ref
+        type: boolean
+        sql: "{CUBE}.col IS NOT NULL"
+    measures:
+      - name: count
+        type: count
+    segments:
+      - name: segment_cube_ref
+        sql: "{CUBE}.col IS NOT NULL"
+      - name: segment_proxy
+        sql: "{cube_ref}"
+      - name: segment_of_segment
+        sql: "{segment_cube_ref}"
+
+views:
+  - name: view
+    cubes:
+      - join_path: base
+        includes:
+          - col
+          - proxy
+          - col_time
+          - segment_cube_ref
+          - segment_proxy
+
+  - name: view_of_view
+    cubes:
+      - join_path: view
+        includes:
+          - col
+          - segment_cube_ref

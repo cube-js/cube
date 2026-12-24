@@ -257,8 +257,29 @@ function mergePreAggregationDescriptions(
     if (!known) {
       merged.push({ ...description });
     } else if (JSON.stringify(known) !== JSON.stringify(description)) {
-      // Every usage of either description reads every partition
-      delete known.matchedTimeDimensionDateRange;
+      // As the schema compiler merges usages: the rollup falls back only if every usage may (a rollup
+      // join or lambda leg may not), checked against the range all of them read
+      const [knownRange, range] = [known.matchedTimeDimensionDateRange, description.matchedTimeDimensionDateRange];
+      if (known.fallbackToSourceOutsideBuildRange && description.fallbackToSourceOutsideBuildRange) {
+        const unresolved = known.dateRangeUnresolved || description.dateRangeUnresolved || Boolean(knownRange) !== Boolean(range);
+        if (knownRange && range && !unresolved) {
+          known.matchedTimeDimensionDateRange = [
+            knownRange[0] < range[0] ? knownRange[0] : range[0],
+            knownRange[1] > range[1] ? knownRange[1] : range[1],
+          ];
+        } else {
+          // Undated usages read whatever is built; a usage without a resolved range may read outside it
+          delete known.matchedTimeDimensionDateRange;
+          if (unresolved) {
+            known.dateRangeUnresolved = true;
+          }
+        }
+      } else {
+        // Every usage of either description reads every partition
+        delete known.matchedTimeDimensionDateRange;
+        delete known.fallbackToSourceOutsideBuildRange;
+        delete known.dateRangeUnresolved;
+      }
       const usages = Object.entries<any>({ ...known.usageMapping, ...description.usageMapping });
       if (usages.length > 0) {
         known.usageMapping = Object.fromEntries(usages.map(([suffix, usage]) => [suffix, { ...usage, dateRange: undefined }]));
@@ -767,6 +788,7 @@ class ApiGateway {
     if (this.playgroundAuthSecret) {
       const systemMiddlewares: RequestHandler[] = [
         this.checkAuthSystemMiddleware,
+        this.checkDevTokenScopeMiddleware,
         this.requestContextMiddleware,
         this.contextRejectionMiddleware,
         this.requestLoggerMiddleware
@@ -1781,6 +1803,10 @@ class ApiGateway {
         throw new UserError('maskedMembers cannot be provided in the query');
       }
 
+      if ((currentQuery as any).subQueryFilters) {
+        throw new UserError('subQueryFilters cannot be provided in the query');
+      }
+
       let normalizedQuery = await normalize(currentQuery, memberExpressions);
       if (hasExpressionsInQuery) {
         normalizedQuery = this.parseMemberExpressionsInQuery(normalizedQuery);
@@ -1822,6 +1848,8 @@ class ApiGateway {
           }
 
           rewrittenQuery.maskedMembers = queryWithRlsFilters.maskedMembers;
+          // Policy filters name members by path, so these hold no member expressions to parse
+          rewrittenQuery.subQueryFilters = queryWithRlsFilters.subQueryFilters;
 
           // applyRowLevelSecurity may add new filters which may contain raw member expressions
           // if that's the case, we should run an extra pass of parsing here to make sure
@@ -1945,7 +1973,7 @@ class ApiGateway {
   /**
    * Rewrites the filters of a SQL API query with exactly one of `add`, `set`,
    * `delete` or `replace`. The semantics live in cubesql's `sql_filters` and are
-   * documented at `reference/core-data-apis/rest-api/reference.mdx`.
+   * documented in `docs-mintlify/scripts/core-data-extra.yaml`.
    */
   protected async modifySqlFilters({
     query,
@@ -2283,9 +2311,10 @@ class ApiGateway {
             { preAggregationsOnly: true },
           );
           // A lambda rollup unioned with source data loads fresh rows with the filters of
-          // one cube query, which the pushed-down SQL does not have in general
+          // one cube query, which the pushed-down SQL does not have in general. Neither can
+          // it run one cube query on the source when it reads outside a rollup's build range.
           return Boolean(sqlQuery.external) &&
-            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData);
+            !(sqlQuery.preAggregations || []).some((p: any) => p.unionWithSourceData || p.fallbackToSourceOutsideBuildRange);
         }));
         return results.every(Boolean);
       }));
@@ -2928,6 +2957,12 @@ class ApiGateway {
         })) {
           throw new UserError('The SQL query holds a watermark param no cube query renders');
         }
+        // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
+        // one of them: the rollups the others read come along with the request
+        const preAggregations = mergePreAggregationDescriptions(
+          sqlQueries[0].preAggregations,
+          request.preAggregations,
+        );
         const finalQuery: QueryBody = {
           query: request.sqlQuery[0],
           values: request.sqlQuery[1],
@@ -2935,15 +2970,16 @@ class ApiGateway {
           requestId: context.requestId,
           context,
           ...sqlQueries[0],
+          // The version of one cube query without rollups, not of the SQL built over it: a
+          // rollup that falls back fails the SQL outside its build range rather than miss rows
+          sourceFallbackQuery: undefined,
+          sourceFallbackError: preAggregations.some(p => p.fallbackToSourceOutsideBuildRange)
+            ? 'the SQL API can\'t run pushed-down SQL on the data source'
+            : undefined,
           // TODO Can we just pass through data? Ensure hidden members can't be queried
           aliasNameToMember: null,
           ...(external ? { external: true } : {}),
-          // The SQL can be built over several cube queries, and `sqlQueries[0]` describes
-          // one of them: the rollups the others read come along with the request
-          preAggregations: mergePreAggregationDescriptions(
-            sqlQueries[0].preAggregations,
-            request.preAggregations,
-          ),
+          preAggregations,
           // ...and so do the watermarks of the refresh groups the others read
           watermarks,
           // One request's cube queries, its subqueries' included, share its time zone and schema
@@ -3412,7 +3448,15 @@ class ApiGateway {
           );
         }
 
-        return verifyToken(auth, jwk);
+        if (jwk.alg && decoded.header.alg !== jwk.alg) {
+          throw new CubejsHandlerError(
+            403,
+            'Forbidden',
+            `Unable to verify, JWK with kid: "${decoded.header.kid}" is not intended for algorithm: "${decoded.header.alg}"`
+          );
+        }
+
+        return verifyToken(auth, jwk.pem);
       };
     }
 
@@ -3596,6 +3640,15 @@ class ApiGateway {
 
   protected checkAuthSystemMiddleware: RequestHandler = async (req, res, next) => {
     await this.checkAuthWrapper(this.checkAuthSystemFn, req, res, next);
+  };
+
+  protected checkDevTokenScopeMiddleware: RequestHandler = (req: Request, res, next) => {
+    if (!hasDevTokenScope(req.securityContext)) {
+      res.status(403).json({ error: `API scope is missing: ${DEV_TOKEN_SCOPE}` });
+      return;
+    }
+
+    next();
   };
 
   protected requestContextMiddleware: RequestHandler = async (req: Request, res: ExpressResponse, next: NextFunction) => {

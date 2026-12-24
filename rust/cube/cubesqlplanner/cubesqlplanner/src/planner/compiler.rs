@@ -9,13 +9,12 @@ use crate::cube_bridge::base_tools::BaseTools;
 use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::member_sql::MemberSql;
 use crate::cube_bridge::security_context::SecurityContext;
-use crate::planner::query_tools::QueryTools;
+use crate::planner::naming;
 use crate::planner::sql_call_builder::SqlCallBuilder;
-use crate::planner::sql_templates::PlanSqlTemplates;
 use chrono_tz::Tz;
 use cubenativeutils::CubeError;
 use std::collections::HashMap;
-use std::rc::{Rc, Weak};
+use std::rc::Rc;
 
 /// Default for queries without `maxMemberResolutionDepth`. Must stay above
 /// `DEFAULT_MAX_MULTI_STAGE_DEPTH` (so multi-stage chains get the stage error) and below the
@@ -40,12 +39,6 @@ pub struct Compiler {
     /// Members being resolved right now, outermost first: each one waits on the next.
     resolving: Vec<String>,
     max_resolution_depth: usize,
-    /// Back-reference to the owning `QueryTools`. Set by `set_query_tools`
-    /// at the end of `QueryTools::try_new`, after the `Rc<QueryTools>` is
-    /// available. Held as `Weak` to avoid an `Rc` cycle: `QueryTools` owns
-    /// `Rc<RefCell<Compiler>>` strongly, so Compiler cannot also hold a
-    /// strong handle back without leaking.
-    query_tools: Weak<QueryTools>,
 }
 
 impl Compiler {
@@ -70,7 +63,6 @@ impl Compiler {
             resolving: Vec::new(),
             max_resolution_depth: max_resolution_depth
                 .unwrap_or(DEFAULT_MAX_MEMBER_RESOLUTION_DEPTH),
-            query_tools: Weak::new(),
         }
     }
 
@@ -100,25 +92,6 @@ impl Compiler {
         let result = resolve(self);
         self.resolving.pop();
         result
-    }
-
-    /// Wire the owning `QueryTools` into this compiler. Called once by
-    /// `QueryTools::try_new` after the `Rc<QueryTools>` is materialized;
-    /// callers outside that constructor have no reason to call this.
-    pub(crate) fn set_query_tools(&mut self, query_tools: Weak<QueryTools>) {
-        self.query_tools = query_tools;
-    }
-
-    /// Return the owning `QueryTools`. Errors only if the back-reference
-    /// is detached — by construction this should never happen because
-    /// `QueryTools` strongly owns this `Compiler`, but the result keeps
-    /// callers honest about the invariant.
-    pub fn query_tools(&self) -> Result<Rc<QueryTools>, CubeError> {
-        self.query_tools.upgrade().ok_or_else(|| {
-            CubeError::internal(
-                "Compiler is detached from QueryTools (Weak ref upgrade failed)".to_string(),
-            )
-        })
     }
 
     /// Parses `name` as a `SymbolPath` and resolves it as the
@@ -183,15 +156,30 @@ impl Compiler {
         owner: &CubeId,
         dimension: String,
     ) -> Result<Rc<MemberSymbol>, CubeError> {
-        if !owner.is_joined() {
-            return self.add_dimension_evaluator(dimension);
-        }
-        let parts = dimension
-            .split('.')
-            .map(|s| s.to_string())
-            .collect::<Vec<_>>();
-        let path = SymbolPath::parse_parts(&self.model_cubes, Some(owner), &parts)?;
+        let path = self.path_for(owner, &dimension)?;
         self.add_dimension_or_segment_by_path(path)
+    }
+
+    /// Like `add_dimension_evaluator_for`, for a member a filter names, which
+    /// may be a measure as well.
+    pub fn add_filter_member_evaluator_for(
+        &mut self,
+        owner: &CubeId,
+        member: &str,
+    ) -> Result<Rc<MemberSymbol>, CubeError> {
+        let path = self.path_for(owner, member)?;
+        match path.path_type() {
+            SymbolPathType::Measure => self.add_measure_evaluator_by_path(path),
+            _ => self.add_dimension_or_segment_by_path(path),
+        }
+    }
+
+    fn path_for(&self, owner: &CubeId, member: &str) -> Result<SymbolPath, CubeError> {
+        if !owner.is_joined() {
+            return SymbolPath::parse(&self.model_cubes, member);
+        }
+        let parts = member.split('.').map(|s| s.to_string()).collect::<Vec<_>>();
+        SymbolPath::parse_parts(&self.model_cubes, Some(owner), &parts)
     }
 
     /// Like `add_dimension_evaluator`, for an already resolved path.
@@ -251,19 +239,19 @@ impl Compiler {
         let sql_call = self.resolve_nested(&path, |compiler| {
             compiler.compile_sql_call(path.cube_id(), definition.sql()?)
         })?;
-        let alias = self.alias_for_member(&full_name).unwrap_or_else(|| {
-            PlanSqlTemplates::member_alias_name(
-                &path.cube_id().to_string(),
-                path.symbol_name(),
-                &None,
-            )
-        });
         let cube_symbol = self.add_cube_table_evaluator(path.cube_id().clone(), vec![])?;
+        let alias_base = cube_symbol.alias();
+        let aliases = naming::member_aliases(
+            path.symbol_name(),
+            self.alias_for_member(&full_name),
+            Some(&alias_base),
+            &alias_base,
+        );
         let symbol = MemberExpressionSymbol::try_new_segment(
             cube_symbol,
             path.symbol_name().clone(),
             sql_call,
-            Some(alias),
+            Some(aliases),
             path.path().clone(),
         )?;
         let result = MemberSymbol::new_member_expression(symbol);
@@ -307,6 +295,10 @@ impl Compiler {
             self.cube_tables.insert(cache_key, result.clone());
             Ok(result)
         }
+    }
+
+    pub fn base_tools(&self) -> &Rc<dyn BaseTools> {
+        &self.base_tools
     }
 
     pub fn model_cubes(&self) -> &Rc<ModelCubes> {

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import csvWriter from 'csv-write-stream';
 import { LRUCache } from 'lru-cache';
-import { pipeline } from 'stream';
+import { finished, pipeline, Readable } from 'stream';
 import {
   AsyncDebounce,
   getEnv,
@@ -18,6 +18,7 @@ import {
   InlineTables,
   CacheDriverInterface,
   TableStructure,
+  StreamTableData,
   DriverInterface, QueryKey,
   QueuePriority,
   addTraceComment,
@@ -109,6 +110,20 @@ export type Query = {
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
 };
 
+/**
+ * The query rendered without rollups, run on the data source instead when it reads outside the
+ * build range of a rollup that sets `fallback_to_source_outside_build_range`
+ */
+export type SourceFallbackQuery = {
+  sql: [string, string[]];
+  external?: boolean;
+  /** The cubes' `original_sql` pre-aggregations it reads */
+  preAggregations?: PreAggregationDescription[];
+  cacheKeyQueries?: QueryBody['cacheKeyQueries'];
+  watermarks?: WatermarkQueries;
+  watermarkScope?: WatermarkScope;
+};
+
 export type QueryBody = {
   dataSource?: string;
   persistent?: boolean;
@@ -139,6 +154,9 @@ export type QueryBody = {
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
+  sourceFallbackQuery?: SourceFallbackQuery;
+  /** Why the query can't run on the data source, when it can't but a rollup it reads falls back */
+  sourceFallbackError?: string;
   /** The watermark query of each refresh group whose WATERMARKS the query reads, by `cube.group` */
   watermarks?: WatermarkQueries;
   /** Keys, with each group, the snapshot whose watermark a query no snapshot table serves reads */
@@ -910,61 +928,115 @@ export class QueryCache {
       },
       streamHandler: async (req, target) => {
         queue.logger('Streaming SQL', QueryCache.payloadForLog(req));
-        await (new Promise((resolve, reject) => {
-          let logged = false;
-          Promise
-            .all([clientFactory()])
-            .then(([client]) => {
-              const driver = <DriverInterface>client;
-              if (!driver.stream) {
-                throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
+
+        // The reader may not have subscribed yet, or may be gone already, so a failure must not
+        // become an uncaught 'error' event.
+        target.on('error', () => undefined);
+
+        let source: StreamTableData;
+
+        try {
+          const driver = <DriverInterface>(await clientFactory());
+          if (!driver.stream) {
+            throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
+          }
+
+          source = await driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
+        } catch (e: any) {
+          queue.logger('Streaming done with error', {
+            query: req.query,
+            query_values: req.values,
+            error: e,
+          });
+          target.destroy(e);
+          // Not rejected: the reader has the error from the stream, and a stored error result
+          // would be served to the next identical query instead of running it.
+          return;
+        }
+
+        const rowStream = source.rowStream as Readable;
+
+        let releasing: Promise<void> | undefined;
+        const release = () => {
+          if (!releasing) {
+            const toRelease = source.release;
+            delete source.release;
+            // Async, so a release() which throws synchronously rejects like any other
+            releasing = (async () => {
+              if (toRelease) {
+                await toRelease();
               }
+            })();
+          }
+          return releasing;
+        };
 
-              return driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
-            })
-            .then((source) => {
-              const cleanup = async (error?: Error) => {
-                if (source.release) {
-                  const toRelease = source.release;
-                  delete source.release;
-                  await toRelease();
-                }
-                if (error && !target.destroyed) {
-                  target.destroy(error);
-                }
-                if (!logged && target.destroyed) {
-                  logged = true;
-                  if (error) {
-                    queue.logger('Streaming done with error', {
-                      query: req.query,
-                      query_values: req.values,
-                      error,
-                    });
-                    reject(error);
-                  } else {
-                    queue.logger('Streaming successfully completed', {
-                      requestId: req.requestId,
-                    });
-                    resolve(req.requestId);
-                  }
-                }
-              };
+        // Waits for the source to end or close first: a connection must not go back to its pool
+        // with a cursor still open on it. The source is done long before a slow reader is.
+        const released = new Promise<void>((resolve) => {
+          finished(rowStream, { writable: false }, () => resolve());
+        }).then(release);
+        // Reported when target closes
+        released.catch((): undefined => undefined);
 
-              source.rowStream.once('end', () => cleanup(undefined));
-              source.rowStream.once('error', cleanup);
-              source.rowStream.once('close', () => cleanup(undefined));
+        try {
+          if (target.destroyed) {
+            // The reader gave up while the driver was opening the stream. pipeline() throws on
+            // a destroyed destination and leaves the source open.
+            rowStream.destroy();
+          } else {
+            // Not pipe(): it forwards neither a source error to target nor target's destroy()
+            // to the source, so every driver had to wire both by hand.
+            pipeline(rowStream, target, () => undefined);
+          }
+        } catch (e: any) {
+          target.destroy(e);
+          await release().catch((): undefined => undefined);
+          throw e;
+        }
 
-              target.once('end', () => cleanup(undefined));
-              target.once('error', cleanup);
-              target.once('close', () => cleanup(undefined));
+        await new Promise((resolve, reject) => {
+          // target closes last in every outcome: fully read, failed, or abandoned by its reader
+          const onClose = async () => {
+            // Not the pipeline() callback's error: there an abandoned target is a premature close
+            let error = target.errored;
 
-              source.rowStream.pipe(target);
-            })
-            .catch((reason) => {
-              target.emit('error', reason);
-              resolve(reason);
-            });
-        }));
+            try {
+              await released;
+            } catch (e: any) {
+              if (error) {
+                // The stream error is the cause, so it is the one to reject with
+                queue.logger('Streaming release error', {
+                  requestId: req.requestId,
+                  error: e,
+                });
+              } else {
+                error = e;
+              }
+            }
+
+            if (error) {
+              queue.logger('Streaming done with error', {
+                query: req.query,
+                query_values: req.values,
+                error,
+              });
+              reject(error);
+            } else {
+              queue.logger('Streaming successfully completed', {
+                requestId: req.requestId,
+              });
+              resolve(req.requestId);
+            }
+          };
+
+          // 'close' is emitted once, and it may have been before the driver returned its stream
+          if (target.closed) {
+            onClose();
+          } else {
+            target.once('close', onClose);
+          }
+        });
       },
       cancelHandlers: {
         metadata: async (req) => {
@@ -979,11 +1051,11 @@ export class QueryCache {
             delete queue.handles[req.cancelHandler];
           }
         },
-        stream: async (req) => {
+        stream: async (req, reason) => {
           req.queryKey.persistent = true;
           const queryKeyHash = queue.redisHash(req.queryKey);
           if (queue.streams.has(queryKeyHash)) {
-            queue.streams.get(queryKeyHash).destroy();
+            queue.streams.get(queryKeyHash).destroy(new Error(`Query stream was cancelled (reason: ${reason})`));
           }
         },
       },

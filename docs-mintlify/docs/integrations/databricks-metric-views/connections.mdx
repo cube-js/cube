@@ -71,9 +71,9 @@ it.
     Read the settings, then
     [save them](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
     with the connection and the version you read. Set `CUBE_API_URL` to your tenant URL,
-    `CUBE_API_KEY` to an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate`
-    access, `DEPLOYMENT_ID` to the deployment, and `DATABRICKS_CLIENT_SECRET` to the service
-    principal's OAuth secret:
+    `CUBE_API_KEY` to an [API key](/admin/account-billing/api-keys) with the **Edit data
+    model** (`SchemaUpdate`) permission, `DEPLOYMENT_ID` to the deployment, and
+    `DATABRICKS_CLIENT_SECRET` to the service principal's OAuth secret:
 
     ```bash
     set -euo pipefail
@@ -131,8 +131,8 @@ ones back with the map added:
     Read the settings, then
     [save them](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings)
     with the map and the version you read. Set `CUBE_API_URL` to your tenant URL, `CUBE_API_KEY` to
-    an [API key](/admin/account-billing/api-keys) with deployment `SchemaUpdate` access, and
-    `DEPLOYMENT_ID` to the deployment:
+    an [API key](/admin/account-billing/api-keys) with the **Edit data model** (`SchemaUpdate`)
+    permission, and `DEPLOYMENT_ID` to the deployment:
 
     ```bash
     set -euo pipefail

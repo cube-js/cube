@@ -41,8 +41,8 @@ switches apply: the user's role governs every control.
 including private embeds.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-light.png" alt="Admin → Embed → Settings with the Language and AI chat sections" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/embedding/iframe/feature-visibility/embed-settings-dark.png" alt="Admin → Embed → Settings with the Language and AI chat sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ddfed6aa-cee6-45fa-ae3b-e78ba095eb2b/-/format/auto/-/quality/smart/embed-settings-light.png" alt="Admin → Embed → Settings with the Language, AI chat and Comments sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2a62c258-96ce-4e81-b054-2615c80998db/-/format/auto/-/quality/smart/embed-settings-dark.png" alt="Admin → Embed → Settings with the Language, AI chat and Comments sections" />
 </Frame>
 
 | Setting | Governs | Default |
@@ -82,7 +82,7 @@ keys, it's the account setting where one exists, and otherwise the default in th
 tables below. `locale` and `timezone` take a string. A string Cube can't use is
 ignored, as if you had omitted it, and the session still starts.
 
-The [Chat API](/reference/embed-apis/chat-api#request-body) takes the same object
+The [Chat API](/api-reference/chat/stream-chat-state) takes the same object
 as `sessionSettings.settings`. With an API key, it acts only on `allowAi` and
 `timezone` in it, and with a Cube token only on `timezone`.
 
@@ -130,7 +130,7 @@ dashboard. They work only on `/embed/*` URLs.
 | `showDashboardHeader=false` | Hides the whole dashboard header. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the back button of the dashboard header. | Creator Mode |
 | `showDashboardTitle=false` | Hides the dashboard title. | Creator Mode |
-| `showDashboardEditButton=false` | Hides **Edit**, and **Promote to dashboard** on Dynamic controls widgets. It never shows them to a viewer who can't edit. | Creator Mode |
+| `showDashboardEditButton=false` | Hides **Edit**, and **Publish for all viewers** on Dynamic controls widgets. It never shows them to a viewer who can't edit. | Creator Mode |
 | `showDashboardDuplicateButton=false` | Hides **Duplicate**. | Creator Mode |
 | `showWorkbookBackButton=false` | Hides the back button of the workbook header. The workbook actions menu keeps **View all**, which goes to the same place. | Creator Mode |
 | `locale=es-MX` | Sets the UI language, over `settings.locale`. See [Localization](/embedding/iframe/localization). | All |

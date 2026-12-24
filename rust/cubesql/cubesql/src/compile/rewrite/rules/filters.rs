@@ -3464,7 +3464,7 @@ impl FilterRules {
             }
 
             let filter_replacer_aliases = egraph.add(LogicalPlanLanguage::FilterReplacerAliases(
-                FilterReplacerAliases(vec![]),
+                FilterReplacerAliases(vec![].into()),
             ));
             subst.insert(filter_aliases_var, filter_replacer_aliases);
 
@@ -3570,7 +3570,7 @@ impl FilterRules {
                 .cloned()
                 .collect::<Vec<_>>();
 
-            let aliases_es: Vec<Vec<(String, String)>> =
+            let aliases_es: Vec<_> =
                 var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                     .cloned()
                     .collect();
@@ -3890,7 +3890,7 @@ impl FilterRules {
             if let Some(ConstantFolding::Scalar(literal)) =
                 &egraph[subst[literal_var]].data.constant.clone()
             {
-                let aliases_es: Vec<Vec<(String, String)>> =
+                let aliases_es: Vec<_> =
                     var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                         .cloned()
                         .collect();
@@ -4044,7 +4044,7 @@ impl FilterRules {
         let filter_aliases_var = var!(filter_aliases_var);
         let meta_context = self.meta_context.clone();
         move |egraph, subst| {
-            let aliases_es: Vec<Vec<(String, String)>> =
+            let aliases_es: Vec<_> =
                 var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                     .cloned()
                     .collect();
@@ -4093,7 +4093,7 @@ impl FilterRules {
         let filter_aliases_var = var!(filter_aliases_var);
         let meta_context = self.meta_context.clone();
         move |egraph, subst| {
-            let aliases_es: Vec<Vec<(String, String)>> =
+            let aliases_es: Vec<_> =
                 var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                     .cloned()
                     .collect();
@@ -4197,7 +4197,7 @@ impl FilterRules {
             if years.is_empty() {
                 return false;
             }
-            let aliases_es: Vec<Vec<(String, String)>> =
+            let aliases_es: Vec<_> =
                 var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                     .cloned()
                     .collect();
@@ -4420,7 +4420,7 @@ impl FilterRules {
             if literals.is_empty() {
                 return false;
             }
-            let aliases_es: Vec<Vec<(String, String)>> =
+            let aliases_es: Vec<_> =
                 var_iter!(egraph[subst[filter_aliases_var]], FilterReplacerAliases)
                     .cloned()
                     .collect();
@@ -5479,6 +5479,7 @@ impl FilterRules {
                 {
                     if member_name_to_expr
                         .iter()
+                        .map(Arc::as_ref)
                         .all(|(m, _, _)| m.as_ref() != Some(&member))
                     {
                         let date_range = var_iter!(
@@ -5549,6 +5550,7 @@ impl FilterRules {
                 {
                     if member_name_to_expr
                         .iter()
+                        .map(Arc::as_ref)
                         .any(|(m, _, _)| m.as_ref() == Some(member))
                     {
                         return true;

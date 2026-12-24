@@ -1,0 +1,64 @@
+# Members of the cube binding join table: the instances `base` declares,
+# reached directly and through a plain join from `top`. The join graph needs
+# primary keys and distinct aliases, which `cube_binding.yaml` does not have.
+cubes:
+  - name: top
+    sql_table: top
+    joins:
+      - name: base
+        sql: "{CUBE}.base_id = {base}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+
+  - name: base
+    sql_table: base
+    joins:
+      - name: alias_target
+        alias: via_alias
+        sql: "{CUBE}.target_id = {via_alias}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+    segments:
+      - name: segment_cube_ref
+        sql: "{CUBE}.col IS NOT NULL"
+
+  - name: alias_target
+    sql_table: alias_target
+    joins:
+      - name: second_hop
+        alias: via_alias_2
+        sql: "{CUBE}.hop_id = {via_alias_2}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col
+      - name: cube_ref
+        type: string
+        sql: "UPPER({CUBE}.col)"
+    segments:
+      - name: seg
+        sql: "{CUBE}.col IS NOT NULL"
+
+  - name: second_hop
+    sql_table: second_hop
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: col
+        type: string
+        sql: col

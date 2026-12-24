@@ -40,7 +40,7 @@ impl MeasureMatcher {
                     return Ok(false);
                 }
                 if self.pre_aggregation_measures.contains(measure.id())
-                    && (!self.only_additive || measure.is_additive())
+                    && (!self.only_additive || measure.is_rollup_additive())
                 {
                     self.matched_measures.insert(measure.id().clone());
                     return Ok(true);

@@ -31,6 +31,22 @@ describe('BigQueryDriver.stream — lifecycle propagation (issue #10875)', () =>
     await expect(observedError).resolves.toBe(cause);
   });
 
+  it('adds a hint when the result is too large', async () => {
+    const source = new PassThrough({ objectMode: true });
+    const { rowStream } = await new BigQueryDriverOpen(source).stream('SELECT * FROM schema.table', []);
+
+    const observedError = new Promise<Error>((resolve) => {
+      rowStream.on('error', resolve);
+    });
+
+    source.destroy(new Error('Response too large to return.'));
+
+    const error = await observedError;
+    expect(error.message).toMatch(/Response too large to return\..*Configure an export bucket/);
+    // The loader logs the stack, so the hint has to be there too.
+    expect(error.stack).toContain('Configure an export bucket');
+  });
+
   it('propagates rowStream destruction back to the source stream', async () => {
     const source = new PassThrough({ objectMode: true });
     const { rowStream } = await new BigQueryDriverOpen(source).stream('SELECT 1', []);

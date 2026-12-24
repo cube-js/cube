@@ -454,10 +454,13 @@ export class SQLServer {
 
   protected async contextByNativeReq(req: NativeRequest<LoadRequestMeta>, securityContext, requestId: string): Promise<ExtendedRequestContext> {
     const context = await this.apiGateway.contextByReq(<any> req, securityContext, requestId);
+    // The database name is chosen by the client, so it stays on req.meta: on the context
+    // it would override a `database` that extendContext returned.
+    const { database: _database, ...meta } = req.meta;
 
     return {
       ...context,
-      ...req.meta,
+      ...meta,
     };
   }
 

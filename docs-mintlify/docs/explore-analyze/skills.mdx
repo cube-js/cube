@@ -1,6 +1,6 @@
 ---
 title: Agent skills
-description: Run a saved agent workflow from chat with a skill button, the slash menu, the + menu, or by asking for it.
+description: Run a saved agent workflow from chat with a skill button, the slash menu, the + menu, the @ menu, or by asking for it.
 ---
 
 Skills are named workflows that your team saves for the agent. You can run one
@@ -22,10 +22,14 @@ clients.
 
 ## Running a skill
 
-You can start a skill with a skill button, the slash menu, the **+** menu, or
-by asking for it. Picking a skill from a button or a menu doesn't send anything: it puts the skill's command, such as
-`/weekly-revenue-report`, into the message input, so you can
-[add context](#adding-context-before-you-run) first.
+You can start a skill with a skill button, the slash menu, the **+** menu, the
+[`@` menu](/docs/explore-analyze/analytics-chat#adding-context), or by asking
+for it. Picking a skill from a button or a menu doesn't send anything: it puts
+the skill in the message input as a chip with its title, such as
+**Weekly revenue report**, so you can
+[add details](#adding-context-before-you-run) first. You can also type a
+skill's full command, such as `/weekly-revenue-report`, and then a space: the
+command turns into the same chip.
 
 ### Skill buttons
 
@@ -37,12 +41,12 @@ pick them from a menu.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-light.png"
+    src="https://lgo0ecceic.ucarecd.net/81353208-7a54-4003-8770-d1ef9421a9ee/-/format/auto/-/quality/smart/skill-buttons-v2-light.png"
     alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-buttons-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/06889a3c-a094-46e6-bf68-e365c57a9332/-/format/auto/-/quality/smart/skill-buttons-v2-dark.png"
     alt="Chat empty state with the Order status check and Weekly revenue report skill buttons under the message input"
   />
 </Frame>
@@ -51,8 +55,9 @@ pick them from a menu.
 
 Type `/` in the message input, at the start or after a space, to open the
 list of skills with their titles and commands. Keep typing to filter it, and
-pick a skill with the pointer or the arrow keys and Enter. If the agent has
-skills, you see **Type / for skills** in the empty message input.
+pick a skill with the pointer, or with the arrow keys and Tab. If the agent has
+skills, you see **Type / for skills or @ to add context** in the empty message
+input.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-light.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
@@ -62,7 +67,7 @@ skills, you see **Type / for skills** in the empty message input.
 ### The + menu
 
 Click **+** in the message input and point to **Skills** to see every skill
-with its title and command, then click one. The command goes in at the cursor.
+with its title and command, then click one. The skill goes in at the cursor.
 
 {/* TODO: screenshot — the + menu of the message input with the Skills submenu open, listing skills with their titles and commands */}
 
@@ -73,24 +78,33 @@ a skill's description, the agent runs that skill on its own. For example,
 asking "can I get the weekly revenue summary?" can run a weekly revenue report
 skill.
 
-## Adding context before you run
+## Adding details before you run {#adding-context-before-you-run}
 
-Type any details after the skill's command, then send the message. The agent
-runs the skill with what you added:
+Type any details after the skill, then send the message. The agent runs the
+skill with what you added:
 
 ```text
 /weekly-revenue-report for EMEA, last 6 weeks
 ```
 
+The agent gets this text, while the message input shows the command as the
+**Weekly revenue report** chip. To change the command, delete the space right
+after the chip: the chip turns back into `/weekly-revenue-report`.
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-light.png"
-    alt="Message input with the /weekly-revenue-report command followed by added context"
+    src="https://lgo0ecceic.ucarecd.net/f08e2a2e-e3b9-42b3-8db2-91d073f8ba99/-/format/auto/-/quality/smart/skill-command-chip-light.png"
+    alt="Message input with the Weekly revenue report skill chip followed by added details"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/skills/skill-command-dark.png"
-    alt="Message input with the /weekly-revenue-report command followed by added context"
+    src="https://lgo0ecceic.ucarecd.net/e356a13c-6efa-4e7d-bda0-58ea6c175e30/-/format/auto/-/quality/smart/skill-command-chip-dark.png"
+    alt="Message input with the Weekly revenue report skill chip followed by added details"
   />
 </Frame>
+
+## Limitations
+
+- In the slash menu, Enter sends the message instead of picking the highlighted
+  skill. Press Tab instead.

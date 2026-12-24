@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
-use serde_json::json;
+use serde_json::{json, Value};
 
 use crate::client::Query;
 use crate::{output, util, Ctx};
@@ -83,13 +83,38 @@ fn list_query(flags: &ListFlags) -> Query {
     query
 }
 
-const COLUMNS: &[(&str, &str)] = &[
-    ("ID", "id"),
-    ("TYPE", "type"),
-    ("NAME", "name"),
-    ("FOLDER", "folderId"),
-    ("UPDATED", "updatedAt"),
-];
+const HEADERS: &[&str] = &["ID", "TYPE", "NAME", "FOLDER", "UPDATED"];
+
+/// Table rows for a workspace listing. A folder names its containing folder
+/// `parentId`, where workbooks and reports name it `folderId`, so FOLDER falls
+/// back to `parentId`.
+fn rows(res: &Value) -> Vec<Vec<String>> {
+    output::items(res)
+        .iter()
+        .map(|item| {
+            let cell = |field: &str| output::field(item, field);
+            let mut folder = cell("folderId");
+            if folder.is_empty() {
+                folder = cell("parentId");
+            }
+            vec![
+                cell("id"),
+                cell("type"),
+                cell("name"),
+                folder,
+                cell("updatedAt"),
+            ]
+        })
+        .collect()
+}
+
+fn print_items(json: bool, res: &Value) {
+    if json {
+        output::print_json(res);
+    } else {
+        output::table(HEADERS, rows(res));
+    }
+}
 
 pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
     let api = ctx.api()?;
@@ -101,7 +126,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                     &list_query(&flags),
                 )
                 .await?;
-            output::print_list(ctx.json, &res, COLUMNS);
+            print_items(ctx.json, &res);
         }
         Cmd::Shared { deployment, flags } => {
             let res = api
@@ -110,7 +135,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                     &list_query(&flags),
                 )
                 .await?;
-            output::print_list(ctx.json, &res, COLUMNS);
+            print_items(ctx.json, &res);
         }
         Cmd::Move {
             deployment,
@@ -133,4 +158,20 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn folder_column_shows_the_parent_of_a_folder() {
+        let res = json!({"items": [
+            {"id": 7, "type": "FOLDER", "name": "Sales", "parentId": 3, "updatedAt": "t"},
+            {"id": 8, "type": "WORKBOOK", "name": "Revenue", "folderId": 7, "updatedAt": "t"},
+            {"id": 9, "type": "FOLDER", "name": "Root", "parentId": null, "updatedAt": "t"},
+        ]});
+        let folders: Vec<String> = rows(&res).into_iter().map(|row| row[3].clone()).collect();
+        assert_eq!(folders, ["3", "7", ""]);
+    }
 }

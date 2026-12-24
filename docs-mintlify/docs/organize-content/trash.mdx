@@ -1,27 +1,19 @@
 ---
 title: Trash
-description: Get back workbooks and dashboards you deleted by mistake, or delete them permanently.
+description: Get back folders, team spaces, workbooks, dashboards and explorations you deleted by mistake, or delete them permanently.
 ---
 
-When you delete a workbook or unpublish (take down) a dashboard, it goes to the
-**Trash**, so you can get it back if you change your mind. Restoring it brings
-back its versions, sharing, comments, reviews, schedules, and alerts, and a
-workbook's tabs. Items stay in the Trash until someone restores them or deletes
-them permanently.
+When you delete a folder, a team space, a workbook or a saved exploration, or
+unpublish (take down) a dashboard, it goes to the **Trash**, so you can get it
+back. A folder or a team space goes there with everything inside it. To get an
+item back, click **Restore** on its row on the [Trash
+page](#finding-a-deleted-item). Items stay in the Trash until someone restores
+them or deletes them permanently.
 
-Moving an item to the Trash, restoring it, and deleting it permanently need
-**Full access** to its workbook. Your [role][ref-roles] must also let you build
-workbooks, which the Viewer role doesn't. See [Share content][ref-sharing].
-
-Deleting a folder on the **Workspace** page sends the workbooks in it and in
-its subfolders to the Trash, but deletes the folders themselves permanently.
-Explorations don't go to the Trash: deleting one, on its own or in a folder, is
-permanent. Workbooks and dashboards deleted in [Creator Mode](#creator-mode)
-don't go to the Trash either. The [Cube CLI and the Platform
-API](#deleting-with-the-cli-or-the-api) delete workbooks permanently unless you
-pass `trash=true`. Cube also
-deletes [empty workbooks][ref-empty-workbooks] permanently, a day after anyone
-last opened them.
+Restoring an item brings back its versions, sharing, comments, reviews,
+schedules (alerts included), and a workbook's tabs. The report deliveries and
+automations that use it run again. Some deletes skip the Trash: see [Deletes
+that skip the Trash](#deletes-that-skip-the-trash).
 
 This video shows moving a workbook to the Trash, finding it on the Trash page,
 and restoring it, along with certifying and deprecating content:
@@ -36,79 +28,166 @@ and restoring it, along with certifying and deprecating content:
   allowFullScreen
 />
 
+## Prerequisites
+
+What you can do with an item depends on your access to it, not on who created
+it or moved it to the Trash (see [Share content][ref-sharing]):
+
+- **A workbook, a dashboard or an exploration:** **Full access** to it lets you
+  move it to the Trash, restore it, and delete it permanently. A dashboard has
+  its workbook's access.
+- **A workbook or a dashboard:** your [role][ref-roles] must also let you
+  create and edit workbooks, which the Viewer role doesn't.
+- **A folder or a team space:** **Full access** to it lets you move it to the
+  Trash, restore it, and delete it permanently. When it or its subfolders hold
+  workbooks, moving it to the Trash and deleting it permanently also need a
+  role that can create and edit workbooks. Restoring it doesn't.
+- **Admins** see an item in the Trash only if it, or something in it, is
+  shared with them. The exception is a workbook without an owner that went to
+  the Trash on its own: admins have **Full access** to it, so any admin can
+  restore it. See [Assigning an owner][ref-assign-owner].
+
 ## Moving to the Trash
 
-To move a workbook to the Trash, select **Move to Trash** in its row menu
-(**⋮**) on the **Workspace** page. In an open workbook or dashboard, select
-**Move workbook to Trash** in the **Workbook actions** menu (the down arrow
-after its title). The workbook takes its published dashboard with it.
+To move a workbook or an exploration to the Trash, select **Move to Trash** in
+its action menu (**⋮**) on the **Workspace** page. In an open workbook or
+dashboard, select **Move workbook to Trash** in the **Workbook actions** menu
+(the down arrow after its title). The workbook takes its published dashboard
+with it.
 
 To take a dashboard down but keep working on its workbook, select **Unpublish
 dashboard** in the same **Workbook actions** menu. The dashboard goes to the
 Trash, and the workbook stays in the workspace with its tabs and its draft. See
-[Renaming, unpublishing and moving to the Trash][ref-workbook-menu].
-
-The item moves right away, with no confirmation, and a notification offers
-**Undo**.
+[Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu].
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/trash/move-to-trash-undo-light.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/trash/move-to-trash-undo-dark.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/b85c0a72-f3fc-4fb5-a7f1-2cb4e03ef7c7/-/format/auto/-/quality/smart/workbook-menu-v4-light.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9c1f1b0c-7f17-47e5-bc83-36473cdd4355/-/format/auto/-/quality/smart/workbook-menu-v4-dark.png"
+    alt="Published certified dashboard with the Certified label after the title and the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Transfer ownership, Remove certification, Deprecate…, Unpublish dashboard and Move workbook to Trash"
+  />
 </Frame>
 
-You can also delete a folder or several selected items on the **Workspace**
-page. A selected dashboard takes its whole workbook with it. See [Deleting
-folders][ref-folders-delete] and [Working with several
-items][ref-folders-several].
+A workbook, a dashboard or an exploration moves right away, with no
+confirmation, and a notification offers **Undo**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d7a653e8-efdb-46e6-9ed4-cbf7dbd29d9a/-/format/auto/-/quality/smart/move-to-trash-undo-v3-light.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2ae2a60f-b2d7-4183-8d0a-c0c07f797857/-/format/auto/-/quality/smart/move-to-trash-undo-v3-dark.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
+</Frame>
+
+To move a folder to the Trash, select **Move to Trash** in its action menu
+(**⋮**). For a team space, open its action menu with the arrow next to its
+name, or right-click its card. A folder or a team space takes everything
+inside it along: subfolders, workbooks with their dashboards, and
+explorations. See [Deleting folders][ref-folders-delete]
+for the confirmation Cube shows first.
+
+To move several items at once, select them and click **Move to Trash** in the
+bar at the bottom. A selected dashboard takes its whole workbook with it. See
+[Working with several items][ref-folders-several].
 
 ### What happens to an item in the Trash
 
 An item in the Trash disappears from the workspace, search, Home, Favorites,
-[Analytics Chat][ref-analytics-chat], and the listings of the [MCP
-server][ref-mcp-server]. Its link still opens it, read-only: see [Opening an
-item in the Trash](#opening-an-item-in-the-trash).
+[Analytics Chat][ref-analytics-chat], the listings of the [MCP
+server][ref-mcp-server], and the home, search and **Browse all explorations** of
+the [Microsoft Excel][ref-excel] add-in and the [Google Sheets][ref-google-sheets]
+add-on. Its link still opens it, read-only: see [Opening an item in the
+Trash](#opening-an-item-in-the-trash).
 
 - An [embedded dashboard][ref-embed-dashboards] in the Trash shows viewers the
   same error as a deleted dashboard until you restore it.
 - A dashboard's [schedules][ref-deliveries], [alerts][ref-alerts] included,
   don't run until you restore it or its workbook.
-- The [report deliveries][ref-report-deliveries] of a workbook in the Trash
-  don't run, even by hand, until you restore it.
+- The [report deliveries][ref-report-deliveries] of an exploration or a
+  workbook in the Trash don't run, even by hand, until you restore it.
+- An [automation][ref-automations] that uses an exploration in the Trash, or a
+  tab of a workbook in the Trash, skips its runs until you restore it. An
+  automation doesn't send a dashboard in the Trash, or one whose workbook is in
+  the Trash.
 
-## The Trash page
+All of this applies to everything inside a folder in the Trash, until you
+restore the folder.
 
-Use the Trash page to find a deleted item, then restore it or delete it for
-good. To open it, click **Trash** at the top right of the **Workspace**
-page. It lists the workbooks and dashboards in the Trash that you can access,
-newest first, with these columns:
+## Deletes that skip the Trash
 
-- **Name** — the item's name, with a workbook or dashboard icon. With **Full
-  access**, the row also has a **Restore** button.
-- **Moved by** — who moved it to the Trash.
-- **Moved** — when.
-- **Location** — the folder it came from, or **Workspace** if it had none or
-  that folder was deleted.
+These deletes skip the Trash and are permanent:
 
-Type in the **Search Trash** box to find an item by name. Click a row to open
-the item.
+- Deleting in a [Creator Mode][ref-creator-mode] embed, which has no Trash.
+  Deleting a workbook or a folder, or unpublishing a dashboard, there asks for
+  a confirmation. Deleting a folder there deletes only the folder, and its
+  contents move to the workspace root.
+- Deleting a tab in a workbook, which you can [undo in the
+  workbook][ref-workbook-undo] instead. **Delete report** in the [Content
+  Validator][ref-content-validator] deletes a tab permanently too.
+- Deleting an exploration in the [Microsoft Excel][ref-excel] add-in or the
+  [Google Sheets][ref-google-sheets] add-on.
+- `cube folders delete`, `cube workbooks delete`, `cube reports delete` and the
+  Platform API. To move an item to the Trash instead, send the API request
+  with `trash=true`, from the CLI with `cube api`: see [Deleting with the CLI
+  or the API](#deleting-with-the-cli-or-the-api).
+- [Empty workbooks][ref-empty-workbooks], which Cube deletes a day after anyone
+  last opened them.
+
+Deleting a folder through [Analytics Chat][ref-analytics-chat], the chat pane
+of the [Microsoft Excel][ref-excel] add-in or the [Google
+Sheets][ref-google-sheets] add-on, or the [MCP server][ref-mcp-server] moves it
+to the Trash, and so does deleting an exploration through the MCP server.
+
+## Finding a deleted item
+
+Click **Trash** at the top right of the **Workspace** page. The Trash page lists
+the folders, team spaces, workbooks, dashboards, and explorations in the Trash
+that you can access, newest first.
+
+Each row shows who moved the item and when, and the folder it came from
+(**Workspace** if it had none or that folder was deleted permanently). With
+**Full access**, the row has a **Restore** button. A folder has one row: what
+went to the Trash with it isn't listed on its own.
+
+Type in the **Search Trash** box to find an item by name. It finds a folder by
+its own name, not by the names of the items inside it. Click a row to open the
+item.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7b39e4a1-151c-4400-a381-39592c3a760a/-/format/auto/-/quality/smart/trash-page-v2-light.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and a row menu open with Delete permanently" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9a7251df-7935-4e19-b3c4-f363694b7e7b/-/format/auto/-/quality/smart/trash-page-v2-dark.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and a row menu open with Delete permanently" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/7b39e4a1-151c-4400-a381-39592c3a760a/-/format/auto/-/quality/smart/trash-page-v2-light.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and an action menu open with Delete permanently" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9a7251df-7935-4e19-b3c4-f363694b7e7b/-/format/auto/-/quality/smart/trash-page-v2-dark.png" alt="Trash page with the Search Trash box, a dashboard row and a workbook row with Restore buttons, the Moved by, Moved and Location columns, and an action menu open with Delete permanently" />
 </Frame>
 
 ## Restoring items
 
-To get back a workbook you deleted or a dashboard you unpublished, open the
-[Trash page](#the-trash-page) and click **Restore** on its row. Right after the
-move, **Undo** in the notification does the same. Cube puts the item back where
-it was: in its folder, or at the workspace root if it had no folder or its
-folder was deleted. Cube then opens that folder, or the **Workspace** page for
-an item at the root, so you see the item in its place. A restored workbook
-brings its published dashboard back with it.
+Cube puts a restored item back in its folder and opens that folder. If that
+folder was deleted permanently, or the item had none, the item goes to the
+workspace root, and Cube opens the **Workspace** page. A team space can sit only
+at the workspace root or inside a team space, so restoring one can fail: see
+[When Restore fails](#when-restore-fails).
+
+To restore an item, click **Restore** on its row on the [Trash
+page](#finding-a-deleted-item). Right after the move, **Undo** in the
+notification does the same.
+
+A restored workbook brings its published dashboard back with it. A restored
+folder or team space brings back everything that went to the Trash with it,
+nested as it was, with its sharing.
+
+You can't restore one item from inside a folder in the Trash. Restore the
+folder, then move or delete what you don't need.
+
+An item that went to the Trash on its own before its folder keeps its own row,
+and restoring the folder leaves it in the Trash. Its **Restore** button is
+disabled while its folder is in the Trash: restore the folder, then the item.
+The same goes for a folder whose parent folder is in the Trash.
 
 To restore several items at once, select their rows and click **Restore** in
-the bar at the bottom. You stay on the Trash page.
+the bar at the bottom. You stay on the Trash page. **Restore** in the bar is
+disabled while the selection holds an item whose folder is in the Trash: select
+that folder too, and Cube restores the folder first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/34e2643d-4578-4b5a-8aa6-ae1da6bf2f04/-/format/auto/-/quality/smart/trash-selected-light.png" alt="Trash page with two rows selected and the bar at the bottom showing 2 selected, Restore and Delete permanently" />
@@ -116,24 +195,43 @@ the bar at the bottom. You stay on the Trash page.
 </Frame>
 
 Publishing a workbook again also takes its dashboard out of the Trash. The
-dashboard keeps its link, versions, sharing, comments, reviews, schedules, and
-alerts, and the workbook's draft becomes its new version.
+dashboard keeps its link, versions, sharing, comments, reviews, and schedules,
+and the workbook's draft becomes its new version.
 
-A restored workbook counts toward your plan's workbook limit again, so you
-can't restore one while your account is at that limit.
+### When Restore fails
+
+- **The error names a folder.** The team space you're restoring was in a team
+  space that has become a folder since. [Convert that folder back to a team
+  space][ref-team-spaces-convert], then restore the team space.
+- **Your plan's workbook limit is reached.** A restored workbook counts toward
+  the limit again, and a folder needs room for all the workbooks inside it.
+  Delete workbooks you don't need, or ask an admin to upgrade the plan.
 
 ## Deleting permanently
 
-To delete an item for good, select **Delete permanently…** in its row menu
+Who created an item or moved it to the Trash doesn't matter: to delete it
+permanently, you need what [Prerequisites](#prerequisites) lists.
+
+To delete an item for good, select **Delete permanently…** in its action menu
 (**⋮**), then confirm. To delete several items at once, select their rows and
 click **Delete permanently** in the bar at the bottom. To delete every item the
 page lists, select all rows with the checkbox in the column header first. Some
 items may stay: see [Limitations](#limitations).
 
+Deleting a folder permanently deletes everything inside it too, including the
+items that went to the Trash on their own before the folder. The confirmation
+counts the workbooks, folders, and explorations that go with it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62b19eec-09ea-442e-b443-54c2f25b40a2/-/format/auto/-/quality/smart/trash-delete-folder-light.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/976245b7-dd78-41eb-bf29-a79a46bbf0ec/-/format/auto/-/quality/smart/trash-delete-folder-dark.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
+</Frame>
+
 <Warning>
 
 Deleting permanently can't be undone. It deletes the item with its versions,
-comments, reviews, schedules, and alerts, and a workbook with its tabs.
+comments, reviews, and schedules (alerts included), and a workbook with its
+tabs.
 
 </Warning>
 
@@ -142,105 +240,147 @@ Publishing the workbook again creates a new dashboard, with a new link.
 
 ## Opening an item in the Trash
 
-A link to a workbook or a dashboard in the Trash still opens it, read-only,
-under an **In the Trash** banner that says who moved it there and when. You
-can't change it until it's restored. To restore it, click **Restore** in the
-banner.
+A link to a folder, a workbook, a dashboard, or an exploration in the Trash
+still opens it, read-only, under an **In the Trash** banner that says who moved
+it there and when. With **Full access**, click **Restore** in the banner to
+restore it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/organize-content/trash/trashed-dashboard-light.png" alt="Dashboard in the Trash opened by its link, under the banner In the Trash. Moved by Igor on Dec 4, 2026, with the Restore button" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/organize-content/trash/trashed-dashboard-dark.png" alt="Dashboard in the Trash opened by its link, under the banner In the Trash. Moved by Igor on Dec 4, 2026, with the Restore button" />
 </Frame>
 
-## Creator Mode
+Clicking a folder's row on the Trash page opens the folder on the **Workspace**
+page, so you can check what's inside first. Nothing in it can be changed, moved,
+or shared until you restore the folder.
 
-[Creator Mode][ref-creator-mode] embeds have no Trash. Deleting a workbook or
-unpublishing a dashboard there is permanent, after a confirmation.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c4f497fe-bb8c-4e24-8196-82fddbc47739/-/format/auto/-/quality/smart/trashed-folder-light.png" alt="Marketing folder opened from the Trash, with Workspace / Trash / Marketing in the path, the banner In the Trash. Moved by Igor on Dec 18, 2026 with the Restore button, and its folder and workbooks listed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5cd349ce-113a-46c0-be30-9dda871129b4/-/format/auto/-/quality/smart/trashed-folder-dark.png" alt="Marketing folder opened from the Trash, with Workspace / Trash / Marketing in the path, the banner In the Trash. Moved by Igor on Dec 18, 2026 with the Restore button, and its folder and workbooks listed" />
+</Frame>
+
+An item that went to the Trash with its folder opens read-only too. Its
+**Restore** button, labeled with the folder's name (such as **Restore
+Marketing**), restores the whole folder. That needs **Full access** to the
+folder.
 
 ## Deleting with the CLI or the API
 
 In the [Cube CLI][ref-cli] and the [Platform API][ref-platform-api], deleting a
-workbook deletes it permanently, with its dashboard, unless you pass
-`trash=true`. Neither can list the Trash or restore an item: use the Trash page
-for that.
-
-To move a workbook to the Trash, send the request with [`cube
-api`][ref-cli-api], since `cube workbooks delete` has no Trash option:
+folder, a workbook or an exploration deletes it permanently, including one
+that's already in the Trash. Neither the CLI nor the API can list the Trash or
+restore an item: use the Trash page for that.
 
 <Tabs>
   <Tab title="CLI">
 
 ```bash
-cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID -q trash=true
-```
-
-  </Tab>
-  <Tab title="API">
-
-Pass `trash=true` to [Delete a workbook][ref-api-delete-workbook]. To move
-several workbooks at once, pass `"trash": true` in the body of [Delete
-workspace items in bulk][ref-bulk-delete]. A folder in that request is deleted
-permanently, and its contents move to the workspace root, not to the Trash. See
-[Working with several items][ref-folders-several].
-
-  </Tab>
-</Tabs>
-
-To delete a workbook permanently, including one that's already in the Trash:
-
-<Tabs>
-  <Tab title="CLI">
-
-```bash
+cube folders delete DEPLOYMENT_ID FOLDER_ID
 cube workbooks delete DEPLOYMENT_ID WORKBOOK_ID
+cube reports delete DEPLOYMENT_ID REPORT_ID
 ```
 
   </Tab>
   <Tab title="API">
 
-Call [Delete a workbook][ref-api-delete-workbook] without `trash`.
+Call [Delete a folder][ref-api-delete-folder], [Delete a
+workbook][ref-api-delete-workbook] or [Delete report][ref-api-delete-report].
 
   </Tab>
 </Tabs>
+
+To move an item to the Trash instead, pass `trash=true` to the API request. A
+workbook goes with its dashboard, and a folder goes with everything inside it,
+as on the **Workspace** page. The CLI commands have no Trash option, so from
+the CLI, send the request with [`cube api`][ref-cli-api]:
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+# A folder, with everything inside it
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/folders/FOLDER_ID -q trash=true
+# A workbook
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID -q trash=true
+# An exploration
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/reports/REPORT_ID -q trash=true
+```
+
+  </Tab>
+  <Tab title="API">
+
+Send `DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}?trash=true`
+([Delete a workbook][ref-api-delete-workbook]). For a folder or an exploration,
+pass `trash=true` to [Delete a folder][ref-api-delete-folder] or [Delete
+report][ref-api-delete-report]. To move several items at once, pass
+`"trash": true` in the body of [Delete workspace items in bulk][ref-bulk-delete],
+and also `"trashFolders": true` for folders. An item inside a folder of the
+same request goes with that folder. See [Working with several
+items][ref-folders-several].
+
+  </Tab>
+</Tabs>
+
+A tab in a workbook can't go to the Trash on its own. In the API, a tab is a
+report, as an exploration is. A bulk delete deletes a tab permanently, even
+with `"trash": true`.
+
+Without `trash`, deleting a folder that's already in the Trash deletes
+everything inside it. A folder outside the Trash is deleted on its own, and its
+contents move to the workspace root. That delete fails while the folder holds
+subfolders: see [Deleting folders][ref-folders-delete].
 
 [Unpublish a workbook's dashboard][ref-api-unpublish] deletes the dashboard
-permanently, with its schedules and alerts. It has no `trash` option. Requests
-made with an [embed session][ref-embed-session] always delete permanently, even
-with `trash`.
+permanently, with its schedules. It has no `trash` option. Requests made with
+an [embed session][ref-embed-session] always delete permanently, even with
+`trash`.
 
-Listings such as [Get workbooks][ref-api-get-workbooks] leave out the items in
-the Trash. On a workbook from [Get workbook][ref-api-get-workbook], or on a
-dashboard, `trashedAt` and `trashedById` say when and by whom it was moved to
-the Trash.
+Listings such as [List folders][ref-api-list-folders], [Get
+workbooks][ref-api-get-workbooks] and [List reports][ref-api-list-reports]
+leave out the items in the Trash. The workbook from [Get
+workbook][ref-api-get-workbook] and its `publishedDashboard`, an exploration from [Get
+report][ref-api-get-report], and a folder from [List folder
+ancestors][ref-api-folder-ancestors] carry `trashedAt` and `trashedById`: when
+and by whom the item was moved to the Trash.
 
 ## Limitations
 
-- When a dashboard is in the Trash without its workbook, only the person who
-  created the dashboard can delete it permanently. Others with **Full access**
-  can restore it, or ask that person to delete it.
 - The Trash page lists the 500 items moved there most recently, and **Search
   Trash** finds only those. To reach older items, restore or delete newer ones
   first.
 
 [ref-workbook-menu]: /docs/explore-analyze/dashboards#workbook-menu
 [ref-sharing]: /docs/organize-content/sharing#workbooks-and-dashboards
+[ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
 [ref-folders-delete]: /docs/organize-content/folders#deleting-folders
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
+[ref-team-spaces-convert]: /docs/organize-content/team-spaces#converting-folders-and-team-spaces
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-embed-dashboards]: /embedding/iframe/dashboards
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
+[ref-content-validator]: /docs/data-modeling/content-validator#deleting-a-report
 [ref-creator-mode]: /embedding/iframe/creator-mode
-[ref-cli]: /reference/cli/workspace#workbooks
+[ref-cli]: /reference/cli/workspace
 [ref-cli-api]: /reference/cli#find-and-call-api-endpoints
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-platform-api]: /api-reference/introduction#platform-api
+[ref-api-delete-folder]: /api-reference/folders/delete-a-folder
+[ref-api-list-folders]: /api-reference/folders/list-folders
+[ref-api-folder-ancestors]: /api-reference/folders/list-folder-ancestors
 [ref-api-delete-workbook]: /api-reference/workbooks/delete-a-workbook
+[ref-api-delete-report]: /api-reference/reports/delete-report
+[ref-api-get-report]: /api-reference/reports/get-report
+[ref-api-list-reports]: /api-reference/reports/list-reports
 [ref-api-get-workbooks]: /api-reference/workbooks/get-workbooks
 [ref-api-get-workbook]: /api-reference/workbooks/get-workbook
 [ref-api-unpublish]: /api-reference/workbook-dashboards/unpublish-a-workbooks-dashboard
 [ref-bulk-delete]: /api-reference/workspace/delete-workspace-items-in-bulk
 [ref-embed-session]: /reference/embed-apis/generate-session
 [ref-empty-workbooks]: /docs/explore-analyze/workbooks#empty-workbooks
+[ref-workbook-undo]: /docs/explore-analyze/workbooks#undoing-changes
+[ref-excel]: /docs/integrations/microsoft-excel
+[ref-google-sheets]: /docs/integrations/google-sheets
+[ref-automations]: /docs/explore-analyze/automations

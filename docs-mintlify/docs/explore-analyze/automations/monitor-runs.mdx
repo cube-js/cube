@@ -4,9 +4,9 @@ description: Start an automation on demand, inspect its runs and outputs, get no
 ---
 
 Open an automation from **Automations** to see its runs. To try it, select
-**Run now**. While a run is queued or running, the button changes to **Stop
-run**. A run you start sends notifications and delivers files like any other
-run, so check the recipients first. To test a webhook,
+**Run now**. While a run is queued or running, the button changes to
+[**Stop run**](#stop-a-run). A run you start sends notifications and delivers
+files like any other run, so check the recipients first. To test a webhook,
 [send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 You can start a run if you own the automation or have **Manage all
@@ -25,7 +25,7 @@ didn't succeed, shows its status:
 | **Failed** | The run stopped with an error. Hover over it to see why. |
 | **Stopped at its time limit** | The run took longer than its **Run time**. |
 | **Stopped at its cost limit** | The run spent its **AI usage per run**. |
-| **Stopped** | Someone stopped the run. |
+| **Stopped** | Someone [stopped the run](#stop-a-run). |
 | **Skipped** | The run didn't start: the owner's account was deactivated, or the dashboard or report it uses was deleted or can't be opened by the person it runs as. |
 
 An agent run shows the instructions and the agent's answer. The side panel
@@ -44,11 +44,45 @@ A data model run can also open a
 If you don't own the automation and don't have **Manage all automations**, you
 see the list of runs, and a run you select shows **Run details are private**.
 
+A run that someone else started on your automation with **Run now** or the
+Platform API used their access. To see what the agent answered, you need **View
+all automations**, **Manage all automations** or **Access chat history**.
+
+## Stop a run
+
+Stop a run that's doing the wrong thing, or one you started by mistake,
+before it spends more AI usage. Select **Stop run** in the automation's header,
+or the stop icon next to the run in **Runs**. You need to own the automation or
+have **Manage all automations**.
+
+The run ends as **Stopped**, with the name of the person who stopped it. The
+AI usage it spent before you stopped it still counts toward your account's AI
+usage. A stopped run isn't a failure: it sends no
+[failure notice](#get-notified-when-it-fails) and doesn't count toward **Pause
+the automation after**.
+
+{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
+
+Through the API,
+[stop a run](/api-reference/automations/stop-an-automation-run).
+
 ## Ask about a run
 
 On a finished agent run, ask a follow-up question in the box under the
 agent's answer, such as which data the agent used to reach a conclusion. The
-follow-up is your own chat, and you need **Access AI agents** to start one. Through the API,
+follow-up is your own chat, and you need **Access AI agents** to start one.
+
+If the run used your data access, you can also ask the follow-up to send you a
+file by email or Slack, for example "Email me the dashboard as a PDF". A run
+that a schedule, event or webhook starts uses its owner's data access, and a
+run you start uses yours. Sending email also needs the agent's
+[email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user).
+To make or attach a file, you need **Download data**, and downloads must be
+[allowed for the account](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+If you can't make files, the follow-up can still send an email or a Slack
+message, with no file.
+
+Through the API,
 [start a follow-up](/api-reference/automations/start-a-new-chat-about-a-completed-automation-run).
 
 ## Get notified when it fails
@@ -86,7 +120,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The results would overwrite cells that already have data. | Clear those cells, or pick another tab or start cell. |
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
-| The automation's owner has no AI seat. | None of the owner's roles has a Base Role. Give the owner a role with a [Base Role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
+| The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
 | The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. |

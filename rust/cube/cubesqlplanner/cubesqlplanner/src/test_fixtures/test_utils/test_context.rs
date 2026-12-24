@@ -1,4 +1,6 @@
-use crate::cube_bridge::base_query_options::{BaseQueryOptions, FilterValue, MaskedMemberItem};
+use crate::cube_bridge::base_query_options::{
+    BaseQueryOptions, FilterValue, MaskedMemberItem, SubQueryFilterItem,
+};
 use crate::cube_bridge::join_hints::JoinHintItem;
 use crate::cube_bridge::options_member::OptionsMember;
 #[cfg(feature = "integration-postgres")]
@@ -11,8 +13,10 @@ use crate::physical_plan::sql_nodes::SqlNodesFactory;
 use crate::physical_plan::{SqlEvaluatorVisitor, VisitorContext};
 use crate::planner::filter::base_segment::BaseSegment;
 use crate::planner::filter::Filter;
+use crate::planner::naming;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::state::State;
+use crate::planner::time_dimension::Granularity;
 use crate::planner::top_level_planner::TopLevelPlanner;
 use crate::planner::{CubeId, MemberSymbol, ModelContext, QueryModelContext, TimeDimensionSymbol};
 use crate::planner::{GranularityHelper, QueryProperties, QueryPropertiesCompiler, RequestOptions};
@@ -65,6 +69,7 @@ impl TestContext {
             Tz::UTC,
             None,
             None,
+            None,
             false,
             false,
             self.custom_sql_templates.clone(),
@@ -97,6 +102,7 @@ impl TestContext {
             Some(Tz::UTC.to_string()),
             false,
             false,
+            None,
             None,
             None,
             None,
@@ -156,6 +162,7 @@ impl TestContext {
             Tz::UTC,
             None,
             None,
+            None,
             false,
             false,
             Some(sql_templates),
@@ -209,6 +216,7 @@ impl TestContext {
             self.schema.clone(),
             timezone,
             static_data.masked_members.clone(),
+            static_data.sub_query_filters.clone(),
             static_data.member_to_alias.clone(),
             static_data.export_annotated_sql,
             static_data
@@ -240,6 +248,7 @@ impl TestContext {
             schema,
             timezone,
             masked_members,
+            None,
             member_to_alias,
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
@@ -256,6 +265,7 @@ impl TestContext {
         schema: MockSchema,
         timezone: Tz,
         masked_members: Option<Vec<MaskedMemberItem>>,
+        sub_query_filters: Option<Vec<SubQueryFilterItem>>,
         member_to_alias: Option<std::collections::HashMap<String, String>>,
         export_annotated_sql: bool,
         convert_tz_for_raw_time_dimension: bool,
@@ -301,6 +311,7 @@ impl TestContext {
             export_annotated_sql,
             convert_tz_for_raw_time_dimension,
             masked_members,
+            sub_query_filters,
             member_to_alias,
             max_member_resolution_depth,
             QueryModelContext::new(Rc::new(ModelContext::new()), None, false),
@@ -391,6 +402,20 @@ impl TestContext {
             granularity_obj,
             None,
         )))
+    }
+
+    /// `granularity` of the time dimension's base member, compiled as the planner does.
+    pub fn compile_granularity(
+        &self,
+        time_dimension: &TimeDimensionSymbol,
+        granularity: Option<&str>,
+    ) -> Result<Option<Granularity>, CubeError> {
+        GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension.base_symbol(),
+            granularity.map(|g| g.to_string()),
+        )
     }
 
     pub fn evaluate_symbol(&self, symbol: &Rc<MemberSymbol>) -> Result<String, CubeError> {
@@ -589,10 +614,12 @@ impl TestContext {
                         .disable_external_pre_aggregations
                         .unwrap_or(false),
                 )
+                .disable_rollup_pre_aggregations(yaml_options.disable_rollup_pre_aggregations)
                 .pre_aggregation_id(yaml_options.pre_aggregation_id)
                 .convert_tz_for_raw_time_dimension(yaml_options.convert_tz_for_raw_time_dimension)
                 .member_to_alias(yaml_options.member_to_alias)
                 .masked_members(yaml_options.masked_members)
+                .sub_query_filters(yaml_options.sub_query_filters)
                 .timezone(yaml_options.timezone)
                 .build(),
         )
@@ -632,14 +659,8 @@ impl TestContext {
         &self,
         options: Rc<dyn BaseQueryOptions>,
     ) -> Result<(String, Vec<FilterValue>), CubeError> {
-        let ctx = self.for_options(options.as_ref())?;
-        let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
-        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
-        let (raw_sql, usages) = planner.plan()?;
-
-        let is_external = !usages.is_empty() && usages.iter().all(|u| u.pre_aggregation.external());
-        let templates = ctx.query_tools.plan_sql_templates(is_external)?;
-        ctx.query_tools.build_sql_and_params(&raw_sql, &templates)
+        let (ctx, raw_sql, usages) = self.plan_options(options)?;
+        ctx.render_sql_and_params(&raw_sql, &usages)
     }
 
     #[allow(dead_code)]
@@ -647,10 +668,7 @@ impl TestContext {
         &self,
         options: Rc<dyn BaseQueryOptions>,
     ) -> Result<String, CubeError> {
-        let ctx = self.for_options(options.as_ref())?;
-        let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
-        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
-        let (sql, _) = planner.plan()?;
+        let (_, sql, _) = self.plan_options(options)?;
         Ok(sql)
     }
 
@@ -674,10 +692,98 @@ impl TestContext {
         &self,
         options: Rc<dyn BaseQueryOptions>,
     ) -> Result<(String, Vec<PreAggregationUsage>), cubenativeutils::CubeError> {
+        let (_, sql, usages) = self.plan_options(options)?;
+        Ok((sql, usages))
+    }
+
+    /// Plans `options` in the context they ask for (timezone, masking, aliases),
+    /// recording the query when `TESSERACT_SQL_DUMP` is set.
+    fn plan_options(
+        &self,
+        options: Rc<dyn BaseQueryOptions>,
+    ) -> Result<(Self, String, Vec<PreAggregationUsage>), CubeError> {
+        let Some(dump_dir) = super::sql_dump::dump_dir() else {
+            let (ctx, _, sql, usages) = self.plan_options_unrecorded(options)?;
+            return Ok((ctx, sql, usages));
+        };
+        // Without the databases, helpers stop at the first `None` and plan only part of a test.
+        if cfg!(not(feature = "integration-cubestore")) {
+            panic!("TESSERACT_SQL_DUMP needs the integration-cubestore feature");
+        }
+        match self.plan_options_unrecorded(options.clone()) {
+            Ok((ctx, properties, sql, usages)) => {
+                // Callers that never render must not fail on a render error only the dump hits.
+                let (rendered, params) = match ctx.render_sql_and_params(&sql, &usages) {
+                    Ok(rendered) => rendered,
+                    Err(error) => {
+                        super::sql_dump::record_error(dump_dir, options.as_ref(), &error);
+                        return Ok((ctx, sql, usages));
+                    }
+                };
+                super::sql_dump::record_planned(
+                    dump_dir,
+                    options.as_ref(),
+                    super::sql_dump::PlannedQuery {
+                        properties: &properties,
+                        usages: &usages,
+                        sql: &rendered,
+                        params: &params,
+                    },
+                );
+                Ok((ctx, sql, usages))
+            }
+            Err(error) => {
+                super::sql_dump::record_error(dump_dir, options.as_ref(), &error);
+                Err(error)
+            }
+        }
+    }
+
+    fn plan_options_unrecorded(
+        &self,
+        options: Rc<dyn BaseQueryOptions>,
+    ) -> Result<(Self, Rc<QueryProperties>, String, Vec<PreAggregationUsage>), CubeError> {
         let ctx = self.for_options(options.as_ref())?;
         let request = QueryPropertiesCompiler::new(ctx.query_tools.clone()).build(options)?;
-        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
-        planner.plan()
+        let planner = TopLevelPlanner::new(request.clone(), ctx.query_tools.clone());
+        let (sql, usages) = planner.plan()?;
+        Ok((ctx, request, sql, usages))
+    }
+
+    fn is_external(usages: &[PreAggregationUsage]) -> bool {
+        !usages.is_empty() && usages.iter().all(|u| u.pre_aggregation.external())
+    }
+
+    /// Resolves param placeholders with the dialect the SQL is rendered for,
+    /// as `BaseQuery::build_sql_and_params` does.
+    fn render_sql_and_params(
+        &self,
+        raw_sql: &str,
+        usages: &[PreAggregationUsage],
+    ) -> Result<(String, Vec<FilterValue>), CubeError> {
+        let templates = self
+            .query_tools
+            .plan_sql_templates(Self::is_external(usages))?;
+        self.query_tools.build_sql_and_params(raw_sql, &templates)
+    }
+
+    /// Whether production would run the query on CubeStore: every matched
+    /// pre-aggregation is external (CUBEJS_EXTERNAL_DEFAULT=true).
+    #[cfg(feature = "integration-postgres")]
+    fn runs_on_cubestore(&self, query_yaml: &str) -> Result<bool, CubeError> {
+        let options = self.create_query_options_from_yaml(query_yaml);
+        let (_, _, _, usages) = self.plan_options_unrecorded(options)?;
+        Ok(Self::is_external(&usages))
+    }
+
+    /// A context rendering the CubeStore dialect for external pre-aggregations,
+    /// or `None` when this one already does.
+    #[cfg(feature = "integration-postgres")]
+    fn cubestore_context(&self) -> Option<Self> {
+        (!self.external_cubestore).then(|| {
+            Self::new_with_external_cubestore(self.schema.clone())
+                .expect("Failed to create external CubeStore context")
+        })
     }
 
     /// Executes the query the way production would route it: when the query
@@ -688,23 +794,11 @@ impl TestContext {
     /// CubeStore, while `external: false` pre-aggs stay in the source DB.
     #[cfg(feature = "integration-postgres")]
     pub async fn try_execute(&self, query_yaml: &str, seed_file: &str) -> Option<String> {
-        let (_, usages) = self
-            .build_sql_with_used_pre_aggregations(query_yaml)
-            .expect("Failed to plan query");
-        let external = !usages.is_empty() && usages.iter().all(|u| u.pre_aggregation.external());
-
-        if external {
-            // Ensure the CubeStore dialect regardless of how this context was
-            // built, so callers need not pick the constructor.
-            let cs_ctx = if self.external_cubestore {
-                None
-            } else {
-                Some(
-                    Self::new_with_external_cubestore(self.schema.clone())
-                        .expect("Failed to create external CubeStore context"),
-                )
-            };
-            match &cs_ctx {
+        if self
+            .runs_on_cubestore(query_yaml)
+            .expect("Failed to plan query")
+        {
+            match self.cubestore_context() {
                 Some(ctx) => ctx.try_execute_cubestore(query_yaml, seed_file).await,
                 None => self.try_execute_cubestore(query_yaml, seed_file).await,
             }
@@ -737,14 +831,8 @@ impl TestContext {
     ) -> Option<String> {
         let client = super::pg_service::connect_and_seed(seed_file).await;
 
-        let ctx = self
-            .for_options(options.as_ref())
-            .expect("Failed to create context");
-        let request = QueryPropertiesCompiler::new(ctx.query_tools.clone())
-            .build(options)
-            .expect("Failed to create query properties");
-        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
-        let (raw_sql, pre_aggregations) = planner.plan().expect("Failed to plan query");
+        let (ctx, raw_sql, pre_aggregations) =
+            self.plan_options(options).expect("Failed to plan query");
 
         // Rollups are built per query timezone, so grain columns hold local time.
         if !pre_aggregations.is_empty() {
@@ -823,10 +911,8 @@ impl TestContext {
                             .alias
                             .clone()
                             .unwrap_or_else(|| item.table.name.clone());
-                        let table_name = PlanSqlTemplates::alias_name(&format!(
-                            "{}.{}",
-                            item.table.cube_name, name
-                        ));
+                        let table_name =
+                            naming::alias_name(&format!("{}.{}", item.table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -842,7 +928,7 @@ impl TestContext {
                         let inlined_sql = self.build_pre_agg_table_sql(&yaml);
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -890,7 +976,7 @@ impl TestContext {
                     for table in &tables {
                         let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
                         let table_name =
-                            PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                            naming::alias_name(&format!("{}.{}", table.cube_name, name));
                         Self::create_pg_pre_agg_table(client, &table_name, &inlined_sql).await;
                     }
                 }
@@ -931,7 +1017,12 @@ impl TestContext {
 
         // Planned and resolved in one context, so the params a build range
         // allocates are the ones its placeholders refer to.
-        let (sql, params) = pa_ctx.build_sql_and_params(yaml).unwrap_or_else(|e| {
+        // A harness query, not one the test asks for: kept out of the SQL dump.
+        let options = pa_ctx.create_query_options_from_yaml(yaml);
+        let planned = pa_ctx.plan_options_unrecorded(options);
+        let rendered =
+            planned.and_then(|(ctx, _, sql, usages)| ctx.render_sql_and_params(&sql, &usages));
+        let (sql, params) = rendered.unwrap_or_else(|e| {
             panic!(
                 "Failed to build pre-agg SQL.\nQuery YAML:\n{}\nError: {}",
                 yaml, e
@@ -969,8 +1060,7 @@ impl TestContext {
         for usage in usages {
             for table in Self::collect_pre_agg_source_tables(usage.pre_aggregation.source()) {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 let bare_reference = regex::Regex::new(&format!(
                     r#"(FROM|JOIN)\s+"?{}"?([\s,)]|$)"#,
                     regex::escape(&table_name)
@@ -1294,14 +1384,8 @@ impl TestContext {
         let options = self.create_query_options_from_yaml(query_yaml);
         let client = super::pg_service::connect_and_seed(seed_file).await;
 
-        let ctx = self
-            .for_options(options.as_ref())
-            .expect("Failed to create context");
-        let request = QueryPropertiesCompiler::new(ctx.query_tools.clone())
-            .build(options)
-            .expect("Failed to create query properties");
-        let planner = TopLevelPlanner::new(request, ctx.query_tools.clone());
-        let (raw_sql, pre_aggregations) = planner.plan().expect("Failed to plan query");
+        let (ctx, raw_sql, pre_aggregations) =
+            self.plan_options(options).expect("Failed to plan query");
 
         assert!(
             !pre_aggregations.is_empty(),
@@ -1386,8 +1470,7 @@ impl TestContext {
             let tables = Self::collect_pre_agg_source_tables(pre_agg.source());
             for table in &tables {
                 let name = table.alias.clone().unwrap_or_else(|| table.name.clone());
-                let table_name =
-                    PlanSqlTemplates::alias_name(&format!("{}.{}", table.cube_name, name));
+                let table_name = naming::alias_name(&format!("{}.{}", table.cube_name, name));
                 if !seen.insert(table_name.clone()) {
                     continue;
                 }
@@ -1511,7 +1594,7 @@ impl TestContext {
             } else {
                 format!("{}.{}", cube_name, member_ref)
             };
-            let alias = PlanSqlTemplates::alias_name(&full);
+            let alias = naming::alias_name(&full);
             columns
                 .iter()
                 .find(|(n, _)| *n == alias)

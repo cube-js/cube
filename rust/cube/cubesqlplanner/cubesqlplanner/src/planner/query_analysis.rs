@@ -67,7 +67,10 @@ impl QueryAnalysis {
             }
             _ => (request, vec![]),
         };
-        let specializer = transforms::Specializer::for_query(&request, request.allow_multi_stage());
+        let specializer = transforms::Specializer::for_query(
+            transforms::SpecializerInputs::from_node(&request, &request),
+            request.allow_multi_stage(),
+        );
         let query = request.map_symbols(&|symbol| specializer.specialize(symbol))?;
         // Over legs the query only reads their measures' columns.
         let classified = if remapped_legs.is_empty() {

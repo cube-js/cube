@@ -184,7 +184,9 @@ These rules decide whether a rollup's time dimension serves a query:
   on January 31 with the whole days from January 2 to January 31. Turn it off
   when results must match the range exactly. Then the range must be aligned
   with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
-  31 needs an `hour` rollup.
+  31 needs an `hour` rollup. With the option off, a rollup at a granularity
+  defined with `sql` serves only queries without a date range, because Cube
+  can't tell where the periods of that granularity start.
 - **Date range in a filter.** A [date filter][ref-filter-operators] on the
   time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
   `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
@@ -192,6 +194,8 @@ These rules decide whether a rollup's time dimension serves a query:
   period boundaries of the rollup's granularity, e.g., `2024-01-01` to
   `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
   time dimension in `dimensions`, which stores a row per distinct timestamp.
+  At a granularity defined with `sql`, only a rollup that lists the time
+  dimension in `dimensions` matches.
   For an `inDateRange` filter in the REST (JSON) API, you can also pass the
   range in [`timeDimensions`][ref-time-dimensions-format] instead, where
   `allow_non_strict_date_range_match` applies.
@@ -200,7 +204,9 @@ These rules decide whether a rollup's time dimension serves a query:
   `dimensions`. A date range in `timeDimensions` without a `granularity` only
   filters, so the rules above apply to it.
 - **Time zone.** The time zone doesn't decide whether a rollup matches, but
-  period boundaries depend on it, so Cube builds a separate copy of a rollup
+  period boundaries depend on it. A rollup that converts no values to the
+  query's time zone has one table that serves every time zone. Cube builds a
+  separate copy of a rollup that does, such as one with a time dimension,
   for each time zone. The refresh worker builds copies for the time zones in
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
   by default. A query in a time zone with no built copy still uses the rollup
@@ -494,8 +500,8 @@ To see which pre-aggregation served a query, open the query in [Query
 History][ref-query-history] and check its **Pre-Aggregation** tab:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/query-history/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/83fa6f8b-c554-4f89-826a-e47dee5f6ab5/-/format/auto/-/quality/smart/preagg-pre-aggregation-light.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1cd8b5fc-e126-4cdd-8f95-a77bc6cdba3d/-/format/auto/-/quality/smart/preagg-pre-aggregation-dark.png" alt="Pre-Aggregation tab of a request in Query History showing the pre-aggregation that served the query" />
 </Frame>
 
 In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
@@ -567,5 +573,5 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
-[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-load]: /api-reference/data/json-query
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity

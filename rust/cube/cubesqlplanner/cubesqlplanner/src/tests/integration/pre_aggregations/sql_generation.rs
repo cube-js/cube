@@ -1268,6 +1268,52 @@ fn test_count_distinct_approx_rolling_pre_agg_keeps_state() -> Result<(), CubeEr
     Ok(())
 }
 
+// Without a granularity the window collapses to one bucket and nothing merges
+// on top of the leaf, so the leaf itself must return the cardinality.
+#[test]
+fn test_count_distinct_approx_rolling_without_granularity_returns_cardinality(
+) -> Result<(), CubeError> {
+    let query = indoc! {r#"
+        measures:
+          - orders.rolling_unique_customers_approx_7d
+        time_dimensions:
+          - dimension: orders.created_at
+            dateRange:
+              - "2024-01-10"
+              - "2024-01-25"
+        cubestoreSupportMultistage: true
+    "#};
+
+    let ctx = TestContext::new(MockSchema::from_yaml_file(
+        "common/integration_rolling_window.yaml",
+    ))?;
+    let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
+    assert_eq!(pre_aggrs.len(), 1);
+    assert_eq!(pre_aggrs[0].name(), "approx_rolling");
+    assert!(
+        sql.contains("merge(")
+            && sql.matches("merge(").count() == sql.matches("cardinality(merge(").count(),
+        "Every rollup merge should take the cardinality, got:\n{}",
+        sql
+    );
+
+    let ctx = TestContext::new(
+        MockSchema::from_yaml_file("common/integration_rolling_window.yaml")
+            .only_pre_aggregations(&[]),
+    )?;
+    let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
+    assert!(pre_aggrs.is_empty());
+    assert!(
+        sql.contains("hll_add_agg(")
+            && sql.matches("hll_add_agg(").count()
+                == sql.matches("hll_cardinality(hll_add_agg(").count(),
+        "Every raw HLL state should be finalized to a count, got:\n{}",
+        sql
+    );
+
+    Ok(())
+}
+
 // --- HLL count_distinct_approx through a pre-aggregation ---
 //
 // A count_distinct_approx measure materialized in a rollup keeps an HLL
@@ -1531,6 +1577,76 @@ fn test_original_sql_pre_aggregation_with_external_pre_aggregations_disabled(
             !reads_pre_aggregation,
             "external: {external}, disabled: {disabled}, got:\n{sql}"
         );
+    }
+    Ok(())
+}
+
+// The query a rollup falls back to outside its build range: no rollup serves it,
+// while the cube still reads its `originalSql` pre-aggregation as any query does.
+#[test]
+fn test_disable_rollup_pre_aggregations() -> Result<(), CubeError> {
+    let ctx = TestContext::new(MockSchema::from_yaml(indoc! {"
+        cubes:
+          - name: foo
+            sql: SELECT * FROM foo_table
+            dimensions:
+              - name: time
+                type: time
+                sql: timestamp
+            measures:
+              - name: total
+                type: sum
+                sql: amount
+            pre_aggregations:
+              - name: source
+                type: originalSql
+                external: false
+              - name: daily
+                type: rollup
+                measures:
+                  - total
+                time_dimension: time
+                granularity: day
+    "})?)?;
+
+    for disabled in [false, true] {
+        let query_yaml = format!(
+            indoc! {"
+                measures:
+                  - foo.total
+                time_dimensions:
+                  - dimension: foo.time
+                    granularity: day
+                    dateRange:
+                      - \"2024-01-01\"
+                      - \"2024-01-31\"
+                disable_rollup_pre_aggregations: {}
+            "},
+            disabled
+        );
+
+        let (sql, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(&query_yaml)?;
+
+        assert_eq!(
+            pre_aggrs
+                .iter()
+                .map(|p| p.name().clone())
+                .collect::<Vec<_>>(),
+            if disabled {
+                vec![]
+            } else {
+                vec!["daily".to_string()]
+            },
+            "disabled: {disabled}, got:\n{sql}"
+        );
+        assert_eq!(
+            sql.contains("foo__daily"),
+            !disabled,
+            "disabled: {disabled}, got:\n{sql}"
+        );
+        if disabled {
+            assert!(sql.contains("foo__source"), "got:\n{sql}");
+        }
     }
     Ok(())
 }

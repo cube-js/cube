@@ -12,9 +12,6 @@ to one of them:
 - On the **Style** tab, in the measure's row under its axis section, set its
   color, line style, point shape, interpolation and trend line.
 
-Data labels are set once for the whole chart, not for each measure. See
-[data labels](/docs/explore-analyze/charts/configuration/data-labels).
-
 <Frame>
   <img
     className="block dark:hidden"
@@ -27,6 +24,9 @@ Data labels are set once for the whole chart, not for each measure. See
     alt="Fields tab of a bar and line chart with a mark type picker and the Left axis and Right axis icons for each measure"
   />
 </Frame>
+
+Data labels are set once for the whole chart, not for each measure. See
+[data labels](/docs/explore-analyze/charts/configuration/data-labels).
 
 ## Draw a measure as bars, a line, an area or points {#mark-type-override}
 
@@ -48,15 +48,12 @@ chart type button at the top of the panel shows **Composite**.
 
 To create a bar and line chart:
 
-1. On the **Fields** tab, add a second measure with **Add measure** in a measure's
-   **⋮** menu (see [series mapping](/docs/explore-analyze/charts/configuration/series-mapping#plot-measures)).
-2. Set the second measure's mark type to **Line**.
-3. If its values are on a different scale, put it on the
-   [right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
-   with the axis icons next to the mark type.
-
-When a chart [plots one measure against another](/docs/explore-analyze/charts/configuration/series-mapping#plot-one-measure-against-another),
-as a scatter chart does, the mark type is always **Point**.
+1. On a bar chart, add a second measure to the query. Cube adds it as bars in a new
+   **Measure 2** section on the **Fields** tab (see [series mapping](/docs/explore-analyze/charts/configuration/series-mapping#plot-measures)).
+2. Set the mark type of **Measure 2** to **Line**.
+3. If the line's values are on a different scale, select **Right axis** next to
+   the mark type. Cube may have
+   [selected it already](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis).
 
 <Frame>
   <img
@@ -70,6 +67,9 @@ as a scatter chart does, the mark type is always **Point**.
     alt="Composite chart with the second measure set to Line in the Fields tab and drawn as a line on the right axis"
   />
 </Frame>
+
+When a chart [plots one measure against another](/docs/explore-analyze/charts/configuration/series-mapping#plot-one-measure-against-another),
+as a scatter chart does, the mark type is always **Point**.
 
 ## Color a measure {#series-color}
 
@@ -88,10 +88,9 @@ for the color picker and the palettes.
 
 On the **Style** tab, a line, point or area measure has more controls in its
 row: **Line style**, **Point shape**, **Shape** and **Interpolation**, as the
-table below lists. The first three menus start with **Auto**, which names what
-the measure gets by default, for example **Auto: dashed (default)**, or
-**Auto: none (default)** for a line's point shape. Pick **Auto** to go back to
-it, for example to take the markers off a line again.
+table below lists. The first three menus start with an **Auto** item that
+shows the measure's default. Pick it to go back to the default, for example to
+take the markers off a line.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e7326c58-96c3-47da-9dfa-fcf410649b49/-/format/auto/-/quality/smart/chart-config-measure-style-row-light.png" alt="Style tab row of a line measure with its color swatch, the open Line style menu offering Auto: dashed (default), Solid, Dashed and Dotted, and the Point shape and Interpolation controls" />
@@ -111,47 +110,59 @@ A bar measure has only its color and trend line.
 
 A trend line summarizes a measure with a dashed line, so you can see its
 direction past the ups and downs of single points. To add one, click the
-**Trend line** button below the measure's style controls on the **Style** tab. The
-button is available when the chart's dimension is a time or numeric dimension.
-
-When the trend line is on, select its model:
+**Trend line** button under the measure's other controls on the **Style**
+tab. Then pick its model in the **Trend model** menu next to the button:
 
 | Model | What it draws |
 | --- | --- |
 | **Linear** | A straight line. This is the default. |
-| **Exponential** | A curve that grows or decays by a constant ratio. |
+| **Exponential** | A curve that grows or decays by a constant ratio. Needs measure values above zero. |
 | **Polynomial** | A curve of the **Degree** you set, from 2 to 8. The default is 3. |
 | **Moving average** | The average of the last **Period** points, from 2 to 100. The default is 3. The line starts at the first point with a full period. |
-| **Logarithmic** | A curve that rises or falls quickly, then levels off. |
-| **Power** | A curve of the form y = a·x<sup>b</sup>. |
+| **Logarithmic** | A curve that rises or falls quickly, then levels off. Needs a numeric dimension with values above zero. |
+| **Power** | A curve of the form y = a·x<sup>b</sup>. Needs a numeric dimension with values above zero, and measure values above zero. |
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-light.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line button on and the trend model menu open" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/configuration/series-configuration/trend-line-dark.png" alt="Line chart of monthly orders with a dashed linear trend line, beside the Style tab with the Trend line button on and the trend model menu open" />
 </Frame>
 
-**Logarithmic** and **Power** need a numeric X axis, so they are unavailable on
-a time X axis. A **Logarithmic** or **Power** trend line already on the chart is
-drawn as **Linear** on a time X axis, and comes back when the axis is numeric
-again.
+When a model needs values above zero and one of them is zero or negative, the
+trend line isn't drawn. Pick **Linear** or **Polynomial** instead.
 
-**Exponential** and **Power** fit the logarithm of the values, so they need
-values above zero: a trend line isn't drawn when any of the values it fits is
-zero or negative. **Logarithmic** and **Power** also take the logarithm of the
-X values, so those need to be above zero too.
+On a time dimension, **Logarithmic** and **Power** are unavailable. A trend
+line already set to one of them is drawn as **Linear** until the dimension is
+numeric again.
 
-Click the **Confidence band (95%)** toggle to show the 95% confidence interval of the fitted curve as a shaded band. The band is not available for **Moving average**.
+To see how closely the data follows the fit, click **Confidence band (95%)**
+next to the model: a shaded band shows the 95% confidence interval of the
+curve. The band isn't available for **Moving average**, or on a chart that
+[plots one measure against another](/docs/explore-analyze/charts/configuration/series-mapping#plot-one-measure-against-another).
 
 When a measure has a breakdown, each value of the breakdown gets its own trend line and band, in its own color. When the chart has small multiples, each panel gets its own trend line and band.
+
+### If the Trend line button is unavailable {#trend-line-unavailable}
+
+The **Trend line** button is unavailable in two cases:
+
+- **The dimension is neither a time nor a number,** such as a country name. A
+  trend line needs values it can fit a curve along. Pick a time or numeric
+  dimension on the **Fields** tab.
+- **The chart is sorted by the measure.** A trend line follows the dimension's
+  order, so it can't be combined with that sort. Under **Sort** on the
+  **Fields** tab, pick an order other than **Y-axis ascending** or **Y-axis
+  descending**. On a horizontal chart, those sorts are **X-axis ascending** and
+  **X-axis descending**. To sort by the measure instead, turn the trend line
+  off.
 
 ## Stack a measure's series {#stacking-override}
 
 Each bar or area measure with a breakdown has its own stacking placement, so a
 chart with several measures can combine placements, for example clusters of
 bars where each bar is stacked. On the **Fields** tab, set the measure's
-**Break down by** field, then pick a placement with the icons next to it.
-[Color and stacking](/docs/explore-analyze/charts/configuration/color-and-stacking)
-describes each placement.
+**Break down by** field, then pick a placement with the icons next to it. See
+[stack series](/docs/explore-analyze/charts/configuration/color-and-stacking#stacking-options)
+for each placement.
 
 <Frame>
   <img
@@ -166,10 +177,5 @@ describes each placement.
   />
 </Frame>
 
-**Side by side** is for bars only, and it's also unavailable when two or more
-bar measures share an axis, such as both on the left axis. Those measures
-already stand side by side, one bar each, so their own series can only stack.
-**Side by side** comes back once the measure is the only bar measure on its
-axis, for example after you move the other one to the
-[right axis](/docs/explore-analyze/charts/configuration/series-mapping#put-a-measure-on-the-right-axis)
-or draw it as a line.
+With two or more bar measures on one axis, **Side by side** is unavailable. See
+[stack several measures](/docs/explore-analyze/charts/configuration/color-and-stacking#per-series-stacking).

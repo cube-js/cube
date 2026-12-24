@@ -25,14 +25,17 @@ endpoints][ref-env-endpoints]).
 The **SQL API** tab shows the host, port and database for a database connection
 in Observable.
 
-{/* TODO: screenshot — Settings → API credentials, SQL API tab with Host, Port, Database, User and the masked Password */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c35a6664-39a4-4470-9e32-d5124e27a985/-/format/auto/-/quality/smart/sql-api-credentials-light.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa4721e1-6d00-4f7b-a4ed-0f565f29ae45/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
+</Frame>
 
 The **REST API** tab shows the endpoint for `fetch`, which ends in
 `/cubejs-api/v1`.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/environments/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/02bc0db7-e9dd-4acb-b57f-bea4cbbad367/-/format/auto/-/quality/smart/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/262d352e-44c5-4fac-8c2e-c370b54da726/-/format/auto/-/quality/smart/api-credentials-dark.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
 </Frame>
 
 ### Query as yourself
@@ -283,13 +286,13 @@ Plot.lineY(ordersByMonth, {
 [ref-sql-api-config]: /reference/core-data-apis/sql-api#cube-core
 [ref-sql-query-format]: /reference/core-data-apis/sql-api/query-format
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-rest-load]: /reference/core-data-apis/rest-api/reference#base_path/v1/load
+[ref-rest-load]: /api-reference/data/json-query
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-env-token]: /admin/deployment/environments#query-an-environment-from-a-script
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-env-vars]: /admin/deployment#environment-variables
+[ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token

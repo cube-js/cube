@@ -248,6 +248,46 @@ async fn sql_granularity_rollup_refuses_unaligned_range() {
     }
 }
 
+/// Whole calendar months say nothing about a fiscal month's boundaries, so the
+/// same refusal holds for a range that fits the granularity's name.
+#[tokio::test(flavor = "multi_thread")]
+async fn sql_granularity_rollup_refuses_a_range_of_whole_calendar_months() {
+    let query = indoc! {r#"
+        measures:
+          - demand.net_demand_a
+        time_dimensions:
+          - dimension: plain_dates.fiscal_date
+            granularity: month
+            dateRange:
+              - "2025-02-01"
+              - "2025-03-31"
+        order:
+          - id: plain_dates.fiscal_date
+    "#};
+    for pre_aggregation in ["demand_by_fiscal_month", "demand_by_fiscal_raw_and_month"] {
+        if let Some((rollup, source)) = fallback_vs_source(query, &[pre_aggregation]).await {
+            assert_eq!(rollup, source, "{pre_aggregation}");
+        }
+    }
+}
+
+/// With no range there are no boundaries to check, so the rollup serves it.
+#[tokio::test(flavor = "multi_thread")]
+async fn sql_granularity_rollup_serves_a_query_without_a_range() {
+    let query = indoc! {r#"
+        measures:
+          - demand.net_demand_a
+        time_dimensions:
+          - dimension: plain_dates.fiscal_date
+            granularity: month
+        order:
+          - id: plain_dates.fiscal_date
+    "#};
+    if let Some((rollup, source)) = rollup_vs_source(query, &["demand_by_fiscal_month"]).await {
+        assert_eq!(rollup, source);
+    }
+}
+
 /// An interval the calendar declares no mapping for is still applied to its
 /// primary key, so the rows arrive through the shifted join just the same and
 /// no stored column stands in for them.

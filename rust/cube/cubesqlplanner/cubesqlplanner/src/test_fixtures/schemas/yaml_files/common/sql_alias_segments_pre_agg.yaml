@@ -1,0 +1,53 @@
+# Segments stored in rollups, on a cube with `sql_alias` and on an aliased
+# join to such a cube.
+cubes:
+  - name: orders
+    sql_table: orders
+    sql_alias: ord
+    joins:
+      - name: users
+        alias: buyer
+        sql: "{CUBE}.buyer_id = {buyer}.id"
+        relationship: many_to_one
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: status
+        type: string
+        sql: status
+    measures:
+      - name: count
+        type: count
+    segments:
+      - name: completed
+        sql: "{CUBE}.status = 'completed'"
+    pre_aggregations:
+      - name: by_completed
+        type: rollup
+        measures:
+          - count
+        segments:
+          - completed
+      - name: by_buyer_in_berlin
+        type: rollup
+        measures:
+          - count
+        segments:
+          - buyer.in_berlin
+
+  - name: users
+    sql_table: users
+    sql_alias: usr
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: city
+        type: string
+        sql: city
+    segments:
+      - name: in_berlin
+        sql: "{CUBE}.city = 'Berlin'"

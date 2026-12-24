@@ -17,10 +17,11 @@ an export writes an Ossie file, and an import writes Cube files into your local 
 
 ## Prerequisites
 
-- `SchemaRead` or `SchemaUpdate` [access](/admin/users-and-permissions/custom-roles) to the
-  deployment.
+- The **View data model** (`SchemaRead`) or **Edit data model** (`SchemaUpdate`)
+  [permission](/admin/users-and-permissions/custom-roles) on the deployment.
 - To export a data model with [Jinja templates](/docs/integrations/apache-ossie#jinja-templates),
-  also `SqlRunnerRead` access. Without it, the export skips the templated files with a warning.
+  also the **Query data sources with SQL** (`SqlRunnerRead`) permission. Without it, the export
+  skips the templated files with a warning.
 
 ## Export a data model
 

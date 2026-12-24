@@ -67,9 +67,10 @@ cover the rest:
   Databricks [Metric View prerequisites](https://docs.databricks.com/aws/en/uc-semantics/metric-views/create)
   and [ownership guidance](https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage)
   (for AWS; use the equivalent pages for Azure or Google Cloud).
-- [Deployment access](/admin/users-and-permissions/custom-roles) in Cube: `SchemaUpdate` to save
-  settings, test access and publish. `SchemaRead` is enough to run and inspect **Preview**. A data
-  model with Jinja templates also needs **Access SQL Runner** (`SqlRunnerRead`).
+- [Permissions](/admin/users-and-permissions/custom-roles) on the deployment in Cube: **Edit data
+  model** (`SchemaUpdate`) to save settings, test access and publish. **View data model**
+  (`SchemaRead`) is enough to run and inspect **Preview**. A data model with Jinja templates also
+  needs **Query data sources with SQL** (`SqlRunnerRead`).
 
 Publishing a Metric View doesn't grant Databricks users access to it. Databricks evaluates access
 under Unity Catalog permissions, not Cube's, so grant `SELECT` on the Metric Views, and access to
