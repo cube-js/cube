@@ -4268,8 +4268,9 @@ paths:
         content: >-
           Lists the branches you can query now, for example to test a branch through the [REST
           (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch
-          and the shared branches, without the deploy branch. A branch is listed while someone has
-          it selected in Cube, or at any time once its [staging
+          and the shared branches, without the deploy branch. Your dev branch is listed while you're
+          in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while
+          someone has it selected in Cube, or at any time once its [staging
           environment](/admin/deployment/environments#keep-a-staging-environment-available) is
           enabled.
 
@@ -8918,13 +8919,13 @@ paths:
           are the deployment ids as strings. A role usually also needs a `Global` policy naming the
           holder's license tier — `AIBIView`, `AIBIExplore` or `AIBIDevelop` — which is what the UI
           calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
-          it does not let its holders sign in to Cube. List `UIChatUse` to show them the AI chat in
-          the UI. Pick a tier that covers the deployment actions you grant: the UI forces Developer
-          (`AIBIDevelop`) for every deployment action outside the [eleven it allows at any
-          tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower tier
-          here produces a role its role builder would not have let you save. `APMRead` opens Query
-          History with every user's queries, unless `ownQueryHistory` limits it to the holder's own.
-          For example, this role is scoped to one deployment:
+          it does not let its holders sign in to Cube. List `UIChatUse` there as well to show them
+          the AI chat in the UI. Pick a tier that covers the deployment actions you grant: the UI
+          forces Developer (`AIBIDevelop`) for every deployment action outside the [eleven it allows
+          at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
+          tier here produces a role its role builder would not have let you save. `APMRead` opens
+          Query History with every user's queries, unless `ownQueryHistory` limits it to the
+          holder's own. For example, this role is scoped to one deployment:
 
 
           ```json
@@ -9072,9 +9073,9 @@ paths:
           Updates the fields present in the body and leaves the rest alone. Sending `policies`
           replaces the role's policies outright, so read the role first if you mean to add one
           rather than start over. Policies sent without a `Global` `SignIn` stop the role's holders
-          signing in to Cube, and without `UIChatUse` hide the AI chat in the UI. `ownQueryHistory`
-          says whether `APMRead` shows only the holder's own queries. Renaming to a name another
-          role already holds answers `409`. Built-in roles cannot be updated.
+          signing in to Cube, and without a `Global` `UIChatUse` hide the AI chat in the UI.
+          `ownQueryHistory` says whether `APMRead` shows only the holder's own queries. Renaming to
+          a name another role already holds answers `409`. Built-in roles cannot be updated.
 
 
           An API key scoped to specific deployments answers `403` here.
@@ -13935,10 +13936,10 @@ components:
               type: array
             - type: 'null'
           description: >-
-            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope you can't
+            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope Cube doesn't
             grant is left out, so check `scopes` in the response. See [`environments
-            create-token`](/reference/cli/deployments#environments-create-token) for what each
-            allows. For the metadata sync token, only `meta-private` applies.
+            create-token`](/reference/cli/deployments#environments-create-token) for who gets each
+            one. For the metadata sync token, only `meta-private` applies.
         security_context:
           additionalProperties: true
           not:
