@@ -18,8 +18,8 @@ use std::pin::Pin;
 use std::sync::Arc;
 use tokio::net::TcpStream;
 use tokio::sync::{Notify, RwLock};
-use tokio_tungstenite::tungstenite::Message;
-use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+use tokio_tungstenite_rustls::tungstenite::Message;
+use tokio_tungstenite_rustls::{MaybeTlsStream, WebSocketStream};
 
 lazy_static! {
     pub static ref SENDER: Arc<EventSender> = Arc::new(EventSender::new(Arc::new(
@@ -53,7 +53,7 @@ pub struct HttpTelemetryTransport {
 
 impl HttpTelemetryTransport {
     pub fn try_new(endpoint_url: String, headers: Option<HeaderMap>) -> Result<Self, CubeError> {
-        let client = reqwest::ClientBuilder::new()
+        let client = crate::util::http_client_builder()
             .use_rustls_tls()
             .user_agent("cubestore")
             .tcp_keepalive(Some(Duration::from_secs(30)))
@@ -120,7 +120,8 @@ impl WsTelemetryTransport {
         if self.socket.read().await.is_none() {
             let mut socket = self.socket.write().await;
             if socket.is_none() {
-                let (new, _) = tokio_tungstenite::connect_async(&self.endpoint_url).await?;
+                crate::util::install_default_crypto_provider();
+                let (new, _) = tokio_tungstenite_rustls::connect_async(&self.endpoint_url).await?;
                 *socket = Some(Box::pin(new))
             }
         }
@@ -184,7 +185,7 @@ impl TelemetryTransport for WsTelemetryTransport {
             self.insert_callback(callback_id.to_string()).await;
 
             if let Some(socket) = self.socket.write().await.as_mut() {
-                if let Err(e) = socket.as_mut().start_send(Message::Binary(json)) {
+                if let Err(e) = socket.as_mut().start_send(Message::Binary(json.into())) {
                     log::error!("Error during agent send: {}", e);
                     self.remove_callback(&callback_id).await;
                     self.close_socket().await;
