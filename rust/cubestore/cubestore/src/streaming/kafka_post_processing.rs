@@ -1,6 +1,7 @@
 use crate::metastore::Column;
 use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::pretty_printers::{pp_plan_ext, PPOptions};
+use crate::queryplanner::serialized_plan::expand_functions_without_execution;
 use crate::queryplanner::{sql_to_rel_options, try_make_memory_data_source, QueryPlannerImpl};
 use crate::sql::parser::sql_parser_recursion_limit;
 use crate::sql::MySqlDialectWithBackTicks;
@@ -8,13 +9,16 @@ use crate::streaming::topic_table_provider::TopicTableProvider;
 use crate::CubeError;
 use datafusion::arrow::array::ArrayRef;
 use datafusion::arrow::compute::concat_batches;
-use datafusion::arrow::datatypes::{Field, Schema, SchemaRef};
+use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::common;
 use datafusion::common::{DFSchema, DFSchemaRef};
 use datafusion::config::ConfigOptions;
+use datafusion::error::DataFusionError;
 use datafusion::logical_expr::expr::{Alias, ScalarFunction};
-use datafusion::logical_expr::{Expr, Filter, LogicalPlan, Projection, SubqueryAlias};
+use datafusion::logical_expr::{
+    cast, Expr, ExprSchemable, Filter, LogicalPlan, Projection, SubqueryAlias,
+};
 use datafusion::physical_plan::empty::EmptyExec;
 use datafusion::physical_plan::{collect, ExecutionPlan};
 use datafusion::sql::parser::Statement as DFStatement;
@@ -194,6 +198,9 @@ impl KafkaPostProcessPlanner {
             |_, _| {},
         )?;
         let source_unique_columns = self.extract_source_unique_columns(&logical_plan)?;
+        // This has to follow extract_source_unique_columns, which doesn't look into CASE.
+        let logical_plan =
+            Self::cast_string_views(expand_functions_without_execution(logical_plan)?)?;
 
         let (projection_plan, filter_plan) = self
             .make_projection_and_filter_physical_plans(&logical_plan)
@@ -219,6 +226,26 @@ impl KafkaPostProcessPlanner {
             source_seq_column_index,
             metadata_cache_factory,
         ))
+    }
+
+    /// Table columns are `Utf8`, but functions like `md5` return `Utf8View`.
+    fn cast_string_views(plan: LogicalPlan) -> Result<LogicalPlan, CubeError> {
+        let LogicalPlan::Projection(Projection { expr, input, .. }) = plan else {
+            return Ok(plan);
+        };
+        let expr = expr
+            .into_iter()
+            .map(|e| match e {
+                Expr::Alias(mut alias)
+                    if alias.expr.get_type(input.schema())? == DataType::Utf8View =>
+                {
+                    alias.expr = Box::new(cast(*alias.expr, DataType::Utf8));
+                    Ok(Expr::Alias(alias))
+                }
+                e => Ok(e),
+            })
+            .collect::<Result<Vec<_>, DataFusionError>>()?;
+        Ok(LogicalPlan::Projection(Projection::try_new(expr, input)?))
     }
 
     fn make_logical_plan(&self, select_statement: &str) -> Result<LogicalPlan, CubeError> {

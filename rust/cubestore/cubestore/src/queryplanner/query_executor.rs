@@ -15,7 +15,9 @@ use crate::queryplanner::optimizations::{CubeQueryPlanner, PreOptimizeRule};
 use crate::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use crate::queryplanner::planning::{get_worker_plan, Snapshot, Snapshots};
 use crate::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, pp_plan, PPOptions};
-use crate::queryplanner::serialized_plan::{IndexSnapshot, RowFilter, RowRange, SerializedPlan};
+use crate::queryplanner::serialized_plan::{
+    expand_expr_without_execution, IndexSnapshot, RowFilter, RowRange, SerializedPlan,
+};
 use crate::queryplanner::trace_data_loaded::DataLoadedSize;
 use crate::queryplanner::AsAnyCompat;
 use crate::store::DataFrame;
@@ -2560,8 +2562,10 @@ pub fn filter_in_memory_chunks_for_worker(
         QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build();
     let task_ctx = datafusion::execution::TaskContext::from(&session_state);
     'group: for (bytes, chunk_ids) in groups {
-        let predicate = match Expr::from_bytes_with_ctx(&bytes, &task_ctx) {
-            Ok(p) => p,
+        let predicate = match Expr::from_bytes_with_ctx(&bytes, &task_ctx)
+            .and_then(expand_expr_without_execution)
+        {
+            Ok(p) => p.data,
             Err(e) => {
                 warn!("Skipping in-memory chunk pre-filter, can't decode predicate: {e}");
                 continue;

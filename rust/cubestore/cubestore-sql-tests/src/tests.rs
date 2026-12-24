@@ -6313,8 +6313,8 @@ ORDER BY
   1 ASC
 LIMIT
   5000";
-    // Without the rewrite the rows are the same, only slower to compute. It has to match a dotted
-    // alias and a timestamp column that is cast to the series' finer unit.
+    // The rewrite has to match a dotted alias and a timestamp column that is cast to the series'
+    // finer unit.
     assert_plan_contains(&service, query, "RollingWindowAgg").await?;
     let r = service.exec_query(query).await?;
     assert_eq!(

@@ -43,27 +43,17 @@ use std::sync::Arc;
 
 /// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, as DataFusion's optimizer does.
 ///
-/// DataFusion 55 can't execute them any more. A router on an older version still sends them, while
-/// a cluster is being upgraded, and workers don't optimize the plans they get.
-fn expand_functions_without_execution(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
-    let context = SimplifyContext::default();
+/// DataFusion 55 can't execute them any more, so plans that skip the optimizer need this. Those are
+/// the plans that workers get from a router on an older version, while a cluster is being upgraded,
+/// and the plans that process streamed rows.
+pub(crate) fn expand_functions_without_execution(
+    plan: LogicalPlan,
+) -> Result<LogicalPlan, DataFusionError> {
     let expanded = plan.transform_up_with_subqueries(|node| {
         let names = NamePreserver::new(&node);
         node.map_expressions(|expr| {
             let name = names.save(&expr);
-            let expanded = expr.transform_up(|expr| match expr {
-                Expr::ScalarFunction(ScalarFunction { func, args })
-                    if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
-                {
-                    Ok(match func.simplify(args, &context)? {
-                        ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
-                        ExprSimplifyResult::Original(args) => {
-                            Transformed::no(Expr::ScalarFunction(ScalarFunction { func, args }))
-                        }
-                    })
-                }
-                expr => Ok(Transformed::no(expr)),
-            })?;
+            let expanded = expand_expr_without_execution(expr)?;
             Ok(if expanded.transformed {
                 expanded.update_data(|expr| name.restore(expr))
             } else {
@@ -72,6 +62,26 @@ fn expand_functions_without_execution(plan: LogicalPlan) -> Result<LogicalPlan, 
         })
     })?;
     Ok(expanded.data)
+}
+
+/// Like [expand_functions_without_execution], for an expression sent outside of a plan.
+pub(crate) fn expand_expr_without_execution(
+    expr: Expr,
+) -> Result<Transformed<Expr>, DataFusionError> {
+    let context = SimplifyContext::default();
+    expr.transform_up(|expr| match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args })
+            if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
+        {
+            Ok(match func.simplify(args, &context)? {
+                ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
+                ExprSimplifyResult::Original(args) => {
+                    Transformed::no(Expr::ScalarFunction(ScalarFunction { func, args }))
+                }
+            })
+        }
+        expr => Ok(Transformed::no(expr)),
+    })
 }
 
 /// The plan nests subqueries as deep as the whole budget allows, so it is over budget whatever
