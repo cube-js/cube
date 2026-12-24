@@ -151,14 +151,19 @@ To get an email when spend grows instead of stopping it, use
 Contract customers can buy token packages from their account team. A package
 adds tokens to a pool that every user in the account draws from.
 
-- A package lasts for the term of the contract, or until it's used up.
-- Several packages can be active at once.
+- A package lasts until its end date, or until it's used up.
+- Several packages can be active at once. Cube uses them in the order they were
+  added to your account.
 - Packages don't renew automatically.
 
-**Credits and limits** lists each package the account holds with how much of it
-is left.
+**Credit packages** under **Credits and limits** lists token packages as **AI
+tokens**, with how much of each is left and [an estimate of when it runs
+out][ref-credit-packages].
 
-{/* TODO: screenshot — Credits and limits section with token packages and how much of each is left */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+</Frame>
 
 ## Track AI usage {#tracking-usage}
 
@@ -219,6 +224,7 @@ limits**.
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
 [ref-billing]: /admin/account-billing/billing
+[ref-credit-packages]: /admin/account-billing/billing#credit-packages
 [ref-billing-invoices]: /admin/account-billing/billing#invoices
 [ref-billing-upgrade]: /admin/account-billing/billing#upgrade
 [ref-byom]: /admin/ai/bring-your-own-model
