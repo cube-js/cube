@@ -6251,7 +6251,7 @@ LIMIT
         ?;
     assert_eq!(
         to_rows(&r),
-        rows(&[(None, None), (Some(10), Some(10.)), (Some(20), Some(20.))])
+        rows(&[(Some(10), Some(10.)), (Some(20), Some(20.)), (None, None)])
     );
     Ok(())
 }
