@@ -189,6 +189,8 @@ The swapped-in member takes the replaced member's place in the chart, so the col
 
 A chart that can't take the switch keeps showing the member it was built on, rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
 
+If the selected member isn't in the data model, the chart shows an error instead of data. See [A chart shows "Member not found"](#member-not-found).
+
 A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
 
 A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no warning icon.
@@ -218,6 +220,18 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 
 {/* TODO: screenshot — the switcher's settings with Save unavailable and the message naming the preset and its parent control */}
 
+### A chart shows "Member not found" after a switch {#member-not-found}
+
+The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets it, selected a member that the data model doesn't have. The chart names that member and shows no data until you pick another option.
+
+- **On a [development mode][ref-dev-mode] branch,** the error also names the branch. The member may exist only on the main branch. Add it to your branch, or switch to the main branch.
+- **On the main branch,** the member was renamed or removed. Remove it from the switcher's **Alternatives**, and pick another member in each preset that sets it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0477085f-1c6f-4995-bba6-a00396cce8ef/-/format/auto/-/quality/smart/member-not-found-light.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+</Frame>
+
 ## Limitations
 
 - A switcher whose [default granularity](#default-granularity) the data model [no longer defines](#granularities-no-longer-defined) still opens on it, and its charts show the data source's error instead of data. Uncheck that granularity in the switcher's settings and save, or pick another default granularity.
@@ -225,6 +239,7 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 [ref-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
