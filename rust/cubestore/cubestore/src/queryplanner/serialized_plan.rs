@@ -1906,6 +1906,8 @@ mod tests {
                 lower_bound: Some(lit(-1i64)),
                 upper_bound: Some(lit(0i64)),
                 offset_to_end: false,
+                lower_bound_exclusive: false,
+                upper_bound_exclusive: false,
             }),
         });
 

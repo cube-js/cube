@@ -6249,7 +6249,10 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(10, 10.), (15, 15.), (25, 25.)]));
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(None, None), (Some(10), Some(10.)), (Some(20), Some(20.))])
+    );
     Ok(())
 }
 
@@ -6486,10 +6489,9 @@ LIMIT
             (1, None, None),
             (2, None, None),
             (3, None, None),
-            (4, Some("john"), Some(10)),
-            (4, Some("sara"), Some(7)),
-            (5, Some("john"), Some(19)),
-            (5, Some("sara"), Some(10))
+            (4, None, None),
+            (5, Some("john"), Some(10)),
+            (5, Some("sara"), Some(7))
         ])
     );
     Ok(())
@@ -6568,11 +6570,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(17)),
-            (2, 17, None),
-            (3, 23, Some(23)),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(17)),
+            (2, Some(17), None),
+            (3, None, Some(23)),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6635,11 +6637,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(40)),
-            (2, 17, None),
-            (3, 23, None),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(40)),
+            (2, Some(17), None),
+            (3, None, None),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6785,11 +6787,11 @@ LIMIT
         rows(&[
             (9, None, None),
             (10, None, None),
-            (11, Some(17), Some(17)),
+            (11, None, Some(17)),
             (12, Some(17), None),
-            (13, Some(23), Some(23)),
+            (13, None, Some(23)),
             (14, Some(23), None),
-            (15, Some(5), Some(5))
+            (15, None, Some(5))
         ])
     );
     Ok(())
@@ -6878,11 +6880,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17, Some(17)),
-            (jan[2], 17, None),
-            (jan[3], 23, Some(23)),
-            (jan[4], 23, None),
-            (jan[5], 5, Some(5))
+            (jan[1], None, Some(17)),
+            (jan[2], Some(17), None),
+            (jan[3], None, Some(23)),
+            (jan[4], Some(23), None),
+            (jan[5], None, Some(5))
         ])
     );
     Ok(())
@@ -7054,11 +7056,11 @@ LIMIT
         to_rows(&r),
         rows(&[
             // 2021-01-01T00:00:00.000Z
-            (TimestampValue::new(1609459200000000000), 17, Some(45)),
+            (TimestampValue::new(1609459200000000000), None, Some(45)),
             // 2021-04-01T00:00:00.000Z
-            (TimestampValue::new(1617235200000000000), 50, Some(5)),
+            (TimestampValue::new(1617235200000000000), Some(45), Some(5)),
             // 2021-07-01T00:00:00.000Z
-            (TimestampValue::new(1625097600000000000), 50, None),
+            (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
     );
     Ok(())
