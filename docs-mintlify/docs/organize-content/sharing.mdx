@@ -382,9 +382,8 @@ to a workbook and admins can transfer it. The option is not available in
      (see [Rename, transfer, unpublish or delete a dashboard][ref-workbook-menu]).
 2. Select **Transfer ownership**.
 3. In **New owner**, pick a user.
-4. To let the previous owner keep access, leave **Keep my Full access**
-   selected, or **Keep Full access for** and the owner's name when you aren't
-   the owner.
+4. To let the previous owner keep access, leave the checkbox under
+   **New owner** selected. If there's no checkbox, skip this step.
 5. Click **Transfer**.
 
 <Frame>
@@ -409,10 +408,19 @@ workbook is shown with a tag and can't be picked:
 | **No deployment access** | The user can't open the workbook's deployment. |
 | **Can only view** | The user's [role][ref-roles] can't edit workbooks, as with a Viewer. |
 
-With the checkbox selected, the previous owner keeps **Full access** to the
-workbook, or **Can view** if their role can't edit workbooks. With it
-cleared, they keep only the access they have in other ways, for example
-through a group, a folder, or the organization.
+The checkbox names the access that the previous owner keeps:
+
+- **Keep Full access for** and their name, or **Keep my Full access** when you
+  are the owner: they keep **Full access**.
+- **Keep view access for** and their name, or **Keep my view access** when you
+  are the owner: they keep **Can view**, because their role can't edit
+  workbooks.
+
+With the checkbox cleared, they keep only the access they have in other ways,
+for example through a group, a folder, or the organization. The same goes for a
+deactivated user or an external user from
+[signed embedding][ref-signed-embedding]: a transfer can't give them access, so
+there's no checkbox.
 
 ### What moves to the new owner
 
@@ -443,9 +451,8 @@ that use it keep their owner.
 1. On the **Workspace** page, open the exploration's action menu and select
    **Transfer ownership**.
 2. In **New owner**, pick a user.
-3. To let the previous owner keep access, leave **Keep my Full access**
-   selected, or **Keep Full access for** and the owner's name when you aren't
-   the owner.
+3. To let the previous owner keep access, leave the checkbox under
+   **New owner** selected. If there's no checkbox, skip this step.
 4. Click **Transfer**.
 
 <Frame>
@@ -463,7 +470,9 @@ that use it keep their owner.
 
 With the checkbox selected, the previous owner keeps **Full access** to the
 exploration, or **Can view** if their role can't edit explorations, as with a
-Viewer.
+Viewer. As [for a workbook](#transferring-ownership), the checkbox names the
+access they keep. There's no checkbox when the previous owner is a deactivated
+or external user.
 
 ### Assigning an owner
 
@@ -653,7 +662,7 @@ and the decline email with **Access requests**, in their
 requester in any other way, for example through a group or a folder, also
 resolves the request.
 
-Requests aren't available to embedded users.
+Requests aren't available to external users from signed embedding.
 
 ## Limitations
 

@@ -297,7 +297,7 @@ colleague, so that someone can still manage it. A transfer moves, in one step,
 the user's workbooks with their dashboards, their saved explorations, all of
 their schedules and their folders. Workbooks and saved explorations in the
 Trash move too.
-Nothing changes folder.
+Everything stays in its folder.
 
 On the user's page, **Content** shows how many workbooks, saved explorations,
 schedules, folders and [report deliveries][ref-deliveries] the user owns.
@@ -311,7 +311,8 @@ schedules, folders and [report deliveries][ref-deliveries] the user owns.
 
 1. Click **Transfer content**.
 2. Under **New owner**, pick the user who takes the content.
-3. To let the previous owner keep access, leave **Keep Full access** selected.
+3. To let the previous owner keep access, leave **Keep Full access for** and
+   their name selected.
 4. Click **Transfer**.
 
 <Frame>
@@ -323,9 +324,10 @@ You can pick a user who can open every deployment the content is in and whose
 role can edit workbooks. For anyone else, the picker shows why they can't take
 the content.
 
-With **Keep Full access** selected, the previous owner keeps **Full access** to
-the content, or **Can view** if their role can't edit workbooks. A deactivated
-user keeps nothing, so the option isn't there.
+With the checkbox selected, the previous owner keeps **Full access** to the
+content. If their role can't edit workbooks, they keep **Can view**, and the
+checkbox reads **Keep view access for** and their name. There's no checkbox for
+a deactivated user, because a transfer can't give them access.
 
 Schedules on the user's own workbooks run with the new owner's data access
 from then on: a running one keeps running, and a paused one stays paused.
