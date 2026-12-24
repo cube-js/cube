@@ -218,6 +218,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "rolling_window_one_quarter_interval",
             rolling_window_one_quarter_interval,
         ),
+        t("rolling_window_union_series", rolling_window_union_series),
         t("rolling_window_offsets", rolling_window_offsets),
         t("rolling_window_filtered", rolling_window_filtered),
         t("rolling_window_no_aggregates", rolling_window_no_aggregates),
@@ -7062,6 +7063,87 @@ LIMIT
             // 2021-07-01T00:00:00.000Z
             (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
+    );
+    Ok(())
+}
+
+/// Cube generates the series as a `UNION ALL` of literals. `date_to` is pruned when unused.
+async fn rolling_window_union_series(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(day timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(day, n) VALUES \
+             ('2021-01-01T00:00:00Z', 1), \
+             ('2021-01-01T12:00:00Z', 10), \
+             ('2021-01-02T00:00:00Z', 100), \
+             ('2021-01-02T12:00:00Z', 1000), \
+             ('2021-01-03T00:00:00Z', 10000)",
+        )
+        .await?;
+
+    let jan = (1..=3)
+        .map(|d| timestamp_from_string(&format!("2021-01-{:02}T00:00:00.000Z", d)).unwrap())
+        .collect_vec();
+    let query = |condition: &str| {
+        let series = (1..=3)
+            .map(|d| {
+                format!(
+                    "select to_timestamp('2021-01-{:02}T00:00:00.000') date_from, \
+                     to_timestamp('2021-01-{:02}T23:59:59.999') date_to",
+                    d, d
+                )
+            })
+            .join(" UNION ALL ");
+        format!(
+            "SELECT `series`.`date_from` `day`, sum(`base`.`n`) `n` \
+             FROM ({}) AS `series` \
+             LEFT JOIN (SELECT day, n FROM s.data) AS `base` ON {} \
+             GROUP BY 1 ORDER BY 1",
+            series, condition
+        )
+    };
+
+    // The window ends before the period: only `date_from` is used.
+    let r = service
+        .exec_query(&query(
+            "`base`.`day` >= `series`.`date_from` - INTERVAL '1 day' \
+             AND `base`.`day` < `series`.`date_from`",
+        ))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(jan[0], None), (jan[1], Some(11)), (jan[2], Some(1100))])
+    );
+
+    let r = service
+        .exec_query(&query("`base`.`day` < `series`.`date_from`"))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(jan[0], None), (jan[1], Some(11)), (jan[2], Some(1111))])
+    );
+
+    // The window ends with the period: only `date_to` is used by the join.
+    let r = service
+        .exec_query(&query("`base`.`day` <= `series`.`date_to`"))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(jan[0], 11), (jan[1], 1111), (jan[2], 11111)])
+    );
+
+    let r = service
+        .exec_query(&query(
+            "`base`.`day` > `series`.`date_to` - INTERVAL '1 day' \
+             AND `base`.`day` <= `series`.`date_to`",
+        ))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(jan[0], 11), (jan[1], 1100), (jan[2], 10000)])
     );
     Ok(())
 }
