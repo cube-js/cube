@@ -224,15 +224,19 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 
 The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets it, selected a member that the data model doesn't have. The chart names that member and shows no data until you pick another option.
 
-- **On a [development mode][ref-dev-mode] branch,** the error also names the branch. The member may exist only on the main branch. Add it to your branch, or switch to the main branch.
-- **On the main branch,** the member was renamed or removed. In each preset that sets it, pick another member and save. Then remove it from the switcher's **Alternatives**: **Save** [stays unavailable](#settings-wont-save) while a preset still sets it.
-
-If the missing member is the one the switcher replaces, the charts built on it show the error before any switch. In the dashboard builder, click **Edit in workbook** on each of these charts and use another member in its query. Then pick that member as the switcher's **Dimension to replace** or **Measure to replace**.
-
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0477085f-1c6f-4995-bba6-a00396cce8ef/-/format/auto/-/quality/smart/member-not-found-light.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
 </Frame>
+
+**On a [development mode][ref-dev-mode] branch,** the error also names the branch. The member may exist only on the main branch. Add it to your branch, or switch to the main branch.
+
+**On the main branch,** the member was renamed or removed. To stop using it:
+
+1. If charts are built on it, click **Edit in workbook** on each of them in the dashboard builder, and use another member in the query.
+2. In each preset that sets it, pick another member and save. The switcher's **Save** [stays unavailable](#settings-wont-save) while a preset still sets a member the switcher doesn't offer.
+3. In the switcher, remove it from **Alternatives**. If it's the replaced member, pick another one in **Dimension to replace** or **Measure to replace**.
+4. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
 
 ## Limitations
 
@@ -245,6 +249,7 @@ If the missing member is the one the switcher replaces, the charts built on it s
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
