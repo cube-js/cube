@@ -10,7 +10,7 @@ in 5-minute intervals. Use this page
 to choose a [plan](#product-tiers) and a [payment plan](#payment-plans),
 estimate what each resource costs, and look up the payment terms.
 
-_Last updated: December 23, 2026._
+_Last updated: December 26, 2026._
 
 ## Cube Consumption Unit
 
@@ -284,8 +284,9 @@ your deployment.
 * **The number of Cube Store workers** is set in **Settings → Configuration** of
 your deployment. See [Cube Store Worker sizes](#cube-store-worker-tiers).
 * **AI token budgets** pause AI usage at an amount you set: the AI token spend
-budget for the whole account, and the per-user AI token budget for each user.
-See [Cap AI spend][ref-ai-spend-budget].
+budget for the whole account, the per-user AI token budget for each user with a seat,
+and the AI token budget per embedded user for each external user of your
+[embedded analytics][ref-embedding]. See [Cap AI spend][ref-ai-spend-budget].
 
 ## Payment terms
 
@@ -368,4 +369,5 @@ instead.
 [ref-billing-cancel]: /admin/account-billing/billing#cancel
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-embedding]: /embedding
 [ref-query-history-api]: /admin/monitoring/query-history#reading-query-history-programmatically
