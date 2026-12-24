@@ -5625,7 +5625,7 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(1, 40), (5, 5)]));
+    assert_eq!(to_rows(&r), rows(&[(1, 17), (5, 5)]));
 
     // Dimension values not in the input data.
     let r = service
@@ -5718,13 +5718,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 30),
-            (3, "sara", 10),
-            (5, "john", 20),
-            (5, "sara", 3),
-            (5, "timmy", 5)
+            (1, None, None),
+            (3, Some("john"), Some(10)),
+            (3, Some("sara"), Some(7)),
+            (5, Some("john"), Some(20)),
+            (5, Some("sara"), Some(3))
         ])
     );
 
@@ -5770,11 +5768,9 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 20),
-            (3, "sara", 3),
-            (5, "timmy", 5)
+            (1, None as Option<&str>, None as Option<i64>),
+            (3, None, None),
+            (5, None, None)
         ])
     );
 
@@ -5821,13 +5817,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, Some("john"), Some(10)),
-            (1, Some("sara"), Some(7)),
+            (1, None as Option<&str>, None as Option<i64>),
             (2, None, None),
-            (3, Some("john"), Some(20)),
-            (3, Some("sara"), Some(3)),
+            (3, None, None),
             (4, None, None),
-            (5, Some("timmy"), Some(5))
+            (5, None, None)
         ])
     );
 
@@ -6320,11 +6314,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 17),
-            (jan[3], 23),
-            (jan[4], 23),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(17)),
+            (jan[3], None),
+            (jan[4], Some(23)),
+            (jan[5], None)
         ])
     );
     let query = "SELECT
@@ -6363,11 +6357,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 23),
-            (jan[3], 23),
-            (jan[4], 5),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(23)),
+            (jan[3], None),
+            (jan[4], Some(5)),
+            (jan[5], None)
         ])
     );
     Ok(())

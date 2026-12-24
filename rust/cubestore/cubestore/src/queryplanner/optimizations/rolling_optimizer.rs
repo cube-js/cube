@@ -70,6 +70,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_rolling_window_aggregate(input)?;
                 Some(RollingWindowProjectionExtractorResult {
                     input,
@@ -123,6 +125,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 })
             }
             // TODO it might be we better handle Aggregate but it conflicts with extract_rolling_window_aggregate extraction due to apply order
@@ -257,6 +261,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_rolling_window_join(input)?;
 
                 let partition_by = group_expr
@@ -289,6 +295,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                     partition_by,
                 })
             }
@@ -317,6 +325,8 @@ impl RollingOptimizerRule {
                     upper_bound,
                     dimension,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_dimension_and_bounds(
                     filter.as_ref()?,
                     &left_series.from_col,
@@ -337,6 +347,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 })
             }
             LogicalPlan::Projection(Projection { expr: _, input, .. }) => {
@@ -346,6 +358,8 @@ impl RollingOptimizerRule {
         }
     }
 
+    /// Bounds relative to `date_to` are always inclusive: the executor compares against the last
+    /// point of the interval, so `> date_to` and `>= date_to` select the same rows.
     pub fn extract_dimension_and_bounds(
         expr: &Expr,
         from_col: &Column,
@@ -365,11 +379,23 @@ impl RollingOptimizerRule {
                     if left_bounds.offset_to_end != right_bounds.offset_to_end {
                         return None;
                     }
+                    let lower_bound_exclusive = if left_bounds.lower_bound.is_some() {
+                        left_bounds.lower_bound_exclusive
+                    } else {
+                        right_bounds.lower_bound_exclusive
+                    };
+                    let upper_bound_exclusive = if left_bounds.upper_bound.is_some() {
+                        left_bounds.upper_bound_exclusive
+                    } else {
+                        right_bounds.upper_bound_exclusive
+                    };
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: left_bounds.lower_bound.or(right_bounds.lower_bound),
                         upper_bound: left_bounds.upper_bound.or(right_bounds.upper_bound),
                         dimension: left_bounds.dimension.or(right_bounds.dimension),
                         offset_to_end: left_bounds.offset_to_end || right_bounds.offset_to_end,
+                        lower_bound_exclusive,
+                        upper_bound_exclusive,
                     })
                 }
                 Operator::Gt | Operator::GtEq => {
@@ -381,6 +407,7 @@ impl RollingOptimizerRule {
                             to_col,
                             input_schema,
                         )?;
+                    let exclusive = *op == Operator::Gt && !offset_to_end;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             Some(bound.clone())
@@ -390,6 +417,8 @@ impl RollingOptimizerRule {
                         upper_bound: if is_left_dimension { None } else { Some(bound) },
                         dimension: Some(dimension.clone()),
                         offset_to_end,
+                        lower_bound_exclusive: exclusive && is_left_dimension,
+                        upper_bound_exclusive: exclusive && !is_left_dimension,
                     })
                 }
                 Operator::Lt | Operator::LtEq => {
@@ -401,6 +430,7 @@ impl RollingOptimizerRule {
                             to_col,
                             input_schema,
                         )?;
+                    let exclusive = *op == Operator::Lt && !offset_to_end;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             None
@@ -410,6 +440,8 @@ impl RollingOptimizerRule {
                         upper_bound: if is_left_dimension { Some(bound) } else { None },
                         dimension: Some(dimension.clone()),
                         offset_to_end,
+                        lower_bound_exclusive: exclusive && !is_left_dimension,
+                        upper_bound_exclusive: exclusive && is_left_dimension,
                     })
                 }
                 _ => None,
@@ -952,6 +984,8 @@ impl OptimizerRule for RollingOptimizerRule {
                 lower_bound: rolling.lower_bound,
                 upper_bound: rolling.upper_bound,
                 offset_to_end: rolling.offset_to_end,
+                lower_bound_exclusive: rolling.lower_bound_exclusive,
+                upper_bound_exclusive: rolling.upper_bound_exclusive,
             };
             let rolling_output = Self::output_columns(&rolling_window.schema);
             let rolling_plan = LogicalPlan::Extension(Extension {
@@ -1007,6 +1041,8 @@ pub struct RollingWindowProjectionExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowAggregateExtractorResult {
@@ -1024,6 +1060,8 @@ pub struct RollingWindowAggregateExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowJoinExtractorResult {
@@ -1039,6 +1077,8 @@ pub struct RollingWindowJoinExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowBoundsExtractorResult {
@@ -1046,6 +1086,8 @@ pub struct RollingWindowBoundsExtractorResult {
     pub upper_bound: Option<Expr>,
     pub dimension: Option<Column>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 #[derive(Debug)]
