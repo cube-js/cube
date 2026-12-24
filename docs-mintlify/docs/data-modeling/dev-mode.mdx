@@ -416,9 +416,10 @@ the title, and moves you to it. Then click **Create pull request**.
 To add changes after a review, commit them to the same branch: Cube pushes them to
 your Git host, and the pull request picks them up.
 
-After the merge, the branch stays in Cube, even if your Git host deletes it. Pick
-the deploy branch in the branch picker to go back to it. You can then [delete the
-branch][ref-ide-git] in Cube.
+Cube learns about the merge from the repository's [webhook][ref-git-webhook],
+which you add yourself on these hosts. The branch stays in Cube, even if your Git
+host deletes it: [delete it][ref-ide-git] in Cube when you no longer need it. To go
+back to the deploy branch, pick it in the branch picker.
 
 #### When the deploy branch takes direct merges
 
@@ -555,6 +556,7 @@ Pick a branch to edit.
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-connect-github]: /admin/deployment/continuous-deployment#deploy-with-github
 [ref-connect-other-git]: /admin/deployment/continuous-deployment#connect-another-git-repository
+[ref-git-webhook]: /admin/deployment/continuous-deployment#set-up-the-webhook
 [ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
 [ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions
