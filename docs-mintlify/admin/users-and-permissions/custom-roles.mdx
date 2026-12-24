@@ -181,6 +181,7 @@ and Explorer. Uncheck that action to unlock them.
 | Audit & billing                      | View billing                        | View invoices and usage.                                  |
 | Customization                        | Manage chart palettes               | Create and edit account-wide chart palettes.              |
 | Customization                        | Manage dashboard themes             | Create and edit account-wide dashboard themes.            |
+| Customization                        | Manage dashboard templates          | Save, edit, feature, reorder and delete your organization's [dashboard templates][ref-dashboard-templates]. |
 | Integrations and network             | Manage OAuth integrations           | Configure OAuth integrations and clients.                 |
 | Integrations and network             | Issue OAuth tokens                  | Issue OAuth tokens for integrations.                      |
 | Integrations and network             | Manage MCP server and connectors    | Open the [MCP server][ref-mcp-server] page and edit its OAuth redirect URIs, and manage [MCP Connectors][ref-mcp-connectors]. Only admins can choose which deployments MCP clients can reach and which tools are disabled. |
@@ -310,6 +311,7 @@ these actions (see [Base role](#base-role)).
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server/tools#pre-aggregations
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
+[ref-dashboard-templates]: /admin/customization/dashboard-templates
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
 [ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
@@ -621,6 +623,7 @@ the role.
 | Sign in to the console | Holds it. |
 | Send email to yourself | Holds it. |
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
+| Manage dashboard templates | Doesn't hold it. |
 
 ## Reference: action catalog
 
@@ -652,6 +655,7 @@ See [Base role](#base-role) for what each tier licenses.
 | `BillingRead`                  | View billing                      |
 | `ChartPalettesManage`          | Manage chart palettes             |
 | `DashboardThemesManage`        | Manage dashboard themes           |
+| `DashboardTemplatesManage`     | Manage dashboard templates        |
 | `OAuthIntegrationsManage`      | Manage OAuth integrations         |
 | `OAuthIntegrationsIssueTokens` | Issue OAuth tokens                |
 | `McpToolsManage`               | Manage MCP server and connectors  |

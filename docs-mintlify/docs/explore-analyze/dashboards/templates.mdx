@@ -1,0 +1,222 @@
+---
+title: Dashboard templates
+description: Start a dashboard or an app from a tested design that the agent builds on your own data, and find the template that fits your workbook.
+---
+
+A dashboard template is a tested design for a [dashboard][ref-dashboards] or an
+[app][ref-apps]: the questions it answers, the data it needs, its layout, its
+calculations and its filters. When you use one, the agent builds it in your
+workbook on your own data model. Use a template to get a complete first version
+of a common dashboard, such as sales performance or a SaaS revenue report, in
+one step, and then change it like any other.
+
+Cube ships 39 built-in templates for common functions and industries (see
+[Built-in templates](#built-in-templates)). Your organization can save its own
+dashboards and apps as templates, which everyone in the account sees (see [Your
+organization's templates](#your-organizations-templates)).
+
+A template names concepts, such as *revenue* or *an order date*, not the
+members of a particular model. The agent maps each concept to a member of your
+model. When your model has nothing for a concept, the agent builds every chart,
+table and filter it can fill, leaves out the rest, and says in its reply what it
+left out and why. It doesn't invent numbers, and it doesn't change your data
+model.
+
+## Prerequisites
+
+- **Can edit** access to the workbook (see [Sharing][ref-sharing]).
+- The agent: templates are built by the [Workbook Agent][ref-workbook-agent]. If
+  you can't chat with the agent in the workbook, for example because AI is off
+  for your account, the builder opens on an empty dashboard and offers no
+  templates.
+
+## Start from a template
+
+Open a workbook that has no dashboard and no reports yet, and switch the header
+from **Workbook** to **Builder**. Cube asks **What do you want to build?** Click
+**Start from a template** to open the template library in the builder. In a
+workbook whose tabs already hold reports, this screen shows the templates those
+reports can fill instead (see [Templates that fit a
+workbook](#templates-that-fit-a-workbook)). To browse the whole library, create
+a new workbook with **New** → **Dashboard** on the **Workspace** page.
+
+To start from scratch instead, click **Dashboard** for an empty dashboard, or
+**App** for an [app][ref-apps]. **App** shows only when apps are available in
+your account.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/46d46e05-a361-48a3-9d3d-2d56ce2f8249/-/format/auto/-/quality/smart/dashboard-templates-chooser-light.png" alt="Builder tab of a new workbook asking What do you want to build?, with Start from a template above or start from scratch and the App and Dashboard buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/098312e5-4dd3-4ac2-bffc-bdc193536665/-/format/auto/-/quality/smart/dashboard-templates-chooser-dark.png" alt="Builder tab of a new workbook asking What do you want to build?, with Start from a template above or start from scratch and the App and Dashboard buttons" />
+</Frame>
+
+To create a workbook that opens on this screen, click **New** on the
+**Workspace** page, then **Dashboard** (see [Create workbooks and
+dashboards][ref-create-workbooks]).
+
+## Find a template
+
+The library lists your organization's templates under **Your organization**,
+then the built-in ones under **Built-in**, grouped by industry. Templates that
+your organization features come first in **Your organization**, with a
+**Featured** badge.
+
+To narrow the list, type in the search field, which matches a template's name,
+description, industries and functions. Pick one or more industries in
+**Industry** and one or more functions in **Function**. Within one filter, a
+template matches any value you picked; together, the search and both filters
+must all match.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/865ab5fa-1d8f-4f1d-97ff-7c4a73a8832c/-/format/auto/-/quality/smart/dashboard-templates-library-light.png" alt="Template library in the dashboard builder with the search field, the Industry and Function filters, three templates under Your organization with Weekly trading review Featured, and built-in templates under Any industry" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/34d0a88f-7bf1-4849-b7b0-dcd68a7b7e8f/-/format/auto/-/quality/smart/dashboard-templates-library-dark.png" alt="Template library in the dashboard builder with the search field, the Industry and Function filters, three templates under Your organization with Weekly trading review Featured, and built-in templates under Any industry" />
+</Frame>
+
+Click a card to see the template. To go back to **What do you want to build?**,
+click the back button at the top of the library.
+
+## Check what a template needs
+
+A template's page shows a preview, its industries and functions, its
+description, and **Data it needs**: the concepts the template requires and the
+ones it can use if your model has them. Read this list to see whether your model
+can fill the template before you build it. The preview of a built-in template is
+a screenshot of a build on demo data. The preview of your organization's
+template is a wireframe of its layout, with no data in it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2988c9fc-3ad6-463c-9c97-bf4519475f29/-/format/auto/-/quality/smart/dashboard-templates-detail-light.png" alt="Sales performance template with its preview, Build it as on App, the Use template and Edit prompt buttons, and the Required and Optional lists under Data it needs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9101cc41-9e01-4692-8880-271ea60a9e81/-/format/auto/-/quality/smart/dashboard-templates-detail-dark.png" alt="Sales performance template with its preview, Build it as on App, the Use template and Edit prompt buttons, and the Required and Optional lists under Data it needs" />
+</Frame>
+
+When apps are available in your account, pick what to build under **Build it
+as**: **App** or **Dashboard**. A built-in template starts on **App**, and its
+preview follows your pick. Your organization's template starts on the kind it
+was saved from.
+
+To go back to the library with your search and filters as you left them, click
+**All templates**.
+
+## Build the template
+
+Click one of the two buttons on the template's page:
+
+- **Use template** sends the template to the agent in the workbook's chat, and
+  the agent starts building it right away.
+- **Edit prompt** puts the same message in the chat's message box without
+  sending it, so you can change it first, for example to name the measure to
+  use for revenue or to add a section, and then send it. Text you had already
+  typed in the box stays, below the template.
+
+Either way, the library closes and the chat opens beside the builder. The
+message names the template, followed by its prompt. The agent saves the
+reports the template needs in the workbook's tabs, lays out the dashboard or
+writes the app, and says in its reply which template it followed and what it
+left out. The result is a draft: change it by hand or with the agent, then
+[publish it][ref-publishing].
+
+## Templates that fit a workbook
+
+When a workbook already has reports in its tabs but no dashboard yet, **What do
+you want to build?** suggests templates that its reports can fill. Cube uses
+AI to check which templates fit and shows up to three of them under **Templates
+that fit this workbook**. When none fits, nothing is shown.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/621ea8b8-4800-4e87-a58c-003a5b067571/-/format/auto/-/quality/smart/dashboard-templates-fit-row-light.png" alt="Builder tab of a workbook with reports asking What do you want to build?, with the App and Dashboard buttons above Templates that fit this workbook and its Sales performance card" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cc61e241-3709-45d9-a0bf-8dc1b2a2b736/-/format/auto/-/quality/smart/dashboard-templates-fit-row-dark.png" alt="Builder tab of a workbook with reports asking What do you want to build?, with the App and Dashboard buttons above Templates that fit this workbook and its Sales performance card" />
+</Frame>
+
+Click a card to open that template's page, then build it as above. Cube keeps
+the answer for the workbook and asks again only after its reports change. To
+get the same suggestions over the API, use [Suggest dashboard templates for a
+workbook][ref-api-fits].
+
+## Ask the agent for a dashboard
+
+You don't have to open the library to use a template. When you ask the agent
+for a new dashboard, for example "build me a hotel performance dashboard", it
+checks the templates first:
+
+- When one covers your request and your model has the data it requires, the
+  agent follows it and says which one it used. On a close call, it prefers
+  your organization's template.
+- When your request is too vague to choose, the agent offers up to three
+  templates your model can fill, plus **Something else**.
+- When no template suits the request, the agent builds the dashboard its own
+  way and doesn't mention templates.
+
+{/* TODO: screenshot — workbook chat with the agent offering three templates and Something else */}
+
+The agent doesn't use templates to change or convert an existing dashboard.
+
+## Your organization's templates
+
+Your organization's templates are dashboards and apps that someone in your
+account saved as templates, with a prompt the agent follows. Everyone who can
+build a dashboard sees them in the library, in every deployment. To save, edit,
+feature, reorder or delete them, you need the **Manage dashboard templates**
+permission (see [Dashboard templates][ref-admin-templates] in the admin docs).
+
+## Templates in Creator Mode
+
+In [Creator Mode][ref-creator-mode], the library lists the built-in templates
+only. Your organization's templates aren't shown, and the workbook actions menu
+has no **Save as template**.
+
+## Built-in templates
+
+Templates for **Any industry** fit most data models. The others use the terms
+of one industry. *Inventory & sell-through* belongs to two industries and is
+listed under each.
+
+| Template | Industry | Functions | What it shows |
+| --- | --- | --- | --- |
+| Executive KPIs | Any industry | Executive | Headline KPIs against the previous period, trends, a breakdown and a top-10 table |
+| Metric deep dive | Any industry | Every function | One measure: a KPI, its trend by grain, bars by two dimensions, a dimension × time heatmap and outliers |
+| Sales performance | Any industry | Sales | Revenue, orders and average order value by time, product and region, with a map |
+| Sales pipeline | Any industry | Sales | Pipeline by stage as a funnel, win rate, coverage, by owner, and open deals |
+| Customer segmentation | Any industry | Sales, Marketing | Top customers, new against returning, RFM segments and concentration |
+| Marketing performance | Any industry | Marketing | Spend, conversions, CPA and ROAS by channel and campaign |
+| Conversion funnel | Any industry | Marketing, Product | A step funnel, the conversion trend, split by segment |
+| Cohort retention | Any industry | Product | A cohort heatmap, retention curves and cohort sizes |
+| Product usage | Any industry | Product | DAU, WAU and MAU, stickiness, feature adoption and top accounts |
+| Customer support | Any industry | Customer Success & Support | Tickets, first response and resolution time, CSAT and backlog |
+| Operations monitor | Any industry | Operations | Volume and SLA against normal, duration spread and exceptions |
+| Budget vs actual | Any industry | Finance | Actual against budget and last year by cost center and account, with variance bars |
+| Headcount & attrition | Any industry | People | The headcount trend, hires against exits, attrition rate, by team and location |
+| Customer-facing KPI overview | Any industry | Customer-facing | A tenant's own KPIs for embedding, under the customer's security context |
+| Customer-facing usage report | Any industry | Customer-facing | A tenant's usage over time and by feature, for embedding |
+| SaaS revenue | SaaS & Software | Finance, Executive | ARR and MRR, new, expansion, contraction and churn, NRR and GRR, logo churn |
+| Customer health & churn risk | SaaS & Software | Customer Success & Support | Health score, usage trend, at-risk accounts and renewals due |
+| Retail sales vs plan | Retail & E-commerce | Sales, Executive | Sales against plan and last year, comp sales, AOV and UPT by store and channel |
+| Inventory & sell-through | Retail & E-commerce; Manufacturing, Supply Chain & Logistics | Operations | Sell-through, weeks of supply, stock-outs, aged stock and markdowns |
+| E-commerce storefront | Retail & E-commerce | Marketing, Sales | Sessions, conversion rate, AOV, cart abandonment and returns |
+| Loan portfolio & credit risk | Financial Services & Insurance | Risk & Compliance | Balances, delinquency buckets, NPL ratio, by product and risk grade |
+| Assets under management | Financial Services & Insurance | Finance | AUM, net flows and fee rate, by advisor and product |
+| Insurance claims & loss ratio | Financial Services & Insurance | Risk & Compliance, Finance | Premiums, claims, loss ratio, frequency and severity, lapse |
+| Patient operations | Healthcare & Life Sciences | Operations | Patient volume, length of stay, bed occupancy, readmissions and wait time |
+| Revenue cycle | Healthcare & Life Sciences | Finance | Charges, collections, denial rate, days in AR and payer mix |
+| Pharma commercial | Healthcare & Life Sciences | Sales | TRx and NRx, market share, by territory and prescriber decile |
+| Campaign delivery & pacing | Media & Advertising | Marketing, Operations | Impressions against goal, pacing, CTR, CPM and under-delivering campaigns |
+| Ad revenue & yield | Media & Advertising | Sales, Finance | Ad revenue, fill rate and eCPM, by placement and advertiser |
+| Content & audience engagement | Media & Advertising | Product, Marketing | Views, watch time, subscribers, top content and the audience trend |
+| Delivery performance | Manufacturing, Supply Chain & Logistics | Operations | OTIF, on-time rate, lead time, a carrier scorecard and cost per shipment |
+| Production & quality | Manufacturing, Supply Chain & Logistics | Operations | Output against plan, OEE, scrap and defect rate, downtime |
+| Hotel performance | Travel, Hospitality & Food Service | Sales, Finance | Occupancy, ADR, RevPAR, booking pace and channel mix |
+| Restaurant performance | Travel, Hospitality & Food Service | Operations | Sales by store, check size, speed of service, menu margin and labor % |
+| Enrollment & admissions | Education | Executive, Operations | The applications → admits → enrolled funnel, enrollment by term and program, yield and persistence |
+| Attendance & achievement | Education | Operations | Attendance rate, chronic absence and assessment proficiency by school, grade and student group |
+| Learning engagement | Education | Product | Active learners, course starts and completions, time spent, scores and drop-off by module |
+| Utilization & billable hours | Professional Services | Operations, People | Billable and non-billable hours, utilization against target by consultant, team and practice, bench |
+| Project profitability & budget burn | Professional Services | Finance | Revenue, cost and margin by project and client, hours and fees against budget, at-risk projects |
+| Client revenue & backlog | Professional Services | Sales, Executive | Revenue by client and service line, concentration, backlog and pipeline, realization rate |
+
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-apps]: /docs/explore-analyze/apps
+[ref-sharing]: /docs/organize-content/sharing
+[ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
+[ref-create-workbooks]: /docs/getting-started/create-workbooks-and-dashboards
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-admin-templates]: /admin/customization/dashboard-templates
+[ref-creator-mode]: /embedding/iframe/creator-mode
+[ref-api-fits]: /api-reference/dashboard-template-fits/suggest-dashboard-templates-for-a-workbook

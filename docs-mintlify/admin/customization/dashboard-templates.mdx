@@ -1,0 +1,113 @@
+---
+title: Dashboard templates
+description: Save a dashboard as a template your whole organization can build from, and choose which templates come first in the template library.
+---
+
+Your organization's dashboard templates are dashboards and apps that you saved
+as reusable designs. Everyone in the account sees them in the [template
+library][ref-templates] under **Your organization**, beside the built-in
+templates, and the agent can build one on anyone's data. Use them to give your
+teams a standard weekly review or KPI report that each of them builds on their
+own data in one step.
+
+A template saves a prompt that the agent follows, not the dashboard itself:
+what the dashboard is for, the data it needs, its layout, its calculations and
+its filters. It also saves a wireframe of the layout as its preview. Neither
+holds data, so everyone in the organization can see every template. Templates
+belong to the account: workbooks in every deployment can use them.
+
+[ref-templates]: /docs/explore-analyze/dashboards/templates
+
+## Prerequisites
+
+You need the **Manage dashboard templates** permission to save, edit, feature,
+reorder and delete templates. The **Admin** [role][ref-roles] has it. On the
+Enterprise plan, you can give it to other users with a [custom
+role][ref-custom-roles]. Without it, you can still use every template.
+
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+
+## Save a dashboard as a template
+
+<Steps>
+  <Step title="Open the workbook actions menu">
+    Open the workbook in the dashboard builder, or open its published
+    dashboard. Click **Workbook actions**, the down arrow after the workbook's
+    name, then **Save as template**. Until the workbook has a dashboard with at
+    least one widget, or an app, the item is disabled.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/703071f2-81d0-4a96-8e3d-94e2c9a766f1/-/format/auto/-/quality/smart/workbook-menu-save-as-template-light.png" alt="Dashboard builder with the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Save as template, Transfer ownership, Certify, Deprecate… and Move workbook to Trash" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ad2d3355-e8f7-4b86-846c-d5546c99f325/-/format/auto/-/quality/smart/workbook-menu-save-as-template-dark.png" alt="Dashboard builder with the Workbook actions menu open, listing View all, Create workbook, Rename, Duplicate, Save as template, Transfer ownership, Certify, Deprecate… and Move workbook to Trash" />
+    </Frame>
+  </Step>
+  <Step title="Review the agent's draft">
+    The agent writes a draft from the dashboard: **Name**, **Description**,
+    **Industry**, **Function** and **Prompt**. The prompt has five parts:
+    *Goal*, *Data*, *Layout*, *Logic* and *Filters*. Its *Data* part names
+    concepts, such as *revenue* or *an order date*, rather than members of your
+    model, so the template fits other models too. The side of the dialog shows
+    the wireframe preview and **Data it needs**, the concepts the prompt marks
+    as required or optional, which update as you edit the prompt.
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/52fd2264-d30b-4c4f-ae9e-c211c8a36385/-/format/auto/-/quality/smart/save-as-template-dialog-light.png" alt="Save as template dialog with the agent's draft in the Name, Description, Industry, Function and Prompt fields, and the wireframe Preview and Data it needs on the side" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cb41164e-4077-4670-a5c6-a9c8e7552188/-/format/auto/-/quality/smart/save-as-template-dialog-dark.png" alt="Save as template dialog with the agent's draft in the Name, Description, Industry, Function and Prompt fields, and the wireframe Preview and Data it needs on the side" />
+    </Frame>
+  </Step>
+  <Step title="Edit and save">
+    Change anything you want, then click **Save**. **Name** and **Prompt** are
+    required. The template appears under **Your organization** in the library.
+  </Step>
+</Steps>
+
+When AI isn't available to you, for example because AI is off for your
+account, the dialog opens empty: fill in the fields yourself. If the draft
+fails, click **Retry**, or fill in the fields yourself.
+
+A template saved from an app is built as an app by default, and one saved from
+a dashboard as a dashboard. Whoever uses it can pick the other under **Build it
+as**.
+
+Your organization can keep up to 100 templates. At the limit, delete one to
+save another.
+
+You can also ask the agent in a workbook's chat, for example "save this
+dashboard as a template for the team". The agent writes the prompt and saves the
+template. It can also rename, feature, reorder and delete templates when you
+ask. Each of these needs the **Manage dashboard templates** permission.
+
+## Manage templates
+
+Go to **Admin → Customization → Dashboard templates** to see your organization's
+templates. Without the Admin role, the page is its own entry in the **Admin**
+menu. The library lists templates in the same order as this page: featured
+templates first, each with a **Featured** badge, then the rest.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/abb2ea7a-4a0e-4104-9c5b-8ad28fbde474/-/format/auto/-/quality/smart/admin-dashboard-templates-light.png" alt="Dashboard templates page with the Name, Tags and Created by columns and three templates, the first one Featured, and the menu of the Store performance row open on Edit, Feature and Delete" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/86d9865f-5d31-4197-8eb6-be0fc1fbae5a/-/format/auto/-/quality/smart/admin-dashboard-templates-dark.png" alt="Dashboard templates page with the Name, Tags and Created by columns and three templates, the first one Featured, and the menu of the Store performance row open on Edit, Feature and Delete" />
+</Frame>
+
+- **Reorder:** drag a row to a new place. Cube saves the new order when you
+  drop it.
+- **Feature:** select **Feature** in the menu on the template's row to put it
+  in the featured group at the top. **Remove from featured** takes it out.
+- **Edit:** select **Edit** to change the **Name**, **Description**,
+  **Industry**, **Function** and **Prompt**, in the same fields as **Save as
+  template**.
+- **Delete:** select **Delete** and confirm. The template is removed from the
+  library for everyone. Dashboards already built from it stay as they are.
+
+Each change shows in the library the next time someone opens it.
+
+## Templates over the API
+
+Use the [Dashboard Templates][ref-api] endpoints of the API to list, read,
+create, update, reorder and delete templates, and to [draft one from a
+workbook][ref-api-draft] as **Save as template** does. Drafting and writing a
+template need the **Manage dashboard templates** permission.
+
+[ref-api]: /api-reference/dashboard-templates/list-dashboard-templates
+[ref-api-draft]: /api-reference/dashboard-templates/draft-a-dashboard-template-from-a-workbook

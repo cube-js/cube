@@ -17,14 +17,17 @@ publish a dashboard that your team can open.
 
 ## Create a workbook
 
-Click **Workspace** in the sidebar, then click **Create workbook**. Cube creates
-an empty workbook named **Untitled** and opens it. If you open a folder first,
-the new workbook goes into that folder. Home has the same **Create workbook**
-button in its top-right corner, which creates the workbook outside any folder.
+Click **Workspace** in the sidebar, then click **New** and select **Workbook**.
+Cube creates an empty workbook named **Untitled** and opens it. If you open a
+folder first, the new workbook goes into that folder. To go straight to the
+dashboard, select **Dashboard** instead: Cube creates the workbook and opens its
+builder, where you can [start from a template][ref-templates]. Home has a
+**Create workbook** button in its top-right corner, which creates the workbook
+outside any folder, and so does a workspace with nothing in it yet.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ccbf79ee-8850-4eb3-85b8-ae3bae8beafa/-/format/auto/-/quality/smart/workspace-create-workbook-v2-light.png" alt="Workspace page with the Owner, Labels and Certified filters and the Create folder and Create workbook buttons above a list of three folders and two workbooks" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ed2373d1-a000-41b1-bc7c-494c176d33ec/-/format/auto/-/quality/smart/workspace-create-workbook-v2-dark.png" alt="Workspace page with the Owner, Labels and Certified filters and the Create folder and Create workbook buttons above a list of three folders and two workbooks" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc0a26ab-2293-4e3e-9ffe-42c00d70616c/-/format/auto/-/quality/smart/workspace-new-menu-light.png" alt="Workspace page of a folder with the Owner, Labels and Certified filters and the New menu open on Explore, Workbook, Dashboard and Folder, each with its description line" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a98e2f4f-6680-47a4-aa99-e6af61e07fed/-/format/auto/-/quality/smart/workspace-new-menu-dark.png" alt="Workspace page of a folder with the Owner, Labels and Certified filters and the New menu open on Explore, Workbook, Dashboard and Folder, each with its description line" />
 </Frame>
 
 To rename the workbook, double-click its name in the header. Until you add a
@@ -79,11 +82,14 @@ Agent][ref-workbook-agent]).
 A dashboard shows the reports you choose from the workbook's tabs, laid out on
 one page for your team. To build it, switch the header from **Workbook** to
 **Builder**. In a workbook with no dashboard yet, pick **Dashboard**. To have
-the agent write a custom page in code instead, pick [**App**][ref-apps].
+the agent write a custom page in code instead, pick [**App**][ref-apps]. Under
+**Templates that fit this workbook**, Cube can also suggest [dashboard
+templates][ref-templates] that your reports can fill: click one, then **Use
+template**, to have the agent build that design on your data.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d3bdd674-b711-4705-bdca-d1af8431dd7f/-/format/auto/-/quality/smart/app-chooser-light.png" alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cc14f508-ea29-4b78-a9fe-22db07a35d98/-/format/auto/-/quality/smart/app-chooser-dark.png" alt="Builder tab of a new workbook asking What do you want to build?, with the App and Dashboard buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d3bdd674-b711-4705-bdca-d1af8431dd7f/-/format/auto/-/quality/smart/app-chooser-light.png" alt="Builder tab of a workbook with reports asking What do you want to build?, with the App and Dashboard buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cc14f508-ea29-4b78-a9fe-22db07a35d98/-/format/auto/-/quality/smart/app-chooser-dark.png" alt="Builder tab of a workbook with reports asking What do you want to build?, with the App and Dashboard buttons" />
 </Frame>
 
 In the builder, open **Charts** and pick a tab to add its chart, then drag and
@@ -138,15 +144,32 @@ is inherited.
 
 ## Troubleshooting
 
-### Create workbook is disabled
+### New or Create workbook doesn't create a workbook
 
-On the **Workspace** page, hover over **Create workbook** to see why:
+On the **Workspace** page, click **New**: when **Workbook** and **Dashboard** are
+disabled, each says why under its name. **Create workbook** on Home and in an
+empty workspace is never disabled: when it can't create the workbook, a message
+says why after you click it. The reasons are:
 
-- **You don't have edit access to the folder.** Create the workbook in another
-  folder, or ask the folder's owner for edit access (see [Folder
-  permissions][ref-folder-permissions]).
+- **You don't have edit access to the folder** (**New** in a folder only).
+  Create the workbook in another folder, or ask the folder's owner for edit
+  access (see [Folder permissions][ref-folder-permissions]).
 - **Your plan's workbook limit is reached.** Delete workbooks you don't need,
   or ask an admin to upgrade the plan.
+
+### The builder says you can only view the workbook
+
+With the Explorer role and **Can view** access to a workbook that has no
+dashboard, the **Builder** tab says **You can only view this workbook**. Click
+**Request access** to ask for edit access (see [Requesting edit
+access][ref-request-access]), or click **Duplicate workbook** to build in your
+own copy, which keeps the workbook's tabs. When your account doesn't take
+access requests, only **Duplicate workbook** is shown.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/09f0aad9-558e-4708-a256-b7d7460433b2/-/format/auto/-/quality/smart/builder-view-only-light.png" alt="Builder tab of a view-only workbook with You can only view this workbook and the Request access and Duplicate workbook buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c2f04844-e6c6-4f22-af4d-8117b50d0dff/-/format/auto/-/quality/smart/builder-view-only-dark.png" alt="Builder tab of a view-only workbook with You can only view this workbook and the Request access and Duplicate workbook buttons" />
+</Frame>
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -158,6 +181,8 @@ On the **Workspace** page, hover over **Create workbook** to see why:
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-apps]: /docs/explore-analyze/apps
+[ref-templates]: /docs/explore-analyze/dashboards/templates
+[ref-request-access]: /docs/organize-content/sharing#requesting-edit-access
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
 [ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-cli-dashboard]: /reference/cli/workspace#build-and-publish-a-dashboard
