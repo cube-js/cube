@@ -6395,15 +6395,26 @@ async fn rolling_window_cast_dimension(service: Box<dyn SqlClient>) -> Result<()
     // start of its own day.
     let r = service
         .exec_query(
-            "SELECT series.date_to, sum(base.n) FROM (
-               SELECT date_to FROM (
-                 select unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-03T00:00:00Z'), INTERVAL '1 day'))
-               ) AS s(date_to)
-             ) AS series
-             LEFT JOIN (SELECT ts, sum(n) n FROM s.data GROUP BY 1) AS base
-               ON CAST(base.ts AS DATE) > series.date_to - INTERVAL '2 day'
-               AND CAST(base.ts AS DATE) <= series.date_to
-             GROUP BY 1 ORDER BY 1",
+            "SELECT q_0.`day`, `total` FROM (
+  SELECT
+    `series`.`date_from` `day`,
+    sum(`total`) `total`
+  FROM
+    (
+      SELECT
+        date_from as `date_from`,
+        date_from + INTERVAL '1 DAY' AS `date_to`
+      FROM (
+        select unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-03T00:00:00Z'), INTERVAL '1 day'))
+      ) AS series(date_from)
+    ) AS `series`
+    LEFT JOIN (
+      SELECT ts `ts`, SUM(n) `total` FROM s.data GROUP BY 1
+    ) AS `base` ON CAST(`base`.`ts` AS DATE) > `series`.`date_from` - INTERVAL '2 day'
+    AND CAST(`base`.`ts` AS DATE) <= `series`.`date_from`
+  GROUP BY 1
+) as q_0
+ORDER BY 1 ASC",
         )
         .await?;
     let day = |d| timestamp_from_string(&format!("2021-01-{:02}T00:00:00.000Z", d)).unwrap();
