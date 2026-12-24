@@ -4193,11 +4193,12 @@ paths:
           API requests to the deployment, newest first. Covers the deployment's production API
           requests that queried data (REST, GraphQL, SQL and WebSocket), as the Query History page
           in Cube Cloud shows them; requests to development branches and metadata calls are left
-          out. A caller whose role lacks `QueryHistoryReadAll` gets only their own requests. How far
-          back it reaches is the deployment's Query History retention. Filters combine with AND. A
-          page holds up to 200 requests (100 by default). An `endCursor` keeps its first page's
-          filters: with `after`, the other filters are ignored. Open a request with `GET
-          …/query-history/requests/{id}` to see the SQL it generated.
+          out. Requires `APMRead` on the deployment. A caller who has it without
+          `QueryHistoryReadAll` gets only their own requests. How far back it reaches is the
+          deployment's Query History retention. Filters combine with AND. A page holds up to 200
+          requests (100 by default). An `endCursor` keeps its first page's filters: with `after`,
+          the other filters are ignored. Open a request with `GET …/query-history/requests/{id}` to
+          see the SQL it generated.
   /api/v1/deployments/{deploymentId}/query-history/requests/{id}:
     get:
       operationId: getQueryHistoryRequest
@@ -4228,9 +4229,10 @@ paths:
           One API request with the SQL it generated, to the data source and to Cube Store, and how
           long each query waited and ran. Covers the deployment's production API requests that
           queried data (REST, GraphQL, SQL and WebSocket), as the Query History page in Cube Cloud
-          shows them; requests to development branches and metadata calls are left out. A caller
-          whose role lacks `QueryHistoryReadAll` gets only their own requests. How far back it
-          reaches is the deployment's Query History retention.
+          shows them; requests to development branches and metadata calls are left out. Requires
+          `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll` can open
+          only their own requests: another user's request returns `404`. How far back it reaches is
+          the deployment's Query History retention.
   /api/v1/deployments/{deploymentId}/queryable-branches:
     get:
       operationId: listQueryableBranches
@@ -8909,10 +8911,11 @@ paths:
           calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
           it does not let its holders sign in to Cube Platform. List `UIChatUse` to show them the AI
           chat in the UI. Pick a tier that covers the deployment actions you grant: the UI forces
-          Developer (`AIBIDevelop`) for every deployment action except `DeploymentRead`,
-          `DeploymentAgentRead`, `DownloadData` and `ChatHistoryRead`, so a lower tier here produces
-          a role its role builder would not have let you save. `APMRead` opens Query History with
-          every user's queries, unless `ownQueryHistory` limits it to the holder's own:
+          Developer (`AIBIDevelop`) for every deployment action outside the [eleven it allows at any
+          tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower tier
+          here produces a role its role builder would not have let you save. `APMRead` opens Query
+          History with every user's queries, unless `ownQueryHistory` limits it to the holder's own.
+          For example, this role is scoped to one deployment:
 
 
           ```json
@@ -9849,21 +9852,40 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges its branch into the deploy branch and deletes the branch. When the
-          repository accepts changes only through a pull request and `openPullRequest` is `true`,
-          opens one on GitHub instead and answers with the request still `open` and its
-          `pullRequestUrl`: it turns `merged` when the pull request lands, and approving again opens
-          no second one. `409` when it is not open or has no branch left; when its branch moved past
-          `headHash` (`code: "change_request_moved"`); when the merge conflicts
-          (`"change_request_conflicting"`); or when the deploy branch moved after the merge was
-          checked (`"merge_target_moved"`: review again, then merge). `400` when the deployment
-          turns merging off, unless a pull request is opened instead; when the repository accepts
-          changes only through a pull request and `openPullRequest` is not set
-          (`"change_request_pull_request_required"`); or when GitHub refuses the pull request
-          (`"change_request_pull_request_refused"`, with GitHub's reason in the message). `500` when
-          Cube couldn't check how it merges: try again. Only requests of automations the caller
-          owns, or every one for admins and roles granting `AutomationsManage` on the deployment;
-          others get `404`.
+          Squash-merges the change request's branch into the deploy branch and deletes the branch.
+
+
+          When the repository accepts changes only through a pull request, send `openPullRequest:
+          true` to open one on GitHub instead. The response has the change request still `open`,
+          with its `pullRequestUrl`. The change request turns `merged` when the pull request lands.
+          Approving again opens no second pull request.
+
+
+          Errors:
+
+
+          - `400`: the deployment turns merging off, and no pull request is opened instead.
+
+          - `400` with `change_request_pull_request_required`: the repository accepts changes only
+          through a pull request, and `openPullRequest` is not set.
+
+          - `400` with `change_request_pull_request_refused`: GitHub refused the pull request. The
+          message has GitHub's reason.
+
+          - `409`: the change request is not open or has no branch left.
+
+          - `409` with `change_request_moved`: the branch moved past `headHash`.
+
+          - `409` with `change_request_conflicting`: the merge conflicts.
+
+          - `409` with `merge_target_moved`: the deploy branch moved after the merge was checked.
+          Review again, then merge.
+
+          - `500`: Cube couldn't check how the change request merges. Try again.
+
+
+          Only requests of automations the caller owns, or every one for admins and roles granting
+          `AutomationsManage` on the deployment; others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -13900,6 +13922,11 @@ components:
                 type: string
               type: array
             - type: 'null'
+          description: >-
+            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope you can't
+            grant is left out, so check `scopes` in the response. See [`environments
+            create-token`](/reference/cli/deployments#environments-create-token) for what each
+            allows. For the metadata sync token, only `meta-private` applies.
         security_context:
           additionalProperties: true
           not:
@@ -19582,6 +19609,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension
+            but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored
+            with fewer than two `rows`.
         showRowTotals:
           oneOf:
             - type: boolean
@@ -19651,6 +19682,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+          description: >-
+            In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension
+            but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored
+            with fewer than two `rows`.
         showRowTotals:
           oneOf:
             - type: boolean
@@ -20286,6 +20321,7 @@ components:
       properties:
         isPersonal:
           type: boolean
+          description: '`true` for the caller''s own dev branch, `false` for a shared branch.'
         name:
           type: string
       required:
