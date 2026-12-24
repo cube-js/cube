@@ -1340,7 +1340,11 @@ mod tests {
             let dimension = cast(col(ts.clone()), cast_to);
             let bound = col(from.clone()) - lit(1);
             let extracted = RollingOptimizerRule::extract_bound_and_dimension(
-                &dimension, &bound, &from, &to, &schema,
+                &dimension,
+                &bound,
+                &from,
+                Some(&to),
+                &schema,
             );
             extracted.is_some_and(|(column, ..)| *column == ts)
         };
