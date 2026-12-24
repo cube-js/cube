@@ -58,6 +58,8 @@ apply your [groups][ref-groups], [user attributes][ref-user-attributes], and [da
 access policies][ref-dap]. Use one for tools that can't get a token from your
 identity provider.
 
+{/* TODO: video — controlling personal Core Data API tokens (GTM-432) */}
+
 You generate, regenerate and revoke your token on the
 [**Preferences**](/docs/preferences#get-a-personal-core-data-api-token) page. The
 page also shows each deployment's connection details. Pass the token this way:
@@ -76,7 +78,35 @@ page also shows each deployment's connection details. Pass the token this way:
 
 Personal tokens aren't JSON Web Tokens, and Cube checks them before the deployment's
 own [JWT verification][ref-auth-jwt] runs. So they work even when the deployment
-verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-check-auth].
+verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-check-auth],
+unless the deployment [refuses them](#refuse-personal-tokens-on-a-deployment).
+
+### Refuse personal tokens on a deployment
+
+When a deployment serves only your applications, you can keep people's personal tokens
+out of it. In the deployment, go to **Settings → Configuration**, turn off **Accept
+personal Core Data API tokens** in the [configuration flags][ref-config-flags], and
+click **Apply**.
+
+The deployment then refuses every personal token, including admins' tokens, on the SQL
+API, the REST (JSON) API and the MDX API, and in development mode. JWTs and the
+deployment's own SQL API credentials keep working, and so do personal tokens on your
+other deployments.
+
+SQL connections that are already open stay open. Each API instance can also accept one
+more request with a token it served before you turned the flag off.
+
+### Limit how long personal tokens last
+
+If your security policy requires credentials to expire sooner than in 365 days, an admin
+can lower the maximum for the whole account. Go to **Admin → Settings → Personal token
+lifetime** and choose a **Maximum token lifetime** from 7 to 365 days.
+
+{/* TODO: screenshot — Personal token lifetime card in Admin → Settings with the Maximum token lifetime drop-down */}
+
+A lower maximum also applies to existing tokens: those that would last longer now expire
+that many days from today. Raising the maximum later doesn't lengthen them again, so
+Cube asks you to confirm before it lowers the maximum.
 
 ## Authentication methods
 
@@ -121,3 +151,4 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-config-check-auth]: /reference/configuration/config#check_auth
+[ref-config-flags]: /admin/deployment/settings#configuration-flags

@@ -295,16 +295,19 @@ BI tools such as Tableau and SQL clients connect through the
 Under **Connection instructions**, select a deployment to see what your tool
 needs: the host, port, database and user name for the SQL API, with a `psql`
 command to try, and a sample request for the REST (JSON) API. Use the token as
-the password or the bearer token.
+the password or the bearer token. If you see a note instead, the deployment
+[refuses personal tokens](/reference/core-data-apis#refuse-personal-tokens-on-a-deployment).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-dark.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
 </Frame>
 
-You have one token at a time. It expires 365 days after you generate it. The
-page shows the token's last four characters and its expiry date, so you can
-tell which token your tools use and when to replace it.
+You have one token at a time. It expires 365 days after you generate it, or
+sooner if an admin [lowered the maximum](/reference/core-data-apis#limit-how-long-personal-tokens-last).
+The page shows how long a new token lasts, and your current token's last four
+characters and expiry date, so you can tell which token your tools use and when
+to replace it.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/aa6b075c-f1f2-4db8-8aa2-8b0128a0b9ac/-/format/auto/-/quality/smart/personal-core-data-api-token-light.png" alt="Token section of the Personal Core Data API token page with the current token's last characters, its expiry date, and the Regenerate token and Revoke buttons" />

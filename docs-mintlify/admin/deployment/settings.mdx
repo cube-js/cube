@@ -115,6 +115,9 @@ On every deployment type:
   [Snowflake semantic views][ref-snowflake-semantic-views] push.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
   [security context][ref-cloud-auth].
+- **Accept personal Core Data API tokens** (`acceptPersonalTokens`): on by default. Turn it
+  off to let in only applications and people who sign in another way, such as with your
+  identity provider's JWTs. See [refusing personal tokens][ref-refuse-personal-tokens].
 - **Deployment Size** (`deploymentTier`): **Standard** or **Large**. See [deployment
   sizes][ref-pricing-tiers].
 
@@ -280,6 +283,7 @@ the variable and use the flag.
 [ref-pricing-cube-store]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-pricing-query-history]: /admin/account-billing/pricing#query-history-tiers
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances

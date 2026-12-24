@@ -215,8 +215,8 @@ const cubeApiToken = Secret("CUBE_API_TOKEN");
 Observable Desktop and Notebook Kit have no secrets, so put the token in the
 cell instead: `const cubeApiToken = "<token>";`. The token is then part of the
 notebook file and of any site you build from it. Use a JSON Web Token that
-expires soon, not your personal Core Data API token, which lasts 365 days. On a
-deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
+expires soon, not your personal Core Data API token, which can last up to 365
+days. On a deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
 from your identity provider. If you can't see the API secret, create a token
 that lasts up to an hour with the Cube CLI, using the deployment and environment
 IDs (see [Query an environment from a script][ref-env-token]):
