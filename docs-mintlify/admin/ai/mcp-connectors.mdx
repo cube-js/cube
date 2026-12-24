@@ -24,7 +24,7 @@ organization, not to a deployment, so you set up each one once.
 
 MCP Connectors work in the opposite direction to the [MCP server](/docs/integrations/mcp-server).
 A connector lets the agent call an external MCP server. The MCP server lets external MCP
-clients, such as Claude or Cursor, call Cube. You can use either or both.
+clients, such as Claude or Cursor, call Cube.
 
 </Info>
 
@@ -258,6 +258,9 @@ uses OAuth 2.0. Then, under **Credentials**, set **Use as organization service a
   account in chat or on **Connected accounts** doesn't change it.
 - **Off:** each user connects their own account before the agent can use the tools for
   them. Users connect [in chat or on **Connected accounts**](#connect-your-own-account).
+  In a [signed embed](/embedding/iframe/auth/signed), users without a Cube account can't
+  connect their account in the external service, so turn the setting on for each
+  connector they need.
 
 <Frame>
   <img
@@ -352,8 +355,8 @@ use the tools you allow, within the limits of [whose account the agent uses](#cr
   found them when you connected the connector. It doesn't pick up the server's later
   changes, such as a new tool or a title the server added. To pick them up, reconnect a
   directory connector from its card in the directory. For a custom connector, select
-  **Disconnect** and then **Connect** in its row menu. A Basic Auth or Custom header
-  connector can't be connected again after **Disconnect**, so delete it and add it again.
+  **Disconnect** and then **Connect** in its row menu. For a Basic Auth or Custom header
+  connector, delete it and add it again.
 - From a temporary copy of a GitHub repository, the agent reads at most the first
   100,000 characters of a file.
 - In some regions, Cube can't make a temporary copy of a GitHub repository, so a search
