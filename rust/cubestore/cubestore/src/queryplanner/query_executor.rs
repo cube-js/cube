@@ -1370,52 +1370,48 @@ impl ExecutionPlan for CubeTableExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| {
-            let sort_order;
-            if let Some(snapshot_sort_on) = self.index_snapshot.sort_on() {
-                // Note that this returns `None` if any of the columns were not found.
-                // This only happens on programming errors.
-                sort_order = snapshot_sort_on
-                    .iter()
-                    .map(|c| self.schema.index_of(&c).ok())
-                    .collect()
+        let sort_order;
+        if let Some(snapshot_sort_on) = self.index_snapshot.sort_on() {
+            // Note that this returns `None` if any of the columns were not found.
+            // This only happens on programming errors.
+            sort_order = snapshot_sort_on
+                .iter()
+                .map(|c| self.schema.index_of(&c).ok())
+                .collect()
+        } else {
+            let index = self.index_snapshot.index().get_row();
+            let sort_cols = index
+                .get_columns()
+                .iter()
+                .take(index.sort_key_size() as usize)
+                .map(|sort_col| self.schema.index_of(&sort_col.get_name()).ok())
+                .take_while(|i| i.is_some())
+                .map(|i| i.unwrap())
+                .collect_vec();
+            if !sort_cols.is_empty() {
+                sort_order = Some(sort_cols)
             } else {
-                let index = self.index_snapshot.index().get_row();
-                let sort_cols = index
-                    .get_columns()
-                    .iter()
-                    .take(index.sort_key_size() as usize)
-                    .map(|sort_col| self.schema.index_of(&sort_col.get_name()).ok())
-                    .take_while(|i| i.is_some())
-                    .map(|i| i.unwrap())
-                    .collect_vec();
-                if !sort_cols.is_empty() {
-                    sort_order = Some(sort_cols)
-                } else {
-                    sort_order = None
-                }
+                sort_order = None
             }
-            let order = sort_order.and_then(|order| {
-                LexRequirement::new(order.into_iter().map(|col_index| {
-                    PhysicalSortRequirement::from(PhysicalSortExpr::new(
-                        // TODO unwrap()
-                        Arc::new(
-                            physical_expr::expressions::Column::new_with_schema(
-                                self.schema.field(col_index).name(),
-                                self.schema.as_ref(),
-                            )
-                            .unwrap(),
-                        ),
-                        SortOptions::default(),
-                    ))
-                }))
-            });
+        }
+        let order = sort_order.and_then(|order| {
+            LexRequirement::new(order.into_iter().map(|col_index| {
+                PhysicalSortRequirement::from(PhysicalSortExpr::new(
+                    // TODO unwrap()
+                    Arc::new(
+                        physical_expr::expressions::Column::new_with_schema(
+                            self.schema.field(col_index).name(),
+                            self.schema.as_ref(),
+                        )
+                        .unwrap(),
+                    ),
+                    SortOptions::default(),
+                ))
+            }))
+        });
 
-            (0..self.children().len()).map(|_| order.clone()).collect()
-        })();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        let order = order.map(datafusion::physical_expr::OrderingRequirements::new);
+        vec![order; self.children().len()]
     }
 
     // TODO upgrade DF
@@ -2130,10 +2126,10 @@ impl ExecutionPlan for ClusterSendExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| vec![self.required_input_ordering.clone()])();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        vec![self
+            .required_input_ordering
+            .clone()
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {

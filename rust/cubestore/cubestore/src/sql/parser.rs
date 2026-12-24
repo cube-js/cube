@@ -6,9 +6,9 @@ use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
     ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
-    FunctionArguments, HiveDistributionStyle, Ident, ObjectName, ObjectNamePart, Query, SelectItem,
-    SetExpr, SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value,
-    ValueWithSpan, Values, VisitMut, VisitorMut,
+    FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem, SetExpr, SetOperator,
+    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
+    VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;

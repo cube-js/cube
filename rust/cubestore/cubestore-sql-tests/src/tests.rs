@@ -45,6 +45,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
+        t("negative_decimal_scale", negative_decimal_scale),
         t("decimal_math", decimal_math),
         t("custom_types", custom_types),
         t("group_by_boolean", group_by_boolean),
@@ -188,6 +189,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t(
             "rolling_window_query_timestamps",
             rolling_window_query_timestamps,
+        ),
+        t(
+            "rolling_window_cast_dimension",
+            rolling_window_cast_dimension,
         ),
         t(
             "rolling_window_query_timestamps_exceeded",
@@ -641,6 +646,20 @@ async fn negative_decimal(service: Box<dyn SqlClient>) -> Result<(), CubeError> 
             x => panic!("Expected decimal but found: {:?}", x),
         },
         "-0.12345"
+    );
+    Ok(())
+}
+
+async fn negative_decimal_scale(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    let err = service
+        .exec_query("CREATE TABLE s.t(x decimal(10, -2))")
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("Decimal scale can't be negative"),
+        "unexpected error: {}",
+        err
     );
     Ok(())
 }
@@ -6354,6 +6373,43 @@ LIMIT
             (jan[4], 5),
             (jan[5], 5)
         ])
+    );
+    Ok(())
+}
+
+async fn rolling_window_cast_dimension(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(ts timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(ts, n) VALUES \
+             ('2021-01-01T12:00:00Z', 1), \
+             ('2021-01-02T12:00:00Z', 10), \
+             ('2021-01-03T12:00:00Z', 100)",
+        )
+        .await?;
+
+    // The cast to DATE decides which rows match: each row belongs to the window that ends at the
+    // start of its own day.
+    let r = service
+        .exec_query(
+            "SELECT series.date_to, sum(base.n) FROM (
+               SELECT date_to FROM (
+                 select unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-03T00:00:00Z'), INTERVAL '1 day'))
+               ) AS s(date_to)
+             ) AS series
+             LEFT JOIN (SELECT ts, sum(n) n FROM s.data GROUP BY 1) AS base
+               ON CAST(base.ts AS DATE) > series.date_to - INTERVAL '2 day'
+               AND CAST(base.ts AS DATE) <= series.date_to
+             GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    let day = |d| timestamp_from_string(&format!("2021-01-{:02}T00:00:00.000Z", d)).unwrap();
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(day(1), 1), (day(2), 11), (day(3), 110)])
     );
     Ok(())
 }

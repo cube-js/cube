@@ -2330,10 +2330,10 @@ impl ExecutionPlan for WorkerExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| vec![self.required_input_ordering.clone()])();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        vec![self
+            .required_input_ordering
+            .clone()
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {

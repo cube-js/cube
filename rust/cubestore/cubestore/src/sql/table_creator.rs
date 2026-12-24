@@ -792,7 +792,10 @@ pub fn convert_columns_type(
                         ExactNumberInfo::None => (None, None),
                         ExactNumberInfo::Precision(p) => (Some(*p), None),
                         ExactNumberInfo::PrecisionAndScale(p, s) => {
-                            (Some(*p), Some((*s).max(0) as u64))
+                            let scale = u64::try_from(*s).map_err(|_| {
+                                CubeError::user(format!("Decimal scale can't be negative: {}", s))
+                            })?;
+                            (Some(*p), Some(scale))
                         }
                     };
                     let (precision, scale) =

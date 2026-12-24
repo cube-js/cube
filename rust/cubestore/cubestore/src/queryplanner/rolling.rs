@@ -705,24 +705,19 @@ impl ExecutionPlan for RollingWindowAggExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| {
-            let mut sort_key = Vec::with_capacity(self.schema().fields().len());
-            for c in &self.group_key {
-                sort_key.push(PhysicalSortRequirement::from(PhysicalSortExpr::new(
-                    Arc::new(c.clone()),
-                    SortOptions::default(),
-                )));
-            }
+        let mut sort_key = Vec::with_capacity(self.schema().fields().len());
+        for c in &self.group_key {
             sort_key.push(PhysicalSortRequirement::from(PhysicalSortExpr::new(
-                Arc::new(self.dimension.clone()),
+                Arc::new(c.clone()),
                 SortOptions::default(),
             )));
+        }
+        sort_key.push(PhysicalSortRequirement::from(PhysicalSortExpr::new(
+            Arc::new(self.dimension.clone()),
+            SortOptions::default(),
+        )));
 
-            vec![LexRequirement::new(sort_key)]
-        })();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        vec![LexRequirement::new(sort_key).map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {

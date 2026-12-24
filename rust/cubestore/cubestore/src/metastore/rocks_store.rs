@@ -1746,10 +1746,25 @@ mod tests {
     use crate::metastore::rocks_table::RocksTable;
     use crate::metastore::schema::SchemaRocksTable;
     use crate::metastore::Schema;
-    use crate::metastore::{BaseRocksStoreFs, RocksMetaStoreDetails};
+    use crate::metastore::{BaseRocksStoreFs, MetaStore, RocksMetaStore, RocksMetaStoreDetails};
     use crate::remotefs::LocalDirRemoteFs;
     use chrono::Timelike;
     use std::{env, fs};
+
+    #[tokio::test]
+    async fn test_write_with_unsubscribed_listener() -> Result<(), CubeError> {
+        let (_remote_fs, meta_store) =
+            RocksMetaStore::prepare_test_metastore("write_with_unsubscribed_listener");
+        let (sender, receiver) = tokio::sync::broadcast::channel(16);
+        drop(receiver);
+        meta_store.add_listener(sender).await;
+
+        let schema = meta_store.create_schema("foo".to_string(), false).await?;
+        assert_eq!(meta_store.get_schema("foo".to_string()).await?, schema);
+
+        RocksMetaStore::cleanup_test_metastore("write_with_unsubscribed_listener");
+        Ok(())
+    }
 
     #[test]
     fn test_rocks_secondary_index_encoding_with_ttl() -> Result<(), CubeError> {

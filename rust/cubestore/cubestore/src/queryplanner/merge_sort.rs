@@ -99,18 +99,15 @@ impl ExecutionPlan for LastRowByUniqueKeyExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| {
-            // We're leaning a bit on the fact that we know the original input was a SortPreservingMergeExec.
-            let ordering = self
-                .properties
-                .equivalence_properties()
-                .oeq_class()
-                .output_ordering();
-            vec![ordering.map(LexRequirement::from)]
-        })();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        // We're leaning a bit on the fact that we know the original input was a SortPreservingMergeExec.
+        let ordering = self
+            .properties
+            .equivalence_properties()
+            .oeq_class()
+            .output_ordering();
+        vec![ordering
+            .map(LexRequirement::from)
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn with_new_children(

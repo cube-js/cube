@@ -214,10 +214,9 @@ impl ExecutionPlan for AggregateTopKExec {
     fn required_input_ordering(
         &self,
     ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
-        let lex: Vec<Option<LexRequirement>> = (|| vec![Some(self.sort_requirement.clone())])();
-        lex.into_iter()
-            .map(|r| r.map(datafusion::physical_expr::OrderingRequirements::new))
-            .collect()
+        vec![Some(datafusion::physical_expr::OrderingRequirements::new(
+            self.sort_requirement.clone(),
+        ))]
     }
 
     #[tracing::instrument(level = "trace", skip_all)]

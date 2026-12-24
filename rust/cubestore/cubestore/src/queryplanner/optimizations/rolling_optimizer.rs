@@ -3,7 +3,7 @@ use datafusion::arrow::array::Array;
 use datafusion::arrow::datatypes::{DataType, Field};
 use datafusion::common::tree_node::Transformed;
 use datafusion::common::{
-    Column, DFSchema, DataFusionError, JoinType, ScalarValue, TableReference,
+    Column, DFSchema, DataFusionError, ExprSchema, JoinType, ScalarValue, TableReference,
 };
 use datafusion::functions::datetime::date_part::DatePartFunc;
 use datafusion::functions::datetime::date_trunc::DateTruncFunc;
@@ -321,6 +321,7 @@ impl RollingOptimizerRule {
                     filter.as_ref()?,
                     &left_series.from_col,
                     &left_series.to_col,
+                    right.schema(),
                 )?;
 
                 Some(RollingWindowJoinExtractorResult {
@@ -349,12 +350,15 @@ impl RollingOptimizerRule {
         expr: &Expr,
         from_col: &Column,
         to_col: &Column,
+        input_schema: &DFSchema,
     ) -> Option<RollingWindowBoundsExtractorResult> {
         match expr {
             Expr::BinaryExpr(BinaryExpr { left, op, right }) => match op {
                 Operator::And => {
-                    let left_bounds = Self::extract_dimension_and_bounds(left, from_col, to_col)?;
-                    let right_bounds = Self::extract_dimension_and_bounds(right, from_col, to_col)?;
+                    let left_bounds =
+                        Self::extract_dimension_and_bounds(left, from_col, to_col, input_schema)?;
+                    let right_bounds =
+                        Self::extract_dimension_and_bounds(right, from_col, to_col, input_schema)?;
                     if left_bounds.dimension != right_bounds.dimension {
                         return None;
                     }
@@ -370,7 +374,13 @@ impl RollingOptimizerRule {
                 }
                 Operator::Gt | Operator::GtEq => {
                     let (dimension, bound, is_left_dimension, offset_to_end) =
-                        Self::extract_bound_and_dimension(left, right, from_col, to_col)?;
+                        Self::extract_bound_and_dimension(
+                            left,
+                            right,
+                            from_col,
+                            to_col,
+                            input_schema,
+                        )?;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             Some(bound.clone())
@@ -384,7 +394,13 @@ impl RollingOptimizerRule {
                 }
                 Operator::Lt | Operator::LtEq => {
                     let (dimension, bound, is_left_dimension, offset_to_end) =
-                        Self::extract_bound_and_dimension(left, right, from_col, to_col)?;
+                        Self::extract_bound_and_dimension(
+                            left,
+                            right,
+                            from_col,
+                            to_col,
+                            input_schema,
+                        )?;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             None
@@ -407,25 +423,38 @@ impl RollingOptimizerRule {
         right: &'a Expr,
         from_col: &'a Column,
         to_col: &'a Column,
+        input_schema: &DFSchema,
     ) -> Option<(&'a Column, Expr, bool, bool)> {
-        // The dimension may be cast to the series type, e.g. microsecond timestamps to
-        // nanoseconds. The rolling window exec casts it the same way.
-        fn dimension_column<'a>(
-            expr: &'a Expr,
-            from_col: &Column,
-            to_col: &Column,
-        ) -> Option<&'a Column> {
-            match expr {
-                Expr::Column(col) if col != from_col && col != to_col => Some(col),
-                Expr::Cast(Cast { expr, .. }) => dimension_column(expr, from_col, to_col),
-                _ => None,
+        // Coercion casts the dimension when its timestamp unit is coarser than the series one, e.g.
+        // microseconds to nanoseconds. The rolling window exec casts the raw column to the series
+        // type itself, so only such a lossless cast can be dropped: any other one, e.g. to `DATE`,
+        // changes which rows match.
+        let dimension_column = |expr: &'a Expr| -> Option<&'a Column> {
+            let (col, cast_to) = match expr {
+                Expr::Column(col) => (col, None),
+                Expr::Cast(Cast { expr, field }) => match expr.as_ref() {
+                    Expr::Column(col) => (col, Some(field.data_type())),
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            if col == from_col || col == to_col {
+                return None;
             }
-        }
-        if let Some(dimension) = dimension_column(left, from_col, to_col) {
+            if let Some(cast_to) = cast_to {
+                match (input_schema.data_type(col).ok()?, cast_to) {
+                    (DataType::Timestamp(from, from_tz), DataType::Timestamp(to, to_tz))
+                        if from <= to && from_tz == to_tz => {}
+                    _ => return None,
+                }
+            }
+            Some(col)
+        };
+        if let Some(dimension) = dimension_column(left) {
             let (bound, offset_to_end) =
                 Self::extract_bound_scalar_and_offset_to_end(right, from_col, to_col)?;
             Some((dimension, bound, true, offset_to_end))
-        } else if let Some(dimension) = dimension_column(right, from_col, to_col) {
+        } else if let Some(dimension) = dimension_column(right) {
             let (bound, offset_to_end) =
                 Self::extract_bound_scalar_and_offset_to_end(left, from_col, to_col)?;
             Some((dimension, bound, false, offset_to_end))

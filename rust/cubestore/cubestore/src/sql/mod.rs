@@ -1345,8 +1345,12 @@ impl SqlServiceImpl {
                     table_name
                 )))?;
 
-                let data = if let SetExpr::Values(values) = source.body.as_ref() {
-                    &values.rows
+                let data = if let SetExpr::Values(values) = *source.body {
+                    values
+                        .rows
+                        .into_iter()
+                        .map(|row| row.content)
+                        .collect::<Vec<_>>()
                 } else {
                     return Err(CubeError::user(format!(
                         "Data should be present in query. Your query was '{}'",
@@ -1372,10 +1376,6 @@ impl SqlServiceImpl {
                             .ok_or_else(|| CubeError::user(format!("Invalid insert column {}", c)))
                     })
                     .collect::<Result<Vec<_>, _>>()?;
-                let data = data
-                    .iter()
-                    .map(|row| row.content.clone())
-                    .collect::<Vec<_>>();
                 self.insert_data(schema_name.clone(), table_name.clone(), &columns, &data)
                     .await?;
                 Ok(DataFrame::empty().into())
