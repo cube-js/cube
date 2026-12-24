@@ -437,15 +437,16 @@ branch](#updating-the-branch) first. Once the pull request exists, the link read
 
 Outside development mode, open the shared branch in [Visual
 Model][ref-visual-model-git] and pick **Open pull request to …** in the ⋮ menu.
+The item is there even when the deploy branch requires a pull request.
 
 ### When the button doesn't send changes
 
 | Button | Why | What to do |
 | --- | --- | --- |
 | **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
-| **Pull request required** | The deploy branch requires a pull request, but the deployment has no Git repository, or Cube doesn't recognize its Git host (see [Limitations](#limitations)). | Commit your changes to a shared branch, then open a pull request in your Git host. Without a repository, turn on **Allow merging to this branch** in the [production branch settings][ref-production-branch-settings]. |
+| **Pull request required** | The deploy branch requires a pull request, but the deployment has no Git repository, or Cube doesn't recognize its Git host (see [Limitations](#limitations)). | [Open the pull request in your Git host](#limitations). Without a repository, turn on **Allow merging to this branch** in the [production branch settings][ref-production-branch-settings]. |
 | **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
-| Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
+| Disabled, with its usual label | There's nothing to send, your role can't write to the target, or the deploy branch requires a pull request that Cube can't link to. | Hover over the button for the reason. To publish, your role needs **Edit data model**. For the pull request, see [Limitations](#limitations). |
 
 ## Update the branch {#updating-the-branch}
 
@@ -545,11 +546,16 @@ Pick a branch to edit.
 
 ## Limitations
 
-- Cube can't link to the page for a new pull request if the repository is on
-  Bitbucket Cloud and connected over SSH, or on a self-managed host without
-  `gitlab` in its domain name. **Publish to …** is then disabled in the menu, or
-  the button reads **Pull request required**. Commit your changes to a shared
-  branch, then create the pull request in your Git host.
+Cube can't link to the page for a new pull request if the repository is on:
+
+- Bitbucket Cloud, connected over SSH;
+- a self-managed host without `gitlab` in its domain name;
+- another host, such as AWS CodeCommit.
+
+**Publish to …** is then disabled in the menu, or the button reads **Pull request
+required**. Commit your changes to a shared branch, then create the pull request
+in your Git host. If you made the changes on the deploy branch, ask the agent to
+commit them to a new branch.
 
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
