@@ -461,8 +461,10 @@ The `__aborted__`, `__suspended__` and `__interrupted__` frames also carry an
 describe.
 
 Other errors arrive as an HTTP status before the stream starts, for example
-`429` when the account has reached its AI usage limit. On `503`, the server is
-shutting down: retry after the number of seconds in the `Retry-After` header.
+`429` when the AI tokens have run out, or when the account or the user has
+reached an [AI token budget][ref-ai-token-budgets]. The `error` string in the
+response body says which. On `503`, the server is shutting down: retry after the
+number of seconds in the `Retry-After` header.
 
 ## Get the final answer
 
@@ -1085,6 +1087,7 @@ message, a `__state__` frame and the `__usage__` frame can follow it. Look for
   [tenant claim](#cube-token-authentication) names the embed tenant. To raise
   the limit, contact the [Cube support team](/admin/account-billing/support).
 
+[ref-ai-token-budgets]: /admin/account-billing/ai-tokens#cap-ai-spend
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-jwt-auth]: /embedding/authentication/jwt
