@@ -399,7 +399,8 @@ export class ScaffoldingSchema {
       'int', // integer, bigint, smallint, tinyint, mediumint, uint8, uint16, uint32, uint64, uinteger, ubigint, usmallint, hugeint, byteint, etc.
       'dec', // decimal
       'double', // double, double precision
-      'numb', // number, numeric, bignumeric
+      'numb', // number
+      'numeric', // numeric, bignumeric
       'float', // float, float4, float8, float32, float64, binary_float
       'real', // real
       'serial', // serial, bigserial, smallserial
