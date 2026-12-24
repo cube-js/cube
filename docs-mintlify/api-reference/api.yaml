@@ -14995,6 +14995,13 @@ components:
           oneOf:
             - {}
             - type: 'null'
+        grain:
+          description: >-
+            For top_n / bottom_n / first_n / last_n on a time member: the period each ranked member
+            is truncated to, one of day, week, month, quarter or year. Omitting it ranks whole days.
+          oneOf:
+            - $ref: '#/components/schemas/DashboardFilterGrain'
+            - type: 'null'
         member:
           type: string
         operator:
@@ -15004,6 +15011,23 @@ components:
         rankMeasure:
           oneOf:
             - type: string
+            - type: 'null'
+        rankOrder:
+          description: >-
+            Accepted and ignored: first_n / last_n always rank in their natural order, alphabetical,
+            numeric or chronological.
+          oneOf:
+            - $ref: '#/components/schemas/DashboardFilterRankOrder'
+            - type: 'null'
+        rankViewMeasure:
+          description: >-
+            For top_n / bottom_n: a measure of a connected view to rank by, as "View.measure", e.g.
+            "orders.count". Applied when it is the control's own ranking measure, or when the
+            control's operator is not top_n or bottom_n; otherwise the control ranks by its own
+            measure.
+          oneOf:
+            - pattern: ^[A-Za-z_]\w*\.[A-Za-z_]\w*$
+              type: string
             - type: 'null'
         startInclusive:
           oneOf:
@@ -15021,6 +15045,14 @@ components:
       required:
         - member
       type: object
+    DashboardFilterGrain:
+      enum:
+        - day
+        - week
+        - month
+        - quarter
+        - year
+      type: string
     DashboardFilterInput:
       properties:
         caseSensitive:
@@ -15032,6 +15064,13 @@ components:
           description: 'For between filters: whether the end bound is inclusive'
           oneOf:
             - {}
+            - type: 'null'
+        grain:
+          description: >-
+            For top_n / bottom_n / first_n / last_n on a time member: the period each ranked member
+            is truncated to, one of day, week, month, quarter or year. Omitting it ranks whole days.
+          oneOf:
+            - $ref: '#/components/schemas/DashboardFilterInputGrain'
             - type: 'null'
         member:
           description: Dimension path, e.g. "Orders.status"
@@ -15052,6 +15091,23 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+        rankOrder:
+          description: >-
+            Accepted and ignored: first_n / last_n always rank in their natural order, alphabetical,
+            numeric or chronological.
+          oneOf:
+            - $ref: '#/components/schemas/DashboardFilterInputRankOrder'
+            - type: 'null'
+        rankViewMeasure:
+          description: >-
+            For top_n / bottom_n: a measure of a connected view to rank by, as "View.measure", e.g.
+            "orders.count". Applied when it is the control's own ranking measure, or when the
+            control's operator is not top_n or bottom_n; otherwise the control ranks by its own
+            measure.
+          oneOf:
+            - pattern: ^[A-Za-z_]\w*\.[A-Za-z_]\w*$
+              type: string
+            - type: 'null'
         startInclusive:
           description: 'For between filters: whether the start bound is inclusive'
           oneOf:
@@ -15061,9 +15117,10 @@ components:
           description: >-
             Filter value. Omit for is_null / is_not_null / is_empty / is_not_empty; provide a
             2-element [start, end] array for between; a whole number of members of at least 1 for
-            top_n / bottom_n, which set a Top N control and rank by rankMeasure, or by the measure
-            the control is configured with. An empty array or empty string with no operator renders
-            the filter cleared; with an operator, the filter keeps that operator.
+            top_n / bottom_n, which set a Top N control and rank by rankMeasure or rankViewMeasure,
+            or by the measure the control is configured with, and for first_n / last_n, which keep
+            the first or last members in their order. An empty array or empty string with no
+            operator renders the filter cleared; with an operator, the filter keeps that operator.
           oneOf:
             - oneOf:
                 - type: string
@@ -15075,6 +15132,14 @@ components:
       required:
         - member
       type: object
+    DashboardFilterInputGrain:
+      enum:
+        - day
+        - week
+        - month
+        - quarter
+        - year
+      type: string
     DashboardFilterInputOperator:
       enum:
         - equals
@@ -15105,6 +15170,12 @@ components:
         - custom
         - top_n
         - bottom_n
+        - first_n
+        - last_n
+      type: string
+    DashboardFilterInputRankOrder:
+      enum:
+        - database
       type: string
     DashboardFilterOperator:
       enum:
@@ -15136,6 +15207,12 @@ components:
         - custom
         - top_n
         - bottom_n
+        - first_n
+        - last_n
+      type: string
+    DashboardFilterRankOrder:
+      enum:
+        - database
       type: string
     DashboardLayout:
       properties:

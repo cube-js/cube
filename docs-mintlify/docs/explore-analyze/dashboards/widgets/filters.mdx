@@ -23,10 +23,13 @@ dimension:
 
 | Dimension type | Operators |
 |---|---|
-| **String** | `is`, `is not`, `contains`, `not contains`, `starts with`, `not starts with`, `ends with`, `not ends with`, [`top`, `bottom`](#top-n-and-bottom-n), `is null`, `is not null`, `is empty`, `is not empty` |
-| **Number** | `is`, `is not`, `greater than`, `greater than or equal`, `less than`, `less than or equal`, [`top`, `bottom`](#top-n-and-bottom-n), `is null`, `is not null` |
+| **String** | `is`, `is not`, `contains`, `not contains`, `starts with`, `not starts with`, `ends with`, `not ends with`, `is null`, `is not null`, `is empty`, `is not empty`, [`top`, `bottom`](#top-n-and-bottom-n), [`first`, `last`](#first-n-and-last-n) |
+| **Number** | `is`, `is not`, `greater than`, `greater than or equal`, `less than`, `less than or equal`, `is null`, `is not null`, [`top`, `bottom`](#top-n-and-bottom-n), [`first`, `last`](#first-n-and-last-n) |
 | **Boolean** | `is`, set with the `is true` or `is false` picker |
-| **Time** | `is`, `is not`, `after`, `after or on`, `before`, `before or on`, `between`, `is null`, `is not null`. `is`, `is not` and `between` also take a [whole week, month, quarter or year](#whole-periods). |
+| **Time** | `is`, `is not`, `after`, `after or on`, `before`, `before or on`, `between`, `is null`, `is not null`, [`top`, `bottom`](#top-n-and-bottom-n). `is`, `is not` and `between` also take a [whole week, month, quarter or year](#whole-periods). |
+
+When you switch to an operator that needs a new value, the value opens for you
+to set it.
 
 ## Filter by a date or a date range {#time-values}
 
@@ -108,11 +111,11 @@ When Cube can't read your text, click one of the suggested phrases instead.
 
 ### Pick a whole week, month, quarter or year {#whole-periods}
 
-{/* TODO: video — whole-period dashboard date filters, allowed operators, periods with data and the latest-period default (GTM-400) */}
+{/* TODO: video — whole-period dashboard date filters, allowed operators and periods with data (GTM-400) */}
 
 To filter on a whole period, such as November 2025, set the filter to `is`,
 open the **Fixed** tab and choose **Months**. Then pick the month. You can
-choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
+choose **Days**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
 `is not` and `between`:
 
 - `is` matches the whole period, and `is not` everything outside it.
@@ -122,8 +125,8 @@ choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
 A week runs from Monday to Sunday. To pick a week, click any day in it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/41311e7f-e0ea-41d7-8cc8-496ffe02904f/-/format/auto/-/quality/smart/filter-whole-periods-months-light.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/db2155ed-ce20-4f46-9e06-2ba70905ec05/-/format/auto/-/quality/smart/filter-whole-periods-months-dark.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Dates, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6653aeac-9893-4311-abe9-6b4c749693c7/-/format/auto/-/quality/smart/filter-whole-periods-months-light.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Days, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f04ce969-b44e-4cdc-b23a-7d0473e3e8ad/-/format/auto/-/quality/smart/filter-whole-periods-months-dark.png" alt="Order date filter popover on the Fixed tab, with Months picked in the Days, Weeks, Months, Quarters and Years row and the month picker open on November 2025" />
 </Frame>
 
 When you switch the row or the operator, the filter keeps the period you
@@ -150,17 +153,17 @@ periods with data** on the **Fixed** tab of an `is` or `is not` filter, in the
 dashboard builder.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ae9748c7-1d58-4a65-ad42-8c1cf162dfc5/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-light.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d845a9cd-7b3d-42be-baeb-76ff52290349/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-dark.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/31a78973-d50a-4186-be19-80fea7c9281d/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-light.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/47db42f9-e59f-420f-bf07-4f720a3939ae/-/format/auto/-/quality/smart/filter-only-periods-with-data-checkbox-dark.png" alt="Order date filter popover in the dashboard builder on the Fixed tab, with Months picked and Allow to pick only periods with data checked under the month field" />
 </Frame>
 
-Every date, week, month, quarter or year with no rows for the filter's
+Every day, week, month, quarter or year with no rows for the filter's
 dimension is then greyed out. This applies in the dashboard builder, on the
 published dashboard and in embedded dashboards.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ea6c7dad-2492-4b6e-800d-4fe8c6562466/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d2541b22-7cf1-4726-a8cc-8ab6ffd63c6e/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-dark.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/31cbf0db-4e86-4a20-a47d-458a487887d1/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-light.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/44884646-722b-4a5b-8a69-d37fd423dd72/-/format/auto/-/quality/smart/filter-only-periods-with-data-greyed-months-dark.png" alt="Order date filter popover on a published dashboard with the month picker open on 2016, where January and March have no rows and are greyed out" />
 </Frame>
 
 On a [faceted filter](#faceted-filters), a period counts as having data only
@@ -176,8 +179,8 @@ published dashboard and in embedded dashboards. You can't uncheck the filter's
 own operator. Only time filters have this setting.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5b385880-4efe-4ecf-a033-75970024f22f/-/format/auto/-/quality/smart/filter-allowed-operators-light.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d39082a9-a19a-4213-9860-fc6e6b4dc819/-/format/auto/-/quality/smart/filter-allowed-operators-dark.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators unchecked" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5a82c475-ea4a-40ad-af44-942e0c4b250f/-/format/auto/-/quality/smart/filter-allowed-operators-light.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators, from after to is not null, unchecked" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cc0370e5-47d2-4a91-a313-8773cbc0a921/-/format/auto/-/quality/smart/filter-allowed-operators-dark.png" alt="Settings of a time filter with the Allowed operators list open: is checked and disabled as the filter's own operator, is not checked, and the other operators, from after to is not null, unchecked" />
 </Frame>
 
 Allowing `is` allows every kind of `is` value: a day, a week, a month, a
@@ -193,32 +196,6 @@ The [Dashboard Agent][ref-dashboard-agent] leaves the filter as it is and tells
 the viewer which operators it allows. A link with `in_week` to `in_year` counts
 as `is`, and one with `not_in_week` to `not_in_year` as `is not`.
 
-### Open on the latest month with data {#open-on-the-latest-month-with-data}
-
-A common setup is a filter that opens on the latest month with data and lets
-viewers pick another month:
-
-<Steps>
-  <Step title="Pick one month">
-    Set the filter to `is`, open the **Fixed** tab, choose **Months** and pick
-    any month.
-  </Step>
-  <Step title="Allow only is">
-    In **Allowed operators**, uncheck every operator but `is`.
-  </Step>
-  <Step title="Grey out empty months">
-    Check **Allow to pick only periods with data**.
-  </Step>
-  <Step title="Default to the latest month">
-    Set **Default value** to **Last value**, and its period to **Month**. See
-    [Default to a whole week, month, quarter or
-    year](#by-week-month-quarter-or-year).
-  </Step>
-</Steps>
-
-**Reset to default** (↩) takes the filter back to the latest month. See [Let
-viewers change a value the data picked](#changing-a-value-the-data-picked).
-
 ## Keep the top or bottom N values {#top-n-and-bottom-n}
 
 `top` and `bottom` keep the N values with the highest or lowest value of a
@@ -226,8 +203,9 @@ measure, such as the 10 cities with the most orders, on every chart the filter
 reaches. They work like the [Top N filter][ref-top-n-filter] in a workbook:
 every other filter applies before the ranking, ties go to the lower value of the
 dimension, and a value with no measure value is left out. They are offered on
-string and number dimensions of a semantic view that has a measure, but not on
-a [workbook calculated dimension](#calculated-dimensions).
+string, number and time dimensions when a measure is there to rank by, in the
+filter's semantic view or in [another view](#rank-by-a-measure-of-another-view),
+but not on a [workbook calculated dimension](#calculated-dimensions).
 
 <iframe
   width="100%"
@@ -239,25 +217,104 @@ a [workbook calculated dimension](#calculated-dimensions).
   allowFullScreen
 />
 
-Set the filter to `top` or `bottom`, then check the measures in **Viewers can
-rank by** in the filter's settings, keeping at least one. Viewers then set
-**Number of values** and, when you checked more than one measure, **Ranked
-by**.
+Set the filter to `top` or `bottom` in the dashboard builder. Its value opens
+for you: type the number of values to keep, pick the measure in **Ranked by**
+when there is more than one, and click **Apply**. The filter then reads, for
+example, `top` · **3 by Count**. Until you set a number, it filters nothing.
+
+In the filter's settings, check the measures of its view in **Viewers can rank
+by**, keeping at least one. Viewers then set the number and, when there is more
+than one measure to pick, **Ranked by**, which lists your measure first, then
+those you checked.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/92cfbdde-9f5f-4256-b0da-ce0860096b99/-/format/auto/-/quality/smart/top-n-light.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8a8d5b2f-7259-41db-ae97-43519d4029f7/-/format/auto/-/quality/smart/top-n-dark.png" alt="Configure filter sidebar for the State filter with Count and Total checked in Viewers can rank by, next to the State filter set to top 10 by Count with its number of values and Ranked by picker open" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2e63e537-7932-4141-8c8b-45ca1983d714/-/format/auto/-/quality/smart/filter-top-n-settings-light.png" alt="Configure filter for the Status filter with Count and Completed Count in Viewers can rank by, next to the Status filter on top reading 3 by Count, its value open with 3 values, Ranked by Count, and Clear and Apply" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c7b7e0ad-7ada-415a-98c3-49a3e9de3b42/-/format/auto/-/quality/smart/filter-top-n-settings-dark.png" alt="Configure filter for the Status filter with Count and Completed Count in Viewers can rank by, next to the Status filter on top reading 3 by Count, its value open with 3 values, Ranked by Count, and Clear and Apply" />
 </Frame>
+
+On a time dimension, pick a period above the number: **Days**, **Weeks**,
+**Months**, **Quarters** or **Years**. With **Months**, `top` 3 by **Count**
+keeps the three months with the highest count, and the filter reads **3 months
+by Count**. **Days**, the first, ranks whole days.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6f643bdd-9db9-47ac-bad5-b0ba1cefac9d/-/format/auto/-/quality/smart/filter-top-n-months-light.png" alt="Order date filter on top reading 3 months by Count, its value open with Months picked in the Days, Weeks, Months, Quarters and Years row, then 3 months, and Clear and Apply on the same line" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df8a1e3c-2e62-4626-8d2c-bcadefce166a/-/format/auto/-/quality/smart/filter-top-n-months-dark.png" alt="Order date filter on top reading 3 months by Count, its value open with Months picked in the Days, Weeks, Months, Quarters and Years row, then 3 months, and Clear and Apply on the same line" />
+</Frame>
+
+When you switch between `top`, `bottom`, `first` and `last`, the filter keeps
+its number.
 
 A chart with a [Top N field][ref-top-n-field] may leave the filter out. See [A
 chart leaves out a Top N filter](#chart-leaves-out-top-n-filter).
 
 A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
-**Set to** can set the filter to `top` or `bottom`, with a number and one of the
-measures in **Viewers can rank by**. When the filter's own operator is not
-`top` or `bottom`, **Set to** offers every measure of the view. A shared link,
-or a [download][ref-downloads] with **Control values** on **Current**, ranks by
-the same measure as the page.
+**Set to** can set the filter to `top` or `bottom`, with a number, a period on a
+time dimension, and one of the measures the filter offers its viewers. While the
+filter's own operator is not `top` or `bottom`, **Set to** offers every measure
+**Ranked by** can list: those of the filter's view, then those of every [other
+view](#rank-by-a-measure-of-another-view) that includes its dimension. A
+shared link, or a [download][ref-downloads] with **Control values** on
+**Current**, ranks by the same measure as the page.
+
+### Rank by a measure of another view {#rank-by-a-measure-of-another-view}
+
+In the dashboard builder, **Ranked by** lists the measures of the filter's
+view, then a section for every other view that includes the same cube member as
+the filter's dimension. For a measure of another view, Cube ranks the values in
+that view and applies the result to this filter. For example, a **City** filter
+on a `users` view can keep the 3 cities with the most orders, ranked by
+**Count** of an `orders` view that includes the users' city.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/739e4c37-ce8f-460e-a9d3-d60286e63291/-/format/auto/-/quality/smart/filter-ranked-by-another-view-light.png" alt="City filter of the Users view on top reading 3 by Count, its Ranked by list open with Count under Users, then the measures of the Orders view under Orders" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/16557403-052b-4d9e-8612-c516857e0812/-/format/auto/-/quality/smart/filter-ranked-by-another-view-dark.png" alt="City filter of the Users view on top reading 3 by Count, its Ranked by list open with Count under Users, then the measures of the Orders view under Orders" />
+</Frame>
+
+**Viewers can rank by** lists only the measures of the filter's own view. When
+you rank by a measure of another view, a viewer's **Ranked by** lists it first,
+then those you checked.
+
+## Keep the first or last N values {#first-n-and-last-n}
+
+`first` and `last` keep the first or last N values of the dimension in its own
+order, with no measure. A string sorts alphabetically and a number by size, so
+`first` 2 keeps the 2 statuses that come first alphabetically, and `last` 3
+keeps the 3 largest numbers. They are offered on string and number dimensions,
+but not on a [workbook calculated dimension](#calculated-dimensions). A `null`
+value never takes a place.
+
+As with `top` and `bottom`, every other filter applies before the ranking. With
+a **Status** filter on `completed`, an amount filter on `last` 3 keeps the 3
+largest completed amounts.
+
+Set the filter to `first` or `last`. In the value that opens, type the number of
+values to keep and click **Apply**. The filter then reads, for example,
+`first` · **2 values**. Until you set a number, it filters nothing.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4120088d-9955-4d07-8570-95620cdfa860/-/format/auto/-/quality/smart/filter-first-n-light.png" alt="Status filter on first reading 2 values, its value open under it with 2 values, and Clear and Apply on the same line" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d9bf20ac-1b61-4478-b556-34296198accc/-/format/auto/-/quality/smart/filter-first-n-dark.png" alt="Status filter on first reading 2 values, its value open under it with 2 values, and Clear and Apply on the same line" />
+</Frame>
+
+A time filter doesn't offer `first` and `last`. To keep recent dates, set it to
+`between` and pick a [relative date range](#time-values), such as **Last
+month**. To keep the periods with the most data, use
+[`top`](#top-n-and-bottom-n).
+
+<Info>
+A time filter on `is` or `between` that was saved with **First value** or **Last
+value** as its default is the exception. It opens on `first` or `last` with its
+period, such as `last` · **1 month**, and offers that operator until you switch
+it to another one in the dashboard builder. It counts the periods that have
+rows, future-dated rows included, so the last month can be after today.
+</Info>
+
+A chart with a [Top N field][ref-top-n-field] leaves the filter out. See [A
+chart leaves out a Top N filter](#chart-leaves-out-top-n-filter).
+
+A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
+**Set to** can set the filter to `first` or `last`, with a number.
 
 ## Pick one value or several {#single-vs-multiple-selection}
 
@@ -275,7 +332,7 @@ How many values each filter takes:
 | **Time** | One for each field: one date, or the two ends of a range. Only a hand-written [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) can give `is` or `is not` several dates. |
 | **Boolean** | One |
 | `contains`, `starts with`, `ends with` and their negations | One |
-| `top`, `bottom` | One: the number of values to keep |
+| `top`, `bottom`, `first`, `last` | One: the number of values to keep |
 | `is null`, `is not null`, `is empty`, `is not empty` | None |
 
 ## Limit the values viewers can pick {#allowed-values}
@@ -311,20 +368,19 @@ scoped before they touch the filter. To open the dashboard on last month, pick
 **Last month** in the filter in the dashboard builder. The filter keeps that value,
 and it moves with the calendar.
 
-To open the dashboard on each viewer's region, or on the latest value in the
-data, choose where the default comes from in **Default value** in the filter's
-settings:
+To open the dashboard on each viewer's region, choose where the default comes
+from in **Default value** in the filter's settings. To open it on the latest
+values in the data, see [Default to the latest values in the
+data](#defaults-resolved-from-the-data).
 
 | Default value | What the filter opens on |
 |---|---|
 | **Saved widget value** | The value you pick in the filter in the dashboard builder. Every viewer gets the same value. Filters start on this option. |
 | **From user attribute** | The viewer's own value of a [user attribute](#user-attribute-default). |
-| **First value**, **Last value** | A value of the filter's dimension, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
-| **Max by**, **Min by** | The value of the filter's dimension with the highest or lowest value of a measure, [looked up in the data](#defaults-resolved-from-the-data) every time the dashboard opens. |
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24e144d6-460b-47d8-85c1-596d841bec65/-/format/auto/-/quality/smart/filter-default-value-v3-light.png" alt="Settings of the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fd9e2f2-41fc-4ba0-8b4c-cdfa99cf88e8/-/format/auto/-/quality/smart/filter-default-value-v3-dark.png" alt="Settings of the Status filter with the Default value dropdown open, listing Saved widget value, From user attribute, First value, Last value, Max by and Min by" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1db9dba5-9395-4da3-b711-47a4595b65e0/-/format/auto/-/quality/smart/filter-default-value-v4-light.png" alt="Configure filter for the Status filter with the Default value dropdown open, listing Saved widget value and From user attribute" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2eb46597-a9e5-4ab4-bfaf-d8e23872ec81/-/format/auto/-/quality/smart/filter-default-value-v4-dark.png" alt="Configure filter for the Status filter with the Default value dropdown open, listing Saved widget value and From user attribute" />
 </Frame>
 
 Saving the filter with another **Default value** discards the value saved on
@@ -375,89 +431,37 @@ a link with another value, sees other data. To limit data by user, use
 and [parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#parent-user-attribute-default)
 can default to a user attribute too.
 
-### Default to a value from the data {#defaults-resolved-from-the-data}
+### Default to the latest values in the data {#defaults-resolved-from-the-data}
 
-A saved value goes stale as the data changes: a filter on the newest release
-keeps opening on that release after the next one ships. A default from the
-data is looked up every time the dashboard opens, for each viewer, so it
-follows the data without republishing:
+A saved value goes stale as the data changes: a filter saved on release 41 keeps
+opening on it after release 42 ships. To have the filter follow the data, save
+it on [`first` or `last`](#first-n-and-last-n), or on [`top` or
+`bottom`](#top-n-and-bottom-n). The charts' query ranks the values every time it
+runs, for each viewer, so the filter follows the data without republishing:
 
-| Default value | Opens on |
+| Saved value | Keeps |
 |---|---|
-| **First value** | The first value of the filter's dimension, in the sort order you choose. |
-| **Last value** | The last value, in the same sort order. |
-| **Max by** | The value with the highest value of the measure you pick: on a **City** filter with **Count**, the city with the most rows. |
-| **Min by** | The value with the lowest value of that measure. |
+| `last` · **1 value** | The largest number, such as the newest release, or the text that comes last alphabetically |
+| `first` · **1 value** | The smallest number, or the text that comes first alphabetically |
+| `top` · **1 by Count** | The value with the highest count: on a **City** filter, the city with the most rows |
+| `bottom` · **1 by Count** | The value with the lowest count |
 
-Empty (`null`) values of the dimension or the measure are left out. When
-values tie on the measure, **Max by** and **Min by** take the one that comes
-first in the dimension's own order, so every load opens on the same value.
+While the filter is on one of these operators, its settings have no **Default
+value**: the operator and number you set in the filter are its default. Viewers
+see them on the filter and can change them like any other value. **Reset to
+default** (↩) takes the filter back to them.
 
-For **First value** and **Last value**, choose the sort order:
+To open a time filter on recent dates, save it on a [relative date
+range](#time-values) instead, such as **Last month**.
 
-- **Natural**, the default, is the dimension's own order: alphabetical,
-  numeric or chronological. So **Last value** of a date is the latest one.
-- **Database**, for string dimensions only, is the order of the filter's
-  [value list](#the-value-list): ascending, as your data source sorts them. It
-  reads only the first values (see [Limitations](#limitations)). On a `switch`
-  dimension, that is the order the data model declares.
-
-For **Max by** and **Min by**, pick the measure. The list offers the measures
-of the filter's view, then those of every other view that includes the same
-cube member as the filter's dimension. For a measure of another view, Cube ranks the values in that view and applies the result to this
-filter. When no view has a measure, **Max by** and **Min by** aren't offered.
-
-If you change the filter's dimension, its default goes back to **Saved widget
-value**. Pick the option again for the new dimension.
-
-The filter shows where its default comes from next to its title, such as
-**Last value of Order date, by month**. The value from the data is never written
-into the dashboard's URL.
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5c519f8-675a-406d-a721-9bd4813a65be/-/format/auto/-/quality/smart/filter-first-value-default-light.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c4db3e38-0853-4d4f-aa31-12af9e779d9f/-/format/auto/-/quality/smart/filter-first-value-default-dark.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
-</Frame>
-
-A [faceted filter](#faceted-filters) looks its default up within what its
-sources leave, so the default is always a value its list offers. It looks it
-up again when a source changes. When the data gives no value, see [A filter
-shows No value applied](#no-value-applied).
-
-#### Default to a whole week, month, quarter or year {#by-week-month-quarter-or-year}
-
-On a time dimension, set the period next to the dimension to **Week**,
-**Month**, **Quarter** or **Year**. The default is then a whole period:
-**Last value** by **Month** is the last month with rows, and **Max by**
-**Count** by **Month** is the month with the highest count. **Date**, the
-default, gives one date.
-
-What the filter applies depends on its operator:
-
-| Operator | Opens on |
-|---|---|
-| `is` | The period, such as **November 2025** |
-| `is not` | Everything outside the period |
-| `between` | The period's first day to its last day |
-| `after`, `after or on`, `before`, `before or on` | A date: these operators take only **Date** |
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f6382d37-e9c4-41d0-842f-b57d24a86198/-/format/auto/-/quality/smart/filter-default-value-by-period-light.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/657f2285-12f6-4607-b3ac-b109cde570d0/-/format/auto/-/quality/smart/filter-default-value-by-period-dark.png" alt="Default value field with the phrase Last value of Created at: Month in Natural order, and the period dropdown open on Date, Week, Month, Quarter and Year" />
-</Frame>
-
-#### Let viewers change a value the data picked {#changing-a-value-the-data-picked}
-
-Viewers can change a filter whose default comes from the data, as long as its
-[visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is
-**Visible**. Once they pick another value or clear the filter, **Reset to
-default** (↩) takes it back to the value from the data. Their pick stays when
-the dashboard refreshes, and a link copied from the dashboard carries it. To
-keep viewers from clearing the filter, make it [required](#required-filters).
-
-In the dashboard builder, picking a value in such a filter only re-runs the
-charts: the filter keeps its **Default value**. Changing the operator
-edits the filter, and Cube looks the default up again for the new operator.
+<Note>
+A filter saved with **First value**, **Last value**, **Max by** or **Min by**
+as its **Default value** opens as `first`, `last`, `top` or `bottom` · 1, with
+the period and the measure it had. One saved with the **Database** order now
+ranks alphabetically or by size, so it can open on another value. A filter on an
+operator other than `is` or `between` opens with no value instead: see [A
+filter lost its default from the data](#retired-default).
+</Note>
 
 ## Require a value {#required-filters}
 
@@ -488,19 +492,20 @@ themselves can't be required.
 </Frame>
 
 A required filter has no **Clear** (✕), and viewers can't switch it to an
-operator that would leave it empty. **Reset to default** (↩) still works, as
-described in [Clearing and
+operator that would leave it empty. They can still switch to `top`, `bottom`,
+`first` or `last` where the filter offers them: coming from another operator,
+the filter then keeps 1 value until they set another number. **Reset to
+default** (↩) still works, as described in [Clearing and
 resetting](/docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0611d75a-075d-4dce-af91-8ff8965817b1/-/format/auto/-/quality/smart/required-filter-operators-light.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/50dd1573-758a-419e-822c-aee13d9f9442/-/format/auto/-/quality/smart/required-filter-operators-dark.png" alt="Required Status filter at is not null with its operator menu open, is and the other operators that take a value unavailable, and the tooltip on is" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/494fdb5e-76d2-42f7-954c-86635860ef9f/-/format/auto/-/quality/smart/required-filter-operators-light.png" alt="Required Status filter at is not null with its operator menu open: top, bottom, first and last are available, is and the other operators that take a value aren't, and is shows its tooltip" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b67a38f5-676d-4512-8385-1b7b6d0cc761/-/format/auto/-/quality/smart/required-filter-operators-dark.png" alt="Required Status filter at is not null with its operator menu open: top, bottom, first and last are available, is and the other operators that take a value aren't, and is shows its tooltip" />
 </Frame>
 
 Anything else that would empty a required filter puts it back on its default
 value instead: the viewer's [user attribute](#user-attribute-default) value,
-the value saved on the widget, or the value its [default from the
-data](#defaults-resolved-from-the-data) last gave. That covers:
+or the value saved on the widget. That covers:
 
 - a [link](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
   that clears it, or clears another filter on the [same
@@ -546,8 +551,8 @@ A source narrows the list once it has a value. `is null`, `is not null`, `is
 empty` and `is not empty` narrow it as soon as they are set. A source doesn't
 need to be faceted itself. The source picker greys out a filter whose condition
 can't narrow the list. A filter that fills a [SQL
-parameter](#filling-a-sql-parameter) can't be a source, and a `top` or `bottom`
-filter can't be faceted.
+parameter](#filling-a-sql-parameter) can't be a source, and a `top`, `bottom`,
+`first` or `last` filter can't be faceted.
 
 A date source narrows the list to the same period the charts show. For
 example, `is` **Last month** leaves the values that have rows in the last
@@ -639,8 +644,9 @@ It works like any other filter, except:
   exclude a chart from it in [Controls
   mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping),
   but not map it to another member.
-- It doesn't offer [`top` and `bottom`](#top-n-and-bottom-n).
-- Its default can't come [from the data](#defaults-resolved-from-the-data).
+- It doesn't offer [`top`, `bottom`](#top-n-and-bottom-n), [`first` and
+  `last`](#first-n-and-last-n), so its default can't [follow the
+  data](#defaults-resolved-from-the-data).
 - Cube computes the field at query time, so the filter doesn't use
   [pre-aggregations][ref-pre-aggregations] and can be slower.
 
@@ -750,8 +756,9 @@ default.
 A chart with a [Top N field][ref-top-n-field] applies a `top` or `bottom`
 filter only when both rank the same dimension on the chart's semantic view. The
 field must also rank across the whole report. Otherwise, the chart leaves the
-filter out and keeps every other filter. In the dashboard builder, the chart's
-[filter icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls)
+filter out and keeps every other filter. It always leaves out a `first` or
+`last` filter. In the dashboard builder, the chart's [filter
+icon](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls)
 shows which filters it leaves out.
 
 ### When the value list fails to load
@@ -781,42 +788,64 @@ that set it, if any:
 - **A measure not in Viewers can rank by.** The filter's own value, or a
   preset, ranks the filter by a measure you unchecked. Check the measure, or
   pick another one in the filter or in the preset's **Set to** row.
+- **A measure of another view that a preset ranks by.** A preset ranks the
+  filter by a measure of [another view](#rank-by-a-measure-of-another-view),
+  such as **Orders · Count**, that the filter doesn't offer. The filter offers a
+  measure of another view only while its own value ranks by it, or while it is
+  on an operator other than `top` or `bottom`. Rank the filter's own value by
+  that measure, or change the preset. In the dashboard builder, a change on the
+  canvas that would stop the filter offering the measure is refused, and the
+  filter stays as it was: picking another measure in **Ranked by**, or
+  switching to `top` or `bottom` with another measure.
+
+### A filter lost its default from the data {#retired-default}
+
+A filter saved with **First value**, **Last value**, **Max by** or **Min by**
+as its **Default value**, on an operator other than `is` or `between`, such as
+`is not`, keeps its operator and opens with no value. In the dashboard
+builder, a warning icon on the filter, and the filter's settings, say why:
+"A default of “top 1 by Count” can't be used with “is not”, so this filter has
+no default."
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3b1b12bb-1559-4455-b74c-44fcd1e0fb84/-/format/auto/-/quality/smart/filter-retired-default-light.png" alt="Configure filter for the Status filter with a note under Default value, next to the Status filter on is not with its warning icon's tooltip open. Both read: A default of “top 1 by Count” can't be used with “is not”, so this filter has no default." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/22594318-6bdc-4d27-be0b-85e108dc7160/-/format/auto/-/quality/smart/filter-retired-default-dark.png" alt="Configure filter for the Status filter with a note under Default value, next to the Status filter on is not with its warning icon's tooltip open. Both read: A default of “top 1 by Count” can't be used with “is not”, so this filter has no default." />
+</Frame>
+
+To clear the warning, pick a value on the filter in the dashboard builder, or
+open the filter's settings and click **Save**. To keep the latest values in
+the data instead, set the filter to `first`, `last`, `top` or `bottom`, as
+[Default to the latest values in the
+data](#defaults-resolved-from-the-data) describes. Publish the dashboard so
+viewers see the change.
 
 ### A parent control's preset doesn't apply to the filter
 
 A preset applies nothing to the filter when it sets a value unchecked in
-**Allowed values**, or ranks the filter by a measure unchecked in **Viewers can
-rank by**, such as after an edit through the API. Picking that preset then
-leaves the filter as it is. You can see that preset in the filter's settings,
-and in the preset's row in the parent control's settings, as [Presets a control
-can't
+**Allowed values**, ranks the filter by a measure unchecked in **Viewers can
+rank by**, or ranks it by a measure of [another
+view](#rank-by-a-measure-of-another-view) that the filter doesn't offer, such
+as after an edit through the API. Picking that preset then leaves the filter as
+it is. You can see that preset in the filter's settings, and in the preset's
+row in the parent control's settings, as [Presets a control can't
 apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply)
 describes. To fix it, check the value or the measure and save the filter, or
-change the preset's **Set to** row.
+change the preset's **Set to** row. For a measure of another view, rank the
+filter's own value by it instead, as [Save is unavailable](#save-is-unavailable)
+describes.
 
 ### A Top N filter ranks by a removed measure
 
-When a filter ranks by a measure that is no longer in its semantic view, the
-filter says so. Pick another measure in the filter.
-
-### A filter shows No value applied {#no-value-applied}
-
-A filter whose default comes [from the data](#defaults-resolved-from-the-data)
-applies no value when the data gives none. It shows **No value applied** next to
-its title. Hover the warning icon next to it to see why:
-
-- The dimension has no rows, such as when a [faceted](#faceted-filters)
-  filter's source narrows it to a period with none.
-- The query failed.
-- The measure you picked was removed from its view, or its view no longer
-  includes the filter's dimension. Click the warning icon in the dashboard
-  builder and pick another measure.
-- A source of a faceted filter has no matching dimension in the view of the
-  measure you picked. Pick a measure of a view that has one.
+When a `top` or `bottom` filter ranks by a measure that is no longer in its
+semantic view, the filter shows a warning icon and the charts apply no ranking.
+The same happens with a measure of [another
+view](#rank-by-a-measure-of-another-view) when that view no longer has the
+measure, or no longer includes the filter's dimension. Hover the icon to read
+the reason, then pick another measure in **Ranked by**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fa74a1e2-fdd1-4121-86e5-f5c6afa3533c/-/format/auto/-/quality/smart/defaults-no-value-light.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f25394d1-2c70-4ab7-8266-8d185c340988/-/format/auto/-/quality/smart/defaults-no-value-dark.png" alt="Status filter showing No value applied, with its warning icon's tooltip saying the dimension returned no rows, next to a Created at filter set to 2015" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/526f4c8f-42a0-44d5-8b3b-1b1bcf21049a/-/format/auto/-/quality/smart/filter-ranks-by-removed-measure-light.png" alt="City filter on top with its warning icon's tooltip open, reading: This control ranks by a measure that is no longer in the semantic view. Pick another measure in the control." />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/708be047-c4d1-4b8a-89aa-4f4684181dfa/-/format/auto/-/quality/smart/filter-ranks-by-removed-measure-dark.png" alt="City filter on top with its warning icon's tooltip open, reading: This control ranks by a measure that is no longer in the semantic view. Pick another measure in the control." />
 </Frame>
 
 ### A faceted filter isn't narrowed {#faceted-filter-not-narrowed}
@@ -847,9 +876,6 @@ source picker.
 
 ## Limitations
 
-- With the **Database** sort order, a default from the data reads only the
-  first 100 values, so **Last value** may not be the last one. Use the
-  **Natural** sort order instead.
 - **Allow to pick only periods with data** can grey out a period that just
   gained rows, because Cube can answer the check from its cache.
 - The check for periods with data fails after 30 seconds. To run it again,

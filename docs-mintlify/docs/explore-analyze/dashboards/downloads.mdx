@@ -230,8 +230,9 @@ Order date between 2016-01-01 – 2016-03-31 · Grouping = Users City · Parent 
 - Every control that holds a value is listed, [hidden][ref-control-visibility]
   ones and those a viewer added to the Dynamic controls widget included. A
   control that holds no value is left out.
-- A default [resolved from the data][ref-control-data-defaults] shows the value
-  it resolves to, and the charts use it too.
+- A filter on [`first`, `last`, `top` or `bottom`][ref-control-data-defaults]
+  reads as its operator and number, such as `Status first 2` or `City top 1 by
+  Count`.
 - Your [cross-filters][ref-cross-filtering] follow the controls, each as its
   field's name and condition.
 

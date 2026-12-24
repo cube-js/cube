@@ -388,7 +388,8 @@ view(`orders_view`, {
 ##### Operators
 
 Operators use the labels data consumers see in the workbook filter bar, except
-`top n` and `bottom n`, which the filter bar shows as `top` and `bottom`, and
+`top n`, `bottom n`, `first n` and `last n`, which the filter bar shows as
+`top`, `bottom`, `first` and `last`, and
 the period comparisons below, which it shows as `is` and `is not` on a whole
 week, month, quarter or year. Operators and values are case-insensitive and
 whitespace-tolerant.
@@ -403,6 +404,10 @@ whitespace-tolerant.
   the measure of the same view in `measure`, for example
   `{ member: status, operator: top n, value: 3, measure: count }`. The ranking
   is across the whole report; see the [Top N filter][ref-workbook-top-n].
+- String and number dimensions: `first n` and `last n`, which keep the first or
+  last N members in alphabetical or numeric order. Set N in `value`, for
+  example `{ member: status, operator: first n, value: 2 }`. They take no
+  `measure`.
 - Dates and times: `after`, `after or on`, `before`, `before or on`, `between`,
   and the period comparisons `in the week`, `not in the week`, `in the month`,
   `not in the month`, `in the quarter`, `not in the quarter`, `in the year`,
@@ -470,8 +475,9 @@ invalid when:
 
 - its operator or value isn't recognized;
 - a `between` entry doesn't have exactly two bounds;
-- a `top n` or `bottom n` entry lacks a whole number of at least 1 in
-  `value`, or lacks a measure of the same view in `measure`.
+- a `top n`, `bottom n`, `first n` or `last n` entry lacks a whole number of
+  at least 1 in `value`;
+- a `top n` or `bottom n` entry lacks a measure of the same view in `measure`.
 
 ### `cubes`
 

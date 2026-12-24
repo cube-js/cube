@@ -37,17 +37,22 @@ Which conditions a filter offers depends on the type of its dimension. See
 The `top` and `bottom` conditions keep the N members with the highest or lowest
 value of a measure. See [Top N and Bottom N][ref-filters-top-n].
 
+### First N and Last N
+
+The `first` and `last` conditions keep the first or last N members of a string
+or number dimension in its own order, such as the 3 largest numbers. See [First
+N and Last N][ref-filters-first-n].
+
 ### Default values
 
-A filter can open on a value you pick, on a value from the viewer's user
-attribute, or on a value looked up in the data. See [Default
-values][ref-filters-default-values].
+A filter can open on a value you pick, or on a value from the viewer's user
+attribute. See [Default values][ref-filters-default-values].
 
-### Defaults resolved from the data
+### Defaults that follow the data {#defaults-resolved-from-the-data}
 
-A default resolved from the data, such as the newest value of a dimension, is
-looked up every time the dashboard opens. See [Defaults resolved from the
-data][ref-filters-defaults-from-data].
+A filter saved on `first`, `last`, `top` or `bottom`, such as the city with the
+most orders, ranks the values every time the charts' query runs. See [Default to
+the latest values in the data][ref-filters-defaults-from-data].
 
 ### Required filters {#required-filters}
 
@@ -187,16 +192,16 @@ A **Hidden** control never appears in the controls bar on the published dashboar
 
 A control in the controls bar is the same control as on the dashboard: a value picked in one shows in the other, and applies to the charts as it would from the dashboard. That includes a value the [dashboard agent][ref-dashboard-agent] applies.
 
-How the controls bar fits its controls depends on how many there are and on the window's width:
+How the controls bar fits its controls depends on how many there are and on the window's width. Some of the cases below put the controls that are set first. A filter or parent control is set when it holds a value. A time granularity switcher or field switcher is set when it's on a value other than its default. A Dynamic controls widget never counts as set.
 
 - **Full while they fit on one line.** The controls in the controls bar show in full, each at the width it has on the dashboard, in the order you read the dashboard: top to bottom, then left to right. On a phone too, a dashboard whose only control is a filter, a switcher or a parent control shows it this way.
-- **Narrowed once they don't.** When the controls no longer fit on one line at their widths on the dashboard, each one in the controls bar is drawn at its narrowest width: 2 of the dashboard's columns, the narrowest a control can be [resized to][ref-widget-size], or its own width on the dashboard when that is narrower. A Dynamic controls widget keeps its width. While they fit on one line this way, they all show on it, still in the order you read the dashboard. Widen the window until they fit at their widths on the dashboard, and each takes that width again.
-- **One row that expands once they don't fit even narrowed, on a page 920 pixels wide or more.** When the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar stays one row tall, its controls still narrowed. Controls that are set come first, then the others, each group in the order you read the dashboard. A control is set when it's a filter or parent control holding a value, or a time granularity switcher or field switcher on a value other than its default. A Dynamic controls widget never counts as set, whatever values its controls hold. The controls that don't fit on the row are counted in **…and N more controls** at its end. Press **…and N more controls** to show every control, narrowed, in the order you read the dashboard, on as many rows as they need, and **Show less** to fold the controls bar back to one row.
+- **Narrowed once they don't.** Each control is drawn at the narrowest width it can be [resized to][ref-widget-size], 2 of the dashboard's columns, or at its own width when that is narrower. A Dynamic controls widget keeps its width. The controls stay in the order you read the dashboard. To see them at their full widths again, widen the window.
+- **One row that expands once they don't fit even narrowed, on a page 920 pixels wide or more.** The controls bar stays one row tall, its controls still narrowed. The controls that are set come first, then the others, each group in the order you read the dashboard. A Dynamic controls widget that wraps onto a second line also brings the bar to this row. Press **…and N more controls** to show every control, narrowed, in the order you read the dashboard, on as many rows as they need, and **Show less** to fold the controls bar back to one row.
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b3d9602-658b-4b5f-bafe-dfe5a0a29e2e/-/format/auto/-/quality/smart/controls-bar-collapsed-light.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f66afb76-3a77-4a34-bbb8-82e12259b382/-/format/auto/-/quality/smart/controls-bar-collapsed-dark.png" alt="Controls bar as one row of narrowed controls, the set City filter first, ending in the …and 3 more controls button" />
   </Frame>
-- **One control and a +N controls button on a page less than 920 pixels wide.** When the page is less than 920 pixels wide, such as on a phone, and the narrowed controls no longer fit on one line, or a Dynamic controls widget wraps onto a second line, the controls bar shows one control, narrowed: the first one that is set, as defined above, or the first control when none is. Beside it, a **+N controls** button counts the controls it leaves out. Press the button to open a tray headed **Controls** at the bottom of the screen that lists every control in the controls bar, in the order you read the dashboard.
+- **One control and a +N controls button on a page less than 920 pixels wide.** On a narrow page, such as on a phone, the controls bar shows one control instead of that row: the first one that is set, or the first control when none is. Press **+N controls** beside it to open every control in a tray at the bottom of the screen, in the order you read the dashboard.
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a5412c30-4ad7-43c8-97f3-717d4d0db45a/-/format/auto/-/quality/smart/controls-bar-phone-tray-light.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/eb1e1257-ab7a-405a-b639-63bd2d023fb8/-/format/auto/-/quality/smart/controls-bar-phone-tray-dark.png" alt="Phone-width published dashboard with the set City filter in the controls bar beside the +7 controls button, and the Controls tray open below it listing all eight controls" />
@@ -213,7 +218,7 @@ Every control offers at most one of two actions in the control itself, beside it
 | Action | When it shows | What it does |
 |---|---|---|
 | **Clear** (✕) | The control has a value, and **Reset to default** doesn't apply. A [field switcher](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher) never shows it, and neither does a [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters) or a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter). | Stops applying the control: a cleared filter leaves its charts unfiltered, and a cleared time granularity switcher hands each chart back to the granularity it was built with. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) mid-session only deselects it: the parent stops driving, and each child keeps the value it is showing rather than reverting. |
-| **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ. On a filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked), ↩ shows whenever the viewer has changed or cleared the filter. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), ↩ shows whenever the filter's value differs from the parameter's default. | Puts the control back on that published value, or, on a filter whose default is resolved from the data, on the value the data resolves to. A filter that fills a SQL parameter goes to the parameter's default instead. |
+| **Reset to default** (↩) | The control has been changed, it has a value published in the last dashboard version, and the two differ. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), ↩ shows whenever the filter's value differs from the parameter's default. | Puts the control back on that published value. A filter that fills a SQL parameter goes to the parameter's default instead. |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/09118e61-113a-4083-9f41-76eca4e3d372/-/format/auto/-/quality/smart/reset-and-clear-light.png" alt="Status filter changed to completed, shipped with the Reset to default action, and its open dropdown with the Reset and Clear links" />
@@ -221,10 +226,10 @@ Every control offers at most one of two actions in the control itself, beside it
 </Frame>
 
 <Note>
-The published value that **Reset to default** returns to is the control's own, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on for that viewer. A filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked) has no published value: there, ↩ and the parent's mapping both return it to the value the data resolves to.
+The published value that **Reset to default** returns to is the control's own, which is not always what a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) means by its **Reset to default** [child mapping](/docs/explore-analyze/dashboards/widgets/parent-controls#children): despite the shared label, that one returns the child to the value it opens on for that viewer.
 </Note>
 
-**Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)'s header has **Reset** only, greyed out until it applies. With no published value to reset to and no default resolved from the data, the header isn't there, and the dropdown starts at the search box. On a filter whose default is resolved from the data, the header's **Reset** is greyed out until the viewer changes or clears the filter, and **Clear** is beside it unless the filter is required.
+**Reset to default** takes the one action slot in the control whenever it applies, so a control that has drifted from its published value offers the way back rather than the way to empty. The dropdown header is not limited that way — whichever of the two apply are there as text links, **Reset** to the left of **Clear** — and neither closes the dropdown. A [required filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)'s header has **Reset** only, greyed out until it applies. With no published value to reset to, the header isn't there, and the dropdown starts at the search box.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0904b1d-012d-4298-b963-2a11ba0957f9/-/format/auto/-/quality/smart/required-filter-dropdown-light.png" alt="Required Status filter with no Clear action and its open dropdown with only a greyed-out Reset link in the header, beside a City filter with its Clear action" />
@@ -233,7 +238,7 @@ The published value that **Reset to default** returns to is the control's own, w
 
 On a published dashboard, clearing or resetting changes only what that viewer sees, and writes nothing back to the dashboard. Clearing a filter or a time granularity switcher is [recorded in the URL](/docs/explore-analyze/dashboards/widgets/control-values-in-links), so a reload keeps it cleared, except in the case listed under [Limitations](/docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations). A parent control has no URL parameter, so a reload doesn't keep it cleared. A reset is not recorded either, so a reload reopens the control on whatever it opens on for that viewer. The exception is a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter) that has a published value: the link [records its reset](/docs/explore-analyze/dashboards/widgets/control-values-in-links#sql-parameters), so a reload keeps the parameter's default. On a field with more than one filter, a clear or a reset on one filter also changes the other filters that share its value, as described in [Several filters on one field](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field). A control whose [visibility](#visibility) is **Disabled** greys out whichever action it shows, so a viewer can see the state without changing it.
 
-In the [dashboard builder][ref-workbooks], both actions write the draft. A filter whose default is [resolved from the data](/docs/explore-analyze/dashboards/widgets/filters#changing-a-value-the-data-picked) is the exception: ✕ clears it on the canvas without saving, and ↩ returns it to the value the data resolves to. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), **Reset to default** saves the parameter's default as the filter's value, which viewers see once you publish. On any other control, **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish. A required filter has no **Clear**: [Required filters](/docs/explore-analyze/dashboards/widgets/filters#required-filters) describes how to remove its saved default. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) removes the preset saved as its default and leaves the children's saved defaults alone.
+In the [dashboard builder][ref-workbooks], both actions write the draft. On a [filter that fills a SQL parameter](/docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter), **Reset to default** saves the parameter's default as the filter's value, which viewers see once you publish. On any other control, **Reset to default** returns the control to the published value, so that control has no unsaved change left on it. **Clear** removes the control's saved default, which viewers see once you publish. A required filter has no **Clear**: [Required filters](/docs/explore-analyze/dashboards/widgets/filters#required-filters) describes how to remove its saved default. Clearing a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) removes the preset saved as its default and leaves the children's saved defaults alone.
 
 ## Sharing the current selection
 
@@ -291,6 +296,7 @@ names exactly one semantic view. See [Charts on advanced queries][ref-advanced-q
 [ref-filters]: /docs/explore-analyze/dashboards/widgets/filters
 [ref-filters-operators]: /docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type
 [ref-filters-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
+[ref-filters-first-n]: /docs/explore-analyze/dashboards/widgets/filters#first-n-and-last-n
 [ref-filters-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-filters-defaults-from-data]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
 [ref-filters-required]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
