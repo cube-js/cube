@@ -545,8 +545,9 @@ pre-aggregation isn't built. It gives the token more access than your users have
   members, and its responses include refresh key values.
 
 Cube grants `dev-token` to admins, to developers, and to users whose
-[custom role](/admin/users-and-permissions/custom-roles) has **Edit deployment** and at least one of
-**Edit data model** and **Edit data model on dev branches**.
+[custom role](/admin/users-and-permissions/custom-roles) has **Manage deployments (account-wide)**, or
+**Edit deployment** and at least one of **Edit data model** and **Edit data model on dev branches**.
+On an account that doesn't enforce roles and permissions, only admins get it.
 
 ### `variables list` {#variables-list}
 
