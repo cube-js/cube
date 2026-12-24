@@ -231,13 +231,13 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
 
 **On a [development mode][ref-dev-mode] branch,** the error also names the branch. The fix depends on why the branch doesn't have the member:
 
-- **You renamed or removed it on the branch:** follow the steps below once your branch is deployed.
+- **It was renamed or removed on the branch:** follow the steps below once that change is on the main branch.
 - **The main branch has it, and your branch is behind:** [update your branch](/docs/data-modeling/dev-mode#updating-the-branch), or switch to the main branch.
 - **The main branch doesn't have it either:** switch to the main branch and follow the steps below.
 
 **On the main branch,** the member was renamed or removed. Replace it with its new name or another member:
 
-1. If charts are built on it, click **Edit in workbook** in the error on each of them in the dashboard builder, and use the new member in the query.
+1. If charts are built on it, the [Content Validator](/docs/data-modeling/content-validator) lists their reports. Use the new member in each report's query.
 2. In the switcher, add the new member to **Alternatives**, unless the switcher already offers it, and save.
 3. In each preset that sets the missing member, pick the new one and save.
 4. In the switcher, remove the missing member from **Alternatives**. If it's the replaced member, pick the new one in **Dimension to replace** or **Measure to replace**. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member.
