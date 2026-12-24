@@ -820,7 +820,9 @@ paths:
 
           them. Segments have no `type`. Like cubes and views, members have `public` and
 
-          `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
+          `isVisible`. A view member also has `aliasMember`, the cube member it comes from, unless
+
+          the view includes it through a [join alias](/reference/data-modeling/joins#alias). Beyond
 
           that:
 

@@ -38,9 +38,9 @@ const MEMBER_TYPES = ['measures', 'dimensions', 'segments'] as const;
 
 /**
  * Adds the members that a cube inherits through `extends`, or a view includes, to the
- * definitions: only the compiled model has them. An included member gets the definition
- * of its source, unless `readableCubes` lack it: a view must not reveal the SQL of a
- * cube that the request can't see.
+ * definitions: only the compiled model has them. An inherited member is the cube's own.
+ * An included one gets the definition of its source, unless `readableCubes` lack it:
+ * a view must not reveal the SQL of a member that the request can't see.
  */
 function withCompiledMembers(
   cubeDefinitions: Record<string, any>,
