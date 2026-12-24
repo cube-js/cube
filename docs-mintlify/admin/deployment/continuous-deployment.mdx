@@ -306,7 +306,7 @@ directory** starts a production build.
 | **Git URL** | The URL of a repository connected over SSH or HTTP. You can't edit it: [change the repository](#change-the-connected-repository) instead. |
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
 | **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: give the new key the same access as the old one on the Git host, including any [GitLab protected-branch rule][ref-import-gitlab-step], then remove the old one. |
-| **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it by publishing or through a pull request, which **Allow merging to this branch** controls. |
+| **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it by publishing, or through a pull request when the branch [requires one](/docs/data-modeling/dev-mode#open-a-pull-request). |
 | **Allow merging to this branch** | On by default. When it's off, developers open a [pull request](/docs/data-modeling/dev-mode#open-a-pull-request) instead of publishing. The agent and the API can still commit to the branch while **Allow direct commits to this branch** is on. |
 
 To change these settings from a script, set `deployBranchName`, `deployProjectRoot`,

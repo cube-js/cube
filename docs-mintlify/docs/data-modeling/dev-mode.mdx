@@ -306,9 +306,9 @@ Merging into the deploy branch deletes `my-branch`.
 </Tab>
 </Tabs>
 
-When the deploy branch requires a pull request, publishing from a script fails.
-Commit your changes to a shared branch, then open the pull request from it in
-your Git host.
+When the deploy branch requires a pull request, merging into it from a script
+fails. Commit your changes to a shared branch, then open the pull request from it
+in your Git host.
 
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
@@ -355,7 +355,7 @@ pull request and shows you its status:
 
 The pull request opens from the shared branch you're working on. If you work on
 the deploy branch itself, Cube creates a branch for the pull request, named
-`cube/` plus the title.
+`cube/` plus the title, and moves you to it.
 
 To see if the pull request is ready to merge, look at the tag next to the
 button. It names what to fix or wait for, such as **Checks failing**, **Changes
@@ -406,12 +406,19 @@ a pull request, turn off **Allow merging to this branch**.
 If you work on the deploy branch itself, click **Push branch** instead of
 committing. Check the title, which the agent writes from the diff as it does on
 GitHub, and confirm. Cube pushes your changes to a new branch, named `cube/` plus
-the title. Then click **Create pull request**.
+the title, and moves you to it. Then click **Create pull request**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/320aaa32-8cf3-4bc0-afeb-f356061113d8/-/format/auto/-/quality/smart/push-branch-dialog-light.png" alt="Push branch dialog under the button, with the Title field and the Cancel and Push branch buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5821d6ae-05d0-4e0c-b857-6f49f46ca54b/-/format/auto/-/quality/smart/push-branch-dialog-dark.png" alt="Push branch dialog under the button, with the Title field and the Cancel and Push branch buttons" />
 </Frame>
+
+To add changes after a review, commit them to the same branch: Cube pushes them to
+your Git host, and the pull request picks them up.
+
+After the merge, the branch stays in Cube, even if your Git host deletes it. Pick
+the deploy branch in the branch picker to go back to it. You can then [delete the
+branch][ref-ide-git] in Cube.
 
 #### When the deploy branch takes direct merges
 
