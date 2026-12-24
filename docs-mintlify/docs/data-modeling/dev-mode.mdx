@@ -1,13 +1,14 @@
 ---
 title: Development mode
-description: Change and test the data model on a branch of your own without affecting production, then commit, merge or publish the changes.
+description: Change and test the data model on a branch of your own without affecting production, then commit, merge or publish the changes, or open a pull request.
 ---
 
 Development mode lets you change the data model on a Git branch without
 affecting production. The changes you save run in your own [development
 environment][ref-environments-dev], with its own API endpoints, so you can test
 them in Playground, from the APIs or from your app. When they work, you commit
-them to the branch, merge the branch, or publish it to production.
+them to the branch, merge the branch, publish it to production, or open a pull
+request.
 
 <Warning>
 
@@ -197,6 +198,10 @@ same button. The button's label says what it does by default:
   picker, and the button merges it. It reads **Publish to …** when the branch was
   created from the deploy branch.
 
+When the deploy branch takes changes only through a pull request, you open one
+instead of using **Publish to …**. See [Open a pull
+request](#open-a-pull-request).
+
 ```mermaid actions={false}
 flowchart BT
   accTitle: Branches in development mode
@@ -212,17 +217,18 @@ flowchart BT
 ```
 
 To send the changes further up, for example straight to production with
-**Publish to …**, pick another target with the arrow next to the button. In the IDE, the same menu holds **Discard all changes**. It resets your
-personal development branch to the branch you're working on, dropping every
-change you haven't committed, saved or not.
+**Publish to …**, pick another target with the arrow next to the button. In the
+IDE, the same menu holds **Discard all changes**. It resets your personal
+development branch to the branch you're working on, dropping every change you
+haven't committed, saved or not.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-dark.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
 </Frame>
 
-Clicking the button opens a popover where you confirm. Unsaved edits are saved
-first. In the popover:
+Clicking **Commit**, **Merge into …** or **Publish to …** opens a popover where
+you confirm. Unsaved edits are saved first. In the popover:
 
 - **Message** is optional. Leave it empty, and the agent writes the commit
   message from the changes when they're sent. Click **Write the message with
@@ -300,24 +306,18 @@ Merging into the deploy branch deletes `my-branch`.
 </Tab>
 </Tabs>
 
+When the deploy branch requires a pull request, publishing from a script fails.
+Commit your changes, then open the pull request in your Git host.
+
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
 and merge on the **Change requests** screen in the **Model** menu.
 
-Once your changes are committed to a branch on GitHub, **Create pull request**
-above the editor opens a pull request from that branch to its parent. When the
-pull request exists, the link reads **View pull request**.
+### Open a pull request {#open-a-pull-request}
 
-{/* TODO: screenshot — Data model editor on a committed GitHub branch with the Create pull request link above it */}
-
-### When the button doesn't send changes
-
-| Button | Why | What to do |
-| --- | --- | --- |
-| **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
-| **Pull request required** | The deploy branch takes changes only through a pull request. | Commit your changes to the branch, then open a pull request to the deploy branch: with **Create pull request** above the editor when the repository is on GitHub and the branch was created from the deploy branch, otherwise in your Git repository. |
-| **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
-| Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
+When the deploy branch takes changes only through a pull request, you open one
+instead of publishing. Your changes reach production when the pull request is
+merged in your Git host.
 
 The deploy branch requires a pull request when:
 
@@ -329,10 +329,111 @@ The deploy branch requires a pull request when:
 Cube reads GitHub branch protection at most once a minute, so a rule you've
 just changed can take up to a minute to show.
 
-On GitHub, you can also open this pull request outside development mode: open the
-shared branch in [Visual Model][ref-visual-model-git] and pick **Open pull request
-to …** in the ⋮ menu. Like **Create pull request**, it opens the pull request to the
-branch's parent, so use it on a branch created from the deploy branch.
+Users who can't publish can open a pull request too: it needs only the **Edit
+data model on dev branches** [permission][ref-custom-roles-actions].
+
+#### On GitHub
+
+If the deployment is [connected to GitHub][ref-connect-github], Cube opens the
+pull request and shows you its status:
+
+1. If the button reads **Commit** or **Merge into …**, pick **Pull request into
+   …** with the arrow next to it. You don't need to commit first: Cube commits
+   your changes for you.
+2. Click **Open pull request**.
+3. Check the title and the description. The agent writes both as soon as the
+   dialog opens, so Cube sends the diff to the agent's AI model without asking.
+   Edit them, or type your own.
+4. Click **Open pull request** in the dialog. If GitHub refuses, the dialog says
+   why, for example because Cube has no write access to the repository.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0e2806ef-0f41-4aef-ae56-0d87a2b3e20d/-/format/auto/-/quality/smart/open-pull-request-dialog-light.png" alt="Open pull request dialog under the button, with the Title and Description fields filled in and the Cancel and Open pull request buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/565ed432-b98f-456d-9680-f19f25da7ff3/-/format/auto/-/quality/smart/open-pull-request-dialog-dark.png" alt="Open pull request dialog under the button, with the Title and Description fields filled in and the Cancel and Open pull request buttons" />
+</Frame>
+
+The pull request opens from the shared branch you're working on. If you work on
+the deploy branch itself, Cube creates a branch for the pull request, named
+`cube/` plus the title.
+
+To see if the pull request is ready to merge, look at the tag next to the
+button. It names what to fix or wait for, such as **Checks failing**, **Changes
+requested**, **Conflicts with …** or **Awaiting review**. It reads **Approved**
+when the reviewers approved the pull request and nothing else blocks it. The tag
+catches up with GitHub within about a minute.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3bcd025f-09ca-4e8d-baae-00d237bfd08f/-/format/auto/-/quality/smart/pull-request-status-light.png" alt="Changes view with the tag #7 · Checks failing next to the View pull request button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bdb69072-a982-4d30-b580-5373652d0d7a/-/format/auto/-/quality/smart/pull-request-status-dark.png" alt="Changes view with the tag #7 · Checks failing next to the View pull request button" />
+</Frame>
+
+From here, the button follows the pull request:
+
+- **View pull request** opens it on GitHub, where you merge it.
+- **Commit** appears after you make more changes, and adds them to the same pull
+  request.
+- **Open again** appears if the pull request was closed without merging. It
+  opens a new one from the same branch.
+
+What happens after the merge depends on who created the branch:
+
+- **A shared branch that you created** stays, so you can keep working on it. If
+  GitHub deletes it, Cube removes it too.
+- **A `cube/` branch that Cube created** is removed from Cube, and you return to
+  the deploy branch. If you made changes that weren't in the pull request, you
+  stay on the `cube/` branch instead: commit them and open another pull request.
+
+#### On other Git hosts
+
+If the repository is connected [over SSH or HTTP][ref-connect-other-git], you
+create the pull request on the page of its host: GitLab, Bitbucket, Azure DevOps
+or GitHub. Cube doesn't show the pull request's status.
+
+Cube can't read the branch protection on these connections. To have Cube ask for
+a pull request, turn off **Allow merging to this branch**.
+
+1. Commit your changes to the shared branch you're working on. The pull request
+   holds only what you committed.
+2. If the button reads **Commit**, pick **Pull request into …** with the arrow
+   next to it.
+3. Click **Create pull request**. The host's page opens with both branches
+   filled in.
+
+If you work on the deploy branch itself, click **Push branch** instead of
+committing. Check the title, which the agent writes from the diff as it does on
+GitHub, and confirm. Cube pushes your changes to a new branch, named `cube/` plus
+the title. Then click **Create pull request**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/320aaa32-8cf3-4bc0-afeb-f356061113d8/-/format/auto/-/quality/smart/push-branch-dialog-light.png" alt="Push branch dialog under the button, with the Title field and the Cancel and Push branch buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5821d6ae-05d0-4e0c-b857-6f49f46ca54b/-/format/auto/-/quality/smart/push-branch-dialog-dark.png" alt="Push branch dialog under the button, with the Title field and the Cancel and Push branch buttons" />
+</Frame>
+
+#### When the deploy branch takes direct merges
+
+You can still ask for a review on GitHub before you merge or publish. In
+development mode, commit your changes to a shared branch, then click **Create
+pull request** above the editor. It opens GitHub's page for a pull request from
+that branch to its parent. If the link isn't there, [update the
+branch](#updating-the-branch) first. Once the pull request exists, the link reads
+**View pull request**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bea9c00-4169-49cb-a01b-431bec2a2336/-/format/auto/-/quality/smart/create-pull-request-link-light.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d08078b9-8627-4c8c-bbab-42ce72a1c507/-/format/auto/-/quality/smart/create-pull-request-link-dark.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+</Frame>
+
+Outside development mode, open the shared branch in [Visual
+Model][ref-visual-model-git] and pick **Open pull request to …** in the ⋮ menu.
+
+### When the button doesn't send changes
+
+| Button | Why | What to do |
+| --- | --- | --- |
+| **Resolve N conflicts** | The branch conflicts with the target. | Click it to open the conflicting files, then [resolve the conflicts](#resolve-conflicts). |
+| **Pull request required** | The deploy branch requires a pull request, but the deployment has no Git repository, or Cube doesn't recognize its Git host (see [Limitations](#limitations)). | Commit your changes to a shared branch, then open a pull request in your Git host. Without a repository, turn on **Allow merging to this branch** in the [production branch settings][ref-production-branch-settings]. |
+| **Agent is editing…** | The agent in the chat is writing to the branch. | Wait: the button turns on when the agent's turn ends, so you never send half a change. |
+| Disabled, with its usual label | There's nothing to send, or your role can't write to the target. | Hover over the button for the reason. To publish, your role needs **Edit data model**. |
 
 ## Update the branch {#updating-the-branch}
 
@@ -430,10 +531,19 @@ deployments][ref-deploy-with-cli-dev-mode].
 While the branch picker shows **Last CLI deploy**, **Dev mode** is unavailable.
 Pick a branch to edit.
 
+## Limitations
+
+- Cube can't link to the page for a new pull request if the repository is on
+  Bitbucket Cloud and connected over SSH, or on a self-managed host without
+  `gitlab` in its domain name. **Publish to …** is then disabled in the menu, or
+  the button reads **Pull request required**. Commit your changes to a shared
+  branch, then create the pull request in your Git host.
 
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
+[ref-connect-github]: /admin/deployment/continuous-deployment#deploy-with-github
+[ref-connect-other-git]: /admin/deployment/continuous-deployment#connect-another-git-repository
 [ref-ide-git]: /docs/data-modeling/data-model-ide#git-integration
 [ref-ide-reviewing]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-visual-model-git]: /docs/data-modeling/visual-modeler#git-actions

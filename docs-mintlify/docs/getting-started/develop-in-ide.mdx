@@ -155,11 +155,18 @@ changes][ref-ide-review]). Then use the button above the editor, at the right:
 
 When you publish, production switches to the new model once its build
 finishes. On a deployment that deploys with the CLI, publishing doesn't change
-production: see [CLI deployments][ref-dev-mode-cli]. If your role can't
-publish, commit to your branch: a user whose role has **Edit data model** can
-publish it. If the button reads **Pull request required** or **Resolve N
-conflicts**, or to merge a branch into another one, see [Commit, merge or
-publish changes][ref-dev-mode-publish].
+production: see [CLI deployments][ref-dev-mode-cli].
+
+Your team may require a pull request for changes to production. Then the menu has
+**Pull request into …** instead of **Publish to …**. If the deployment is
+connected to GitHub, pick it and click **Open pull request**. Your changes reach
+the deploy branch when the pull request is merged. For other Git hosts, see [Open
+a pull request][ref-dev-mode-open-pr].
+
+If your role can't publish and you can't open a pull request, commit to your
+branch: a user whose role has **Edit data model** can publish it. If the button reads **Pull request required** or
+**Resolve N conflicts**, or to merge a branch into another one, see [Commit,
+merge or publish changes][ref-dev-mode-publish].
 
 ## Next steps
 
@@ -188,4 +195,5 @@ publish changes][ref-dev-mode-publish].
 [ref-dev-mode-test]: /docs/data-modeling/dev-mode#finding-endpoints
 [ref-ide-review]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-dev-mode-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-dev-mode-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request
 [ref-dev-mode-cli]: /docs/data-modeling/dev-mode#cli-deployments

@@ -141,9 +141,8 @@ that build has finished.
 
 If GitHub branch protection or a ruleset requires pull requests on the
 production branch and the Cube Cloud GitHub App can't bypass it, development
-mode can't publish to it directly. Open a pull request in GitHub instead. See
-[Commit, merge or publish
-changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
+mode can't publish to it directly. You open a pull request from Cube instead.
+See [Open a pull request](/docs/data-modeling/dev-mode#open-a-pull-request).
 
 ### GitHub App permissions
 
@@ -293,8 +292,9 @@ repository.
 
 To stop developers from changing the production branch from Cube, turn off
 **Allow merging to this branch** and keep **Allow direct commits to this
-branch** off. To require pull requests, also protect the branch in your Git
-host.
+branch** off. They [open a pull
+request](/docs/data-modeling/dev-mode#open-a-pull-request) instead. To require
+one for pushes from outside Cube too, protect the branch in your Git host.
 
 Change these in the **Git branch for the production environment** card and
 click **Apply**. In **Deploy with Git** mode, a new **Branch** or **Project
@@ -307,7 +307,7 @@ directory** starts a production build.
 | **Project directory** | The folder of the Cube project inside the repository, for monorepos (see [Project directory](#project-directory)). Cube checks that it holds a data model before saving. |
 | **SSH key** | For a repository connected over SSH, the public key to add to the Git host with read and write access. **Regenerate key** replaces it: give the new key the same access as the old one on the Git host, including any [GitLab protected-branch rule][ref-import-gitlab-step], then remove the old one. |
 | **Allow direct commits to this branch** | Off by default, so developers can't commit straight to the production branch in development mode. Their changes reach it only by merging or publishing, which **Allow merging to this branch** controls. |
-| **Allow merging to this branch** | On by default. See [Commit, merge or publish changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). |
+| **Allow merging to this branch** | On by default. When it's off, changes made in Cube reach the production branch only through a [pull request](/docs/data-modeling/dev-mode#open-a-pull-request). |
 
 To change these settings from a script, set `deployBranchName`, `deployProjectRoot`,
 `deployBranchReadOnly` or `deployBranchMergeAllowed`. `deployBranchReadOnly` is
