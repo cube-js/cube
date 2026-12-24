@@ -112,6 +112,10 @@ function commonPathPrefix(pathList) {
 // A shared parent can be too broad when a tag spans sibling collections.
 const SNOWFLAKE_RESOURCE_ROOT = '/api/v1/deployments/{deploymentId}/snowflake-semantic-view-';
 const RESOURCE_PATH_OVERRIDES = {
+  Environments: {
+    display: '/api/v1/deployments/{deploymentId}/{environments,queryable-branches}',
+    prefixes: ['/api/v1/deployments/{deploymentId}/environments', '/api/v1/deployments/{deploymentId}/queryable-branches'],
+  },
   'Snowflake Semantic View Sync': {
     display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
     prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
@@ -579,6 +583,15 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Create a folder operation says.
     ['CreateFolderInput', 'isTeamSpace', /directly\s+in\s+a\s+team\s+space\s+\(admins,\s+and\s+anyone\s+with\s+manage\s+access\s+to\s+that\s+team\s+space\)/,
       'directly in a team space (admins with edit access to it, and anyone with manage access to it)'],
+    // Only GitHub's protection counts here, not **Allow merging to this branch**.
+    ['ApproveChangeRequestInput', 'openPullRequest', /^When\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,\s+open\s+one\s+on\s+GitHub,\s+or\s+link\s+the\s+one\s+already\s+open,\s+instead\s+of\s+refusing\./,
+      'When GitHub accepts changes to the deploy branch only through a pull request, opens one on GitHub, or links the one already open, instead of refusing.'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /^Whether\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,/,
+      'Whether GitHub accepts changes to the deploy branch only through a pull request,'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /`false`\s+when\s+the\s+request\s+is\s+not\s+open\.$/,
+      '`false` when the request is not open, or when only **Allow merging to this branch** is off.'],
+    ['RoleUpdateBody', 'ownQueryHistory', /Omitted,\s+a\s+role\s+that\s+already\s+limits\s+Query\s+History\s+this\s+way\s+keeps\s+the\s+policies\s+as\s+sent,\s+and\s+any\s+other\s+role\s+gets\s+`QueryHistoryReadAll`\.$/,
+      'When you omit it, a role that already limits Query History this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added to each policy with `APMRead`.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
@@ -653,6 +666,24 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Upstream addresses the console's own pickers.
     ['/api/v1/user-groups/', 'get', /\s+—\s+pickers\s+must\s+use\s+it[\s\S]*$/,
       ': it searches every group, not only the current page.'],
+    // Query History needs `APMRead`; `QueryHistoryReadAll` only widens it.
+    ['/api/v1/deployments/{deploymentId}/query-history/requests', 'get', /A\s+caller\s+whose\s+role\s+lacks\s+`QueryHistoryReadAll`\s+gets\s+only\s+their\s+own\s+requests\./,
+      'Requires `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll` gets only their own requests.'],
+    ['/api/v1/deployments/{deploymentId}/query-history/requests/{id}', 'get', /A\s+caller\s+whose\s+role\s+lacks\s+`QueryHistoryReadAll`\s+gets\s+only\s+their\s+own\s+requests\./,
+      'Requires `APMRead` on the deployment. A caller who has it without `QueryHistoryReadAll` can open only their own requests: another user\'s request returns `404`.'],
+    ...['', '/{id}'].map((s) => [`/api/v1/deployments/{deploymentId}/query-history/requests${s}`, 'get', /in\s+Cube\s+Cloud\s+shows/, 'in Cube shows']),
+    ['/api/v1/roles/', 'post', /sign\s+in\s+to\s+Cube\s+Platform\.\s+List\s+`UIChatUse`\s+to\s+show/, 'sign in to Cube. List `UIChatUse` there as well to show'],
+    ['/api/v1/roles/{roleId}', 'put', /signing\s+in\s+to\s+Cube\s+Platform,\s+and\s+without\s+`UIChatUse`\s+hide/, 'signing in to Cube, and without a `Global` `UIChatUse` hide'],
+    ['/api/v1/deployments/{deploymentId}/queryable-branches', 'get', /^The\s+caller's\s+own\s+dev\s+branch\s+and\s+the\s+shared\s+branches\s+that\s+are\s+active\s+now,\s+without\s+the\s+deploy\s+branch\.\s+Each\s+is\s+served\s+at\s+`<deploymentUrl>\/dev-mode\/\{name\}\/cubejs-api\/v1`,\s+with\s+the\s+name\s+not\s+URL-encoded\.\s+Requires\s+the\s+\*\*Edit\s+data\s+model\*\*\s+permission,\s+on\s+dev\s+branches\s+at\s+least\.$/,
+      "Lists the branches you can query now, for example to test a branch through the [REST (JSON) API](/reference/core-data-apis/rest-api) before you merge it: your own dev branch and the shared branches, without the deploy branch. Your dev branch is listed while you're in [development mode](/docs/data-modeling/dev-mode). A shared branch is listed while someone has it selected in Cube, or at any time once its [staging environment](/admin/deployment/environments#keep-a-staging-environment-available) is enabled.\n\nQuery a branch at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. Take `deploymentUrl` from [Get deployment](/api-reference/deployments/get-deployment).\n\nRequires **Edit data model** or **Edit data model on dev branches** on the deployment."],
+    // The exceptions are listed once, on the custom roles page.
+    ['/api/v1/roles/', 'post', /for\s+every\s+deployment\s+action\s+except\s+`DeploymentRead`,\s+`DeploymentAgentRead`,\s+`DownloadData`\s+and\s+`ChatHistoryRead`,\s+so/,
+      'for every deployment action outside the [eleven it allows at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so'],
+    ['/api/v1/roles/', 'post', /unless\s+`ownQueryHistory`\s+limits\s+it\s+to\s+the\s+holder's\s+own:/,
+      'unless `ownQueryHistory` limits it to the holder\'s own. For example, this role is scoped to one deployment:'],
+    ['/build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge', 'post',
+      /Squash-merges\s+its\s+branch\s+into\s+the\s+deploy\s+branch\s+and\s+deletes\s+the\s+branch\.\s+When\s+the\s+repository\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request\s+and\s+`openPullRequest`\s+is\s+`true`,\s+opens\s+one\s+on\s+GitHub\s+instead\s+and\s+answers\s+with\s+the\s+request\s+still\s+`open`\s+and\s+its\s+`pullRequestUrl`:\s+it\s+turns\s+`merged`\s+when\s+the\s+pull\s+request\s+lands,\s+and\s+approving\s+again\s+opens\s+no\s+second\s+one\.\s+`409`\s+when\s+it\s+is\s+not\s+open\s+or\s+has\s+no\s+branch\s+left;\s+when\s+its\s+branch\s+moved\s+past\s+`headHash`\s+\(`code:\s+"change_request_moved"`\);\s+when\s+the\s+merge\s+conflicts\s+\(`"change_request_conflicting"`\);\s+or\s+when\s+the\s+deploy\s+branch\s+moved\s+after\s+the\s+merge\s+was\s+checked\s+\(`"merge_target_moved"`:\s+review\s+again,\s+then\s+merge\)\.\s+`400`\s+when\s+the\s+deployment\s+turns\s+merging\s+off,\s+unless\s+a\s+pull\s+request\s+is\s+opened\s+instead;\s+when\s+the\s+repository\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request\s+and\s+`openPullRequest`\s+is\s+not\s+set\s+\(`"change_request_pull_request_required"`\);\s+or\s+when\s+GitHub\s+refuses\s+the\s+pull\s+request\s+\(`"change_request_pull_request_refused"`,\s+with\s+GitHub's\s+reason\s+in\s+the\s+message\)\.\s+`500`\s+when\s+Cube\s+couldn't\s+check\s+how\s+it\s+merges:\s+try\s+again\.\s*/,
+      'Squash-merges the change request\'s branch into the deploy branch and deletes the branch.\n\nWhen GitHub accepts changes to the deploy branch only through a pull request, send `openPullRequest: true` to open one instead. The response has the change request still `open`, with its `pullRequestUrl`. The change request turns `merged` when the pull request lands. Approving again opens no second pull request.\n\nErrors:\n\n- `400`: **Allow merging to this branch** is off for the deploy branch, and GitHub doesn\'t require a pull request. `openPullRequest` has no effect then: open the pull request in your Git repository.\n- `400` with `change_request_pull_request_required`: GitHub accepts changes to the deploy branch only through a pull request, and `openPullRequest` is not set.\n- `400` with `change_request_pull_request_refused`: GitHub refused the pull request. The message has GitHub\'s reason.\n- `409`: the change request is not open or has no branch left.\n- `409` with `change_request_moved`: the branch moved past `headHash`.\n- `409` with `change_request_conflicting`: the merge conflicts.\n- `409` with `merge_target_moved`: the deploy branch moved after the merge was checked. Review again, then merge.\n- `500`: Cube couldn\'t check how the change request merges. Try again.\n\n'],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
     const op = src.paths[p]?.[m];
@@ -707,6 +738,9 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   ];
   const PROP_DESCRIBE = [
     ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'rowTotalsSort', "Orders the pivot's rows by the row total of `measure`, ascending or descending by `direction`. With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. Ignored while `showRowTotals` is off, while `columns` or `rows` is empty, or when `measure` isn't in the pivot."]),
+    ...['PivotItems', 'PivotItemsInput'].map((name) => [name, 'showGroupSubtotals', 'In a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. Ignored with fewer than two `rows`.']),
+    ['QueryableBranchResponse', 'isPersonal', '`true` for the caller\'s own dev branch, `false` for a shared branch.'],
+    ['CreateDeploymentEnvironmentTokenInput', 'scopes', 'Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope Cube doesn\'t grant is left out, so check `scopes` in the response. See [`environments create-token`](/reference/cli/deployments#environments-create-token) for who gets each one. For the metadata sync token, only `meta-private` applies.'],
     ['TenantSettings', 'allowedAgentModels', 'Models agents can run on, as set under [Restricting models](/admin/ai#restricting-models). Empty when every model is allowed. Each entry is the name of a model Cube hosts, such as `claude_5_5_sonnet` or `claude-haiku-5-5`, or `byom:<id>` for one of your own models.'],
     ['TenantSettingsInput', 'allowedAgentModels', "Replaces the list of models agents can run on, with entries as in `TenantSettings`. `[]` allows every model. A model name Cube doesn't host, or one that [can't be approved](/admin/ai#limitations), returns `400`. `byom:<id>` entries aren't checked against your models. `auto` is accepted but approves nothing."],
     ['CreateDeploymentEnvironmentTokenInput', 'security_context', '[Security context](/docs/data-modeling/access-control/context) to sign into the token.'],

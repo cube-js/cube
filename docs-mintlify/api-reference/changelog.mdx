@@ -9,6 +9,25 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-24" description="v0.41.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `showGroupSubtotals` on `PivotItems` / `PivotItemsInput`: in a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. It's ignored with fewer than two `rows`.
+  - `pullRequestUrl` and `pullRequestRequired` on `ChangeRequestDetailResponse`: the GitHub pull request open from the change request's branch into the deploy branch, or the one it was merged through, and whether the deploy branch accepts changes only through a pull request.
+  - `openPullRequest` on `ApproveChangeRequestInput`, sent to [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request): when the deployment's repository accepts changes only through a pull request, opens one on GitHub. The request stays `open` with its `pullRequestUrl` and turns `merged` when the pull request lands. When GitHub refuses the pull request, it answers `400` with `code: "change_request_pull_request_refused"`. Without the field, it still answers `400` with `code: "change_request_pull_request_required"`.
+  - [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now): lists the branches the caller can query now, which are their own dev branch and the active shared branches, without the deploy branch. Each is served at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. It needs permission to edit the data model, on dev branches at least. New schemas: `QueryableBranchResponse`, `QueryableBranchesListResponse`.
+  - `QueryHistoryReadAll` role action, and `ownQueryHistory` on `RoleCreateBody` and `RoleUpdateBody` ([`POST /api/v1/roles`](/api-reference/roles/create-a-custom-role), [`PUT /api/v1/roles/{roleId}`](/api-reference/roles/update-a-custom-role)): limit a role with `APMRead` to its holder's own queries in Query History. Send `ownQueryHistory: true` with `policies` that grant `APMRead` without `QueryHistoryReadAll`.
+    - When a role is created without `ownQueryHistory: true`, `QueryHistoryReadAll` is added to its policies with `APMRead`. An update that omits the field keeps the limit on a role that already has it.
+    - `ownQueryHistory: true` with no policy to limit answers `400`, and so does an update that sends `ownQueryHistory` without `policies`.
+  - `UIChatUse` role action: shows a role's holders the AI chat in the UI. A role without it can still use AI through MCP and the Chat API.
+
+  ### Changed
+
+  - [`POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens`](/api-reference/environments/create-deployment-environment-token) now signs `dev-token` when `scopes` lists it. The Cube runtime requires that scope on its `/cubejs-system/v1` routes, the ones that list and build pre-aggregations included. Getting the scope takes deployment edit access plus permission to edit the data model or manage deployments; where role-based access control is off, only admins get it. A caller without that access gets a token without the scope: check `scopes` in the response. The token also reveals hidden data model members and generated SQL, so request it only when you need it. `tokens-for-meta-sync` never signs it.
+  - **BREAKING:** `POST /api/v1/roles` and `PUT /api/v1/roles/{roleId}` save a role with the AI chat in the UI turned off when the `policies` sent don't grant `UIChatUse` in a `Global` policy. To keep the chat, add `UIChatUse` next to `SignIn`. Roles saved earlier keep the chat, and reading one returns the action.
+  - [`GET /api/v1/deployments/{deploymentId}/query-history/requests`](/api-reference/query-history/list-query-history-requests) and [`GET …/query-history/requests/{id}`](/api-reference/query-history/get-a-query-history-request) return only the caller's own requests when their role has `APMRead` without `QueryHistoryReadAll`. Existing roles with `APMRead` keep access to every request.
+</Update>
+
 <Update label="2026-12-23" description="v0.40.0" tags={["Added","Changed","Deprecated","Fixed"]}>
   ### Added
 

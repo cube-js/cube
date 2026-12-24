@@ -923,7 +923,8 @@
                   "GET /api/v1/deployments/{deploymentId}/environments",
                   "GET /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
                   "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
-                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync"
+                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync",
+                  "GET /api/v1/deployments/{deploymentId}/queryable-branches"
                 ]
               },
               {
