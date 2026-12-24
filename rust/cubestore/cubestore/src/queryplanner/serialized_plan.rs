@@ -25,7 +25,9 @@ use datafusion::common::TableReference;
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::datasource::DefaultTableSource;
 use datafusion::error::DataFusionError;
-use datafusion::logical_expr::expr::{BinaryExpr, Exists, InSubquery};
+use datafusion::logical_expr::expr::{BinaryExpr, Exists, InSubquery, ScalarFunction};
+use datafusion::logical_expr::expr_rewriter::NamePreserver;
+use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
 use datafusion::logical_expr::Expr;
 use datafusion::logical_expr::{
     Aggregate, Distinct, DistinctOn, EmptyRelation, Extension, Filter, Join, Limit, LogicalPlan,
@@ -38,6 +40,39 @@ use datafusion_proto::logical_plan::LogicalExtensionCodec;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
+
+/// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, as DataFusion's optimizer does.
+///
+/// DataFusion 55 can't execute them any more. A router on an older version still sends them, while
+/// a cluster is being upgraded, and workers don't optimize the plans they get.
+fn expand_functions_without_execution(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let context = SimplifyContext::default();
+    let expanded = plan.transform_up_with_subqueries(|node| {
+        let names = NamePreserver::new(&node);
+        node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let expanded = expr.transform_up(|expr| match expr {
+                Expr::ScalarFunction(ScalarFunction { func, args })
+                    if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
+                {
+                    Ok(match func.simplify(args, &context)? {
+                        ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
+                        ExprSimplifyResult::Original(args) => {
+                            Transformed::no(Expr::ScalarFunction(ScalarFunction { func, args }))
+                        }
+                    })
+                }
+                expr => Ok(Transformed::no(expr)),
+            })?;
+            Ok(if expanded.transformed {
+                expanded.update_data(|expr| name.restore(expr))
+            } else {
+                expanded
+            })
+        })
+    })?;
+    Ok(expanded.data)
+}
 
 /// The plan nests subqueries as deep as the whole budget allows, so it is over budget whatever
 /// its exact depth is.
@@ -1263,7 +1298,7 @@ impl SerializedPlan {
                 }),
             },
         )?;
-        Ok(logical_plan)
+        Ok(expand_functions_without_execution(logical_plan)?)
     }
 
     pub fn trace_obj(&self) -> Option<String> {
@@ -1591,6 +1626,7 @@ pub enum SerializedTableProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::functions_aggregate::expr_fn::sum;
     use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
 
     use crate::config::DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT;
@@ -1668,6 +1704,59 @@ mod tests {
             HashMap::new(),
             crate::queryplanner::metadata_cache::NoopParquetMetadataCache::new(),
         )?)
+    }
+
+    /// The plan an older router sends: unlike the ones planned here, it still calls the functions.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_that_need_expanding() {
+        use datafusion::common::ScalarValue;
+        use datafusion::functions::core::expr_fn::{coalesce, nvl, nvl2};
+        let row = |a: Option<i64>, b: i64| vec![lit(ScalarValue::Int64(a)), lit(b)];
+        let plan = LogicalPlanBuilder::values(vec![row(None, 1), row(Some(5), 2), row(None, 9)])
+            .unwrap()
+            .filter(coalesce(vec![col("column1"), col("column2")]).lt(lit(9i64)))
+            .unwrap()
+            .aggregate(
+                vec![coalesce(vec![
+                    col("column1"),
+                    nvl(col("column1"), lit(7i64)),
+                ])],
+                vec![sum(nvl2(col("column1"), col("column2"), lit(100i64)))],
+            )
+            .unwrap()
+            .sort(vec![
+                col("sum(nvl2(column1,column2,Int64(100)))").sort(true, false)
+            ])
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(&decoded, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        let rows = datafusion::arrow::util::pretty::pretty_format_batches(&batches)
+            .unwrap()
+            .to_string();
+        let rows = rows.lines().skip(3).collect::<Vec<_>>();
+        let values = |line: &str| {
+            line.split(|c: char| !c.is_ascii_digit())
+                .filter_map(|v| v.parse::<i64>().ok())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(values(rows[0]), vec![5, 2]);
+        assert_eq!(values(rows[1]), vec![7, 100]);
     }
 
     /// A plan of exactly the budget is served all the way through the roundtrip. The boundary is
