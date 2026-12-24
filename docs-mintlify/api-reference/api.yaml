@@ -4193,9 +4193,10 @@ paths:
           API requests to the deployment, newest first. Covers the deployment's production API
           requests that queried data (REST, GraphQL, SQL and WebSocket), as the Query History page
           in Cube Cloud shows them; requests to development branches and metadata calls are left
-          out. How far back it reaches is the deployment's Query History retention. Filters combine
-          with AND. A page holds up to 200 requests (100 by default). An `endCursor` keeps its first
-          page's filters: with `after`, the other filters are ignored. Open a request with `GET
+          out. A caller whose role lacks `QueryHistoryReadAll` gets only their own requests. How far
+          back it reaches is the deployment's Query History retention. Filters combine with AND. A
+          page holds up to 200 requests (100 by default). An `endCursor` keeps its first page's
+          filters: with `after`, the other filters are ignored. Open a request with `GET
           …/query-history/requests/{id}` to see the SQL it generated.
   /api/v1/deployments/{deploymentId}/query-history/requests/{id}:
     get:
@@ -4227,8 +4228,47 @@ paths:
           One API request with the SQL it generated, to the data source and to Cube Store, and how
           long each query waited and ran. Covers the deployment's production API requests that
           queried data (REST, GraphQL, SQL and WebSocket), as the Query History page in Cube Cloud
-          shows them; requests to development branches and metadata calls are left out. How far back
-          it reaches is the deployment's Query History retention.
+          shows them; requests to development branches and metadata calls are left out. A caller
+          whose role lacks `QueryHistoryReadAll` gets only their own requests. How far back it
+          reaches is the deployment's Query History retention.
+  /api/v1/deployments/{deploymentId}/queryable-branches:
+    get:
+      operationId: listQueryableBranches
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryableBranchesListResponse'
+          description: ''
+      summary: List the branches the caller can query now
+      tags:
+        - Environments
+      x-mint:
+        content: >-
+          The caller's own dev branch and the shared branches that are active now, without the
+          deploy branch. Each is served at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the
+          name not URL-encoded. Requires the **Edit data model** permission, on dev branches at
+          least.
   /api/v1/deployments/{deploymentId}/report-deliveries:
     get:
       operationId: getReportDeliveries
@@ -8846,7 +8886,8 @@ paths:
         '400':
           description: >-
             The name is one of the built-in role names, or a policy grants no action, names no
-            resource, or scopes a `Deployment` to something that is not a deployment id.
+            resource, or scopes a `Deployment` to something that is not a deployment id, or
+            `ownQueryHistory: true` has no policy to limit.
         '409':
           description: A role with that name already exists.
       summary: Create a custom role
@@ -8864,13 +8905,14 @@ paths:
 
           To scope the role to specific deployments, send a `Deployment` policy whose `resources`
           are the deployment ids as strings. A role usually also needs a `Global` policy naming the
-          holder's license tier — `AIBIView`, `AIBIExplore` or `AIBIDevelop` — which is what the
-          console calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent
-          without it does not let its holders sign in to the console. Pick a tier that covers the
-          deployment actions you grant: the console forces Developer (`AIBIDevelop`) for every
-          deployment action except `DeploymentRead`, `DeploymentAgentRead`, `DownloadData` and
-          `ChatHistoryRead`, so a lower tier here produces a role its role builder would not have
-          let you save:
+          holder's license tier — `AIBIView`, `AIBIExplore` or `AIBIDevelop` — which is what the UI
+          calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
+          it does not let its holders sign in to Cube Platform. List `UIChatUse` to show them the AI
+          chat in the UI. Pick a tier that covers the deployment actions you grant: the UI forces
+          Developer (`AIBIDevelop`) for every deployment action except `DeploymentRead`,
+          `DeploymentAgentRead`, `DownloadData` and `ChatHistoryRead`, so a lower tier here produces
+          a role its role builder would not have let you save. `APMRead` opens Query History with
+          every user's queries, unless `ownQueryHistory` limits it to the holder's own:
 
 
           ```json
@@ -8880,7 +8922,7 @@ paths:
             "policies": [
               {
                 "resourceType": "Global",
-                "actions": ["AIBIDevelop", "SignIn"],
+                "actions": ["AIBIDevelop", "SignIn", "UIChatUse"],
                 "resources": ["All"]
               },
               {
@@ -8899,9 +8941,9 @@ paths:
           gets the deployment grants and still cannot use the product. That is deliberate — a user
           holds the union of their roles, so a role that only adds a deployment scope beside another
           role carrying the tier is valid — but it means nothing warns you. Omit the `Global` policy
-          only when some other role supplies the tier. Note the console does require one on every
-          role it writes, so a role created here without a tier shows an unset Base Role when opened
-          in the role builder.
+          only when some other role supplies the tier. Note the UI does require one on every role it
+          writes, so a role created here without a tier shows an unset Base Role when opened in the
+          role builder.
 
 
           Use `["All"]` as `resources` to cover every deployment, and `"All"` as the single action
@@ -9000,7 +9042,8 @@ paths:
         '400':
           description: >-
             `name` or `policies` was `null`, the new name is one of the built-in role names, or a
-            policy is not a valid one.
+            policy is not a valid one, or `ownQueryHistory` was sent without `policies` or, when
+            `true`, with none to limit.
         '404':
           description: No custom role has that id.
         '409':
@@ -9017,8 +9060,9 @@ paths:
           Updates the fields present in the body and leaves the rest alone. Sending `policies`
           replaces the role's policies outright, so read the role first if you mean to add one
           rather than start over. Policies sent without a `Global` `SignIn` stop the role's holders
-          signing in to the console. Renaming to a name another role already holds answers `409`.
-          Built-in roles cannot be updated.
+          signing in to Cube Platform, and without `UIChatUse` hide the AI chat in the UI.
+          `ownQueryHistory` says whether `APMRead` shows only the holder's own queries. Renaming to
+          a name another role already holds answers `409`. Built-in roles cannot be updated.
 
 
           An API key scoped to specific deployments answers `403` here.
@@ -9805,15 +9849,21 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges its branch into the deploy branch and deletes the branch. `409` when it is
-          not open or has no branch left; when its branch moved past `headHash` (`code:
-          "change_request_moved"`); when the merge conflicts (`"change_request_conflicting"`); or
-          when the deploy branch moved after the merge was checked (`"merge_target_moved"`: review
-          again, then merge). `400` when the deployment turns merging off, or when its repository
-          accepts changes only through a pull request (`"change_request_pull_request_required"`).
-          `500` when Cube couldn't check how it merges: try again. Only requests of automations the
-          caller owns, or every one for admins and roles granting `AutomationsManage` on the
-          deployment; others get `404`.
+          Squash-merges its branch into the deploy branch and deletes the branch. When the
+          repository accepts changes only through a pull request and `openPullRequest` is `true`,
+          opens one on GitHub instead and answers with the request still `open` and its
+          `pullRequestUrl`: it turns `merged` when the pull request lands, and approving again opens
+          no second one. `409` when it is not open or has no branch left; when its branch moved past
+          `headHash` (`code: "change_request_moved"`); when the merge conflicts
+          (`"change_request_conflicting"`); or when the deploy branch moved after the merge was
+          checked (`"merge_target_moved"`: review again, then merge). `400` when the deployment
+          turns merging off, unless a pull request is opened instead; when the repository accepts
+          changes only through a pull request and `openPullRequest` is not set
+          (`"change_request_pull_request_required"`); or when GitHub refuses the pull request
+          (`"change_request_pull_request_refused"`, with GitHub's reason in the message). `500` when
+          Cube couldn't check how it merges: try again. Only requests of automations the caller
+          owns, or every one for admins and roles granting `AutomationsManage` on the deployment;
+          others get `404`.
   /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts:
     get:
       operationId: getConflicts
@@ -11111,6 +11161,14 @@ components:
           description: The latest revision's `headHash`, as reviewed. `409` when the branch has moved past it.
           minLength: 1
           type: string
+        openPullRequest:
+          default: false
+          description: >-
+            When the deploy branch accepts changes only through a pull request, open one on GitHub,
+            or link the one already open, instead of refusing.
+          oneOf:
+            - type: boolean
+            - type: 'null'
       required:
         - headHash
       type: object
@@ -12743,6 +12801,19 @@ components:
         number:
           description: Shown as `#12`; the API takes it in place of the UUID.
           type: integer
+        pullRequestRequired:
+          description: >-
+            Whether the deploy branch accepts changes only through a pull request, so approving with
+            `openPullRequest` opens one instead of merging. Also `true` when GitHub did not say but
+            `pullRequestUrl` is set. `false` when the request is not open.
+          type: boolean
+        pullRequestUrl:
+          description: >-
+            The GitHub pull request open from its branch into the deploy branch, or the one it was
+            merged through.
+          oneOf:
+            - type: string
+            - type: 'null'
         resolvedByUserId:
           description: Who merged or closed it; null when it ended on its own.
           oneOf:
@@ -12771,6 +12842,7 @@ components:
           type: string
       required:
         - revisions
+        - pullRequestRequired
         - uuid
         - number
         - title
@@ -19506,6 +19578,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        showGroupSubtotals:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         showRowTotals:
           oneOf:
             - type: boolean
@@ -19571,6 +19647,10 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+        showGroupSubtotals:
+          oneOf:
+            - type: boolean
+            - type: 'null'
         showRowTotals:
           oneOf:
             - type: boolean
@@ -19617,6 +19697,7 @@ components:
               - All
               - DeploymentsManage
               - SignIn
+              - UIChatUse
               - SendEmailToSelf
               - SendEmailToWorkspaceMembers
               - DeploymentCreate
@@ -19630,6 +19711,7 @@ components:
               - SchemaUpdate
               - SchemaUpdateDevBranches
               - APMRead
+              - QueryHistoryReadAll
               - ChatHistoryRead
               - PreAggregationRead
               - PreAggregationBuild
@@ -20200,6 +20282,29 @@ components:
         - dataSource
         - cubeStore
       type: string
+    QueryableBranchResponse:
+      properties:
+        isPersonal:
+          type: boolean
+        name:
+          type: string
+      required:
+        - name
+        - isPersonal
+      type: object
+    QueryableBranchesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/QueryableBranchResponse'
+          type: array
+        pageInfo:
+          oneOf:
+            - $ref: '#/components/schemas/PageInfo'
+            - type: 'null'
+      required:
+        - items
+      type: object
     RecordInstructionsCheckInput:
       properties:
         instructionsHash:
@@ -21230,6 +21335,12 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        ownQueryHistory:
+          description: >-
+            Set to `true` to let a policy with `APMRead` and without `QueryHistoryReadAll` show only
+            the holder's own queries in Query History. Otherwise `QueryHistoryReadAll` is added to
+            it.
+          type: boolean
         policies:
           description: >-
             What the role grants. Scope a policy to specific deployments by setting `resourceType`
@@ -21296,6 +21407,13 @@ components:
           maxLength: 255
           minLength: 1
           type: string
+        ownQueryHistory:
+          description: >-
+            Applies to the `policies` sent. `true` lets a policy with `APMRead` and without
+            `QueryHistoryReadAll` show only the holder's own queries; `false` adds
+            `QueryHistoryReadAll` to it. Omitted, a role that already limits Query History this way
+            keeps the policies as sent, and any other role gets `QueryHistoryReadAll`.
+          type: boolean
         policies:
           description: >-
             Replaces the role's policies outright when present — there is no per-policy merge. Omit
@@ -21314,6 +21432,7 @@ components:
               - All
               - DeploymentsManage
               - SignIn
+              - UIChatUse
               - SendEmailToSelf
               - SendEmailToWorkspaceMembers
               - DeploymentCreate
@@ -21327,6 +21446,7 @@ components:
               - SchemaUpdate
               - SchemaUpdateDevBranches
               - APMRead
+              - QueryHistoryReadAll
               - ChatHistoryRead
               - PreAggregationRead
               - PreAggregationBuild
