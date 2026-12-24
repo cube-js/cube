@@ -21,8 +21,10 @@ save, commit and publish your changes.
 
 ## Edit files
 
-The file list on the left shows the files of the data model on the current branch.
-Click a file to open it in a tab of the editor.
+On **Files**, the list on the left shows the files of the data model on the current
+branch, and marks the ones the branch added (**A**), changed (**M**) or deleted (**D**).
+Click a file to open it in a tab of the editor, or a deleted file to see its diff. If the
+IDE opens on [**Changes**](#reviewing-changes), click **Files** above the list first.
 
 {/* TODO: screenshot — IDE in development mode with the file list, the Search files field, the + menu, the file menu of a YAML file open (Jinja preview, Rename, Move, Delete) and two editor tabs */}
 
@@ -82,8 +84,8 @@ their queries under it.
 ## Review the agent's edits
 
 When the Semantic Model Agent changes files, the file it edited shows **View changes**,
-**Reject** and **Accept**. **View changes** shows the file's diff in the [**Changes**
-view](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores the file as it was
+**Reject** and **Accept**. **View changes** shows the file's diff on the [**Changes**
+tab](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores the file as it was
 before the edit. While the agent is editing, the files are read-only.
 
 <Frame>
@@ -99,12 +101,20 @@ Click **Next file** to go to the next file you haven't reviewed.
 
 ## Review changes {#reviewing-changes}
 
-Review a branch's changes before you commit or merge them. Switch the editor from
-**Files** to **Changes**: the list shows every changed file, and a card for each file
-shows its diff. If the branch can be compared with more than one branch, pick the base
-in **Compare with**.
+Review a branch's changes before you commit or merge them. Click **Changes** above the
+file list: the list shows every changed file, and a card for each file shows its diff. The
+IDE opens on this tab when the branch has changes, unless you follow a link to a file. If
+the branch can be compared with more than one branch, pick the base in **Compare with**.
 
-{/* TODO: screenshot — Changes view with the file list (Not viewed filter, Show as list and Show as tree), the compare menu, Collapse all, Side by side and Unified, and a file card with Copy path, Viewed and Reset changes */}
+{/* TODO: video — reviewing a branch's changes in the IDE (GTM-426) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12ac236-22ff-4239-be2d-eeebdeaf8634/-/format/auto/-/quality/smart/review-changes-light.png" alt="Changes tab in the IDE with the Changes · 3 to review button in the top bar, the compare menu, the Viewed 1 of 4 count, the Not viewed list of files, and file cards with Open in editor, Reset changes and Viewed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d284bc1f-0efa-4ba8-a575-6474ca56374e/-/format/auto/-/quality/smart/review-changes-dark.png" alt="Changes tab in the IDE with the Changes · 3 to review button in the top bar, the compare menu, the Viewed 1 of 4 count, the Not viewed list of files, and file cards with Open in editor, Reset changes and Viewed" />
+</Frame>
+
+To edit a file you're reviewing, click **Open in editor** on its card. The file opens on
+**Files**, at its first change. Deleted files don't have this button.
 
 To narrow the diff, use the menu next to **Changes**:
 
@@ -116,10 +126,13 @@ To change how the view looks, use **Show as list** or **Show as tree** above the
 list, and **Side by side** or **Unified** above the diffs. **Collapse all** folds every
 card, and **Copy path** on a card copies the file's path.
 
-To keep track of what you have reviewed, select **Viewed** on a file card. The card
-folds, and the file moves from the **Not viewed** list to the collapsed **Viewed** group
-below it. To see every file in one list, pick **All files** above the list. Viewed marks
-are personal: each user has their own on each branch.
+To keep track of what you have reviewed, select **Viewed** on a file card. The card folds,
+and the count above the diffs goes up, e.g., to **Viewed 1 of 4**. The count always covers
+the whole branch, even when you narrow the diff. You can see it on **Files** too. Viewed
+marks are personal: each user has their own on each branch.
+
+To list only the files you have left, open the menu above the list and pick **Not
+viewed**. Viewed files move to the collapsed **Viewed** group below the list.
 
 If a viewed file changes again, it shows **Changed since viewed** and returns to **Not
 viewed**. Its card shows only the changes since you viewed it. Click **Show all changes**
@@ -131,8 +144,10 @@ development mode, when you compare with the parent branch. The file goes back to
 is on the parent branch: unsaved edits are dropped, and a file the branch added is
 deleted. If the file has unsaved edits, confirm with **Revert**.
 
-To review changes from another page, click **Changes** in the top bar. It opens the same
-view in a dialog.
+To open the changes from any page, click **Changes** in the top bar. In the IDE, the button
+takes you to the **Changes** tab and shows how many files you have left, e.g., **Changes ·
+3 to review**. On other pages, it opens a dialog, where you can review files and mark them
+as viewed, but not edit or reset them.
 
 ## Work with Git branches {#git-integration}
 
@@ -235,11 +250,11 @@ In the **Generate data model** dialog, go through the steps:
 
 You can generate files for tables that already have cubes. Cube then keeps the
 current content of each file in a copy with `.backup` added to its name. Review the
-result in the [**Changes** view](#reviewing-changes):
+result on the [**Changes** tab](#reviewing-changes):
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b6396339-6c06-4f96-91b8-ba73f4181a1e/-/format/auto/-/quality/smart/changes-after-generation-light.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bdf3f412-f131-4b38-9783-3749b141fa8d/-/format/auto/-/quality/smart/changes-after-generation-dark.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy and the start of the diff" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9b9f59ec-291f-434d-b6a7-77ff3c62d65d/-/format/auto/-/quality/smart/changes-after-generation-light.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy, the Viewed 0 of 2 count and the start of the diff" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8f9c42a3-5a2a-47c3-a3b6-e228d115b7f6/-/format/auto/-/quality/smart/changes-after-generation-dark.png" alt="Changes tab with a regenerated orders.yml file, its orders.yml.backup copy, the Viewed 0 of 2 count and the start of the diff" />
 </Frame>
 
 ## Limitations
