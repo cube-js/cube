@@ -299,6 +299,11 @@ Taking over changes only the owner. After you take over:
   [**Review requested** or **Dashboard published**](/docs/explore-analyze/automations/create#choose-a-trigger).
   An event on a dashboard you can't open doesn't start a run.
 - **Check that you have Access AI agents** if the automation runs an agent.
+- **Check that your
+  [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user)
+  cover the people it emails**, if the agent sends the emails, as it does for a
+  [metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
+  The emails can include any data that you can see.
 - **Connect your Google account** if the automation writes to Google Sheets.
   Every run uses the
   [owner's Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account),

@@ -151,7 +151,15 @@ as `other`.
 
 On the **User** filter, pick **Me** for your own queries, or find another user
 of your account with **Search users**. Queries made with an API key or a custom
-token have no Cube user, so they show only under **Any**.
+token usually have no Cube user, so they show only under **Any**. When a key acts
+as a Cube user, the queries show under that user:
+
+- For an MCP client that [connects with an API key][ref-mcp-api-key], it's the
+  key's owner, unless the client acts as another user.
+- For an embed session from [Generate Session][ref-generate-session], and for the
+  [Chat API with an API key][ref-chat-api-key], it's the user in `internalId`.
+- For a token from [Deployment token][ref-deployment-token], it's the owner of the
+  key that requested it.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/query-history/filters-v2-light.png" alt="Query History filters with the User filter open, listing Any, Me and other users of the account under the Search users field" />
@@ -435,9 +443,13 @@ returns `400`, and a request older than it returns `404`.
 [ref-explore]: /docs/explore-analyze/explore
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-automations]: /docs/explore-analyze/automations
+[ref-mcp-api-key]: /docs/integrations/mcp-server/api-keys
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
+[ref-chat-api-key]: /reference/embed-apis/chat-api#api-key-authentication
+[ref-generate-session]: /reference/embed-apis/generate-session
+[ref-deployment-token]: /api-reference/deployments/deployment-token
 [ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries
 [ref-testing-security-context]: /docs/explore-analyze/workbooks/security-context

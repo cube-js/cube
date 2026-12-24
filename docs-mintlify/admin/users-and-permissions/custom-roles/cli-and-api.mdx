@@ -165,8 +165,10 @@ The API takes a flat list of policies instead of the role builder's cards:
 The API checks the request, not the role builder's rules:
 
 - **Base role:** not required. A role with no Base role is valid beside another
-  role that carries one. A user who gets no tier from any of their roles can't
-  view dashboards shared with them or chat with the agent in Cube.
+  role that carries one. If users [choose a role at
+  sign-in][ref-sso-role-selection], give every role a Base role, because only the
+  role in use counts. A user with no tier can't view dashboards shared with them
+  or chat with the agent in Cube.
 - **Tier:** not checked against the actions when you save the role. A lower
   tier gates features but not most of the actions a policy grants (see [Base
   role][ref-base-role]). Send `AIBIDevelop` when the role
@@ -262,6 +264,7 @@ in [What the API checks](#what-the-api-checks). This example sets it to Explorer
 [ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
 [ref-api-create-user]: /api-reference/users-admin/create-user
 [ref-user-groups]: /admin/users-and-permissions/user-groups
+[ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 [ref-built-in-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-api-regions]: /api-reference/regions/list-regions
 [ref-api-create-deployment]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build

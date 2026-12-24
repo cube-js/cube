@@ -26,12 +26,12 @@ automations you can see, or only **My automations**. Type in **Find
 automations…** to search by name or description.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/33d39d77-86f3-4f5c-89e0-b761d916ba8f/-/format/auto/-/quality/smart/automations-list-light.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9ece250-af4d-435c-a5c7-daf882fe725d/-/format/auto/-/quality/smart/automations-list-dark.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/33d39d77-86f3-4f5c-89e0-b761d916ba8f/-/format/auto/-/quality/smart/automations-list-light.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run, Trigger and Owner columns" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9ece250-af4d-435c-a5c7-daf882fe725d/-/format/auto/-/quality/smart/automations-list-dark.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run, Trigger and Owner columns" />
 </Frame>
 
-Check each row for the automation's next run, its last result, and changes
-waiting for your review:
+Check each row for the automation's next run, its last result, changes waiting
+for your review, and its owner:
 
 - **Next run** shows when a scheduled automation runs next, or a **Paused**,
   **Draft**, **Done** or **Missed** tag. **Needs attention** means that the last
@@ -45,6 +45,10 @@ waiting for your review:
 - **Change requests** shows **To review** when the automation has a
   [change request](/docs/explore-analyze/automations/review-changes) waiting.
   Select it to see the automation's open change requests.
+- **Owner** shows whose automation it is. If there's no name, the owner was
+  deactivated or deleted, and the automation no longer runs on its trigger. To get
+  it running again, someone with **Manage all automations** can
+  [take it over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation).
 
 **Done** and **Missed** appear only on an automation set to
 [**Run once**](/docs/explore-analyze/automations/create#run-once):
@@ -116,7 +120,7 @@ You need **Create automations** on the deployment to set up an automation.
 [take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
 anyone's automation, stop its runs, and open the details of those runs. With
 only **View all automations**, you see the list of runs of someone else's
-automation but can't open them. Administrators grant these permissions in
+automation but can't open them. Admins grant these permissions in
 [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
 
 Runs started by a schedule, an event in Cube, or a webhook use the owner's

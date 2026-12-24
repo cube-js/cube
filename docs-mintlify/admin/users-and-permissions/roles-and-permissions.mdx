@@ -20,8 +20,10 @@ SCIM][ref-sso-roles]). When no built-in role fits,
 create a [custom role][ref-custom-roles] with exactly the permissions a user
 needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
-Each active user counts as one seat, at the highest tier among their roles.
-Admins count as Developer seats (see [How are seats counted?][ref-seats]).
+If your account is billed by seat, each user takes one seat, at the highest tier
+among their roles, even before they first sign in. Admins take Developer seats.
+See [How are seats counted?][ref-seats] for the exceptions and for who doesn't
+take a seat.
 
 ## Permissions matrix
 
@@ -133,7 +135,7 @@ account:
 | Viewer | `-6` | `AIBIViewer` |
 
 You can't assign **Admin** by ID: `PUT /api/v1/roles/{roleId}/users/{userId}`
-answers `404` for it. Make a user an admin with the `isAdmin` flag of [Update
+returns `404`. Make a user an admin with the `isAdmin` flag of [Update
 user][ref-api-update-user], or through a [group][ref-groups-roles].
 
 Some users hold Developer under the ID `-1`. When you change a user's role in
@@ -148,9 +150,10 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 </Note>
 
-Roles add up, so giving a user a custom role doesn't take away what their
-built-in role grants. Before you remove the built-in role, check that the custom
-role has everything else the user needs: see [what the built-in roles
+Unless users [choose a role at sign-in][ref-sso-role-selection], roles add up, so
+giving a user a custom role doesn't take away what their built-in role grants.
+Before you remove the built-in role, check that the custom role has everything
+else the user needs: see [what the built-in roles
 grant][ref-custom-roles-base-role].
 
 To move many users from Explorer to a custom role with a script, assign the
@@ -223,6 +226,7 @@ deployments**: a key limited to specific deployments gets `403`.
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
 [ref-sso-roles]: /admin/sso#advanced-settings
+[ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-assign-custom-role]: /admin/users-and-permissions/custom-roles#assigning-roles-to-users
 [ref-support]: /admin/account-billing/support

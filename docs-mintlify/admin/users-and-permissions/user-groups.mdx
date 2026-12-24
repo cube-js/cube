@@ -9,7 +9,7 @@ manage access for a team once instead of for each user:
 - [Access policies][ref-dap] in your data model decide which rows and members
   each group can see, for [row-level security][ref-rls].
 - You can [share][ref-sharing] workbooks, dashboards and folders with a group,
-  and send [dashboard deliveries][ref-deliveries] to it.
+  and email dashboards to it with an [automation][ref-automations].
 - [Agent rules][ref-agent-rules] can apply to a group.
 - You can [assign roles](#assign-roles-to-a-group) to a group.
 
@@ -66,13 +66,31 @@ Send `displayName` to [Create group][ref-api-scim-create].
 
 You can't rename a group in the app. Instead, [create a group](#create-a-group)
 with the new name, move the members to it, and give it the old group's roles.
-Then point the access policies, shares, deliveries and agent rules that use the
-old group at the new one.
+Then point the access policies, shares, automations and agent rules that use the
+old group at the new one. If the old group has [start pages](#start-pages), add
+the new group to the same team spaces, then set its start pages there.
+
+Only its owner can edit an automation, so ask the owner to change the group, or
+[take the automation over][ref-take-over] first. You can't edit existing
+[dashboard deliveries and alerts][ref-deliveries], so
+[replace][ref-replace-delivery] the ones that go to the old group with
+automations. The cards of deliveries and alerts don't show which groups they go
+to, so ask the group's members which dashboards and alerts they get by email.
+
+You can't edit [scheduled tasks][ref-existing-tasks] either. Open each one under
+**Scheduled → Tasks** to see its recipients, and [replace][ref-replace-task] the
+ones that notify the old group with automations.
 
 The CLI and the API can rename the group itself, with the same requirements as
-for [creating one](#create-a-group). The group keeps its members, roles, shares
-and deliveries. Access policies and agent rules refer to a group by its name, so
-change the name there too.
+for [creating one](#create-a-group). The group keeps its members, roles and
+shares. Existing deliveries, alerts and scheduled tasks still reach it, and so do
+[automations that run without AI][ref-automation-templates], such as **Deliver a
+dashboard**.
+
+Access policies, agent rules and the instructions of automations that the agent
+carries out, such as metric alerts, refer to a group by its name. Change the
+name there too. For an automation you don't own, ask its owner to change it, or
+[take it over][ref-take-over] first.
 
 <Tabs>
   <Tab title="CLI">
@@ -95,9 +113,9 @@ group][ref-api-scim-patch].
   </Tab>
 </Tabs>
 
-If your identity provider renames a group in Cube, change the name in access
-policies and agent rules as well. If the group is listed in [**Map roles by
-group**][ref-sso-advanced], change it there too.
+If your identity provider renames a group in Cube, change the name in the same
+places. If the group is listed in [**Map roles by group**][ref-sso-advanced],
+change it there too.
 
 ## Add and remove members
 
@@ -177,8 +195,9 @@ Removing a role from the group takes it away from every member at once.
   />
 </Frame>
 
-Roles only add permissions: there is no order between them and no way to deny
-a permission. A Viewer who belongs to a group with the Developer role holds
+Roles only add permissions, unless users [choose a role at
+sign-in][ref-sso-role-selection]. There is no order between roles and no way to
+deny a permission. A Viewer who belongs to a group with the Developer role holds
 both roles, so they can do everything a Developer can. The same goes for Admin:
 anyone who can edit a group's roles can make its members admins.
 
@@ -213,9 +232,13 @@ groups](#system-groups) have no start page.
 You can delete a group only after you remove all of its members. On the
 group's page, click **Delete group** under **Danger zone** and confirm.
 
+{/* TODO: screenshot — Danger zone of a group's page with the Delete group button */}
+
 On **Admin → Groups**, you can also delete a group with **Delete** in its row's
 menu, or check several groups and click **Delete**. Cube skips the groups that
 still have members.
+
+{/* TODO: screenshot — User groups page with two groups checked and the Delete button */}
 
 Unlike the UI, the CLI and the API delete a group that still has members. The
 users stay in Cube and only leave the group.
@@ -254,13 +277,20 @@ dashboards with all embedded users.
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-rls]: /docs/data-modeling/access-control/row-level-security
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
+[ref-automations]: /docs/explore-analyze/automations/create
+[ref-automation-templates]: /docs/explore-analyze/automations/create#start-from-a-template
+[ref-take-over]: /docs/explore-analyze/automations/monitor-runs#take-over-an-automation
 [ref-deliveries]: /docs/explore-analyze/dashboard-deliveries
+[ref-replace-delivery]: /docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation
+[ref-replace-task]: /docs/explore-analyze/dashboard-deliveries#replace-a-task
+[ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-agent-rules]: /admin/ai/rules
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-user-settings]: /admin/users-and-permissions/manage-users#edit-a-user’s-settings
 [ref-okta-scim]: /admin/sso/okta/scim
 [ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-sso-advanced]: /admin/sso#advanced-settings
+[ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 [ref-embedding]: /embedding/iframe/auth/signed
 [ref-default-dashboards]: /embedding/iframe/creator-mode#default-dashboards
 [ref-cli-scim]: /reference/cli/users-and-access#scim
