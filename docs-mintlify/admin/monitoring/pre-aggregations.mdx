@@ -195,6 +195,30 @@ unused production tables. See
 [Deployment environments → Pre-aggregations][ref-environments-preaggs] before
 building large pre-aggregations from a branch.
 
+### Build a large pre-aggregation
+
+Start the build of a large pre-aggregation with **Build all** or **Build N
+selected**, not with a query. A large pre-aggregation usually has many
+partitions, and most of them wait in the queue. When a query starts the builds
+and then stops, for example because someone closes the dashboard, Cube cancels
+the builds that still wait. Builds that you start with these buttons don't
+depend on a query.
+
+Cube also cancels a build that has waited in the queue for an hour. If your
+partitions take longer than that to get their turn, build fewer at a time with
+**Build N selected**.
+
+Starting builds yourself matters most where no scheduled refresh does it for
+you. Such an environment can also suspend, and its builds stop with it:
+
+- **Staging and development environments** [suspend][ref-environments] when they
+  get no requests for a while. Keep the pre-aggregation's page open until the
+  builds finish. Before you build there, check [how a build from a branch affects
+  production][ref-environments-preaggs].
+- **A Shared deployment** can [auto-suspend][ref-auto-suspension] in production
+  too. See [what counts as activity][ref-auto-suspension-activity] to keep it
+  running.
+
 ### Restart a stuck build
 
 To restart a build that is stuck, build its partition again and click **Cancel
@@ -219,7 +243,7 @@ Click a partition's name on the **Partitions** tab to open its page. The page
 has three tabs:
 
 - **Builds** lists the builds of this partition. Pick a time range of up to the
-  last 24 hours, and click a build to see its [details](#read-a-builds-details).
+  last 24 hours, and click a build to see its [details](#read-build-details).
 - **SQL** shows the SQL query that builds the partition, to copy and run against
   your data source when a build fails or returns unexpected data.
 - **Preview** shows up to 1,000 rows of the partition.
@@ -233,8 +257,8 @@ deployment, newest first. Use it to see which builds failed, what started them,
 and how long they took:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-v2-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-history-v2-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/898928bf-d800-4f19-b562-3a266bc1ef3f/-/format/auto/-/quality/smart/build-history-light.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4b313045-5cfc-45a7-ba90-1f1b91c448b1/-/format/auto/-/quality/smart/build-history-dark.png" alt="Build History tab listing pre-aggregation partition builds with their status, trigger, start time, duration and size" />
 </Frame>
 
 To narrow the list:
@@ -259,19 +283,26 @@ triggered it:
 To cancel a queued or running build, click the cancel icon at the end of the
 partition's row on the pre-aggregation's [**Partitions**](#partitions) tab.
 
-### Read a build's details
+### Read a build's details {#read-build-details}
 
-Click a build to open its details:
+Click a build to see why it failed or was cancelled, and which step was slow:
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-light.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/build-details-dark.png" alt="Build details page with the build status, trigger, table name, partition size and build steps" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0d65ee18-4720-4690-9190-ab457202b872/-/format/auto/-/quality/smart/build-details-light.png" alt="Details of a successful build with its status, trigger, table name, partition size and build steps" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/062163d5-cbf9-47f9-a9e0-c04ca2e40c8d/-/format/auto/-/quality/smart/build-details-dark.png" alt="Details of a successful build with its status, trigger, table name, partition size and build steps" />
 </Frame>
 
-A failed build shows its **Build error**, the message your data source or Cube
-Store returned.
+A failed build shows the error that your data source or Cube Store returned:
 
-{/* TODO: screenshot — details of a failed build with the Build error */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/45b68534-3310-4ab5-b18b-68eeb2ec6906/-/format/auto/-/quality/smart/build-error-light.png" alt="Details of a failed build with the error that the data source returned: a column does not exist" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f4c3cae2-651a-4433-bb9a-4c88e1498503/-/format/auto/-/quality/smart/build-error-dark.png" alt="Details of a failed build with the error that the data source returned: a column does not exist" />
+</Frame>
+
+Fix the cause, then [rebuild the partition](#rebuild-partitions).
+
+A cancelled build shows [why it was
+cancelled](#find-out-why-a-build-was-cancelled) in the same place.
 
 The details also show:
 
@@ -291,6 +322,27 @@ To get an email when pre-aggregation builds start failing, set up a
 **Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
 your own monitoring tools, use [pre-aggregation builds
 export][ref-pre-aggregation-builds-export].
+
+### Find out why a build was cancelled
+
+On the **Build History** tab, hover over **cancelled** to see the reason and
+decide whether to start the build again:
+
+- **The request stopped waiting, or the instance stopped reporting.** One of
+  these happened:
+  - The build was still [waiting in the queue][ref-orphaned-queries] when the
+    query that started it stopped, for example because someone closed the
+    dashboard. [Start the build yourself](#build-a-large-pre-aggregation)
+    instead.
+  - You started the build yourself, and it waited in the queue for an hour.
+    [Build fewer partitions at a time](#build-a-large-pre-aggregation).
+  - The build was running, and the instance that ran it stopped, for example
+    because the environment suspended. [Build the partition
+    again](#build-a-large-pre-aggregation).
+- **Cancelled on request.** Someone cancelled the build with the cancel icon,
+  **Cancel and restart**, or the [API][ref-cancel-a-query]. **Cancel and
+  restart** has already started a new build. Otherwise, build the partition
+  again if you still need it.
 
 ## Limitations
 
@@ -318,11 +370,16 @@ pre-aggregations of any data source except the default one:
 [ref-security-context]: /docs/data-modeling/access-control/context
 [ref-multitenancy-preaggs]: /embedding/multitenancy#keep-pre-aggregations-per-tenant
 [ref-custom-roles-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-environments]: /admin/deployment/environments
 [ref-environments-preaggs]: /admin/deployment/environments#pre-aggregations
 [ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export
 [ref-deployment-types]: /admin/deployment/deployment-types
+[ref-cancel-a-query]: /api-reference/data/cancel-a-query
+[ref-auto-suspension]: /admin/deployment/auto-suspension
+[ref-auto-suspension-activity]: /admin/deployment/auto-suspension#what-counts-as-activity
+[ref-orphaned-queries]: /docs/pre-aggregations/cube-store-cache-and-queue#stalled-and-orphaned-queries
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
