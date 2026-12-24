@@ -1,6 +1,6 @@
 ---
 title: Slack
-description: Connect Cube to Slack to post dashboards and automation results to channels and direct messages, and to let people ask the agent questions in Slack.
+description: Connect Cube to Slack to post dashboards, alerts and automation results to channels and direct messages, and to let people ask the agent questions in Slack.
 ---
 
 <Note>
@@ -74,6 +74,9 @@ Once Slack is connected, these post through the Cube app:
   link with `@`.
 - A failing automation can notify Slack channels, and people by **Slack DM**.
   See [Get notified when it fails](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails).
+- [Monitoring alerts](/admin/monitoring/alerts#slack) post to the channels you
+  pick when a deployment has a problem, such as an API outage or a failed
+  pre-aggregation build, or when a build finishes.
 - Existing [dashboard deliveries and alerts][ref-dashboard-deliveries] and
   [scheduled tasks][ref-scheduled-tasks] keep posting to their saved channels.
 - Existing [report deliveries][ref-report-deliveries] post to their saved Slack

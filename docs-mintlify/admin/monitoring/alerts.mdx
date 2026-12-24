@@ -1,6 +1,6 @@
 ---
 title: Alerts
-description: Get an email when a deployment's API goes down, a database query times out, a pre-aggregation build fails, or a build finishes.
+description: Get an email or a Slack message when a deployment's API goes down, a database query times out, a pre-aggregation build fails, or a build finishes.
 ---
 
 <Note>
@@ -9,10 +9,11 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Monitoring alerts email you when something goes wrong with a deployment: its
-API stops answering, a query to the database times out, or a pre-aggregation
-build fails. They can also tell you when a build finishes. Use them to hear
-about a problem before the people who query the deployment do.
+Monitoring alerts tell you by email, in the inbox and in Slack when something
+goes wrong with a deployment: its API stops answering, a query to the database
+times out, or a pre-aggregation build fails. They can also tell you when a
+build finishes. Use them to hear about a problem before the people who query
+the deployment do.
 
 To alert when a number on a dashboard changes, [set up a metric
 alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert) in
@@ -44,7 +45,7 @@ create or edit the alert:
 | **Build completed** | A build of the deployment finishes, whether it succeeded or failed | No |
 | **All** | Any of the events above | For the first three |
 
-A resolved email tells you that the problem has stopped (see [When alerts are
+A resolved alert tells you that the problem has stopped (see [When alerts are
 resolved](#when-alerts-are-resolved)). **Build completed** is a single event:
 its subject is `Build finished with status: success` or `Build finished with
 status: failed`.
@@ -69,27 +70,50 @@ Under **For deployments**, pick **All** to watch every deployment in the
 account, including ones created later. Pick **Specific** to watch only the
 deployments you select, at least one.
 
+## Send pre-aggregation alerts to the right team {#pre-aggregations}
+
+When several teams own pre-aggregations, create one **Pre-aggregation build
+failures** alert per team, and [send it](#recipients) to that team's people or
+Slack channel. Each team then hears only about its own pre-aggregations.
+
+{/* TODO: video — sending pre-aggregation alerts to the right team, by email or in Slack (GTM-436) */}
+
+Under **For pre-aggregations**, pick **Specific**, then add what the team owns:
+
+- **A cube,** such as `orders`: the alert watches all of its pre-aggregations,
+  including ones added later.
+- **A single pre-aggregation,** such as `users.main`.
+
+The field suggests the cubes and pre-aggregations built in the last 7 days. You
+can also type a name that it doesn't suggest.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eff8b82-086d-47c3-a411-0f4bafea8cfc/-/format/auto/-/quality/smart/alert-pre-aggregations-light.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/01ee0e65-c775-488c-b466-3c779d7e6ad7/-/format/auto/-/quality/smart/alert-pre-aggregations-dark.png" alt="Create alert dialog with Pre-aggregation build failures selected, Specific selected under For pre-aggregations, and the orders cube and the users.main pre-aggregation in the field" />
+</Frame>
+
+An alert for the **All** event type always watches every pre-aggregation.
+
+After you rename or remove a cube or a pre-aggregation, update the alerts that
+watch it. If you have access to every deployment an alert watches, the list of
+alerts shows a warning icon when a watched name had no builds in the last 7
+days. You can ignore the warning for a pre-aggregation that builds less often
+than that.
+
 ## Choose recipients {#recipients}
 
-Under **Send alerts to**, pick who gets the alert:
+Under **Send alerts to**, pick who gets the alert by email and in the inbox:
 
 - **All users on this account:** every user of the account. To also reach
   people outside the account, add their email addresses under **Also send
   to**.
 - **Specific users:** under **Recipients**, search for users of the account
-  or type any email address. Add at least one recipient.
+  or type any email address. Add at least one recipient, unless the alert
+  [posts to Slack](#slack).
 
 <Frame>
-  <img
-    className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/monitoring/alerts/alert-recipients-light.png"
-    alt="Create alert dialog with Specific users selected under Send alerts to, and a user and an email address in the Recipients field"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/monitoring/alerts/alert-recipients-dark.png"
-    alt="Create alert dialog with Specific users selected under Send alerts to, and a user and an email address in the Recipients field"
-  />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/773905c1-4ca9-4349-a992-a3a5e28a41a9/-/format/auto/-/quality/smart/alert-recipients-light.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/464269a8-c096-4f9b-a08c-724ce52f3cf5/-/format/auto/-/quality/smart/alert-recipients-dark.png" alt="Create alert dialog with Specific users selected under Send alerts to, a user and an email address in the Recipients field, and a channel under Slack channels" />
 </Frame>
 
 If you type the email address of a user of the account, Cube adds that user
@@ -97,6 +121,24 @@ instead, so nobody gets the same alert twice.
 
 Users of the account who have never signed in don't get alerts, even under
 **All users on this account**.
+
+### Post alerts to Slack {#slack}
+
+To alert a whole team where it works, pick one or more channels under **Slack
+channels**. An alert for any event type can post to Slack.
+
+- **Connect Slack first.** An administrator [connects the
+  workspace](/docs/integrations/slack#setup) once for the account.
+- **Invite the Cube app to a private channel** before you pick it. See [Post to
+  a private channel](/docs/integrations/slack#post-to-a-private-channel).
+
+To send an alert only to Slack, pick **Specific users** and leave **Recipients**
+empty.
+
+If an alert doesn't reach a channel, the list of alerts shows a warning icon
+with the reason until a later alert gets through. The alert still goes to its
+other channels and recipients. If one channel is all it has, add a recipient, so
+that a problem with Slack can't hide an alert.
 
 ## When alerts are sent
 
@@ -107,7 +149,9 @@ email if already read](/docs/preferences#skip-email-if-already-read) does, and
 it's on by default. An email address that doesn't belong to a user of the
 account has no inbox, so it gets its email at once.
 
-| Event type | Inbox notification, after the event | Email, after the event |
+Slack messages arrive at the same time as inbox notifications.
+
+| Event type | Inbox and Slack, after the event | Email, after the event |
 | --- | --- | --- |
 | **API outages** | Up to about 8 minutes | Up to about 13 minutes |
 | **Database response timeouts** | Up to 5 minutes | Up to 10 minutes |
@@ -127,18 +171,27 @@ To get each alert email as soon as the inbox notification arrives, for example
 when you're on call, turn off **Skip email if already read** under [Preferences
 → Notifications](/docs/preferences#skip-email-if-already-read).
 
-## When alerts are resolved
+### How many alerts you get
 
 Cube alerts you once when a problem starts on a deployment. More failures of
 the same event type on that deployment, such as more timed-out queries, send
 no new alert. A problem on another deployment that the alert watches gets its
 own alert.
 
+An alert that watches [specific pre-aggregations](#pre-aggregations), or whole
+cubes, tracks each pre-aggregation separately. Each one that fails gets its own
+email and inbox notification, and later its own resolved ones. In Slack, the
+failures that Cube finds in the same 5-minute look on one deployment share one
+message.
+
+## When alerts are resolved
+
 Once Cube hasn't seen the problem on that deployment for 1 hour, it sends a
 resolved alert, with the subject prefix `Resolved -` on its email. For
-pre-aggregation build failures, it waits 3 hours. For an API outage, the hour
+pre-aggregation build failures, it waits 3 hours, counted for each
+pre-aggregation if the alert watches specific ones. For an API outage, the hour
 counts from when the health checks start passing again. A resolved alert
-arrives in the inbox and by email just like the alert itself.
+arrives in the inbox, by email and in Slack just like the alert itself.
 
 ## Turn off alert emails {#delivery}
 
@@ -192,10 +245,13 @@ roles through the API][ref-custom-roles-api] for the details.
 
 ## Limitations
 
-- Alerts arrive by email and in the inbox only. To send them to Slack, a
-  webhook or PagerDuty, export telemetry with [monitoring
+- Alerts can't go to a webhook or PagerDuty. To send them there, export
+  telemetry with [monitoring
   integrations](/admin/monitoring/monitoring-integrations) and alert from your
   own stack.
+- Changing which events, deployments or pre-aggregations an alert watches can
+  close its open problems without a resolved alert. If the alert still covers a
+  problem, the next failure sends a new alert.
 - The role builder doesn't offer the alert actions. Add them to a custom role
   with [`POST /api/v1/roles`][ref-api-create-role], as in [Give a teammate
   access to alerts](#give-a-teammate-access-to-alerts). Saving the role in the
