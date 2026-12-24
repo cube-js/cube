@@ -96,13 +96,15 @@ another branch (see [`build-status`](#deployments-build-status)). Authenticate w
 Connect a new deployment to a GitHub repository instead of uploading files. To connect a deployment
 that already has a data model, read the warning in [`github connect`](#github-connect) first.
 
-First link your GitHub account: open `https://TENANT.cubecloud.dev/github/link` in your browser.
-Then install the [Cube Cloud GitHub App](/admin/deployment/continuous-deployment#github-app-permissions)
-on the account that owns the repository. This command prints the URL to open:
+First run `cube github status`, which prints two URLs to open in your browser:
 
 ```bash
-cube github status | jq -r '.settingsUrl | gsub("\n"; "")'
+cube github status
 ```
+
+Open `linkUrl` to link your GitHub account. Then open `settingsUrl` to install the
+[Cube Cloud GitHub App](/admin/deployment/continuous-deployment#github-app-permissions) on the
+account that owns the repository.
 
 Then find the installation, the repository and the branch, and connect them:
 
@@ -441,7 +443,6 @@ ID   NAME                 TITLE                     PROVIDER
 
 Shows whether your GitHub account is linked to Cube, and the URLs to finish the setup in your
 browser: `linkUrl` to link your account, and `settingsUrl` to install the Cube Cloud GitHub App.
-Correct both URLs before you open them; see [Limitations](#limitations).
 
 ```bash
 cube github status
@@ -450,8 +451,8 @@ cube github status
 ```json
 {
   "connected": true,
-  "linkUrl": "/github/link",
-  "settingsUrl": "https://github.com/apps/cubecloud-dev\n/installations/new?state=TENANT"
+  "linkUrl": "https://TENANT.cubecloud.dev/github/link",
+  "settingsUrl": "https://github.com/apps/cubecloud-dev/installations/new?state=TENANT"
 }
 ```
 
@@ -724,9 +725,6 @@ LIMIT 10000
 
 ## Limitations
 
-- The URLs that `github status` prints don't open as they are. `linkUrl` is only a path: open
-  `https://TENANT.cubecloud.dev/github/link` instead. `settingsUrl` has a `\n` after the app's name:
-  remove it.
 - The CLI can't delete an environment variable. Delete it on the
   [**Environment variables**](/admin/deployment/settings#environment-variables) page in the Cube UI.
 - Cube ignores the branch that `github connect --branch` sends, so it imports the repository's
