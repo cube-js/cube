@@ -88,8 +88,8 @@ session first.
 <Warning>
 
 Connecting an existing repository replaces the data model in Cube with the one
-in the repository, so push any changes you want to keep to the repository
-first.
+in the repository and deletes every branch in Cube except the production
+branch, so push any changes you want to keep to the repository first.
 
 </Warning>
 
@@ -199,8 +199,9 @@ afterwards.
 For GitLab, Bitbucket or any other Git host, connect over **SSH** with a key
 that Cube generates, or over **HTTP** with a username and a personal access
 token. Either needs read and write access to the repository. Connecting
-replaces the data model in Cube with the repository's, so push any changes you
-want to keep to the repository first.
+replaces the data model in Cube with the repository's and deletes every branch
+in Cube except the production branch, so push any changes you want to keep to
+the repository first.
 
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. For Bitbucket Cloud, use the `git@ssh.bitbucket.org:`

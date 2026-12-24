@@ -228,10 +228,12 @@ cube environments create-token <deployment-id> <environment-id> \
   --security-context '{}' --expires-in 3600
 ```
 
-With `'{}'`, the token has no security context, so policies that grant access
-by group deny its queries. If you're an admin or a developer, or a [custom
-role][ref-custom-roles] lets you edit the deployment, pass the context the
-notebook's queries need instead. Otherwise, Cube issues the token without one.
+The token keeps your own groups and user attributes, so [data access
+policies][ref-dap] apply to the notebook's queries as they do to yours. Until
+the token expires, anyone who gets it from the notebook or the site can query
+Cube as you. If the queries need other claims, such as `tenant_id`, pass them
+instead of `'{}'`. See [`environments create-token`][ref-cli-create-token] for
+who can set them.
 
 Add a function that sends a query and returns its rows. When a query takes
 long, `/v1/load` holds the request for a while and then responds with
@@ -293,6 +295,7 @@ Plot.lineY(ordersByMonth, {
 [ref-continue-wait]: /reference/core-data-apis/rest-api#continue-wait
 [ref-env-endpoints]: /admin/deployment/environments#find-an-environments-endpoints
 [ref-env-token]: /admin/deployment/environments#query-an-environment-from-a-script
+[ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens

@@ -472,7 +472,7 @@ lists the scopes it carries:
 ```
 
 Without `--json`, the CLI prints only the token. The token carries the security
-context only if you can edit the deployment.
+context only if [you can edit the deployment][ref-cli-create-token].
 
 ### Private cubes and members
 
@@ -509,7 +509,8 @@ To get such a token, add `--scope meta-private` to the CLI command above, or
 [Create deployment environment token for meta sync][ref-cpa-meta-sync-token]
 request. The token always carries `meta` too.
 
-Cube grants `meta-private` only to admins and to users whose
+Cube grants `meta-private` to admins. On an account that [enforces roles and
+permissions][ref-cli-create-token], developers get it too, and so do users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
 error, so check `data.scopes` in the response.

@@ -3031,12 +3031,13 @@ paths:
         content: >-
           Lists the deployment environment variables, cursor-paginated via `first`/`after`. Values
           of variables marked `secret`, and of secret-named ones (containing PASS, SECRET, TOKEN,
-          KEY, or CREDENTIAL), are returned as `[ENCRYPTED]`. A deployment connects to its databases
-          through these variables — there is no separate connections endpoint. The default data
-          source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`,
-          `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or
-          `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources are listed in
-          `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`.
+          KEY, CREDENTIAL, or PAT as a separate word, such as `GITHUB_PAT`), are returned as
+          `[ENCRYPTED]`. A deployment connects to its databases through these variables — there is
+          no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for example
+          `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
+          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
+          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
+          `CUBEJS_DS_<NAME>_DB_*`.
     put:
       operationId: setEnvVariables
       parameters:
@@ -3070,15 +3071,15 @@ paths:
           variable as a secret: its value is never returned again, by any API or in the UI, and the
           variable cannot be unmarked, only replaced or deleted. New variable names must be POSIX
           identifiers (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be
-          resent unchanged so a legacy name can still be updated. This endpoint only adds or updates
-          variables by name: the Platform API cannot delete an environment variable. Remove a
-          variable in the UI. A deployment connects to its databases through these variables — there
-          is no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for
-          example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
-          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
-          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
-          `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value is accepted
-          here and only fails when the deployment next connects to the database.
+          resent unchanged so a legacy name can still be updated. To remove a variable, delete it by
+          name with `DELETE /api/v1/deployments/{deploymentId}/env-vars/{name}`. A deployment
+          connects to its databases through these variables — there is no separate connections
+          endpoint. The default data source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`,
+          `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`,
+          `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources
+          are listed in `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does
+          not test the connection: a wrong value is accepted here and only fails when the deployment
+          next connects to the database.
 
 
           Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and
@@ -3243,7 +3244,8 @@ paths:
           The `security_context` selects the compiled data model under your multi-tenancy
           configuration, and [data access policies](/docs/data-modeling/data-access-policies)
           evaluate it to decide which members are visible. The token carries it only if you can edit
-          the deployment.
+          the deployment, as [Query an environment from a
+          script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
 
 
           To also read [private cubes, views, and
@@ -3252,7 +3254,7 @@ paths:
           scope is granted to admins and, on an account that enforces [roles and
           permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View
           data model** permission on the deployment. For anyone else it is left out rather than
-          refused, so check `scopes` in the response. Any other scope you request is ignored.
+          refused, so check `data.scopes` in the response. Any other scope you request is ignored.
 
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
@@ -14454,10 +14456,10 @@ components:
               type: array
             - type: 'null'
           description: >-
-            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope Cube doesn't
-            grant is left out, so check `scopes` in the response. See [`environments
-            create-token`](/reference/cli/deployments#environments-create-token) for who gets each
-            one. For the metadata sync token, only `meta-private` applies.
+            Scopes to sign into the token. Request `dev-token` only for debugging: see
+            [`environments create-token`](/reference/cli/deployments#environments-create-token) for
+            what it allows and who gets it. For the metadata sync token, only `meta-private`
+            applies. A scope Cube doesn't grant is left out, so check `data.scopes` in the response.
         security_context:
           additionalProperties: true
           not:

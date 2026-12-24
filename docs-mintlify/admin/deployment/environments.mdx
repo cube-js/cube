@@ -243,7 +243,8 @@ measure test][ref-cli-test-measures].
 
 The token lasts up to 3,600 seconds. It carries the security context you pass
 only if you can edit the deployment: as an admin, as a developer or through a
-[custom role][ref-custom-roles].
+[custom role][ref-custom-roles]. On an account that [doesn't enforce roles and
+permissions][ref-cli-create-token], only admins can set it.
 
 To query a member that isn't public, add the `dev-token` scope: pass
 `--scope dev-token` in the CLI or `"scopes": ["dev-token"]` in the API. It gives

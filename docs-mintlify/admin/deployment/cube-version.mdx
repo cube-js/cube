@@ -26,8 +26,10 @@ Pick one in the **Update channel** field. On the LTS channel, upgrade to the
 latest [LTS version][ref-lts] every few months.
 
 To switch the channel from a script, pass `release` for LTS or `latest` for
-Regular. This also moves the production environment to the newest version in
-the new channel. To land on a specific version, pass it with
+Regular. With [**Auto-upgrade**](#auto-upgrade) on, this also moves the
+production environment to the newest version in the new channel. With it off,
+production keeps its version, unless [Cube manages the
+version](#versions-that-cube-manages). To land on a specific version, pass it with
 `--release-channel-version` (`releaseChannelVersion`) in the same call. Replace
 `DEPLOYMENT_ID` with the **Deployment ID** from [Settings → General][ref-general]:
 
