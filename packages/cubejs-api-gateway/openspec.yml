@@ -132,6 +132,9 @@ components:
           type: "string"
         shortTitle:
           type: "string"
+        aliasMember:
+          description: "When segment is defined in View, it keeps the original path: Cube.segment"
+          type: "string"
         meta:
           type: "object"
     V1CubeMetaDimensionGranularity:

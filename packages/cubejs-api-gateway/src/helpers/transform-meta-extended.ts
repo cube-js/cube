@@ -34,6 +34,51 @@ function handleDimensionCaseCondition(caseCondition: any) {
   };
 }
 
+const MEMBER_TYPES = ['measures', 'dimensions', 'segments'] as const;
+
+/**
+ * Adds the members that a cube inherits through `extends`, or a view includes, to the
+ * definitions: only the compiled model has them. An included member gets the definition
+ * of its source, unless `readableCubes` lack it: a view must not reveal the SQL of a
+ * cube that the request can't see.
+ */
+function withCompiledMembers(
+  cubeDefinitions: Record<string, any>,
+  evaluatedCubes: Record<string, any>,
+  readableCubes: any[],
+): Record<string, any> {
+  const readable = new Set(
+    readableCubes.flatMap((cube) => MEMBER_TYPES.flatMap(
+      (type) => (cube[type] || []).map((member) => `${type}:${member.name}`)
+    ))
+  );
+
+  const findDefinition = (type: typeof MEMBER_TYPES[number], member: any) => {
+    if (!member.includedMember) {
+      return member;
+    }
+
+    const { cubeName, memberName } = getMemberPath(member.includedMember);
+    return readable.has(`${type}:${member.includedMember}`)
+      ? evaluatedCubes[cubeName]?.[type]?.[memberName]
+      : undefined;
+  };
+
+  return Object.fromEntries(Object.entries(cubeDefinitions).map(([cubeName, definition]) => {
+    const members = MEMBER_TYPES.map((type) => [
+      type,
+      Object.fromEntries(
+        Object.entries<any>(evaluatedCubes[cubeName]?.[type] || {})
+          // Cube generates these, their SQL isn't in the data model
+          .filter(([, member]) => !member.synthetic)
+          .map(([name, member]) => [name, findDefinition(type, member)])
+      ),
+    ]);
+
+    return [cubeName, { ...definition, ...Object.fromEntries(members) }];
+  }));
+}
+
 function transformCube(cube: any, cubeDefinitions: any) {
   return {
     ...cube,
@@ -112,6 +157,7 @@ export {
   getMemberPath,
   handleDimensionCaseCondition,
   stringifyMemberSql,
+  withCompiledMembers,
   transformCube,
   transformMeasure,
   transformDimension,

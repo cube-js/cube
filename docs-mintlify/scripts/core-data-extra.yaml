@@ -243,7 +243,8 @@ overlays:
         description: >-
           A flag with no value. Adds the source of each cube and view: its file name, `sql`,
           `extends` and `refreshKey`, the `sql` of each member, `joins` and `preAggregations`.
-          The response then has no top-level `viewGroups`.
+          A view member has the `sql` of the cube member it includes, unless that member is
+          private. The response then has no top-level `viewGroups`.
         schema:
           type: string
     x-codeSamples:
