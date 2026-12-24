@@ -45,6 +45,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("refresh_selects", refresh_selects),
         t("negative_numbers", negative_numbers),
         t("negative_decimal", negative_decimal),
+        t("negative_decimal_scale", negative_decimal_scale),
         t("decimal_math", decimal_math),
         t("custom_types", custom_types),
         t("group_by_boolean", group_by_boolean),
@@ -188,6 +189,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t(
             "rolling_window_query_timestamps",
             rolling_window_query_timestamps,
+        ),
+        t(
+            "rolling_window_cast_dimension",
+            rolling_window_cast_dimension,
         ),
         t(
             "rolling_window_query_timestamps_exceeded",
@@ -641,6 +646,20 @@ async fn negative_decimal(service: Box<dyn SqlClient>) -> Result<(), CubeError> 
             x => panic!("Expected decimal but found: {:?}", x),
         },
         "-0.12345"
+    );
+    Ok(())
+}
+
+async fn negative_decimal_scale(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    let err = service
+        .exec_query("CREATE TABLE s.t(x decimal(10, -2))")
+        .await
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("Decimal scale can't be negative"),
+        "unexpected error: {}",
+        err
     );
     Ok(())
 }
@@ -1329,10 +1348,9 @@ async fn planning_numeric_cast(service: Box<dyn SqlClient>) -> Result<(), CubeEr
         \n      ClusterSend, partitions: [[1]]\
         \n        CoalescePartitions\
         \n          LinearPartialAggregate\
-        \n            Projection, []\
-        \n              Filter, predicate: department_id@0 = 3 OR department_id@0 = 5\
-        \n                Scan, index: default:1:[1], fields: [department_id], predicate: department_id = Int64(3) OR department_id = Int64(5)\
-        \n                  Empty";
+        \n            Filter, predicate: department_id@0 = 3 OR department_id@0 = 5\
+        \n              Scan, index: default:1:[1], fields: [department_id], predicate: department_id = Int64(3) OR department_id = Int64(5)\
+        \n                Empty";
     assert_eq!(
         expected,
         pp_phys_plan_ext(
@@ -3601,10 +3619,9 @@ async fn planning_hints(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
         "CoalescePartitions, single_vals: [1]\
         \n  Worker, single_vals: [1]\
         \n    CoalescePartitions, single_vals: [1]\
-        \n      Projection, [id3, id2], single_vals: [1]\
-        \n        Filter, single_vals: [0]\
-        \n          Scan, index: default:1:[1], fields: [id2, id3]\
-        \n            Empty"
+        \n      Filter, single_vals: [1]\
+        \n        Scan, index: default:1:[1], fields: [id2, id3]\
+        \n          Empty"
     );
 
     // Removing single value columns should keep the sort order of the rest.
@@ -3968,11 +3985,10 @@ async fn planning_simple(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
         pp_phys_plan(p.worker.as_ref()),
         "GlobalLimit, n: 10\
         \n  Worker\
-        \n    GlobalLimit, n: 10\
-        \n      Filter\
-        \n        Scan, index: default:1:[1], fields: [id, amount]\
-        \n          Sort\
-        \n            Empty"
+        \n    Filter, fetch: 10\
+        \n      Scan, index: default:1:[1], fields: [id, amount]\
+        \n        Sort\
+        \n          Empty"
     );
 
     let p = service
@@ -6266,9 +6282,7 @@ async fn rolling_window_query_timestamps(service: Box<dyn SqlClient>) -> Result<
         .collect_vec();
     jan.insert(0, jan[1]); // jan[i] will correspond to i-th day of the month.
 
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6298,10 +6312,11 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    // Without the rewrite the rows are the same, only slower to compute. It has to match a dotted
+    // alias and a timestamp column that is cast to the series' finer unit.
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
@@ -6312,9 +6327,7 @@ LIMIT
             (jan[5], 5)
         ])
     );
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6344,10 +6357,9 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
@@ -6357,6 +6369,54 @@ LIMIT
             (jan[4], 5),
             (jan[5], 5)
         ])
+    );
+    Ok(())
+}
+
+async fn rolling_window_cast_dimension(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA s").await?;
+    service
+        .exec_query("CREATE TABLE s.data(ts timestamp, n int)")
+        .await?;
+    service
+        .exec_query(
+            "INSERT INTO s.data(ts, n) VALUES \
+             ('2021-01-01T12:00:00Z', 1), \
+             ('2021-01-02T12:00:00Z', 10), \
+             ('2021-01-03T12:00:00Z', 100)",
+        )
+        .await?;
+
+    // The cast to DATE decides which rows match: each row belongs to the window that ends at the
+    // start of its own day.
+    let r = service
+        .exec_query(
+            "SELECT q_0.`day`, `total` FROM (
+  SELECT
+    `series`.`date_from` `day`,
+    sum(`total`) `total`
+  FROM
+    (
+      SELECT
+        date_from as `date_from`,
+        date_from + INTERVAL '1 DAY' AS `date_to`
+      FROM (
+        select unnest(generate_series(to_timestamp('2021-01-01T00:00:00Z'), to_timestamp('2021-01-03T00:00:00Z'), INTERVAL '1 day'))
+      ) AS series(date_from)
+    ) AS `series`
+    LEFT JOIN (
+      SELECT ts `ts`, SUM(n) `total` FROM s.data GROUP BY 1
+    ) AS `base` ON CAST(`base`.`ts` AS DATE) > `series`.`date_from` - INTERVAL '2 day'
+    AND CAST(`base`.`ts` AS DATE) <= `series`.`date_from`
+  GROUP BY 1
+) as q_0
+ORDER BY 1 ASC",
+        )
+        .await?;
+    let day = |d| timestamp_from_string(&format!("2021-01-{:02}T00:00:00.000Z", d)).unwrap();
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(day(1), 1), (day(2), 11), (day(3), 110)])
     );
     Ok(())
 }
@@ -8665,11 +8725,10 @@ async fn planning_filter_multiple_in_for_decimal(
         \n      ClusterSend, partitions: [[1]]\
         \n        CoalescePartitions\
         \n          LinearPartialAggregate\
-        \n            Projection, []\
-        \n              Filter, predicate: i@0 = Some(200000),18,5 OR i@0 = Some(300000),18,5\
-        \n                Scan, index: default:1:[1], fields: *, predicate: i = Decimal128(Some(200000),18,5) OR i = Decimal128(Some(300000),18,5)\
-        \n                  Sort\
-        \n                    Empty";
+        \n            Filter, predicate: i@0 = 2.00000 OR i@0 = 3.00000\
+        \n              Scan, index: default:1:[1], fields: *, predicate: i = Decimal128(2.00000,18,5) OR i = Decimal128(3.00000,18,5)\
+        \n                Sort\
+        \n                  Empty";
 
     assert_eq!(
         expected,
@@ -9573,8 +9632,9 @@ async fn limit_pushdown_no_order_by_no_group_by(
     service: Box<dyn SqlClient>,
 ) -> Result<(), CubeError> {
     const ROWS: i64 = 100;
-    // The worker fetch lands in the chunk merge when there is one to stop early.
-    const WORKER_LIMIT: &[&str] = &["GlobalLimit", "MergeSort, fetch:"];
+    // The worker fetch lands in the chunk merge when there is one to stop early, and in the
+    // filter when the query has one.
+    const WORKER_LIMIT: &[&str] = &["GlobalLimit", "MergeSort, fetch:", "Filter, fetch:"];
 
     service.exec_query("CREATE SCHEMA s").await?;
     service
