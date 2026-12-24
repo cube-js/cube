@@ -1067,11 +1067,13 @@ pub struct RollingWindowSeriesProjectionResult {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use datafusion::arrow::datatypes::Field;
+    use datafusion::arrow::datatypes::{Field, TimeUnit};
     use datafusion::common::DFSchema;
     use datafusion::functions_aggregate::sum::sum_udaf;
     use datafusion::logical_expr::expr::AggregateFunctionParams;
-    use datafusion::logical_expr::{build_join_schema, col, lit, EmptyRelation, JoinConstraint};
+    use datafusion::logical_expr::{
+        build_join_schema, cast, col, lit, EmptyRelation, JoinConstraint,
+    };
     use datafusion::optimizer::OptimizerContext;
     use std::collections::HashMap;
 
@@ -1272,6 +1274,34 @@ mod tests {
             vec![date_from().alias("mon"), win(), agg_col(&agg).alias("num")],
         );
         assert!(!rewrite(plan).transformed);
+    }
+
+    #[test]
+    fn drops_only_lossless_timestamp_casts_of_the_dimension() {
+        let timestamp = |unit| DataType::Timestamp(unit, None);
+        let utc = |unit| DataType::Timestamp(unit, Some("UTC".into()));
+        let accepts = |column_type: DataType, cast_to: DataType| {
+            let ts = Column::new(Some(TableReference::bare("rs")), "ts");
+            let field = Arc::new(Field::new("ts", column_type, true));
+            let schema =
+                DFSchema::new_with_metadata(vec![(ts.relation.clone(), field)], HashMap::new())
+                    .unwrap();
+            let from = Column::new(Some(TableReference::bare("s0")), "date_from");
+            let to = Column::new(Some(TableReference::bare("s0")), "date_to");
+            let dimension = cast(col(ts.clone()), cast_to);
+            let bound = col(from.clone()) - lit(1);
+            let extracted = RollingOptimizerRule::extract_bound_and_dimension(
+                &dimension, &bound, &from, &to, &schema,
+            );
+            extracted.is_some_and(|(column, ..)| *column == ts)
+        };
+        let (micros, nanos) = (TimeUnit::Microsecond, TimeUnit::Nanosecond);
+
+        assert!(accepts(timestamp(micros), timestamp(nanos)));
+        assert!(accepts(timestamp(micros), timestamp(micros)));
+        assert!(!accepts(timestamp(nanos), timestamp(micros)));
+        assert!(!accepts(timestamp(micros), utc(nanos)));
+        assert!(!accepts(timestamp(micros), DataType::Date32));
     }
 
     #[test]

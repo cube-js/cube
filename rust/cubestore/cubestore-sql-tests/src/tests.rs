@@ -6282,9 +6282,7 @@ async fn rolling_window_query_timestamps(service: Box<dyn SqlClient>) -> Result<
         .collect_vec();
     jan.insert(0, jan[1]); // jan[i] will correspond to i-th day of the month.
 
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6314,10 +6312,11 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    // Without the rewrite the rows are the same, only slower to compute. It has to match a dotted
+    // alias and a timestamp column that is cast to the series' finer unit.
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
@@ -6328,9 +6327,7 @@ LIMIT
             (jan[5], 5)
         ])
     );
-    let r = service
-        .exec_query(
-            "SELECT
+    let query = "SELECT
   q_0.`orders__created_at_day`,
   `orders__rolling_number` `orders__rolling_number`
 FROM
@@ -6360,10 +6357,9 @@ FROM
 ORDER BY
   1 ASC
 LIMIT
-  5000",
-        )
-        .await
-        ?;
+  5000";
+    assert_plan_contains(&service, query, "RollingWindowAgg").await?;
+    let r = service.exec_query(query).await?;
     assert_eq!(
         to_rows(&r),
         rows(&[
