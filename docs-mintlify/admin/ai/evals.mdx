@@ -81,6 +81,70 @@ questions from the queries people run most on your deployment.
 
 {/* TODO: screenshot — Evals tab on a branch with no questions, with the sample file and the Ask the agent to add them button */}
 
+### Drafting a question from a chat {#drafting-a-question-from-a-chat}
+
+Draft eval questions from real chats, so that the set tests what people really
+ask. The ground truth is the query behind the agent's answer, so you don't
+write it from scratch.
+
+1. In **Monitoring → Chat history**, [open a chat](/admin/monitoring/chats-history#read-a-chat)
+   and find an answer that you know is right.
+2. Click **Create eval question** under the answer. The IDE chat opens with a
+   prompt that quotes the question and the queries behind the answer.
+
+   <Frame>
+     <img
+       className="block dark:hidden"
+       src="https://lgo0ecceic.ucarecd.net/99287c5d-9b91-4041-87d3-427b80ae1ada/-/format/auto/-/quality/smart/chat-history-create-eval-question-light.png"
+       alt="An answer in Chat history with its query, its times and the Create eval question button under it"
+     />
+     <img
+       className="hidden dark:block"
+       src="https://lgo0ecceic.ucarecd.net/379ca3f2-de84-4c7f-9c3d-cc0f0e13bf4b/-/format/auto/-/quality/smart/chat-history-create-eval-question-dark.png"
+       alt="An answer in Chat history with its query, its times and the Create eval question button under it"
+     />
+   </Frame>
+
+3. Send the prompt. The agent picks the query that answers the question, runs
+   it on your current branch, and adds the question to a file in
+   `agents/eval_questions/`. If you're on the deploy branch, the agent opens a
+   development branch first.
+4. Review the draft, then commit the file. The agent doesn't commit it.
+   - **Question:** the agent rewords it to make sense outside the chat. Check
+     that it still asks the same thing.
+   - **Ground truth:** check that the query and its dates are right. With a
+     wrong ground truth, runs fail the agent's right answers and pass its wrong
+     ones.
+
+The agent adds nothing and tells you why in these cases:
+
+- **An eval question already covers this one.** The agent names it.
+- **The query fails on your current branch.** It may need a data model change
+  from another branch. The prompt names the branches that the agent worked on in
+  Analytics Chat. Switch to the right one in the IDE, then click **Create eval
+  question** again.
+- **None of the queries answers the question.** Write the question by hand.
+
+If you don't see **Create eval question** under an answer, check these causes:
+
+- **The answer has no new query.** The button appears only when the answer ran
+  a query on the data model that no earlier answer in the chat ran. Answers
+  from source SQL or Python don't have the button, and neither do answers
+  without a query, such as an explanation or a refusal.
+- **You don't have the permissions.** Admins have them all. Other users can ask
+  an admin for a [custom role](/admin/users-and-permissions/custom-roles) with:
+  - the Developer [base role](/admin/users-and-permissions/custom-roles#base-role)
+    and the **Use AI chat in the UI** global permission;
+  - **Access chat history**, **View evaluations** and **Access AI agents** on
+    the deployment;
+  - **Edit data model** or **Edit data model on dev branches** on the
+    deployment.
+
+The button is disabled while [**Redact personal information in exported
+chats**](/admin/monitoring/monitoring-integrations#redact-personal-information)
+is on for the deployment, because a draft would copy the original chat text
+into your data model repository. Write the question by hand instead.
+
 ### Checking your questions
 
 The **Questions** tab shows how Cube read the question files on the branch you
