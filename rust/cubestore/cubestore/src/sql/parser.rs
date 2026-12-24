@@ -567,20 +567,40 @@ impl<'a> CubeStoreParser<'a> {
         }
     }
 
-    pub fn parse_streaming_source_table(&mut self) -> Result<Vec<ColumnDef>, ParserError> {
-        if self.parser.parse_keyword(Keyword::CREATE) && self.parser.parse_keyword(Keyword::TABLE) {
-            let statement = self.parser.parse_create_table(false, false, None, false)?;
-            if let SQLStatement::CreateTable(CreateTable { columns, .. }) = statement {
-                Ok(columns)
-            } else {
-                Err(ParserError::ParserError(
-                    "source_table param should be CREATE TABLE statement".to_string(),
-                ))
-            }
-        } else {
-            Err(ParserError::ParserError(
+    /// Parses the `source_table` param of a streaming table. Only its columns are used. Its name
+    /// is a Kafka topic, which can contain `-` or even `--`, so it's replaced before tokenizing.
+    pub fn parse_streaming_source_table(source_table: &str) -> Result<Vec<ColumnDef>, ParserError> {
+        let not_create_table = || {
+            ParserError::ParserError(
                 "source_table param should be CREATE TABLE statement".to_string(),
-            ))
+            )
+        };
+        let (name, columns) =
+            source_table.split_at(source_table.find('(').unwrap_or(source_table.len()));
+        let mut words = name.split_whitespace();
+        if !(words
+            .next()
+            .is_some_and(|w| w.eq_ignore_ascii_case("CREATE"))
+            && words
+                .next()
+                .is_some_and(|w| w.eq_ignore_ascii_case("TABLE")))
+        {
+            return Err(not_create_table());
+        }
+        let mut parser =
+            CubeStoreParser::new(&format!("CREATE TABLE source_table {columns}"), None)?;
+        parser
+            .parser
+            .expect_keywords(&[Keyword::CREATE, Keyword::TABLE])?;
+        match parser
+            .parser
+            .parse_create_table(false, false, None, false)?
+        {
+            SQLStatement::CreateTable(CreateTable { columns, .. }) if columns.is_empty() => Err(
+                ParserError::ParserError("source_table param should define columns".to_string()),
+            ),
+            SQLStatement::CreateTable(CreateTable { columns, .. }) => Ok(columns),
+            _ => Err(not_create_table()),
         }
     }
 
