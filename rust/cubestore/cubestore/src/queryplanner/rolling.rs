@@ -557,7 +557,12 @@ impl ExtensionPlanner for RollingWindowPlanner {
             .rolling_aggs
             .iter()
             .map(|e| -> Result<_, DataFusionError> {
-                match e {
+                // Expanding functions in a decoded plan aliases the aggregate to keep its name.
+                let mut unaliased = e;
+                while let Expr::Alias(alias) = unaliased {
+                    unaliased = &alias.expr;
+                }
+                match unaliased {
                     Expr::AggregateFunction(AggregateFunction {
                         func: _,
                         params: AggregateFunctionParams { args: _, .. },
