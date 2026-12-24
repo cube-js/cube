@@ -158,7 +158,7 @@ checksum = "7c02d123df017efcdfbd739ef81735b36c5ba83ec3c59c80a9d7ecc718f92e50"
 [[package]]
 name = "arrow"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-arith",
  "arrow-array",
@@ -178,7 +178,7 @@ dependencies = [
 [[package]]
 name = "arrow-arith"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -191,7 +191,7 @@ dependencies = [
 [[package]]
 name = "arrow-array"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "ahash",
  "arrow-buffer",
@@ -209,7 +209,7 @@ dependencies = [
 [[package]]
 name = "arrow-buffer"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "bytes",
  "half 2.7.1",
@@ -220,7 +220,7 @@ dependencies = [
 [[package]]
 name = "arrow-cast"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -241,7 +241,7 @@ dependencies = [
 [[package]]
 name = "arrow-csv"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-cast",
@@ -255,7 +255,7 @@ dependencies = [
 [[package]]
 name = "arrow-data"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-buffer",
  "arrow-schema",
@@ -267,7 +267,7 @@ dependencies = [
 [[package]]
 name = "arrow-ipc"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -282,7 +282,7 @@ dependencies = [
 [[package]]
 name = "arrow-json"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -306,7 +306,7 @@ dependencies = [
 [[package]]
 name = "arrow-ord"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -318,7 +318,7 @@ dependencies = [
 [[package]]
 name = "arrow-row"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -330,7 +330,7 @@ dependencies = [
 [[package]]
 name = "arrow-schema"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "serde",
  "serde_core",
@@ -340,7 +340,7 @@ dependencies = [
 [[package]]
 name = "arrow-select"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "ahash",
  "arrow-array",
@@ -353,7 +353,7 @@ dependencies = [
 [[package]]
 name = "arrow-string"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "arrow-array",
  "arrow-buffer",
@@ -1622,7 +1622,7 @@ checksum = "c2e66c9d817f1720209181c316d28635c050fa304f9c79e47a520882661b7308"
 [[package]]
 name = "datafusion"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-schema",
@@ -1667,8 +1667,6 @@ dependencies = [
  "sqlparser",
  "tempfile",
  "tokio",
- "tracing",
- "tracing-futures",
  "url",
  "uuid 1.29.3",
  "zstd",
@@ -1677,7 +1675,7 @@ dependencies = [
 [[package]]
 name = "datafusion-catalog"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-trait",
@@ -1701,7 +1699,7 @@ dependencies = [
 [[package]]
 name = "datafusion-catalog-listing"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-trait",
@@ -1724,7 +1722,7 @@ dependencies = [
 [[package]]
 name = "datafusion-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-ipc",
@@ -1751,7 +1749,7 @@ dependencies = [
 [[package]]
 name = "datafusion-common-runtime"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "futures",
  "log",
@@ -1761,7 +1759,7 @@ dependencies = [
 [[package]]
 name = "datafusion-datasource"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-compression 0.4.44",
@@ -1797,7 +1795,7 @@ dependencies = [
 [[package]]
 name = "datafusion-datasource-arrow"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-ipc",
@@ -1821,7 +1819,7 @@ dependencies = [
 [[package]]
 name = "datafusion-datasource-csv"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-trait",
@@ -1844,7 +1842,7 @@ dependencies = [
 [[package]]
 name = "datafusion-datasource-json"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-trait",
@@ -1867,7 +1865,7 @@ dependencies = [
 [[package]]
 name = "datafusion-datasource-parquet"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-schema",
@@ -1899,12 +1897,12 @@ dependencies = [
 [[package]]
 name = "datafusion-doc"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 
 [[package]]
 name = "datafusion-execution"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-buffer",
@@ -1924,7 +1922,6 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
- "tracing",
  "tracing-futures",
  "url",
 ]
@@ -1932,7 +1929,7 @@ dependencies = [
 [[package]]
 name = "datafusion-expr"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-schema",
@@ -1957,7 +1954,7 @@ dependencies = [
 [[package]]
 name = "datafusion-expr-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -1968,7 +1965,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-buffer",
@@ -1999,7 +1996,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-aggregate"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2019,7 +2016,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-aggregate-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2030,7 +2027,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-nested"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-ord",
@@ -2054,7 +2051,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-table"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "async-trait",
@@ -2069,7 +2066,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-window"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2085,7 +2082,7 @@ dependencies = [
 [[package]]
 name = "datafusion-functions-window-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "datafusion-common",
  "datafusion-physical-expr-common",
@@ -2094,7 +2091,7 @@ dependencies = [
 [[package]]
 name = "datafusion-macros"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "datafusion-doc",
  "quote",
@@ -2104,7 +2101,7 @@ dependencies = [
 [[package]]
 name = "datafusion-optimizer"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "chrono",
@@ -2123,7 +2120,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-expr"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-schema",
@@ -2146,7 +2143,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-expr-adapter"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2160,7 +2157,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-expr-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "chrono",
@@ -2177,7 +2174,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-optimizer"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2196,7 +2193,7 @@ dependencies = [
 [[package]]
 name = "datafusion-physical-plan"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "arrow-data",
@@ -2235,7 +2232,7 @@ dependencies = [
 [[package]]
 name = "datafusion-proto"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-catalog",
@@ -2261,7 +2258,7 @@ dependencies = [
 [[package]]
 name = "datafusion-proto-common"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2271,7 +2268,7 @@ dependencies = [
 [[package]]
 name = "datafusion-proto-models"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "datafusion-common",
  "datafusion-proto-common",
@@ -2281,7 +2278,7 @@ dependencies = [
 [[package]]
 name = "datafusion-pruning"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "datafusion-common",
@@ -2296,7 +2293,7 @@ dependencies = [
 [[package]]
 name = "datafusion-session"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow-schema",
  "async-trait",
@@ -2310,7 +2307,7 @@ dependencies = [
 [[package]]
 name = "datafusion-sql"
 version = "55.2.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-datafusion#40346f6ef09b7d719565d96081edc82e935794ab"
+source = "git+https://github.com/cube-js/arrow-datafusion.git?branch=claude%2Fdf-arrow-version-upgrade-c37dzn#537e07f7e08eb56143181f2d1bd94b507cd42ed1"
 dependencies = [
  "arrow",
  "bigdecimal 0.4.8",
@@ -4427,7 +4424,7 @@ dependencies = [
 [[package]]
 name = "parquet"
 version = "59.3.2"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Farrow-rs#549d17c3640ba040151f55be72c54ab26b2cef5c"
+source = "git+https://github.com/cube-js/arrow-rs.git?branch=df-55.2.0#c759d011693c89b0b30fb23df048b8d1a03fdc7e"
 dependencies = [
  "ahash",
  "arrow-array",
@@ -5873,7 +5870,7 @@ checksum = "6980e8d7511241f8acf4aebddbb1ff938df5eebe98691418c4468d0b72a96a67"
 [[package]]
 name = "sqlparser"
 version = "0.62.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Fsqlparser-rs#cb8def6c9f904de32f658f05a74930c4521d7374"
+source = "git+https://github.com/cube-js/sqlparser-rs.git?branch=df-55.2.0#95cf7022f4b0390f4142b79c29becdd8a406b279"
 dependencies = [
  "log",
  "recursive",
@@ -5883,7 +5880,7 @@ dependencies = [
 [[package]]
 name = "sqlparser_derive"
 version = "0.5.0"
-source = "git+https://github.com/cube-js/cube.git?branch=deps%2Fdf-55.2.0%2Fsqlparser-rs#cb8def6c9f904de32f658f05a74930c4521d7374"
+source = "git+https://github.com/cube-js/sqlparser-rs.git?branch=df-55.2.0#95cf7022f4b0390f4142b79c29becdd8a406b279"
 dependencies = [
  "proc-macro2",
  "quote",
