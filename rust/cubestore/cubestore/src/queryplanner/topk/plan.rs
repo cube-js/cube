@@ -308,6 +308,8 @@ fn extract_aggregate_fun(e: &Expr) -> Option<(TopKAggregateFunction, &Vec<Expr>)
                     null_treatment: _,
                 },
         }) => fun_topk_type(func).map(|t: TopKAggregateFunction| (t, args)),
+        // Expanding functions in a decoded plan aliases the aggregate to keep its name.
+        Expr::Alias(alias) => extract_aggregate_fun(&alias.expr),
         _ => None,
     }
 }

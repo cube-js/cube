@@ -30,7 +30,8 @@ use core::fmt;
 use datafusion::arrow::array::{
     make_array, Array, ArrayRef, BinaryArray, BooleanArray, Decimal128Array, Float32Array,
     Float64Array, Int16Array, Int32Array, Int64Array, MutableArrayData, NullArray, StringArray,
-    TimestampMicrosecondArray, TimestampNanosecondArray, UInt16Array, UInt32Array, UInt64Array,
+    StringViewArray, TimestampMicrosecondArray, TimestampNanosecondArray, UInt16Array, UInt32Array,
+    UInt64Array,
 };
 use datafusion::arrow::compute::{filter_record_batch, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef, TimeUnit};
@@ -2370,6 +2371,17 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                         });
                     }
                 }
+                // Some functions return views, e.g. `md5` and `substr`.
+                DataType::Utf8View => {
+                    let a = array.as_any().downcast_ref::<StringViewArray>().unwrap();
+                    for i in 0..num_rows {
+                        rows[i].push(if a.is_null(i) {
+                            TableValue::Null
+                        } else {
+                            TableValue::String(a.value(i).to_string())
+                        });
+                    }
+                }
                 DataType::Boolean => {
                     let a = array.as_any().downcast_ref::<BooleanArray>().unwrap();
                     for i in 0..num_rows {
@@ -2398,7 +2410,7 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
 pub fn arrow_to_column_type(arrow_type: DataType) -> Result<ColumnType, CubeError> {
     match arrow_type {
         DataType::Binary => Ok(ColumnType::Bytes),
-        DataType::Utf8 | DataType::LargeUtf8 => Ok(ColumnType::String),
+        DataType::Utf8 | DataType::LargeUtf8 | DataType::Utf8View => Ok(ColumnType::String),
         DataType::Timestamp(_, _) => Ok(ColumnType::Timestamp),
         DataType::Float16 | DataType::Float32 | DataType::Float64 => Ok(ColumnType::Float),
         // TODO upgrade DF
@@ -2693,6 +2705,29 @@ mod tests {
         assert_eq!(params.worker_partition_count, 2);
         assert_eq!(params.flags, Some(flags));
         Ok(())
+    }
+
+    #[test]
+    fn string_views_become_string_values() {
+        let strings =
+            StringViewArray::from(vec![Some("a"), None, Some("longer than twelve bytes")]);
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8View, true)]));
+        let batch = RecordBatch::try_new(schema, vec![Arc::new(strings)]).unwrap();
+
+        let result = batches_to_dataframe(vec![batch]).unwrap();
+        assert_eq!(
+            result.get_columns()[0].get_column_type(),
+            &ColumnType::String
+        );
+        let string = |s: &str| TableValue::String(s.to_string());
+        assert_eq!(
+            result.get_rows(),
+            &vec![
+                Row::new(vec![string("a")]),
+                Row::new(vec![TableValue::Null]),
+                Row::new(vec![string("longer than twelve bytes")]),
+            ]
+        );
     }
 
     #[test]
