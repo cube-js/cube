@@ -112,6 +112,10 @@ function commonPathPrefix(pathList) {
 // A shared parent can be too broad when a tag spans sibling collections.
 const SNOWFLAKE_RESOURCE_ROOT = '/api/v1/deployments/{deploymentId}/snowflake-semantic-view-';
 const RESOURCE_PATH_OVERRIDES = {
+  Environments: {
+    display: '/api/v1/deployments/{deploymentId}/{environments,queryable-branches}',
+    prefixes: ['/api/v1/deployments/{deploymentId}/environments', '/api/v1/deployments/{deploymentId}/queryable-branches'],
+  },
   'Snowflake Semantic View Sync': {
     display: `${SNOWFLAKE_RESOURCE_ROOT}{pulls,syncs}`,
     prefixes: [`${SNOWFLAKE_RESOURCE_ROOT}pulls`, `${SNOWFLAKE_RESOURCE_ROOT}syncs`],
@@ -579,6 +583,13 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Create a folder operation says.
     ['CreateFolderInput', 'isTeamSpace', /directly\s+in\s+a\s+team\s+space\s+\(admins,\s+and\s+anyone\s+with\s+manage\s+access\s+to\s+that\s+team\s+space\)/,
       'directly in a team space (admins with edit access to it, and anyone with manage access to it)'],
+    // Only GitHub's protection counts here, not **Allow merging to this branch**.
+    ['ApproveChangeRequestInput', 'openPullRequest', /^When\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,\s+open\s+one\s+on\s+GitHub,\s+or\s+link\s+the\s+one\s+already\s+open,\s+instead\s+of\s+refusing\./,
+      'When GitHub accepts changes to the deploy branch only through a pull request, opens one on GitHub, or links the one already open, instead of refusing.'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /^Whether\s+the\s+deploy\s+branch\s+accepts\s+changes\s+only\s+through\s+a\s+pull\s+request,/,
+      'Whether GitHub accepts changes to the deploy branch only through a pull request,'],
+    ['ChangeRequestDetailResponse', 'pullRequestRequired', /`false`\s+when\s+the\s+request\s+is\s+not\s+open\.$/,
+      '`false` when the request is not open, or when only **Allow merging to this branch** is off.'],
     ['RoleUpdateBody', 'ownQueryHistory', /Omitted,\s+a\s+role\s+that\s+already\s+limits[\s\S]*$/,
       'When you omit it, a role that already limits Query History this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added to each policy with `APMRead`.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [

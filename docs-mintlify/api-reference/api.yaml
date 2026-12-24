@@ -11197,8 +11197,8 @@ components:
         openPullRequest:
           default: false
           description: >-
-            When the deploy branch accepts changes only through a pull request, open one on GitHub,
-            or link the one already open, instead of refusing.
+            When GitHub accepts changes to the deploy branch only through a pull request, opens one
+            on GitHub, or links the one already open, instead of refusing.
           oneOf:
             - type: boolean
             - type: 'null'
@@ -12836,9 +12836,10 @@ components:
           type: integer
         pullRequestRequired:
           description: >-
-            Whether the deploy branch accepts changes only through a pull request, so approving with
-            `openPullRequest` opens one instead of merging. Also `true` when GitHub did not say but
-            `pullRequestUrl` is set. `false` when the request is not open.
+            Whether GitHub accepts changes to the deploy branch only through a pull request, so
+            approving with `openPullRequest` opens one instead of merging. Also `true` when GitHub
+            did not say but `pullRequestUrl` is set. `false` when the request is not open, or when
+            only **Allow merging to this branch** is off.
           type: boolean
         pullRequestUrl:
           description: >-
