@@ -112,15 +112,13 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant each member `roles/bigquery.dataViewer` on each dataset your data
-model reads. That is enough for pre-aggregations stored in Cube Store,
-because Cube connects to BigQuery in [read-only mode][ref-bq-read-only] by
-default. With read-only mode off, Cube also writes pre-aggregations stored in
-Cube Store to BigQuery, except those that set
-[`read_only: true`][ref-pre-agg-read-only]. Where users build a pre-aggregation
-that Cube writes to BigQuery, create the pre-aggregations dataset first,
-because `roles/bigquery.jobUser` can't create it. Then grant
-`roles/bigquery.dataEditor` on it. A dataset role
-for a federated member goes in the dataset's access list, as in the
+model reads. To build a pre-aggregation stored in Cube Store, Cube writes it to a
+BigQuery table first, unless you turn on [read-only mode][ref-bq-read-only] or
+the pre-aggregation sets [`read_only: true`][ref-pre-agg-read-only]. Where users
+build a pre-aggregation that Cube writes to BigQuery, create the
+pre-aggregations dataset first, because `roles/bigquery.jobUser` can't create
+it. Then grant `roles/bigquery.dataEditor` on it. A dataset role for a federated
+member goes in the dataset's access list, as in the
 [GCP guide][ref-gcp-direct]. Export the dataset's metadata:
 
 ```bash

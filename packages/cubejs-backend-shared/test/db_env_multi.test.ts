@@ -1488,8 +1488,11 @@ describe('Multiple datasources', () => {
   });
 
   test('getEnv("bigqueryReadOnly")', () => {
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
 
     process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
     process.env.CUBEJS_DS_POSTGRES_DB_BQ_READ_ONLY = 'true';
