@@ -72,14 +72,15 @@ model with Jinja templates, the key also needs **Query data sources with SQL** (
 <Tabs>
   <Tab title="CLI">
     The step needs `jq`. Set `CUBE_API_URL` to your tenant URL, `CUBE_API_KEY` to the API key,
-    `DEPLOYMENT_ID` to the deployment, and `PUBLISH_KEY` to a UUID unique to this pipeline run.
-    Wait for the build to finish and roll out, then start
-    the run and wait for it:
+    `DEPLOYMENT_ID` to the deployment, `DEPLOY_BRANCH` to its deploy branch, and `PUBLISH_KEY` to a
+    UUID unique to this pipeline run. `cube deployments settings` shows the deploy branch as
+    `deployBranchName`. Wait for the build to finish and roll out, then start the run and wait for
+    it:
 
     ```bash
     set -euo pipefail
-    cube deployments build-status "$DEPLOYMENT_ID" --wait --timeout 20m
-    timeout 10m sh -c 'until [ "$(cube deployments build-status "$1" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done' sh "$DEPLOYMENT_ID"
+    cube deployments build-status "$DEPLOYMENT_ID" --branch "$DEPLOY_BRANCH" --wait --timeout 20m
+    timeout 10m sh -c 'until [ "$(cube deployments build-status "$1" --branch "$2" --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done' sh "$DEPLOYMENT_ID" "$DEPLOY_BRANCH"
     cube dbx-mv sync "$DEPLOYMENT_ID" default \
       --idempotency-key "$PUBLISH_KEY" --wait --timeout 1h
     ```
