@@ -422,8 +422,9 @@ by their groups and user attributes. With it, Cube takes a request's groups from
 For a request whose security context has a `cubeCloud.username`, Cube looks up
 that Cube user on every query and replaces `cubeCloud.groups` and
 `cubeCloud.userAttributes` with theirs. The integration also lets Cube users sign
-in to the [SQL API][ref-sql-api] and the [REST (JSON) API][ref-personal-token]
-with their own credentials.
+in to the [SQL API][ref-sql-api] with their own credentials, and to the SQL, REST
+(JSON), GraphQL and MDX APIs with a [personal Core Data API
+token][ref-personal-token].
 
 The integration is on by default for new deployments. If group- or
 attribute-based policies don't apply to Cube users, turn on **Enable Cloud Auth

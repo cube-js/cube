@@ -49,7 +49,9 @@ Cube email as the user and the token as the password. On observablehq.com,
 your JavaScript cells send the same token in the `Authorization` header, from a
 secret (see [Query data with the REST (JSON)
 API](#query-data-with-the-rest-json-api)). The token works even when the
-deployment verifies tokens with a [JSON Web Key Set][ref-jwks].
+deployment verifies tokens with a [JSON Web Key Set][ref-jwks]. If the deployment
+[refuses personal tokens][ref-refuse-personal-tokens], [query with the
+deployment's credentials](#query-with-the-deployments-credentials) instead.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/reference/core-data-apis/personal-core-data-api-token-light.png" alt="Personal Core Data API token page with the Generate token button and the SQL API connection instructions for a deployment" />
@@ -215,11 +217,11 @@ const cubeApiToken = Secret("CUBE_API_TOKEN");
 Observable Desktop and Notebook Kit have no secrets, so put the token in the
 cell instead: `const cubeApiToken = "<token>";`. The token is then part of the
 notebook file and of any site you build from it. Use a JSON Web Token that
-expires soon, not your personal Core Data API token, which lasts 365 days. On a
-deployment that verifies tokens with a JSON Web Key Set, use a short-lived token
-from your identity provider. If you can't see the API secret, create a token
-that lasts up to an hour with the Cube CLI, using the deployment and environment
-IDs (see [Query an environment from a script][ref-env-token]):
+expires soon, not your personal Core Data API token, which can last up to
+365 days. On a deployment that verifies tokens with a JSON Web Key Set, use a
+short-lived token from your identity provider. If you can't see the API secret,
+create a token that lasts up to an hour with the Cube CLI, using the deployment
+and environment IDs (see [Query an environment from a script][ref-env-token]):
 
 ```bash
 cube environments create-token <deployment-id> <environment-id> \
@@ -296,6 +298,7 @@ Plot.lineY(ordersByMonth, {
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
 [ref-groups-recipe]: /recipes/core-data-api/cloud-groups-and-user-attributes
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-dap]: /docs/data-modeling/data-access-policies
