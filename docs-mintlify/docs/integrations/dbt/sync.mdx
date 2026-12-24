@@ -1,6 +1,6 @@
 ---
 title: Keep Cube in sync with dbt
-description: Pull dbt models into Cube from your CI pipeline, on every push to your dbt repository, or from Analytics Chat, and get told when the changes are ready to review.
+description: Pull dbt models into Cube from your CI pipeline, on every push to your dbt repository, or from chat, and get told when the changes are ready to review.
 ---
 
 <Note>
@@ -277,8 +277,8 @@ settings**.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/dbt/skip-unchanged-webhook-syncs-dark.png" alt="Review notifications section of the dbt project card with the Notification emails field and Skip unchanged webhook syncs checked" />
 </Frame>
 
-The option applies only to webhook syncs. Syncs from `cube dbt sync`, Analytics
-Chat, or the API without `"output": "files"` always create a review branch.
+The option applies only to webhook syncs. Syncs from `cube dbt sync`, the agent
+in chat, or the API without `"output": "files"` always create a review branch.
 
 ## Ask the agent to sync {#trigger-from-analytics-chat}
 
@@ -286,6 +286,12 @@ In [Analytics Chat](/docs/explore-analyze/analytics-chat), ask the agent to
 "check for dbt updates and pull them". It starts a sync, follows it, and
 summarizes the cubes on the review branch it creates. Ask "what happened with my
 recent dbt syncs?" to get an answer from the sync history.
+
+You can also start a sync from the chat of the
+[Google Sheets](/docs/integrations/google-sheets#chat) and
+[Microsoft Excel](/docs/integrations/microsoft-excel#chat) add-ins. Starting one
+from any chat needs the **Edit data model**
+[permission](/admin/users-and-permissions/custom-roles#deployment-permissions).
 
 {/* TODO: screenshot — Analytics Chat answering "check for dbt updates and pull them" with the sync's progress and a link to the review branch */}
 
@@ -297,7 +303,7 @@ Notification emails** in the dbt project card, separated by commas, and click
 **Save dbt settings**. Each email links to the changes on the review branch.
 Recipients who have a Cube account also get an [inbox](/docs/inbox)
 notification when each webhook sync finishes or fails. Syncs you start
-yourself, from the CLI, the API or Analytics Chat, notify only you, in your
+yourself, from the CLI, the API or chat, notify only you, in your
 inbox.
 
 With no recipients, Cube notifies the deployment's admins in their inbox and
@@ -311,7 +317,7 @@ error and an **Open dbt settings** button. Later failures in a row send no email
 so a broken integration doesn't flood anyone's mailbox; the next failure after
 any successful sync emails again. The email goes to the recipients who are Cube
 users, or to the admins if none of them are. Syncs started from the IDE, the CLI,
-the API or Analytics Chat never send a failure email, because someone is already
+the API or chat never send a failure email, because someone is already
 watching them.
 
 ## Multiple dbt projects

@@ -128,6 +128,17 @@ const LINK_SUMMARY_OVERRIDES = {
   Automations: 'List automations',
 };
 
+// Short titles for operations whose upstream summary is written for search. The
+// title sets the page's address, so this also keeps the addresses that guides link to.
+const SUMMARY_OVERRIDES = {
+  'GET /api/v1/deployments/{deploymentId}/automations': 'List automations',
+  'POST /api/v1/deployments/{deploymentId}/automations': 'Create an automation',
+  'GET /api/v1/deployments/{deploymentId}/automation-templates': 'List automation templates',
+  'POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs': 'Run an automation now',
+  'GET /api/v1/deployments/{deploymentId}/scheduled-tasks': 'List scheduled tasks',
+  'POST /api/v1/deployments/{deploymentId}/scheduled-tasks': 'Create a scheduled task',
+};
+
 // The v1 REST API, on both path families it is served under: /api/v1/… on the
 // main console-server pods, and /build/api/v1/… routed to the build pods (which
 // own the data-model / dev-mode / upload surface). Same host, same Bearer token.
@@ -871,6 +882,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
 //    operationIds.
 const paths = {};
 const operationIds = new Map();
+const appliedSummaryOverrides = new Set();
 const matchedExcludes = new Set();
 let autoExcludedCount = 0;
 let previewExcludedCount = 0;
@@ -907,6 +919,11 @@ for (const [key, val] of Object.entries(src.paths)) {
     // Mintlify shows the operation description as plain text, so move the prose
     // into x-mint.content (rendered as MDX) and keep a plain copy for SEO.
     applyDescription(val[m]);
+    const summaryOverride = SUMMARY_OVERRIDES[`${m.toUpperCase()} ${newKey}`];
+    if (summaryOverride) {
+      val[m].summary = summaryOverride;
+      appliedSummaryOverrides.add(`${m.toUpperCase()} ${newKey}`);
+    }
     // Normalize acronyms and typography in the summary too (it drives the page
     // title AND slug), so "O Auth" reads "OAuth" everywhere, not just in the nav
     // tag, and `branch’s` does not percent-encode into the route.
@@ -1245,6 +1262,13 @@ for (const [tag, { prefixes }] of Object.entries(RESOURCE_PATH_OVERRIDES)) {
     !prefixes.every((prefix) => tagPaths.some((path) => covered(prefix, path)))
   ) {
     console.error(`Aborting: RESOURCE_PATH_OVERRIDES entry for ${tag} does not match its paths.`);
+    process.exit(1);
+  }
+}
+
+for (const key of Object.keys(SUMMARY_OVERRIDES)) {
+  if (!appliedSummaryOverrides.has(key)) {
+    console.error(`Aborting: SUMMARY_OVERRIDES entry for ${key} names no operation.`);
     process.exit(1);
   }
 }
