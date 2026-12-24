@@ -17722,10 +17722,9 @@ components:
         showDashboardSettings:
           description: >-
             Whether the dashboard editor viewed with this session offers its settings panel — the
-            gear button and the sidebar behind it. That panel is the ONLY place an embed user can
-            reach the dashboard slug, the per-dashboard time zone, the per-dashboard agent, the grid
-            behaviour switches and the dashboard theme, so `false` withdraws all of them together.
-            Omit or set to `true` to keep the panel (the default).
+            gear button and the sidebar behind it. The panel sets the dashboard's time zone, agent,
+            cross-filtering, live refresh and theme, and the builder's grid behavior, so `false`
+            hides all of these. Omit or set to `true` to keep the panel (the default).
           oneOf:
             - type: boolean
             - type: 'null'
