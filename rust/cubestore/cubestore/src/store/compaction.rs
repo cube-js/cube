@@ -14,7 +14,10 @@ use crate::queryplanner::metadata_cache::MetadataCacheFactory;
 use crate::queryplanner::trace_data_loaded::{DataLoadedSize, TraceDataLoadedExec};
 use crate::queryplanner::{try_make_memory_data_source, QueryPlannerImpl};
 use crate::remotefs::{ensure_temp_file_is_dropped, RemoteFs};
-use crate::store::{min_max_values_from_data, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE};
+use crate::store::bulk_partitioning::is_bulk_import_table;
+use crate::store::{
+    min_max_values_from_data, prefetch_chunk_files, ChunkDataStore, ChunkStore, ROW_GROUP_SIZE,
+};
 use crate::table::data::{cmp_min_rows, cmp_partition_key};
 use crate::table::parquet::{arrow_schema, CubestoreMetadataCacheFactory, ParquetTableStore};
 use crate::table::redistribute::redistribute;
@@ -24,6 +27,7 @@ use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use datafusion::arrow::array::UInt64Array;
 use datafusion::arrow::compute::{concat_batches, CastOptions, SortOptions};
+use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::arrow::datatypes::{DataType, Schema};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::arrow::util::display::FormatOptions;
@@ -32,6 +36,7 @@ use datafusion::cube_ext;
 use datafusion::datasource::listing::PartitionedFile;
 use datafusion::datasource::physical_plan::parquet::get_reader_options_customizer;
 use datafusion::datasource::physical_plan::{FileScanConfig, ParquetSource};
+use datafusion::execution::memory_pool::MemoryConsumer;
 use datafusion::execution::object_store::ObjectStoreUrl;
 use datafusion::execution::TaskContext;
 use datafusion::functions_aggregate::count::count_udaf;
@@ -42,8 +47,11 @@ use datafusion::physical_plan::aggregates::{AggregateExec, AggregateMode, Physic
 use datafusion::physical_plan::common::collect;
 use datafusion::physical_plan::empty::EmptyExec;
 use datafusion::physical_plan::expressions::{CastExpr, Column, Literal};
+use datafusion::physical_plan::metrics::{BaselineMetrics, ExecutionPlanMetricsSet};
 use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::sorts::sort_preserving_merge::SortPreservingMergeExec;
+use datafusion::physical_plan::sorts::streaming_merge::StreamingMergeBuilder;
+use datafusion::physical_plan::stream::RecordBatchReceiverStream;
 use datafusion::physical_plan::union::UnionExec;
 use datafusion::physical_plan::{ExecutionPlan, PhysicalExpr, SendableRecordBatchStream};
 use datafusion::scalar::ScalarValue;
@@ -521,6 +529,18 @@ impl CompactionService for CompactionServiceImpl {
                 return Ok(());
             }
         }
+        // A bulk import child is sized to fit one partition, so merge all of it in one pass. A
+        // root is not sized at all: it is compacted only if the import started before the
+        // scheduler began holding it.
+        let bulk_import_child = multi_part.is_none()
+            && partition.get_row().parent_partition_id().is_some()
+            && is_bulk_import_table(table.get_row());
+        let max_rows_per_pass = if bulk_import_child {
+            u64::MAX
+        } else {
+            self.config.compaction_chunks_total_size_threshold()
+        };
+
         let mut all_pending_chunks = self
             .meta_store
             .get_chunks_by_partition(partition_id, false)
@@ -536,7 +556,7 @@ impl CompactionService for CompactionServiceImpl {
                     true
                 } else {
                     size += c.get_row().get_row_count();
-                    size <= self.config.compaction_chunks_total_size_threshold()
+                    size <= max_rows_per_pass
                 }
             })
             .map(|c| c.clone())
@@ -551,10 +571,27 @@ impl CompactionService for CompactionServiceImpl {
         // Each chunk is streamed from parquet as a separate already-sorted run and merged with a
         // k-way SortPreservingMergeExec, instead of reading every chunk into memory and
         // concatenating + re-sorting. Bytes read are tracked via TraceDataLoadedExec.
-        let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::new();
         let mut chunks_to_use = Vec::new();
         let mut chunks_total_file_size = 0u64;
+        for chunk in chunks.iter() {
+            chunks_to_use.push(chunk.clone());
+            // This caps a single compaction by the chunks' on-disk (compressed parquet) byte size.
+            // The threshold (CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD) is expressed in
+            // uncompressed in-memory bytes, so for a given value this admits more data per merge by
+            // roughly the parquet compression ratio. That is acceptable because chunks are streamed
+            // and memory is not the binding constraint here. Outside bulk imports the row-count
+            // cap above bounds the merge as well.
+            chunks_total_file_size += chunk.get_row().file_size().unwrap_or(0);
+            if chunks_total_file_size > self.config.compaction_chunks_in_memory_size_threshold() {
+                break;
+            }
+        }
+        let chunks = chunks_to_use;
 
+        if self.config.compaction_concurrent_download() {
+            prefetch_chunk_files(&self.remote_fs, &chunks).await;
+        }
+        let mut chunk_inputs: Vec<Arc<dyn ExecutionPlan>> = Vec::with_capacity(chunks.len());
         for chunk in chunks.iter() {
             let chunk_exec = self
                 .chunk_store
@@ -564,20 +601,7 @@ impl CompactionService for CompactionServiceImpl {
                 chunk_exec,
                 data_loaded_size.clone(),
             )));
-            chunks_to_use.push(chunk.clone());
-            // This caps a single compaction by the chunks' on-disk (compressed parquet) byte size.
-            // The threshold (CUBESTORE_COMPACTION_CHUNKS_IN_MEMORY_SIZE_THRESHOLD) is expressed in
-            // uncompressed in-memory bytes, so for a given value this admits more data per merge by
-            // roughly the parquet compression ratio. That is acceptable because chunks are streamed
-            // and memory is not the binding constraint here; the row-count cap above bounds the
-            // merge regardless.
-            chunks_total_file_size += chunk.get_row().file_size().unwrap_or(0);
-            if chunks_total_file_size > self.config.compaction_chunks_in_memory_size_threshold() {
-                break;
-            }
         }
-
-        let chunks = chunks_to_use;
 
         let chunks_row_count = chunks
             .iter()
@@ -1760,6 +1784,57 @@ pub async fn merge_chunks(
     Ok(res.execute(0, task_context)?)
 }
 
+/// Merges sorted inputs like [merge_chunks] without aggregation or dedup, but in `threads`
+/// groups that each run on their own task, with a final merge of the groups' sorted outputs.
+pub fn merge_chunks_in_parallel(
+    key_size: usize,
+    schema: SchemaRef,
+    inputs: Vec<Arc<dyn ExecutionPlan>>,
+    threads: usize,
+    task_context: Arc<TaskContext>,
+) -> Result<SendableRecordBatchStream, CubeError> {
+    let key = LexOrdering::new(
+        (0..key_size)
+            .map(|i| {
+                PhysicalSortExpr::new(
+                    Arc::new(Column::new(schema.field(i).name().as_str(), i)),
+                    SortOptions::default(),
+                )
+            })
+            .collect(),
+    );
+    let per_group = inputs.len().div_ceil(threads.max(1)).max(1);
+    let mut streams = Vec::with_capacity(threads);
+    let mut inputs = inputs.into_iter().peekable();
+    while inputs.peek().is_some() {
+        let group = inputs.by_ref().take(per_group).collect::<Vec<_>>();
+        let plan = SortPreservingMergeExec::new(key.clone(), Arc::new(UnionExec::new(group)));
+        let mut stream = plan.execute(0, task_context.clone())?;
+        let mut builder = RecordBatchReceiverStream::builder(schema.clone(), 2);
+        let tx = builder.tx();
+        builder.spawn(async move {
+            while let Some(batch) = stream.next().await {
+                if tx.send(batch).await.is_err() {
+                    break;
+                }
+            }
+            Ok(())
+        });
+        streams.push(builder.build());
+    }
+    let metrics = ExecutionPlanMetricsSet::new();
+    let reservation = MemoryConsumer::new("BulkImportShuffleMerge")
+        .register(&task_context.runtime_env().memory_pool);
+    Ok(StreamingMergeBuilder::new()
+        .with_streams(streams)
+        .with_schema(schema)
+        .with_expressions(&key)
+        .with_metrics(BaselineMetrics::new(&metrics, 0))
+        .with_batch_size(task_context.session_config().batch_size())
+        .with_reservation(reservation)
+        .build()?)
+}
+
 pub async fn merge_replay_handles(
     meta_store: Arc<dyn MetaStore>,
     chunks: &Vec<IdRow<Chunk>>,
@@ -1813,6 +1888,49 @@ mod tests {
     use datafusion::physical_plan::collect;
     use std::fs;
     use std::path::{Path, PathBuf};
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn merge_chunks_in_parallel_keeps_every_row_in_key_order() {
+        let schema = Arc::new(Schema::new(vec![
+            Field::new("k", DataType::Int64, false),
+            Field::new("v", DataType::Int64, false),
+        ]));
+        // Seven sorted inputs whose keys interleave, so every group's output spans all keys.
+        let inputs = (0..7i64)
+            .map(|input| {
+                let keys = (0..50i64).map(|i| i * 7 + input).collect::<Vec<_>>();
+                let batch = RecordBatch::try_new(
+                    schema.clone(),
+                    vec![
+                        Arc::new(Int64Array::from(keys.clone())),
+                        Arc::new(Int64Array::from(vec![input; keys.len()])),
+                    ],
+                )
+                .unwrap();
+                try_make_memory_data_source(&[vec![batch]], schema.clone(), None).unwrap()
+            })
+            .collect::<Vec<_>>();
+        let task_context =
+            QueryPlannerImpl::make_execution_context(datafusion::prelude::SessionConfig::new())
+                .task_ctx();
+
+        let stream = merge_chunks_in_parallel(1, schema.clone(), inputs, 3, task_context).unwrap();
+        let batches = datafusion::physical_plan::common::collect(stream)
+            .await
+            .unwrap();
+        let keys = batches
+            .iter()
+            .flat_map(|b| {
+                b.column(0)
+                    .as_any()
+                    .downcast_ref::<Int64Array>()
+                    .unwrap()
+                    .values()
+                    .to_vec()
+            })
+            .collect::<Vec<_>>();
+        assert_eq!(keys, (0..350i64).collect::<Vec<_>>());
+    }
 
     #[tokio::test]
     async fn compaction() {
@@ -1924,6 +2042,10 @@ mod tests {
         config
             .expect_compaction_chunks_total_size_threshold()
             .returning(|| 30);
+
+        config
+            .expect_compaction_concurrent_download()
+            .returning(|| true);
 
         config
             .expect_compaction_split_by_total_file_size_enabled()

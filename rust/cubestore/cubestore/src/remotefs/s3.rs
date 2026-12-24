@@ -1,4 +1,5 @@
 use crate::app_metrics;
+use crate::config::env_flag;
 use crate::di_service;
 use crate::remotefs::ExtendedRemoteFs;
 use crate::remotefs::{
@@ -41,6 +42,9 @@ pub struct S3RemoteFs {
     /// even when the bucket has default encryption. Never sent on read/list
     /// operations — S3 rejects it there.
     server_side_encryption: Option<String>,
+    // Listing every uploaded object back doubles the request count of an upload; a store with
+    // strong read-after-write consistency, like AWS S3, can skip it.
+    verify_upload: bool,
 }
 
 impl fmt::Debug for S3RemoteFs {
@@ -55,6 +59,11 @@ impl fmt::Debug for S3RemoteFs {
     }
 }
 
+/// Lets every S3 and MinIO request of the process reuse pooled connections.
+pub(crate) fn configure_http_client_reuse() {
+    s3::request::set_http_client_reuse(env_flag("CUBESTORE_S3_REUSE_HTTP_CLIENT", false));
+}
+
 impl S3RemoteFs {
     pub fn new(
         dir: PathBuf,
@@ -62,6 +71,7 @@ impl S3RemoteFs {
         bucket_name: String,
         sub_path: Option<String>,
     ) -> Result<Arc<Self>, CubeError> {
+        configure_http_client_reuse();
         let access_key = env::var("CUBESTORE_AWS_ACCESS_KEY_ID").ok();
         let secret_key = env::var("CUBESTORE_AWS_SECRET_ACCESS_KEY").ok();
         let token_file = env::var("CUBESTORE_AWS_WEB_IDENTITY_TOKEN_FILE").ok();
@@ -129,6 +139,7 @@ impl S3RemoteFs {
             web_identity_token_file: token_file,
             web_identity_role_arn: role_arn,
             server_side_encryption,
+            verify_upload: env_flag("CUBESTORE_REMOTE_FS_VERIFY_UPLOAD", true),
         });
         spawn_creds_refresh_loop(
             access_key,
@@ -465,8 +476,10 @@ impl RemoteFs for S3RemoteFs {
 
             info!("Uploaded {} ({:?})", remote_path, time.elapsed()?);
         }
-        let size = fs::metadata(&temp_upload_path).await?.len();
-        self.check_upload_file(remote_path.clone(), size).await?;
+        if self.verify_upload {
+            let size = fs::metadata(&temp_upload_path).await?.len();
+            self.check_upload_file(remote_path.clone(), size).await?;
+        }
 
         if Path::new(&temp_upload_path) != local_path {
             fs::create_dir_all(local_path.parent().unwrap())
