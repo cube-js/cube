@@ -1770,6 +1770,19 @@ mod tests {
     async fn decode_and_plan(plan: LogicalPlan) -> (Arc<dyn ExecutionPlan>, SessionContext) {
         let decoded = roundtrip(&plan).unwrap();
         assert_eq!(decoded.schema(), plan.schema());
+        // Planning accepts the functions, only running them fails.
+        decoded
+            .apply_with_subqueries(|node| {
+                node.apply_expressions(|root| {
+                    root.apply(|expr| {
+                        if let Expr::ScalarFunction(f) = expr {
+                            assert!(f.name() != "coalesce", "not expanded: {root}");
+                        }
+                        Ok(TreeNodeRecursion::Continue)
+                    })
+                })
+            })
+            .unwrap();
         let planner = DefaultPhysicalPlanner::with_extension_planners(vec![
             Arc::new(CubeExtensionPlanner {
                 cluster: None,
