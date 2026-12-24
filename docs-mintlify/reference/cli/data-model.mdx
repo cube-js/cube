@@ -1,13 +1,14 @@
 ---
 title: Data model commands
-description: Edit, validate, branch and merge a deployment's data model from a terminal or a CI job.
+description: Edit, validate, compare, branch and merge a deployment's data model from a terminal or a CI job.
 ---
 
 The `data-model` commands read and edit a deployment's data model files and run its
 Git workflow: branches, development mode, commits and merges. You can use them to
 change the data model from a script without touching production until you merge.
 `cube validate` compiles a branch and exits non-zero on errors, so it works as a CI
-gate. For how branches and development mode work, see
+gate. A CI job can also [list the measures a branch
+changes](#compare-a-branch-with-production). For how branches and development mode work, see
 [Development mode](/docs/data-modeling/dev-mode).
 
 ## Validate the data model
@@ -20,9 +21,9 @@ cube validate DEPLOYMENT_ID --branch my-branch   # a shared branch
 cube validate DEPLOYMENT_ID --dev-mode           # your dev-mode branch, uncommitted changes included
 ```
 
-The model compiles in the environment that serves the branch, so it's checked against
-that environment's environment variables and drivers. With `--dev-mode`, you can check
-your changes before you commit them.
+The model compiles in the environment that serves the branch, so it's checked with the
+[Cube version](/admin/deployment/environments) that environment runs. With `--dev-mode`,
+you can check your changes before you commit them.
 
 When the model doesn't compile, the command lists each error with the file it was
 reported against and exits non-zero:
@@ -35,6 +36,127 @@ error: data model on dev-alice-1a2b3c4d has 1 compilation error(s)
 
 With `--json`, the command prints `valid`, `cubesCount` and `errors`, each error with
 its `fileName`. The exit code is the same either way.
+
+## Compare a branch with production
+
+You can compare a branch's compiled data model with production's to see which measures
+and other members the branch changes. For example, a CI job can ask the owner named in a
+measure's [`meta`](/reference/data-modeling/measures#meta) for approval, or list the
+changed measures in release notes. The comparison doesn't show every change, such as one
+to a measure's `rolling_window`: see [Limitations](#limitations).
+
+To compare a shared branch, first [keep it
+queryable](#keeping-a-branch-queryable-with-enable-branch), then pass its name as
+`branchName`. To compare your own dev-mode branch, uncommitted changes included, pass
+`devMode=true` instead.
+
+<Tabs>
+<Tab title="CLI">
+
+The comparison has no command of its own, so call its endpoint with
+[`cube api`](/reference/cli#find-and-call-api-endpoints):
+
+```bash
+cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+  -q branchName=my-branch   # a shared branch
+cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+  -q devMode=true           # your dev-mode branch
+```
+
+</Tab>
+<Tab title="API">
+
+Authenticate with an [API key](/admin/account-billing/api-keys):
+
+```bash
+curl \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://TENANT.cubecloud.dev/build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff?branchName=my-branch"
+```
+
+</Tab>
+</Tabs>
+
+The result lists cubes, views, measures, dimensions and segments, including those that
+aren't public. Here, a branch changes the formula of a measure and names its owner. The
+definitions are shortened:
+
+```json
+{
+  "deploymentId": 42,
+  "branchName": "my-branch",
+  "branchCommit": "5e923cd311c6eead9d1fce50836b9e67b4922d8d",
+  "added": [],
+  "modified": [
+    {
+      "type": "measure",
+      "name": "orders.completed_percentage",
+      "cubeName": "orders",
+      "changedFields": ["meta", "sql"],
+      "before": {
+        "name": "orders.completed_percentage",
+        "sql": "`(${completed_count} / NULLIF(${count}, 0)) * 1.0`"
+      },
+      "after": {
+        "name": "orders.completed_percentage",
+        "sql": "`1.0 * ${completed_count} / NULLIF(${count}, 0)`",
+        "meta": { "owner": "finance" }
+      }
+    }
+  ],
+  "deleted": []
+}
+```
+
+- `modified` holds what both sides have but define differently. `before` is the
+  definition in production, `after` is the one on the branch, and `changedFields` names
+  the fields that differ.
+- `added` and `deleted` hold what only the branch or only production has, each with its
+  `definition`. A renamed member is in both lists, under its old and its new name.
+- Moving a definition to another file isn't a change.
+
+If production or the branch doesn't compile, or its API doesn't start, the request fails
+with the status `422` and a message that names the side. `cube api` then exits non-zero.
+
+### List the changed measures in CI
+
+Cube picks up pushes to each branch that's been [added to
+it](/admin/deployment/continuous-deployment#keeping-your-repository-in-sync). Right after
+a push, the branch's API can still serve the previous commit. `branchCommit` is the
+commit the API started from, or `null` while it's starting, so repeat the request until
+`branchCommit` is the commit you pushed.
+
+This script waits for the commit whose full SHA is in `$COMMIT`, then prints each added,
+modified or deleted measure with its owner:
+
+```bash
+set -euo pipefail
+
+cube data-model enable-branch DEPLOYMENT_ID my-branch
+
+for attempt in $(seq 30); do
+  cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/semantic-diff \
+    -q branchName=my-branch > diff.json
+  if jq -e --arg commit "$COMMIT" '.branchCommit == $commit' diff.json > /dev/null; then
+    break
+  elif [ "$attempt" = 30 ]; then
+    echo "Cube hasn't picked up $COMMIT" >&2
+    exit 1
+  fi
+  sleep 10
+done
+
+jq -r '(.added + .modified + .deleted)[] | select(.type == "measure")
+  | "\(.name): \((.after // .definition).meta.owner // "no owner")"' diff.json
+```
+
+For a branch that also renames a measure, it prints:
+
+```text
+line_items.price_span: no owner
+orders.completed_percentage: finance
+line_items.price_range: no owner
+```
 
 ## Change the data model on a branch {#data-model-git-workflow}
 
@@ -94,7 +216,7 @@ the SQL API host, port and database of each enabled branch. The **ENABLED** colu
 
 ## Commands
 
-Every command takes the deployment id as its first argument.
+Every command takes the deployment ID as its first argument.
 
 ### `validate`
 
@@ -330,3 +452,15 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 ## Limitations
 
 - `data-model merge-to-default --keep-branch` still deletes the merged branch.
+- [Comparing a branch with production](#compare-a-branch-with-production) doesn't show
+  changes to `access_policy`, `data_source`, `sql_table`, `rolling_window`, `time_shift`
+  or the SQL of a refresh key. Review these changes in the model files. If a member's
+  `public` changed and you didn't edit it, check for a changed `access_policy`.
+- When the SQL or a filter of a cube's member changes, the comparison lists the cube's
+  member but not the view members that include it. Look for formula changes in cubes,
+  not only in views.
+- The comparison is with production as it is now. If production changed after you created
+  the branch, those changes show in reverse: a measure added to production is in
+  `deleted`. First [bring production's changes into the
+  branch](/docs/data-modeling/dev-mode#updating-the-branch), or merge the deploy branch
+  into it in Git.

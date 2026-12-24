@@ -54,16 +54,10 @@ with **Deploy with Git**, or the project last uploaded with `cube deploy` with
 [**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
 and embedded content query it unless you point them at a branch.
 
-A Single-instance deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
-without activity, depending on the account. On some accounts, it doesn't
-suspend. A Cluster one auto-suspends only if you turn on
-auto-suspension, after the threshold you set. Either resumes on the next
-request. You can also [suspend][ref-suspend-deployment] a deployment yourself
-under **Settings → General**: a Single-instance one that has the **Suspend deployment**
-row, or a Cluster one with auto-suspension on. To pin
-the Cube version, turn off [Auto-upgrade][ref-pin-version]. On some accounts,
-Cube keeps a Single-instance deployment on the newest version, and you can't pin it (see
-[Single-instance][ref-deployment-types-shared]).
+A Single-instance deployment [auto-suspends][ref-suspend] when it's idle, and a
+Cluster one does if you turn on auto-suspension. Either resumes on the next
+request. You can also [suspend a deployment yourself][ref-suspend-deployment]
+or [pin its Cube version][ref-pin-version].
 
 ## Staging environments
 
@@ -240,9 +234,12 @@ See [Get deployment environments][ref-api-environments] in the API reference.
 
 To query an environment, e.g., a branch from CI, create a short-lived token for
 it with the environment's `id` from the [list](#find-an-environments-endpoints).
-The token lasts up to 3,600 seconds. If you're an admin or a developer, or
-a [custom role][ref-custom-roles] lets you edit the deployment, the token
-carries the security context you pass. Otherwise, it's issued without one:
+To choose what to test on a branch, first [list the measures and other members
+it changes][ref-cli-compare-branch].
+
+The token lasts up to 3,600 seconds. It carries the security context you pass
+only if you can edit the deployment: as an admin, as a developer or through a
+[custom role][ref-custom-roles].
 
 <Tabs>
 <Tab title="CLI">
@@ -278,7 +275,9 @@ tokens][ref-api-list-tokens] in the API reference.
 </Tab>
 </Tabs>
 
-### What each tab shows
+### Get the credentials for each API {#what-each-tab-shows}
+
+**Settings → API credentials** has a tab for each API.
 
 <Note>
 
@@ -359,7 +358,6 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-suspend]: /admin/deployment/auto-suspension
 [ref-suspend-deployment]: /admin/deployment#suspend-or-resume-a-deployment
 [ref-deployment-types]: /admin/deployment/deployment-types
-[ref-deployment-types-shared]: /admin/deployment/deployment-types#shared
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
@@ -370,6 +368,7 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-cli-enable-branch]: /reference/cli/data-model#keeping-a-branch-queryable-with-enable-branch
+[ref-cli-compare-branch]: /reference/cli/data-model#compare-a-branch-with-production
 [ref-api-staging]: /api-reference/data-model/enable-or-disable-a-branchs-staging-environment
 [ref-api-environments]: /api-reference/environments/get-deployment-environments
 [ref-api-create-token]: /api-reference/environments/create-deployment-environment-token
