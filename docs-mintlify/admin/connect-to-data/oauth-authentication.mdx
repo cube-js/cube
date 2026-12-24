@@ -194,7 +194,8 @@ renews each user's access token in the background, so it doesn't expire while
 the user is away. This works only when the provider issues a refresh token.
 The setting is off by default: Cube then renews a token only when it's used,
 and users who stay idle longer than the provider allows have to authorize
-again.
+again. The setting can't extend a refresh token with a fixed lifetime: when that
+token expires, users have to authorize again.
 
 Click **Create**.
 
@@ -353,6 +354,12 @@ module.exports = {
 
 </Tabs>
 
+Write the app's name literally where you read `userCredentials`, as the examples
+do. Cube searches the `.py`, `.js` and `.ts` files of the deployed branch for the
+name, and [asks users to authorize](#authorize-the-app) only the apps it finds.
+It doesn't find a name that you keep in a constant, build at run time, or read in
+a different file than `userCredentials`.
+
 For Snowflake, return `authenticator: "OAUTH"` with the user's token as
 `oauthToken`, and the **Role** of the OAuth app as `role`. The Snowflake driver
 ignores a `token` option, so without `authenticator` and `oauthToken` it
@@ -455,22 +462,47 @@ Each user authorizes the app once for their own account, so that their queries
 run under their own identity. When an admin authorizes it, other users stay
 unconnected. To authorize, a user needs a role with the **Issue OAuth tokens**
 permission, such as Admin or Developer (see [custom roles][ref-custom-roles]).
-Users whose role lacks this permission don't see the app in **Connected
-accounts**, so their queries always run as the service account.
+Users whose role lacks this permission get no prompt and don't see the app in
+**Connected accounts**, so their queries always run as the service account.
 
-Open **Connected accounts**, listed below **Preferences** in the settings
-sidebar. Under **OAuth**, find the app and click **Authorize**, then sign in to
-the data source in the window that opens.
+{/* TODO: video — connecting your data source account when Cube asks for it (GTM-438) */}
+
+If you haven't authorized the app, you can do it from the prompt at the top of the
+home page, chats, **Workspace**, workbooks, dashboards and **Explore**. Click
+**Connect** and sign in to the data source in the window that opens. If the
+deployment uses several OAuth apps, Cube asks for one account at a time.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-light.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-dark.png" alt="Connected accounts page showing the OAuth integration with an Authorize action" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76d7cee4-7a21-4c1f-9888-8183ff19ed8c/-/format/auto/-/quality/smart/connect-account-prompt-light.png" alt="Home page with a prompt at the top to connect your databricks account, with a Connect button and a close button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/302933cf-45da-42db-aa40-e0bf5fe41ded/-/format/auto/-/quality/smart/connect-account-prompt-dark.png" alt="Home page with a prompt at the top to connect your databricks account, with a Connect button and a close button" />
 </Frame>
 
-You have to authorize again when your refresh token expires or is revoked,
-when the access token expires and the provider issues no refresh token, or
-when an admin changes the app's URLs, client ID or Snowflake **Role** (see
-[Edit or delete an OAuth app](#edit-or-delete-an-oauth-app)).
+If you close the prompt, it stays hidden in that browser. It comes back only to ask
+you to [reconnect](#authorize-again). [Embedded][ref-embedding] content never shows
+it.
+
+If you closed the prompt or don't get one, open **Connected accounts**, listed
+below **Preferences** in the settings sidebar. Under **OAuth**, find the app and
+click **Authorize**. If other users don't get the prompt either, check that their
+role has the **Issue OAuth tokens** permission, and that the
+[configuration file](#configuration-file) has the app's name written as in the
+examples.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-light.png" alt="Connected accounts page showing an OAuth app with the Authorize button" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/connect-to-data/oauth-authentication/oauth-authorize-dark.png" alt="Connected accounts page showing an OAuth app with the Authorize button" />
+</Frame>
+
+### Authorize again
+
+You have to authorize again when your refresh token expires or is revoked, or
+when the access token expires and the provider issues no refresh token. The
+prompt then comes back with a **Reconnect** button, even if you closed it before.
+
+You also have to authorize again when an admin changes the app's URLs, client ID
+or Snowflake **Role**. [Edit or delete an OAuth app](#edit-or-delete-an-oauth-app)
+says which changes bring the prompt back.
+
 **Connected accounts** shows whether each app is **Active**,
 **Expired**, in **Error**, or **Not authorized**. To get a new token, click
 **Re-authorize**. To remove your token from Cube, click **Disconnect**.
@@ -487,13 +519,15 @@ empty: enter a value only to replace the secret.
   user, so each has to authorize again. Cube then asks for the **Client
   secret** again: enter it before you save. With the Snowflake and Databricks
   providers, changing the **Provider**, the **Account identifier** or the
-  **Workspace URL** changes the URLs too.
+  **Workspace URL** changes the URLs too. Users then see the prompt with a
+  **Connect** button. Users who closed that prompt before don't see it again in
+  that browser, so ask them to authorize the app in **Connected accounts**.
 - Changing the **Scopes** keeps users connected. Their tokens keep the old
   scopes until they click **Re-authorize**.
 - When you change the Snowflake **Role**, return the new role as `role` from
   `driver_factory` too. Snowflake then rejects each user's connection until
-  they click **Re-authorize**, and the error carries no hint to
-  **Connected accounts**, because the credential is still `active`.
+  they click **Re-authorize** in **Connected accounts**. Ask them to do it: the
+  credential is still `active`, so they get no prompt and no hint in the error.
 - Renaming the app keeps users connected, but changes the key of their
   credentials in the security context. Update `driver_factory` and
   `context_to_orchestrator_id` to the new name.
@@ -564,5 +598,6 @@ accounts**.
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-embedding]: /embedding
 [ref-environments]: /admin/deployment/environments#pre-aggregations
 [ref-deployment-types]: /admin/deployment/deployment-types
