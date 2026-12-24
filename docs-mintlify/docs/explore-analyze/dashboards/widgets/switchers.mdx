@@ -229,14 +229,15 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
 </Frame>
 
-**On a [development mode][ref-dev-mode] branch,** the error also names the branch. The member may exist only on the main branch. Add it to your branch, or switch to the main branch.
+**On a [development mode][ref-dev-mode] branch,** the error also names the branch. If the member exists on the main branch, add it to your branch or switch to the main branch. If you renamed or removed it on purpose, follow the steps below once your branch is deployed.
 
-**On the main branch,** the member was renamed or removed. To stop using it:
+**On the main branch,** the member was renamed or removed. Replace it with its new name or another member:
 
-1. If charts are built on it, click **Edit in workbook** on each of them in the dashboard builder, and use another member in the query.
-2. In each preset that sets it, pick another member and save. The switcher's **Save** [stays unavailable](#settings-wont-save) while a preset still sets a member the switcher doesn't offer.
-3. In the switcher, remove it from **Alternatives**. If it's the replaced member, pick another one in **Dimension to replace** or **Measure to replace**.
-4. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
+1. If charts are built on it, click **Edit in workbook** on each of them in the dashboard builder, and use the new member in the query.
+2. In the switcher, add the new member to **Alternatives**, unless the switcher already offers it, and save.
+3. In each preset that sets the missing member, pick the new one and save.
+4. In the switcher, remove the missing member from **Alternatives**. If it's the replaced member, pick the new one in **Dimension to replace** or **Measure to replace**. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member.
+5. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
 
 ## Limitations
 
