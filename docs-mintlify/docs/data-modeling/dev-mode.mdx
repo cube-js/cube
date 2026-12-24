@@ -548,14 +548,13 @@ Pick a branch to edit.
 
 Cube can't link to the page for a new pull request if the repository is on:
 
-- Bitbucket Cloud, connected over SSH;
 - a self-managed host without `gitlab` in its domain name;
 - another host, such as AWS CodeCommit.
 
-**Publish to …** is then disabled in the menu, or the button reads **Pull request
-required**. Commit your changes to a shared branch, then create the pull request
-in your Git host. If you made the changes on the deploy branch, ask the agent to
-commit them to a new branch.
+If the deploy branch requires a pull request, **Publish to …** is then disabled
+in the menu, or the button reads **Pull request required**. Commit your changes
+to a shared branch, then create the pull request in your Git host. If you made
+the changes on the deploy branch, ask the agent to commit them to a new branch.
 
 [ref-core-dev-mode]: /reference/configuration/environment-variables#cubejs_dev_mode
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
