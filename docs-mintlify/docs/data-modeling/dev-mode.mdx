@@ -191,8 +191,8 @@ same button. The button's label says what it does by default:
 - **Commit** sends your saved changes to the branch you're working on. This is
   the default in development mode on a shared branch.
 - **Publish to …** sends them to the deploy branch, which puts them in
-  production. This is the default in development mode on the deploy branch
-  itself.
+  production unless you [deploy with the CLI](#cli-deployments). This is the
+  default in development mode on the deploy branch itself.
 - **Merge into …** merges a shared branch into the branch it was created from.
   You don't need development mode for it: open the shared branch in the branch
   picker, and the button merges it. It reads **Publish to …** when the branch was
@@ -259,7 +259,7 @@ you confirm. Unsaved edits are saved first. In the popover:
 {/* TODO: screenshot — Merge popover on a shared branch with the Delete … after merging checkbox and the "2 files haven't been viewed yet" note with View files */}
 
 When you publish, production switches to the new data model once its build
-finishes.
+finishes, unless you [deploy with the CLI](#cli-deployments).
 
 To commit, merge or publish from a script:
 
@@ -307,7 +307,8 @@ Merging into the deploy branch deletes `my-branch`.
 </Tabs>
 
 When the deploy branch requires a pull request, publishing from a script fails.
-Commit your changes, then open the pull request in your Git host.
+Commit your changes to a shared branch, then open the pull request from it in
+your Git host.
 
 Changes that an automation makes to the data model don't go through this
 button: they arrive as [change requests][ref-change-requests], which you review
@@ -316,8 +317,8 @@ and merge on the **Change requests** screen in the **Model** menu.
 ### Open a pull request {#open-a-pull-request}
 
 When the deploy branch takes changes only through a pull request, you open one
-instead of publishing. Your changes reach production when the pull request is
-merged in your Git host.
+instead of publishing. Your changes reach the deploy branch when the pull request
+is merged in your Git host.
 
 The deploy branch requires a pull request when:
 
@@ -375,13 +376,14 @@ From here, the button follows the pull request:
 - **Open again** appears if the pull request was closed without merging. It
   opens a new one from the same branch.
 
-What happens after the merge depends on who created the branch:
+What happens after the merge depends on where you worked:
 
-- **A shared branch that you created** stays, so you can keep working on it. If
+- **On a shared branch:** the branch stays, so you can keep working on it. If
   GitHub deletes it, Cube removes it too.
-- **A `cube/` branch that Cube created** is removed from Cube, and you return to
-  the deploy branch. If you made changes that weren't in the pull request, you
-  stay on the `cube/` branch instead: commit them and open another pull request.
+- **On the deploy branch:** Cube removes the `cube/` branch it created for the
+  pull request, and you return to the deploy branch. If you made changes that
+  weren't in the pull request, you stay on the `cube/` branch instead: commit
+  them and open another pull request.
 
 #### On other Git hosts
 
@@ -396,8 +398,8 @@ a pull request, turn off **Allow merging to this branch**.
 
 1. Commit your changes to the shared branch you're working on. The pull request
    holds only what you committed.
-2. If the button reads **Commit**, pick **Pull request into …** with the arrow
-   next to it.
+2. If the button reads **Commit** or **Merge into …**, pick **Pull request into
+   …** with the arrow next to it.
 3. Click **Create pull request**. The host's page opens with both branches
    filled in.
 
