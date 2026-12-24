@@ -12,8 +12,8 @@ when they no longer need access. Only admins can open this page.
 
 The user list shows everyone in your account with their email, status, role,
 groups and last login. Search and filter it to find the users you need to act on,
-such as everyone who hasn't signed in for 90 days, and export it to
-review the list outside Cube.
+such as [people who take a seat and don't use it](#unused-seats), and export it
+to review the list outside Cube.
 
 {/* TODO: video — filter the Users list by role, status and last login, then export it (GTM-381) */}
 
@@ -28,7 +28,10 @@ Search by name or email, and sort by name, email or last login. To narrow the
 list down, use the filters next to the search box:
 
 - **Role**: users who have any of the roles you pick, built-in or
-  [custom][ref-custom-roles].
+  [custom][ref-custom-roles]. A custom role also matches users who get it
+  through a group. A built-in role matches only users who hold it directly.
+- **Seat**: users who take any of the seats you pick, if your account is billed
+  by seat. See [Find seats nobody uses](#unused-seats).
 - **Status**: users who have any of the statuses you pick.
 - **Last login**: users who signed in within a period you pick, or not
   within it, such as **Not in the last 90 days**. **Not in the last** also
@@ -53,12 +56,74 @@ filter to clear it, or **Clear filters** to clear them all.
 </Frame>
 
 To download the list, click **Export CSV**. The CSV file has each user's
-name, email, status, role, custom roles and last login. It holds every user
-that the search and filters match, in the list's sort order, not only the
-users loaded on the page.
+name, email, status, role, custom roles and last login, and their seat if your
+account is billed by seat. It holds every user that the search and filters
+match, in the list's sort order, not only the users loaded on the page.
 
 Click a user to open their page, or use the actions menu at the end of their
 row.
+
+### Find seats nobody uses {#unused-seats}
+
+The **Seat** column shows the seat each user takes: **Developer**, **Explorer**,
+**Viewer** or **No seat**. [How are seats counted?][ref-seats] explains who
+takes which seat.
+
+If you don't see the column, your account [isn't billed by seat][ref-seats].
+
+To find the seats you pay for and nobody uses:
+
+1. In the **Seat** filter, pick the seats to check, or all three.
+2. Set **Last login** to **Not in the last 30 days**. The list includes people
+   who never signed in, so skip the ones you invited recently.
+3. Check that nothing still [depends on these users](#unused-seats-check).
+4. [Deactivate](#deactivating-and-reactivating-users) the users who no longer
+   need access. To deactivate several, [select
+   them](#act-on-several-users-at-once).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5e9cfa32-9e71-4936-a757-905d4b47f477/-/format/auto/-/quality/smart/manage-users-unused-seats-light.png"
+    alt="Users page filtered by two seats and by Last login, Not in the last 30 days, with the Seat column between Role and Groups and users who last signed in over a month ago or never"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/5d3a664a-c38d-49e5-b947-da72d0deecc2/-/format/auto/-/quality/smart/manage-users-unused-seats-dark.png"
+    alt="Users page filtered by two seats and by Last login, Not in the last 30 days, with the Seat column between Role and Groups and users who last signed in over a month ago or never"
+  />
+</Frame>
+
+#### Check what depends on a user {#unused-seats-check}
+
+Someone who hasn't signed in for months may still use Cube from another tool.
+Before you deactivate a user, look for:
+
+- **BI tools and AI clients.** Queries from a BI tool, or from an AI client
+  connected to the [MCP server][ref-mcp], don't change **Last login**. To find
+  them, open [Query History][ref-query-history-filters] in each deployment, pick
+  the user in the **User** filter, and set the longest time range that the
+  deployment's [tier][ref-query-history-tiers] keeps, from 1 to 30 days. A tool
+  that queries less often doesn't show up, so if you aren't sure, ask the people
+  who use it. Soon after you deactivate a user, tools can't connect with their
+  credentials.
+- **API keys.** On **Admin → API keys**, look for [keys][ref-api-keys] the user
+  owns. They stop working when you deactivate the user.
+- **Schedules, automations and report deliveries.** The ones the user owns stop
+  working too. See [how to keep them running](#transfer-content).
+
+#### Find users who only look active {#unused-seats-active}
+
+A recent **Last login** doesn't always mean that the person opened Cube. The
+date can change without them, for example when:
+
+- a script calls the [Platform API][ref-platform-api] with the user's API key.
+  On **Admin → API keys**, **User** and **Last active** show whose keys are in
+  use;
+- an [automation][ref-automations] emails them a dashboard.
+
+If you expect more unused seats than the list shows, ask these users whether
+they still open Cube.
 
 ## Invite users {#inviting-users}
 
@@ -378,13 +443,14 @@ To give a single workbook or saved exploration to someone else instead,
 
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
-Deactivate a user when they leave your team or no longer need access. They
-can't sign in, and their open sessions end right away. Their account stays, so
-you can give access back later. A deactivated user stops counting as a
-[seat][ref-seats] from the next day.
+Deactivate a user when they leave your team or no longer need access. They can't
+sign in, their open sessions end right away, and their [API keys][ref-api-keys]
+stop working. Their account stays, so you can give access back later. A
+deactivated user stops counting as a [seat][ref-seats] from the next day.
 
-Their workbooks, saved explorations, schedules and folders stay theirs. To give them
-to a colleague, and to see what stops running, see
+Their workbooks, saved explorations, schedules and folders stay theirs, but
+their schedules stop working. To give them to a colleague, and to see what else
+stops running, see
 [Hand a user's content to someone else](#transfer-content).
 
 To deactivate a user, open the actions menu in their row and select
@@ -566,6 +632,12 @@ of the SAML section.
 [ref-entra-id]: /admin/sso/microsoft-entra-id/scim
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-query-history-filters]: /admin/monitoring/query-history#filtering
+[ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
+[ref-mcp]: /docs/integrations/mcp-server
+[ref-automations]: /docs/explore-analyze/automations
+[ref-platform-api]: /api-reference/introduction
 [ref-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-delivery-statuses]: /docs/explore-analyze/report-deliveries#statuses
 [ref-delivery-replace]: /docs/explore-analyze/automations/create#deliver-a-report-to-google-sheets
