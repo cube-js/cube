@@ -296,22 +296,24 @@ impl LocationHostFilter {
         if self.allows_any_host() {
             return true;
         }
+        ip.map_or(false, |ip| self.ip_is_listed(ip, port)) || self.names_host(url)
+    }
+
+    /// Whether an entry other than `*` allows the host of `url` by its name.
+    pub(crate) fn names_host(&self, url: &Url) -> bool {
         let Some(host) = url.host_str() else {
             return false;
         };
         let host = host.to_lowercase();
-        let host_port = port.map(|port| format!("{}:{}", host, port));
+        let host_port = url
+            .port_or_known_default()
+            .map(|port| format!("{}:{}", host, port));
         self.patterns.iter().any(|p| match p {
-            HostPattern::Any => true,
-            HostPattern::Subnet(subnet) => ip.map_or(false, |ip| subnet.contains(ip)),
-            HostPattern::Ip {
-                ip: entry,
-                port: entry_port,
-            } => ip == Some(*entry) && entry_port.map_or(true, |p| Some(p) == port),
             HostPattern::Exact(entry) => *entry == host || Some(entry) == host_port.as_ref(),
             HostPattern::Wildcard(regex) => {
                 regex.is_match(&host) || host_port.as_ref().map_or(false, |c| regex.is_match(c))
             }
+            HostPattern::Any | HostPattern::Subnet(_) | HostPattern::Ip { .. } => false,
         })
     }
 

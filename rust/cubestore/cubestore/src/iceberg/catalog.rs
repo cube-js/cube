@@ -1,16 +1,20 @@
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::CubeError;
+use async_trait::async_trait;
 use iceberg::io::StorageFactory;
 use iceberg::{Catalog, CatalogBuilder, Runtime};
 use iceberg_catalog_glue::GlueCatalogBuilder;
-use iceberg_catalog_rest::RestCatalogBuilder;
+use iceberg_catalog_rest::{
+    AuthManager, AuthSession, HttpClient, NoopAuthManager, OAuth2Manager, RestCatalogBuilder,
+    AUTH_TYPE_NONE, AUTH_TYPE_OAUTH2, REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI,
+};
 use parking_lot::Mutex;
 use sqlparser::ast::{Expr, SqlOption, Value, ValueWithSpan};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use url::Url;
+use url::{Host, Url};
 
 /// Opened catalogs hold access tokens and settings fetched from the catalog service. Both are
 /// refreshed by opening the catalog again after this time.
@@ -18,6 +22,9 @@ const MAX_CATALOG_AGE: Duration = Duration::from_secs(600);
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// Properties of the clients that read table files.
+const STORAGE_PREFIXES: &[&str] = &["s3.", "gcs.", "adls."];
 
 const TYPE_PROPERTY: &str = "type";
 
@@ -86,11 +93,19 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
 }
 
 /// Refuses endpoints that the location allowlist does not cover.
+///
+/// Clients of object storage and Glue resolve hosts on their own, so the addresses behind a name
+/// can't be checked. When private addresses are denied, these clients may only go to hosts that
+/// the operator listed by name.
 pub fn check_endpoints<'a>(
     filter: &LocationHostFilter,
     properties: impl IntoIterator<Item = (&'a String, &'a String)>,
 ) -> Result<(), CubeError> {
     for (name, value) in properties {
+        if name.ends_with("region") || name.ends_with("region_name") {
+            check_region(name, value)?;
+            continue;
+        }
         let Some(url) = endpoint_url(name, value) else {
             continue;
         };
@@ -101,8 +116,41 @@ pub fn check_endpoints<'a>(
                 name
             )));
         }
+        if STORAGE_PREFIXES.iter().any(|p| name.starts_with(p)) {
+            check_unresolved_host(filter, name, &url)?;
+        }
     }
     Ok(())
+}
+
+/// Checks a URL whose host is resolved out of this node's control.
+pub fn check_unresolved_host(
+    filter: &LocationHostFilter,
+    name: &str,
+    url: &str,
+) -> Result<(), CubeError> {
+    let has_unchecked_name = filter.denies_private_ips()
+        && Url::parse(url).map_or(true, |url| {
+            matches!(url.host(), Some(Host::Domain(_)) | None) && !filter.names_host(&url)
+        });
+    if has_unchecked_name {
+        return Err(CubeError::user(format!(
+            "Host of iceberg property '{}' has to be listed by its name in CUBESTORE_LOCATION_ALLOW_HOSTS, because CUBESTORE_LOCATION_DENY_PRIVATE_IPS is on.",
+            name
+        )));
+    }
+    Ok(())
+}
+
+/// Clients put the region into the host name of a service.
+fn check_region(name: &str, value: &str) -> Result<(), CubeError> {
+    if value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') {
+        return Ok(());
+    }
+    Err(CubeError::user(format!(
+        "Invalid region in iceberg property '{}'",
+        name
+    )))
 }
 
 /// The address a client will connect to because of this property. Endpoints may be written
@@ -112,7 +160,7 @@ fn endpoint_url(name: &str, value: &str) -> Option<String> {
     if is_http {
         return Some(value.to_string());
     }
-    ["endpoint", "uri", "url"]
+    ["endpoint", "uri", "url", "host"]
         .iter()
         .any(|suffix| name.ends_with(suffix))
         .then(|| format!("https://{}", value))
@@ -177,9 +225,20 @@ impl IcebergCatalogs {
         settings: &IcebergCatalogSettings,
     ) -> Result<Arc<dyn Catalog>, CubeError> {
         check_endpoints(&self.host_filter, &settings.properties)?;
+        if let ("glue", Some(uri)) = (
+            settings.catalog_type.as_str(),
+            settings.properties.get("uri"),
+        ) {
+            let url = endpoint_url("uri", uri).unwrap_or_default();
+            check_unresolved_host(&self.host_filter, "uri", &url)?;
+        }
         let properties = settings.properties.clone().into_iter().collect();
         let opened: iceberg::Result<Arc<dyn Catalog>> = match settings.catalog_type.as_str() {
             "rest" => RestCatalogBuilder::default()
+                .with_auth_manager(CheckedAuth::new(
+                    self.host_filter.clone(),
+                    &settings.properties,
+                )?)
                 .with_client(self.http_client.clone())
                 .with_storage_factory(self.storage.clone())
                 .with_runtime(self.runtime.clone())
@@ -202,6 +261,70 @@ impl IcebergCatalogs {
         opened.map_err(|e| {
             CubeError::user(format!("Unable to open iceberg catalog '{}': {}", name, e))
         })
+    }
+}
+
+/// Authenticates to a REST catalog like the client does by default, but first checks the endpoints
+/// that the catalog's own configuration sends.
+#[derive(Debug)]
+struct CheckedAuth {
+    filter: LocationHostFilter,
+    use_oauth: bool,
+}
+
+impl CheckedAuth {
+    fn new(
+        filter: LocationHostFilter,
+        properties: &BTreeMap<String, String>,
+    ) -> Result<Self, CubeError> {
+        let auth_type = properties
+            .get(REST_CATALOG_PROP_AUTH_TYPE)
+            .map(|auth_type| auth_type.to_ascii_lowercase());
+        let use_oauth = match auth_type.as_deref() {
+            Some(AUTH_TYPE_OAUTH2) => true,
+            Some(AUTH_TYPE_NONE) => false,
+            Some(x) => {
+                return Err(CubeError::user(format!(
+                    "Unsupported {} '{}' of an iceberg source, expected '{}' or '{}'",
+                    REST_CATALOG_PROP_AUTH_TYPE, x, AUTH_TYPE_OAUTH2, AUTH_TYPE_NONE
+                )))
+            }
+            None => ["token", "credential", "oauth2-server-uri"]
+                .iter()
+                .any(|name| properties.contains_key(*name)),
+        };
+        Ok(Self { filter, use_oauth })
+    }
+
+    fn manager(&self, props: &HashMap<String, String>) -> iceberg::Result<Box<dyn AuthManager>> {
+        check_endpoints(&self.filter, props)
+            .map_err(|e| iceberg::Error::new(iceberg::ErrorKind::FeatureUnsupported, e.message))?;
+        if !self.use_oauth {
+            return Ok(Box::new(NoopAuthManager));
+        }
+        let uri = props.get(REST_CATALOG_PROP_URI).map_or("", |uri| uri);
+        // Applies when the properties, which the manager reads too, have no `oauth2-server-uri`.
+        let token_endpoint = format!("{}/v1/oauth/tokens", uri);
+        Ok(Box::new(OAuth2Manager::new(token_endpoint)))
+    }
+}
+
+#[async_trait]
+impl AuthManager for CheckedAuth {
+    async fn init_session(
+        &self,
+        client: &HttpClient,
+        props: &HashMap<String, String>,
+    ) -> iceberg::Result<Box<dyn AuthSession>> {
+        self.manager(props)?.init_session(client, props).await
+    }
+
+    async fn catalog_session(
+        &self,
+        client: &HttpClient,
+        props: &HashMap<String, String>,
+    ) -> iceberg::Result<Arc<dyn AuthSession>> {
+        self.manager(props)?.catalog_session(client, props).await
     }
 }
 
@@ -253,6 +376,7 @@ impl reqwest_iceberg::dns::Resolve for PermittedIpResolver {
 mod tests {
     use super::*;
     use crate::sql::parser::{CubeStoreParser, Statement};
+    use warp::Filter;
 
     fn parse(options: &str) -> Result<IcebergCatalogSettings, CubeError> {
         let sql = format!("CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES ({options})");
@@ -307,6 +431,55 @@ mod tests {
         ] {
             let message = check("s3.endpoint", denied).unwrap_err().message;
             assert!(message.contains("s3.endpoint"), "{}", message);
+        }
+    }
+
+    #[test]
+    fn regions_stay_inside_host_names() {
+        let filter = LocationHostFilter::new(&["*".to_string()], false).unwrap();
+        for name in ["s3.region", "client.region", "region_name"] {
+            let check =
+                |value: &str| check_endpoints(&filter, [(&name.to_string(), &value.to_string())]);
+            check("us-east-1").unwrap();
+            check("evil.example.com/").unwrap_err();
+        }
+    }
+
+    #[tokio::test]
+    async fn catalog_configuration_follows_the_allowlist() {
+        let filter = LocationHostFilter::new(&["127.0.0.1".to_string()], false).unwrap();
+        for (overrides, name) in [
+            (r#"{"uri": "http://other.example.com"}"#, "uri"),
+            (
+                r#"{"oauth2-server-uri": "http://other.example.com"}"#,
+                "oauth2-server-uri",
+            ),
+        ] {
+            let config = format!(r#"{{"defaults": {{}}, "overrides": {}}}"#, overrides);
+            let route = warp::any().map(move || config.clone());
+            let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+            tokio::spawn(serving);
+            let catalogs = IcebergCatalogs::new(
+                Arc::new(crate::iceberg::storage::IcebergStorageFactory::new(
+                    false,
+                    vec!["127.0.0.1".to_string()],
+                    false,
+                )),
+                filter.clone(),
+                Runtime::try_current().unwrap(),
+            )
+            .unwrap();
+            let settings = parse(&format!(
+                "type = 'rest', uri = 'http://{address}', token = 't'"
+            ))
+            .unwrap();
+            let catalog = catalogs.get("lake", &settings).await.unwrap();
+            let err = catalog.list_namespaces(None).await.unwrap_err().to_string();
+            assert!(
+                err.contains(&format!("'{}' is not allowed", name)),
+                "{}",
+                err
+            );
         }
     }
 }

@@ -2374,7 +2374,13 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                         rows[i].push(if a.is_null(i) {
                             TableValue::Null
                         } else {
-                            TableValue::Timestamp(TimestampValue::new(a.value(i) * 1000 as i64))
+                            let nanos = a.value(i).checked_mul(1000).ok_or_else(|| {
+                                CubeError::user(format!(
+                                    "Column '{}' has a time outside of 1677-09-21 to 2262-04-11, which this result format can't hold. Cast it to VARCHAR, or request the result in the Arrow format.",
+                                    batch.schema_ref().field(column_index).name()
+                                ))
+                            })?;
+                            TableValue::Timestamp(TimestampValue::new(nanos))
                         });
                     }
                 }

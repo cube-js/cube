@@ -1,3 +1,4 @@
+use crate::iceberg::output::mark_fixed;
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::catalog::Session;
@@ -12,7 +13,7 @@ use datafusion::physical_plan::{ExecutionPlan, Partitioning};
 use futures::{StreamExt, TryStreamExt};
 use iceberg::arrow::schema_to_arrow_schema;
 use iceberg::scan::{FileScanTask, FileScanTaskStream};
-use iceberg::spec::DataFileFormat;
+use iceberg::spec::{DataFileFormat, PrimitiveType, Type};
 use iceberg::table::Table;
 use iceberg_datafusion::read::{
     convert_filters_to_predicate, FileScanTaskProvider, FileScanTaskProviderContext,
@@ -40,8 +41,20 @@ pub struct IcebergTable {
 
 impl IcebergTable {
     pub fn try_new(table: Table) -> Result<Self> {
-        let schema = schema_to_arrow_schema(table.metadata().current_schema())
-            .map_err(to_datafusion_error)?;
+        let iceberg_schema = table.metadata().current_schema();
+        let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
+        let fields = schema
+            .fields()
+            .iter()
+            .zip(iceberg_schema.as_struct().fields())
+            .map(|(field, from)| match from.field_type.as_ref() {
+                Type::Primitive(PrimitiveType::Fixed(_)) => {
+                    Arc::new(mark_fixed(field.as_ref().clone()))
+                }
+                _ => field.clone(),
+            })
+            .collect::<Vec<_>>();
+        let schema = Schema::new_with_metadata(fields, schema.metadata().clone());
         Ok(Self {
             table,
             schema: Arc::new(schema),

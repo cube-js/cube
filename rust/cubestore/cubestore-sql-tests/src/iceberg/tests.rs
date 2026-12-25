@@ -285,6 +285,8 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
             ("key", Type::Primitive(PrimitiveType::Uuid)),
             ("ratio", Type::Primitive(PrimitiveType::Double)),
             ("tags", Type::List(ListType::new(element.into()))),
+            ("digest", Type::Primitive(PrimitiveType::Fixed(16))),
+            ("valid_to", Type::Primitive(PrimitiveType::Date)),
         ],
         None,
     )
@@ -313,6 +315,11 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
                 Some(vec![Some(1), Some(2)]),
                 None,
             ])),
+            Arc::new(
+                FixedSizeBinaryArray::try_from_iter([[1u8; 16], [2; 16]].into_iter()).unwrap(),
+            ),
+            // 9999-12-31, the usual end of a row that is still valid.
+            Arc::new(Date32Array::from(vec![2932896, 1])),
         ],
     )
     .await;
@@ -346,6 +353,21 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "SELECT day, at FROM lake.db.types WHERE at >= '1970-01-01T00:00:00Z' AND day > '1970-01-01'").await,
         vec![vec![at(24 * 60 * 60), at(1)]]
     );
+
+    assert_eq!(
+        query(service, "SELECT digest FROM lake.db.types WHERE ratio > 0").await,
+        vec![vec![TableValue::Bytes(vec![1; 16])]]
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT CAST(max(valid_to) AS VARCHAR) FROM lake.db.types"
+        )
+        .await,
+        rows(&["9999-12-31"])
+    );
+    let message = query_error(service, "SELECT valid_to FROM lake.db.types").await;
+    assert!(message.contains("'valid_to'"), "{}", message);
     Ok(())
 }
 
@@ -484,6 +506,18 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
     let sql =
         "SELECT count(*), max(c) FROM (SELECT text, count(*) c FROM lake.db.wide GROUP BY text) t";
     assert_eq!(query(service, sql).await, rows(&[(total, 1)]));
+
+    // Results are answered from memory, so one that is too large is refused.
+    let message = query_error(
+        service,
+        "SELECT concat(text, text, text, text) FROM lake.db.wide",
+    )
+    .await;
+    assert!(
+        message.contains("CUBESTORE_ICEBERG_MEMORY_LIMIT"),
+        "{}",
+        message
+    );
     Ok(())
 }
 

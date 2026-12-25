@@ -3752,7 +3752,8 @@ and the file location, regardless of load.
 ### `CUBESTORE_LOCATION_ALLOW_HOSTS`
 
 The hosts that `http://` and `https://` locations in
-`CREATE TABLE ... LOCATION` can point to:
+`CREATE TABLE ... LOCATION` can point to, and the hosts that catalogs and
+storage endpoints of [Iceberg tables][ref-cubestore-iceberg] can be on:
 
 - `*` on its own allows every host.
 - `files.example.com` matches that host on any port.
@@ -3778,8 +3779,9 @@ it again.
 
 ### `CUBESTORE_LOCATION_ALLOW_LOCAL_FS`
 
-If `true`, a location in `CREATE TABLE ... LOCATION` can be a path on the
-local filesystem of the Cube Store node. If `false`, Cube Store rejects local
+If `true`, a location in `CREATE TABLE ... LOCATION`, or the files of an
+[Iceberg table][ref-cubestore-iceberg], can be on the local filesystem of the
+Cube Store node. If `false`, Cube Store rejects local
 paths, but still accepts `temp://` uploads. Turn it on only when an operator
 manages the import files on the Cube Store hosts. Set it on the router and
 every worker: the node that runs an import checks it again.
@@ -3801,6 +3803,12 @@ allowed. An IP address listed with a port, such as `127.0.0.1:9000`, stays
 allowed only on that port, and only when the location uses the IP address
 itself, not a host name that resolves to it. With it on, downloads for imports
 don't use HTTP proxies from the environment.
+
+The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
+Cube Store can't check what a host name of an Iceberg storage endpoint or an
+AWS Glue endpoint resolves to. If you set such an endpoint, list its host by
+name in [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts):
+`*` is not enough.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4253,8 +4261,8 @@ waits for a planning slot no longer than this.
 ### `CUBESTORE_QUERY_MEMORY_LIMIT`
 
 The memory that one query over pre-aggregations can use on a node for sorts,
-aggregations and joins. A sort that reaches it continues on disk, and other
-steps fail the query. Without a value there is no limit. For Iceberg tables, set
+aggregations and joins. Steps that can use the disk continue there when they
+reach it, and other steps fail the query. Without a value there is no limit. For Iceberg tables, set
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
 
 | Possible values                   | Default  |
@@ -4297,7 +4305,7 @@ Set the same value on the router and every worker.
 ## Cube Store: Iceberg tables
 
 These variables limit [queries over Iceberg tables][ref-cubestore-iceberg]. Set
-them on every node that receives such queries.
+them on the router, which runs these queries.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
@@ -4310,12 +4318,16 @@ out of memory. A query that needs more fails.
 
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
-The memory that sorts, aggregations and joins of all Iceberg queries on a node
-can use together. Queries that reach it continue on disk.
+The memory that all Iceberg queries on a node can use together for sorts,
+aggregations, joins and results. Queries that reach it continue on disk. A
+query fails if a step can't use the disk, if its result alone doesn't fit, or
+if it needs more disk space than
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
+Raise the limit that the query reached, or make the query read or return less.
 
-| Possible values                 | Default                               |
-| ------------------------------- | ------------------------------------- |
-| A size in bytes, or like `8GiB` | Half of the memory available to a node |
+| Possible values                 | Default                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| A size in bytes, or like `8GiB` | On Linux, half of the memory available to the node. On macOS and Windows, `2GiB` |
 
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
@@ -4329,8 +4341,8 @@ first Iceberg query after a restart.
 
 ### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
 
-The number of parts a node processes in parallel for one Iceberg query. All
-Iceberg queries on a node share as many threads.
+The number of parts a node processes in parallel for one Iceberg query. It's
+also the number of threads that all Iceberg queries on the node share.
 
 | Possible values    | Default             |
 | ------------------ | ------------------- |

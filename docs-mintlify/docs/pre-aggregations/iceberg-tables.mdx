@@ -18,6 +18,10 @@ Cube Store first.
 
 ## Connect a catalog
 
+Run the statements on this page against Cube Store, as described in
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql],
+`CREATE SOURCE` needs **Enable DDL operations in SQL** to be on.
+
 Create a source with the address of your catalog. Cube Store keeps it under the
 name you choose, here `lake`:
 
@@ -60,10 +64,15 @@ the statement again with all of its options: they replace the previous ones.
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
+| `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name`, `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue. Without keys, Cube Store uses the AWS credentials of its environment |
 | `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: a service account key encoded as base64, or an access token. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
+| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
-Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage. Catalogs
+Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
+local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on. Catalogs
 and storage endpoints have to be on hosts that
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] allows.
 
@@ -101,14 +110,15 @@ SELECT committed_at, operation FROM lake.sales."orders$snapshots"
 ```
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
-structs and maps as JSON.
+structs and maps as JSON. Outside of the Arrow format, it can't return dates
+after April 11, 2262, such as `9999-12-31`. Cast them to `VARCHAR`.
 
 ## Set memory and disk limits
 
 Queries over Iceberg tables share a memory limit. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
-gets slower instead of running the node out of memory. A query fails if it
-can't continue even with the disk.
+gets slower instead of running the node out of memory. Some queries can still
+[fail at the limit][ref-memory-limit], such as those with very large results.
 
 - Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
   disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
@@ -120,11 +130,15 @@ can't continue even with the disk.
 
 - Tables are read-only.
 - A query can't use Cube Store tables and Iceberg tables together.
-- The node that receives a query runs all of it.
+- The router runs the whole query. Workers don't take part, so adding workers
+  doesn't make it faster.
 - Data files have to be in the Parquet format.
 
 [link-iceberg]: https://iceberg.apache.org
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size

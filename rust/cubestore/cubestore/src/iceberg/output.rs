@@ -7,6 +7,8 @@ use datafusion::arrow::json::EncoderOptions;
 use datafusion::arrow::record_batch::RecordBatch;
 use std::sync::Arc;
 
+const FIXED_KEY: &str = "cubestore.iceberg.fixed";
+
 /// Brings query results to the types Cube Store returns to clients. Iceberg has more of them:
 /// dates become timestamps, UUIDs and times become strings, nested values become JSON.
 pub struct OutputTypes {
@@ -18,7 +20,14 @@ impl OutputTypes {
         let fields = input
             .fields()
             .iter()
-            .map(|f| Field::new(f.name(), output_type(f.data_type()), f.is_nullable()))
+            .map(|f| {
+                let to = if is_fixed(f) {
+                    DataType::Binary
+                } else {
+                    output_type(f.data_type())
+                };
+                Field::new(f.name(), to, f.is_nullable())
+            })
             .collect::<Vec<_>>();
         Self {
             schema: Arc::new(Schema::new(fields)),
@@ -48,6 +57,16 @@ impl OutputTypes {
     }
 }
 
+/// Marks columns of the type `fixed`, whose values look like UUIDs when they have 16 bytes. The
+/// mark is on these because results of functions lose it, and UUIDs are far more common.
+pub fn mark_fixed(field: Field) -> Field {
+    field.with_metadata([(FIXED_KEY.to_string(), "true".to_string())].into())
+}
+
+fn is_fixed(field: &Field) -> bool {
+    field.metadata().contains_key(FIXED_KEY)
+}
+
 fn is_nested(t: &DataType) -> bool {
     matches!(
         t,
@@ -72,7 +91,7 @@ fn output_type(t: &DataType) -> DataType {
         | DataType::Duration(_)
         | DataType::LargeUtf8
         | DataType::Utf8View => DataType::Utf8,
-        // The only 16 byte fixed type of Iceberg besides `fixed(16)` is the UUID.
+        // See `mark_fixed` for the other type of this size.
         DataType::FixedSizeBinary(16) => DataType::Utf8,
         DataType::LargeBinary | DataType::BinaryView | DataType::FixedSizeBinary(_) => {
             DataType::Binary
@@ -95,7 +114,7 @@ fn convert_column(from: &Field, column: &ArrayRef, to: &DataType) -> Result<Arra
         return to_json(from, column);
     }
     match column.data_type() {
-        DataType::FixedSizeBinary(16) => uuids_to_strings(column),
+        DataType::FixedSizeBinary(16) if *to == DataType::Utf8 => uuids_to_strings(column),
         // A direct cast to a timestamp without a zone keeps UTC, which is what Iceberg stores.
         DataType::Timestamp(unit, Some(_)) => {
             let utc = cast(column, &DataType::Timestamp(*unit, Some("+00:00".into())))?;
@@ -191,7 +210,18 @@ mod tests {
         let id = "f79c3e09-677c-4bbd-a479-3f349cb785e7";
         let bytes = uuid::Uuid::parse_str(id).unwrap();
         let array = FixedSizeBinaryArray::try_from_iter([bytes.as_bytes()].into_iter()).unwrap();
-        assert_eq!(convert_one(Arc::new(array)).as_string::<i32>().value(0), id);
+        let array: ArrayRef = Arc::new(array);
+        assert_eq!(convert_one(array.clone()).as_string::<i32>().value(0), id);
+
+        // The same bytes in a column of the type `fixed(16)`.
+        let fixed = mark_fixed(Field::new("c", array.data_type().clone(), true));
+        let schema = Schema::new(vec![fixed]);
+        let batch = RecordBatch::try_new(Arc::new(schema.clone()), vec![array]).unwrap();
+        let converted = OutputTypes::new(&schema).convert(&batch).unwrap();
+        assert_eq!(
+            converted.column(0).as_binary::<i32>().value(0),
+            bytes.as_bytes()
+        );
     }
 
     #[test]

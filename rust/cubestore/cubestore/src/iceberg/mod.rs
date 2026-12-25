@@ -26,12 +26,13 @@ use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use crate::{metastore, CubeError};
 use async_trait::async_trait;
+use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
     MemorySchemaProvider, SchemaProvider,
 };
 use datafusion::error::DataFusionError;
-use datafusion::execution::memory_pool::{FairSpillPool, TrackConsumersPool};
+use datafusion::execution::memory_pool::{FairSpillPool, MemoryConsumer, TrackConsumersPool};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::SessionState;
 use datafusion::logical_expr::LogicalPlan;
@@ -245,9 +246,9 @@ impl IcebergServiceImpl {
     async fn open_catalog(&self, name: &str) -> Result<Arc<dyn CatalogProvider>, CubeError> {
         let source = self
             .meta_store
-            .get_source_by_name(name.to_string())
-            .await
-            .map_err(|_| {
+            .find_source_by_name(name.to_string())
+            .await?
+            .ok_or_else(|| {
                 CubeError::user(format!(
                     "Iceberg source '{}' is not found. Create it with CREATE SOURCE OR UPDATE.",
                     name
@@ -298,6 +299,17 @@ impl IcebergServiceImpl {
     fn timeout(&self) -> Duration {
         Duration::from_secs(self.config.query_timeout())
     }
+}
+
+/// Bytes of the rows in a batch, without the rest of buffers it shares with others.
+fn batch_size(batch: &RecordBatch) -> usize {
+    let columns = batch.columns().iter();
+    columns
+        .map(|column| {
+            let size = column.to_data().get_slice_memory_size();
+            size.unwrap_or_else(|_| column.get_array_memory_size())
+        })
+        .sum()
 }
 
 /// Sources a query reads. Refuses names the engine does not resolve.
@@ -387,11 +399,16 @@ impl IcebergService for IcebergServiceImpl {
         let schema = output.schema().clone();
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
         let task_context = state.task_ctx();
+        // Consumers gather the results before they answer, so batches count until the stream ends.
+        let held = MemoryConsumer::new("query result").register(task_context.memory_pool());
+        let held = Arc::new(held);
+        let held_by_stream = held.clone();
         let task = self.engine().await?.runtime.spawn(async move {
             let run = async {
                 let mut batches = execute_stream(plan, task_context).map_err(query_error)?;
                 while let Some(batch) = batches.next().await {
                     let batch = output.convert(&batch.map_err(query_error)?)?;
+                    held.try_grow(batch_size(&batch)).map_err(query_error)?;
                     if sender.send(Ok(batch)).await.is_err() {
                         break;
                     }
@@ -408,17 +425,17 @@ impl IcebergService for IcebergServiceImpl {
             }
         })?;
 
-        let empty = datafusion::arrow::record_batch::RecordBatch::new_empty(schema.clone());
+        let empty = RecordBatch::new_empty(schema.clone());
         let batches = futures::stream::unfold(
-            (receiver, Some(task)),
-            |(mut receiver, mut task)| async move {
+            (receiver, Some(task), held_by_stream),
+            |(mut receiver, mut task, held)| async move {
                 if let Some(batch) = receiver.recv().await {
-                    return Some((batch, (receiver, task)));
+                    return Some((batch, (receiver, task, held)));
                 }
                 // A panic closes the channel without a message.
                 match task.take()?.await {
                     Ok(()) => None,
-                    Err(e) => Some((Err(e.into()), (receiver, None))),
+                    Err(e) => Some((Err(e.into()), (receiver, None, held))),
                 }
             },
         );

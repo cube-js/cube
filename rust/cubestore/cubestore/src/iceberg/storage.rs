@@ -1,5 +1,6 @@
-use crate::iceberg::catalog::check_endpoints;
+use crate::iceberg::catalog::{check_endpoints, check_unresolved_host};
 use crate::import::host_filter::LocationHostFilter;
+use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures::stream::BoxStream;
@@ -29,32 +30,25 @@ impl IcebergStorageFactory {
             deny_private_ips,
         }
     }
-}
 
-#[typetag::serde(name = "CubeStoreIcebergStorageFactory")]
-impl StorageFactory for IcebergStorageFactory {
-    fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
-        LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips)
-            .and_then(|filter| check_endpoints(&filter, config.props()))
-            .map_err(|e| Error::new(ErrorKind::FeatureUnsupported, e.message))?;
-        let inner = OpenDalResolvingStorageFactory::new().build(config)?;
-        Ok(if self.allow_local_fs {
-            inner
-        } else {
-            Arc::new(RemoteOnlyStorage { inner })
-        })
+    fn filter(&self) -> Result<LocationHostFilter> {
+        LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }
-}
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct RemoteOnlyStorage {
-    inner: Arc<dyn Storage>,
-}
-
-impl RemoteOnlyStorage {
-    fn for_path(&self, path: &str) -> Result<&Arc<dyn Storage>> {
-        check_is_remote(path)?;
-        Ok(&self.inner)
+    fn check_path(&self, path: &str) -> Result<()> {
+        if !self.allow_local_fs {
+            check_is_remote(path)?;
+        }
+        let Some(endpoint) = azure_endpoint(path) else {
+            return Ok(());
+        };
+        let filter = self.filter()?;
+        check_endpoints(&filter, [(&"endpoint".to_string(), &endpoint)]).map_err(denied)?;
+        let is_azure = AZURE_SUFFIXES.iter().any(|s| endpoint.ends_with(s));
+        if !is_azure {
+            check_unresolved_host(&filter, "location", &endpoint).map_err(denied)?;
+        }
+        Ok(())
     }
 }
 
@@ -75,9 +69,61 @@ fn check_is_remote(path: &str) -> Result<()> {
     Ok(())
 }
 
+/// Hosts of Azure itself. Only an account there can have a name under them.
+const AZURE_SUFFIXES: &[&str] = &[
+    ".dfs.core.windows.net",
+    ".dfs.core.chinacloudapi.cn",
+    ".dfs.core.usgovcloudapi.net",
+];
+
+/// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
+fn azure_endpoint(path: &str) -> Option<String> {
+    let url = url::Url::parse(path).ok()?;
+    let scheme = match url.scheme() {
+        "abfs" | "wasb" => "http",
+        "abfss" | "wasbs" => "https",
+        _ => return None,
+    };
+    let host = url.host_str()?.to_ascii_lowercase();
+    // Blob storage is read through the other service of the same account.
+    Some(format!(
+        "{}://{}",
+        scheme,
+        host.replacen(".blob.", ".dfs.", 1)
+    ))
+}
+
+fn denied(error: CubeError) -> Error {
+    Error::new(ErrorKind::FeatureUnsupported, error.message)
+}
+
+#[typetag::serde(name = "CubeStoreIcebergStorageFactory")]
+impl StorageFactory for IcebergStorageFactory {
+    fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
+        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        Ok(Arc::new(CheckedStorage {
+            inner: OpenDalResolvingStorageFactory::new().build(config)?,
+            allowed: self.clone(),
+        }))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CheckedStorage {
+    inner: Arc<dyn Storage>,
+    allowed: IcebergStorageFactory,
+}
+
+impl CheckedStorage {
+    fn for_path(&self, path: &str) -> Result<&Arc<dyn Storage>> {
+        self.allowed.check_path(path)?;
+        Ok(&self.inner)
+    }
+}
+
 #[async_trait]
-#[typetag::serde(name = "CubeStoreRemoteOnlyStorage")]
-impl Storage for RemoteOnlyStorage {
+#[typetag::serde(name = "CubeStoreCheckedStorage")]
+impl Storage for CheckedStorage {
     async fn exists(&self, path: &str) -> Result<bool> {
         self.for_path(path)?.exists(path).await
     }
@@ -114,7 +160,7 @@ impl Storage for RemoteOnlyStorage {
         use futures::StreamExt;
         let paths = paths.collect::<Vec<_>>().await;
         for path in &paths {
-            check_is_remote(path)?;
+            self.allowed.check_path(path)?;
         }
         self.inner
             .delete_stream(futures::stream::iter(paths).boxed())
@@ -186,6 +232,35 @@ mod tests {
         open("https://storage.example.com").unwrap();
         let err = open("http://169.254.169.254").unwrap_err();
         assert!(err.to_string().contains("s3.endpoint"), "{}", err);
+    }
+
+    #[test]
+    fn unresolved_hosts_have_to_be_listed_by_name() {
+        let open = |deny: bool, endpoint: &str, path: &str| {
+            let factory = IcebergStorageFactory::new(false, vec!["*".to_string()], deny);
+            FileIOBuilder::new(Arc::new(factory))
+                .with_prop("s3.endpoint", endpoint)
+                .with_prop("s3.region", "us-east-1")
+                .build()
+                .new_input(path)
+                .map(|_| ())
+        };
+        // `localhost` stands for any name that leads to a private address.
+        let azure = "abfss://fs@account.dfs.core.windows.net/f";
+        open(false, "http://localhost:9000", "s3://bucket/f").unwrap();
+        open(true, "https://1.1.1.1", azure).unwrap();
+        for (endpoint, path) in [
+            ("http://localhost:9000", "s3://bucket/f"),
+            ("https://1.1.1.1", "abfss://fs@account.dfs.example.com/f"),
+            ("https://1.1.1.1", "wasb://fs@account.blob.example.com/f"),
+        ] {
+            let err = open(true, endpoint, path).unwrap_err().to_string();
+            assert!(err.contains("listed by its name"), "{}: {}", path, err);
+        }
+        let listed = factory(false);
+        listed
+            .check_path("abfss://fs@a.dfs.example.com/f")
+            .unwrap_err();
     }
 
     #[test]

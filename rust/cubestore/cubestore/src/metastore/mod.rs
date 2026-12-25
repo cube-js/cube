@@ -1159,6 +1159,7 @@ pub trait MetaStore: DIService + Send + Sync {
     ) -> Result<IdRow<Source>, CubeError>;
     async fn get_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
     async fn get_source_by_name(&self, name: String) -> Result<IdRow<Source>, CubeError>;
+    async fn find_source_by_name(&self, name: String) -> Result<Option<IdRow<Source>>, CubeError>;
     async fn delete_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
 
     async fn create_replay_handle(
@@ -4642,6 +4643,17 @@ impl MetaStore for RocksMetaStore {
         self.read_operation("get_source_by_name", move |db_ref| {
             Ok(SourceRocksTable::new(db_ref)
                 .get_single_row_by_index(&SourceIndexKey::Name(name), &SourceRocksIndex::Name)?)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn find_source_by_name(&self, name: String) -> Result<Option<IdRow<Source>>, CubeError> {
+        self.read_operation("find_source_by_name", move |db_ref| {
+            Ok(SourceRocksTable::new(db_ref).get_single_opt_row_by_index(
+                &SourceIndexKey::Name(name),
+                &SourceRocksIndex::Name,
+            )?)
         })
         .await
     }
