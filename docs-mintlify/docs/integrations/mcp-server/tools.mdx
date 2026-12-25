@@ -268,7 +268,7 @@ needs the Explorer role or higher, and a call your role doesn't allow fails.
 | `rename_folder` | Renames a workspace folder. | Destructive — prompts |
 | `delete_folder` | Moves a workspace folder to the [Trash][ref-trash] with everything in it: subfolders, workbooks with their dashboards, and explorations. You can restore the folder whole from the Trash. A folder can't be moved to the Trash when it or its subfolders hold workbooks and your role can't create and edit workbooks, and the error names those workbooks ([Deleting folders][ref-folders-deleting]). | Destructive — prompts |
 | `update_dashboard` | Saves the whole dashboard layout to the workbook **draft**, replacing every widget. Doesn't go live. Takes the `hash` from `read_workbook` as `expectedHash` and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once. If the rename fails, the draft stays saved and the result carries a warning. | Destructive — prompts |
-| `edit_dashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `read_workbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets: resize those with `update_dashboard`. | Destructive — prompts |
+| `edit_dashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `read_workbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live. | Destructive — prompts |
 | `publish_dashboard` | Publishes the current draft to make it live. Publishing an unchanged draft again does nothing. | Destructive — prompts |
 
 Every tool in this table takes an optional `deploymentId`, and without it uses the
@@ -318,8 +318,16 @@ To change a dashboard later, call `read_workbook` first. It returns the draft as
 `dashboard.json` text and its `hash`. For a small change, such as retitling, moving or
 adding one widget, call `edit_dashboard` with the `hash` as `expectedHash`, and with edits
 whose `oldText` is a short snippet copied from that text. Each call returns a new `hash`
-for the next one. To replace the whole layout, call `update_dashboard`. If someone changed
-the draft since your read, both tools save nothing, and you read it again.
+for the next one. To remove a widget or replace the whole layout, call `update_dashboard`.
+If someone changed the draft since your read, both tools save nothing, and you read it
+again.
+
+**Cube fits the height of a text widget when its text is new or changed.** Both tools then
+replace the height you send with one that fits the text, up to 24 rows, and move the
+widgets below to match. While the text stays the same, the widget keeps the height you
+send, so you can resize it with either tool. Cube doesn't adjust the height of a text
+widget inside a container. In a [grid][ref-grid], set its height yourself when you change
+its text.
 
 **To change a chart, use `update_report`, never a new report.** A chart widget points at a
 `reportId`, so replacing a report with a new one empties every widget that references it.
@@ -581,6 +589,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-grid]: /docs/explore-analyze/dashboards/widgets/layout#grid
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
