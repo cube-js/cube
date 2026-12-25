@@ -137,7 +137,6 @@ fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataF
     Ok(cast_plan.data)
 }
 
-/// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
 /// The types that `approx_*` functions of an aggregate had, which are the types of their arguments.
 /// The schema doesn't have them: DataFusion 55 computes it for arguments that are already cast.
 fn old_percentile_types(
@@ -190,6 +189,7 @@ fn restore_types(
     )?))
 }
 
+/// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
 fn takes_fewer_types(expr: &Expr) -> bool {
     match expr {
         Expr::ScalarFunction(f) => {
