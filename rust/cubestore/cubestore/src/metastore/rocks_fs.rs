@@ -47,6 +47,8 @@ pub trait MetaStoreFs: Send + Sync {
         rocks_store: &Arc<RocksStore>,
     ) -> Result<(), CubeError>;
     async fn get_snapshots_list(&self) -> Result<Vec<SnapshotInfo>, CubeError>;
+    /// Id of the snapshot that a restart would restore, read from the remote storage.
+    async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError>;
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError>;
 }
 
@@ -495,18 +497,7 @@ impl MetaStoreFs for BaseRocksStoreFs {
         self.upload_snapsots_files(&remote_path, &checkpoint_path)
             .await?;
 
-        if let Err(e) = self.write_metastore_current(&remote_path).await {
-            // The write may have landed anyway, e.g. when only the check after it failed. A restart
-            // then restores the new snapshot, so the caller has to know that it is current.
-            let current = self.load_current_snapshot_id().await.unwrap_or_else(|e| {
-                error!("Error reading the current {} snapshot: {}", self.name, e);
-                None
-            });
-            if current.map(|id| format!("{}-{}", self.name, id)) != Some(remote_path) {
-                return Err(e);
-            }
-            error!("Current {} snapshot is written despite: {}", self.name, e);
-        }
+        self.write_metastore_current(&remote_path).await?;
 
         // The new snapshot is already current. Failing here would make the caller treat it as not
         // uploaded and upload a full snapshot again; the next checkpoint repeats the cleanup.
@@ -581,6 +572,9 @@ impl MetaStoreFs for BaseRocksStoreFs {
             })
             .collect::<Vec<_>>();
         Ok(res)
+    }
+    async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError> {
+        self.load_current_snapshot_id().await
     }
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError> {
         let uploads_dir = self.remote_fs.uploads_dir().await?;
