@@ -89,6 +89,33 @@ suite('Python Config', () => {
     });
   });
 
+  // https://github.com/cube-js/cube/issues/11987
+  test('checkAuth receives the request body of a POST request', async () => {
+    const requestConfig = await loadConfigurationFile('check_auth_request.py');
+    if (!requestConfig.checkAuth) {
+      throw new Error('checkAuth was not defined in check_auth_request.py');
+    }
+
+    const query = { dimensions: ['probe.id'], limit: 1 };
+    const result = await requestConfig.checkAuth(
+      {
+        url: '/cubejs-api/v1/load',
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        ip: '127.0.0.1',
+        body: { query },
+      },
+      'MY_SECRET_TOKEN'
+    );
+
+    expect(result).toEqual({
+      security_context: {
+        method: 'POST',
+        body: { query },
+      },
+    });
+  });
+
   test('context_to_groups', async () => {
     if (!config.contextToGroups) {
       throw new Error('contextToGroups was not defined in config.py');
