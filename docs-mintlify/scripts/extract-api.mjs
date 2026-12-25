@@ -371,6 +371,16 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
   }
 }
 
+// Rewords the description of a spec node. Aborts when it matches nothing, so an entry that
+// upstream has reworded can't silently stop applying.
+const rewordDescription = (node, re, repl, where) => {
+  if (typeof node?.description !== 'string' || !re.test(node.description)) {
+    console.error(`Aborting: ${where} matched nothing (reworded upstream?)`);
+    process.exit(1);
+  }
+  node.description = node.description.replace(re, repl);
+};
+
 // Server-side plan checks and chat history redaction are flag-gated, so the prose about them
 // stays out of the reference. Each entry aborts when it matches nothing. Remove an entry once
 // its feature ships.
@@ -392,12 +402,7 @@ const src = yaml.load(fs.readFileSync(SRC, 'utf8'));
       /\s*With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./]),
   ];
   for (const [p, m, re] of [...PLAN_CHECK_PROSE, ...REDACTION_PROSE]) {
-    const op = src.paths[p]?.[m];
-    if (typeof op?.description !== 'string' || !re.test(op.description)) {
-      console.error(`Aborting: flag-gated prose on ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
-      process.exit(1);
-    }
-    op.description = op.description.replace(re, '');
+    rewordDescription(src.paths[p]?.[m], re, '', `flag-gated prose on ${m.toUpperCase()} ${p}`);
   }
   const leaked = Object.entries(src.paths).flatMap(([p, ops]) =>
     METHODS.filter((m) => /server\s+plan\s+checks|\bredaction\b/i.test(ops[m]?.description ?? ''))
@@ -596,14 +601,28 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
+    // The Chat API creates external users too: see PARAM_PROSE.
+    ['ChatHistoryUser', 'email', /the\s+embedded\s+user\s+had\s+no\s+email\./, 'the `external` user had no email.'],
+    ['ChatHistoryUser', 'externalId', /^Embedded\s+users\s+only\.$/, '`external` users only.'],
+    ['ChatHistoryUser', 'id', /^For\s+a\s+Cube\s+user,\s+their\s+user\s+id\.\s+For\s+an\s+embedded\s+user,/,
+      'For an `internal` user, their Cube user id. For an `external` user,'],
   ];
   for (const [name, prop, re, repl] of PROP_PROSE) {
-    const p = sch[name]?.properties?.[prop];
-    if (typeof p?.description !== 'string' || !re.test(p.description)) {
-      console.error(`Aborting: PROP_PROSE ${name}.${prop} matched nothing (reworded upstream?)`);
-      process.exit(1);
-    }
-    p.description = p.description.replace(re, repl);
+    rewordDescription(sch[name]?.properties?.[prop], re, repl, `PROP_PROSE ${name}.${prop}`);
+  }
+  // Parameter descriptions to reword. Upstream names only embedded users, but the Chat API
+  // creates external users too, from the `externalId` of a request.
+  const PARAM_PROSE = [
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'userEmail', /against\s+Cube\s+users\s+and\s+against\s+the\s+email\s+an\s+embedded\s+user\s+signed\s+in\s+with\./,
+      'against the emails of Cube users and of `external` users.'],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'externalUserId', /^External\s+ids\s+of\s+embedded-analytics\s+users,/,
+      'External ids of users of embedded Cube and the Chat API,'],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', 'userType', /`external`\s+for\s+embedded-analytics\s+users\./,
+      '`external` for people who chat through embedded Cube or the Chat API without being Cube users.'],
+  ];
+  for (const [path, m, name, re, repl] of PARAM_PROSE) {
+    const schema = src.paths[path]?.[m]?.parameters?.find((x) => x.name === name)?.schema;
+    rewordDescription(schema, re, repl, `PARAM_PROSE ${m.toUpperCase()} ${path} ${name}`);
   }
   // Operation descriptions to complete with rules stated only on the docs pages.
   const OP_PROSE = [
@@ -687,12 +706,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Squash-merges the change request\'s branch into the deploy branch and deletes the branch.\n\nWhen the deploy branch has changes the change request lacks, they don\'t conflict, and GitHub doesn\'t require a pull request, the response has the change request still `open`, with a `pendingMerge`. Cube merges the deploy branch into the change request\'s branch, compiles the result, and merges only if it compiles. To follow the merge, use [Get a change request](/api-reference/change-requests/get-a-change-request). To stop it, use [Cancel a change request merge](/api-reference/change-requests/cancel-a-change-request-merge). Approving a newer `headHash` replaces a merge that still waits.\n\nWhen GitHub accepts changes to the deploy branch only through a pull request, send `openPullRequest: true` to open one instead. The response has the change request still `open`, with its `pullRequestUrl`. The change request turns `merged` when the pull request lands. Approving again opens no second pull request.\n\nErrors:\n\n- `400`: **Allow merging to this branch** is off for the deploy branch, and GitHub doesn\'t require a pull request. `openPullRequest` has no effect then: open the pull request in your Git repository.\n- `400` with `change_request_not_compiling`: the revision doesn\'t compile.\n- `400` with `change_request_pull_request_required`: GitHub accepts changes to the deploy branch only through a pull request, and `openPullRequest` is not set.\n- `400` with `change_request_pull_request_refused`: GitHub refused the pull request. The message has GitHub\'s reason.\n- `409`: the change request is not open or has no branch left.\n- `409` with `change_request_moved`: the branch moved past `headHash`.\n- `409` with `change_request_merging`: an earlier approval is already being merged.\n- `409` with `change_request_conflicting`: the merge conflicts.\n- `409` with `merge_target_moved`: the deploy branch moved after the merge was checked. Review again, then merge.\n- `500`: Cube couldn\'t check how the change request merges. Try again.\n\n'],
   ];
   for (const [p, m, re, repl] of OP_PROSE) {
-    const op = src.paths[p]?.[m];
-    if (typeof op?.description !== 'string' || !re.test(op.description)) {
-      console.error(`Aborting: OP_PROSE ${m.toUpperCase()} ${p} matched nothing (reworded upstream?)`);
-      process.exit(1);
-    }
-    op.description = op.description.replace(re, repl);
+    rewordDescription(src.paths[p]?.[m], re, repl, `OP_PROSE ${m.toUpperCase()} ${p}`);
   }
   // Facts upstream lacks: appended to an operation, property or parameter description.
   // Each aborts when its target is gone or upstream already states one of its sentences;

@@ -609,7 +609,7 @@ A turn record also includes:
 | --- | --- |
 | `messageId` | Identifier of the user message that opened the turn. |
 | `source` | Where the chat was started: `web`, `api`, `mcp`, `slack`, `scheduled`, or `null` if not known. |
-| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for embedded users), and `externalId` for embedded users. |
+| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for people who chat through embedded Cube or the Chat API without being Cube users), and `externalId` for `external` users. |
 | `agentId` | Identifier of the agent, `null` for the Auto agent. |
 | `startedAt` | When the user sent the prompt, ISO 8601. |
 | `endedAt` | When the agent last wrote to the turn, ISO 8601. |
