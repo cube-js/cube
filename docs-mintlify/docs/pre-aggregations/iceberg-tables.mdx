@@ -1,0 +1,130 @@
+---
+title: Query Iceberg tables with Cube Store
+description: Connect Cube Store to an Apache Iceberg catalog, query its tables with SQL, and set how much memory and disk the queries can use.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account.
+
+</Warning>
+
+Cube Store can read [Apache Iceberg][link-iceberg] tables straight from object
+storage. You can use it to query data that other engines, such as Spark or
+Trino, already write to your data lake, without loading a copy of it into
+Cube Store first.
+
+## Connect a catalog
+
+Create a source with the address of your catalog. Cube Store keeps it under the
+name you choose, here `lake`:
+
+<Tabs>
+<Tab title="REST catalog">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'rest',
+  uri = 'https://catalog.example.com',
+  warehouse = 'analytics',
+  credential = 'client-id:client-secret',
+  "s3.region" = 'us-east-1'
+)
+```
+
+</Tab>
+<Tab title="AWS Glue">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'glue',
+  warehouse = 's3://my-bucket/warehouse',
+  region_name = 'us-east-1',
+  "s3.region" = 'us-east-1'
+)
+```
+
+</Tab>
+</Tabs>
+
+Quote option names that have a dot or a dash in them. To change a source, run
+the statement again with all of its options: they replace the previous ones.
+
+| Option | Description |
+| --- | --- |
+| `type` | `rest` or `glue`. Required |
+| `uri` | Address of the REST catalog. Required for `rest` |
+| `warehouse` | Warehouse to use. For `glue`, the storage location for tables. Required for `glue` |
+| `credential` | OAuth client of a REST catalog, as `id:secret` |
+| `token` | Bearer token for a REST catalog, instead of `credential` |
+| `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
+| `region_name`, `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue. Without keys, Cube Store uses the AWS credentials of its environment |
+| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
+
+Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage. Catalogs
+and storage endpoints have to be on hosts that
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] allows.
+
+## Query tables
+
+Name a table as `source.namespace.table`:
+
+```sql
+SELECT c.country, sum(o.amount) AS revenue
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id
+WHERE o.created_at >= '2026-01-01T00:00:00Z'
+GROUP BY 1
+ORDER BY 2 DESC
+```
+
+If a namespace has several levels, put it in quotes:
+`lake."sales.europe".orders`. Names are case-sensitive.
+
+Every query reads the latest snapshot of each table, and leaves out rows that
+delete files remove. Filters on partition columns and on columns with
+statistics let Cube Store skip files. To see how many files a query reads, run
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
+
+```sql
+EXPLAIN ANALYZE
+SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z'
+```
+
+To find out when a table changed, query its metadata. You can read
+`$snapshots`, `$history` and `$manifests` of any table:
+
+```sql
+SELECT committed_at, operation FROM lake.sales."orders$snapshots"
+```
+
+Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
+structs and maps as JSON.
+
+## Set memory and disk limits
+
+Queries over Iceberg tables share a memory limit. When a sort, a join or an
+aggregation reaches it, Cube Store moves part of the data to disk, so the query
+gets slower instead of running the node out of memory. A query fails if it
+can't continue even with the disk.
+
+- Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
+  disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
+- Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
+  local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
+  space that queries can take there.
+
+## Limitations
+
+- Tables are read-only.
+- A query can't use Cube Store tables and Iceberg tables together.
+- The node that receives a query runs all of it.
+- Data files have to be in the Parquet format.
+
+[link-iceberg]: https://iceberg.apache.org
+[ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
+[ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
+[ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
+[ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size

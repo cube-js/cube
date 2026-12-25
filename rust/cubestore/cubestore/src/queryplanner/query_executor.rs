@@ -49,7 +49,7 @@ use datafusion::datasource::physical_plan::{FileScanConfigBuilder, ParquetFileRe
 use datafusion::datasource::{TableProvider, TableType};
 use datafusion::error::DataFusionError;
 use datafusion::error::Result as DFResult;
-use datafusion::execution::memory_pool::{MemoryPool, MemoryReservation};
+use datafusion::execution::memory_pool::{MemoryLimit, MemoryPool, MemoryReservation};
 use datafusion::execution::runtime_env::RuntimeEnvBuilder;
 use datafusion::execution::TaskContext;
 use datafusion::logical_expr::{Expr, LogicalPlan};
@@ -104,20 +104,32 @@ use tracing::{instrument, Instrument};
 use super::serialized_plan::PreSerializedPlan;
 use super::{try_make_memory_data_source, QueryPlannerImpl};
 
-/// Unbounded `MemoryPool` that records the peak of all operator reservations for a
+/// `MemoryPool` that records the peak of all operator reservations for a
 /// single query execution. The pool lives in that query's `RuntimeEnv`, so the peak
 /// is per-query and isolated from concurrent queries sharing the process. Covers only
 /// memory that operators voluntarily reserve (sort/aggregate/join buffers), not every
-/// allocation — by design.
+/// allocation — by design. Refuses reservations past its limit, if it has one: operators that
+/// can spill to disk then do so, and the others fail the query.
 #[derive(Debug, Default)]
 pub struct TrackingMemoryPool {
+    limit: Option<usize>,
     used: AtomicUsize,
     peak: AtomicUsize,
 }
 
 impl TrackingMemoryPool {
-    pub fn new() -> Arc<Self> {
-        Arc::new(Self::default())
+    pub fn new(limit: Option<usize>) -> Arc<Self> {
+        Arc::new(Self {
+            limit,
+            ..Self::default()
+        })
+    }
+
+    fn record_peak(&self, used: usize) {
+        // Partitions of one query grow concurrently; below the peak they only read it.
+        if used > self.peak.load(Ordering::Relaxed) {
+            self.peak.fetch_max(used, Ordering::Relaxed);
+        }
     }
 
     pub fn peak(&self) -> usize {
@@ -150,10 +162,7 @@ impl MemoryPool for TrackingMemoryPool {
 
     fn grow(&self, _reservation: &MemoryReservation, additional: usize) {
         let used = self.used.fetch_add(additional, Ordering::Relaxed) + additional;
-        // Partitions of one query grow concurrently; below the peak they only read it.
-        if used > self.peak.load(Ordering::Relaxed) {
-            self.peak.fetch_max(used, Ordering::Relaxed);
-        }
+        self.record_peak(used);
     }
 
     fn shrink(&self, _reservation: &MemoryReservation, shrink: usize) {
@@ -161,9 +170,31 @@ impl MemoryPool for TrackingMemoryPool {
     }
 
     fn try_grow(&self, reservation: &MemoryReservation, additional: usize) -> DFResult<()> {
-        // Unbounded: always succeeds; we only measure, never reject.
-        self.grow(reservation, additional);
-        Ok(())
+        let Some(limit) = self.limit else {
+            self.grow(reservation, additional);
+            return Ok(());
+        };
+        self.used
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |used| {
+                used.checked_add(additional).filter(|used| *used <= limit)
+            })
+            .map(|used| self.record_peak(used + additional))
+            .map_err(|used| {
+                DataFusionError::ResourcesExhausted(format!(
+                    "{} needs {} more bytes, but the query already uses {} of the {} that CUBESTORE_QUERY_MEMORY_LIMIT allows",
+                    reservation.consumer().name(),
+                    additional,
+                    used,
+                    limit
+                ))
+            })
+    }
+
+    fn memory_limit(&self) -> MemoryLimit {
+        match self.limit {
+            Some(limit) => MemoryLimit::Finite(limit),
+            None => MemoryLimit::Infinite,
+        }
     }
 
     fn reserved(&self) -> usize {
@@ -301,7 +332,7 @@ impl QueryExecutor for QueryExecutorImpl {
             .with_extension(worker_traces);
         // Per-query tracking pool in this execution's own RuntimeEnv: the peak is
         // isolated from concurrent queries sharing the process.
-        let memory_pool = TrackingMemoryPool::new();
+        let memory_pool = TrackingMemoryPool::new(self.config.query_memory_limit());
         let runtime_env = Arc::new(
             RuntimeEnvBuilder::new()
                 .with_memory_pool(memory_pool.clone())
@@ -354,7 +385,7 @@ impl QueryExecutor for QueryExecutorImpl {
 
         let execution_time = SystemTime::now();
 
-        let memory_pool = TrackingMemoryPool::new();
+        let memory_pool = TrackingMemoryPool::new(self.config.query_memory_limit());
         let session_context = self.execution_context(memory_pool.clone())?;
         let results = collect(split_plan.clone(), session_context.task_ctx())
             .instrument(collect_span)
@@ -437,7 +468,9 @@ impl QueryExecutor for QueryExecutorImpl {
         );
 
         let execution_time = SystemTime::now();
-        let execution_memory_pool = memory_pool.clone().unwrap_or_else(TrackingMemoryPool::new);
+        let execution_memory_pool = memory_pool
+            .clone()
+            .unwrap_or_else(|| TrackingMemoryPool::new(self.config.query_memory_limit()));
         let session_context = self.execution_context(execution_memory_pool.clone())?;
         let results = collect(worker_plan.clone(), session_context.task_ctx())
             .instrument(tracing::span!(
@@ -2954,5 +2987,28 @@ mod tests {
         }
         assert_eq!(rows, 3);
         Ok(())
+    }
+
+    #[test]
+    fn memory_pool_limit() {
+        use datafusion::execution::memory_pool::MemoryConsumer;
+
+        let pool = TrackingMemoryPool::new(Some(100));
+        let shared: Arc<dyn MemoryPool> = pool.clone();
+        let first = MemoryConsumer::new("first").register(&shared);
+        let second = MemoryConsumer::new("second").register(&shared);
+        first.try_grow(60).unwrap();
+        let error = second.try_grow(41).unwrap_err();
+        assert!(matches!(error, DataFusionError::ResourcesExhausted(_)));
+        second.try_grow(40).unwrap();
+        assert_eq!((pool.reserved(), pool.peak()), (100, 100));
+        drop(first);
+        second.try_grow(60).unwrap();
+
+        let pool = TrackingMemoryPool::new(None);
+        let shared: Arc<dyn MemoryPool> = pool.clone();
+        let consumer = MemoryConsumer::new("any").register(&shared);
+        consumer.try_grow(usize::MAX / 2).unwrap();
+        assert_eq!(pool.peak(), usize::MAX / 2);
     }
 }

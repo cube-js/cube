@@ -15,6 +15,8 @@ use crate::cluster::{Cluster, ClusterImpl, ClusterMetaStoreClient};
 use crate::config::injection::{DIService, Injector};
 use crate::config::processing_loop::ProcessingLoop;
 use crate::http::HttpServer;
+use crate::iceberg::config::IcebergConfig;
+use crate::iceberg::{IcebergService, IcebergServiceImpl};
 use crate::import::host_filter::LocationHostFilter;
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{ImportService, ImportServiceImpl, LocationsValidator, LocationsValidatorImpl};
@@ -545,6 +547,11 @@ pub trait ConfigObj: DIService {
     /// DNS resolution) that `location_allow_hosts` does not list as a subnet or IP.
     fn location_deny_private_ips(&self) -> bool;
 
+    /// Memory that operators of one query on one node may reserve. `None` is no limit.
+    fn query_memory_limit(&self) -> Option<usize>;
+
+    fn iceberg_config(&self) -> &IcebergConfig;
+
     fn meta_store_snapshot_interval(&self) -> u64;
 
     fn meta_store_log_upload_interval(&self) -> u64;
@@ -892,6 +899,8 @@ pub struct ConfigObjImpl {
     pub location_allow_local_fs: bool,
     pub location_allow_hosts: Vec<String>,
     pub location_deny_private_ips: bool,
+    pub query_memory_limit: Option<usize>,
+    pub iceberg: IcebergConfig,
     pub enable_topk: bool,
     pub load_aware_import_placement_enabled: bool,
     pub repartition_chunks_time_budget_secs: u64,
@@ -1094,6 +1103,14 @@ impl ConfigObj for ConfigObjImpl {
 
     fn location_deny_private_ips(&self) -> bool {
         self.location_deny_private_ips
+    }
+
+    fn query_memory_limit(&self) -> Option<usize> {
+        self.query_memory_limit
+    }
+
+    fn iceberg_config(&self) -> &IcebergConfig {
+        &self.iceberg
     }
 
     fn meta_store_snapshot_interval(&self) -> u64 {
@@ -2287,6 +2304,30 @@ impl Config {
                     |h| LocationHostFilter::validate_entry(h).map_err(|e| e.message),
                 ),
                 location_deny_private_ips: env_bool("CUBESTORE_LOCATION_DENY_PRIVATE_IPS", false),
+                query_memory_limit: env_parse_optional_size(
+                    "CUBESTORE_QUERY_MEMORY_LIMIT",
+                    None,
+                    None,
+                ),
+                iceberg: IcebergConfig {
+                    memory_limit: env_parse_optional_size(
+                        "CUBESTORE_ICEBERG_MEMORY_LIMIT",
+                        None,
+                        None,
+                    )
+                    .unwrap_or_else(IcebergConfig::default_memory_limit),
+                    spill_dir: env::var("CUBESTORE_ICEBERG_SPILL_DIR").ok().map(PathBuf::from),
+                    max_spill_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_MAX_SPILL_SIZE",
+                        100 << 30,
+                        None,
+                        None,
+                    ),
+                    target_partitions: env_parse_positive_lenient(
+                        "CUBESTORE_ICEBERG_TARGET_PARTITIONS",
+                        IcebergConfig::default_target_partitions(),
+                    ),
+                },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
                     "CUBESTORE_LOAD_AWARE_IMPORT_PLACEMENT",
@@ -2602,6 +2643,13 @@ impl Config {
                 location_allow_local_fs: true,
                 location_allow_hosts: vec!["*".to_string()],
                 location_deny_private_ips: false,
+                query_memory_limit: None,
+                iceberg: IcebergConfig {
+                    memory_limit: 1 << 30,
+                    spill_dir: None,
+                    max_spill_size: 10 << 30,
+                    target_partitions: 4,
+                },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
                 repartition_chunks_time_budget_secs: 60,
@@ -3368,6 +3416,12 @@ impl Config {
             .register_typed::<dyn MemoryHandler, _, _, _>(async move |_| MemoryHandlerImpl::new())
             .await;
 
+        self.injector
+            .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
+                IcebergServiceImpl::new(i.get_service_typed().await, i.get_service_typed().await)
+            })
+            .await;
+
         let query_cache_to_move = query_cache.clone();
         self.injector
             .register_typed::<dyn SqlService, _, _, _>(async move |i| {
@@ -3388,6 +3442,7 @@ impl Config {
                     Duration::from_secs(c.query_timeout()),
                     Duration::from_secs(c.import_job_timeout() * 2),
                     query_cache_to_move,
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                 )
             })

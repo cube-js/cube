@@ -1,4 +1,5 @@
 use crate::files::{serve_file, write_tmp_file};
+use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
 use async_compression::tokio::write::GzipEncoder;
@@ -405,6 +406,16 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("sys_cachestore_healthcheck", sys_cachestore_healthcheck),
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
+        t("iceberg_select", iceberg_select),
+        t("iceberg_joins", iceberg_joins),
+        t("iceberg_deletes", iceberg_deletes),
+        t("iceberg_pruning", iceberg_pruning),
+        t("iceberg_large_files", iceberg_large_files),
+        t("iceberg_types", iceberg_types),
+        t("iceberg_snapshots", iceberg_snapshots),
+        t("iceberg_names", iceberg_names),
+        t("iceberg_sources", iceberg_sources),
+        t("iceberg_spilling", iceberg_spilling),
     ];
 
     let test_list = if prefix == "migration" {
@@ -444,6 +455,17 @@ lazy_static::lazy_static! {
         "drop_partitioned_index",
         "dump",
         "panic_worker",
+        // The catalog of these lives only as long as the test.
+        "iceberg_deletes",
+        "iceberg_joins",
+        "iceberg_large_files",
+        "iceberg_names",
+        "iceberg_pruning",
+        "iceberg_select",
+        "iceberg_snapshots",
+        "iceberg_sources",
+        "iceberg_spilling",
+        "iceberg_types",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making
         // it a non-migration test)

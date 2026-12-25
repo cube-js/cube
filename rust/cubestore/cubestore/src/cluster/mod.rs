@@ -380,8 +380,11 @@ impl WorkerProcessing for WorkerProcessor {
                 trace_id_and_span_id,
                 detailed,
             ) => {
-                let memory_pool =
-                    detailed.then(crate::queryplanner::query_executor::TrackingMemoryPool::new);
+                let memory_pool = detailed.then(|| {
+                    crate::queryplanner::query_executor::TrackingMemoryPool::new(
+                        config.config_obj().query_memory_limit(),
+                    )
+                });
                 let memory_pool_for_exec = memory_pool.clone();
                 let trace_obj = plan_node.trace_obj();
                 let memory_handler: Arc<dyn MemoryHandler> =

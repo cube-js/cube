@@ -4250,6 +4250,17 @@ waits for a planning slot no longer than this.
 | ------------------------- | ------- |
 | A whole number of seconds | `120`   |
 
+### `CUBESTORE_QUERY_MEMORY_LIMIT`
+
+The memory that one query over pre-aggregations can use on a node for sorts,
+aggregations and joins. A sort that reaches it continues on disk, and other
+steps fail the query. Without a value there is no limit. For Iceberg tables, set
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
+
+| Possible values                   | Default  |
+| --------------------------------- | -------- |
+| A size in bytes, or like `500MiB` | No limit |
+
 ### `CUBESTORE_SQL_PARSER_RECURSION_LIMIT`
 
 The maximum nesting depth of expressions, subqueries, and parentheses in one
@@ -4282,6 +4293,48 @@ Set the same value on the router and every worker.
 | Possible values                                   | Default      |
 | ------------------------------------------------- | ------------ |
 | `full_merge`, `streaming`, `vectorized_streaming` | `full_merge` |
+
+## Cube Store: Iceberg tables
+
+These variables limit [queries over Iceberg tables][ref-cubestore-iceberg]. Set
+them on every node that receives such queries.
+
+### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
+
+The disk space that Iceberg queries on a node can take together when they run
+out of memory. A query that needs more fails.
+
+| Possible values                  | Default  |
+| -------------------------------- | -------- |
+| A size in bytes, or like `50GiB` | `100GiB` |
+
+### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
+
+The memory that sorts, aggregations and joins of all Iceberg queries on a node
+can use together. Queries that reach it continue on disk.
+
+| Possible values                 | Default                               |
+| ------------------------------- | ------------------------------------- |
+| A size in bytes, or like `8GiB` | Half of the memory available to a node |
+
+### `CUBESTORE_ICEBERG_SPILL_DIR`
+
+The directory for the data that Iceberg queries move to disk. Use a fast local
+disk. Cube Store creates a subdirectory there, and empties it when it runs the
+first Iceberg query after a restart.
+
+| Possible values | Default                                      |
+| --------------- | -------------------------------------------- |
+| A path          | `iceberg-spill` in the Cube Store data directory |
+
+### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
+
+The number of parts a node processes in parallel for one Iceberg query. All
+Iceberg queries on a node share as many threads.
+
+| Possible values    | Default             |
+| ------------------ | ------------------- |
+| A positive integer | Number of CPU cores |
 
 ## Cube Store: cache and queue
 
@@ -4569,6 +4622,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-connection-pooling]: /admin/connect-to-data/concurrency#connection-pooling
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
+[ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution

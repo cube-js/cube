@@ -41,7 +41,10 @@ base64 = "0.13.0"
 async-compression = { version = "0.3.7", features = ["gzip", "tokio"] }
 async-trait = "0.1.36"
 cubestore = { path = "../cubestore" }
+datafusion = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 flate2 = "1.0.22"
+iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 itertools = "0.14.0"
 lazy_static = "1.4.0"
 log = "0.4.11"
@@ -50,10 +53,13 @@ reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "htt
 scopeguard = "1.1.0"
 serde = "1.0.115"
 serde_derive = "1.0.115"
+serde_json = "1.0.56"
 tokio = { version = "1", features = ["full", "rt"] }
 indoc = "1.0"
 tempfile = "3.2.0"
 tar = "0.4.46"
+uuid = { version = "0.8", features = ["v4"] }
+warp = { version = "0.3.6" }
 
 [dev-dependencies]
 criterion = { version = "0.5.1", features = ["async_tokio", "html_reports"] }

@@ -46,6 +46,7 @@ use crate::cachestore::CacheStore;
 use crate::cluster::{Cluster, WorkerPlanningParams};
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::{self, IcebergService};
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{parse_space_separated_binstring, ImportService, Ingestion, LocationHelper};
 use crate::metastore::multi_index::MultiIndex;
@@ -360,6 +361,7 @@ pub struct SqlServiceImpl {
     query_timeout: Duration,
     cache: Arc<SqlResultCache>,
     table_creator: Arc<TableCreator>,
+    iceberg: Arc<dyn IcebergService>,
 }
 
 crate::di_service!(SqlServiceImpl, [SqlService]);
@@ -383,6 +385,7 @@ impl SqlServiceImpl {
         create_table_timeout: Duration,
         cache: Arc<SqlResultCache>,
         process_rate_limiter: Arc<dyn ProcessRateLimiter>,
+        iceberg: Arc<dyn IcebergService>,
     ) -> Arc<SqlServiceImpl> {
         Arc::new(SqlServiceImpl {
             cachestore: CacheStoreSqlService::new(
@@ -410,6 +413,7 @@ impl SqlServiceImpl {
             query_timeout,
             remote_fs,
             cache,
+            iceberg,
         })
     }
 
@@ -1251,6 +1255,11 @@ impl SqlServiceImpl {
                                 use_ssl: use_ssl.unwrap_or(false),
                             })
                         }
+                        "iceberg" => {
+                            let settings = iceberg::catalog::settings_from_options(&credentials)?;
+                            self.iceberg.check_source(&settings)?;
+                            Ok(SourceCredentials::Iceberg(settings))
+                        }
                         x => Err(CubeError::user(format!("Not supported stream type: {}", x))),
                     };
                     let source = self
@@ -1390,6 +1399,14 @@ impl SqlServiceImpl {
                 .exec_cache_command_with_context(context, command)
                 .await?
                 .into()),
+            CubeStoreStatement::Statement(Statement::Query(q)) if iceberg::reads_iceberg(&q) => {
+                app_metrics::DATA_QUERIES_INCOMING.increment();
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "select_iceberg")]),
+                );
+                self.iceberg.execute(q, &context.inline_tables).await
+            }
             CubeStoreStatement::Statement(Statement::Query(q)) => {
                 app_metrics::DATA_QUERIES_INCOMING.increment();
 
@@ -1462,6 +1479,9 @@ impl SqlServiceImpl {
                 statement,
                 ..
             }) => match *statement {
+                Statement::Query(q) if iceberg::reads_iceberg(&q) => {
+                    Ok(self.iceberg.explain(q, analyze).await?.into())
+                }
                 Statement::Query(q) => Ok(self
                     .explain(Statement::Query(q.clone()), analyze)
                     .await?
@@ -1474,6 +1494,9 @@ impl SqlServiceImpl {
 
             CubeStoreStatement::Dump(q) => Ok(self.dump_select_inputs(query, q).await?.into()),
 
+            CubeStoreStatement::ExplainAnalyzeDetailed(q) if iceberg::reads_iceberg(&q) => {
+                Ok(self.iceberg.explain(q, true).await?.into())
+            }
             CubeStoreStatement::ExplainAnalyzeDetailed(q) => {
                 Ok(self.explain_detailed(Statement::Query(q)).await?.into())
             }
@@ -2318,7 +2341,7 @@ mod tests {
             );
             let limits = Arc::new(ConcurrencyLimits::new(4));
             let service = SqlServiceImpl::new(
-                meta_store,
+                meta_store.clone(),
                 cache_store,
                 store,
                 limits,
@@ -2339,6 +2362,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
             );
             let i = service
                 .exec_query("CREATE SCHEMA foo")
@@ -2424,6 +2448,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
@@ -2544,6 +2569,7 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
+                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")

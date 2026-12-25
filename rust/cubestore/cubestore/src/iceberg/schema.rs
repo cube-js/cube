@@ -1,0 +1,168 @@
+use crate::iceberg::table::IcebergTable;
+use crate::CubeError;
+use async_trait::async_trait;
+use datafusion::catalog::{CatalogProvider, SchemaProvider};
+use datafusion::datasource::TableProvider;
+use datafusion::error::{DataFusionError, Result};
+use iceberg::inspect::MetadataTableType;
+use iceberg::table::Table;
+use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg_datafusion::metadata::IcebergMetadataTableProvider;
+use std::collections::HashMap;
+use std::fmt::{Debug, Formatter};
+use std::sync::Arc;
+use tokio::sync::Mutex;
+
+/// Separates the levels of a namespace: `lake."sales.eu".orders`.
+const NAMESPACE_SEPARATOR: char = '.';
+
+/// Shows an Iceberg catalog to the planner of one query.
+pub struct QueryCatalog {
+    source: String,
+    catalog: Arc<dyn Catalog>,
+    /// Tables this query has loaded. Keeps all references to a table on one snapshot.
+    tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
+}
+
+impl QueryCatalog {
+    pub fn new(source: String, catalog: Arc<dyn Catalog>) -> Self {
+        Self {
+            source,
+            catalog,
+            tables: Arc::new(Mutex::new(HashMap::new())),
+        }
+    }
+}
+
+impl Debug for QueryCatalog {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueryCatalog").finish_non_exhaustive()
+    }
+}
+
+impl CatalogProvider for QueryCatalog {
+    fn schema_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    fn schema(&self, name: &str) -> Option<Arc<dyn SchemaProvider>> {
+        Some(Arc::new(QueryNamespace {
+            source: self.source.clone(),
+            namespace: parse_namespace(name).ok()?,
+            catalog: self.catalog.clone(),
+            tables: self.tables.clone(),
+        }))
+    }
+}
+
+pub fn parse_namespace(name: &str) -> std::result::Result<NamespaceIdent, CubeError> {
+    let levels = name.split(NAMESPACE_SEPARATOR).collect::<Vec<_>>();
+    if levels.iter().any(|l| l.is_empty()) {
+        return Err(CubeError::user(format!(
+            "Invalid iceberg namespace '{}'",
+            name
+        )));
+    }
+    NamespaceIdent::from_strs(levels).map_err(|e| CubeError::user(e.to_string()))
+}
+
+struct QueryNamespace {
+    source: String,
+    namespace: NamespaceIdent,
+    catalog: Arc<dyn Catalog>,
+    tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
+}
+
+impl QueryNamespace {
+    async fn load(&self, name: &str) -> Result<Option<Table>> {
+        let ident = TableIdent::new(self.namespace.clone(), name.to_string());
+        let mut tables = self.tables.lock().await;
+        if let Some(table) = tables.get(&ident) {
+            return Ok(Some(table.clone()));
+        }
+        match self.catalog.load_table(&ident).await {
+            Ok(table) => {
+                tables.insert(ident, table.clone());
+                Ok(Some(table))
+            }
+            Err(e) if is_missing(e.kind()) => Ok(None),
+            Err(e) => Err(DataFusionError::Plan(format!(
+                "Unable to load iceberg table '{}' from source '{}': {}",
+                ident, self.source, e
+            ))),
+        }
+    }
+}
+
+fn is_missing(kind: ErrorKind) -> bool {
+    matches!(
+        kind,
+        ErrorKind::TableNotFound | ErrorKind::NamespaceNotFound
+    )
+}
+
+impl Debug for QueryNamespace {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("QueryNamespace")
+            .field("namespace", &self.namespace)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Splits `orders$snapshots` into the table and the metadata table asked for.
+fn parse_metadata_table(name: &str) -> Option<(&str, MetadataTableType)> {
+    let (table, metadata) = name.rsplit_once('$')?;
+    let metadata = match metadata {
+        "snapshots" => MetadataTableType::Snapshots,
+        "manifests" => MetadataTableType::Manifests,
+        "history" => MetadataTableType::History,
+        _ => return None,
+    };
+    Some((table, metadata))
+}
+
+#[async_trait]
+impl SchemaProvider for QueryNamespace {
+    fn table_names(&self) -> Vec<String> {
+        Vec::new()
+    }
+
+    async fn table(
+        &self,
+        name: &str,
+    ) -> std::result::Result<Option<Arc<dyn TableProvider>>, DataFusionError> {
+        if let Some((name, metadata)) = parse_metadata_table(name) {
+            return Ok(match self.load(name).await? {
+                Some(table) => Some(Arc::new(IcebergMetadataTableProvider::try_new(
+                    table, metadata,
+                )?)),
+                None => None,
+            });
+        }
+        Ok(match self.load(name).await? {
+            Some(table) => Some(Arc::new(IcebergTable::try_new(table)?)),
+            None => None,
+        })
+    }
+
+    fn table_exist(&self, _name: &str) -> bool {
+        // Answering needs the catalog. `table` is the call that reports a missing table.
+        true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names() {
+        assert_eq!(parse_namespace("a.b").unwrap().as_ref(), &["a", "b"]);
+        assert!(parse_namespace("a..b").is_err());
+        assert!(parse_namespace("").is_err());
+
+        assert_eq!(parse_metadata_table("t$history").map(|(t, _)| t), Some("t"));
+        assert!(parse_metadata_table("t$other").is_none());
+        assert!(parse_metadata_table("history").is_none());
+    }
+}

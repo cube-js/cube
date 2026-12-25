@@ -36,6 +36,11 @@ datafusion = { git = "https://github.com/cube-js/arrow-datafusion.git", branch =
 datafusion-datasource = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 datafusion-proto = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 datafusion-proto-common = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
+iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+iceberg-catalog-glue = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+iceberg-storage-opendal = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["opendal-azdls", "opendal-gcs"] }
+iceberg-datafusion = { git = "https://github.com/apache/datafusion-iceberg", rev = "d6e7b80" }
 csv = "1.1.3"
 bytes = "1.6.0"
 serde_json = "1.0.56"
@@ -71,12 +76,14 @@ bigdecimal = { version = "0.2.0", features = ["serde"] }
 rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963deaa6c30de59771e61af5b15b8f", default-features = false, features = ["tokio", "tokio-native-tls"] }
 deadqueue = "0.2.4"
 reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
+# The Iceberg REST catalog takes a client of this version.
+reqwest-iceberg = { package = "reqwest", version = "0.13.5", features = ["rustls"], default-features = false }
 nanoid = "0.3.0"
 rand = "0.8.0"
 parquet-format = "=2.6.1"
 hex = "0.4.2"
 cloud-storage = "0.7.0"
-tokio-util = { version = "0.7.10", features = ["compat"] }
+tokio-util = { version = "0.7.10", features = ["compat", "rt"] }
 futures-timer = "3.0.2"
 tokio-stream = { version = "0.1.15", features = ["io-util"] }
 scopeguard = "1.1.0"
@@ -111,6 +118,7 @@ arc-swap = "1.7.1"
 object_store = "0.13.2"
 prost = { version = "0.14.1", features = ["no-recursion-limit"] }
 comfy-table = "7.2.2"
+typetag = "0.2"
 
 [dev-dependencies]
 pretty_assertions = "0.7.1"
