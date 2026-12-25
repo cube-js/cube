@@ -100,9 +100,9 @@ branch and commit it came from.
 
 Past the search limit, the copy answers only a search of one repository. That search
 names the repository with `repo:owner/name`, and its other terms are only words,
-`"phrases"` and the `path:`, `filename:`, `extension:` and `language:` qualifiers. Any
-other search, such as one with `org:`, `OR`, `NOT` or a regular expression, gets
-GitHub's error, and the agent gets a hint to search one repository instead.
+`"phrases"` and the `path:`, `filename:` and `extension:` qualifiers. Any other search,
+such as one with `language:`, `org:`, `OR`, `NOT` or a regular expression, gets GitHub's
+error, and the agent gets a hint to search one repository with only these terms.
 
 When making the copy takes more than a few seconds, the agent carries on with other
 work or ends its turn. When the answer arrives in the chat, the agent continues from it.
@@ -267,8 +267,10 @@ to continue, and it retries the tool.
 {/* TODO: screenshot — Analytics Chat with an MCP connector's tool call showing the Connect button */}
 
 **On Connected accounts.** Open **Connected accounts**, listed below **Preferences** in
-the settings sidebar. The **MCP connectors** section lists each OAuth 2.0 connector in
-your organization.
+the settings sidebar. The **MCP connectors** section lists the OAuth 2.0 connectors that
+use your own account. A connector with **Use as organization service account** on isn't
+listed.
+
 Select **Connect** to authorize your account, **Reconnect** to authorize it again, or
 **Disconnect** to remove your own stored credentials. This **Disconnect** affects only
 you, unlike the one on the [**MCP connectors** page](#manage-connectors).
