@@ -644,6 +644,15 @@ describe('SQL API', () => {
       expect(resDate.rows).toMatchSnapshot('date case');
     });
 
+    // https://github.com/cube-js/cube/issues/8153: a `max` measure over a time column is
+    // typed as `number` in the meta, so the SQL API fails to parse its value and returns NULL.
+    test('max measure over a time column returns a timestamp', async () => {
+      const res = await connection.query('SELECT MEASURE("createdAtMax") AS val FROM "Orders"');
+      expect(res.rows).toHaveLength(1);
+      expect(res.rows[0].val).not.toBeNull();
+      expect(new Date(res.rows[0].val).toISOString()).toEqual('2024-01-05T00:00:00.000Z');
+    });
+
     test('zero limited dimension aggregated queries', async () => {
       const query = 'SELECT MAX(createdAt) FROM Orders LIMIT 0';
       const res = await connection.query(query);
