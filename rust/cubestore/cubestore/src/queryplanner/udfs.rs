@@ -1,3 +1,4 @@
+use crate::queryplanner::compat_udafs::compat_aggregate_udfs;
 use crate::queryplanner::compat_udfs::compat_scalar_udfs;
 use crate::queryplanner::hll::{Hll, HllUnion};
 use crate::queryplanner::info_schema::timestamp_nanos_or_panic;
@@ -48,6 +49,7 @@ pub fn registerable_aggregate_udfs_iter() -> impl Iterator<Item = AggregateUDF> 
         AggregateUDF::new_from_impl(XirrUDF::new()),
     ]
     .into_iter()
+    .chain(compat_aggregate_udfs())
 }
 
 pub fn aggregate_udf_by_kind(k: CubeAggregateUDFKind) -> AggregateUDF {

@@ -3,11 +3,15 @@
 //! The router chooses the types and workers run the plan, and during an upgrade they can be on
 //! different versions. Types that the previous version can't run fail queries on its workers.
 
-use datafusion::arrow::datatypes::{DataType, FieldRef};
+use datafusion::arrow::array::{ArrayRef, ArrowNativeTypeOp, AsArray, Int64Array};
+use datafusion::arrow::compute::try_binary;
+use datafusion::arrow::datatypes::{DataType, FieldRef, Int64Type};
+use datafusion::arrow::error::ArrowError;
 use datafusion::common::types::{
     logical_float32, logical_float64, logical_int32, logical_int64, NativeType,
 };
 use datafusion::error::DataFusionError;
+use datafusion::functions::utils::make_scalar_function;
 use datafusion::functions::{crypto, math};
 use datafusion::logical_expr::interval_arithmetic::Interval;
 use datafusion::logical_expr::preimage::PreimageResult;
@@ -41,9 +45,12 @@ pub fn compat_scalar_udfs() -> impl Iterator<Item = ScalarUDF> {
     ]
     .into_iter()
     .map(|(inner, second_arg)| ScalarUDF::new_from_impl(FloatFunction::new(inner, second_arg)))
-    .chain([ScalarUDF::new_from_impl(Md5 {
-        inner: crypto::md5(),
-    })])
+    .chain([
+        ScalarUDF::new_from_impl(Power::new()),
+        ScalarUDF::new_from_impl(Md5 {
+            inner: crypto::md5(),
+        }),
+    ])
 }
 
 fn float32() -> Coercion {
@@ -59,12 +66,9 @@ fn float64() -> Coercion {
     )
 }
 
-/// A math function that takes decimals and integers as floats.
-///
-/// DataFusion 55 runs these on decimals and integers directly, which DataFusion 46 can't. Its
-/// `round` also changes type while a query is planned: the scale of a decimal result depends on
-/// the decimal places being a literal, and they are one only after constant folding. Casts added
-/// before that are wrong, and e.g. `least(round(a, 1), b)` then fails to compare its arguments.
+/// A math function that takes decimals and integers as floats. The scale of a decimal `round` would
+/// change when constant folding makes the decimal places a literal. Casts added before that are
+/// wrong, and e.g. `least(round(a, 1), b)` then fails to compare its arguments.
 #[derive(Debug, PartialEq, Eq, Hash)]
 struct FloatFunction {
     inner: Arc<ScalarUDF>,
@@ -150,6 +154,88 @@ impl ScalarUDFImpl for FloatFunction {
     fn documentation(&self) -> Option<&Documentation> {
         self.inner.inner().documentation()
     }
+}
+
+/// `power` that returns integers for integers. DataFusion 55 returns floats, so expressions that
+/// use the result have the wrong types in plans of routers on DataFusion 46.
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct Power {
+    inner: Arc<ScalarUDF>,
+    signature: Signature,
+}
+
+impl Power {
+    fn new() -> Self {
+        let integer = Coercion::new_implicit(
+            TypeSignatureClass::Native(logical_int64()),
+            vec![TypeSignatureClass::Integer],
+            NativeType::Int64,
+        );
+        Self {
+            inner: math::power(),
+            signature: Signature::one_of(
+                vec![
+                    TypeSignature::Coercible(vec![integer.clone(), integer]),
+                    TypeSignature::Coercible(vec![float64(), float64()]),
+                ],
+                Volatility::Immutable,
+            ),
+        }
+    }
+}
+
+impl ScalarUDFImpl for Power {
+    fn name(&self) -> &str {
+        self.inner.name()
+    }
+
+    fn aliases(&self) -> &[String] {
+        self.inner.aliases()
+    }
+
+    fn signature(&self) -> &Signature {
+        &self.signature
+    }
+
+    fn return_type(&self, arg_types: &[DataType]) -> Result<DataType, DataFusionError> {
+        if arg_types.iter().all(|t| *t == DataType::Int64) {
+            Ok(DataType::Int64)
+        } else {
+            Ok(DataType::Float64)
+        }
+    }
+
+    fn is_strict(&self) -> bool {
+        self.inner.inner().is_strict()
+    }
+
+    fn invoke_with_args(&self, args: ScalarFunctionArgs) -> Result<ColumnarValue, DataFusionError> {
+        if *args.return_type() == DataType::Int64 {
+            make_scalar_function(integer_power, vec![])(&args.args)
+        } else {
+            self.inner.inner().invoke_with_args(args)
+        }
+    }
+
+    fn documentation(&self) -> Option<&Documentation> {
+        self.inner.inner().documentation()
+    }
+}
+
+fn integer_power(args: &[ArrayRef]) -> Result<ArrayRef, DataFusionError> {
+    let result: Int64Array = try_binary(
+        args[0].as_primitive::<Int64Type>(),
+        args[1].as_primitive::<Int64Type>(),
+        |base: i64, exponent: i64| {
+            let exponent = u32::try_from(exponent).map_err(|_| {
+                ArrowError::ComputeError(format!(
+                    "Can't use exponent {exponent} in integer computation, please use Float"
+                ))
+            })?;
+            base.pow_checked(exponent)
+        },
+    )?;
+    Ok(Arc::new(result))
 }
 
 /// `md5` that returns `Utf8`. DataFusion returns `Utf8View`, which routers on DataFusion 46 can't
@@ -258,6 +344,19 @@ mod tests {
         }
         let floats = vec![Float64, Float64];
         assert_eq!(plan("log(2, d)").await, (floats, Float64));
+    }
+
+    #[tokio::test]
+    async fn power_of_integers_is_an_integer() {
+        use DataType::{Float64, Int64};
+        for function in ["power", "pow"] {
+            let types = plan(&format!("{function}(i, 2)")).await;
+            assert_eq!(types, (vec![Int64, Int64], Int64));
+            for args in ["d, 2", "i, 0.5", "d, d"] {
+                let types = plan(&format!("{function}({args})")).await;
+                assert_eq!(types, (vec![Float64, Float64], Float64), "{args}");
+            }
+        }
     }
 
     #[tokio::test]

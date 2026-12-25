@@ -1991,6 +1991,20 @@ mod tests {
         assert_eq!(rows, vec![Row::new(vec![TableValue::Int(800)])]);
     }
 
+    /// `left` of a number returns a string view, unlike the table column.
+    #[tokio::test]
+    async fn streaming_kafka_string_view() {
+        let rows = stream_kafka_select(
+            "streaming_kafka_string_view",
+            "SELECT `ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`, \
+             left(`FILTER_ID`, 2) AS `VALUE` FROM `EVENTS_BY_TYPE` \
+             WHERE `FILTER_ID` >= 1000 AND `FILTER_ID` < 1400",
+            "SELECT COUNT(*) FROM test.events WHERE `VALUE` = '13'",
+        )
+        .await;
+        assert_eq!(rows, vec![Row::new(vec![TableValue::Int(200)])]);
+    }
+
     #[tokio::test]
     async fn streaming_projection_kafka_create_table() {
         Config::test("streaming_projection_kafka_create_table").update_config(|mut c| {

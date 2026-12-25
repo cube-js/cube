@@ -21,7 +21,7 @@ use serde_derive::{Deserialize, Serialize};
 use datafusion::catalog::TableProvider;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::common::TableReference;
-use datafusion::common::{DFSchema, DFSchemaRef};
+use datafusion::common::{Column, DFSchema, DFSchemaRef};
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::datasource::DefaultTableSource;
 use datafusion::error::DataFusionError;
@@ -93,7 +93,14 @@ pub(crate) fn expand_expr_without_execution(
 /// A router on an older version still sends plans with the types that DataFusion 46 accepted, while
 /// a cluster is being upgraded, and workers don't coerce types in the plans they get.
 fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let mut restored_types = false;
     let cast_plan = plan.transform_up_with_subqueries(|node| {
+        // Nodes above were decoded with the types of arguments that are already cast.
+        let node = if restored_types {
+            node.recompute_schema()?
+        } else {
+            node
+        };
         let mut has_calls = false;
         node.apply_expressions(|expr| {
             has_calls = expr.exists(|expr| Ok(takes_fewer_types(expr)))?;
@@ -113,8 +120,10 @@ fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataF
                 &scan.source.schema(),
             )?);
         }
+        let old_types = old_percentile_types(&node, &schema)?;
+        restored_types |= old_types.iter().any(|t| t.is_some());
         let names = NamePreserver::new(&node);
-        node.map_expressions(|expr| {
+        let node = node.map_expressions(|expr| {
             let name = names.save(&expr);
             let cast_expr = expr.transform_up(|expr| cast_arguments(expr, &schema))?;
             Ok(if cast_expr.transformed {
@@ -122,16 +131,69 @@ fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataF
             } else {
                 cast_expr
             })
-        })
+        })?;
+        node.map_data(|node| restore_types(node, old_types))
     })?;
     Ok(cast_plan.data)
 }
 
 /// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
+/// The types that `approx_*` functions of an aggregate had, which are the types of their arguments.
+/// The schema doesn't have them: DataFusion 55 computes it for arguments that are already cast.
+fn old_percentile_types(
+    node: &LogicalPlan,
+    schema: &DFSchema,
+) -> Result<Vec<Option<DataType>>, DataFusionError> {
+    let LogicalPlan::Aggregate(aggregate) = node else {
+        return Ok(Vec::new());
+    };
+    let old_type = |expr: &Expr| match expr.clone().unalias_nested().data {
+        Expr::AggregateFunction(f) if f.func.name().starts_with("approx_") => {
+            let old_type = f.params.args[0].get_type(schema)?;
+            Ok(
+                (takes_fewer_types(&Expr::AggregateFunction(f)) && old_type.is_integer())
+                    .then_some(old_type),
+            )
+        }
+        _ => Ok(None),
+    };
+    aggregate.aggr_expr.iter().map(old_type).collect()
+}
+
+/// Casts results of aggregate functions back to the types that the nodes above were planned with.
+fn restore_types(
+    node: LogicalPlan,
+    old_types: Vec<Option<DataType>>,
+) -> Result<LogicalPlan, DataFusionError> {
+    if old_types.iter().all(|t| t.is_none()) {
+        return Ok(node);
+    }
+    let schema = node.schema().clone();
+    let group_columns = schema.fields().len() - old_types.len();
+    let old_types = std::iter::repeat_n(None, group_columns).chain(old_types);
+    let exprs = schema
+        .iter()
+        .zip(old_types)
+        .map(|((table, field), old_type)| {
+            let column = Expr::Column(Column::new(table.cloned(), field.name()));
+            match old_type {
+                Some(old_type) => {
+                    cast(column, old_type).alias_qualified(table.cloned(), field.name())
+                }
+                None => column,
+            }
+        })
+        .collect();
+    Ok(LogicalPlan::Projection(Projection::try_new(
+        exprs,
+        Arc::new(node),
+    )?))
+}
+
 fn takes_fewer_types(expr: &Expr) -> bool {
     match expr {
         Expr::ScalarFunction(f) => {
-            matches!(f.name(), "power" | "encode" | "decode" | "make_date")
+            matches!(f.name(), "encode" | "decode" | "make_date")
         }
         Expr::AggregateFunction(f) => {
             let name = f.func.name();
@@ -159,23 +221,8 @@ fn cast_arguments(expr: Expr, schema: &DFSchema) -> Result<Transformed<Expr>, Da
     }
     match expr {
         Expr::ScalarFunction(ScalarFunction { func, args }) => {
-            // It had an integer version, and the router expects its integers.
-            let integer_power = func.name() == "power"
-                && args
-                    .iter()
-                    .map(|arg| arg.get_type(schema))
-                    .collect::<Result<Vec<_>, _>>()?
-                    .iter()
-                    .all(|t| *t == DataType::Int64);
             let args = cast_to_signature(args, func.as_ref(), schema)?;
-            Ok(args.update_data(|args| {
-                let call = Expr::ScalarFunction(ScalarFunction { func, args });
-                if integer_power {
-                    cast(call, DataType::Int64)
-                } else {
-                    call
-                }
-            }))
+            Ok(args.update_data(|args| Expr::ScalarFunction(ScalarFunction { func, args })))
         }
         Expr::AggregateFunction(AggregateFunction { func, mut params }) => {
             let args = cast_to_signature(std::mem::take(&mut params.args), func.as_ref(), schema)?;
@@ -1773,7 +1820,7 @@ mod tests {
     use super::*;
     use datafusion::common::ScalarValue;
     use datafusion::functions::core::expr_fn::{coalesce, nvl, nvl2};
-    use datafusion::functions::expr_fn::{encode, md5, power};
+    use datafusion::functions::expr_fn::{encode, md5};
     use datafusion::functions_aggregate::expr_fn::{
         approx_percentile_cont, corr, max, stddev_pop, sum, var_pop,
     };
@@ -1788,6 +1835,7 @@ mod tests {
     use crate::queryplanner::query_executor::batches_to_dataframe;
     use crate::queryplanner::rolling::RollingWindowPlanner;
     use crate::queryplanner::topk::SortColumn;
+    use crate::queryplanner::udfs::registerable_scalar_udfs_iter;
     use crate::table::TableValue;
 
     /// The shape Cube Store gets from a chain of multi-stage stages: a CTE body inlined at each
@@ -1926,13 +1974,19 @@ mod tests {
             .build()
             .unwrap();
         let (int, decimal) = (col("column1"), col("column2"));
+        let power = registerable_scalar_udfs_iter()
+            .find(|f| f.name() == "power")
+            .unwrap();
+        let power = |exponent: i64| power.call(vec![int.clone(), lit(exponent)]);
         let plan = LogicalPlanBuilder::from(input)
-            .filter(power(int.clone(), lit(2i64)).gt(lit(4i64)))
+            .filter(power(2).gt(lit(4i64)))
+            .unwrap()
+            .project(vec![int.clone(), decimal.clone(), power(3).alias("cube")])
             .unwrap()
             .aggregate(
                 Vec::<Expr>::new(),
                 vec![
-                    sum(power(int.clone(), lit(3i64))),
+                    sum(col("cube") + lit(1i64)),
                     max(md5(encode(cast(int.clone(), DataType::Utf8), lit("hex")))),
                     var_pop(decimal.clone()),
                     stddev_pop(int.clone()),
@@ -1946,31 +2000,61 @@ mod tests {
 
         let decoded = roundtrip(&plan).unwrap();
         assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+        let float = |f: f64| TableValue::Float(f.into());
+        assert_eq!(
+            &rows(&decoded).await,
+            &vec![Row::new(vec![
+                TableValue::Int(28 + 65),
+                TableValue::String("e369853df766fa44e1ed0ff613f563bd".to_string()),
+                float(0.25),
+                float(0.5),
+                float(1.0),
+                TableValue::Int(4),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn decoded_plans_keep_types_of_percentiles() {
+        let percentile =
+            approx_percentile_cont(col("column1").sort(true, false), lit(1.0f64), None);
+        let plan = LogicalPlanBuilder::values(vec![vec![lit(2i64)], vec![lit(4i64)]])
+            .unwrap()
+            .aggregate(Vec::<Expr>::new(), vec![percentile.alias("p")])
+            .unwrap()
+            .filter(col("p").gt(lit(3i64)))
+            .unwrap()
+            .alias("z")
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![max(col("z.p")), sum(col("z.p") + lit(1i64))],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(
+            rows(&decoded).await,
+            vec![Row::new(vec![TableValue::Int(4), TableValue::Int(5)])]
+        );
+    }
+
+    async fn rows(plan: &LogicalPlan) -> Vec<Row> {
         let context = SessionContext::new_with_state(
             QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
         );
         let state = context.state();
         let physical = state
             .query_planner()
-            .create_physical_plan(&decoded, &state)
+            .create_physical_plan(plan, &state)
             .await
             .unwrap();
         let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
             .await
             .unwrap();
-        let float = |f: f64| TableValue::Float(f.into());
-        assert_eq!(
-            batches_to_dataframe(batches).unwrap().get_rows(),
-            &vec![Row::new(vec![
-                // The router sums integers.
-                TableValue::Int(27 + 64),
-                TableValue::String("e369853df766fa44e1ed0ff613f563bd".to_string()),
-                float(0.25),
-                float(0.5),
-                float(1.0),
-                float(4.0),
-            ])]
-        );
+        batches_to_dataframe(batches).unwrap().get_rows().clone()
     }
 
     async fn decode_and_plan(plan: LogicalPlan) -> (Arc<dyn ExecutionPlan>, SessionContext) {
