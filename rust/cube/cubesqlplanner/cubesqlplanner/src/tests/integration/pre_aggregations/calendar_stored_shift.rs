@@ -592,6 +592,117 @@ async fn stored_proxy_of_an_approximate_distinct_count_merges_its_state() {
     }
 }
 
+const LY_ALONE_BY_WEEK: &str = indoc! {r#"
+        measures:
+          - sales.amount_ly
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        order:
+          - id: retail_calendar.retail_date
+"#};
+
+const NAMED_LY_ALONE_BY_WEEK: &str = indoc! {r#"
+        measures:
+          - sales.amount_ly_named
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        order:
+          - id: retail_calendar.retail_date
+"#};
+
+const LY_ALONE_BY_WEEK_FOR_NORTH: &str = indoc! {r#"
+        measures:
+          - sales.amount_ly
+        time_dimensions:
+          - dimension: retail_calendar.retail_date
+            granularity: week
+        filters:
+          - member: sales.store
+            operator: equals
+            values:
+              - north
+        order:
+          - id: retail_calendar.retail_date
+"#};
+
+/// With only shifted measures and only calendar members, the query names no
+/// member of the fact. The stored values were still joined from the fact, so
+/// the rollup serves the query whatever else it stores.
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_prior_year_alone_is_served_by_the_calendar_member() {
+    for (query, pre_agg) in [
+        (LY_ALONE_BY_WEEK, "sales_ly_only_by_week"),
+        (LY_ALONE_BY_WEEK, "sales_ly_only_by_week_and_store"),
+        (LY_ALONE_BY_WEEK, "sales_and_ly_by_week"),
+        (LY_ALONE_BY_WEEK, "sales_ly_by_week"),
+        (NAMED_LY_ALONE_BY_WEEK, "sales_ly_named_by_week"),
+        (
+            LY_ALONE_BY_WEEK_FOR_NORTH,
+            "sales_ly_only_by_week_and_store",
+        ),
+    ] {
+        if let Some((rollup, source)) = served_vs_source(query, pre_agg).await {
+            assert_eq!(rollup, source, "{}", pre_agg);
+        }
+    }
+}
+
+/// Read alone, the shifted measure still falls back where it falls back
+/// alongside its base: over a rollup that stores only the base, and over one
+/// whose build also shifted a time member the query doesn't read.
+#[tokio::test(flavor = "multi_thread")]
+async fn stored_prior_year_alone_falls_back_where_it_does_with_its_base() {
+    for (query, pre_agg) in [
+        (LY_ALONE_BY_WEEK, "sales_by_week"),
+        (NAMED_LY_ALONE_BY_WEEK, "sales_ly_named_by_week_with_alt"),
+    ] {
+        if let Some((rollup, source)) = fallback_vs_source(query, pre_agg).await {
+            assert_eq!(rollup, source, "{}", pre_agg);
+        }
+    }
+}
+
+/// The query keeps being served by a rollup joined both ways with the
+/// calendar, and by one that also stores a measure with leaves in two cubes.
+#[test]
+fn stored_prior_year_alone_keeps_rollups_matched_over_the_dimensions_join() {
+    let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml");
+    // Joined both ways, the calendar roots the dimensions' join and the
+    // rollup's alike. Stored next to a measure with leaves in two cubes,
+    // the shifted measure keeps the rollup's join rooted at the calendar.
+    for pre_agg in ["amount_and_ly_by_week", "ly_and_per_promo_by_week"] {
+        let ctx = TestContext::new(schema.only_pre_aggregations(&[pre_agg])).unwrap();
+        let (sql, usages) = ctx
+            .build_sql_with_used_pre_aggregations(LY_ALONE_BY_WEEK)
+            .unwrap();
+        assert!(
+            usages.len() == 1 && usages[0].name() == pre_agg,
+            "expected the query to be served by {}; SQL:\n{}",
+            pre_agg,
+            sql
+        );
+    }
+}
+
+/// A rollup that reaches the calendar from another cube matches neither the
+/// dimensions' own join nor the leaf's, so the query falls back.
+#[test]
+fn stored_prior_year_alone_falls_back_from_a_rollup_joined_from_another_cube() {
+    let schema = MockSchema::from_yaml_file("common/calendar_stored_shift_join_shapes.yaml")
+        .only_pre_aggregations(&["promo_count_and_ly_by_week"]);
+    let ctx = TestContext::new(schema).unwrap();
+    let (sql, usages) = ctx
+        .build_sql_with_used_pre_aggregations(LY_ALONE_BY_WEEK)
+        .unwrap();
+    assert!(
+        usages.is_empty(),
+        "expected the query to fall back to the source; SQL:\n{}",
+        sql
+    );
+}
+
 /// Control: storing only the unshifted measure leaves the shift to be applied
 /// on top of the rollup, which a calendar mapping cannot be.
 #[tokio::test(flavor = "multi_thread")]
