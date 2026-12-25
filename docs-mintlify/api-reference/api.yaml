@@ -344,6 +344,9 @@ paths:
         content: >-
           Lists the saved dashboard themes of the account. Returns every theme unless `first` is
           set.
+
+
+          An embed session can list themes only in [Creator Mode](/embedding/iframe/creator-mode).
   /api/v1/deployments:
     get:
       operationId: getDeployments
@@ -2967,6 +2970,10 @@ paths:
           Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
           `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value is accepted
           here and only fails when the deployment next connects to the database.
+
+
+          Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and
+          `CUBEJS_DATASOURCES`, can't be secrets: marking one returns `400`.
   /api/v1/deployments/{deploymentId}/environments:
     get:
       operationId: getDeploymentEnvironments
@@ -9963,13 +9970,14 @@ paths:
           Squash-merges the change request's branch into the deploy branch and deletes the branch.
 
 
-          When the deploy branch has changes the change request lacks, and they don't conflict, the
-          response has the change request still `open`, with a `pendingMerge`. Cube merges the
-          deploy branch into the change request's branch, compiles the result, and merges only if it
-          compiles. To follow the merge, use [Get a change
-          request](/api-reference/change-requests/get-a-change-request). To stop it, use [Cancel a
-          change request merge](/api-reference/change-requests/cancel-a-change-request-merge).
-          Approving a newer `headHash` replaces a merge that still waits.
+          When the deploy branch has changes the change request lacks, they don't conflict, and
+          GitHub doesn't require a pull request, the response has the change request still `open`,
+          with a `pendingMerge`. Cube merges the deploy branch into the change request's branch,
+          compiles the result, and merges only if it compiles. To follow the merge, use [Get a
+          change request](/api-reference/change-requests/get-a-change-request). To stop it, use
+          [Cancel a change request
+          merge](/api-reference/change-requests/cancel-a-change-request-merge). Approving a newer
+          `headHash` replaces a merge that still waits.
 
 
           When GitHub accepts changes to the deploy branch only through a pull request, send
@@ -22473,8 +22481,8 @@ components:
           description: >-
             The commit the branch's API started from; null when it was still starting. Right after a
             push it can be the previous commit, so ask again a few times if it is not the one you
-            pushed. It can also be a newer one. Edits made in Cube Platform since the API started
-            are compared, but do not change it.
+            pushed. It can also be a newer one. Edits made in Cube since the API started are
+            compared, but do not change it.
           oneOf:
             - type: string
             - type: 'null'
