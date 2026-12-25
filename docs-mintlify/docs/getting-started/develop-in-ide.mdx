@@ -101,6 +101,11 @@ on a new branch for the change.
 The agent edits the files on your branch, checks that the model compiles, and
 runs test queries. Sometimes it also reviews the data model in the background
 and posts the findings in the chat, so you can fix them before you publish.
+
+If the change would break saved reports or published dashboards, the agent names
+them and asks how to go on (see [Letting the agent check a
+change][ref-agent-content-check]).
+
 When the agent is done, the edited file shows **View changes**, **Reject** and
 **Accept**:
 
@@ -186,6 +191,7 @@ publish changes][ref-dev-mode-publish].
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-skills]: /admin/ai/skills
+[ref-agent-content-check]: /docs/data-modeling/content-validator#letting-the-agent-check-a-change
 [ref-promote]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model
 [ref-explore]: /docs/explore-analyze/explore
 [ref-dev-mode-test]: /docs/data-modeling/dev-mode#finding-endpoints

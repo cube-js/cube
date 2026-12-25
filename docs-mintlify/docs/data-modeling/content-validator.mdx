@@ -14,7 +14,8 @@ broken content before the change ships and breaks live
 ## Prerequisites
 
 You need a role with the **View data model**, **Edit data model** or **Edit
-data model on dev branches** [permission][ref-custom-roles-actions].
+data model on dev branches** [permission][ref-custom-roles-actions]. To have
+the agent change the model, you need one of the two edit permissions.
 
 ## Opening the Content Validator
 
@@ -37,8 +38,7 @@ are still being checked.
 
 The Content Validator checks the [workbooks][ref-workbooks] of the deployment
 that you can access. In each workbook, it checks the draft reports and the
-report snapshots of its published [dashboard][ref-dashboards]. Each report's
-query is checked with the same parser the report editor uses, so a reference
+report snapshots of its published [dashboard][ref-dashboards]. A reference
 flagged here is the broken reference a viewer hits when opening that report.
 
 It also checks the conditions of the scheduled tasks you can see. A task is
@@ -119,6 +119,42 @@ breakage your changes cause from what was already broken:
 
 {/* TODO: screenshot — the Content Validator on a branch, with New badges and the All, Introduced here and Pre-existing filter */}
 
+### Letting the agent check a change
+
+When you ask the agent to change the data model, in the
+[IDE][ref-ide-agent] or in [Analytics Chat][ref-chat-model-change], it compares
+your branch with production for you. It does so when it removes or renames a
+member, a cube or a view, and before it publishes, so you learn what a change
+breaks while it's still on your branch.
+
+{/* TODO: video — the agent names the reports and dashboards a data model change would break (GTM-434) */}
+
+The agent names the reports and published dashboards that the change would
+break, with links and what each one loses:
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c2d65cff-8a9f-4796-b941-a31e7a81d68b/-/format/auto/-/quality/smart/agent-content-check-light.png" alt="Chat where the agent has renamed a measure and lists the two reports and the published dashboard that would break, with links, and asks whether to keep both names or only rename" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/14502cdf-beba-410b-b02d-609a4b7a777f/-/format/auto/-/quality/smart/agent-content-check-dark.png" alt="Chat where the agent has renamed a measure and lists the two reports and the published dashboard that would break, with links, and asks whether to keep both names or only rename" />
+</Frame>
+
+Tell the agent how to go on:
+
+- **Keep what the content uses.** For a rename, the agent keeps the old name
+  next to the new one, and you can move the content to the new name later. For a
+  removal, ask it to put the member back.
+- **Publish anyway.** The affected content breaks when the change reaches
+  production. The agent doesn't change that content, so [fix it on the Content
+  Validator page](#fixing-broken-references) afterwards.
+
+The agent checks only the workbooks you can open. It tells you when it left
+others out, and when it couldn't fully read a query. It doesn't check scheduled
+tasks: to find those, open the Content Validator on your branch. For what neither
+of them checks, see [Limitations](#limitations).
+
+If production has newer changes than your branch, the agent can also list content
+that uses a member added to production since, which your branch doesn't have yet.
+[Update the branch][ref-update-branch] and ask the agent to check again.
+
 ## Fixing broken references
 
 How you fix a finding depends on its state:
@@ -185,6 +221,10 @@ report is deleted, and validation runs again afterwards.
   dashboard in a workbook that isn't shared with you is listed as broken too.
   Before you change such a link, ask an admin to check whether a dashboard has
   the slug.
+- Neither the page nor the agent checks [segments][ref-segments]. After a change
+  that removes or renames a segment, open the reports that use it yourself.
+- Neither the page nor the agent checks the content that [embed
+  tenants][ref-embed-tenants] build in Creator Mode.
 - If AI isn't turned on for your account, or you can't use the agent, the page
   checks reports only and doesn't say that scheduled tasks were skipped.
 
@@ -195,6 +235,11 @@ report is deleted, and validation runs again afterwards.
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-update-branch]: /docs/data-modeling/dev-mode#updating-the-branch
+[ref-ide-agent]: /docs/getting-started/develop-in-ide#ai-assisted-development
+[ref-chat-model-change]: /docs/getting-started/use-analytics-chat#save-a-calculation-to-the-data-model
+[ref-segments]: /reference/data-modeling/segments
+[ref-embed-tenants]: /embedding/iframe/embed-tenants
 [ref-member-public]: /reference/data-modeling/dimensions#public
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries

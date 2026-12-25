@@ -91,7 +91,8 @@ average order value, with [Semantic SQL][ref-semantic-sql] in its query. To
 reuse that metric in workbooks, dashboards and other chats, ask the agent to save
 it to the data model, for example: "Save average order value as a measure in the
 data model." This needs a role that can edit the data model, such as Developer or
-Admin.
+Admin. To publish the change, your role needs the **Edit data model**
+[permission][ref-deployment-permissions].
 
 The agent doesn't change the data model in production: it edits the model on a
 new branch and commits the change there, and everyone else keeps using the
@@ -128,10 +129,12 @@ changes** on its branch row. Instead, click **Show sidebar** in the chat header,
 open the **Artifacts** tab, and click the branch to see the diff and publish it.
 
 When the change looks right, click **Publish to …** in the **Changes** tab and
-confirm, or ask the agent to publish the branch. Production switches to the new
-model when its build finishes. For the other ways to ship a branch, such as
-merging it into another branch first, see [Commit, merge or publish
-changes][ref-publish].
+confirm, or ask the agent to publish the branch. When you ask the agent, it first
+names the saved reports and published dashboards that the change would break, so
+you can decide (see [Letting the agent check a
+change][ref-agent-content-check]). Production switches to the new model when its build finishes. For the other
+ways to ship a branch, such as merging it into another branch first, see
+[Commit, merge or publish changes][ref-publish].
 
 ## Next steps
 
@@ -152,8 +155,10 @@ changes][ref-publish].
 [ref-suggestions]: /admin/ai#suggestions
 [ref-search]: /docs/explore-analyze/analytics-chat#history
 [ref-create-workbooks]: /docs/getting-started/create-workbooks-and-dashboards
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-query-result]: /docs/explore-analyze/analytics-chat#reading-a-query-result
 [ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
 [ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-publish]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-agent-content-check]: /docs/data-modeling/content-validator#letting-the-agent-check-a-change
