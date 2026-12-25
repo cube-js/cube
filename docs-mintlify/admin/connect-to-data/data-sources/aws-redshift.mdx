@@ -78,6 +78,11 @@ authentication](#iam-authentication). The form offers this method once OIDC is
   call `redshift:GetClusterCredentialsWithIAM`. The [AWS OIDC
   guide][ref-oidc-aws-redshift] shows how to create it.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/94529a91-c782-4203-ad44-f7cbd11911ba/-/format/auto/-/quality/smart/oidc-redshift-connection-light.png" alt="AWS Redshift form in the deployment wizard with OIDC workload identity federation selected and the Hostname, Port, Database, Cluster identifier, AWS region and IAM role ARN fields filled in" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7fe009c1-702d-4230-9d21-fbc1aa49c043/-/format/auto/-/quality/smart/oidc-redshift-connection-dark.png" alt="AWS Redshift form in the deployment wizard with OIDC workload identity federation selected and the Hostname, Port, Database, Cluster identifier, AWS region and IAM role ARN fields filled in" />
+</Frame>
+
 Cube saves **IAM role ARN** as the deployment's `AWS_ROLE_ARN` variable. Every
 data source in the deployment that uses the AWS SDK's default credentials uses
 that role, because the variable has no data source prefix.
