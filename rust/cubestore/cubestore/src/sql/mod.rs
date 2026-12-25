@@ -305,6 +305,15 @@ impl QueryParameter {
 
 pub type QueryParameters = Vec<QueryParameter>;
 
+/// Dialect a client writes its SQL in. SQL stored in the metastore is always `Legacy`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, Hash, Eq, PartialEq, DeepSizeOf)]
+pub enum SqlDialect {
+    /// [`MySqlDialectWithBackTicks`]
+    #[default]
+    Legacy,
+    Postgres,
+}
+
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct SqlQueryContext {
     pub user: Option<String>,
@@ -312,6 +321,8 @@ pub struct SqlQueryContext {
     pub trace_obj: Option<String>,
     pub process_id: Option<String>,
     pub parameters: Option<QueryParameters>,
+    #[serde(default)]
+    pub dialect: SqlDialect,
 }
 
 impl SqlQueryContext {
@@ -342,6 +353,12 @@ impl SqlQueryContext {
     pub fn with_parameters(&self, parameters: &Option<QueryParameters>) -> Self {
         let mut res = self.clone();
         res.parameters = parameters.clone();
+        res
+    }
+
+    pub fn with_dialect(&self, dialect: SqlDialect) -> Self {
+        let mut res = self.clone();
+        res.dialect = dialect;
         res
     }
 }
@@ -827,7 +844,11 @@ impl SqlServiceImpl {
         }
 
         let ast = {
-            let mut parser = CubeStoreParser::new(query, context.parameters.take())?;
+            let mut parser = CubeStoreParser::new_with_dialect(
+                query,
+                context.parameters.take(),
+                context.dialect,
+            )?;
             parser.parse_statement()?
         };
         // trace!("AST is: {:?}", ast);
@@ -1524,8 +1545,12 @@ impl SqlService for SqlServiceImpl {
         q: &str,
     ) -> Result<QueryPlans, CubeError> {
         let ast = {
-            let replaced_quote = q.replace("\\'", "''");
-            let mut parser = CubeStoreParser::new(&replaced_quote, context.parameters)?;
+            let query = match context.dialect {
+                SqlDialect::Legacy => q.replace("\\'", "''"),
+                SqlDialect::Postgres => q.to_string(),
+            };
+            let mut parser =
+                CubeStoreParser::new_with_dialect(&query, context.parameters, context.dialect)?;
             parser.parse_statement()?
         };
         match ast {

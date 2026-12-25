@@ -7,7 +7,9 @@ use cubestore::metastore::{Column, ColumnType};
 use cubestore::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use cubestore::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, PPOptions};
 use cubestore::queryplanner::MIN_TOPK_STREAM_ROWS;
-use cubestore::sql::{timestamp_from_string, InlineTable, SqlQueryContext};
+use cubestore::sql::{
+    timestamp_from_string, InlineTable, QueryParameter, SqlDialect, SqlQueryContext,
+};
 use cubestore::store::DataFrame;
 use cubestore::table::{Row, TableValue, TimestampValue};
 use cubestore::util::decimal::Decimal;
@@ -405,6 +407,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("sys_cachestore_healthcheck", sys_cachestore_healthcheck),
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
+        t("postgres_dialect", postgres_dialect),
     ];
 
     let test_list = if prefix == "migration" {
@@ -471,6 +474,7 @@ lazy_static::lazy_static! {
         // New tests
         "join_multi_partition_small",
         "join_multi_partition_large",
+        "postgres_dialect",
         "decimal_math",
         "math_functions_on_decimals",
         "planning_filter_multiple_in_for_decimal",
@@ -9319,6 +9323,47 @@ async fn aggregate_index_decimal_overflow(service: Box<dyn SqlClient>) -> Result
             );
         }
     }
+    Ok(())
+}
+
+async fn postgres_dialect(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    let exec = |query: &'static str| service.exec_query_with_context(postgres.clone(), query);
+
+    exec("CREATE SCHEMA pg").await?;
+    exec(r#"CREATE TABLE "pg"."Files" ("Path" text, "size" int)"#).await?;
+    exec(r#"INSERT INTO "pg"."Files" ("Path", "size") VALUES ('C:\new', 1), (E'a\tb', 2), ('it''s', 3)"#)
+        .await?;
+
+    let result =
+        exec(r#"SELECT "Path", "size"::text AS "text" FROM "pg"."Files" ORDER BY "size""#).await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[("C:\\new", "1"), ("a\tb", "2"), ("it's", "3")])
+    );
+
+    // The same text reads differently per dialect, so neither may get the other's cached result.
+    let query = r#"SELECT "size" FROM "pg"."Files" WHERE "Path" = 'C:\new'"#;
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+    assert_eq!(service.exec_query(query).await?.get_rows().len(), 0);
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+
+    assert!(exec("SELECT `size` FROM pg.`Files`").await.is_err());
+    let result = service
+        .exec_query("SELECT `size` FROM pg.`Files` ORDER BY 1")
+        .await?;
+    assert_eq!(to_rows(&result), rows(&[1, 2, 3]));
+
+    let parameters = Some(vec![
+        QueryParameter::StringValue("value".to_string()),
+        QueryParameter::StringValue("pg:key".to_string()),
+    ]);
+    service
+        .exec_query_with_context(postgres.with_parameters(&parameters), "CACHE SET $2 $1")
+        .await?;
+    let result = exec("CACHE GET 'pg:key'").await?;
+    assert_eq!(to_rows(&result), rows(&["value"]));
+
     Ok(())
 }
 

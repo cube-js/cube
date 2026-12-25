@@ -10,12 +10,14 @@ import {
   HttpQueryResult,
   HttpQueryResultArrow,
   HttpQueryResultData,
+  SqlDialect,
 } from '../codegen';
 
 export interface ReceivedMessage {
   connectionIndex: number;
   messageId: number;
   query: string;
+  dialect: SqlDialect;
 }
 
 export interface MockConnection {
@@ -95,10 +97,12 @@ export class MockCubeStoreServer {
 
       ws.on('message', (raw: Buffer) => {
         const httpMessage = HttpMessage.getRootAsHttpMessage(new flatbuffers.ByteBuffer(raw));
+        const httpQuery = httpMessage.command(new HttpQuery());
         const message: ReceivedMessage = {
           connectionIndex: connection.index,
           messageId: httpMessage.messageId(),
-          query: httpMessage.command(new HttpQuery())?.query() || '',
+          query: httpQuery?.query() || '',
+          dialect: httpQuery?.dialect() ?? SqlDialect.Legacy,
         };
         this.received.push(message);
         this.handler(message, connection);
@@ -110,8 +114,11 @@ export class MockCubeStoreServer {
     });
   }
 
-  public static async start(): Promise<MockCubeStoreServer> {
+  public static async start(version?: string): Promise<MockCubeStoreServer> {
     const wss = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
+    if (version) {
+      wss.on('headers', (headers) => headers.push(`x-cubestore-version: ${version}`));
+    }
     await new Promise<void>((resolve, reject) => {
       wss.once('listening', resolve);
       wss.once('error', reject);

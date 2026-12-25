@@ -19,6 +19,7 @@ import {
   Int64Value,
   NullValue,
   QueryResultFormat,
+  SqlDialect,
   StringValue,
 } from '../codegen';
 
@@ -61,6 +62,7 @@ export type WebSocketQueryOptions = {
   inlineTables?: InlineTable[];
   queryTracingObj?: any;
   responseFormat: QueryResultFormat;
+  dialect?: SqlDialect;
 };
 
 interface CubeStoreWebSocket extends WebSocket {
@@ -551,7 +553,7 @@ export class WebSocketConnection {
   }
 
   public async query(query: string, parameters: QueryParameter[], options: WebSocketQueryOptions): Promise<any[]> {
-    const { inlineTables, queryTracingObj, responseFormat } = options;
+    const { inlineTables, queryTracingObj, responseFormat, dialect } = options;
 
     const builder = new flatbuffers.Builder(1024);
     const queryOffset = builder.createString(query);
@@ -623,6 +625,7 @@ export class WebSocketConnection {
     }
 
     HttpQuery.addResponseFormat(builder, responseFormat);
+    HttpQuery.addDialect(builder, dialect ?? SqlDialect.Legacy);
 
     const httpQueryOffset = HttpQuery.endHttpQuery(builder);
     const messageId = this.messageCounter++;
@@ -630,6 +633,10 @@ export class WebSocketConnection {
     const message = HttpMessage.createHttpMessage(builder, messageId, HttpCommand.HttpQuery, httpQueryOffset, connectionIdOffset);
     builder.finish(message);
     return this.sendMessage(messageId, builder.asUint8Array());
+  }
+
+  public async connect(): Promise<void> {
+    await this.initWebSocket();
   }
 
   public async getCubeStoreVersion(): Promise<string> {
