@@ -7,7 +7,9 @@ Development mode lets you change the data model on a Git branch without
 affecting production. The changes you save run in your own [development
 environment][ref-environments-dev], with its own API endpoints, so you can test
 them in Playground, from the APIs or from your app. When they work, you commit
-them to the branch, merge the branch, or publish it to production.
+them to the branch, merge the branch, or publish it to the deploy branch. On a
+deployment that [deploys with Git][ref-deploy-with-git], publishing updates
+production.
 
 <Warning>
 
@@ -189,9 +191,8 @@ same button. The button's label says what it does by default:
 
 - **Commit** sends your saved changes to the branch you're working on. This is
   the default in development mode on a shared branch.
-- **Publish to …** sends them to the deploy branch, which puts them in
-  production. This is the default in development mode on the deploy branch
-  itself.
+- **Publish to …** sends them to the deploy branch. This is the default in
+  development mode on the deploy branch itself.
 - **Merge into …** merges a shared branch into the branch it was created from.
   You don't need development mode for it: open the shared branch in the branch
   picker, and the button merges it. It reads **Publish to …** when the branch was
@@ -200,21 +201,22 @@ same button. The button's label says what it does by default:
 ```mermaid actions={false}
 flowchart BT
   accTitle: Branches in development mode
-  accDescr: Saved changes on your personal development branch are committed to the branch you're working on. From there you merge into its parent branch or publish to the production deploy branch, and you can pull changes from the parent branch.
+  accDescr: Saved changes on your personal development branch are committed to the branch you're working on. From there you merge into its parent branch or publish to the deploy branch, and you can pull changes from the parent branch.
   P["<b>Personal development branch</b><br/>your saved changes"]:::tile
   W["<b>The branch you're working on</b>"]:::tile
   S["<b>Parent branch</b><br/>the branch a shared branch<br/>was created from"]:::tile
-  D["<b>Deploy branch</b><br/>production"]:::out
+  D["<b>Deploy branch</b>"]:::out
   P -->|Commit| W
   W -->|Merge into …| S
   W -->|Publish to …| D
   S -.->|Pull from …| W
 ```
 
-To send the changes further up, for example straight to production with
-**Publish to …**, pick another target with the arrow next to the button. In the IDE, the same menu holds **Discard all changes**. It resets your
-personal development branch to the branch you're working on, dropping every
-change you haven't committed, saved or not.
+To send the changes further up, for example straight to the deploy branch with
+**Publish to …**, pick another target with the arrow next to the button. In the
+IDE, the same menu holds **Discard all changes**. It resets your personal
+development branch to the branch you're working on, dropping every change you
+haven't committed, saved or not.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/dev-mode/commit-menu-light.png" alt="Changes view with the Commit button and its menu of targets: Commit to the current branch and Publish to master" />
@@ -252,8 +254,9 @@ first. In the popover:
 
 {/* TODO: screenshot — Merge popover on a shared branch with the Delete … after merging checkbox and the "2 files haven't been viewed yet" note with View files */}
 
-When you publish, production switches to the new data model once its build
-finishes.
+When you publish on a deployment that [deploys with Git][ref-deploy-with-git],
+production switches to the new data model once its build finishes. If yours
+deploys with CLI, see [CLI deployments](#cli-deployments).
 
 To commit, merge or publish from a script:
 
@@ -310,7 +313,7 @@ pull request exists, the link reads **View pull request**.
 
 {/* TODO: screenshot — Data model editor on a committed GitHub branch with the Create pull request link above it */}
 
-### When the button doesn't send changes
+### When the button doesn't send changes {#when-the-button-doesnt-send-changes}
 
 | Button | Why | What to do |
 | --- | --- | --- |
@@ -446,6 +449,7 @@ Pick a branch to edit.
 [ref-preaggs-page]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-change-requests]: /docs/explore-analyze/automations/review-changes
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-deploy-with-git]: /admin/deployment/continuous-deployment#deploy-with-git
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-deploy-with-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
 [ref-api-enter-dev-mode]: /api-reference/data-model/enter-dev-mode-switch-to-a-branch
