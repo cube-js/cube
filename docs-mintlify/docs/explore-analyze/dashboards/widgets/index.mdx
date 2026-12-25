@@ -82,7 +82,7 @@ If a widget is selected, your first click on an empty cell only clears the selec
 
 ## Widget size
 
-Widgets are sized in the dashboard's grid cells. Each type is added at its own size on a 12-column dashboard, and has a minimum it can't be dragged below. The one exception to the added size is [adding a widget at a spot on the canvas](#adding-a-widget-at-a-spot-on-the-canvas), which falls back to the minimum where that's all the room there is, and fills a region you drag out:
+Widgets are sized in the dashboard's grid cells. Each type is added at its own size on a 12-column dashboard, and has a minimum it can't be dragged below:
 
 | Widget | Added at | Minimum |
 | --- | --- | --- |
@@ -91,6 +91,11 @@ Widgets are sized in the dashboard's grid cells. Each type is added at its own s
 | Analysis | 6×10 | 2×4 |
 
 A [KPI chart](/docs/explore-analyze/charts/chart-types/kpi) is added smaller, at 3×3, and carries the same minimum as any other chart. A control resizes by width only — its height is fixed by the input it renders — and never narrows below 2 columns. The [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget is added at 12×2 and can't be resized at all. The [layout widgets](/docs/explore-analyze/dashboards/widgets/layout) carry their own sizes, listed on their page.
+
+Two things change the size a widget is added at:
+
+- **A narrow grid or tab.** In a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) or a [tab](/docs/explore-analyze/dashboards/widgets/layout#tabs) with fewer columns than the widget's added width, the widget is added as wide as the container, at its usual height: a text widget goes into a 2-column grid at 2×6. A widget you move in is narrowed the same way. A container narrower than the widget's minimum width [doesn't take it](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget).
+- **A spot you pick on the canvas.** A [click](#adding-a-widget-at-a-spot-on-the-canvas) falls back to the minimum size where that's all the room there is, and a drag fills the region you select.
 
 A minimum only constrains a resize you make in the builder. A dashboard that already stores a widget smaller than its minimum keeps that size — in the builder and on the published dashboard alike — until you resize that widget yourself. The board's edge outranks a minimum too, so a widget with less room than its minimum between it and the right edge is held to the room it has rather than pushed off the board.
 

@@ -3,7 +3,7 @@ title: Spacer, Divider, Stack, Grid & Tabs
 description: Non-data layout elements — a spacer for whitespace, a divider line, and stack, grid, and tabs containers that group widgets — to help you structure a dashboard.
 ---
 
-Spacers, dividers, stacks, grids, and tabs containers are non-data **layout** widgets. They carry no data of their own; you place them on the canvas alongside charts, text, and controls to add whitespace, visual structure, and grouping to a dashboard.
+Spacers, dividers, stacks, grids, and tabs containers are non-data **layout** widgets. You place them on the canvas alongside charts, text, and controls to add whitespace, visual structure, and grouping to a dashboard.
 
 ## Spacer
 
@@ -28,7 +28,7 @@ Cube adds a spacer for you where a widget would otherwise slide up out of the ro
 
 ## Divider
 
-A divider is a horizontal separator line that breaks up the layout flow — a lightweight way to signal the boundary between sections of a dashboard. It is one row tall, spans the full width of the board, grid or tab it goes into, and **can't be resized**.
+A divider is a horizontal separator line that breaks up the layout flow — a lightweight way to signal the boundary between sections of a dashboard. It is one row tall, spans the full width of the board, grid or tab it goes into, and can't be resized.
 
 ## Stack
 
@@ -53,9 +53,9 @@ A control keeps its own height: where its share is taller than that, the control
 
 A horizontal stack is added 12×6 and can't shrink below 4×3; a vertical one is added 6×12 and can't shrink below 2×6.
 
-Add a widget to a stack by dragging it in — from the canvas, the toolbar, or another stack — or with [**Add widget**](#selecting-and-editing-containers) on the stack's last row, which adds it after the last child: on the right of a horizontal stack, at the bottom of a vertical one. Remove one by dragging it back out; the remaining children redistribute to fill the space. Stacks can be nested inside one another, inside a grid, or inside a tab ([nesting rules](#nesting-containers)).
+Add a widget to a stack by dragging it in — from the canvas, the toolbar, or another stack — or with [**Add widget**](#selecting-and-editing-containers) on the stack's last row, which adds it after the last child: on the right of a horizontal stack, at the bottom of a vertical one. Remove one by dragging it onto the canvas or into another container; the remaining children redistribute to fill the space. Stacks can be nested inside one another, inside a grid, or inside a tab ([nesting rules](#nesting-containers)).
 
-A stack carries its children with it when you move, resize, or delete it ([what that removes](#deleting-a-container)). A stack with a title moves by its title strip. An untitled stack shows a grip on its top edge while you hover or select it: drag the grip to move the stack, or click it to select the stack. Click a widget inside a stack to select that widget, and press <kbd>Esc</kbd> to select the stack around it. To rearrange children, drag one to a new position **within** the stack; to take one out, drag it onto the canvas or into another container.
+A stack carries its children with it when you move, resize, or delete it ([what that removes](#deleting-a-container)). A stack with a title moves by its title strip. An untitled stack shows a grip on its top edge while you hover or select it: drag the grip to move the stack, or click it to select the stack. Click a widget inside a stack to select that widget, and press <kbd>Esc</kbd> to select the stack around it. To rearrange children, drag one to a new position within the stack.
 
 A new stack has no title. Its gear menu (`⚙`) carries **Add title** — **Edit title** once it has one — and **Delete stack**; titles work as they do [on a grid](#grid).
 
@@ -116,7 +116,7 @@ A selected grid has a resize grip on its right edge, which changes only its widt
   />
 </Frame>
 
-The grid's gear menu (`⚙`) carries **Add title** — **Edit title** once the grid has one — and **Delete grid** ([what that removes](#deleting-a-container)). A new grid has no title, and Cube doesn't suggest one. **Add title** opens a one-row title strip at the top of the grid, ready to type in: press <kbd>Enter</kbd> to keep the title, or <kbd>Esc</kbd> to discard it. To remove a title, clear it and press <kbd>Enter</kbd>. The title strip adds a row to the grid's height as soon as it opens, before you type, and the widgets below the grid move down by that row. Removing the title, or pressing <kbd>Esc</kbd> in a strip that **Add title** opened, takes the row away again. The widgets in the grid keep their size throughout. An untitled grid draws no strip at all, so its widgets start at its top edge, in the builder and on the published dashboard.
+The grid's gear menu (`⚙`) carries **Add title** — **Edit title** once the grid has one — and **Delete grid** ([what that removes](#deleting-a-container)). A new grid has no title, and Cube doesn't suggest one. **Add title** opens a one-row title strip at the top of the grid, ready to type in: press <kbd>Enter</kbd> to keep the title, or <kbd>Esc</kbd> to discard it. To remove a title, clear it and press <kbd>Enter</kbd>. An untitled grid draws no strip at all, so its widgets start at its top edge, in the builder and on the published dashboard.
 
 A grid can sit on the canvas, inside another grid, or inside a tab, but not inside a stack ([nesting rules](#nesting-containers)).
 
@@ -132,7 +132,7 @@ A **tabs container** shows one tab at a time behind a row of tabs across the top
 
 {/* TODO: video — a tabs container in the dashboard builder: adding several widgets to a tab, switching tabs as the container grows and shrinks, and renaming and deleting a tab from the strip */}
 
-Each tab is laid out like a [grid](#grid): it holds any widgets — charts, text, controls, spacers, dividers, containers — as many as you need. You add, move and delete them the same ways as in a grid:
+Each tab is laid out like a [grid](#grid) and holds as many widgets as you need, of any type except [Dynamic controls](#when-a-container-refuses-a-widget). You add, move and delete them the same ways as in a grid:
 
 - **Add a widget** — click or drag across empty cells of the tab, drag one in from the toolbar, the canvas or another container, or use **Add widget** on the tab's last row.
 - **Empty tab** — shows **Drag widgets here**.
@@ -196,7 +196,9 @@ Switching a tab writes it into the page URL as `?tab_<widget_id>=<tab_id>`, so a
 
 ## Selecting and editing containers
 
-In the dashboard builder, every widget and every container shows its gear (`⚙`) in its top-right corner. Where a widget's corner meets the corner of the container holding it, one gear serves them all, with the items of each, the innermost first. When the menu holds items for two or more of them, each one's items sit under a heading that names its type or, for a tab, the tab's title; when every item belongs to one widget, the menu lists them with no heading. Hover a heading to outline the widget or container it belongs to, and click the heading to select it, however deep it sits; a tab's heading selects its tabs container, showing that tab. A tab has no gear items of its own: rename and delete a tab from its menu in the [tab strip](#tabs).
+In the dashboard builder, every widget and every container shows its gear (`⚙`) in its top-right corner. Where a widget's corner meets the corner of the container holding it, one gear serves them all, with the items of each, the innermost first. When two or more of them have items in the menu, each one's items sit under a heading that names its type; when every item belongs to one widget, the menu lists them with no heading. Hover a heading to outline the widget or container it belongs to, and click the heading to select it, however deep it sits.
+
+A tab has no items in the menu, so it doesn't count toward those two. When the menu of a widget in a tab's top-right corner does show headings, the tab's title is the last of them, with nothing listed under it: hover it to outline the tab, or click it to select the tabs container. Rename and delete a tab from its menu in the [tab strip](#tabs).
 
 <Frame>
   <img
@@ -213,13 +215,13 @@ In the dashboard builder, every widget and every container shows its gear (`⚙`
 
 Press <kbd>Esc</kbd> to select the container around the selected widget: a widget in a grid, a stack or a tab selects its grid, stack or tabs container, and a nested container selects the container holding it. On a widget that sits on the dashboard itself, <kbd>Esc</kbd> clears the selection.
 
-While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. It takes no room of its own: it lies over the container and is gone once you move away. Where containers are nested, the innermost one under the pointer shows it. **Add widget** and the grip of an untitled grid or stack sit in the middle, and move sideways where there's room to stay clear of a widget's gear, its resize handle and the outline of a selected widget. In an untitled grid one row tall, the two sit side by side. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
+While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. Where containers are nested, the innermost one under the pointer shows it. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
 
 ## Nesting containers
 
-Containers nest inside one another up to **four levels deep**, counted from a container sitting directly on the canvas. The limit is on the chain as a whole, whatever the mix of kinds — a grid inside a grid inside a grid is as deep as a grid holding a tabs container holding a stack. A grid on the canvas, holding a tabs container, whose tab holds a grid, holding another grid, is at the limit: that innermost grid still takes charts and other widgets, but another container dropped into it is [added to the dashboard below instead](#when-a-container-refuses-a-widget), with the warning *Containers can't be nested more than 4 levels deep.*
+Containers nest inside one another up to **four levels deep**, counted from a container sitting directly on the canvas. The limit is on the chain as a whole, whatever the mix of kinds. A grid on the canvas, holding a tabs container, whose tab holds a grid, holding another grid, is at the limit: that innermost grid still takes charts and other widgets, but another container dropped into it is [added to the dashboard below instead](#when-a-container-refuses-a-widget).
 
-Two placements are never allowed at any depth: a **grid** or a **tabs container** inside a stack — a stack has no cells of its own to give them. One dropped on a stack, whether dragged from the toolbar or moved from elsewhere on the dashboard, is [added to the dashboard below instead](#when-a-container-refuses-a-widget), with the warning *A grid can't be placed inside a stack.* or *Tabs can't be placed inside a stack.* The reverse is fine, which is why a stack is the one container that goes anywhere.
+Two placements are never allowed at any depth: a **grid** or a **tabs container** inside a stack — a stack has no cells of its own to give them. One dropped on a stack, whether dragged from the toolbar or moved from elsewhere on the dashboard, is [added to the dashboard below instead](#when-a-container-refuses-a-widget). The reverse is fine, which is why a stack is the one container that goes anywhere.
 
 ## When a container refuses a widget
 
@@ -248,7 +250,7 @@ When a container refuses a widget for one of the reasons below, Cube doesn't sen
 
 Where it lands:
 
-- **Below the outermost container.** When the container that refuses sits inside another one, the widget goes below the container on the dashboard that holds it, never into the outer container. A grid dropped on a stack inside a tab, for example, lands below the tabs container.
+- **Below the outermost container.** A grid dropped on a stack inside a tab, for example, lands below the tabs container.
 - **Aligned to its left edge.** The widget starts at that container's left edge, moved left only as far as it needs to fit within the dashboard's width. The widgets below move down to make room.
 - **At the size it gets on the dashboard.** A widget from the toolbar gets the size it is added at on the dashboard. A moved widget keeps its own size when it came from the dashboard, a grid or a tab, and gets its type's added size when it came from a stack — the same sizes as when you drag it out onto the canvas.
 
