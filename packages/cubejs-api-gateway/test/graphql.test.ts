@@ -467,6 +467,27 @@ describe('getJsonQueryFromGraphQLQuery', () => {
       measures: ['Orders.count'],
     });
   });
+
+  // https://github.com/cube-js/cube/issues/11700
+  it('keeps the declared name of a lowercase-first cube in the root orderBy', () => {
+    const lowercaseMetaConfig = [{
+      config: {
+        name: 'lowercaseOrders',
+        measures: [{ name: 'lowercaseOrders.count', type: 'number', isVisible: true }],
+        dimensions: [{ name: 'lowercaseOrders.status', type: 'string', isVisible: true }],
+        segments: [],
+      },
+    }];
+
+    expect(getJsonQueryFromGraphQLQuery(
+      'query { cube(orderBy: { lowercaseOrders: { count: desc } }) { lowercaseOrders { count status } } }',
+      lowercaseMetaConfig
+    )).toEqual({
+      measures: ['lowercaseOrders.count'],
+      dimensions: ['lowercaseOrders.status'],
+      order: [['lowercaseOrders.count', 'desc']],
+    });
+  });
 });
 
 describe('parseDocument', () => {

@@ -683,5 +683,28 @@ describe('ScaffoldingSchema', () => {
         expect((schema as any).columnType(col)).toBe('number');
       });
     });
+
+    // https://github.com/cube-js/cube/issues/8149
+    it('should map Postgres NUMERIC to number', () => {
+      class TestScaffoldingSchema extends ScaffoldingSchema {
+        public columnType(column: any) {
+          return super.columnType(column);
+        }
+      }
+
+      const numericSchemas = {
+        public: {
+          test: [
+            // Postgres reports `numeric(10,0)` columns as `numeric` in information_schema
+            { name: 'device_id', type: 'numeric', attributes: [] },
+            { name: 'hour_00', type: 'NUMERIC', attributes: [] },
+          ]
+        }
+      };
+      const schema = new TestScaffoldingSchema(numericSchemas);
+      numericSchemas.public.test.forEach(col => {
+        expect(schema.columnType(col)).toBe('number');
+      });
+    });
   });
 });
