@@ -495,7 +495,18 @@ impl MetaStoreFs for BaseRocksStoreFs {
         self.upload_snapsots_files(&remote_path, &checkpoint_path)
             .await?;
 
-        self.write_metastore_current(&remote_path).await?;
+        if let Err(e) = self.write_metastore_current(&remote_path).await {
+            // The write may have landed anyway, e.g. when only the check after it failed. A restart
+            // then restores the new snapshot, so the caller has to know that it is current.
+            let current = self.load_current_snapshot_id().await.unwrap_or_else(|e| {
+                error!("Error reading the current {} snapshot: {}", self.name, e);
+                None
+            });
+            if current.map(|id| format!("{}-{}", self.name, id)) != Some(remote_path) {
+                return Err(e);
+            }
+            error!("Current {} snapshot is written despite: {}", self.name, e);
+        }
 
         // The new snapshot is already current. Failing here would make the caller treat it as not
         // uploaded and upload a full snapshot again; the next checkpoint repeats the cleanup.
@@ -582,8 +593,11 @@ impl MetaStoreFs for BaseRocksStoreFs {
         .await??
         .into_parts();
 
-        tokio::io::AsyncWriteExt::write_all(&mut fs::File::from_std(file), remote_path.as_bytes())
-            .await?;
+        let mut file = fs::File::from_std(file);
+        tokio::io::AsyncWriteExt::write_all(&mut file, remote_path.as_bytes()).await?;
+        // `write_all` returns before the data is in the file, and an upload would read it empty.
+        tokio::io::AsyncWriteExt::flush(&mut file).await?;
+        drop(file);
 
         self.remote_fs
             .upload_file(
