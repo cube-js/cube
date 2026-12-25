@@ -11,26 +11,51 @@ when they no longer need access. Only admins can open this page.
 ## Find a user
 
 The user list shows everyone in your account with their email, status, role
-and last login. Search by name or email, and sort by name, email or last
-login. The status tells you where each user is:
+and last login. Search and filter it to find the users you need to act on,
+such as everyone who hasn't signed in for 90 days, and export it to
+review the list outside Cube.
+
+{/* TODO: video — filter the Users list by role, status and last login, then export it (GTM-381) */}
+
+The status tells you where each user is:
 
 - **Invited** — the user hasn't signed in yet.
 - **Active** — the user has signed in at least once.
 - **Deactivated** — the user can't sign in until you
   [reactivate](#deactivating-and-reactivating-users) them.
 
+Search by name or email, and sort by name, email or last login. To narrow the
+list down, use the filters next to the search box:
+
+- **Role**: users who have any of the roles you pick, built-in or
+  [custom][ref-custom-roles].
+- **Status**: users who have any of the statuses you pick.
+- **Last login**: users who signed in within a period you pick, or not
+  within it, such as **Not in the last 90 days**. **Not in the last** also
+  matches users who have never signed in. To find only those, pick **Never**.
+  To set another period, pick **Custom…**. You can count days, weeks or months
+  back, or pick dates: between two dates, before a date or after one.
+
+The list shows the users who match the search and every filter. Click × on a
+filter to clear it, or **Clear filters** to clear them all.
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-light.png"
-    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+    src="https://lgo0ecceic.ucarecd.net/27c47e5d-a9a8-4583-a48e-a0eab1509f14/-/format/auto/-/quality/smart/manage-users-user-list-filters-light.png"
+    alt="Users page with the search box, the Role, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role and last login"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/users-and-permissions/manage-users/user-list-v2-dark.png"
-    alt="Users page with the search bar, the Invite users button, and the user list with each user's email, status, role, and last login"
+    src="https://lgo0ecceic.ucarecd.net/88efebcf-4431-4130-a3f3-5515057fd2a3/-/format/auto/-/quality/smart/manage-users-user-list-filters-dark.png"
+    alt="Users page with the search box, the Role, Status and Last login filters, the Export CSV and Invite users buttons, and the user list with each user's email, status, role and last login"
   />
 </Frame>
+
+To download the list, click **Export CSV**. The CSV file has each user's
+name, email, status, role, custom roles and last login. It holds every user
+that the search and filters match, in the list's sort order, not only the
+users loaded on the page.
 
 Click a user to open their page, or use the actions menu at the end of their
 row.
@@ -521,6 +546,7 @@ of the SAML section.
 
 - Inviting several people at once adds them without sending invitation emails.
   Send each of them their link with **Resend invitation**.
+- **Export CSV** isn't shown on a phone. Export the user list on a computer.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids

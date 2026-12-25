@@ -35,12 +35,18 @@ Go to **Monitoring → Chat history** in the deployment's sidebar. The list show
 the most recently active chats first, and loads more as you scroll. Click
 **Refresh** to load chats that started after you opened the page.
 
-{/* TODO: screenshot — Chat history list with the search box, the User, User type, Source, Agent and date range filters, and Refresh */}
+{/* TODO: screenshot — Chat history list with the search box, the User, Agent and date range filters, Add filter, and Refresh */}
 
 To find a chat, type a part of its title or its chat UUID in the search box, or
-narrow the list down with these filters:
+narrow the list down with filters. **User**, **Agent** and **Created date
+range** are next to the search box. To filter by **User type** or **Source**,
+click **Add filter** and pick the filter.
 
 - **User**: chats of one member of your account. Search by name or email.
+- **Agent**: chats with one of the deployment's [agents][ref-multi-agent], or
+  with [Auto][ref-auto]. This filter appears when the deployment has agents
+  besides Auto.
+- **Created date range**: chats started within the dates you pick.
 - **User type**: **Internal** for members of your account, **External** for
   users who chat through [embedded Cube][ref-embedding-overview].
 - **Source**: where the chat started. **Web** is any chat started in Cube or
@@ -48,10 +54,8 @@ narrow the list down with these filters:
   Excel and Google Sheets add-in panes. The other sources are **MCP**,
   **Slack**, **Scheduled** and **API**. A chat started in Slack and continued in
   Cube still counts as **Slack**.
-- **Agent**: chats with one of the deployment's [agents][ref-multi-agent], or
-  with [Auto][ref-auto]. This filter appears when the deployment has agents
-  besides Auto.
-- **Created date range**: chats started within the dates you pick.
+
+To clear every filter, click **Clear filters**.
 
 ## Read a chat
 
@@ -68,8 +72,8 @@ Under the chat's title, you see:
   answers slow or degraded.
 - **Dashboard**: the [published][ref-publish] or [embedded][ref-embedding]
   dashboard whose agent panel the chat started in. Admins see its title, and
-  other users see its public id. A dashboard that was deleted or belongs to
-  another deployment shows its public id to everyone.
+  other users see its public ID. A dashboard that was deleted or belongs to
+  another deployment shows its public ID to everyone.
 
 ## Link to a chat {#linking-to-a-thread}
 
