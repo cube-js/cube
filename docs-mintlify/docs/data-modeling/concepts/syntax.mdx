@@ -121,7 +121,8 @@ members, for example:
 A cube's `sql_table` or `sql`, and the `sql` of its members, hold SQL in the
 dialect of your data source. For example, to aggregate a list of strings, use
 the [`LISTAGG` function][link-snowflake-listagg] in Snowflake and the
-[`STRING_AGG` function][link-bigquery-stringagg] in BigQuery:
+[`STRING_AGG` function][link-bigquery-stringagg] in BigQuery. This cube is on
+BigQuery:
 
 <CodeGroup>
 
@@ -168,16 +169,17 @@ your data source.
 
 Cube puts this SQL into generated queries as written, with three changes: it
 replaces the [references](#references), adds the cube's alias to a `sql` that
-is only a column name (see [Columns](#columns)), and adds parentheses where
-they're needed.
+is only an unquoted column name (see [Columns](#columns)), and adds parentheses
+around some compound expressions.
 
 When a member's `sql` is a compound expression, such as `{price} + {tax}`, Cube
-wraps it in parentheses wherever operator precedence would otherwise change its
-meaning: inside another member's arithmetic or logic, and in filters. For
-example, if `price_with_tax` is `{price} + {tax}`, then
-`{price_with_tax} * {quantity}` generates `(price + tax) * quantity`. In a
-function argument, such as `ABS({price_with_tax})`, or in a `CAST`, Cube leaves
-it unwrapped.
+wraps it in parentheses inside another member's arithmetic or logic, and in
+filters, so that operator precedence doesn't change its meaning. For example, if
+`price_with_tax` is `{price} + {tax}`, then `{price_with_tax} * {quantity}`
+generates `("orders".price + "orders".tax) * "orders".quantity`. In a function
+argument, such as `ABS({price_with_tax})`, or in a `CAST`, Cube leaves it
+unwrapped. Before a `::` cast or `AT TIME ZONE`, add the parentheses yourself
+(see [Limitations](#limitations)).
 
 ### Case sensitivity and reserved keywords
 
@@ -238,15 +240,16 @@ cubes that the references need:
 | A member of the current cube | `{status}` or `{CUBE.status}` | `${status}` or `${CUBE.status}` |
 | A member of another cube | `{users.name}` | `${users.name}` |
 | A time dimension at a granularity | `{created_at.month}` | `${created_at.month}` |
-| A member of a cube on a join path | `{b.d.id}` | `${b.d.id}` |
+| A member of a cube on a join path | `{warehouses.countries.name}` | `${warehouses.countries.name}` |
 | The SQL of another cube | `{users.sql()}` | `${users.sql()}` |
 
 ### Columns
 
-When a member's `sql` is just a column name, such as `name`, Cube qualifies it
-with the cube's alias: `"users".name`. A column inside an expression, such as
-`UPPER(name)`, stays as written. So when a query joins another cube that has a
-`name` column too, the database can't tell which table it comes from. Qualify
+When a member's `sql` is just an unquoted column name, such as `name`, Cube
+qualifies it with the cube's alias: `"users".name`. A quoted name, such as
+`"order"`, or a column inside an expression, such as `UPPER(name)`, stays as
+written. So when a query joins another cube that has a column of the same name,
+the database can't tell which table it comes from. Qualify quoted columns and
 columns in expressions with `{CUBE}`:
 
 <CodeGroup>
@@ -352,9 +355,10 @@ the member reference itself (see
 A cube that [extends][ref-extending-cubes] another one inherits its references
 to `CUBE`, and they point to the child cube.
 
-Other [context variables][ref-context-variables] include `FILTER_PARAMS`, which passes a query's filters into a cube's SQL,
-`WATERMARKS`, which reads the watermark of a refresh group, and
-`COMPILE_CONTEXT`, which helps build dynamic data models.
+Other [context variables][ref-context-variables] include `FILTER_PARAMS`, which
+passes a query's filters into a cube's SQL, `COMPILE_CONTEXT`, which helps build
+dynamic data models, and `WATERMARKS` (in preview), which reads the watermark of
+a refresh group.
 
 ### Members of other cubes
 
@@ -527,164 +531,47 @@ cube(`users`, {
 
 ### Join paths
 
-When a cube can be reached along more than one chain of joins, name the chain
-in the reference: `{b.d.id}` is the `id` of `d`, joined through `b`. You can use
-[join paths][ref-join-paths] in the `sql` of [measures][ref-calculated-members]
-and dimensions, in [views][ref-views] and in [pre-aggregations][ref-preaggs].
+When a cube can be reached through more than one [join path][ref-join-paths],
+name the path in the reference: `{warehouses.countries.name}` is the `name` of
+`countries`, joined through `warehouses`. For example, an order has a customer
+and ships from a warehouse, and each of them is in a country. The
+`customer_country` and `warehouse_country` dimensions of `orders` each pick one
+path to `countries` (see the [full data model][ref-diamond-subgraphs]).
 
-In this example, the joins form a [diamond subgraph][ref-diamond-subgraphs]:
-`a` joins `b` and `c`, and both `b` and `c` join `d`. The `d_via_b` and
-`d_via_c` dimensions of `a` pick which of them to go through:
+Don't use both dimensions in one query as they are: Cube joins `countries` once,
+so one of them is wrong. To use both, give the joins to `countries` an alias (see
+[Limitations](#limitations)).
 
 <CodeGroup>
 
 ```yaml title="YAML"
 cubes:
-  - name: a
-    sql_table: a
+  - name: orders
+    # ...
 
     dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
+      - name: customer_country
+        sql: "{customers.countries.name}"
+        type: string
 
-      - name: d_via_b
-        sql: "{b.d.id}"
-        type: number
-
-      - name: d_via_c
-        sql: "{c.d.id}"
-        type: number
-
-    joins:
-      - name: b
-        sql: "{CUBE}.b_id = {b.id}"
-        relationship: many_to_one
-
-      - name: c
-        sql: "{CUBE}.c_id = {c.id}"
-        relationship: many_to_one
-
-  - name: b
-    sql_table: b
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-
-    joins:
-      - name: d
-        sql: "{CUBE}.d_id = {d.id}"
-        relationship: many_to_one
-
-  - name: c
-    sql_table: c
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-
-    joins:
-      - name: d
-        sql: "{CUBE}.d_id = {d.id}"
-        relationship: many_to_one
-
-  - name: d
-    sql_table: d
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
+      - name: warehouse_country
+        sql: "{warehouses.countries.name}"
+        type: string
 ```
 
 ```javascript title="JavaScript"
-cube(`a`, {
-  sql_table: `a`,
+cube(`orders`, {
+  // ...
 
   dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
+    customer_country: {
+      sql: `${customers.countries.name}`,
+      type: `string`
     },
 
-    d_via_b: {
-      sql: `${b.d.id}`,
-      type: `number`
-    },
-
-    d_via_c: {
-      sql: `${c.d.id}`,
-      type: `number`
-    }
-  },
-
-  joins: {
-    b: {
-      sql: `${CUBE}.b_id = ${b.id}`,
-      relationship: `many_to_one`
-    },
-
-    c: {
-      sql: `${CUBE}.c_id = ${c.id}`,
-      relationship: `many_to_one`
-    }
-  }
-})
-
-cube(`b`, {
-  sql_table: `b`,
-
-  dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
-    }
-  },
-
-  joins: {
-    d: {
-      sql: `${CUBE}.d_id = ${d.id}`,
-      relationship: `many_to_one`
-    }
-  }
-})
-
-cube(`c`, {
-  sql_table: `c`,
-
-  dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
-    }
-  },
-
-  joins: {
-    d: {
-      sql: `${CUBE}.d_id = ${d.id}`,
-      relationship: `many_to_one`
-    }
-  }
-})
-
-cube(`d`, {
-  sql_table: `d`,
-
-  dimensions: {
-    id: {
-      sql: `id`,
-      type: `number`,
-      primary_key: true
+    warehouse_country: {
+      sql: `${warehouses.countries.name}`,
+      type: `string`
     }
   }
 })
@@ -692,8 +579,14 @@ cube(`d`, {
 
 </CodeGroup>
 
-A query for `a.d_via_b` joins `a`, `b` and `d`, and one for `a.d_via_c` joins
-`a`, `c` and `d`.
+A query for `orders.customer_country` joins `orders`, `customers` and
+`countries`, and one for `orders.warehouse_country` joins `orders`, `warehouses`
+and `countries`.
+
+You can use this form in the `sql` of [measures][ref-calculated-members], too. In
+a [pre-aggregation][ref-preaggs], write the path without curly braces. In a
+[view][ref-views], start it with the root cube:
+`join_path: orders.warehouses.countries`.
 
 ### `{cube.sql()}` function {#cubesql-function}
 
@@ -798,7 +691,8 @@ cubes:
 
 In JavaScript, a reference is `${...}` inside a [template
 literal][link-js-template-literals], the string in backticks, so plain curly
-braces need no escaping. To write a literal `${`, escape it as `\${`.
+braces need no escaping. To write a literal `${`, escape it as `\${`. Escape a
+literal backtick too: ``${CUBE}.\`order\` `` references a BigQuery column.
 
 ### Non-SQL references
 
@@ -884,10 +778,26 @@ dimensions][ref-recipe-string-time-dimensions].
 
 ## Limitations
 
+- A query joins each cube once. If it uses members that reach the same cube
+  through different [join paths](#join-paths), such as `customer_country` and
+  `warehouse_country`, some of them return wrong values, with no error. Give the
+  joins to that cube, here the one in `customers` and the one in `warehouses`, an
+  [`alias`][ref-join-alias], such as `country`. Then use the alias in the
+  references: `{customers.country.name}` and `{warehouses.country.name}`.
+- Cube doesn't always add parentheses around a compound member before a `::` cast
+  or `AT TIME ZONE`. For example, `{price_with_tax}::int` and
+  `ABS({price_with_tax}::int)` cast only `tax`. Add them yourself, as in
+  `({price_with_tax})::int`.
 - In a YAML model, a reference to a member named like a [Python
   keyword][link-python-reserved-words], such as `{from}` or `CUBE.from`, fails
   to compile. Rename the member, or define the cubes that reference it in
-  JavaScript.
+  JavaScript. There, write `${CUBE.from}` in the same cube, and `${orders.from}`
+  in another one.
+- A reference to a member named like a JavaScript [reserved
+  word][link-js-reserved-words], such as `new` or `default`, fails to compile or
+  generates wrong SQL without `CUBE`. Write `{CUBE.new}` in YAML and
+  `${CUBE.new}` in JavaScript. If the word is also a Python keyword, such as
+  `class`, only the JavaScript form works.
 
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-dynamic-data-models-jinja]: /docs/data-modeling/dynamic/jinja
@@ -902,7 +812,7 @@ dimensions][ref-recipe-string-time-dimensions].
 [wiki-snake-case]: https://en.wikipedia.org/wiki/Snake_case
 [wiki-yaml]: https://en.wikipedia.org/wiki/YAML
 [link-snowflake-listagg]: https://docs.snowflake.com/en/sql-reference/functions/listagg
-[link-bigquery-stringagg]: https://cloud.google.com/bigquery/docs/reference/standard-sql/functions-and-operators#string_agg
+[link-bigquery-stringagg]: https://cloud.google.com/bigquery/docs/reference/standard-sql/aggregate_functions#string_agg
 [link-sql-udf]: https://en.wikipedia.org/wiki/User-defined_function#Databases
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
@@ -910,6 +820,7 @@ dimensions][ref-recipe-string-time-dimensions].
 [ref-polymorphism]: /recipes/data-modeling/polymorphic-cubes
 [ref-data-blending]: /docs/data-modeling/concepts/data-blending
 [link-js-template-literals]: https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Scripting/Strings#embedding_javascript
+[link-js-reserved-words]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Lexical_grammar#reserved_words
 [link-python-reserved-words]: https://docs.python.org/3/reference/lexical_analysis.html#keywords
 [ref-time-dimension]: /docs/data-modeling/dimensions#time-dimensions
 [ref-recipe-string-time-dimensions]: /recipes/data-modeling/string-time-dimensions
@@ -917,5 +828,6 @@ dimensions][ref-recipe-string-time-dimensions].
 [ref-views]: /docs/data-modeling/views
 [ref-preaggs]: /reference/data-modeling/pre-aggregations
 [ref-join-paths]: /docs/data-modeling/joins#join-paths
+[ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-calculated-members]: /docs/data-modeling/measures#calculated-measures
 [ref-diamond-subgraphs]: /docs/data-modeling/joins#diamond-subgraphs
