@@ -87,9 +87,10 @@ dashboard, a workbook, and Explore, but not in an
 
 Ask any question your semantic model can answer, such as "What was revenue by
 region last quarter?" The agent queries with the access rules of your
-[security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context),
-including an override that a developer or admin applied, and you can
-[ask it to use a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context).
+[security context](/docs/explore-analyze/workbooks/security-context). If you
+have edit access to the deployment, you can
+[ask it to run a query under another one](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context)
+to see the data a given end user would see.
 
 You can also ask the agent to:
 
@@ -271,7 +272,9 @@ You can send more messages while the agent is still answering, for example to
 narrow the question or add details it should take into account. These messages
 wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
-reach it before the answer is done.
+reach it before the answer is done. A message you queue from
+[another page](#moving-between-pages), such as another workbook or the Semantic
+Model IDE, waits until the agent finishes the answer.
 
 The queue starts folded, with the number of queued messages and the next one.
 Click the queue to see all of them. Each message fits on one row, so a long
@@ -308,12 +311,37 @@ If you stop the answer, the queued messages stay in the queue. When you send a
 new message, the agent gets it first and then the queued messages. You can
 also click **Send now** on a queued message.
 
+## Continuing a chat on another page {#moving-between-pages}
+
+A chat you open on its own page, in a workbook, in Explore, or in the Semantic
+Model IDE stays with you when you go to a workbook, Explore, or the IDE, so you
+can finish a task that spans several pages in one conversation. For example, ask
+why a number in a workbook looks wrong, fix the measure with the agent in the
+IDE, then go back to the workbook and check the result. If the page you open
+hides the chat, click **Show chat**.
+
+{/* TODO: video — one chat thread that follows you across workbooks, Explore and the IDE (GTM-258) */}
+
+You can leave a workbook while the agent is still working in it. Its changes go
+to the workbook where you asked for them: if you ask for a new report and then
+open another workbook, the report is added to the first one. Messages you send
+from the second workbook [wait in the queue](#queued-messages), and the agent
+works on them in that workbook.
+
+To start another chat, click **New chat** in the panel header. To return to an
+earlier one, open it from [**Chat history**](#history).
+
+The [chat on a published dashboard](/docs/explore-analyze/dashboards/dashboard-agent)
+is separate. If you can edit the dashboard, its chat stays open when you click
+**Edit** to open the dashboard's workbook, and when you click **View** to go
+back. It doesn't follow you to any other page.
+
 ## Context usage
 
-After the agent's first reply, the **+** menu shows how much of the model's
-context window the chat uses, for example "34% of 200K context". When the chat
-reaches 70% of the window, the agent summarizes the earlier part of the
-conversation, so you can continue in the same chat.
+You can keep a long conversation in one chat. When the chat reaches 70% of the
+AI model's context window, the agent summarizes the earlier part, and you can
+continue. To see how much of the window the chat uses, for example "34% of 200K
+context", click **+** in the message input after the agent's first reply.
 
 <Frame>
   <img
@@ -331,8 +359,9 @@ conversation, so you can continue in the same chat.
 ## Voice input
 
 You can dictate a message instead of typing it. Click the microphone icon
-next to the send button in the message input, speak, and finish the recording.
-The transcript goes into the message input at the cursor, with punctuation and
+next to the send button in the message input and speak. To finish, press Enter
+or click the level bars that replace the icon. On a touch screen, tap ✓. The
+transcript goes into the message input at the cursor, with punctuation and
 without filler words. Edit it if you need to, then send it. Dictation never
 sends a message on its own.
 
@@ -444,11 +473,11 @@ from a workbook's chat panel, Cube for Sheets, or Cube for Excel.
 
 {/* TODO: screenshot — Recent chats in the main sidebar with a running-chat spinner, a branch icon, and the ⋮ menu open on Rename */}
 
-To find any chat, click the magnifier next to **Recent chats**, or press ⌘K on
-macOS or Ctrl+K on Windows and Linux. Type to search your chats, workbooks, and
-explorations by name, or pick a command such as **Start new chat** or
-**Create workbook**. Without a search term, the dialog shows your recent chats,
-workbooks, and explorations.
+To search your chats, workbooks, and explorations by name, click the magnifier
+next to **Recent chats**, or press ⌘K on macOS or Ctrl+K on Windows and Linux.
+The search also finds chats from Cube for Sheets and Cube for Excel, but not
+chats from a workbook's chat panel. You can also pick a command there, such as
+**Start new chat** or **Create workbook**.
 
 {/* TODO: screenshot — the search dialog with Recent Chats, Recent Workspace and Recent Explorations sections and the Commands section */}
 
@@ -456,13 +485,17 @@ To rename a chat, click ⋮ next to it in **Recent chats** and click **Rename**,
 or double-click its name in the chat header. Only the owner of a chat can
 rename it.
 
-In the chat panel of a workbook, a dashboard, or the Semantic Model IDE, click
-**Chat history** in the panel header to reopen an earlier chat. In a workbook
-or a dashboard, it lists the chats started there and the chats not tied to a
-workbook. In the Semantic Model IDE, it lists all your chats in the deployment.
-Chats from Cube for Sheets or Cube for Excel aren't in either list. They're
-under **Chat History** in the [Cube for Sheets](/docs/integrations/google-sheets#chat)
-or [Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
+To reopen a chat from a chat panel, click **Chat history** in the panel header.
+In Explore and the Semantic Model IDE, it lists your most recent chats in the
+deployment, including the ones you started in a workbook or a dashboard. In a
+workbook or a dashboard, it lists only the chats started there and the chats not
+tied to a workbook. If you don't see a chat there, look for it in Explore or the
+IDE, or open the workbook or dashboard where you started it.
+
+**Chat history** doesn't list chats from Cube for Sheets or Cube for Excel. Find
+them with the search, or under **Chat History** in the
+[Cube for Sheets](/docs/integrations/google-sheets#chat) or
+[Cube for Excel](/docs/integrations/microsoft-excel#chat) pane.
 
 <Frame>
   <img
