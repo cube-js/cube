@@ -20,6 +20,10 @@ Flag waiting on several long-running tasks with `join_all` when some run until s
 
 Flag a memory, quota or timeout check that runs after a command has written and turns its result into an error. The client is told a committed write failed and may repeat it. Check before the command runs.
 
+### A tokio file is read or uploaded before it is flushed
+
+Flag a `tokio::fs::File` that is written with `write_all` and then dropped, uploaded or reopened without `flush().await`. `write_all` returns while a background thread is still writing, so the reader can see an empty file, and a write error is lost.
+
 ## performance
 
 ### An object storage retry waits a flat or uncapped time
