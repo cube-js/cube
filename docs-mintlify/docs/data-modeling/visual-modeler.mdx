@@ -74,7 +74,7 @@ join line show its [relationship][ref-relationship]: `1` at the "one" end and `m
 the "many" end.
 
 The **Views** tab shows one view at a time, with the cubes it takes members from to
-its left. It opens on the first view.
+its left.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/visual-modeler/views-canvas-light.png" alt="Visual Model on the Views tab with the orders_view view, its source cubes users and orders to its left, and the Add view button" />
@@ -104,8 +104,8 @@ what the cube or view holds and start editing it:
   a policy's menu, **Edit** opens the policy, and **View in access policies** opens
   it in the [Access Policies viewer][ref-ap-viewer].
 
-For a cube or view that Visual Model can't edit (see [Limitations](#limitations)),
-**Add** and **Edit** are unavailable: click **Show** to edit it in the IDE.
+If Visual Model can't edit a cube or view (see [Limitations](#limitations)), click
+**Show** to edit it in the IDE.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/05a8dcfa-425b-4d9a-b088-f9180cb2ee22/-/format/auto/-/quality/smart/cube-sidebar-light.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
@@ -176,9 +176,8 @@ To add one dimension or measure without opening the whole cube, click **Add ›
 Dimension** or **Add › Measure** in the cube's sidebar. Pick a **Column**: Visual Model
 fills in the name, title and type from it, and you can change them. Then set the
 **Format (optional)** and **Public?**. For a dimension, turn on **Primary key** if
-it's the cube's [primary key][ref-primary-key]. This turns off **Public?** too, as
-Cube keeps a primary key private. Turn **Public?** back on to let people query it.
-Click **Add**.
+it's the cube's [primary key][ref-primary-key]. This turns off **Public?** too (see
+[Edit a cube](#edit-a-cube)). Click **Add**.
 
 To set options that the dialog doesn't show, click **Add with YAML** and write the
 member in YAML. If Visual Model can't load the table's columns, the dialog opens in
@@ -259,9 +258,12 @@ every view option, see the [view reference][ref-view].
 ## Set access policies
 
 [Access policies][ref-dap] control which members and rows each group of users can
-query. To add a policy to a cube, click **Add › Access policy** in its sidebar. To
-change one, click **Edit** in its menu under **Access policies** in the sidebar. In
-the dialog:
+query. Once a cube or view has a policy, users who match none of its policies can't
+query it.
+
+To add a policy to a cube, click **Add › Access policy** in its sidebar (for a view,
+see [Limitations](#limitations)). To change a policy of a cube or view, click **Edit**
+in the policy's menu under **Access policies** in the sidebar. In the dialog:
 
 1. Pick the group the policy is for from the groups that already have policies, or
    type the name of another group. For a policy that applies to every user, type `*`.
@@ -278,8 +280,9 @@ the dialog:
    **OR branch** (see [row-level access][ref-dap-row-level]).
 5. Click **Save**.
 
-To remove a policy, click **Delete policy** in its dialog. For how the policies
-of several groups combine, see [How policies combine][ref-dap-evaluation].
+The dialog can't edit every part of a policy (see [Limitations](#limitations)). To
+remove a policy, click **Delete policy** in its dialog. For how the policies of
+several groups combine, see [How policies combine][ref-dap-evaluation].
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/de08b1dc-3004-4968-aca0-2c767a75dda1/-/format/auto/-/quality/smart/access-policy-dialog-light.png" alt="Edit access control policy dialog for the marketing group with a condition, Member-level access set to Allow some with three members picked, and a Row-level access filter on product_category" />
@@ -324,9 +327,15 @@ your personal development branch to the branch you're working on. Confirm with
 
 ## Limitations
 
-- Visual Model edits only cubes and views in YAML files without [Jinja][ref-jinja].
-  It shows cubes and views in JavaScript files or with Jinja, but you edit them in
-  the IDE.
+- Visual Model shows these cubes and views, but you edit them in the IDE:
+  - Those in JavaScript files.
+  - Those with [Jinja][ref-jinja] in their `name`.
+  - All those in a YAML file that is valid YAML only after Cube renders its Jinja. For
+    example, the file has a `{% for %}` loop that generates dimensions, or
+    `sql_table: {{ schema | safe }}.orders`. If a value is the only cause, put it in
+    quotes to edit the file in Visual Model: `sql_table: "{{ schema | safe }}.orders"`.
+    Inside the quotes, apply the `safe` filter to every string that Jinja inserts (see
+    [Insert strings without quotes][ref-jinja-safe]).
 - The dialogs don't edit [`meta`][ref-meta], [segments][ref-segments],
   [hierarchies][ref-hierarchies], [refresh keys][ref-refresh-keys],
   [pre-aggregations][ref-pre-aggregations], or [folders][ref-folders] of views. Use
@@ -335,11 +344,24 @@ your personal development branch to the branch you're working on. Confirm with
   [custom granularities][ref-granularities], [drill members][ref-drill-members],
   [rolling window][ref-rolling-window] measures or
   [multi-stage][ref-multi-stage] measures. Use [YAML](#yaml-mode) or the IDE.
-- The access policy dialog can't edit [member masking][ref-dap-member-masking], and
-  can't change the groups of a policy that lists more than one group in `groups`.
-  Change them in the IDE.
-- You can add an access policy only to a cube. To add one to a view, use the view
-  dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in Visual Model.
+- The access policy dialog can't edit these parts of a policy. Use the
+  [YAML](#yaml-mode) of the cube or view dialog, or the IDE:
+  - [Member masking][ref-dap-member-masking].
+  - The groups of a policy that sets `groups` instead of `group`.
+  - The allowed members of a policy that lists members in both `includes` and
+    `excludes`. The dialog shows it as **Disallow some**, and you can change only the
+    disallowed members.
+  - A row filter whose `values` is an expression and not a list, such as
+    `values: "{ securityContext.cities }"`. The dialog shows it as **Unsupported
+    filter**, and you can only delete it there. If the expression gives one value, not
+    several, write it as a list to edit the filter in the dialog:
+    `values: ["{ securityContext.city }"]`.
+- If a value in a policy's conditions, member-level access or row-level access starts
+  with Jinja and isn't in quotes, such as `member: {{ name }}`, the access policy dialog
+  can't edit that part of the policy. Edit it in the IDE.
+- **Add › Access policy** is only for cubes. To add a policy to a view, use the view
+  dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in the access policy
+  dialog.
 - You can't delete a cube or view in Visual Model. Delete its file, or its entry in
   the file, in the IDE.
 - In a data model with more than 200 members, the canvas shows only the dimensions
@@ -386,5 +408,6 @@ your personal development branch to the branch you're working on. Confirm with
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-multi-stage]: /reference/data-modeling/measures#multi_stage
 [ref-jinja]: /docs/data-modeling/dynamic/jinja
+[ref-jinja-safe]: /docs/data-modeling/dynamic/jinja#escaping-unsafe-strings
 [ref-yaml-syntax]: /docs/data-modeling/concepts/syntax#model-syntax
 [wiki-erd]: https://en.wikipedia.org/wiki/Entity–relationship_model
