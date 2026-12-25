@@ -178,7 +178,7 @@ and Explorer. Uncheck that action to unlock them.
 | ------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
 | Console access                       | Sign in to the console              | Sign in to Cube in a browser. See [Console access](#console-access). |
 | Audit & billing                      | Manage audit log                    | Access and configure the audit log.                       |
-| Audit & billing                      | View billing                        | View invoices and usage.                                  |
+| Audit & billing                      | View billing                        | View invoices and usage. With the [alert actions](#alert-actions-global), also manage budgets. |
 | Customization                        | Manage chart palettes               | Create and edit account-wide chart palettes.              |
 | Customization                        | Manage dashboard themes             | Create and edit account-wide dashboard themes.            |
 | Integrations and network             | Manage OAuth integrations           | Configure OAuth integrations and clients.                 |
@@ -187,6 +187,11 @@ and Explorer. Uncheck that action to unlock them.
 | Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account, and change, suspend and delete any of them, including their environment variables. |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
+
+The role builder doesn't offer the [alert actions](#alert-actions-global), which
+grant access to alerts and budgets. Add them [with the
+API](#managing-roles-through-the-api). Saving the role in the builder keeps
+them.
 
 #### Email permissions
 
@@ -624,12 +629,12 @@ the role.
 
 ## Reference: action catalog
 
-These are the actions the role builder shows, with the API names that the API
-accepts and the [audit log][ref-audit-log] shows. The API accepts more: actions
-the builder doesn't show, and policies on resource types it has no card for,
-such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
-`resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
-full lists.
+These are the actions the role builder shows, plus the alert actions, with the
+API names that the API accepts and the [audit log][ref-audit-log] shows. The
+API accepts more: other actions the builder doesn't show, and policies on
+resource types it has no card for, such as `Report`, `Workbook`, `Agent` and
+`ChatThread`. See the `actions` and `resourceType` values of [`POST
+/api/v1/roles`][ref-api-create-role] for both full lists.
 
 [ref-audit-log]: /admin/monitoring/audit-log
 
@@ -658,6 +663,28 @@ See [Base role](#base-role) for what each tier licenses.
 | `DeploymentsManage`            | Manage deployments (account-wide) |
 | `SendEmailToSelf`              | Send email to yourself            |
 | `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
+
+### Alert actions (Global)
+
+The role builder doesn't show these actions. Add them to the `Global` policy
+with [`POST /api/v1/roles`][ref-api-create-role], as in [Give a teammate access
+to alerts][ref-alerts-access].
+
+| API name       | Lets the user                                       |
+| -------------- | --------------------------------------------------- |
+| `AlertsRead`   | Open [Alerts][ref-alerts], and see alerts and budgets |
+| `AlertsCreate` | Create alerts and budgets                           |
+| `AlertsUpdate` | Edit alerts and budgets                             |
+| `AlertsDelete` | Delete alerts and budgets                           |
+
+`AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`.
+To open budgets, the role also needs `BillingRead` (see [Give a teammate access
+to budgets][ref-budgets-access]). The built-in Developer role has all four alert
+actions.
+
+[ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-access]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
+[ref-budgets-access]: /admin/account-billing/budgets#give-a-teammate-access-to-budgets
 
 ### Deployment-scoped actions
 
