@@ -169,8 +169,9 @@ export class ClickHouseQuery extends BaseQuery {
     }
 
     // value is an ISO8601 string. A second-precision DateTime would turn a range end at `23:59:59.999`
-    // into `23:59:59` and drop the rows within the range's last second
-    return `parseDateTime64BestEffort(${value}, ${this.timestampPrecision()})`;
+    // into `23:59:59` and drop the rows within the range's last second. A value with no offset is
+    // UTC, as for time filter values, and not in the time zone of the server
+    return `parseDateTime64BestEffort(${value}, ${this.timestampPrecision()}, 'UTC')`;
   }
 
   public dimensionsJoinCondition(leftAlias: string, rightAlias: string) {
