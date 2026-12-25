@@ -19,7 +19,7 @@ import {
   TableColumnQueryResult,
   TableStructure,
 } from '@cubejs-backend/base-driver';
-import { AsyncDebounce, escapeStringMySql, formatAnsi, formatCubeStore, getEnv, isVersionGte } from '@cubejs-backend/shared';
+import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
@@ -118,7 +118,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
     }
 
     if (!sendParameters) {
-      const format = dialect === SqlDialect.Postgres ? formatAnsi : formatCubeStore;
+      const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
       query = format(query, values || []);
     }
 
