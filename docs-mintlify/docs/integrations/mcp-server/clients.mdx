@@ -264,8 +264,12 @@ Any MCP client that supports remote servers with OAuth can connect to Cube:
 3. Complete the sign-in to give the client access to Cube.
 
 Cube uses the OAuth authorization code flow with PKCE and the `mcp-agent-access` scope.
-Clients that discover OAuth on their own use the public client ID `cube-mcp-client`. A
-backend app with no browser can [authenticate with an API key][ref-api-keys] instead.
+Clients that discover OAuth on their own use the public client ID `cube-mcp-client`.
+
+A client that can't sign in through a browser but can send a custom header, such as a cloud
+agent, connects with a Cube API key. See
+[Send the API key itself](/docs/integrations/mcp-server/api-keys#send-the-api-key). A
+backend app that you code can also [request a token][ref-api-keys] with the key.
 
 A hosted AI tool that signs in from its own domain needs its callback URL on the
 [OAuth redirect URIs][ref-redirect-uris] list first. An admin, or a user whose role has

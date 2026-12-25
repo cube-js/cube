@@ -397,8 +397,9 @@ cube api-keys create --name ci-analytics \
 
 ### `api-keys get`, `api-keys delete`
 
-Show a key's name, scope, expiry and last use, or revoke it. A revoked key
-stops working immediately.
+Show a key's name, scope, expiry and last use, or delete it. A deleted key stops
+working at once, except on the [MCP
+server](/docs/integrations/mcp-server/api-keys#cut-off-a-key).
 
 ```bash
 cube api-keys get API_KEY_ID

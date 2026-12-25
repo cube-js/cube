@@ -40,8 +40,8 @@ cover the rest:
 - [Connect AI clients](/docs/integrations/mcp-server/clients): add Cube to Claude,
   ChatGPT, Codex, Cursor, Visual Studio Code, Windsurf, Zed, Microsoft 365 Copilot or
   another MCP client.
-- [Authenticate with an API key](/docs/integrations/mcp-server/api-keys): get a token
-  for a backend app without a browser sign-in.
+- [Authenticate with an API key](/docs/integrations/mcp-server/api-keys): connect a cloud
+  agent, scheduled job or backend app without a browser sign-in.
 - [Tools](/docs/integrations/mcp-server/tools): what an AI client can do in Cube, tool
   by tool, and how to choose the deployment, agent and branch it works on.
 
@@ -53,9 +53,10 @@ The single endpoint is one URL for every account and region:
 https://cubecloud.dev/mcp
 ```
 
-Cube identifies your account from the OAuth sign-in and routes each connection to the
-region that serves your deployment, so there is no per-account host to look up. If Cube
-runs in your own cloud account or on your own domain, use that console domain instead:
+Cube identifies your account from the OAuth sign-in or the API key, and routes each
+connection to the region that serves your deployment, so there is no per-account host to
+look up. If Cube runs in your own cloud account or on your own domain, use that console
+domain instead:
 `https://<your-console-domain>/mcp`.
 
 Each deployment also has a **region-specific endpoint**, such as
@@ -66,8 +67,10 @@ Each deployment also has a **region-specific endpoint**, such as
 - a client needs a deployment that the single endpoint doesn't serve (see below).
 
 Both endpoints work for every account, unless Cube has turned off the single endpoint for
-yours. Then sign-in on it fails, and clients use the region-specific endpoint. You copy
-the endpoint to hand out on the [MCP server page](#open-the-mcp-server-page).
+yours. Then it refuses sign-ins and API keys, and clients use the region-specific endpoint,
+which accepts an API key only
+[in exchange for a token](/docs/integrations/mcp-server/api-keys#endpoints). You copy the
+endpoint to hand out on the [MCP server page](#open-the-mcp-server-page).
 
 ### Deployments in more than one region
 
@@ -109,7 +112,9 @@ Go to **Admin → MCP server**. The page shows the endpoint to hand to users und
 **MCP endpoint** shows the region-specific endpoint, unless it has a **Use the
 centralized endpoint** switch. The switch is on by default and shows the single endpoint;
 turn it off to copy the region-specific endpoint instead. The switch changes only which
-URL this page and its client instructions show, for you alone. Either URL works.
+URL this page and its client instructions show, for you alone.
+Either URL works for a client that signs in. For a client that uses an API key, see
+[Authenticate with an API key][ref-api-key-auth].
 
 If your deployments are served by more than one endpoint, **MCP endpoint** also lists each
 endpoint with the deployments it serves. See
@@ -142,10 +147,9 @@ You can turn off [tools][ref-tools] that you don't want any AI client to use, su
 [data model editing](/docs/integrations/mcp-server/tools#data-model-editing) and
 [publishing](/docs/integrations/mcp-server/tools#committing-and-publishing-changes)
 tools. In **Disabled tools**, select the tools and click **Save**.
-Disabled tools are hidden from every MCP client and refuse calls, for every user, including
-calls that use a tool's earlier camelCase name, such as `runQuery`. This
-applies to interactive sign-in and to [tokens issued for an API key][ref-api-key-auth]. To
-turn a tool back on, deselect it and click **Save**.
+Disabled tools are hidden from every MCP client and refuse calls, for every user.
+This applies to interactive sign-in and to [API keys][ref-api-key-auth]. To turn a tool
+back on, deselect it and click **Save**.
 
 To stop clients from changing the data model, disable `start_data_model_edit`,
 `write_data_model_file`, `delete_data_model_file`, `commit_data_model_changes`, `commit_to_new_branch`
@@ -166,8 +170,10 @@ read-only, so it can't change the data model.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/df9f605d-91c4-4490-847e-e67b6865733b/-/format/auto/-/quality/smart/disabled-tools-dark.png" alt="Disabled tools section of the Admin MCP server page with the picker open, run_query and export_query_results selected, and the Save button" />
 </Frame>
 
-A change reaches each client with its next access token, within 24 hours. Until then, a
-client that is already connected can still list and call a tool you've disabled.
+A client that signed in sees a change within 24 hours, and one that uses a token requested
+with an API key, within an hour. A client that sends the API key itself sees it within
+about a minute. Until then, a client that is already connected can still list and call a
+tool you've disabled.
 
 The picker lists every tool the MCP server can offer, by the names on the
 [Tools][ref-tools] page, including the tools behind the
@@ -227,8 +233,11 @@ Any MCP client that supports remote servers with OAuth connects with the
 
 ## Authenticate with an API key
 
-A backend app can get an MCP access token with a Cube API key instead of an interactive
-sign-in. See [Authenticate with an API key][ref-api-key-auth].
+A client that can't sign in through a browser can use a Cube API key instead. A client that
+takes only a fixed credential, such as a cloud agent,
+[sends the key itself](/docs/integrations/mcp-server/api-keys#send-the-api-key). A backend
+app that you code can also [request a token][ref-api-key-auth] with the key, to act as
+another user or to limit access to some tools.
 
 ### Act as another user
 
