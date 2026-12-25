@@ -956,6 +956,8 @@ impl PreSerializedPlan {
                         lower_bound,
                         upper_bound,
                         offset_to_end,
+                        lower_bound_exclusive,
+                        upper_bound_exclusive,
                     } = rolling_window;
                     let input = PreSerializedPlan::remove_unused_tables(
                         input,
@@ -979,6 +981,8 @@ impl PreSerializedPlan {
                             upper_bound: upper_bound.clone(),
                             dimension_alias: dimension_alias.clone(),
                             offset_to_end: *offset_to_end,
+                            lower_bound_exclusive: *lower_bound_exclusive,
+                            upper_bound_exclusive: *upper_bound_exclusive,
                         }),
                     })
                 } else {
@@ -1902,6 +1906,8 @@ mod tests {
                 lower_bound: Some(lit(-1i64)),
                 upper_bound: Some(lit(0i64)),
                 offset_to_end: false,
+                lower_bound_exclusive: false,
+                upper_bound_exclusive: false,
             }),
         });
 

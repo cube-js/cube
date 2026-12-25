@@ -5625,7 +5625,7 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(1, 40), (5, 5)]));
+    assert_eq!(to_rows(&r), rows(&[(1, 17), (5, 5)]));
 
     // Dimension values not in the input data.
     let r = service
@@ -5718,13 +5718,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 30),
-            (3, "sara", 10),
-            (5, "john", 20),
-            (5, "sara", 3),
-            (5, "timmy", 5)
+            (1, None, None),
+            (3, Some("john"), Some(10)),
+            (3, Some("sara"), Some(7)),
+            (5, Some("john"), Some(20)),
+            (5, Some("sara"), Some(3))
         ])
     );
 
@@ -5770,11 +5768,9 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, "john", 10),
-            (1, "sara", 7),
-            (3, "john", 20),
-            (3, "sara", 3),
-            (5, "timmy", 5)
+            (1, None as Option<&str>, None as Option<i64>),
+            (3, None, None),
+            (5, None, None)
         ])
     );
 
@@ -5821,13 +5817,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, Some("john"), Some(10)),
-            (1, Some("sara"), Some(7)),
+            (1, None as Option<&str>, None as Option<i64>),
             (2, None, None),
-            (3, Some("john"), Some(20)),
-            (3, Some("sara"), Some(3)),
+            (3, None, None),
             (4, None, None),
-            (5, Some("timmy"), Some(5))
+            (5, None, None)
         ])
     );
 
@@ -6255,7 +6249,10 @@ LIMIT
         )
         .await
         ?;
-    assert_eq!(to_rows(&r), rows(&[(10, 10.), (15, 15.), (25, 25.)]));
+    assert_eq!(
+        to_rows(&r),
+        rows(&[(Some(10), Some(10.)), (Some(20), Some(20.)), (None, None)])
+    );
     Ok(())
 }
 
@@ -6320,11 +6317,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 17),
-            (jan[3], 23),
-            (jan[4], 23),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(17)),
+            (jan[3], None),
+            (jan[4], Some(23)),
+            (jan[5], None)
         ])
     );
     let query = "SELECT
@@ -6363,13 +6360,82 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17),
-            (jan[2], 23),
-            (jan[3], 23),
-            (jan[4], 5),
-            (jan[5], 5)
+            (jan[1], None),
+            (jan[2], Some(23)),
+            (jan[3], None),
+            (jan[4], Some(5)),
+            (jan[5], None)
         ])
     );
+    // Cube generates the series as a `UNION ALL` of literals. `date_to` is pruned when unused.
+    let midnight = [
+        ("2021-01-01T00:00:00.000", "2021-01-01T23:59:59.999"),
+        ("2021-01-02T00:00:00.000", "2021-01-02T23:59:59.999"),
+        ("2021-01-03T00:00:00.000", "2021-01-03T23:59:59.999"),
+        ("2021-01-04T00:00:00.000", "2021-01-04T23:59:59.999"),
+        ("2021-01-05T00:00:00.000", "2021-01-05T23:59:59.999"),
+    ];
+    let noon = [
+        ("2020-12-31T12:00:00.000", "2021-01-01T11:59:59.999"),
+        ("2021-01-01T12:00:00.000", "2021-01-02T11:59:59.999"),
+        ("2021-01-02T12:00:00.000", "2021-01-03T11:59:59.999"),
+        ("2021-01-03T12:00:00.000", "2021-01-04T11:59:59.999"),
+        ("2021-01-04T12:00:00.000", "2021-01-05T11:59:59.999"),
+    ];
+    let query = |periods: &[(&str, &str)], condition: &str| {
+        let series = periods
+            .iter()
+            .map(|(from, to)| {
+                format!(
+                    "select to_timestamp('{}') date_from, to_timestamp('{}') date_to",
+                    from, to
+                )
+            })
+            .join(" UNION ALL ");
+        format!(
+            "SELECT `series`.`date_from` `day`, sum(`base`.`n`) `n` \
+             FROM ({}) AS `series` \
+             LEFT JOIN (SELECT day, n FROM s.data) AS `base` ON {} \
+             GROUP BY 1 ORDER BY 1",
+            series, condition
+        )
+    };
+    let day_before = "`base`.`day` >= `series`.`date_from` - INTERVAL '1 day' \
+                      AND `base`.`day` < `series`.`date_from`";
+    for (periods, condition, expected) in [
+        // The window ends before the period: only `date_from` is used.
+        (midnight, day_before, [None, Some(17), None, Some(23), None]),
+        // Rows fall inside the periods rather than on their start.
+        (noon, day_before, [None, Some(17), None, Some(23), None]),
+        (
+            midnight,
+            "`base`.`day` < `series`.`date_from`",
+            [None, Some(17), Some(17), Some(40), Some(40)],
+        ),
+        // The window ends with the period: the join only uses `date_to`.
+        (
+            midnight,
+            "`base`.`day` <= `series`.`date_to`",
+            [Some(17), Some(17), Some(40), Some(40), Some(45)],
+        ),
+        (
+            midnight,
+            "`base`.`day` > `series`.`date_to` - INTERVAL '1 day' \
+             AND `base`.`day` <= `series`.`date_to`",
+            [Some(17), None, Some(23), None, Some(5)],
+        ),
+    ] {
+        let r = service.exec_query(&query(&periods, condition)).await?;
+        let sums = to_rows(&r)
+            .into_iter()
+            .map(|row| row[1].clone())
+            .collect_vec();
+        let expected = expected
+            .into_iter()
+            .map(|n| n.map_or(TableValue::Null, TableValue::Int))
+            .collect_vec();
+        assert_eq!(sums, expected, "{:?}, {}", periods, condition);
+    }
     Ok(())
 }
 
@@ -6492,10 +6558,9 @@ LIMIT
             (1, None, None),
             (2, None, None),
             (3, None, None),
-            (4, Some("john"), Some(10)),
-            (4, Some("sara"), Some(7)),
-            (5, Some("john"), Some(19)),
-            (5, Some("sara"), Some(10))
+            (4, None, None),
+            (5, Some("john"), Some(10)),
+            (5, Some("sara"), Some(7))
         ])
     );
     Ok(())
@@ -6574,11 +6639,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(17)),
-            (2, 17, None),
-            (3, 23, Some(23)),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(17)),
+            (2, Some(17), None),
+            (3, None, Some(23)),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6641,11 +6706,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (1, 17, Some(40)),
-            (2, 17, None),
-            (3, 23, None),
-            (4, 23, None),
-            (5, 5, Some(5))
+            (1, None, Some(40)),
+            (2, Some(17), None),
+            (3, None, None),
+            (4, Some(23), None),
+            (5, None, Some(5))
         ])
     );
 
@@ -6791,11 +6856,11 @@ LIMIT
         rows(&[
             (9, None, None),
             (10, None, None),
-            (11, Some(17), Some(17)),
+            (11, None, Some(17)),
             (12, Some(17), None),
-            (13, Some(23), Some(23)),
+            (13, None, Some(23)),
             (14, Some(23), None),
-            (15, Some(5), Some(5))
+            (15, None, Some(5))
         ])
     );
     Ok(())
@@ -6884,11 +6949,11 @@ LIMIT
     assert_eq!(
         to_rows(&r),
         rows(&[
-            (jan[1], 17, Some(17)),
-            (jan[2], 17, None),
-            (jan[3], 23, Some(23)),
-            (jan[4], 23, None),
-            (jan[5], 5, Some(5))
+            (jan[1], None, Some(17)),
+            (jan[2], Some(17), None),
+            (jan[3], None, Some(23)),
+            (jan[4], Some(23), None),
+            (jan[5], None, Some(5))
         ])
     );
     Ok(())
@@ -7060,11 +7125,11 @@ LIMIT
         to_rows(&r),
         rows(&[
             // 2021-01-01T00:00:00.000Z
-            (TimestampValue::new(1609459200000000000), 17, Some(45)),
+            (TimestampValue::new(1609459200000000000), None, Some(45)),
             // 2021-04-01T00:00:00.000Z
-            (TimestampValue::new(1617235200000000000), 50, Some(5)),
+            (TimestampValue::new(1617235200000000000), Some(45), Some(5)),
             // 2021-07-01T00:00:00.000Z
-            (TimestampValue::new(1625097600000000000), 50, None),
+            (TimestampValue::new(1625097600000000000), Some(50), None),
         ])
     );
     Ok(())

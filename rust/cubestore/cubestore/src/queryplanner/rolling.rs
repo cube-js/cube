@@ -60,6 +60,10 @@ pub struct RollingWindowAggregate {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    /// The dimension must be strictly greater than the lower bound.
+    pub lower_bound_exclusive: bool,
+    /// The dimension must be strictly less than the upper bound.
+    pub upper_bound_exclusive: bool,
 }
 
 impl PartialOrd for RollingWindowAggregate {
@@ -89,6 +93,8 @@ impl PartialOrd for RollingWindowAggregate {
             lower_bound,
             upper_bound,
             offset_to_end,
+            lower_bound_exclusive,
+            upper_bound_exclusive,
         } = self;
 
         exit_early!(input.partial_cmp(&other.input)?);
@@ -107,6 +113,8 @@ impl PartialOrd for RollingWindowAggregate {
         exit_early!(upper_bound.partial_cmp(&other.upper_bound)?);
         exit_early!(upper_bound.partial_cmp(&other.upper_bound)?);
         exit_early!(offset_to_end.cmp(&other.offset_to_end));
+        exit_early!(lower_bound_exclusive.cmp(&other.lower_bound_exclusive));
+        exit_early!(upper_bound_exclusive.cmp(&other.upper_bound_exclusive));
 
         if schema.eq(&other.schema) {
             Some(Ordering::Equal)
@@ -143,6 +151,11 @@ pub struct RollingWindowAggregateSerialized {
     // Option<Expr>
     pub upper_bound: Option<Vec<u8>>,
     pub offset_to_end: bool,
+    // Nodes that predate these fields don't send them and treat both bounds as inclusive.
+    #[serde(default)]
+    pub lower_bound_exclusive: bool,
+    #[serde(default)]
+    pub upper_bound_exclusive: bool,
 }
 
 impl RollingWindowAggregate {
@@ -273,6 +286,8 @@ impl RollingWindowAggregate {
                 .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
                 .transpose()?,
             offset_to_end: serialized.offset_to_end,
+            lower_bound_exclusive: serialized.lower_bound_exclusive,
+            upper_bound_exclusive: serialized.upper_bound_exclusive,
         })
     }
 
@@ -315,6 +330,8 @@ impl RollingWindowAggregate {
                 .map(|e| e.to_bytes().map(|b| b.to_vec()))
                 .transpose()?,
             offset_to_end: self.offset_to_end,
+            lower_bound_exclusive: self.lower_bound_exclusive,
+            upper_bound_exclusive: self.upper_bound_exclusive,
         })
     }
 }
@@ -447,6 +464,8 @@ impl UserDefinedLogicalNode for RollingWindowAggregate {
             lower_bound,
             upper_bound,
             offset_to_end: self.offset_to_end,
+            lower_bound_exclusive: self.lower_bound_exclusive,
+            upper_bound_exclusive: self.upper_bound_exclusive,
         }))
     }
 
@@ -578,6 +597,8 @@ impl ExtensionPlanner for RollingWindowPlanner {
                             lower_bound: lower_bound.clone(),
                             upper_bound: upper_bound.clone(),
                             offset_to_end: node.offset_to_end,
+                            lower_bound_exclusive: node.lower_bound_exclusive,
+                            upper_bound_exclusive: node.upper_bound_exclusive,
                         })
                     }
                     _ => panic!("expected ROLLING() aggregate, got {:?}", e),
@@ -654,10 +675,10 @@ impl ExtensionPlanner for RollingWindowPlanner {
 
 #[derive(Debug, Clone)]
 pub struct RollingAgg {
-    /// The bound is inclusive.
     pub lower_bound: Option<ScalarValue>,
-    /// The bound is inclusive.
     pub upper_bound: Option<ScalarValue>,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
     pub agg: Arc<AggregateFunctionExpr>,
     /// When true, all calculations must be done for the last point in the interval.
     pub offset_to_end: bool,
@@ -893,6 +914,7 @@ impl ExecutionPlan for RollingWindowAggExec {
                                 &ScalarValue::try_from_array(&dimension, window_start).unwrap(),
                                 &d,
                                 r.lower_bound.as_ref(),
+                                r.lower_bound_exclusive,
                                 offset_to_end,
                             )?
                         {
@@ -904,6 +926,7 @@ impl ExecutionPlan for RollingWindowAggExec {
                                 &ScalarValue::try_from_array(&dimension, window_end).unwrap(),
                                 &d,
                                 r.upper_bound.as_ref(),
+                                r.upper_bound_exclusive,
                                 offset_to_end,
                             )?
                         {
@@ -1192,6 +1215,7 @@ fn meets_lower_bound(
     value: &ScalarValue,
     current: &ScalarValue,
     bound: Option<&ScalarValue>,
+    exclusive: bool,
     offset_to_end: Option<&ScalarValue>,
 ) -> Result<bool, DataFusionError> {
     let bound = match bound {
@@ -1204,13 +1228,18 @@ fn meets_lower_bound(
         return Ok(false);
     }
     let (value, added) = prepare_bound_compare(value, current, bound, offset_to_end)?;
-    Ok(added <= value)
+    Ok(if exclusive {
+        added < value
+    } else {
+        added <= value
+    })
 }
 
 fn meets_upper_bound(
     value: &ScalarValue,
     current: &ScalarValue,
     bound: Option<&ScalarValue>,
+    exclusive: bool,
     offset_to_end: Option<&ScalarValue>,
 ) -> Result<bool, DataFusionError> {
     let bound = match bound {
@@ -1223,7 +1252,11 @@ fn meets_upper_bound(
         return Ok(false);
     }
     let (value, added) = prepare_bound_compare(value, current, bound, offset_to_end)?;
-    Ok(value <= added)
+    Ok(if exclusive {
+        value < added
+    } else {
+        value <= added
+    })
 }
 
 fn expect_non_null_scalar(
@@ -1253,5 +1286,54 @@ pub fn create_group_accumulator(
         let agg_expr_captured = agg_expr.clone();
         let factory = move || agg_expr_captured.create_accumulator();
         Ok(Box::new(GroupsAccumulatorAdapter::new(factory)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plans_without_exclusive_bounds_are_inclusive() {
+        // What nodes that predate the exclusive bounds send.
+        #[derive(Serialize)]
+        struct Predecessor {
+            dimension: Vec<u8>,
+            dimension_alias: String,
+            from: Vec<u8>,
+            to: Vec<u8>,
+            every: Vec<u8>,
+            partition_by: Vec<Vec<u8>>,
+            rolling_aggs: Vec<Vec<u8>>,
+            rolling_aggs_alias: Vec<String>,
+            group_by_dimension: Option<Vec<u8>>,
+            aggs: Vec<Vec<u8>>,
+            lower_bound: Option<Vec<u8>>,
+            upper_bound: Option<Vec<u8>>,
+            offset_to_end: bool,
+        }
+
+        let buf = flexbuffers::to_vec(Predecessor {
+            dimension: vec![1],
+            dimension_alias: "day".to_string(),
+            from: vec![2],
+            to: vec![3],
+            every: vec![4],
+            partition_by: vec![],
+            rolling_aggs: vec![],
+            rolling_aggs_alias: vec![],
+            group_by_dimension: None,
+            aggs: vec![],
+            lower_bound: None,
+            upper_bound: Some(vec![5]),
+            offset_to_end: true,
+        })
+        .unwrap();
+
+        let decoded: RollingWindowAggregateSerialized = flexbuffers::from_slice(&buf).unwrap();
+        assert_eq!(decoded.upper_bound, Some(vec![5]));
+        assert!(decoded.offset_to_end);
+        assert!(!decoded.lower_bound_exclusive);
+        assert!(!decoded.upper_bound_exclusive);
     }
 }
