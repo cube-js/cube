@@ -254,3 +254,123 @@ async fn test_many_to_one_view_patched_measure_filter() -> Result<(), CubeError>
 
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multi_fact_view_multiple_patched_measures_keep_distinct_cte_columns(
+) -> Result<(), CubeError> {
+    let schema = MockSchema::from_yaml(indoc! {r#"
+        cubes:
+          - name: customers
+            sql: "SELECT 1 AS id, 'Alice' AS name UNION ALL SELECT 2, 'Bob'"
+            joins:
+              - name: tickets
+                sql: "{CUBE}.id = {tickets}.customer_id"
+                relationship: one_to_many
+            dimensions:
+              - name: id
+                sql: id
+                type: number
+                primary_key: true
+              - name: name
+                sql: name
+                type: string
+
+          - name: orders
+            sql: >
+              SELECT 1 AS id, 1 AS customer_id, 'book' AS product, 10 AS amount
+              UNION ALL SELECT 2, 1, 'pen', 200
+              UNION ALL SELECT 3, 2, 'book', 30
+              UNION ALL SELECT 4, 2, 'pen', 400
+            joins:
+              - name: customers
+                sql: "{CUBE}.customer_id = {customers}.id"
+                relationship: many_to_one
+            dimensions:
+              - name: id
+                sql: id
+                type: number
+                primary_key: true
+              - name: product
+                sql: product
+                type: string
+            measures:
+              - name: total_amount
+                sql: amount
+                type: sum
+
+          - name: tickets
+            sql: "SELECT 1 AS id, 1 AS customer_id UNION ALL SELECT 2, 1 UNION ALL SELECT 3, 2"
+            dimensions:
+              - name: id
+                sql: id
+                type: number
+                primary_key: true
+            measures:
+              - name: ticket_count
+                type: count
+
+        views:
+          - name: sales
+            cubes:
+              - join_path: orders
+                includes: [product, total_amount]
+              - join_path: orders.customers
+                includes: [name]
+              - join_path: orders.customers.tickets
+                includes: [ticket_count]
+    "#});
+    let ctx = TestContext::new(schema?)?;
+
+    let book_sum = make_patched_measure(
+        "sum_case_book",
+        "sales",
+        "sales.total_amount",
+        "{sales.product} = 'book'",
+    );
+    let pen_sum = make_patched_measure(
+        "sum_case_pen",
+        "sales",
+        "sales.total_amount",
+        "{sales.product} = 'pen'",
+    );
+    let mut measures = vec![book_sum, pen_sum];
+    measures.extend(members_from_strings(vec![
+        "sales.total_amount",
+        "sales.ticket_count",
+    ]));
+
+    let options = Rc::new(
+        MockBaseQueryOptions::builder()
+            .cube_evaluator(ctx.query_tools().cube_evaluator().clone())
+            .base_tools(ctx.query_tools().base_tools().clone())
+            .join_graph(ctx.query_tools().join_graph().clone())
+            .security_context(ctx.security_context().clone())
+            .measures(Some(measures))
+            .dimensions(Some(members_from_strings(vec!["sales.name"])))
+            .build(),
+    );
+
+    let sql = ctx.build_sql_from_options(options)?;
+    assert!(
+        sql.contains("'book'"),
+        "expected book CASE WHEN filter in multi-fact SQL, got: {sql}"
+    );
+    assert!(
+        sql.contains("'pen'"),
+        "expected pen CASE WHEN filter in multi-fact SQL, got: {sql}"
+    );
+    assert!(
+        sql.contains("sales__sum_case_book"),
+        "expected distinct CTE column alias for book patched measure, got: {sql}"
+    );
+    assert!(
+        sql.contains("sales__sum_case_pen"),
+        "expected distinct CTE column alias for pen patched measure, got: {sql}"
+    );
+    assert!(
+        sql.contains("orders__total_amount"),
+        "expected unpatched orders__total_amount column alongside patched measures, got: {sql}"
+    );
+
+    Ok(())
+}
