@@ -36,7 +36,8 @@ that nobody uses anymore.
 2. Enter a **Name** that says what uses the key, such as `ci-deploy`.
 3. To limit the key, pick **Specific deployments** under **Deployments** or
    **Specific endpoints** under **Endpoints** (see the next sections). Leave
-   both on **All** for a key that works everywhere its owner can go.
+   **All deployments** and **All endpoints** selected for a key that works
+   everywhere its owner can go.
 4. Click **Create**, then copy the key.
 
 <Frame>
@@ -184,20 +185,28 @@ call only **Export the audit log**. Exporting the audit log also
 [requires](#deployment-scope) **All deployments**.
 
 Endpoints are grouped by API area, and you can search them by name, path or
-method. When you check every endpoint in a group, the key covers the whole
-group, including endpoints added to it later. Checking no endpoints works like
-**All endpoints**.
+method. How you check them decides what happens when Cube adds an endpoint to a
+group:
+
+- **Check the group's own row** to cover the whole group, including endpoints
+  added to it later. The group shows as checked. If a search hides some of
+  the group's endpoints, clear it first, or you cover only the ones it shows.
+- **Check endpoints one by one** to cover only those endpoints, even if you check
+  all of them. The group shows as half-checked.
+
+If you check nothing, the key works with every endpoint, as if you had picked
+**All endpoints** under **Endpoints**.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/account-billing/api-keys/endpoint-scope-light.png"
-    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, and the Export the audit log endpoint checked in its group"
+    src="https://lgo0ecceic.ucarecd.net/5c301af7-d122-4bf5-8373-7b5a1484d791/-/format/auto/-/quality/smart/endpoint-scope-light.png"
+    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, the Export the audit log endpoint checked, and its group half-checked"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/account-billing/api-keys/endpoint-scope-dark.png"
-    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, and the Export the audit log endpoint checked in its group"
+    src="https://lgo0ecceic.ucarecd.net/c15a0b3e-36d5-44b4-b268-b175ba7c7e1f/-/format/auto/-/quality/smart/endpoint-scope-dark.png"
+    alt="Create API key dialog with Specific endpoints selected under Endpoints, a search for AuditLog, the Export the audit log endpoint checked, and its group half-checked"
   />
 </Frame>
 
@@ -214,20 +223,22 @@ Cube user with all of their permissions:
   Session](/reference/embed-apis/generate-session#authentication) or the [Chat
   API](/reference/embed-apis/chat-api#api-key-authentication)
 
-The **Endpoints** column of the table shortens group names, such as **AuditLog
-(all)** for the whole **AuditLogPublicController** group.
+The **Endpoints** column on the **API keys** page shows which of these a key has,
+with the group name shortened: **AuditLog (all)** for the whole
+**AuditLogPublicController** group, or **AuditLog (1 endpoint)** for one endpoint
+checked on its own.
 
 From the CLI or the API, set the scope with `allowedEndpoints`, a list of:
 
 - endpoint IDs, a group name and an operation ID joined by a dot, such as
-  `AuditLogPublicController.exportAuditLog`. Unlike checking a whole group in
-  the app, this covers only that endpoint, not the ones added to the group
-  later.
-- whole groups, such as `AuditLogPublicController.*`.
+  `AuditLogPublicController.exportAuditLog`.
+- whole groups, including endpoints added to them later, such as
+  `AuditLogPublicController.*`.
 
-An empty list makes the key work with every endpoint. To find the IDs, check the
-endpoints on a key in the app, find the key's ID with `cube api-keys list`, then
-run `cube api-keys get <id>`: its `allowedEndpoints` lists them.
+An empty list makes the key work with every endpoint. To find the IDs, create
+a key limited to those endpoints in the app, find the key's ID with
+`cube api-keys list`, then run `cube api-keys get <id>`: its `allowedEndpoints`
+lists them.
 
 ## Change a key's scope {#change-scope}
 
@@ -281,8 +292,8 @@ ID, use [List API keys](/api-reference/api-keys/list-api-keys).
 ## Let every user create API keys {#personal-api-keys}
 
 By default, only admins can create and use API keys. To let every user create
-keys of their own, an admin turns on **Allow all users to create API keys** in
-**Admin → Settings → Personal API keys**. A personal key can't reach anything
+keys of their own, an admin turns on **Allow all users to create API keys** under
+**Personal API keys** in **Admin → Settings**. A personal key can't reach anything
 its owner can't reach in the app, so you can turn the switch on only while your
 account enforces [roles and
 permissions](/admin/users-and-permissions/roles-and-permissions). Until then,
@@ -305,8 +316,9 @@ Users who aren't admins see and manage only their own keys, while an admin sees
 every key in the account, with its owner in the **User** column. Creating, listing and deleting
 keys from the CLI or the API stays admin-only.
 
-While the switch is off, every request made with a personal key is rejected
-with `403 Forbidden`. That includes a key whose owner has stopped being an
+While the switch is off, every request made with a personal key is rejected:
+with `403 Forbidden` if you send the key as `Api-Key`, or with `401 Unauthorized`
+if you send it as `Bearer`. That includes a key whose owner has stopped being an
 admin. Turning the switch off doesn't delete personal keys, so they work again
 once you turn it on.
 
@@ -321,8 +333,3 @@ user](/docs/integrations/mcp-server/api-keys#act-as-another-user).
 - You can't rename a key. Create a key with the new name and delete the old one.
 - The CLI and the API can't change an existing key's scope. Use **Edit scope** in
   the app, or create a new key with the scope you need.
-- **Export the audit log** is the only endpoint in its group, so checking it in
-  the app covers the whole **AuditLogPublicController** group, including
-  endpoints added to it later. To limit a key to this one endpoint, create it
-  from the CLI or the API with
-  `"allowedEndpoints": ["AuditLogPublicController.exportAuditLog"]`.
