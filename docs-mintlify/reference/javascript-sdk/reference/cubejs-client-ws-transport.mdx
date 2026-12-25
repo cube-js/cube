@@ -71,17 +71,8 @@ new connection right away. A request after `close` also opens a new connection.
 
 ```javascript
 await subscription.unsubscribe()
-// Let the transport send the queued unsubscribe message (see Limitations)
-await new Promise((resolve) => setTimeout(resolve, 150))
 await transport.close()
 ```
-
-## Limitations
-
-- `close` doesn't hold if you call it within about 100 ms of a request or an
-  `unsubscribe`: the transport opens a new connection to send the messages it
-  has queued. Wait for 150 ms after the last request before you call `close`,
-  as in the example above.
 
 
 [ref-core-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
