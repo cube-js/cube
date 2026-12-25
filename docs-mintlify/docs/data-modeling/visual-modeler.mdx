@@ -27,6 +27,11 @@ is written when you save the cube (see [Join cubes](#join-cubes)). To save, your
 needs the **Edit data model** or **Edit data model on dev branches**
 [permission][ref-custom-roles-actions].
 
+If a change breaks the data model, **Errors** next to the page title turns red, and
+its pane under the header lists the compile errors. In development mode, **Logs**
+next to it shows the build and deployment logs of your development environment. Both
+work as in the IDE (see [Find compile errors and logs][ref-ide-errors]).
+
 Saving needs [development mode][ref-dev-mode], and your first save enters it for
 you, on the branch you have open. The deploy branch takes no direct changes by
 default, so there Visual Model first creates a shared branch named after you, such as
@@ -42,10 +47,14 @@ In development mode, **Save all** shows at the right of the tab bar, the bar wit
 **Views** and **Cubes** tabs. It's for edits you make in the IDE: your saves in Visual
 Model don't need it.
 
-{/* TODO: screenshot — Visual Model in development mode with Changes in the top bar, and Save all and the ⋮ menu at the right of the tab bar */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/aa66eb35-30c4-46e1-8ab1-a1090388bafb/-/format/auto/-/quality/smart/visual-model-dev-mode-light.png" alt="Visual Model in development mode with the Logs and Errors toggles next to the title, Changes in the top bar, and Save all and the ⋮ menu at the right of the tab bar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/be5e0838-d7ca-40b5-bb38-089130fdf696/-/format/auto/-/quality/smart/visual-model-dev-mode-dark.png" alt="Visual Model in development mode with the Logs and Errors toggles next to the title, Changes in the top bar, and Save all and the ⋮ menu at the right of the tab bar" />
+</Frame>
 
-To check a change, click **Explore** next to the page title. It opens the [Explore
-dialog][ref-explore-dialog], where you can query the data model you're editing.
+To check a change, click **Explore** in Cube's main sidebar and query a view that
+includes what you changed. In development mode, Explore uses your development
+environment, so it shows your saved changes.
 
 ## Find your way around the canvas
 
@@ -99,8 +108,8 @@ For a cube or view that Visual Model can't edit (see [Limitations](#limitations)
 **Add** and **Edit** are unavailable: click **Show** to edit it in the IDE.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b55e4071-d56a-45b9-a889-7474d61e1552/-/format/auto/-/quality/smart/cube-sidebar-light.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a9f514d6-d574-4e6d-8a9e-2506697b8ad6/-/format/auto/-/quality/smart/cube-sidebar-dark.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/05a8dcfa-425b-4d9a-b088-f9180cb2ee22/-/format/auto/-/quality/smart/cube-sidebar-light.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5d60f028-bf8b-4ebc-8534-df6d0aa1aec2/-/format/auto/-/quality/smart/cube-sidebar-dark.png" alt="Visual Model with the products cube selected, and its sidebar with the Add, Edit and Show buttons, the Members list and the marketing policy under Access policies" />
 </Frame>
 
 ## Add a cube
@@ -345,7 +354,7 @@ your personal development branch to the branch you're working on. Confirm with
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-ship]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
-[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
+[ref-ide-errors]: /docs/data-modeling/data-model-ide#find-compile-errors-and-logs
 [ref-cubes]: /reference/data-modeling/cube
 [ref-joins]: /reference/data-modeling/joins
 [ref-relationship]: /reference/data-modeling/joins#relationship

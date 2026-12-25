@@ -26,8 +26,9 @@ Click a file to open it in a tab of the editor.
 
 {/* TODO: screenshot — IDE in development mode with the file list, the Search files field, the + menu, the file menu of a YAML file open (Jinja preview, Rename, Move, Delete) and two editor tabs */}
 
-- **Find a file or a line.** Type in **Search files**, or press **⇧⌘F**
-  (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content matches.
+- **Find a file or a line.** Type in the search field above the list, or press
+  **⇧⌘F** (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content
+  matches.
   Click a match to open the file at it. **⌘F** (**Ctrl+F**) searches the open file.
 - **Make room for the editor.** Click **Hide file list**, or press **⌘B**
   (**Ctrl+B**). Press it again to show the list.
@@ -43,41 +44,60 @@ Click a file to open it in a tab of the editor.
 
 ## Find compile errors and logs
 
-Cube compiles the data model after you save. The panel under the editor shows why it
-doesn't compile, and what your [development environment][ref-dev-mode] logs:
+Cube compiles the data model after you save. To see why it doesn't compile, or what
+your [development environment][ref-dev-mode] logs, use the toggles after
+**Integrations** in the IDE header.
 
-- **Compile errors** lists the errors of the last compilation. The panel opens on this
-  tab when an error appears. Click the copy button to copy the errors, e.g., into an
-  issue or a chat.
-- **Logs** shows the logs of your development environment, in development mode only.
+{/* TODO: video — the Logs and Errors panes in the data model IDE (GTM-406) */}
 
-Use the arrow on the right of the panel to collapse or expand it.
+- **Errors** shows the errors of the last compilation, or **No errors**. It turns red
+  while the model has errors. To copy the errors, e.g., into an issue or a chat, click
+  the copy button at the top right of the pane.
+- **Logs** shows the build and deployment logs of your development environment, so
+  it's there only in development mode.
 
-{/* TODO: screenshot — IDE in development mode with the bottom panel open on the Compile errors tab, showing an error and the copy button */}
+Click a toggle to open or close its pane above the editor. One pane is open at a time.
+To resize it, drag its bottom edge.
 
-## Query and sync the model from the header {#ide-header}
+When a compile error appears, the **Errors** pane opens by itself, unless the **Logs**
+pane is open. The **Errors** pane closes once the model compiles again. After you close
+either pane yourself, **Errors** no longer opens by itself in this deployment, so check
+whether the toggle is red.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8cd1a361-e676-489d-9f2d-988bd317e98a/-/format/auto/-/quality/smart/ide-errors-light.png" alt="IDE in development mode with the Logs toggle and the red Errors toggle in the header, and the Errors pane open above the editor with a compile error and the copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fd150aec-bce8-4e3a-8fad-2b2ef96bf2bf/-/format/auto/-/quality/smart/ide-errors-dark.png" alt="IDE in development mode with the Logs toggle and the red Errors toggle in the header, and the Errors pane open above the editor with a compile error and the copy button" />
+</Frame>
+
+[Visual Model][ref-visual-model] has the same toggles next to its title.
+
+## Sync the model and chat with the agent from the header {#ide-header}
 
 The IDE header has the tools that use the data model you're working on:
 
-- **Explore** opens the [Explore dialog][ref-explore-dialog], so you can query the
-  model as you change it without leaving the IDE.
 - **Integrations** syncs the model with other tools: **dbt** ([**Pull**][ref-dbt-pull]
   and [**Push**][ref-dbt-push]), [**Snowflake semantic views**][ref-snowflake] (**Pull**
   and **Push**), [**Semantic Layer Sync**][ref-sls] and [**Apache Ossie**][ref-ossie]
   (**Import** and **Export**). dbt, Snowflake semantic views and Ossie **Import** work
   only in development mode. Snowflake semantic views appear only when the deployment has
-  a Snowflake data source.
+  a Snowflake data source. Apache Ossie is in preview and appears once it's activated
+  for your account.
+- **Logs** and **Errors** open the panes with your development environment's logs and
+  the compile errors (see [Find compile errors and logs](#find-compile-errors-and-logs)).
 - **Reconcile agent configs (N)** appears when the data model has agent configs that
   haven't been imported yet. Click it to import them on the **Agents** page. See
   [Reconciliation][ref-reconcile].
 - The chat button shows or hides the chat with the Semantic Model Agent. See
   [AI-assisted development][ref-model-agent].
 
-To query as a given end user, apply a [security context][ref-security-context] with the
-padlock in the top bar, the bar with the branch picker. Explore and the agent then run
-their queries under it.
+To have the agent query as a given end user, apply a
+[security context][ref-security-context] from **Security context** in the top bar, the
+bar with the branch picker.
 
-{/* TODO: screenshot — IDE header with the Integrations menu open, the Explore button, the chat button, and the padlock in the top bar */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ad9e5085-79e9-4799-9c1f-22c2afa78e07/-/format/auto/-/quality/smart/ide-header-light.png" alt="IDE header with the Integrations menu open, the Logs and Errors toggles and the chat button, and Security context in the top bar above it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8e64af54-52ec-4237-9608-63d137e7d480/-/format/auto/-/quality/smart/ide-header-dark.png" alt="IDE header with the Integrations menu open, the Logs and Errors toggles and the chat button, and Security context in the top bar above it" />
+</Frame>
 
 ## Review the agent's edits
 
@@ -87,8 +107,8 @@ view](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores th
 before the edit. While the agent is editing, the files are read-only.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/478a7344-8d13-4bab-b635-b9d2f58efac1/-/format/auto/-/quality/smart/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9483ed67-2915-4689-9c6c-d80ad7207a71/-/format/auto/-/quality/smart/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
 To review several files at once, open **Edited files (N)** above the editor. It lists
@@ -215,8 +235,8 @@ later: in [Visual Model][ref-visual-model], click **⋮** at the right of the ta
 and select **Generate data model**. On the deploy branch, enter development mode first.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-dark.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3398f47e-0976-4d2f-8a95-cd7c2849736d/-/format/auto/-/quality/smart/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de092cc3-26c8-4cf2-8787-44f4af1354a8/-/format/auto/-/quality/smart/generate-data-model-menu-dark.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
 </Frame>
 
 In the **Generate data model** dialog, go through the steps:
@@ -263,7 +283,6 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
-[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
 [ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
 [ref-dbt-push]: /docs/integrations/dbt/push
 [ref-snowflake]: /docs/integrations/snowflake-semantic-views
