@@ -2,7 +2,7 @@ import WebSocket from 'ws';
 import * as flatbuffers from 'flatbuffers';
 import { v4 as uuidv4 } from 'uuid';
 import { InlineTable } from '@cubejs-backend/base-driver';
-import { getEnv, getProcessUid } from '@cubejs-backend/shared';
+import { getEnv, getProcessUid, isVersionGte } from '@cubejs-backend/shared';
 import { parseCubestoreResultMessage } from '@cubejs-backend/native';
 import { ConnectionError, MessageTooLargeError, QueryError } from './errors';
 import {
@@ -47,6 +47,15 @@ function formatSize(bytes: number): string {
   return `${bytes} bytes`;
 }
 
+/**
+ * What a query needs from Cube Store when an older one would misread it instead of failing.
+ * Checked on every write: a re-send can reach a node of another version.
+ */
+export type ServerRequirement = {
+  feature: string;
+  minVersion: string;
+};
+
 interface SentMessage {
   resolve: (value: any) => void;
   reject: (reason?: any) => void;
@@ -54,6 +63,7 @@ interface SentMessage {
   // How many connections died under this message from a failure that can't be
   // attributed to a single message. Used to give it exactly one more round.
   fatalRounds: number;
+  requirement?: ServerRequirement;
 }
 
 export type QueryParameter = null | boolean | number | string | Buffer;
@@ -63,11 +73,13 @@ export type WebSocketQueryOptions = {
   queryTracingObj?: any;
   responseFormat: QueryResultFormat;
   dialect?: SqlDialect;
+  requirement?: ServerRequirement;
 };
 
 interface CubeStoreWebSocket extends WebSocket {
   readyPromise: Promise<CubeStoreWebSocket>;
   lastHeartBeat: Date;
+  cubeStoreVersion: string | null;
   sentMessages: Record<number, SentMessage>;
   sendAsync: (message: Uint8Array) => Promise<void>;
   // A failure that killed this socket and that only one more round can fix, if any:
@@ -132,7 +144,8 @@ export class WebSocketConnection {
 
       const webSocket = new WebSocket(this.url, { headers, maxPayload: this.maxMessageSize }) as CubeStoreWebSocket;
       webSocket.on('upgrade', (response: any) => {
-        this.cubeStoreVersion = response.headers['x-cubestore-version'] || null;
+        webSocket.cubeStoreVersion = response.headers['x-cubestore-version'] || null;
+        this.cubeStoreVersion = webSocket.cubeStoreVersion;
       });
 
       webSocket.readyPromise = new Promise<CubeStoreWebSocket>((resolve, reject) => {
@@ -353,7 +366,20 @@ export class WebSocketConnection {
                 }
 
                 const nextWebSocket = await this.initWebSocket();
-                const resent = Object.keys(webSocket.sentMessages);
+                const resent: string[] = [];
+
+                // eslint-disable-next-line no-restricted-syntax
+                for (const key of Object.keys(webSocket.sentMessages)) {
+                  const sentMessage = webSocket.sentMessages[key];
+                  const unsupported = this.unsupportedError(nextWebSocket, sentMessage.requirement);
+
+                  if (unsupported) {
+                    delete webSocket.sentMessages[key];
+                    sentMessage.reject(unsupported);
+                  } else {
+                    resent.push(key);
+                  }
+                }
 
                 // Register the whole batch before writing any of it. Writing
                 // yields, and a socket that closes in between must find every
@@ -435,7 +461,19 @@ export class WebSocketConnection {
     return 1000 * (this.currentConnectionTry + 1);
   }
 
-  private async sendMessage(messageId: number, buffer: Uint8Array): Promise<any> {
+  protected unsupportedError(socket: CubeStoreWebSocket, requirement?: ServerRequirement): Error | null {
+    const version = socket.cubeStoreVersion ?? '0.0.0';
+
+    if (!requirement || isVersionGte(version, requirement.minVersion)) {
+      return null;
+    }
+
+    return new QueryError(
+      `Cube Store ${version} does not support ${requirement.feature}, ${requirement.minVersion} or later is required`
+    );
+  }
+
+  private async sendMessage(messageId: number, buffer: Uint8Array, requirement?: ServerRequirement): Promise<any> {
     if (buffer.length > this.maxMessageSize) {
       // Cube Store would close the connection on such a message, which shows up
       // as an unrelated `write EPIPE`, so report it before sending anything.
@@ -451,8 +489,13 @@ export class WebSocketConnection {
     }
 
     const socket = await this.initWebSocket();
+    const unsupported = this.unsupportedError(socket, requirement);
+    if (unsupported) {
+      throw unsupported;
+    }
+
     return new Promise((resolve, reject) => {
-      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0 };
+      socket.sentMessages[messageId] = { resolve, reject, buffer, fatalRounds: 0, requirement };
 
       // If socket is closing this message should be resent
       if (socket.readyState === WebSocket.OPEN) {
@@ -471,7 +514,7 @@ export class WebSocketConnection {
         // `messageId` is deliberately kept, like a re-send: Cube Store
         // de-duplicates on `(connection_id, message_id)`.
         delete socket.sentMessages[messageId];
-        this.sendMessage(messageId, buffer).then(resolve, reject);
+        this.sendMessage(messageId, buffer, requirement).then(resolve, reject);
       }
     });
   }
@@ -553,7 +596,7 @@ export class WebSocketConnection {
   }
 
   public async query(query: string, parameters: QueryParameter[], options: WebSocketQueryOptions): Promise<any[]> {
-    const { inlineTables, queryTracingObj, responseFormat, dialect } = options;
+    const { inlineTables, queryTracingObj, responseFormat, dialect, requirement } = options;
 
     const builder = new flatbuffers.Builder(1024);
     const queryOffset = builder.createString(query);
@@ -632,11 +675,7 @@ export class WebSocketConnection {
     const connectionIdOffset = builder.createString(this.connectionId);
     const message = HttpMessage.createHttpMessage(builder, messageId, HttpCommand.HttpQuery, httpQueryOffset, connectionIdOffset);
     builder.finish(message);
-    return this.sendMessage(messageId, builder.asUint8Array());
-  }
-
-  public async connect(): Promise<void> {
-    await this.initWebSocket();
+    return this.sendMessage(messageId, builder.asUint8Array(), requirement);
   }
 
   public async getCubeStoreVersion(): Promise<string> {

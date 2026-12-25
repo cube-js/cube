@@ -1,6 +1,6 @@
 import { SqlDialect } from '../codegen';
 import { CubeStoreDriver } from '../src/CubeStoreDriver';
-import { answeredBy, MockCubeStoreServer } from './mock-cubestore-server';
+import { answeredBy, buildErrorMessage, MockCubeStoreServer } from './mock-cubestore-server';
 
 jest.mock('@cubejs-backend/native', () => ({
   parseCubestoreResultMessage: jest.fn(),
@@ -49,5 +49,26 @@ describe('CubeStoreDriver dialect', () => {
       .rejects.toThrow('Cube Store 1.8.47 does not support the Postgres dialect');
 
     expect(server.received).toEqual([]);
+  });
+
+  it('does not re-send Postgres SQL to an older Cube Store after a reconnect', async () => {
+    await start('1.8.48');
+    server.handler = (message, connection) => {
+      if (connection.index === 0) {
+        server.version = '1.8.47';
+        connection.ws.terminate();
+      } else {
+        connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
+      }
+    };
+
+    const postgres = driver.query('SELECT 1', [], { dialect: SqlDialect.Postgres });
+    const legacy = driver.query('SELECT 2', []);
+
+    await Promise.all([
+      expect(postgres).rejects.toThrow('Cube Store 1.8.47 does not support the Postgres dialect'),
+      expect(legacy).rejects.toThrow(answeredBy(1)),
+    ]);
+    expect(server.received.filter(m => m.connectionIndex === 1).map(m => m.query)).toEqual(['SELECT 2']);
   });
 });

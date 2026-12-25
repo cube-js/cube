@@ -86,7 +86,12 @@ export class MockCubeStoreServer {
     connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
   };
 
-  protected constructor(protected readonly wss: WebSocket.Server) {
+  protected constructor(protected readonly wss: WebSocket.Server, public version?: string) {
+    wss.on('headers', (headers) => {
+      if (this.version) {
+        headers.push(`x-cubestore-version: ${this.version}`);
+      }
+    });
     wss.on('connection', (ws: WebSocket, request: any) => {
       const connection: MockConnection = {
         index: this.connections.length,
@@ -116,15 +121,12 @@ export class MockCubeStoreServer {
 
   public static async start(version?: string): Promise<MockCubeStoreServer> {
     const wss = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
-    if (version) {
-      wss.on('headers', (headers) => headers.push(`x-cubestore-version: ${version}`));
-    }
     await new Promise<void>((resolve, reject) => {
       wss.once('listening', resolve);
       wss.once('error', reject);
     });
 
-    return new MockCubeStoreServer(wss);
+    return new MockCubeStoreServer(wss, version);
   }
 
   public get url(): string {

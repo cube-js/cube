@@ -113,10 +113,6 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   public async query<R = any>(query: string, values: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
     const { inlineTables, sendParameters, responseFormat, dialect, ...queryTracingObj } = options ?? {};
 
-    if (dialect === SqlDialect.Postgres) {
-      await this.checkPostgresDialectSupported();
-    }
-
     if (!sendParameters) {
       const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
       query = format(query, values || []);
@@ -131,23 +127,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
         await this.hasCapability('arrowFormat') ? QueryResultFormat.Arrow : QueryResultFormat.Legacy
       ),
       dialect,
+      // An older Cube Store ignores the flag and reads the query as `Legacy`.
+      requirement: dialect === SqlDialect.Postgres ? {
+        feature: 'the Postgres dialect',
+        minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
+      } : undefined,
     });
-  }
-
-  /**
-   * An older Cube Store ignores the dialect flag and reads the query as `Legacy`, where a
-   * backslash escapes the closing quote of a literal, so it must not get the query at all.
-   */
-  protected async checkPostgresDialectSupported() {
-    // The version is known only once a connection has been established.
-    await this.connection.connect();
-
-    if (!await this.hasCapability('postgresDialect')) {
-      throw new Error(
-        `Cube Store ${await this.connection.getCubeStoreVersion()} does not support the Postgres dialect, ` +
-        `${CubeStoreCapabilityMinVersion.postgresDialect} or later is required`
-      );
-    }
   }
 
   public async release() {
