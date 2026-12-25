@@ -299,8 +299,11 @@ over it, and so does the [`api_secret` configuration option][ref-config-api-secr
 
 A comma-separated list of secrets accepted when verifying API tokens. Use it to
 rotate [`CUBEJS_API_SECRET`](#cubejs_api_secret) without a window in which valid
-tokens are rejected: list the outgoing and incoming secrets together until every
-client has re-signed its tokens, then drop the outgoing one.
+tokens are rejected: list the outgoing and incoming secrets together, and sign new
+tokens with the incoming one. Once the tokens signed with the outgoing secret have
+expired, set `CUBEJS_API_SECRET` to the incoming secret and remove this variable.
+Keep `CUBEJS_API_SECRET` set throughout the rotation (see
+[Limitations](#limitations)).
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
@@ -346,6 +349,12 @@ are then ignored.
 | -------------------------------- | ------- |
 | A URL of a JSON Web Key Set      | None    |
 
+Two optional fields of a key also decide which tokens Cube accepts:
+
+- `alg`: a token that names this key must be signed with this algorithm.
+- `use`: if it's set to anything other than `sig`, Cube ignores the key and
+  rejects the tokens that name it.
+
 Cube caches the key set for the `max-age` its response sets, or for 5 minutes,
 and fetches it again when a token has an unknown `kid` and the cached copy is
 more than a minute old. It fetches it through
@@ -359,9 +368,12 @@ option][ref-config-jwt] takes precedence over it.
 The algorithms an API token may be signed with. A token signed with another
 algorithm is rejected.
 
-| Possible values                                                                                  | Default                                  |
-| ------------------------------------------------------------------------------------------------ | ---------------------------------------- |
-| A comma-separated list of [algorithms][gh-jsonwebtoken-algs], e.g., `HS256` or `RS256,ES256` | The algorithms that match the key's type |
+| Possible values                                                                                              | Default                                                                                        |
+| ------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------- |
+| A comma-separated list of [algorithms][gh-jsonwebtoken-algs], with no spaces, e.g., `HS256` or `RS256,ES256` | The algorithm that the key declares in the key set, or else the algorithms that match its type |
+
+If a key in the [key set](#cubejs_jwk_url) declares an `alg`, include it in the
+list. The list can't allow another algorithm for that key.
 
 The `algorithms` property of the [`jwt` configuration
 option][ref-config-jwt] takes precedence over it.
