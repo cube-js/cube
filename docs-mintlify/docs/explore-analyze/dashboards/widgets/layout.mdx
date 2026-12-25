@@ -49,23 +49,25 @@ Place a stack on the canvas and resize it; its children always share that space 
 - In a **horizontal stack**, each child takes the full height and an equal share of the width.
 - In a **vertical stack**, each child takes the full width and an equal share of the height.
 
+A control keeps its own height: where its share is taller than that, the control sits at the top of it, in the builder and on the published dashboard.
+
 A horizontal stack is added 12×6 and can't shrink below 4×3; a vertical one is added 6×12 and can't shrink below 2×6.
 
 Add a widget to a stack by dragging it in — from the canvas, the toolbar, or another stack — or with [**Add widget**](#selecting-and-editing-containers) on the stack's last row, which adds it after the last child: on the right of a horizontal stack, at the bottom of a vertical one. Remove one by dragging it back out; the remaining children redistribute to fill the space. Stacks can be nested inside one another, inside a grid, or inside a tab ([nesting rules](#nesting-containers)).
 
-A stack carries its children with it when you move, resize, or delete it ([what that removes](#deleting-a-container)). A stack with a title moves by its title strip. An untitled stack shows a grip in the middle of its top edge while you hover or select it: drag the grip to move the stack, or click it to select the stack. Click a widget inside a stack to select that widget, and press <kbd>Esc</kbd> to select the stack around it. To rearrange children, drag one to a new position **within** the stack; to take one out, drag it onto the canvas or into another container.
+A stack carries its children with it when you move, resize, or delete it ([what that removes](#deleting-a-container)). A stack with a title moves by its title strip. An untitled stack shows a grip on its top edge while you hover or select it: drag the grip to move the stack, or click it to select the stack. Click a widget inside a stack to select that widget, and press <kbd>Esc</kbd> to select the stack around it. To rearrange children, drag one to a new position **within** the stack; to take one out, drag it onto the canvas or into another container.
 
 A new stack has no title. Its gear menu (`⚙`) carries **Add title** — **Edit title** once it has one — and **Delete stack**; titles work as they do [on a grid](#grid).
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/5776362c-bd28-4e4d-a1fa-8bbc8ad05831/-/format/auto/-/quality/smart/stack-selected-light.png"
+    src="https://lgo0ecceic.ucarecd.net/ee02c1e4-526e-4f5e-94b3-9dadd132c91a/-/format/auto/-/quality/smart/stack-selected-light.png"
     alt="Selected untitled horizontal stack of three text widgets in the dashboard builder, with its grip in the middle of its top edge and Add widget on its last row"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/43ea1ae9-cb9e-44e0-8823-3ebc077d3c8f/-/format/auto/-/quality/smart/stack-selected-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/3472427d-9b05-414b-8563-bbe5b7c037b8/-/format/auto/-/quality/smart/stack-selected-dark.png"
     alt="Selected untitled horizontal stack of three text widgets in the dashboard builder, with its grip in the middle of its top edge and Add widget on its last row"
   />
 </Frame>
@@ -84,24 +86,35 @@ A new grid is as wide as the board, grid or tab you place it in, with an empty b
 
 A grid with widgets in it is exactly as tall as they are, plus a row for its title strip when it has one. It grows with each widget you add, and the widgets below it on the dashboard move down with it. Move a widget down into empty space and it stays at the row you drop it on, on a [spacer](#spacer) that fills the rows above it. Delete a widget and the widgets below it move up, so the grid gets shorter; delete the last one and the grid goes back to an empty body three rows tall.
 
-A grid with a title moves by its title strip. An untitled grid shows a grip in the middle of its top edge while you hover or select it: drag the grip to move the grid, or click it to select the grid.
+A grid with a title moves by its title strip. An untitled grid shows a grip on its top edge while you hover or select it: drag the grip to move the grid, or click it to select the grid.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/dc70e73e-d8e3-4b50-a5de-e0a168ecb8b4/-/format/auto/-/quality/smart/grid-hovered-light.png"
-    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip in the middle of its top edge and Add widget on its last row"
+    src="https://lgo0ecceic.ucarecd.net/4dfe6106-b365-4d21-9e75-dea288422e50/-/format/auto/-/quality/smart/grid-hovered-light.png"
+    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip on its top edge just right of the text widget’s gear, and Add widget on its last row just right of the text widget’s resize handle"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/a2addb68-7eba-47aa-8bef-51cff21d1ae9/-/format/auto/-/quality/smart/grid-hovered-dark.png"
-    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip in the middle of its top edge and Add widget on its last row"
+    src="https://lgo0ecceic.ucarecd.net/3da259de-d17e-4c1b-ab3b-7a170fb36960/-/format/auto/-/quality/smart/grid-hovered-dark.png"
+    alt="Hovered untitled grid holding a text widget and a table chart side by side, with its grip on its top edge just right of the text widget’s gear, and Add widget on its last row just right of the text widget’s resize handle"
   />
 </Frame>
 
 A selected grid has a resize grip on its right edge, which changes only its width. Narrow the grid and its widgets wrap onto new rows to fit; widen it again and they return to the cells they had, unless you moved one in the meantime. A grid can't get narrower than 2 columns, or than the widest minimum among its widgets ([Widget size](/docs/explore-analyze/dashboards/widgets#widget-size)).
 
-{/* TODO: screenshot — selected grid with the width grip on its right edge, its two widgets wrapped one under the other after narrowing */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/86df1176-9f8e-4f33-976d-756b1136847d/-/format/auto/-/quality/smart/grid-narrowed-light.png"
+    alt="Selected grid with the width grip on its right edge, narrowed so that its two text widgets sit one under the other"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/21acd069-ed19-48ae-9f77-4b46e8d833e9/-/format/auto/-/quality/smart/grid-narrowed-dark.png"
+    alt="Selected grid with the width grip on its right edge, narrowed so that its two text widgets sit one under the other"
+  />
+</Frame>
 
 The grid's gear menu (`⚙`) carries **Add title** — **Edit title** once the grid has one — and **Delete grid** ([what that removes](#deleting-a-container)). A new grid has no title, and Cube doesn't suggest one. **Add title** opens a one-row title strip at the top of the grid, ready to type in: press <kbd>Enter</kbd> to keep the title, or <kbd>Esc</kbd> to discard it. To remove a title, clear it and press <kbd>Enter</kbd>. The title strip adds a row to the grid's height as soon as it opens, before you type, and the widgets below the grid move down by that row. Removing the title, or pressing <kbd>Esc</kbd> in a strip that **Add title** opened, takes the row away again. The widgets in the grid keep their size throughout. An untitled grid draws no strip at all, so its widgets start at its top edge, in the builder and on the published dashboard.
 
@@ -188,19 +201,19 @@ In the dashboard builder, every widget and every container shows its gear (`⚙`
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/aa1ddff5-10ca-40f2-b868-293834433606/-/format/auto/-/quality/smart/merged-gear-light.png"
+    src="https://lgo0ecceic.ucarecd.net/08837aef-fb7e-47da-9c66-43dabc6ad97c/-/format/auto/-/quality/smart/merged-gear-light.png"
     alt="Gear menu of a table chart in the top-right corner of an untitled grid, with the Chart heading over the chart’s items and the Grid heading over Add title and Delete grid"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/b68059c1-46d2-4218-8411-c5583587760b/-/format/auto/-/quality/smart/merged-gear-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/24208ba2-495f-456b-b9e9-a56185241e02/-/format/auto/-/quality/smart/merged-gear-dark.png"
     alt="Gear menu of a table chart in the top-right corner of an untitled grid, with the Chart heading over the chart’s items and the Grid heading over Add title and Delete grid"
   />
 </Frame>
 
 Press <kbd>Esc</kbd> to select the container around the selected widget: a widget in a grid, a stack or a tab selects its grid, stack or tabs container, and a nested container selects the container holding it. On a widget that sits on the dashboard itself, <kbd>Esc</kbd> clears the selection.
 
-While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. It takes no room of its own: it lies over the container and is gone once you move away. Where containers are nested, the innermost one under the pointer shows it. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
+While you hover or select a grid, a stack or a tab, **Add widget** shows on its last row. It takes no room of its own: it lies over the container and is gone once you move away. Where containers are nested, the innermost one under the pointer shows it. **Add widget** and the grip of an untitled grid or stack sit in the middle, and move sideways where there's room to stay clear of a widget's gear, its resize handle and the outline of a selected widget. In an untitled grid one row tall, the two sit side by side. Click **Add widget** to open the insert menu: the widget you pick is added below everything in the grid or tab, at its left edge, or after the last child of a stack. A widget you drop from the toolbar onto a grid's or a tab's **Add widget**, or move there from the dashboard, lands in the same place, and the container grows to fit it.
 
 ## Nesting containers
 
