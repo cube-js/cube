@@ -427,17 +427,16 @@ index's sort key columns, and understands:
 - `AND` and `OR` combinations of these;
 - boolean columns used as filters.
 
-It uses only values of integer, decimal, boolean and string columns, and
-ignores anything else, which is always safe: a filter it can't use only
-means more partitions are read. Time columns aren't among these types, so
-filters on time don't skip Cube Store partitions (see
-[Limitations](#limitations)). Key ranges compare column by column (see
-[Index selection](#index-selection)).
+It uses values of integer, decimal, float, boolean, string and timestamp
+columns, and ignores anything else, which is always safe: a filter it can't
+use only means more partitions are read. Key ranges compare column by column
+(see [Index selection](#index-selection)), so a filter on time skips
+partitions only when every sort key column before the time column is fixed
+with `=`.
 
 All filters still apply when workers read the data, and workers skip Parquet
-row groups whose minimum and maximum can't match, time filters included. So
-in a partition sorted by time, a query for one day reads only the row groups
-that cover that day.
+row groups whose minimum and maximum can't match. So in a partition sorted by
+time, a query for one day reads only the row groups that cover that day.
 
 ### Distributed execution
 
@@ -560,10 +559,6 @@ See [Message size limits](/docs/pre-aggregations/cube-store-cache-and-queue#mess
 
 ## Limitations
 
-- Filters on time columns don't skip Cube Store partitions, only Parquet row
-  groups. Use
-  `partition_granularity` instead: a query on a partitioned pre-aggregation
-  reads only the partition tables that overlap its date range.
 - When a partition is split, the original partition keeps counting toward the
   [storage limits](#storage-limits) until its table is dropped. So the total
   can be higher than the space the worker's files take.
