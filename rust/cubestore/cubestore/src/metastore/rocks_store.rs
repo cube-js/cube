@@ -1747,8 +1747,9 @@ mod tests {
     use crate::metastore::schema::SchemaRocksTable;
     use crate::metastore::Schema;
     use crate::metastore::{BaseRocksStoreFs, MetaStore, RocksMetaStore, RocksMetaStoreDetails};
-    use crate::remotefs::LocalDirRemoteFs;
+    use crate::remotefs::{ExtendedRemoteFs, LocalDirRemoteFs, RemoteFile, RemoteFs};
     use chrono::Timelike;
+    use futures::stream::BoxStream;
     use std::{env, fs};
 
     #[tokio::test]
@@ -2053,6 +2054,249 @@ mod tests {
 
         let _ = fs::remove_dir_all(store_path.clone());
         let _ = fs::remove_dir_all(remote_store_path.clone());
+
+        Ok(())
+    }
+
+    /// Local and remote directories of a test, removed when it starts and when it ends.
+    struct UploadTestDirs {
+        local: PathBuf,
+        remote: PathBuf,
+    }
+
+    impl UploadTestDirs {
+        fn new(name: &str) -> Self {
+            let base = env::current_dir().unwrap();
+            let dirs = Self {
+                local: base.join(format!("{}-local", name)),
+                remote: base.join(format!("{}-remote", name)),
+            };
+            dirs.remove();
+            dirs
+        }
+
+        fn remove(&self) {
+            let _ = fs::remove_dir_all(&self.local);
+            let _ = fs::remove_dir_all(&self.remote);
+        }
+
+        fn remote_fs(&self) -> Arc<LocalDirRemoteFs> {
+            LocalDirRemoteFs::new(Some(self.remote.clone()), self.local.clone())
+        }
+
+        /// Starts a metastore on a node that has no local copy, so it restores the remote one.
+        async fn start_on_new_node(
+            &self,
+            config: &Config,
+            remote_fs: Arc<dyn ExtendedRemoteFs>,
+        ) -> Arc<RocksStore> {
+            let _ = fs::remove_dir_all(&self.local);
+            BaseRocksStoreFs::new_for_metastore(remote_fs, config.config_obj())
+                .load_from_remote(
+                    self.local.join("metastore").to_str().unwrap(),
+                    config.config_obj(),
+                    Arc::new(RocksMetaStoreDetails {}),
+                )
+                .await
+                .unwrap()
+        }
+
+        fn remote_snapshots(&self) -> Vec<String> {
+            let mut names = fs::read_dir(&self.remote)
+                .map(|dir| {
+                    dir.map(|e| e.unwrap().file_name().into_string().unwrap())
+                        .filter(|n| n.starts_with("metastore-") && n != "metastore-current")
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            names.sort();
+            names
+        }
+    }
+
+    impl Drop for UploadTestDirs {
+        fn drop(&mut self) {
+            self.remove();
+        }
+    }
+
+    async fn schema_names(rocks_store: &Arc<RocksStore>) -> Vec<String> {
+        rocks_store
+            .read_operation_out_of_queue("schema_names", move |db_ref| {
+                SchemaRocksTable::new(db_ref).all_rows()
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.get_row().get_name().clone())
+            .collect()
+    }
+
+    #[tokio::test]
+    async fn test_restart_before_snapshot_interval() -> Result<(), CubeError> {
+        let config = Config::test("restart_before_snapshot_interval");
+        let dirs = UploadTestDirs::new("restart_before_snapshot_interval");
+
+        // Every node stops long before the snapshot interval (300 seconds) passes.
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        write_test_data(&store, "first_node".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["first_node"]);
+        write_test_data(&store, "second_node".to_string()).await;
+        store.run_upload().await?;
+        // Goes to the log of the snapshot uploaded above.
+        write_test_data(&store, "second_node_log".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["first_node", "second_node", "second_node_log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_overlapping_nodes_do_not_mix_logs() -> Result<(), CubeError> {
+        let config = Config::test("overlapping_nodes");
+        let dirs = UploadTestDirs::new("overlapping_nodes");
+        let new_node_dirs = UploadTestDirs {
+            local: dirs.local.with_file_name("overlapping_nodes_new-local"),
+            remote: dirs.remote.clone(),
+        };
+
+        let old_node = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        write_test_data(&old_node, "before_overlap".to_string()).await;
+        old_node.run_upload().await?;
+
+        let new_node = new_node_dirs
+            .start_on_new_node(&config, new_node_dirs.remote_fs())
+            .await;
+        write_test_data(&new_node, "new_node".to_string()).await;
+        new_node.run_upload().await?;
+        // The old node is still running and keeps writing to its own snapshot.
+        write_test_data(&old_node, "old_node".to_string()).await;
+        old_node.run_upload().await?;
+        write_test_data(&new_node, "new_node_log".to_string()).await;
+        new_node.run_upload().await?;
+        drop(old_node);
+        drop(new_node);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(
+            schema_names(&store).await,
+            vec!["before_overlap", "new_node", "new_node_log"]
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_first_upload_with_snapshots_stopped() -> Result<(), CubeError> {
+        let config = Config::test("first_upload_snapshots_stopped");
+        let dirs = UploadTestDirs::new("first_upload_snapshots_stopped");
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        // What `set_current_snapshot` does, so that the snapshot it picked stays current.
+        *store.snapshots_upload_stopped.lock().await = true;
+        write_test_data(&store, "discarded".to_string()).await;
+        store.run_upload().await?;
+
+        assert_eq!(dirs.remote_snapshots(), Vec::<String>::new());
+        // `wait_for_current_seq_to_sync` waits for this sequence number.
+        assert_eq!(store.last_upload_seq().await, store.last_seq() - 1);
+
+        Ok(())
+    }
+
+    /// Lets everything through except the listing that the cleanup of old snapshots starts with.
+    #[derive(Debug)]
+    struct NoCleanupRemoteFs(Arc<LocalDirRemoteFs>);
+
+    crate::di_service!(NoCleanupRemoteFs, [RemoteFs, ExtendedRemoteFs]);
+
+    #[async_trait::async_trait]
+    impl RemoteFs for NoCleanupRemoteFs {
+        async fn temp_upload_path(&self, remote_path: String) -> Result<String, CubeError> {
+            self.0.temp_upload_path(remote_path).await
+        }
+
+        async fn uploads_dir(&self) -> Result<String, CubeError> {
+            self.0.uploads_dir().await
+        }
+
+        async fn check_upload_file(&self, path: String, size: u64) -> Result<(), CubeError> {
+            self.0.check_upload_file(path, size).await
+        }
+
+        async fn upload_file(&self, from: String, to: String) -> Result<u64, CubeError> {
+            self.0.upload_file(from, to).await
+        }
+
+        async fn download_file(
+            &self,
+            path: String,
+            size: Option<u64>,
+        ) -> Result<String, CubeError> {
+            self.0.download_file(path, size).await
+        }
+
+        async fn delete_file(&self, remote_path: String) -> Result<(), CubeError> {
+            self.0.delete_file(remote_path).await
+        }
+
+        async fn list(&self, remote_prefix: String) -> Result<Vec<String>, CubeError> {
+            self.0.list(remote_prefix).await
+        }
+
+        async fn list_with_metadata(&self, prefix: String) -> Result<Vec<RemoteFile>, CubeError> {
+            self.0.list_with_metadata(prefix).await
+        }
+
+        async fn local_path(&self) -> Result<String, CubeError> {
+            self.0.local_path().await
+        }
+
+        async fn local_file(&self, remote_path: String) -> Result<String, CubeError> {
+            self.0.local_file(remote_path).await
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl ExtendedRemoteFs for NoCleanupRemoteFs {
+        async fn list_by_page(
+            &self,
+            _remote_prefix: String,
+        ) -> Result<BoxStream<'static, Result<Vec<String>, CubeError>>, CubeError> {
+            Err(CubeError::internal("cleanup is not available".to_string()))
+        }
+    }
+
+    #[tokio::test]
+    async fn test_failed_cleanup_does_not_repeat_snapshot() -> Result<(), CubeError> {
+        let config = Config::test("failed_snapshot_cleanup");
+        let dirs = UploadTestDirs::new("failed_snapshot_cleanup");
+        let remote_fs = Arc::new(NoCleanupRemoteFs(dirs.remote_fs()));
+
+        let store = dirs.start_on_new_node(&config, remote_fs).await;
+        write_test_data(&store, "snapshot".to_string()).await;
+        store.run_upload().await?;
+        write_test_data(&store, "log".to_string()).await;
+        store.run_upload().await?;
+        drop(store);
+
+        // One snapshot and its log, not a full snapshot per upload.
+        let snapshots = dirs.remote_snapshots();
+        assert_eq!(snapshots.len(), 2, "{:?}", snapshots);
+        assert_eq!(snapshots[1], format!("{}-logs", snapshots[0]));
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["snapshot", "log"]);
 
         Ok(())
     }
