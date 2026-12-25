@@ -497,7 +497,11 @@ impl MetaStoreFs for BaseRocksStoreFs {
 
         self.write_metastore_current(&remote_path).await?;
 
-        self.delete_old_snapshots().await?;
+        // The new snapshot is already current. Failing here would make the caller treat it as not
+        // uploaded and upload a full snapshot again; the next checkpoint repeats the cleanup.
+        if let Err(e) = self.delete_old_snapshots().await {
+            error!("Error deleting old {} snapshots: {}", self.name, e);
+        }
 
         Ok(())
     }

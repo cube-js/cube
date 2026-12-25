@@ -1347,6 +1347,22 @@ impl RocksStore {
             return Ok(());
         }
 
+        // Logs are replayed on top of the snapshot they belong to, so nothing written since the start
+        // is durable until this process uploads its own snapshot. The logs of the snapshot it was
+        // restored from can't take these changes: the node that uploaded it may still write there.
+        if self.details.log_enabled() && !self.snapshot_uploaded().await {
+            self.upload_check_point().await?;
+            // Still false when uploads are stopped by `set_current_snapshot`.
+            if self.snapshot_uploaded().await {
+                info!(
+                    "Persisting {} first snapshot: done ({:?})",
+                    self.details.get_name(),
+                    time.elapsed()?
+                );
+                return Ok(());
+            }
+        }
+
         if self.details.log_enabled() {
             let last_upload_seq = self.last_upload_seq().await;
             let (serializer, min, max) = {
@@ -1371,8 +1387,7 @@ impl RocksStore {
                 )
             };
             if max.is_some() {
-                let snapshot_uploaded = self.snapshot_uploaded.read().await;
-                if *snapshot_uploaded {
+                if self.snapshot_uploaded().await {
                     let checkpoint_time = self.last_checkpoint_time.read().await;
                     let dir_name = format!("{}-logs", self.get_store_path(&checkpoint_time));
                     self.metastore_fs
@@ -1522,6 +1537,10 @@ impl RocksStore {
             self.write_completed_notify.notify_waiters();
         }
         Ok(())
+    }
+
+    async fn snapshot_uploaded(&self) -> bool {
+        *self.snapshot_uploaded.read().await
     }
 
     async fn last_upload_seq(&self) -> u64 {
