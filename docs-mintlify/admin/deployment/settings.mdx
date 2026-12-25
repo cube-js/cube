@@ -197,20 +197,19 @@ The page groups variables into sections:
 {/* TODO: screenshot — Environment variables page with the Managed configuration section and its links to the Configuration page */}
 
 Each section hides its variables until you click **Show variables**, and masks
-their values until you click **Reveal all values**. The value of a variable
-marked as a secret is never shown. You can mark one through the API with
-[Set environment variables][ref-api-set-env-vars]. You can't
-unmark a secret, but you can replace its value or delete the variable.
+their values until you click **Reveal all values**. The values of variables
+marked **Secret** stay hidden: see [Keep a value
+secret](#keep-a-value-secret).
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists, a variable marked Secret, and the Secret checkbox under the row that adds a variable" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists, a variable marked Secret, and the Secret checkbox under the row that adds a variable" />
 </Frame>
 
 To add a variable, type its name and value in the empty row at the bottom of a
-section and click the plus button. To change one, click its edit button, then
-apply the change. To remove a
-variable, click its delete button and confirm.
+section and click the plus button. To change one, click its edit button, change
+the name or the value, and click the check mark. To remove a variable, click its
+delete button and confirm.
 
 Each save redeploys the deployment with the new values.
 
@@ -224,8 +223,11 @@ cube variables list DEPLOYMENT_ID
 cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
 ```
 
-`variables list` masks secret values. `variables set` adds or updates the
-variables you pass and keeps the others.
+`variables list` shows `[ENCRYPTED]` instead of the values of variables marked
+**Secret**, and of variables whose names contain `PASS`, `SECRET`, `TOKEN`,
+`KEY`, `CREDENTIAL`, or `PAT` as a separate word, such as `CUBEJS_API_SECRET` or
+`GITHUB_PAT`. `variables set` adds or updates the variables you pass and keeps
+the others.
 
 </Tab>
 <Tab title="API">
@@ -241,6 +243,72 @@ curl -X PUT \
 Variables you leave out keep their values. See [Set environment
 variables][ref-api-set-env-vars] and [List environment
 variables][ref-api-list-env-vars] in the API reference.
+
+</Tab>
+</Tabs>
+
+### Keep a value secret
+
+Mark a variable as **Secret** to hide its value, such as a password or an API
+key, from everyone who can open this page, admins included. The deployment still
+uses the value, but Cube doesn't show it in the UI or return it from its APIs.
+
+{/* TODO: video — marking an environment variable as secret (GTM-431) */}
+
+First, copy the value to a safe place, such as a password manager: you can't get
+it from Cube later. You need it to rename the variable, or to add it again
+without the mark. You also need it for anything outside the deployment that uses
+it. For example, tools that sign their own API tokens need `CUBEJS_API_SECRET`,
+and BI tools connect with `CUBEJS_SQL_USER` and `CUBEJS_SQL_PASSWORD`, which Cube
+then also hides on the [**API credentials**][ref-api-credentials] page.
+
+Then select **Secret** when you add or edit the variable, and save it. You can't
+undo this.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/00245ad9-b842-4410-a4e8-8dc6d2990237/-/format/auto/-/quality/smart/mark-secret-variable-light.png" alt="Editing the WEATHER_API_KEY variable with the Secret checkbox selected, and the note that the value will not be shown again and that marking it as a secret cannot be undone" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/49bee524-a667-4195-90b4-a35e03a39c38/-/format/auto/-/quality/smart/mark-secret-variable-dark.png" alt="Editing the WEATHER_API_KEY variable with the Secret checkbox selected, and the note that the value will not be shown again and that marking it as a secret cannot be undone" />
+</Frame>
+
+To replace the value, click the variable's edit button and enter a new one. The
+variable stays secret. To rename the variable, enter its value again along with
+the new name. If you marked a variable by mistake, delete it and add it again
+with the value you saved.
+
+The mark doesn't hide the value from code in the deployment, such as `cube.py`.
+So anyone who can edit that code can still get the value. Cube doesn't remove the
+value from the deployment's logs either, so don't print it in your code.
+
+You can't mark `CUBEJS_DATASOURCES`, `CUBEJS_SCHEMA_PATH`, `CUBEJS_DB_TYPE`,
+`CUBEJS_DS_<NAME>_DB_TYPE`, or the variables that [Model
+configuration][ref-model-configuration] sets.
+
+From a script, you can mark a variable with the API, and replace its value with
+the CLI or the API:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube variables set DEPLOYMENT_ID WEATHER_API_KEY=NEW_VALUE
+```
+
+</Tab>
+<Tab title="API">
+
+Send `"secret": true` together with the value:
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"env_variables": [{"name": "WEATHER_API_KEY", "value": "YOUR_VALUE", "secret": true}]}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
+```
+
+To replace the value later, send the new one. The variable stays secret even if
+you leave out `secret` or send `false`. See [Set environment
+variables][ref-api-set-env-vars] in the API reference.
 
 </Tab>
 </Tabs>

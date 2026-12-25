@@ -189,7 +189,8 @@ Each environment has its own REST (JSON) API, GraphQL API, DAX API and MDX API
 endpoints, and its own SQL API database name. The SQL API host, user and
 password are the same for all environments of a deployment. Only users who can
 [manage the deployment's secrets][ref-custom-roles] see the password; others ask
-an admin for it. The Chat API endpoint belongs to the deployment and doesn't
+an admin for it. Nobody sees a user name or password that's [marked
+**Secret**][ref-secret-variables]. The Chat API endpoint belongs to the deployment and doesn't
 change with the environment.
 
 ### Find an environment's endpoints {#find-an-environments-endpoints}
@@ -297,7 +298,7 @@ upgrade offer on their tabs instead.
 - **SQL API**: what a BI tool needs to connect over the Postgres protocol:
   **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
   connection string** to test it from the terminal. If the tab shows no
-  credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
+  credentials, or only some of them, see [Troubleshooting](#troubleshooting).
   See the [SQL API][ref-sql-api].
 
   <Frame>
@@ -308,17 +309,18 @@ upgrade offer on their tabs instead.
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
   days**, the endpoint carries a short-lived token instead; see
-  [Authentication][ref-dax-auth]. If the tab shows no endpoint, see
-  [Troubleshooting](#the-dax-api-or-mdx-api-tab-shows-no-endpoint). With
-  personal credentials activated for your account, the tab also has a **Connect
-  Power BI Desktop** panel;
-  see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
-  [DAX API][ref-dax-api].
+  [Authentication][ref-dax-auth]. If the tab shows no endpoint, user name or
+  password, see [Troubleshooting](#troubleshooting). With personal credentials
+  activated for your account, the tab also has a **Connect Power BI Desktop**
+  panel; see [Power BI Desktop with personal credentials][ref-dax-personal]. See
+  the [DAX API][ref-dax-api].
 
   {/* TODO: screenshot — Settings → API credentials, DAX API tab with the XMLA endpoint, Username, the masked Password and the Connect Power BI Desktop panel */}
 - **MDX API**: the **XMLA endpoint** for Microsoft Excel, with the same
   credentials and configuration flags as the DAX API. It shows only once
-  the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
+  the MDX API is activated for your account. If the tab shows no endpoint, user
+  name or password, see [Troubleshooting](#troubleshooting). See the [MDX
+  API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
   and embedding APIs** turned on in [configuration flags][ref-config-flags], so turn it
@@ -349,9 +351,36 @@ on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab sti
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
 
+### An API tab doesn't show the user name or password
+
+If the tab says that the user name or password is marked as a secret, its
+variable is [marked **Secret**][ref-secret-variables], and nobody can see the
+value in Cube. Use the value you saved elsewhere. If you don't have it, you can
+connect to the SQL API or the MDX API with your Cube email and your [personal
+Core Data API token][ref-personal-token] instead.
+
+To replace a lost value, set a new one for the variable in [**Settings →
+Environment variables**][ref-env-vars], then update it in every tool that
+connects with the old one. The variable depends on the tab:
+
+- **SQL API** tab: `CUBEJS_SQL_USER` or `CUBEJS_SQL_PASSWORD`.
+- **DAX API** and **MDX API** tabs: `CUBE_XMLA_API_USER` or
+  `CUBE_XMLA_API_PASSWORD`. If the deployment doesn't set the variable, the tabs
+  show the SQL API's user name or password, so replace that one.
+
+If the tab says that only some users see the password, ask an admin for it.
+
+The **DAX API** and **MDX API** tabs also hide both the user name and the
+password when **Token-based authentication in DAX API and MDX API** is set to
+anything but **Disabled** in [configuration flags][ref-config-flags]. To connect
+without them, see [Authentication][ref-dax-auth] for the DAX API, or [The MDX API
+tab shows no user name or password][ref-mdx-no-credentials].
+
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
 [ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-pin-version]: /admin/deployment/cube-version#auto-upgrade
 [ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
@@ -383,6 +412,7 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-dax-auth]: /reference/core-data-apis/dax-api#authentication
 [ref-dax-personal]: /reference/core-data-apis/dax-api#power-bi-desktop-with-personal-credentials
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-mdx-no-credentials]: /reference/core-data-apis/mdx-api#the-mdx-api-tab-shows-no-user-name-or-password
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
 [ref-sql-password]: /reference/configuration/environment-variables#cubejs_sql_password

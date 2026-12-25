@@ -551,8 +551,11 @@ On an account that doesn't enforce roles and permissions, only admins get it.
 
 ### `variables list` {#variables-list}
 
-Lists a deployment's [environment variables](/admin/deployment/settings#environment-variables). Secret
-values show as `[ENCRYPTED]`.
+Lists a deployment's [environment variables](/admin/deployment/settings#environment-variables). You see
+`[ENCRYPTED]` instead of the value if the variable is [marked
+**Secret**](/admin/deployment/settings#keep-a-value-secret), or if its name contains `PASS`, `SECRET`,
+`TOKEN`, `KEY`, `CREDENTIAL`, or `PAT` as a separate word, such as `CUBEJS_DB_PASS` or `GITHUB_PAT`.
+So `[ENCRYPTED]` alone doesn't mean that a variable is marked.
 
 ```bash
 cube variables list DEPLOYMENT_ID
@@ -565,6 +568,8 @@ cube variables list DEPLOYMENT_ID
 ### `variables set` {#variables-set}
 
 Sets environment variables, given as `KEY=VALUE` pairs. Variables you don't name keep their values.
+A variable marked **Secret** stays secret when you replace its value. To mark one, use [the UI or the
+API](/admin/deployment/settings#keep-a-value-secret).
 
 ```bash
 cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com

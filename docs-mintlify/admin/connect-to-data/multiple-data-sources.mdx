@@ -131,6 +131,18 @@ fields, and click **Test & save**. Cube tests the connection the same way as
 when you add one. You can't change a data source's name or type: delete it and
 add it again instead.
 
+If a credential is [marked **Secret**](/admin/deployment/settings#keep-a-value-secret),
+you don't see its value in the form, only that it's set. Cube keeps it when you
+save other changes. To change it, click **Replace** and enter a new value, or
+click **Keep the saved value** to go back. You can't mark a credential as secret in
+this form: mark its variable in [**Settings → Environment
+variables**][ref-env-vars] instead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/195670cd-81e9-43b4-b471-27977a6cc4d2/-/format/auto/-/quality/smart/edit-data-source-secret-light.png" alt="Editing a data source whose password is marked Secret: dots, the Secret tag and the Replace button instead of the password field" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/72eb1f0c-041f-486c-8481-3785a4b5df90/-/format/auto/-/quality/smart/edit-data-source-secret-dark.png" alt="Editing a data source whose password is marked Secret: dots, the Secret tag and the Replace button instead of the password field" />
+</Frame>
+
 To delete a data source, click the delete icon on its row and confirm.
 
 <Frame>
