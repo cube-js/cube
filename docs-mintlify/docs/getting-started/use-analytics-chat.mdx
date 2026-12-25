@@ -96,7 +96,7 @@ Admin.
 The agent doesn't change the data model in production: it edits the model on a
 new branch and commits the change there, and everyone else keeps using the
 current model until you publish the branch. The chat shows the branch above the
-message input, with the number of lines added and removed.
+message input.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f19185a7-ce44-4757-a682-0d8bdbbb52d3/-/format/auto/-/quality/smart/chat-model-change-light.png" alt="Chat after the agent saved a measure, with the Committed to add-average-order-value card and its Switch to branch icon, and the branch row with +11 lines, the branch name and the View changes button above the message input" />
@@ -123,16 +123,15 @@ file against the deploy branch.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bf389cd1-9e70-4146-aebd-8bf693d83914/-/format/auto/-/quality/smart/chat-view-changes-dark.png" alt="Changes tab beside the chat, comparing the branch to master, with the diff that adds the average_order_value measure and the Publish to master button" />
 </Frame>
 
+An agent on the `plain` or `reasoning` [runtime][ref-runtime] has no **View
+changes** on its branch row. Instead, click **Show sidebar** in the chat header,
+open the **Artifacts** tab, and click the branch to see the diff and publish it.
+
 When the change looks right, click **Publish to …** in the **Changes** tab and
 confirm, or ask the agent to publish the branch. Production switches to the new
 model when its build finishes. For the other ways to ship a branch, such as
 merging it into another branch first, see [Commit, merge or publish
 changes][ref-publish].
-
-If the branch row shows only the branch name, without **View changes**, the agent
-is on the `plain` or `reasoning` [runtime][ref-runtime]. Click **Show sidebar** in
-the chat header, open the **Artifacts** tab, and click the branch to see the diff
-and publish it.
 
 ## Next steps
 
