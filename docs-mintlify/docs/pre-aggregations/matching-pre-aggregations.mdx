@@ -7,8 +7,8 @@ When a query arrives, Cube looks for a rollup pre-aggregation that can answer
 it and reads the result from that rollup instead of the data source. A rollup
 stores measures already aggregated by its dimensions, so Cube uses it only when
 the stored values give the same result as the source would. Knowing the rules
-lets you design rollups that your queries hit, and find out why a query misses
-one.
+lets you design rollups that your queries hit, and
+[find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
 If no rollup matches, Cube queries the data source, or an
 [`original_sql` pre-aggregation](#eligible-pre-aggregations) in place of the
@@ -507,9 +507,37 @@ History][ref-query-history] and check its **Pre-Aggregation** tab:
 In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
 response lists the pre-aggregations that served the query.
 
-If a query misses a rollup, remove measures, dimensions and filters from it
-until it matches. The last part you removed is what prevents the match: check it
-against the [matching algorithm](#matching-algorithm) and the pitfalls below.
+### Finding out why a query misses a rollup
+
+On the Cube cloud platform, ask the agent in [Analytics Chat][ref-analytics-chat]
+why a query, a report or a dashboard misses a pre-aggregation. Ask in your own
+words, or pick **Diagnose a pre-aggregation miss** from the
+[slash menu][ref-slash-menu] and add the query or the name of the report or
+dashboard. You need the **Admin** or **Developer** [role][ref-roles], or a custom
+role with the **Edit data model** or **Edit data model on dev branches**
+[permission][ref-deployment-permissions].
+
+{/* TODO: video — asking the agent why a query misses a pre-aggregation (GTM-440) */}
+
+The agent runs the query and checks whether a pre-aggregation served it. For a
+miss, it names the rule that failed and proposes a change to the query, a change
+to a rollup, or a new rollup. It warns you when the change would alter the
+results, e.g., by making a distinct count approximate.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4d58e183-60b0-48fe-a5df-2769a57e15a9/-/format/auto/-/quality/smart/preagg-diagnose-miss-light.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ee728b43-5ccb-4ae7-b3a0-7a076e383d7a/-/format/auto/-/quality/smart/preagg-diagnose-miss-dark.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+</Frame>
+
+The answer says what the agent confirmed by running the query and what it only
+read from the data model, so you know what to test. The agent changes the data
+model only if you ask it to.
+
+In Cube Core, or without the permission, find the cause by hand. Remove
+measures, dimensions and filters from the query until it matches, and check the
+last part you removed against the [matching algorithm](#matching-algorithm) and
+the pitfalls below. A query can break more than one rule, so once you fix that
+part, add the others back and check again.
 
 ### Common pitfalls
 
@@ -572,6 +600,10 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-filters]: /reference/data-modeling/measures#filters
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-slash-menu]: /docs/explore-analyze/skills#slash-menu
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
 [ref-rest-load]: /api-reference/data/json-query
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
