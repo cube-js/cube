@@ -9,15 +9,22 @@ your permissions in Cube.
 
 Claude, ChatGPT and Codex can install Cube from their directories with no URL to enter.
 These entries use the single endpoint. If your admin hands out a region-specific
-endpoint, use the client's custom setup instead.
+endpoint or your own console domain, use the client's custom setup instead.
 Every other client needs the MCP server's [endpoint][ref-endpoints]: the single endpoint,
 `https://cubecloud.dev/mcp`, or a region-specific one. Admins copy it on
 **Admin → MCP server**, which also has setup instructions for each client under
-**AI clients**. If you can't open that page, ask an admin for the endpoint.
+**AI clients**. If you can't open that page, ask an admin for the endpoint. Replace
+`<mcp-endpoint>` with it in the commands and configurations on this page.
 
 When you sign in, you choose the Cube account to connect if you belong to more than one.
-The client then works on your account's [default deployment][ref-deployment-access], and
-it can [target another deployment or agent][ref-select] on each request.
+With [SAML single sign-on][ref-sso], you enter the account name, such as `acme` for
+`acme.cubecloud.dev`, the first time. After that, Cube goes straight to that account's
+identity provider in the same browser. To connect a different account, click
+**Use another account** while Cube is signing you in, or **Switch account** on the screen
+where you authorize the client.
+
+The client works on your account's [default deployment][ref-deployment-access], and it can
+[target another deployment or agent][ref-select] on each request.
 
 ## Connect to Claude
 
@@ -115,13 +122,10 @@ Then add the server with the CLI. The command asks you to sign in to Cube:
 codex mcp add cube-mcp-server --url <mcp-endpoint>
 ```
 
-To set it up by hand instead, add this to `~/.codex/config.toml`, then run
+To add the server by hand instead, add this to the same file, then run
 `codex mcp login cube-mcp-server` to sign in:
 
 ```toml
-[features]
-rmcp_client = true
-
 [mcp_servers."cube-mcp-server"]
 url = "<mcp-endpoint>"
 ```
@@ -130,8 +134,7 @@ url = "<mcp-endpoint>"
 
 These editors connect through the [`mcp-remote`](https://www.npmjs.com/package/mcp-remote)
 package, which `npx` runs for you, so Node.js must be installed. The first time the editor
-starts the server, a browser window opens for the Cube sign-in. In each configuration
-below, replace `<mcp-endpoint>` with the endpoint.
+starts the server, a browser window opens for the Cube sign-in.
 
 <Tabs>
   <Tab title="Cursor">
@@ -260,8 +263,7 @@ turn the switch off, and click **Get OAuth client details** again. Then set
 Any MCP client that supports remote servers with OAuth can connect to Cube:
 
 1. In your client, add a server with the MCP endpoint.
-2. The client discovers Cube's OAuth configuration and asks you to sign in.
-3. Complete the sign-in to give the client access to Cube.
+2. When the client asks you to sign in, complete the Cube sign-in.
 
 Cube uses the OAuth authorization code flow with PKCE and the `mcp-agent-access` scope.
 Clients that discover OAuth on their own use the public client ID `cube-mcp-client`. A
@@ -293,6 +295,7 @@ The deployment is served by another endpoint than the one this connector signed 
 [Add a connector](#connect-to-more-than-one-endpoint) for the endpoint the message names.
 If the connector already uses that endpoint, reconnect it so it signs in there again.
 
+[ref-sso]: /admin/sso#saml
 [ref-endpoints]: /docs/integrations/mcp-server#endpoints
 [ref-regions]: /docs/integrations/mcp-server#deployments-in-more-than-one-region
 [ref-deployment-access]: /docs/integrations/mcp-server#2-configure-deployment-access
