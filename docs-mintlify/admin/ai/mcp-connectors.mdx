@@ -69,7 +69,8 @@ Attio. They all sign in with OAuth 2.0.
   <Step title="Authorize Cube">
     Cube opens the service's authorization page in a pop-up window, so allow pop-ups for
     Cube. Sign in and approve access. Cube then discovers the server's tools and allows
-    all of them.
+    all of them. For GitHub, the dialog stays open so you can
+    [check which repositories the agent can read](#github-repository-access).
   </Step>
   <Step title="Review the tools">
     Open the connector from the list and clear the tools the agent shouldn't call. See
@@ -82,6 +83,8 @@ Attio. They all sign in with OAuth 2.0.
 The GitHub connector lets the agent search the code in your GitHub repositories and
 read their files. For example, the agent can find where your application collects a
 value before you add it to the data model.
+
+{/* TODO: video — connecting GitHub and checking which repositories the agent can read (GTM-410) */}
 
 - **Read-only.** The connector signs in through the Cube Cloud GitHub App, but it offers
   only GitHub's read-only repository tools. The agent can't push code, open pull requests,
@@ -111,6 +114,60 @@ work or ends its turn. When the answer arrives in the chat, the agent continues 
 deletes it within an hour of making it, or right away when you delete the chat. So
 after the account the connector uses loses access to a repository, the agent can answer
 from its copy for up to an hour.
+
+#### Check which repositories the agent can read {#github-repository-access}
+
+After you connect GitHub, check that the agent can read the repositories your users will
+ask about. The check opens in the dialog as soon as you connect. You can run it again at
+any time on the connector's page, under **GitHub repository access**. It tests the GitHub
+login you connected, so the page shows it only while the connector is connected and
+[**Use as organization service account**](#credentials) is on.
+
+1. Expand **Organizations and accounts** and select the GitHub accounts that own the
+   repositories.
+2. Under each account, expand **Repositories** and select the ones to check. The agent can
+   read a repository marked **MCP read verified**.
+3. If a repository isn't listed, select **Load more results** at the end of the list. If
+   it's still missing, expand **Repository missing? Test by name**, enter it as
+   `owner/name` and select **Test MCP access**. The agent can read some public repositories
+   that aren't listed.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/3e8f37e0-39ea-4ed2-9152-283178781c7a/-/format/auto/-/quality/smart/github-repository-access-light.png"
+    alt="GitHub repository access section with an account's repositories, one selected repository marked MCP read verified, and a repository tested by name marked Unavailable with a Retry button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9bc74493-8b63-4e9b-b630-4f5c63aa73e8/-/format/auto/-/quality/smart/github-repository-access-dark.png"
+    alt="GitHub repository access section with an account's repositories, one selected repository marked MCP read verified, and a repository tested by name marked Unavailable with a Retry button"
+  />
+</Frame>
+
+If a repository is **Unavailable**, check its name first. Then give the connector access to
+it:
+
+1. Select the account that owns it under **Organizations and accounts**, then
+   **Manage on GitHub**, and add the repository to the app's installation. If the account
+   isn't listed, ask its owner to check that
+   [the app is installed](/admin/deployment/continuous-deployment#github-app-permissions)
+   on it and that the login you connected has access to it.
+2. In GitHub, make sure that the login you connected can read the repository.
+3. Back in Cube, select **Retry**.
+
+**Access unknown** means that the check itself failed. Select **Retry**. If that doesn't
+help, reconnect GitHub from its card in the directory.
+
+**Selecting a repository only checks it.** To limit which private repositories the agent
+can read, remove the others from the app's installation in GitHub. Keep the repositories
+your deployments use: Cube
+[deploys data models from GitHub](/admin/deployment/continuous-deployment) through the
+same app.
+
+The check works only while two of the connector's tools are allowed: `search_repositories`
+for the list and `list_branches` for the test. If you
+[disallowed either](#choosing-which-tools-are-available), allow it again.
 
 ## Add a custom connector {#custom-connector}
 
