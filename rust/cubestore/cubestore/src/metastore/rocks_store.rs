@@ -85,8 +85,9 @@ enum_from_primitive! {
         QueueItems = 0x0D00,
         QueueResults = 0x0E00,
         TraceObjects = 0x0F00,
-        QueueItemPayload = 0x1000
-
+        QueueItemPayload = 0x1000,
+        IcebergNamespaces = 0x1100,
+        IcebergTables = 0x1200
     }
 }
 
@@ -110,6 +111,8 @@ impl TableId {
             TableId::QueueResults => true,
             TableId::TraceObjects => false,
             TableId::QueueItemPayload => true,
+            TableId::IcebergNamespaces => false,
+            TableId::IcebergTables => false,
         }
     }
 
@@ -1099,6 +1102,8 @@ pub struct RocksStore {
     last_check_seq: Arc<RwLock<u64>>,
     snapshot_uploaded: Arc<RwLock<bool>>,
     snapshots_upload_stopped: Arc<AsyncMutex<bool>>,
+    /// Logs are named after their first change, so two uploads at once could replace each other's.
+    upload_lock: Arc<AsyncMutex<()>>,
     pub(crate) rw_loop_default_cf: RocksStoreRWLoop,
     details: Arc<dyn RocksStoreDetails>,
 }
@@ -1153,6 +1158,7 @@ impl RocksStore {
             last_upload_seq: Arc::new(RwLock::new(db_arc.latest_sequence_number())),
             last_check_seq: Arc::new(RwLock::new(db_arc.latest_sequence_number())),
             snapshots_upload_stopped: Arc::new(AsyncMutex::new(false)),
+            upload_lock: Arc::new(AsyncMutex::new(())),
             config,
             rw_loop_default_cf: RocksStoreRWLoop::new(details.get_name(), "default"),
             details,
@@ -1381,7 +1387,39 @@ impl RocksStore {
         Ok(spawn_res)
     }
 
+    /// Uploads the changes made so far, so that they survive the loss of this node's disk.
+    pub async fn persist_changes(&self) -> Result<(), CubeError> {
+        if !self.config.upload_to_remote() {
+            return Ok(());
+        }
+        let last_seq = self.db.latest_sequence_number();
+        loop {
+            let uploaded = self.last_upload_seq().await;
+            if !self.has_changes_between(uploaded, last_seq)? {
+                return Ok(());
+            }
+            self.run_upload().await?;
+            if self.last_upload_seq().await == uploaded {
+                return Err(CubeError::internal(format!(
+                    "Changes of {} are not uploaded, because an earlier upload failed",
+                    self.details.get_name()
+                )));
+            }
+        }
+    }
+
+    fn has_changes_between(&self, after: u64, until: u64) -> Result<bool, CubeError> {
+        for update in self.db.get_updates_since(after)? {
+            let (seq, _) = update?;
+            if seq > after {
+                return Ok(seq <= until);
+            }
+        }
+        Ok(false)
+    }
+
     pub async fn run_upload(&self) -> Result<(), CubeError> {
+        let _uploading = self.upload_lock.lock().await;
         let time = SystemTime::now();
         trace!("Persisting {}", self.details.get_name());
 

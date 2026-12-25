@@ -23,10 +23,22 @@ Run the statements on this page against Cube Store, as described in
 statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
 in SQL** to be on.
 
-Create a source with the address of your catalog. Cube Store keeps it under the
-name you choose, here `lake`:
+Create a source for the catalog that lists your tables. Cube Store keeps it under
+the name you choose, here `lake`. If you don't have a catalog, use the one that is
+built into Cube Store and tell it where to put the tables:
 
 <Tabs>
+<Tab title="Built-in catalog">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 's3://my-bucket/warehouse',
+  "s3.region" = 'us-east-1'
+)
+```
+
+</Tab>
 <Tab title="REST catalog">
 
 ```sql
@@ -59,9 +71,9 @@ the statement again with all of its options: they replace the previous ones.
 
 | Option | Description |
 | --- | --- |
-| `type` | `rest` or `glue`. Required |
+| `type` | `cubestore`, `rest` or `glue`. Required |
 | `uri` | Address of the catalog. Required for `rest`. For `glue`, set it only to use an endpoint other than the AWS default |
-| `warehouse` | Warehouse to use. For `glue`, the storage location for tables. Required for `glue` |
+| `warehouse` | Warehouse to use. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. Required for both |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
@@ -83,6 +95,10 @@ local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
 `s3.endpoint`, or that its catalog sends.
+
+Tables of the built-in catalog belong to the name of the source: they stay when
+you change its options, but a source with another name doesn't have them. Only
+Cube Store can commit to these tables.
 
 ## Query tables
 
@@ -171,14 +187,25 @@ Other queries can find the new table before its rows are there. If the statement
 fails, Cube Store drops the table again, except in the case described in
 [Limitations](#limitations).
 
-Other queries see either all rows of an insert or none of them. Inserts and
+To add a table that already exists in storage to a catalog, give its current
+metadata file instead of the columns:
+
+```sql
+CREATE TABLE lake.sales.orders
+WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json')
+```
+
+Don't write to such a table through two catalogs: neither of them sees the
+commits of the other.
+
+Other queries see all rows of an insert at once, or none if it fails. Inserts and
 `CREATE TABLE ... AS` stop after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
 that ran out of time or got no answer from the catalog can still have added its rows,
 so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to ask the catalog to delete them too.
+its files in storage. Add `PURGE` to have the catalog delete them too.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Set memory, disk and time limits

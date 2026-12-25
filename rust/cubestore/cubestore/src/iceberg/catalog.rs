@@ -1,9 +1,11 @@
 use crate::iceberg::ddl::{property, unique_options};
+use crate::iceberg::metastore_catalog::MetastoreCatalog;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
+use crate::metastore::MetaStore;
 use crate::CubeError;
 use async_trait::async_trait;
-use iceberg::io::StorageFactory;
+use iceberg::io::{FileIOBuilder, StorageFactory};
 use iceberg::{Catalog, CatalogBuilder, Runtime};
 use iceberg_catalog_glue::GlueCatalogBuilder;
 use iceberg_catalog_rest::{
@@ -58,14 +60,16 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     });
     let mut properties: BTreeMap<_, _> = unique_options(options)?.into_iter().collect();
     let catalog_type = properties.remove(TYPE_PROPERTY).ok_or_else(|| {
-        CubeError::user("type is required for iceberg source: 'rest' or 'glue'".to_string())
+        CubeError::user(
+            "type is required for iceberg source: 'cubestore', 'rest' or 'glue'".to_string(),
+        )
     })?;
     let required = match catalog_type.as_str() {
         "rest" => "uri",
-        "glue" => "warehouse",
+        "cubestore" | "glue" => "warehouse",
         x => {
             return Err(CubeError::user(format!(
-                "Unsupported iceberg catalog type '{}', expected 'rest' or 'glue'",
+                "Unsupported iceberg catalog type '{}', expected 'cubestore', 'rest' or 'glue'",
                 x
             )))
         }
@@ -75,6 +79,16 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
             "{} is required for iceberg source of type '{}'",
             required, catalog_type
         )));
+    }
+    let has_bad_warehouse = catalog_type == "cubestore"
+        && !properties
+            .get("warehouse")
+            .is_some_and(|w| Url::parse(w).is_ok());
+    if has_bad_warehouse {
+        return Err(CubeError::user(
+            "warehouse of an iceberg source of type 'cubestore' has to be a URL, such as 's3://bucket/path'"
+                .to_string(),
+        ));
     }
     Ok(IcebergCatalogSettings {
         catalog_type,
@@ -232,6 +246,7 @@ struct OpenCatalog {
 
 /// Opens catalogs and keeps them for the queries that follow.
 pub struct IcebergCatalogs {
+    meta_store: Arc<dyn MetaStore>,
     storage: Arc<dyn StorageFactory>,
     host_filter: LocationHostFilter,
     http_client: reqwest_iceberg::Client,
@@ -241,11 +256,13 @@ pub struct IcebergCatalogs {
 
 impl IcebergCatalogs {
     pub fn new(
+        meta_store: Arc<dyn MetaStore>,
         storage: Arc<dyn StorageFactory>,
         host_filter: LocationHostFilter,
         runtime: Runtime,
     ) -> Result<Self, CubeError> {
         Ok(Self {
+            meta_store,
             storage,
             http_client: http_client(&host_filter)?,
             host_filter,
@@ -285,6 +302,19 @@ impl IcebergCatalogs {
         check_source(&self.host_filter, settings)?;
         let properties = settings.properties.clone().into_iter().collect();
         let opened: iceberg::Result<Arc<dyn Catalog>> = match settings.catalog_type.as_str() {
+            "cubestore" => {
+                let warehouse = settings.properties.get("warehouse").map_or("", |w| w);
+                let file_io = FileIOBuilder::new(self.storage.clone())
+                    .with_props(&settings.properties)
+                    .build();
+                Ok(Arc::new(MetastoreCatalog::new(
+                    name.to_string(),
+                    warehouse,
+                    self.meta_store.clone(),
+                    file_io,
+                    self.runtime.clone(),
+                )) as Arc<dyn Catalog>)
+            }
             "rest" => RestCatalogBuilder::default()
                 .with_auth_manager(CheckedAuth::new(
                     self.host_filter.clone(),
@@ -426,6 +456,7 @@ impl reqwest_iceberg::dns::Resolve for PermittedIpResolver {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::queryplanner::test_utils::MetaStoreMock;
     use crate::sql::parser::{CubeStoreParser, Statement};
     use warp::Filter;
 
@@ -593,6 +624,7 @@ mod tests {
             let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
             tokio::spawn(serving);
             let catalogs = IcebergCatalogs::new(
+                Arc::new(MetaStoreMock {}),
                 Arc::new(crate::iceberg::storage::IcebergStorageFactory::new(
                     false,
                     vec!["127.0.0.1".to_string()],
