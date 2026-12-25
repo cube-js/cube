@@ -59,7 +59,7 @@ the statement again with all of its options: they replace the previous ones.
 | Option | Description |
 | --- | --- |
 | `type` | `rest` or `glue`. Required |
-| `uri` | Address of the REST catalog. Required for `rest` |
+| `uri` | Address of the catalog. Required for `rest`. For `glue`, set it only to use an endpoint other than the AWS default |
 | `warehouse` | Warehouse to use. For `glue`, the storage location for tables. Required for `glue` |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
@@ -72,9 +72,9 @@ the statement again with all of its options: they replace the previous ones.
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
 Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
-local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on. Catalogs
-and storage endpoints have to be on hosts that
-[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] allows.
+local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of the
+endpoints you set, such as `uri` and `s3.endpoint`, and of Azure storage accounts.
 
 ## Query tables
 
@@ -110,8 +110,7 @@ SELECT committed_at, operation FROM lake.sales."orders$snapshots"
 ```
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
-structs and maps as JSON. Outside of the Arrow format, it can't return dates
-after April 11, 2262, such as `9999-12-31`. Cast them to `VARCHAR`.
+structs and maps as JSON.
 
 ## Set memory and disk limits
 
@@ -133,6 +132,9 @@ gets slower instead of running the node out of memory. Some queries can still
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.
 - Data files have to be in the Parquet format.
+- A query can fail when it returns a date or timestamp before September 21, 1677
+  or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
+  to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
 
 [link-iceberg]: https://iceberg.apache.org
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts

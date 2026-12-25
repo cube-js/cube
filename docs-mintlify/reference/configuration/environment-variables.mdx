@@ -3752,8 +3752,11 @@ and the file location, regardless of load.
 ### `CUBESTORE_LOCATION_ALLOW_HOSTS`
 
 The hosts that `http://` and `https://` locations in
-`CREATE TABLE ... LOCATION` can point to, and the hosts that catalogs and
-storage endpoints of [Iceberg tables][ref-cubestore-iceberg] can be on:
+`CREATE TABLE ... LOCATION` can point to. For
+[Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
+set in the source or sent by its catalog, and to Azure storage accounts, such as
+`myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
+AWS Glue, Amazon S3 and Google Cloud Storage. An entry can be:
 
 - `*` on its own allows every host.
 - `files.example.com` matches that host on any port.
@@ -4262,7 +4265,9 @@ waits for a planning slot no longer than this.
 
 The memory that one query over pre-aggregations can use on a node for sorts,
 aggregations and joins. Steps that can use the disk continue there when they
-reach it, and other steps fail the query. Without a value there is no limit. For Iceberg tables, set
+reach it, and other steps fail the query. Without a value there is no limit.
+Set it on the router and every worker: each node applies its own value. For
+Iceberg tables, set
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
 
 | Possible values                   | Default  |

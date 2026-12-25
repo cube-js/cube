@@ -102,6 +102,10 @@ pub fn check_endpoints<'a>(
     properties: impl IntoIterator<Item = (&'a String, &'a String)>,
 ) -> Result<(), CubeError> {
     for (name, value) in properties {
+        // An identifier for the token server that is often a URL. Nothing connects to it.
+        if name == "scope" {
+            continue;
+        }
         if name.ends_with("region") || name.ends_with("region_name") {
             check_region(name, value)?;
             continue;
@@ -423,6 +427,7 @@ mod tests {
         check("s3.endpoint", "https://catalog.example.com/v1").unwrap();
         check("s3.endpoint", "catalog.example.com:9000").unwrap();
         check("warehouse", "main").unwrap();
+        check("scope", "https://storage.azure.com/.default").unwrap();
         for denied in [
             "http://other.example.com",
             "HTTP://169.254.169.254/",
