@@ -273,6 +273,8 @@ wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
 reach it before the answer is done.
 
+{/* TODO: video — reordering queued messages by dragging them (GTM-258) */}
+
 The queue starts folded, with the number of queued messages and the next one.
 Click the queue to see all of them. Each message fits on one row, so a long
 message is cut off: point to it to read the whole text.
@@ -301,8 +303,11 @@ see them.
 - **Delete** removes the message from the queue.
 
 With more than one message queued, drag a row by its handle to change the
-order in which the agent gets them. Once the agent takes a queued message,
-editing, moving, or deleting it has no effect.
+order in which the agent gets them. With the keyboard, press Tab to focus the
+handle and Space to pick up the row. Move it with the arrow keys, then press
+Space to drop it or Esc to cancel. The new order stays after you reload the
+page. Once the agent takes a queued message, editing, moving, or deleting it
+has no effect.
 
 If you stop the answer, the queued messages stay in the queue. When you send a
 new message, the agent gets it first and then the queued messages. You can
