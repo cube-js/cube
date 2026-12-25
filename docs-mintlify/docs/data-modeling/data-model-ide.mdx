@@ -6,8 +6,9 @@ description: Edit your data model's YAML and JavaScript files in the browser, fi
 The Semantic Model IDE (the IDE) is where you write the [data model][ref-data-modeling]
 of a deployment as code, in the browser. Use it to edit the YAML and JavaScript files
 of the model, see what fails to compile, try your changes on a Git branch, and review
-them before they reach production. Every data modeling feature is available here. For
-a visual editor of cubes, views and joins, use [Visual Model][ref-visual-model].
+them before they reach production. Every data modeling feature that you write as code
+works here. For a visual editor of cubes, views and joins, use
+[Visual Model][ref-visual-model].
 
 To open the IDE, go to **Model › IDE** in the sidebar.
 
@@ -146,10 +147,11 @@ viewed**. Its card shows only the changes since you viewed it. Click **Show all 
 to see the full diff, and **Show only changes since viewed** to switch back. If the
 version you viewed can't be read, e.g., after a squash, the card shows all changes.
 
-To undo the changes to one file, click **Reset changes** on its card. It's there in
-development mode, when you compare with the parent branch. The file goes back to how it
-is on the parent branch: unsaved edits are dropped, and a file the branch added is
-deleted. If the file has unsaved edits, confirm with **Revert**.
+To undo the changes to one file, click **Reset changes** on its card. The file goes back
+to how it is on the parent branch, the one your branch was created from. You lose its
+unsaved edits, and a file the branch added is deleted. If the file has unsaved edits,
+confirm with **Revert**. The button is there only in development mode, while you compare
+with the parent branch.
 
 To review changes from another page, click **Changes** in the top bar. It opens the same
 view in a dialog.
@@ -171,9 +173,10 @@ The branches in the list are shared: everyone with access to the deployment can 
 edit them. Use them to try changes in Cube without going through your CI/CD process.
 Your personal development branch isn't in the list.
 
-To create a branch from the current one, type a new name in the search field. To start
-from another branch, click **Create branch from…**, enter the **Branch name**, and pick
-the branch under **Create from**.
+To create a branch from the current one, type a new name in the search field and click
+that name in the list. To start from another branch, click **Create branch from…**,
+enter the **Branch name**, and pick the branch under **Create from**. The IDE refuses
+some names that Git allows: see [Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/create-branch-dialog-light.png" alt="Create branch dialog with the Branch name and Create from fields" />
@@ -264,16 +267,18 @@ result in the [**Changes** view](#reviewing-changes):
 
 ## Limitations
 
-- The IDE accepts only branch names made of Latin letters, digits, `.`, `-`, `_` and
-  `/` that end with a letter, a digit or `_`. You can't create a branch with another
-  name in the IDE, or switch to one from your Git repository, e.g., `fix-orders-`.
-  Rename the branch in your Git repository. This works whether or not you have a local
-  copy of it:
+- The IDE accepts only branch names made of unaccented Latin letters, digits, `.`, `-`,
+  `_` and `/`. A name can't end with `.` or `/`, or consist only of dashes. Git allows
+  more characters, such as `#`, `%`, `+` and `@`. For example, you can't create a branch
+  named `fix-orders#42` in the IDE, or switch to it from your Git repository. Rename the
+  branch in your Git repository. On GitHub, this closes the branch's open pull requests,
+  so open them again from the renamed branch. The commands work whether or not you have a
+  local copy of the branch:
 
   ```bash
   git fetch origin
-  git push origin origin/fix-orders-:refs/heads/fix-orders
-  git push origin --delete fix-orders-
+  git push origin "origin/fix-orders#42:refs/heads/fix-orders-42"
+  git push origin --delete "fix-orders#42"
   ```
 
 [ref-data-modeling]: /docs/data-modeling/overview
