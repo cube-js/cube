@@ -167,6 +167,17 @@ filters and resolve relative dates such as `today` in that
 deployment's default time zone. Pass the same `timezone` on every page of a result, or the
 pages bucket time differently.
 
+`run_query` refuses a `SELECT DISTINCT` over more than 10 columns of a view, because
+deduplicating whole rows is slow in the data source. In `SELECT DISTINCT *`, every measure
+and dimension of the view counts as a column. Rewrite the query for what you need:
+
+- **To list records:** leave out `DISTINCT`, and select the record's key and only the
+  columns you need, with a `LIMIT`.
+- **To list distinct values:** select 10 columns or fewer.
+- **To re-run a saved report's SQL with the same columns:** replace `DISTINCT` with a
+  `GROUP BY` of all of them. The query runs, but it can be slow, because it still
+  deduplicates whole rows.
+
 ### Period comparisons
 
 Pass `periodComparisons` to `run_query` to compare measures with an earlier period, such as
@@ -266,7 +277,7 @@ needs the Explorer role or higher, and a call your role doesn't allow fails.
 | `move_workspace_item` | Moves a folder, workbook or standalone exploration into another folder or to the workspace root. A folder moves with everything in it. | Destructive — prompts |
 | `create_folder` | Creates an empty workspace folder, at the root or inside another folder. | Write |
 | `rename_folder` | Renames a workspace folder. | Destructive — prompts |
-| `delete_folder` | Moves a workspace folder to the [Trash][ref-trash] with everything in it: subfolders, workbooks with their dashboards, and explorations. You can restore the folder whole from the Trash. A folder can't be moved to the Trash when it or its subfolders hold workbooks and your role can't create and edit workbooks, and the error names those workbooks ([Deleting folders][ref-folders-deleting]). | Destructive — prompts |
+| `delete_folder` | Moves a workspace folder to the [Trash][ref-trash] with everything in it: subfolders, workbooks with their dashboards, and explorations. You can restore the folder whole from the Trash. If the folder or its subfolders hold workbooks, your role must be able to create and edit workbooks ([Deleting folders][ref-folders-deleting]). | Destructive — prompts |
 | `update_dashboard` | Saves the whole dashboard layout to the workbook **draft**, replacing every widget. Doesn't go live. Takes the `hash` from `read_workbook` as `expectedHash` and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once. If the rename fails, the draft stays saved and the result carries a warning. | Destructive — prompts |
 | `edit_dashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `read_workbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live, and doesn't refit the height of text widgets: resize those with `update_dashboard`. | Destructive — prompts |
 | `publish_dashboard` | Publishes the current draft to make it live. Publishing an unchanged draft again does nothing. | Destructive — prompts |
@@ -276,13 +287,13 @@ session's deployment. `list_workspace_items` gives the IDs the other tools take:
 `id` is the `folderId`, a workbook's `id` is the `workbookId`, and a standalone
 exploration's `id` is its `reportId`.
 
-When a user pastes a link to a dashboard, an embedded dashboard or a workbook, call
+To start from a link to a dashboard, an embedded dashboard or a workbook, call
 `list_workspace_items` with the link as `url`. It returns the workbook as one `WORKBOOK`
 item, whose `id` is the `workbookId`. If the link points to another deployment, the call
 fails with an error that names that deployment's `deploymentId`. Call
 `list_workspace_items` again with the link and that `deploymentId`, and pass the same
-`deploymentId` to the workbook tools that follow. If the link points to nothing the user
-can open, the call fails.
+`deploymentId` to the workbook tools that follow. If the link points to nothing you can
+open, the call fails.
 
 ### Build a dashboard
 
@@ -519,7 +530,7 @@ always targets the deploy branch.
    merge.
 
 If an edit isn't working out, call `discard_data_model_changes` instead of committing. It
-resets the dev branch only, so it doesn't undo a merge.
+resets the dev branch only.
 
 ## Pre-aggregations
 
