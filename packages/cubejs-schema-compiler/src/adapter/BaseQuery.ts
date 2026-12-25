@@ -6,7 +6,6 @@
  * @license Apache-2.0
  */
 
-import crypto from 'crypto';
 import cronParser from 'cron-parser';
 import inflection from 'inflection';
 import moment from 'moment-timezone';
@@ -30,6 +29,7 @@ import {
   watermarkParamGroup,
   WatermarkScope,
   WATERMARK_PARAM_PREFIX,
+  createKeyHash,
 } from '@cubejs-backend/shared';
 
 import type { LRUCache } from 'lru-cache';
@@ -5996,7 +5996,7 @@ export class BaseQuery {
     const query = this.newSubQueryForCube(group.cube, { rowLimit: null, offset: null, preAggregationQuery: true, contextSymbols });
     const members = this.cubeEvaluator.refreshGroupMembers(groupPath)
       .map(({ cube, preAggregationName }) => query.preAggregations.refreshGroupMemberStructure(cube, preAggregationName));
-    return crypto.createHash('md5')
+    return createKeyHash()
       .update(JSON.stringify([query.refreshGroupInvalidateKeyQueries(groupPath), members]))
       .digest('hex');
   }

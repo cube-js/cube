@@ -1,5 +1,4 @@
 import { AsyncLocalStorage } from 'async_hooks';
-import crypto from 'crypto';
 import vm from 'vm';
 import fs from 'fs';
 import path from 'path';
@@ -7,7 +6,7 @@ import syntaxCheck from 'syntax-error';
 import R from 'ramda';
 import { LRUCache } from 'lru-cache';
 
-import { FileContent, isNativeSupported, SchemaFileRepository } from '@cubejs-backend/shared';
+import { FileContent, isNativeSupported, SchemaFileRepository, createKeyHash } from '@cubejs-backend/shared';
 import { NativeInstance, newModelContext, PythonCtx } from '@cubejs-backend/native';
 import type { ModelContext } from '@cubejs-backend/native';
 import { UserError } from './UserError';
@@ -821,7 +820,7 @@ export abstract class AbstractDataSchemaCompiler {
       return '';
     }
 
-    const hash = crypto.createHash('md5');
+    const hash = createKeyHash();
 
     for (const f of macroFiles) {
       hash.update(f.fileName);
@@ -935,7 +934,7 @@ export abstract class AbstractDataSchemaCompiler {
   ): Promise<(FileContent | undefined)> {
     // The YAML to JS output only depends on the content: YAML is transpiled once, in the
     // first phase, before any cube symbols are known. So the key is safe to share between apps.
-    const cacheKey = crypto.createHash('md5').update(file.content).digest('hex');
+    const cacheKey = createKeyHash().update(file.content).digest('hex');
 
     if (this.compiledYamlCache.has(cacheKey)) {
       const content = this.compiledYamlCache.get(cacheKey)!;
@@ -958,7 +957,7 @@ export abstract class AbstractDataSchemaCompiler {
     errorsReport: ErrorReporter,
     options: TranspileOptions
   ): Promise<(FileContent | undefined)> {
-    const cacheKey = crypto.createHash('md5')
+    const cacheKey = createKeyHash()
       .update(file.content)
       .update('\0')
       .update(options.jinjaMacrosFingerprint || '')
@@ -1055,7 +1054,7 @@ export abstract class AbstractDataSchemaCompiler {
 
   protected getJsScript(file: FileContent): vm.Script {
     // The script carries its file name (stack traces), and the cache may be shared between apps
-    const cacheKey = crypto.createHash('md5')
+    const cacheKey = createKeyHash()
       .update(file.fileName)
       .update('\0')
       .update(file.content)
@@ -1072,7 +1071,7 @@ export abstract class AbstractDataSchemaCompiler {
 
   protected getSharedJsScript(file: FileContent): vm.Script {
     // Not the source getJsScript compiles (the wrapper), hence the prefix
-    const cacheKey = `shared:${crypto.createHash('md5')
+    const cacheKey = `shared:${createKeyHash()
       .update(file.fileName)
       .update('\0')
       .update(file.content)
