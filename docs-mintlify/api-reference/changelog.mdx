@@ -9,6 +9,27 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-25" description="v0.42.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - [`GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff`](/api-reference/data-model/compare-a-branchs-compiled-data-model-with-productions): compares a branch's compiled data model with production's. It lists the cubes, views, measures, dimensions and segments the branch adds, modifies and deletes, each with its resolved definition. New schemas: `SemanticDiffResponse`, `SemanticDiffDefinition`, `SemanticDiffDefinitionType`, `SemanticDiffModification`, `SemanticDiffModificationType`.
+    - Pass either `branchName`, or `devMode=true` for the caller's active dev-mode branch.
+    - Only what Cube's metadata reports is compared, so a change to `access_policy`, `data_source` or `sql_table` alone, among others, isn't listed.
+    - It answers `422` when the branch or production doesn't compile or its API didn't come up.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge`](/api-reference/change-requests/cancel-a-change-request-merge): stops a change request merge that waits for the request to compile, or clears one that failed. It answers `409` with `code: "change_request_merging"` when the request is already being merged.
+  - `pendingMerge` on `ChangeRequestDetailResponse`: the merge that waits until the request compiles with the deploy branch in it, or why the last one failed, in `status`, `failureCode` and `failureMessage`. New schemas: `ChangeRequestPendingMergeResponse`, `ChangeRequestPendingMergeResponseFailureCode`, `ChangeRequestPendingMergeResponseStatus`.
+  - `secret` on `EnvVariableItem`: send `secret: true` with a value to [`PUT /api/v1/deployments/{deploymentId}/env-vars`](/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database) to mark a variable as a secret. Its value is then returned as `[ENCRYPTED]`, whatever the variable's name. A secret can't be unmarked, only replaced or deleted. Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and `CUBEJS_DATASOURCES`, can't be secrets and answer `400`.
+  - [`GET /api/v1/dashboard-themes/`](/api-reference/dashboard-themes/list-dashboard-themes): lists the account's saved dashboard themes. An embed session needs Creator Mode, and gets the themes without their names. New schemas: `DashboardThemeResponse`, `DashboardThemesListResponse`.
+  - [`GET /api/v1/chart-palettes/`](/api-reference/chart-palettes/list-chart-palettes): lists the account's chart palettes. An embed session gets them without their names. New schemas: `ChartPaletteResponse`, `ChartPaletteResponsePaletteType`, `ChartPalettesListResponse`.
+  - `needsReconnect` on `UserOAuthToken`: whether the connection no longer works and only the user can restore it by connecting again.
+
+  ### Changed
+
+  - **BREAKING:** [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request) no longer merges a request at once when the deploy branch has changes the request lacks. It answers with the request still `open` and a `pendingMerge`. Cube merges the deploy branch into the request's branch, compiles the result, and merges the request only if it compiles. Read the change request again to follow the merge. Nothing changes for a deploy branch that accepts changes only through a pull request.
+  - `approve-and-merge` answers `400` with `code: "change_request_not_compiling"` when the revision doesn't compile. Before, the error had no `code`.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close`](/api-reference/change-requests/close-a-change-request) cancels a merge that waits for the request to compile, and answers `409` with `code: "change_request_merging"` when the request is already being merged.
+</Update>
+
 <Update label="2026-12-24" description="v0.41.0" tags={["Added","Changed"]}>
   ### Added
 
