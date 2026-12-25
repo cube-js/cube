@@ -87,9 +87,9 @@ dashboard, a workbook, and Explore, but not in an
 
 Ask any question your semantic model can answer, such as "What was revenue by
 region last quarter?" The agent queries with the access rules of your
-[security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context),
+[security context](/docs/explore-analyze/workbooks/security-context#applying-a-security-context),
 including an override that a developer or admin applied, and you can
-[ask it to use a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context).
+[ask it to use a given security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
 
 You can also ask the agent to:
 
@@ -192,7 +192,8 @@ the configuration doesn't use queries certified this way.
 
 Point to a finished answer to see **Copy**, 👍 and 👎 under it. On touch
 screens, they're always visible. Your own messages have **Copy** too. If you
-stopped an answer, click **Continue** under it to let the agent finish.
+[stopped an answer](#queued-messages), click **Continue** under it to let the
+agent finish.
 
 <Frame>
   <img
@@ -273,6 +274,10 @@ wait in a queue above the message input. The agent takes the queued messages
 after its next tool call, or when it finishes the answer, so a correction can
 reach it before the answer is done.
 
+To send a new message right away instead of queueing it, press ⌘Enter on macOS
+or Ctrl+Enter on Windows and Linux. This stops the current answer. The agent
+gets the new message first and then the queued messages.
+
 The queue starts folded, with the number of queued messages and the next one.
 Click the queue to see all of them. Each message fits on one row, so a long
 message is cut off: point to it to read the whole text.
@@ -304,9 +309,13 @@ With more than one message queued, drag a row by its handle to change the
 order in which the agent gets them. Once the agent takes a queued message,
 editing, moving, or deleting it has no effect.
 
-If you stop the answer, the queued messages stay in the queue. When you send a
-new message, the agent gets it first and then the queued messages. You can
-also click **Send now** on a queued message.
+To stop the answer without sending a message, click **Stop**, which takes the
+place of the send button while the message input is empty. The queued messages
+stay in the queue. The agent takes them after the next message you send, or you
+can click **Send now** on one of them.
+
+A chat can have up to 50 queued messages. If there's no room for another one,
+wait for the agent to take the queued messages, or delete some.
 
 ## Context usage
 
