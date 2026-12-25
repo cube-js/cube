@@ -5,8 +5,8 @@ description: Invite people to your Cube account, give them roles, see Cube as on
 
 As an admin, you manage who can use your Cube account on the **Admin → Users**
 page. You invite people, give each of them a role that decides what they can
-do, hand their content to someone else, and deactivate or delete their accounts
-when they no longer need access. Only admins can open this page.
+do, hand their content to someone else, and deactivate or delete them when they
+no longer need access. Only admins can open this page.
 
 ## Find a user
 
@@ -219,7 +219,8 @@ Call [Assign a role to a user][ref-api-assign-role] with role `-3`, then
 
 On a user's page, you can change their name, add them to
 [groups][ref-groups], and set their [user attribute][ref-attributes] values,
-which access policies use to decide what data they see.
+which access policies use to decide what data they see. You can't change another
+user's email. To change your own, see [Change your email][ref-change-email].
 
 <Frame>
   <img
@@ -287,8 +288,9 @@ impersonation** to go back to your own account.
   />
 </Frame>
 
-The admin pages are closed to you while you impersonate a user. When [Audit Log][ref-audit-log] is turned on, Cube records
-when you start and stop impersonating.
+The admin pages are closed to you while you impersonate a user. When [Audit
+Log][ref-audit-log] is turned on, Cube records when you start and stop
+impersonating.
 
 ## Hand a user's content to someone else {#transfer-content}
 
@@ -349,7 +351,7 @@ To give a single workbook or saved exploration to someone else instead,
 ## Deactivate and reactivate users {#deactivating-and-reactivating-users}
 
 Deactivate a user when they leave your team or no longer need access. They
-can't sign in, and their open sessions end right away. Their account stays, so
+can't sign in, and their open sessions end right away. Cube keeps the user, so
 you can give access back later. A deactivated user stops counting as a
 [seat][ref-seats] from the next day.
 
@@ -426,15 +428,13 @@ call [Apply an action to many users][ref-api-bulk].
 
 ## Delete users {#deleting-users}
 
-Deleting a user removes their account. Their content either moves to
-a new owner or stays without one:
+Delete a user who will never need access again. Their content either moves to a
+new owner or stays without one:
 
 - **New owner:** the user's workbooks, saved explorations, schedules and
   folders move as they do when you
   [hand them to someone else](#transfer-content), Trash included. You're the
-  default new owner. You pick a new owner only when you delete one user in
-  Cube. Deleting several users at once or from a script leaves their content
-  without an owner. To avoid that, hand it to someone else first.
+  default new owner.
 - **Leave without an owner:** nothing moves. The user's workbooks, saved
   explorations and folders stay without an owner, and their schedules stop.
   You can [assign an owner][ref-assign-owner] to a workbook or a saved
@@ -481,8 +481,9 @@ When the user owns workbooks, saved explorations, schedules or folders, pick a
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d76a1ebc-c970-43fa-9a25-e82c56c2db43/-/format/auto/-/quality/smart/user-content-delete-dark.png" alt="Delete user dialog with what moves to the new owner, the New owner picker and the Yes, delete this user button" />
 </Frame>
 
-To delete several users, [select them](#act-on-several-users-at-once). To
-delete a user from a script:
+To delete several users, [select them](#act-on-several-users-at-once). You can
+also delete a user from a script. Both leave the users' content without an
+owner, so [hand it to someone else](#transfer-content) first to keep it managed.
 
 <Tabs>
   <Tab title="CLI">
@@ -522,6 +523,7 @@ of the SAML section.
 - Inviting several people at once adds them without sending invitation emails.
   Send each of them their link with **Resend invitation**.
 
+[ref-change-email]: /docs/preferences#change-your-email
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
