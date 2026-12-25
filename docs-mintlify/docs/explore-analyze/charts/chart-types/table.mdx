@@ -44,7 +44,7 @@ table, the configuration panel has three tabs:
   allowFullScreen
 />
 
-Values show in the number format set with **Format** in the **Results** table; see
+Values show in the number format set with **Format** in a column's menu in the **Results** table; see
 [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
 
 ## Showing and hiding columns
@@ -247,16 +247,16 @@ details and limitations.
 ## Pagination
 
 To page through a long table instead of scrolling it, turn on the **Pagination** toggle
-in the **Style** tab. It's off by default. With it on, the table shows 50 rows per page and
-a footer with the row count, a page size picker (**20**, **50** or **100** rows per page)
+in the **Style** tab. It's off by default. With it on, the table shows 50 rows per page under
+a bar with the row count, a page size picker (**20**, **50** or **100** rows per page)
 and a page picker, such as **Page 3 of 49**. A page size you pick isn't saved, so the table
 goes back to 50 rows per page when it reloads. Touch screens show no page size picker.
 
 {/* TODO: video — paging past the row limit in table charts (GTM-370) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-light.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/69d8d07c-eace-493b-a91d-35f84250f8c8/-/format/auto/-/quality/smart/pagination-bar-light.png" alt="Paged table chart with the bar above its rows showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4bdd8909-ce09-47f4-9cca-e47b117ac3da/-/format/auto/-/quality/smart/pagination-bar-dark.png" alt="Paged table chart with the bar above its rows showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
 </Frame>
 
 To see rows past the query's row limit, press **Next** on the last page. The table fetches
@@ -267,11 +267,11 @@ rows fetched so far, and the page picker shows no total, such as **Page 20**. So
 stop at the row limit; see [Limitations](#limitations).
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
-[pivot](#pivots), has a simpler pager instead: a **Page Size** picker, the rows on the
+[pivot](#pivots), has a simpler pager under its rows instead: a **Page Size** picker, the rows on the
 page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, the count
 includes the group headers. The [Vertical records](#pivot-presets) layout puts the
 dimensions in **Columns**, so it has the simpler pager too. A table with **Measures** in
-**Rows** and no dimension in **Columns** keeps the full footer.
+**Rows** and no dimension in **Columns** keeps the full bar.
 
 {/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
 
