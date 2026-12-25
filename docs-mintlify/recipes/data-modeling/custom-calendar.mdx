@@ -1,6 +1,6 @@
 ---
 title: Implementing custom calendars
-description: Model a 4-5-4 retail calendar as a calendar cube, so that queries group by retail weeks, months, quarters and years and compare each period with the same weeks last year.
+description: Model a 4-5-4 retail calendar as a calendar cube, so that queries group by retail weeks, months, quarters and years and compare each period with the same weekdays 52 weeks earlier.
 ---
 
 A _custom calendar_ divides the year into periods that don't line up with the
@@ -18,8 +18,8 @@ same month a year earlier. Every five or six years, the retail year has 53 weeks
 and its last month has five weeks instead of four.
 
 You want reports to group orders by the retail month, quarter or year in which
-they were created or completed, and to compare each period with the same weeks
-last year. A retail month has four or five weeks, so no regular interval
+they were created or completed, and to compare each period with the same weekdays
+52 weeks earlier. A retail month has four or five weeks, so no regular interval
 reproduces it. The periods come from a calendar table that says, for every date,
 which retail period it belongs to.
 
@@ -67,9 +67,10 @@ numbers.
 ### Calendar cube
 
 Set [`calendar`][ref-cubes-calendar] to `true` on the cube over the calendar table,
-and make `date` its [primary key][ref-primary-key]. On `date`, the
-[granularities][ref-calendar-cubes-granularities] `week`, `month`, `quarter` and
-`year` read the start of each period from the table, and a [time
+and make `date` its [primary key][ref-primary-key]. A primary key isn't
+[public][ref-public] by default, so set `public: true` to let people query it. On
+`date`, the [granularities][ref-calendar-cubes-granularities] `week`, `month`,
+`quarter` and `year` read the start of each period from the table, and a [time
 shift][ref-calendar-cubes-time-shifts] reads the same weekday last year from
 `date_prev_year`:
 
@@ -86,6 +87,7 @@ cubes:
         sql: date_value
         type: time
         primary_key: true
+        public: true
 
         granularities:
           - name: week
@@ -116,6 +118,7 @@ cube(`retail_calendar`, {
       sql: `date_value`,
       type: `time`,
       primary_key: true,
+      public: true,
 
       granularities: {
         week: { sql: `${CUBE}.retail_week_begins` },
@@ -324,8 +327,8 @@ cube(`orders`, {
 
 ## Query
 
-Count orders by the retail month of their creation date, next to the same weeks
-last year. In the REST (JSON) API, send the query to the
+Count orders by the retail month of their creation date, next to the orders from
+52 weeks earlier. In the REST (JSON) API, send the query to the
 [`/v1/load` endpoint][ref-load]:
 
 ```json
@@ -366,6 +369,10 @@ Each row of the first query is a retail month, named by its first day:
 | 2024-03-03 | 6 | 1 |
 | 2024-04-07 | 5 | 1 |
 
+Retail year 2023 has 53 weeks, so each month is compared with dates one week later in
+that year's calendar. The month that starts on 2024-02-04 is compared with 2023-02-05
+to 2023-03-04, weeks 2 to 5 of retail year 2023.
+
 The same query by `week`, `quarter` or `year` returns retail weeks, quarters or
 years. Grouped by `orders.created_at` instead, the same orders fall into Gregorian
 months: 2 in February, 5 in March, 6 in April and 1 in May.
@@ -402,6 +409,7 @@ month:
 [ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
 [ref-cubes-calendar]: /reference/data-modeling/cube#calendar
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
+[ref-public]: /reference/data-modeling/dimensions#public
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
 [ref-join-alias]: /reference/data-modeling/joins#alias
