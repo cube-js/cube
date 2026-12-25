@@ -2570,6 +2570,52 @@ mod tests {
         Ok(())
     }
 
+    /// Fails the second snapshot and checks when `run_upload` attempts the next one.
+    async fn check_later_snapshot_retry(
+        name: &str,
+        snapshot_interval: u64,
+    ) -> Result<(), CubeError> {
+        let config = Config::test(name).update_config(|mut c| {
+            c.meta_store_log_upload_interval = 1;
+            c.meta_store_snapshot_interval = snapshot_interval;
+            c
+        });
+        let dirs = UploadTestDirs::new(name);
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first".to_string()).await;
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        remote_fs.set_fault(Fault::SnapshotFile);
+        write_test_data(&store, "second".to_string()).await;
+        assert!(store.upload_check_point().await.is_err());
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
+
+        remote_fs.set_fault(Fault::None);
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 3);
+
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn test_later_snapshot_retry_before_interval() -> Result<(), CubeError> {
+        check_later_snapshot_retry("later_snapshot_retry_before_interval", 300).await
+    }
+
+    #[tokio::test]
+    async fn test_later_snapshot_retry_after_interval() -> Result<(), CubeError> {
+        // The interval has passed by the time of the failure, and the retry still has to wait.
+        check_later_snapshot_retry("later_snapshot_retry_after_interval", 1).await
+    }
+
     #[tokio::test]
     async fn test_logs_after_current_reported_as_failed() -> Result<(), CubeError> {
         let config = Config::test("current_reported_as_failed");
