@@ -5,9 +5,12 @@ description: Run a saved agent workflow from chat with a skill button, the slash
 
 Skills are named workflows that your team saves for the agent. You can run one
 wherever you work with the agent, in [Analytics Chat](/docs/explore-analyze/analytics-chat),
-workbooks, dashboards, and the IDE, instead of typing the same multi-step
-request every time. For example, a **Weekly revenue report** skill can total
-revenue, break it down by region, and call out week-over-week trends.
+workbooks, dashboards, [Explore](/docs/explore-analyze/explore), the IDE, and the
+[Microsoft Excel](/docs/integrations/microsoft-excel#chat) and
+[Google Sheets](/docs/integrations/google-sheets#chat) add-ins, instead of typing
+the same multi-step request every time. For example, a **Weekly revenue report**
+skill can total revenue, break it down by region, and call out week-over-week
+trends.
 
 Your data team writes most skills in the semantic model, and Cube adds a few
 built-in ones, such as **Build a dashboard**. Anyone who can use the chat can
@@ -15,10 +18,18 @@ run skills, including the **Explorer** and **Viewer**
 [roles](/admin/users-and-permissions/roles-and-permissions). To write a skill,
 see [Skills](/admin/ai/skills).
 
-These skills are not the [Cube agent skills](/docs/integrations/agent-skills)
-for coding agents that use the Cube MCP server and CLI, and not the
-[Cube connector](/docs/integrations/mcp-server) for Claude and other MCP
-clients.
+You can also run these skills by asking for them through the
+[Cube connector](/docs/integrations/mcp-server) in Claude and other MCP clients.
+In the add-ins and through the connector, the agent leaves
+[some steps](/admin/ai/skills#how-skills-are-surfaced), such as building a
+dashboard, for you to do in Cube. From an MCP client, you can also do them with
+the MCP server's
+[dashboard](/docs/integrations/mcp-server/tools#dashboard-authoring) and
+[data model](/docs/integrations/mcp-server/tools#data-model-editing) tools.
+
+These skills are different from the
+[Cube agent skills](/docs/integrations/agent-skills), which are for coding
+agents that use the Cube MCP server and CLI.
 
 ## Running a skill
 
@@ -35,8 +46,8 @@ command turns into the same chip.
 
 On a new chat in Analytics Chat, each skill your team wrote has a button
 under the message input, labeled with the skill's title. Hover over a button
-to read what the skill does, and click it to pick the skill. Built-in skills have no buttons;
-pick them from a menu.
+to read what the skill does, and click it to pick the skill. Built-in skills
+have no buttons; pick them from a menu.
 
 <Frame>
   <img
@@ -55,13 +66,19 @@ pick them from a menu.
 
 Type `/` in the message input, at the start or after a space, to open the
 list of skills with their titles and commands. Keep typing to filter it, and
-pick a skill with the pointer, or with the arrow keys and Tab. If the agent has
-skills, you see **Type / for skills or @ to add context** in the empty message
-input.
+pick a skill with the pointer, or with the arrow keys and Enter or Tab.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-light.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/skills/slash-menu-dark.png" alt="The slash menu in Analytics Chat listing available agent skills, each with its title and slash command" />
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/e824fdfd-d6bf-4057-9ba6-529ebb66ad96/-/format/auto/-/quality/smart/slash-menu-light.png"
+    alt="Slash menu above the message input, listing skills with an icon, a title and a command"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/0f9c2464-dcd1-45de-a204-3a2590988a41/-/format/auto/-/quality/smart/slash-menu-dark.png"
+    alt="Slash menu above the message input, listing skills with an icon, a title and a command"
+  />
 </Frame>
 
 ### The + menu
@@ -69,7 +86,18 @@ input.
 Click **+** in the message input and point to **Skills** to see every skill
 with its title and command, then click one. The skill goes in at the cursor.
 
-{/* TODO: screenshot — the + menu of the message input with the Skills submenu open, listing skills with their titles and commands */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/8ca12713-be27-4e21-8ad7-fe6598b93b62/-/format/auto/-/quality/smart/skills-plus-menu-light.png"
+    alt="The + menu of the message input with the Skills submenu open, listing skills with their titles and commands"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e7bc53bc-0fa0-417c-91a3-cc6ccf26cf66/-/format/auto/-/quality/smart/skills-plus-menu-dark.png"
+    alt="The + menu of the message input with the Skills submenu open, listing skills with their titles and commands"
+  />
+</Frame>
 
 ### Asking for it
 
@@ -80,8 +108,8 @@ skill.
 
 ## Adding details before you run {#adding-context-before-you-run}
 
-Type any details after the skill, then send the message. The agent runs the
-skill with what you added:
+Type any details after the skill, then press Enter to send the message. The
+agent runs the skill with what you added:
 
 ```text
 /weekly-revenue-report for EMEA, last 6 weeks
@@ -103,8 +131,3 @@ after the chip: the chip turns back into `/weekly-revenue-report`.
     alt="Message input with the Weekly revenue report skill chip followed by added details"
   />
 </Frame>
-
-## Limitations
-
-- In the slash menu, Enter sends the message instead of picking the highlighted
-  skill. Press Tab instead.
