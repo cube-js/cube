@@ -375,13 +375,25 @@ The timeout also applies to:
 
 - the data that [Python analysis](/docs/explore-analyze/workbooks/python-analysis)
   in chat loads. Without the property, it gets 120 seconds and no retry.
-- SQL that an MCP client runs with the [MCP server](/docs/integrations/mcp-server)'s
-  `run_query` tool. Without the property, it gets 300 seconds. `run_query` uses
-  the timeout of the agent
+- the queries that an MCP client runs through the
+  [MCP server](/docs/integrations/mcp-server): SQL from `run_query`, each page
+  that `load_query_results` loads, and the
+  [**CSV** download](/docs/integrations/mcp-server/tools#downloads-in-the-views)
+  of a chart that `visualize` shows. Without the property, they get 300
+  seconds. They use the timeout of the agent
   [pinned for the session](/docs/integrations/mcp-server/tools#pin-an-agent-for-the-session),
   or else of the deployment's
   [default agent or Auto](/admin/ai/multi-agent#default-agent-and-auto). The
   root of `agents/config.yml` configures Auto.
+- [**Load all results**](/docs/explore-analyze/analytics-chat#reading-a-query-result)
+  on an Analytics Chat result that has a period comparison or
+  [SQL parameters](/docs/explore-analyze/workbooks/sql-parameters). Cube then
+  runs the query again on the server. Without the property, it gets 300
+  seconds.
+
+The deployment's [query timeout](/docs/data-modeling/configuration#query-timeout),
+10 minutes by default, also limits each query to the data source, so the lower
+of the two applies.
 
 In a [multi-agent setup](/admin/ai/multi-agent#agents), set the property on
 each agent. Auto then has none and gets the defaults above.
