@@ -48,7 +48,7 @@ cube deploy DEPLOYMENT_ID --directory ./my-cube-project -m "Initial deploy"
 ```
 
 The first command switches the deployment to [deploy with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
-so that production builds come only from `cube deploy`. `cube deploy` uploads the files that
+so that Cube builds production only from what you upload. `cube deploy` uploads the files that
 changed, removes the deployment's files that your directory doesn't have, and starts one build.
 
 </Step>
@@ -76,13 +76,15 @@ Use the token with the deployment's [REST (JSON) API](/reference/core-data-apis/
 </Steps>
 
 In CI, run `cube deploy` and `build-status --wait`, and the `deploymentStatus` wait if the job
-queries the new build. Authenticate with an [API key](/admin/account-billing/api-keys) (see
-[Log in](/reference/cli#log-in)).
+queries the new build. Pass the deploy branch to `build-status` with `--branch`: without it, the
+command reports the branch that the API key's owner is on in development mode. Authenticate with an [API key](/admin/account-billing/api-keys) (see
+[Log in](/reference/cli#log-in)). For a GitHub Actions workflow that deploys every push to a branch, see
+[Deploy from GitHub Actions](/admin/deployment/continuous-deployment#deploy-from-github-actions).
 
 ## Import a project from GitHub
 
 Connect a deployment to a GitHub repository instead of uploading files. First link your GitHub
-account and install the Cube GitHub App: `cube github status` prints the URLs to open in your
+account and install the Cube Cloud GitHub App: `cube github status` prints the URLs to open in your
 browser. Then find the installation, the repository and the branch, and connect them:
 
 ```bash
@@ -419,7 +421,7 @@ ID   NAME                 TITLE                     PROVIDER
 ### `github status` {#github-status}
 
 Shows whether your GitHub account is linked to Cube. Its `linkUrl` links your account and its
-`settingsUrl` installs the Cube GitHub App; open them in your browser to finish the setup.
+`settingsUrl` installs the Cube Cloud GitHub App; open them in your browser to finish the setup.
 
 ```bash
 cube github status
@@ -427,7 +429,7 @@ cube github status
 
 ### `github installations` {#github-installations}
 
-Lists the GitHub accounts and organizations where you installed the Cube GitHub App, with their
+Lists the GitHub accounts and organizations where you installed the Cube Cloud GitHub App, with their
 installation ids.
 
 ```bash

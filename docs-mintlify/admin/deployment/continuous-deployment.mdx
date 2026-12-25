@@ -139,9 +139,9 @@ Cube clones the repository and sets up a webhook on it. In **Deploy with Git**
 mode, it then starts a production build; a successful connection doesn't mean
 that build has finished.
 
-If GitHub branch protection or a ruleset requires pull requests on the
-production branch and the Cube Cloud GitHub App can't bypass it, development
-mode can't publish to it directly. Open a pull request in GitHub instead. See
+Development mode can't publish to a production branch that requires pull
+requests in GitHub, unless the Cube Cloud GitHub App can bypass the rule. Open a
+pull request in GitHub instead. See
 [Commit, merge or publish
 changes](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
 
@@ -172,13 +172,9 @@ In **Connect to GitHub**, choose **Create new one** to create a repository under
 the selected GitHub account. Cube pushes the deployment's current data model to
 it; creating a repository doesn't generate a data model.
 
-<Warning>
-
 Cube creates an organization repository through the app installation and
 doesn't add you as a collaborator. If you can't find or open it, ask an
 organization owner to grant you or your team access.
-
-</Warning>
 
 ### Project directory
 
@@ -438,27 +434,103 @@ If a pushed change doesn't appear:
   still missing, [contact support][ref-support] with the deployment, branch,
   commit SHA and webhook delivery result.
 
-For a repository connected over SSH or HTTP, Cube syncs each branch at most
-once every 30 seconds. A push that arrives less than 30 seconds after the
-branch's last sync doesn't start a build. Once those 30 seconds have passed,
-redeliver the webhook from the Git host's webhook settings, or [send the
-request yourself][ref-import-ssh-webhooks].
-
 ## Deploy with CLI
 
-In **Deploy with CLI** mode, production builds start only when you or your
-CI/CD pipeline upload the project with the [Cube CLI][ref-cli]. Run this from
-your project directory:
+In **Deploy with CLI** mode, Cube builds production only from the project that
+you or your CI/CD pipeline upload with the [Cube CLI][ref-cli]. Changes to
+settings, such as environment variables or the Cube version, still apply when you
+save them.
+
+{/* TODO: video — deploying with the Cube CLI from Build & deploy (GTM-409) */}
+
+To deploy from your machine, copy the commands from the **Deploy manually with
+CLI** card on the **Build & deploy** page, where your tenant URL and deployment
+ID are filled in. Run them from your project directory:
 
 ```bash
+curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
+cube login --url https://TENANT.cubecloud.dev
 cube deploy DEPLOYMENT_ID --directory .
 ```
 
-Run `cube deployments list` to find the deployment ID. In CI, authenticate with
-an [API key][ref-api-keys]: set the `CUBE_API_URL` and `CUBE_API_KEY`
-environment variables, or run
-`cube login --api-key YOUR_API_KEY --url https://TENANT.cubecloud.dev`. See
-[authentication][ref-cli-auth] for details.
+The first command installs the CLI on Linux and macOS. For Windows, see
+[Installation][ref-cli-install]. After the first time, run
+only the `cube deploy` command.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d2bbf363-abce-4b28-9fdb-47b01c12764c/-/format/auto/-/quality/smart/deploy-manually-with-cli-light.png" alt="Deploy manually with CLI card with the install, login and deploy commands and the GitHub Actions workflow, each with a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/02f3c04a-a972-495a-a7e5-90caf8165ab0/-/format/auto/-/quality/smart/deploy-manually-with-cli-dark.png" alt="Deploy manually with CLI card with the install, login and deploy commands and the GitHub Actions workflow, each with a copy button" />
+</Frame>
+
+### Deploy from GitHub Actions
+
+To deploy each push to a branch, add a workflow to the GitHub repository that
+holds your Cube project. The deployment must be in **Deploy with CLI** mode, and
+you don't need to connect the repository to Cube.
+
+<Steps>
+  <Step title="Create an API key">
+    [Create an API key][ref-create-api-key] and limit it to this deployment. Its
+    owner needs the [**Edit data model**][ref-deployment-actions] permission on
+    the deployment.
+  </Step>
+  <Step title="Save the key as a secret">
+    In the GitHub repository, add the key as an Actions repository secret named
+    `CUBE_API_KEY`.
+  </Step>
+  <Step title="Add the workflow">
+    Copy the workflow from the **Deploy manually with CLI** card, where
+    `TENANT` and `DEPLOYMENT_ID` are filled in, to `.github/workflows/deploy.yml`.
+    Under `branches`, set the branch you deploy from. If the Cube project is in a
+    folder of the repository, pass that folder to `--directory`, such as
+    `--directory analytics`.
+
+    ```yaml
+    name: Deploy to Cube
+    on:
+      push:
+        branches:
+          - main # the branch you deploy from
+    jobs:
+      deploy:
+        runs-on: ubuntu-latest
+        timeout-minutes: 30
+        steps:
+          - uses: actions/checkout@v5
+          - name: Install the Cube CLI
+            run: curl -fsSL https://raw.githubusercontent.com/cube-js/cube/master/install-cli.sh | sh
+            env:
+              GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          - name: Deploy to Cube
+            run: cube deploy DEPLOYMENT_ID --directory .
+            env:
+              CUBE_API_URL: https://TENANT.cubecloud.dev
+              CUBE_API_KEY: ${{ secrets.CUBE_API_KEY }}
+    ```
+  </Step>
+</Steps>
+
+The job succeeds once the project is uploaded and the build has started. To make
+it fail when the build fails, replace the `run` line of the **Deploy to Cube**
+step with this:
+
+```yaml
+run: |
+  cube deploy DEPLOYMENT_ID --directory .
+  cube deployments build-status DEPLOYMENT_ID --branch PRODUCTION_BRANCH --wait
+```
+
+`PRODUCTION_BRANCH` is the deployment's production branch in Cube, which can
+differ from the branch you push to. `cube deployments settings DEPLOYMENT_ID`
+prints it as `deployBranchName`. See [`build-status`][ref-cli-build-status] for
+the other options.
+
+### Deploy from another CI/CD system {#deploy-from-another-ci-cd-system}
+
+In the job, set the `CUBE_API_URL` and `CUBE_API_KEY` environment variables, as
+in the GitHub Actions workflow, [install the CLI][ref-cli-install] and run
+`cube deploy DEPLOYMENT_ID --directory .`. See [Log in][ref-cli-auth] for other
+ways to authenticate.
 
 ### Connect a repository to a CLI deployment {#connecting-github-on-a-cli-deployment}
 
@@ -480,18 +552,31 @@ from Cube. None of this builds or redeploys production:
 - Merging into the production branch updates that branch in Cube, but doesn't
   rebuild the [production environment][ref-environments-prod].
 - The next `cube deploy` builds from your local project. To ship changes made in
-  Cube, pull them into that project first.
+  Cube, copy them into that project first: pull them from the connected
+  repository, or print each file with [`cube data-model get`][ref-cli-data-model].
 
 To make changes made in Cube reach production automatically, switch to
 **Deploy with Git** instead.
 
+## Limitations
+
+- For a repository connected over SSH or HTTP, Cube syncs each branch at most
+  once every 30 seconds. A push that arrives less than 30 seconds after the
+  branch's last sync doesn't start a build. Once those 30 seconds have passed,
+  redeliver the webhook from the Git host's webhook settings, or [send the
+  request yourself][ref-import-ssh-webhooks].
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-cli]: /reference/cli
 [ref-cli-auth]: /reference/cli#log-in
+[ref-cli-install]: /reference/cli#installation
+[ref-cli-data-model]: /reference/cli/data-model#data-model-get
+[ref-cli-build-status]: /reference/cli/deployments#deployments-build-status
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-create-api-key]: /admin/account-billing/api-keys#create-an-api-key
+[ref-deployment-actions]: /admin/users-and-permissions/custom-roles#deployment-scoped-actions
 [ref-import-ssh-step]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh#step-3-import-git-repository
 [ref-import-gitlab-step]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh#step-3-import-git-repository
 [ref-import-bitbucket-step]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh#step-3-import-git-repository
