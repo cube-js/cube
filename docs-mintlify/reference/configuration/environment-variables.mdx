@@ -3809,9 +3809,9 @@ don't use HTTP proxies from the environment.
 
 The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
 Cube Store can't check what a host name of an Iceberg storage endpoint or an
-AWS Glue endpoint resolves to. If you set such an endpoint, list its host by
-name in [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts):
-`*` is not enough.
+AWS Glue endpoint resolves to. List the host of each such endpoint by name in
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
+source sets the endpoint or its catalog sends it: `*` is not enough.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4325,8 +4325,9 @@ out of memory. A query that needs more fails.
 
 The memory that all Iceberg queries on a node can use together for sorts,
 aggregations, joins and results. Queries that reach it continue on disk. A
-query fails if a step can't use the disk, if its result alone doesn't fit, or
-if it needs more disk space than
+query fails if a step can't use the disk, if its result doesn't fit in the
+memory that running Iceberg queries leave free, or if it needs more disk space
+than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 

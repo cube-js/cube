@@ -93,10 +93,6 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
 }
 
 /// Refuses endpoints that the location allowlist does not cover.
-///
-/// Clients of object storage and Glue resolve hosts on their own, so the addresses behind a name
-/// can't be checked. When private addresses are denied, these clients may only go to hosts that
-/// the operator listed by name.
 pub fn check_endpoints<'a>(
     filter: &LocationHostFilter,
     properties: impl IntoIterator<Item = (&'a String, &'a String)>,
@@ -127,7 +123,8 @@ pub fn check_endpoints<'a>(
     Ok(())
 }
 
-/// Checks a URL whose host is resolved out of this node's control.
+/// Checks a URL for the clients of object storage and Glue. They resolve hosts on their own, so
+/// when private addresses are denied they may only go to hosts that are listed by name.
 pub fn check_unresolved_host(
     filter: &LocationHostFilter,
     name: &str,

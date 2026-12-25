@@ -54,7 +54,8 @@ use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
-const DEFAULT_CATALOG: &str = "cubestore";
+/// Holds inline tables. Not a name that anyone would give to a source.
+const DEFAULT_CATALOG: &str = "(inline)";
 const DEFAULT_SCHEMA: &str = "inline";
 
 /// Batches that wait for the consumer before a query stops producing more.

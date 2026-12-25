@@ -213,8 +213,9 @@ pub async fn iceberg_pruning(service: Box<dyn SqlClient>) -> TestResult {
     ] {
         let plan = plan(service, &format!("{} WHERE {}", sql, filter)).await;
         if files == 0 {
+            // The scan is gone from the plan or has nothing to read.
             assert!(
-                !plan.contains("files=1") && !plan.contains("files=3"),
+                !plan.contains("files=") || plan.contains("files=0,"),
                 "{}",
                 plan
             );
@@ -459,6 +460,10 @@ pub async fn iceberg_sources(service: Box<dyn SqlClient>) -> TestResult {
         .await;
     second.create_source(service, "lake").await;
     assert_eq!(query(service, count).await, rows(&[5]));
+
+    first.create_source(service, "cubestore").await;
+    let both = "SELECT count(*) FROM cubestore.db.orders JOIN lake.db.orders ON cubestore.db.orders.id = lake.db.orders.id";
+    assert_eq!(query(service, both).await, rows(&[4]));
 
     let created = service
         .exec_query(
