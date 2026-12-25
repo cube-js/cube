@@ -319,10 +319,20 @@ views embedded via the React Embed SDK, [Cube for Sheets][ref-sheets] and
 When the view is selected, these filters are added as regular filters that
 data consumers can change or remove.
 
-Unlike [`default_filters`](#default_filters), which apply to every query
-against the view, `default_ui_filters` don't apply to queries through APIs or
-other visualization tools. These filters apply to new queries only: changing
-them in the data model doesn't change existing queries or saved explorations.
+[Chats with the agent][ref-chat-default-filters] use them too: the agent starts
+from these filters when it queries the view, so that totals in chat line up with
+[Explore][ref-explore]. It drops or changes a filter when the question asks for
+it, and its answer names the default filters it applied.
+
+Nothing enforces these filters: data consumers can remove them, and the agent is
+only instructed to apply them. For a filter that must always apply, use
+[`default_filters`](#default_filters), which apply to every query against the
+view. Queries through APIs or other visualization tools don't get
+`default_ui_filters`, except the queries the agent runs, such as in the
+[Chat API][ref-chat-api].
+
+These filters apply to new queries only: changing them in the data model doesn't
+change existing queries or saved explorations.
 
 Each entry has a `member` (a dimension or measure exposed by the view), an
 `operator`, and a list of `values`, or a single `value`. `is null`,
@@ -465,13 +475,16 @@ Common ranges:
 
 ##### Invalid entries
 
-An invalid entry is dropped with a warning in the browser console, and the other entries still apply. An entry is
-invalid when:
+An invalid entry is dropped with a warning in the browser console, and the other
+entries still apply. The agent skips it without a warning, so check the filters
+in a workbook. An entry is invalid when:
 
+- its `member` isn't a dimension or measure of the view;
 - its operator or value isn't recognized;
 - a `between` entry doesn't have exactly two bounds;
-- a `top n` or `bottom n` entry lacks a whole number of at least 1 in
-  `value`, or lacks a measure of the same view in `measure`.
+- a `top n` or `bottom n` entry isn't on a string or number dimension, lacks a
+  whole number of at least 1 in `value`, or lacks a measure of the same view in
+  `measure`.
 
 ### `cubes`
 
@@ -1461,6 +1474,8 @@ roles and groups can see which members and rows of the view.
 [ref-ref-dap]: /reference/data-modeling/data-access-policies
 [ref-rest-query-ops]: /reference/core-data-apis/rest-api/query-format#filters-operators
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values
+[ref-chat-api]: /reference/embed-apis/chat-api
+[ref-chat-default-filters]: /docs/explore-analyze/analytics-chat#what-you-can-ask
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-sheets]: /docs/integrations/google-sheets
 [ref-workbooks]: /docs/explore-analyze/workbooks

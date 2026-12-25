@@ -91,6 +91,13 @@ region last quarter?" The agent queries with the access rules of your
 including an override that a developer or admin applied, and you can
 [ask it to use a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context).
 
+An answer can be filtered even when you didn't ask for a filter. If a view has
+[default filters](/docs/explore-analyze/workbooks/filtering#default-filters),
+such as completed orders only, the agent starts from them, as
+[Explore](/docs/explore-analyze/explore) does, so that totals in both line up.
+The answer names the default filters it applied. To get the unfiltered number,
+ask for it: "How many orders do we have in total, in any status?"
+
 You can also ask the agent to:
 
 - **Describe the model:** "What fields are available?" or "What does the
