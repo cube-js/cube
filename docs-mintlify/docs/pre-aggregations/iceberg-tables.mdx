@@ -1,6 +1,6 @@
 ---
 title: Query Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog, query its tables with SQL, and set how much memory, disk and time the queries can use.
+description: Connect Cube Store to an Apache Iceberg catalog, query and write its tables with SQL, and set how much memory, disk and time the queries can use.
 ---
 
 <Warning>
@@ -11,10 +11,10 @@ to activate them for your account.
 
 </Warning>
 
-Cube Store can read [Apache Iceberg][link-iceberg] tables straight from object
-storage. You can use it to query data that other engines, such as Spark or
+Cube Store can read and write [Apache Iceberg][link-iceberg] tables straight in
+object storage. You can use it to query data that other engines, such as Spark or
 Trino, already write to your data lake, without loading a copy of it into
-Cube Store first.
+Cube Store first, and to store results where those engines can read them.
 
 ## Connect a catalog
 
@@ -119,6 +119,53 @@ SELECT committed_at, operation FROM lake.sales."orders$snapshots";
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
 
+## Create tables and insert rows
+
+Create a namespace if you need one, then a table in it:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS lake.reports
+```
+
+```sql
+CREATE TABLE lake.reports.orders (
+  id BIGINT NOT NULL,
+  country VARCHAR,
+  amount DECIMAL(18, 2),
+  created_at TIMESTAMP
+)
+WITH ("write.parquet.compression-codec" = 'zstd')
+PARTITION BY (country, month(created_at))
+```
+
+`WITH` sets [table properties][link-properties]. Use `location` there to choose
+where the files of the table go. To partition by more than plain columns, use
+`year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
+`truncate(2, country)`.
+
+Insert values or the result of a query. The statement returns the number of
+rows it added:
+
+```sql
+INSERT INTO lake.reports.orders (id, country, amount, created_at)
+SELECT id, country, amount, created_at FROM lake.sales.orders
+```
+
+To create a table with the result of a query in one step, use
+`CREATE TABLE ... AS`:
+
+```sql
+CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
+SELECT country, sum(amount) AS revenue FROM lake.sales.orders GROUP BY country
+```
+
+Other queries see all rows of an insert at once, or none if it fails. If an
+insert runs out of time, check the table before you repeat it, because the rows
+may have been added.
+
+`DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
+its files in storage. Add `PURGE` to ask the catalog to delete them too.
+
 ## Set memory, disk and time limits
 
 Queries over Iceberg tables share a memory limit. When a sort, a join or an
@@ -137,7 +184,7 @@ gets slower instead of running the node out of memory. Some queries can still
 
 ## Limitations
 
-- Tables are read-only.
+- You can add rows, but not update, delete or merge them.
 - A query can't use Cube Store tables and Iceberg tables together.
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.
@@ -147,6 +194,7 @@ gets slower instead of running the node out of memory. Some queries can still
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
 
 [link-iceberg]: https://iceberg.apache.org
+[link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-connecting]: /reference/cubestore/sql-commands#connecting

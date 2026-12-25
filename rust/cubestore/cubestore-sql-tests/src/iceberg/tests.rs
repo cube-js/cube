@@ -583,3 +583,184 @@ fn spilled(plan: &str) -> bool {
         .skip(1)
         .any(|s| !s.starts_with('0'))
 }
+
+pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    service
+        .exec_query("CREATE TABLE lake.db.orders (id bigint NOT NULL, city text, day date, price decimal(10, 2)) PARTITION BY (city, month(day))")
+        .await?;
+    assert_eq!(
+        query(service, "INSERT INTO lake.db.orders VALUES (1, 'Oslo', '2026-01-05', 1.5), (2, 'Rome', '2026-02-05', 2), (3, 'Oslo', '2026-01-20', 3.25)").await,
+        rows(&[3])
+    );
+    // Columns that are left out are null.
+    assert_eq!(
+        query(
+            service,
+            "INSERT INTO lake.db.orders (city, id) VALUES ('Bern', 4)"
+        )
+        .await,
+        rows(&[1])
+    );
+    let all = "SELECT id, city, CAST(day AS VARCHAR), CAST(price AS VARCHAR) FROM lake.db.orders ORDER BY id";
+    let result = query(service, all).await;
+    assert_eq!(
+        result[..3].to_vec(),
+        rows(&[
+            (1, "Oslo", "2026-01-05", "1.50"),
+            (2, "Rome", "2026-02-05", "2.00"),
+            (3, "Oslo", "2026-01-20", "3.25"),
+        ])
+    );
+    assert_eq!(result[3..].to_vec(), rows(&[(4, "Bern", NULL, NULL)]));
+
+    let files = plan(
+        service,
+        "SELECT * FROM lake.db.orders WHERE city = 'Oslo' AND day < '2026-02-01'",
+    )
+    .await;
+    assert!(files.contains("files=1,"), "{}", files);
+
+    // An insert reads its own table as it was before.
+    assert_eq!(
+        query(
+            service,
+            "INSERT INTO lake.db.orders SELECT id + 10, city, day, price FROM lake.db.orders"
+        )
+        .await,
+        rows(&[4])
+    );
+    assert_eq!(
+        query(
+            service,
+            "INSERT INTO lake.db.orders SELECT * FROM lake.db.orders WHERE id < 0"
+        )
+        .await,
+        rows(&[0])
+    );
+    assert_eq!(
+        query(service, "SELECT count(*) FROM lake.db.orders").await,
+        rows(&[8])
+    );
+
+    // Another writer that commits first is not an error.
+    lake.server.fail_commits(2);
+    query(service, "INSERT INTO lake.db.orders (id) VALUES (100)").await;
+    assert_eq!(
+        query(service, "SELECT count(*), max(id) FROM lake.db.orders").await,
+        rows(&[(9, 100)])
+    );
+
+    for (sql, error) in [
+        ("INSERT INTO lake.db.missing VALUES (1)", "not found"),
+        ("INSERT INTO lake.db.orders (nope) VALUES (1)", "nope"),
+        ("INSERT INTO lake.db.orders (city) VALUES ('Oslo')", "id"),
+        (
+            "INSERT OVERWRITE lake.db.orders SELECT * FROM lake.db.orders",
+            "",
+        ),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(error), "{}: {}", sql, message);
+    }
+    assert_eq!(
+        query(service, "SELECT count(*) FROM lake.db.orders").await,
+        rows(&[9])
+    );
+    Ok(())
+}
+
+pub async fn iceberg_create_table_as(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+
+    assert_eq!(
+        query(service, "CREATE TABLE lake.db.totals WITH (\"write.parquet.compression-codec\" = 'zstd') PARTITION BY (city) AS SELECT city, sum(amount) total, count(*) orders, CAST('2026-01-01' AS date) at FROM lake.db.orders GROUP BY city").await,
+        rows(&[3])
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT city, total, orders FROM lake.db.totals ORDER BY city"
+        )
+        .await,
+        rows(&[("Oslo", 30, 1), ("Paris", 30, 2), ("Rome", 40, 1)])
+    );
+    let table = lake.table("totals").await;
+    assert_eq!(table.metadata().default_partition_spec().fields().len(), 1);
+    assert_eq!(
+        table.metadata().properties()["write.parquet.compression-codec"],
+        "zstd"
+    );
+
+    // Leaves nothing behind when the query fails.
+    let sql = "CREATE TABLE lake.db.broken AS SELECT CAST(city AS bigint) n FROM lake.db.orders";
+    query_error(service, sql).await;
+    let message = query_error(service, "SELECT * FROM lake.db.broken").await;
+    assert!(message.contains("not found"), "{}", message);
+
+    let again = "TABLE IF NOT EXISTS lake.db.totals AS SELECT 1 a";
+    query(service, &format!("CREATE {}", again)).await;
+    let message = query_error(service, "CREATE TABLE lake.db.totals AS SELECT 1 a").await;
+    assert!(message.contains("already exists"), "{}", message);
+    assert_eq!(
+        query(service, "SELECT count(*) FROM lake.db.totals").await,
+        rows(&[3])
+    );
+    Ok(())
+}
+
+pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+
+    service.exec_query("CREATE SCHEMA lake.\"a.b\"").await?;
+    service
+        .exec_query("CREATE SCHEMA IF NOT EXISTS lake.\"a.b\"")
+        .await?;
+    service
+        .exec_query("CREATE TABLE lake.\"a.b\".t (id int)")
+        .await?;
+    assert_eq!(
+        query(service, "SELECT count(*) FROM lake.\"a.b\".t").await,
+        rows(&[0])
+    );
+    service.exec_query("DROP TABLE lake.\"a.b\".t").await?;
+    let message = query_error(service, "DROP TABLE lake.\"a.b\".t").await;
+    assert!(message.contains("does not exist"), "{}", message);
+    service
+        .exec_query("DROP TABLE IF EXISTS lake.\"a.b\".t")
+        .await?;
+    service.exec_query("DROP SCHEMA lake.\"a.b\"").await?;
+    query_error(service, "CREATE TABLE lake.\"a.b\".t (id int)").await;
+
+    // The catalog deletes the files of a table only when asked to.
+    for (drop, purges) in [("", 0), (" PURGE", 1)] {
+        create_orders(&lake).await;
+        service
+            .exec_query(&format!("DROP TABLE lake.db.orders{}", drop))
+            .await?;
+        assert_eq!(lake.server.purges(), purges, "DROP TABLE{}", drop);
+    }
+
+    for (sql, error) in [
+        (
+            "CREATE TABLE lake.db.t (id int) INDEX i (id)",
+            "don't support INDEX",
+        ),
+        (
+            "CREATE TABLE lake.db.t (id int) LOCATION 'http://localhost/a.csv'",
+            "don't support LOCATION",
+        ),
+        (
+            "CREATE TABLE foo.t (id int) PARTITION BY (id)",
+            "iceberg tables only",
+        ),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(error), "{}: {}", sql, message);
+    }
+    Ok(())
+}

@@ -94,7 +94,7 @@ impl QueryNamespace {
     }
 }
 
-fn is_missing(kind: ErrorKind) -> bool {
+pub fn is_missing(kind: ErrorKind) -> bool {
     matches!(
         kind,
         ErrorKind::TableNotFound | ErrorKind::NamespaceNotFound
@@ -140,7 +140,10 @@ impl SchemaProvider for QueryNamespace {
             });
         }
         Ok(match self.load(name).await? {
-            Some(table) => Some(Arc::new(IcebergTable::try_new(table)?)),
+            Some(table) => Some(Arc::new(IcebergTable::try_new(
+                self.catalog.clone(),
+                table,
+            )?)),
             None => None,
         })
     }

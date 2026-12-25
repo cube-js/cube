@@ -1096,6 +1096,15 @@ impl<'a> CubeStoreParser<'a> {
         let with_options = self.parser.parse_options(Keyword::WITH)?;
         let table_properties = self.parser.parse_options(Keyword::TBLPROPERTIES)?;
 
+        let partition_by = if self
+            .parser
+            .parse_keywords(&[Keyword::PARTITION, Keyword::BY])
+        {
+            Some(Box::new(self.parser.parse_expr()?))
+        } else {
+            None
+        };
+
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
             Some(self.parse_sql_query()?)
@@ -1181,6 +1190,7 @@ impl<'a> CubeStoreParser<'a> {
                     } else {
                         CreateTableOptions::None
                     })
+                    .partition_by(partition_by)
                     .if_not_exists(if_not_exists)
                     .external(locations.is_some())
                     .query(query)

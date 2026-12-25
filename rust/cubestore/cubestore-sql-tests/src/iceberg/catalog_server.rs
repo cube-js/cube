@@ -27,6 +27,8 @@ struct State {
     loads: HashMap<TableKey, usize>,
     /// Commits to refuse with a conflict before accepting one.
     conflicts: usize,
+    /// Tables dropped with a request to delete their files, which stay here.
+    purged: Vec<TableKey>,
 }
 
 struct Failure(StatusCode, &'static str, String);
@@ -69,10 +71,12 @@ impl CatalogServer {
         let handler = server.clone();
         let route = warp::method()
             .and(warp::path::full())
+            .and(warp::query::raw().or(warp::any().map(String::new)).unify())
             .and(warp::body::bytes())
             .map(
-                move |method: Method, path: warp::path::FullPath, body: warp::hyper::body::Bytes| {
-                    let (status, body) = match handler.handle(&method, path.as_str(), &body) {
+                move |method: Method, path: warp::path::FullPath, query: String, body: warp::hyper::body::Bytes| {
+                    let reply = handler.handle(&method, path.as_str(), &query, &body);
+                    let (status, body) = match reply {
                         Ok(value) => (StatusCode::OK, value),
                         Err(Failure(code, kind, message)) => (
                             code,
@@ -93,11 +97,16 @@ impl CatalogServer {
         state.loads.get(&key).copied().unwrap_or(0)
     }
 
+    pub fn purges(&self) -> usize {
+        self.state.lock().unwrap().purged.len()
+    }
+
+    /// Makes the next `count` commits fail as if another writer had committed first.
     pub fn fail_commits(&self, count: usize) {
         self.state.lock().unwrap().conflicts = count;
     }
 
-    fn handle(&self, method: &Method, path: &str, body: &[u8]) -> Reply {
+    fn handle(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Reply {
         let path = path.trim_matches('/').split('/').collect::<Vec<_>>();
         let levels =
             |s: &str| -> Vec<String> { s.split(LEVEL_SEPARATOR).map(|l| l.to_string()).collect() };
@@ -107,6 +116,13 @@ impl CatalogServer {
             ("POST", ["v1", "namespaces"]) => {
                 let request: Value = serde_json::from_slice(body)?;
                 let namespace = serde_json::from_value(request["namespace"].clone())?;
+                if state.namespaces.contains_key(&namespace) {
+                    return Err(Failure(
+                        StatusCode::CONFLICT,
+                        "AlreadyExistsException",
+                        "Namespace already exists".to_string(),
+                    ));
+                }
                 state.namespaces.insert(namespace, HashMap::new());
                 Ok(json!({"namespace": request["namespace"], "properties": {}}))
             }
@@ -121,6 +137,10 @@ impl CatalogServer {
             }
             ("GET" | "HEAD", ["v1", "namespaces", namespace]) => {
                 Ok(json!({"namespace": levels(namespace), "properties": {}}))
+            }
+            ("DELETE", ["v1", "namespaces", namespace]) => {
+                state.namespaces.remove(&levels(namespace));
+                Ok(json!({}))
             }
             ("POST", ["v1", "namespaces", namespace, "tables"]) => {
                 self.create_table(&mut state, levels(namespace), body)
@@ -138,11 +158,15 @@ impl CatalogServer {
                         Ok(reply)
                     }
                     "POST" => self.commit(&mut state, key, body),
-                    "DELETE" => state
-                        .tables
-                        .remove(&key)
-                        .map(|_| json!({}))
-                        .ok_or_else(|| Failure::no_table(&key)),
+                    "DELETE" => {
+                        if state.tables.remove(&key).is_none() {
+                            return Err(Failure::no_table(&key));
+                        }
+                        if query.split('&').any(|p| p == "purgeRequested=true") {
+                            state.purged.push(key);
+                        }
+                        Ok(json!({}))
+                    }
                     _ => Err(not_found(method, &path)),
                 }
             }

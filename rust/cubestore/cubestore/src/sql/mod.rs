@@ -981,10 +981,63 @@ impl SqlServiceImpl {
                     Some(&vec![metrics::format_tag("command", "create_schema")]),
                 );
 
+                if self
+                    .iceberg
+                    .create_namespace(&schema_name, if_not_exists)
+                    .await?
+                {
+                    return Ok(DataFrame::empty().into());
+                }
+
                 let name =
                     normalize_for_schema_table_or_index_name(schema_name.0[0].as_ident().unwrap());
                 let res = self.create_schema(name, if_not_exists).await?;
                 Ok(DataFrame::from(vec![res]).into())
+            }
+            CubeStoreStatement::Statement(statement) if iceberg::writes_iceberg(&statement) => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag("command", "write_iceberg")]),
+                );
+                let written = self
+                    .iceberg
+                    .write(statement, &context.inline_tables)
+                    .await?;
+                Ok(written.into())
+            }
+            CubeStoreStatement::CreateTable {
+                create_table,
+                indexes,
+                aggregates,
+                locations,
+                unique_key,
+                partitioned_index,
+            } if iceberg::writes_iceberg(&create_table) => {
+                app_metrics::DATA_QUERIES.add_with_tags(
+                    1,
+                    Some(&vec![metrics::format_tag(
+                        "command",
+                        "create_iceberg_table",
+                    )]),
+                );
+                let only_for_cube_store = [
+                    (!indexes.is_empty(), "INDEX"),
+                    (aggregates.is_some(), "AGGREGATIONS"),
+                    (locations.is_some(), "LOCATION"),
+                    (unique_key.is_some(), "UNIQUE KEY"),
+                    (partitioned_index.is_some(), "PARTITIONED INDEX"),
+                ];
+                if let Some((_, clause)) = only_for_cube_store.iter().find(|(used, _)| *used) {
+                    return Err(CubeError::user(format!(
+                        "Iceberg tables don't support {} in CREATE TABLE",
+                        clause
+                    )));
+                }
+                let created = self
+                    .iceberg
+                    .write(create_table, &context.inline_tables)
+                    .await?;
+                Ok(created.into())
             }
             CubeStoreStatement::CreateTable {
                 create_table:
@@ -994,6 +1047,7 @@ impl SqlServiceImpl {
                         external,
                         table_options,
                         if_not_exists,
+                        partition_by,
                         ..
                     }),
                 indexes,
@@ -1011,6 +1065,11 @@ impl SqlServiceImpl {
                     Some(&vec![metrics::format_tag("command", "create_table")]),
                 );
 
+                if partition_by.is_some() {
+                    return Err(CubeError::user(
+                        "PARTITION BY is supported for iceberg tables only".to_string(),
+                    ));
+                }
                 let nv = &name.0;
                 if nv.len() != 2 {
                     return Err(CubeError::user(format!(
@@ -1340,9 +1399,17 @@ impl SqlServiceImpl {
                 Ok(DataFrame::from(vec![res]).into())
             }
             CubeStoreStatement::Statement(Statement::Drop {
-                object_type, names, ..
+                object_type,
+                names,
+                if_exists,
+                ..
             }) => {
                 let command = match object_type {
+                    ObjectType::Schema
+                        if self.iceberg.drop_namespace(&names[0], if_exists).await? =>
+                    {
+                        &"drop_iceberg_namespace"
+                    }
                     ObjectType::Schema => {
                         self.db.delete_schema(names[0].to_string()).await?;
                         &"drop_schema"
