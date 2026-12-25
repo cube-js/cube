@@ -24,7 +24,10 @@ save, commit and publish your changes.
 The file list on the left shows the files of the data model on the current branch.
 Click a file to open it in a tab of the editor.
 
-{/* TODO: screenshot — IDE in development mode with the file list, the Search files field, the + menu, the file menu of a YAML file open (Jinja preview, Rename, Move, Delete) and two editor tabs */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a1cba44c-6f54-4460-ba98-01906614cf23/-/format/auto/-/quality/smart/ide-files-light.png" alt="IDE in development mode with the search field and the + button above the file list, the menu of a YAML file open with Jinja preview, Rename, Move and Delete, and two editor tabs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/721fdadf-7aab-49e3-a3ec-c0ab143f0a19/-/format/auto/-/quality/smart/ide-files-dark.png" alt="IDE in development mode with the search field and the + button above the file list, the menu of a YAML file open with Jinja preview, Rename, Move and Delete, and two editor tabs" />
+</Frame>
 
 - **Find a file or a line.** Type in the search field above the list, or press
   **⇧⌘F** (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content
@@ -34,13 +37,67 @@ Click a file to open it in a tab of the editor.
   (**Ctrl+B**). Press it again to show the list.
 - **Add, rename, move or delete files.** Click **+** above the list to create a file or
   a folder. To rename, move or delete one, or to create a file inside a folder, open its
-  menu in the list.
+  menu in the list. To start a file with your team's code, use a
+  [template](#file-templates).
 - **Check what a Jinja template renders to.** In the menu of a YAML file with Jinja,
   click **Jinja preview** to see the YAML that Cube compiles. Save the file first. See
   [Jinja][ref-jinja-preview].
 - **Manage tabs.** Right-click a tab to rename its file or to close several tabs at once,
   e.g., with **Close other tabs**. Drag a tab to reorder it. A dot on a tab marks unsaved
   changes.
+
+## Start files from a template {#file-templates}
+
+If every new file in your model needs the same code, such as a description, an owner or
+an access policy, keep that code in a template. Your team picks the template when they
+create a file, so nobody has to remember what to add.
+
+{/* TODO: video — starting IDE files from your team's templates (GTM-422) */}
+
+To add a template, create a file in a `templates` folder at the root of the repository,
+or of the [project directory][ref-project-directory] if the deployment has one. You can
+group templates in subfolders. For example, this template starts a view:
+
+```yaml title="templates/view.yml"
+views:
+  - name: {{ file_name }}
+    description: What this view answers, and for whom
+    meta:
+      owner: data-team
+
+    cubes:
+      - join_path: orders
+        includes: "*"
+
+    access_policy:
+      - group: analysts
+        member_level:
+          includes: "*"
+```
+
+In the new file, the file's name without its extension replaces `{{ file_name }}`. With
+this template, name the file as you would [name a view][ref-naming], e.g.,
+`customer_orders`: a name with a hyphen or a space doesn't compile. Any other
+[Jinja][ref-jinja] in the template is copied as is.
+
+Keep templates out of the model folder. Cube compiles every file there, so a template
+in it breaks the data model. If your model folder is the root of the project, see
+[Limitations](#limitations).
+
+Then [commit and merge][ref-dev-mode-pr] the template to the branch your team starts
+from.
+
+To create a file from a template, click **+** above the file list and then **Create
+file**. Enter a name, pick a **Template** and choose the folder. You can leave out the
+extension: the new file gets the template's. If the dialog has no **Template** field,
+the current branch has no templates.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e8632c01-5330-437b-8675-90e3fe50fa10/-/format/auto/-/quality/smart/create-file-from-template-light.png" alt="Create file dialog with a file name, the view.yml template picked in the Template field, and the model/views folder selected" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/62f18a08-27a1-416c-a036-b4deb9cd8e5b/-/format/auto/-/quality/smart/create-file-from-template-dark.png" alt="Create file dialog with a file name, the view.yml template picked in the Template field, and the model/views folder selected" />
+</Frame>
+
+[Visual Model][ref-visual-model] doesn't use templates.
 
 ## Find compile errors and logs
 
@@ -167,9 +224,10 @@ branches not pushed to the repository yet.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-dark.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
 </Frame>
 
-The branches in the list are shared: everyone with access to the deployment can see and
-edit them. Use them to try changes in Cube without going through your CI/CD process.
-Your personal development branch isn't in the list.
+The branches in the list are shared with the other users of the deployment. The [data
+model permissions][ref-custom-roles-actions] of a user's role decide which of them the
+user can see and edit. Use the branches to try changes in Cube without going through
+your CI/CD process. Your personal development branch isn't in the list.
 
 To create a branch from the current one, type a new name in the search field. To start
 from another branch, click **Create branch from…**, enter the **Branch name**, and pick
@@ -217,7 +275,7 @@ Visual Model is available on [Premium and above plans](https://cube.dev/pricing)
 
 When a push to your Git repository doesn't show up in Cube, exit development mode and
 use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git]. The IDE
-has no such action.
+has no such action. To do it from a script, see [Update the branch][ref-update-branch].
 
 ## Generate data model files {#generating-data-model-files}
 
@@ -275,6 +333,10 @@ result in the [**Changes** view](#reviewing-changes):
   git push origin origin/fix-orders-:refs/heads/fix-orders
   git push origin --delete fix-orders-
   ```
+- You can't use [file templates](#file-templates) if the model folder is the root of the
+  project, because Cube compiles the `templates` folder too. Move the model files to a
+  subfolder and point [`schema_path`][ref-schema-path] or `CUBEJS_SCHEMA_PATH`,
+  whichever you use, to it.
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-visual-model]: /docs/data-modeling/visual-modeler
@@ -282,6 +344,11 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-update-branch]: /docs/data-modeling/dev-mode#updating-the-branch
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-project-directory]: /admin/deployment/continuous-deployment#project-directory
+[ref-naming]: /docs/data-modeling/concepts/syntax#naming
+[ref-jinja]: /docs/data-modeling/dynamic/jinja
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
 [ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
 [ref-dbt-push]: /docs/integrations/dbt/push
@@ -294,3 +361,4 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-staging-environments]: /admin/deployment/environments#keep-a-staging-environment-available
 [ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-schema-path]: /reference/configuration/config#schema_path
