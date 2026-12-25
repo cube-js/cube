@@ -589,7 +589,8 @@ key that must never reach the browser.
 
 If the session you're renewing passed
 [`publicDashboardId`](/api-reference/embed/generate-an-embed-session), pass
-the same one: a session for another dashboard can't read the one on screen.
+the same one: a session for another dashboard can read the one on screen only
+if the embed user has access to its workbook.
 
 ```js
 const CUBE_ORIGIN = "https://your-account.cubecloud.dev";

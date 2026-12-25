@@ -20,9 +20,10 @@ UI into your application and call these endpoints from it.
 <Warning>
 
 **A session generated with `externalId` can comment on every dashboard it can read.**
-A session generated with [`publicDashboardId`][ref-api-generate-session] can
-read only the dashboard that `publicDashboardId` names, and one generated
-without it can read every dashboard. Either way, the dashboard must be
+A session generated without [`publicDashboardId`][ref-api-generate-session]
+can read every dashboard. One generated with it can read the dashboard that
+`publicDashboardId` names, and any dashboard whose workbook the embed user owns
+or has access to. Either way, the dashboard must be
 published and allow signed embedding (see
 [Turn comments off for a dashboard](#turn-off)).
 To cut off a viewer who already holds a token, end their session with

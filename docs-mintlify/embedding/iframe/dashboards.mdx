@@ -76,9 +76,10 @@ To embed a dashboard in a customer-facing application:
    ```
 
    When you generate the session, pass the dashboard's public ID as
-   [`publicDashboardId`](/api-reference/embed/generate-an-embed-session) so
-   that the session can read only that dashboard. The session then gets `403`
-   on any other dashboard, so to show another one, generate a session for it.
+   [`publicDashboardId`](/api-reference/embed/generate-an-embed-session) to
+   limit the session to that dashboard. The session then gets `403` on any
+   other dashboard whose workbook the embed user has no access to, so to show
+   another one, generate a session for it.
    The dashboard's
    [drill-throughs](/docs/explore-analyze/dashboards/drill-through/troubleshooting#the-open-in-item-is-disabled)
    can't open their targets either.
