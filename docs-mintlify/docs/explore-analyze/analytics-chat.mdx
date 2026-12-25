@@ -87,9 +87,9 @@ dashboard, a workbook, and Explore, but not in an
 
 Ask any question your semantic model can answer, such as "What was revenue by
 region last quarter?" The agent queries with the access rules of your
-[security context](/docs/explore-analyze/workbooks/querying-data#applying-a-security-context),
+[security context](/docs/explore-analyze/workbooks/security-context#applying-a-security-context),
 including an override that a developer or admin applied, and you can
-[ask it to use a given security context](/docs/explore-analyze/workbooks/querying-data#asking-the-agent-for-a-security-context).
+[ask it to use a given security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
 
 You can also ask the agent to:
 
@@ -110,16 +110,21 @@ You can also ask the agent to:
   [Trash](/docs/organize-content/trash) with everything inside it, so you can
   restore it (see
   [Deleting folders](/docs/organize-content/folders#deleting-folders)).
-- **Link saved content** to the chat: an exploration, workbook, or dashboard
-  that the agent created, edited, or found for you appears under **Artifacts**
-  in the [chat sidebar](#chat-sidebar).
+- **Open saved content:** "Open the Sales dashboard" adds a card for a published
+  dashboard, a workbook, or an exploration to the answer. A dashboard or a
+  workbook also opens in the [chat sidebar](#chat-sidebar). To open
+  an exploration in a dialog, click its card. The agent needs the
+  [`chassis` runtime](/admin/ai#runtime).
 - **Find or delete a dashboard's schedules:** with the Explorer role or higher,
   list a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
   With **Can edit** or **Full access** on its workbook, you can also delete
   one. To schedule something new, create an
   [automation](/docs/explore-analyze/automations/create).
-- **Refresh a dashboard now:** depending on its configuration, the agent can
-  re-run a published dashboard's queries.
+- **Refresh a dashboard now**, on
+  [Premium and above plans](https://cube.dev/pricing): "Refresh the Sales
+  dashboard" re-runs the queries of a published dashboard you can open. The
+  agent needs the `chassis` runtime, which you set in the
+  [agent's configuration](/admin/ai#runtime).
 
 The chat on a published dashboard and embedded chat can't manage schedules or
 refresh dashboards.
@@ -227,8 +232,8 @@ shows them.
 ### Rating an answer
 
 Click 👍 or 👎 to rate the whole answer, including an answer with no query
-results. You can't rate answers where you can't post in the chat, for example
-in a chat someone [shared](#sharing) with you.
+results. You can't change a rating. You also can't rate answers where you can't
+post in the chat, for example in a chat someone [shared](#sharing) with you.
 
 ## Attaching files
 
@@ -241,8 +246,8 @@ your question. To attach them, do one of these:
 - Drag files onto the chat.
 - Paste an image into the message input.
 
-Attached files show as cards above the message text. To remove one before you
-send the message, click the remove button on its card.
+To remove an attached file before you send the message, click the remove button
+on its card.
 
 <Frame>
   <img
@@ -338,8 +343,7 @@ conversation, so you can continue in the same chat.
 You can dictate a message instead of typing it. Click the microphone icon
 next to the send button in the message input, speak, and finish the recording.
 The transcript goes into the message input at the cursor, with punctuation and
-without filler words. Edit it if you need to, then send it. Dictation never
-sends a message on its own.
+without filler words. Edit it if you need to, then send it.
 
 <iframe
   width="100%"
@@ -420,25 +424,49 @@ Analytics Chat**.
 
 ## Chat sidebar
 
-The chat sidebar on the right of a chat lets you check the semantic model and open
-what the chat produced without leaving the conversation. To open it, click **Show sidebar** in the chat header. On a
-phone, click **Model** instead.
+The chat sidebar on the right of a chat lets you check the semantic model, review
+data model changes, and open dashboards and workbooks without leaving the
+conversation. It opens when the agent opens a dashboard, a workbook, or a
+[scheduled task](/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks)
+for you. To open it yourself, click **Show sidebar** in the chat
+header. On a phone, click **Model** instead.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2a17acbf-4797-4590-99ce-ae5faa029c9f/-/format/auto/-/quality/smart/chat-sidebar-light.png"
+    alt="Chat with the chat sidebar open on a dashboard tab, next to the Model and Changes tabs, with the Open full page, Full screen and Hide sidebar buttons"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/4fa67658-99c9-4c01-b611-f0a3309ca54a/-/format/auto/-/quality/smart/chat-sidebar-dark.png"
+    alt="Chat with the chat sidebar open on a dashboard tab, next to the Model and Changes tabs, with the Open full page, Full screen and Hide sidebar buttons"
+  />
+</Frame>
 
 The chat sidebar has these tabs:
 
 - **Model** lists the views of your semantic model and their members.
-- **Artifacts** lists the explorations, workbooks, dashboards, and data model
-  branches that the agent created or linked in this chat. Click one to preview
-  it, and click **Open full page** in the preview to open it.
-- A dashboard tab opens when you click a link to a dashboard in an answer.
-  Close it with its close button.
+- **Changes**, for an agent on the [`chassis` runtime](/admin/ai#runtime), shows
+  the diff of the data model changes the agent made in this chat. To open it,
+  click **View changes** above the message input. From there, you can
+  [review and publish the change](/docs/getting-started/use-analytics-chat#review-and-publish-the-change).
+- **Artifacts**, for an agent on any other runtime, lists the explorations,
+  workbooks, dashboards, and data model branches that the agent created or
+  linked in this chat. Click one to preview it, and click **Open full page** in
+  the preview to open it on its own page. Click a branch to review and publish
+  its changes.
+- A dashboard, a workbook, or a scheduled task gets its own tab when the agent
+  opens it, or when you click its card or a link to it in an answer. On a phone,
+  the card or link opens its page instead.
 
-While a dashboard tab is selected, click **Open full page** to open the
-dashboard on its own page. To look at a dashboard in the whole window, click
-**Full screen**, and click **Exit full screen** to bring the chat back. To
+To bring back **Model** or **Changes** after you close it, click **+** next to
+the tabs.
+
+To open a dashboard, a workbook, or a scheduled task on its own page, select its
+tab and click **Open full page**. To give the chat sidebar the whole window,
+click **Full screen**, and click **Exit full screen** to bring the chat back. To
 close the chat sidebar, click **Hide sidebar**.
-
-{/* TODO: screenshot — a chat with the sidebar open on the Artifacts tab, with the Open full page, Full screen and Hide sidebar buttons */}
 
 ## Finding and renaming chats {#history}
 
