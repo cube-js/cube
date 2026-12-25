@@ -24,7 +24,9 @@ cube evals run DEPLOYMENT_ID --branch my-branch --wait
 The command prints each question's verdict. It exits non-zero when the eval run fails, when it
 returns no question results, or when any question's verdict isn't `pass`, so you can use it as a
 CI gate. It also fails when Cube doesn't return the complete set of results, rather than pass on
-part of them. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
+part of them. When the eval run fails, the command prints why, such as the question cap or the AI
+token limit. If the run graded some questions before it failed, the command counts the rest as
+not passed. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for complete GitHub
 Actions recipes and the access an API key needs.
 
 With `--json`, the command prints one document with the eval run (`evalRun`) and its per-question
@@ -77,8 +79,9 @@ cube evals list DEPLOYMENT_ID --first 20
 
 ### `evals status` {#evals-status}
 
-Shows an eval run's status, branch and agent. With `--wait`, it waits for the run, prints its
-results, and exits non-zero unless every question passes, like `evals run --wait`.
+Shows an eval run's status, branch and agent, and why a failed run failed. With `--wait`, it
+waits for the run, prints its results, and exits non-zero unless every question passes, like
+`evals run --wait`.
 
 ```bash
 cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait --timeout 45m
