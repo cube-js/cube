@@ -177,13 +177,15 @@ suite('Python Config', () => {
     });
 
     const files = await repository.dataSchemaFiles();
+    expect(files.map((f: any) => f.fileName).sort()).toEqual([
+      path.join('cubes', 'products.yml'),
+      'test.yml',
+      'test.yml.jinja',
+      path.join('views', 'products.yml'),
+    ]);
     expect(files).toContainEqual({
-      fileName: 'test.yml',
-      content: expect.any(String),
-    });
-    expect(files).toContainEqual({
-      fileName: 'test.yml.jinja',
-      content: expect.any(String),
+      fileName: path.join('views', 'products.yml'),
+      content: expect.stringContaining('products_view'),
     });
   });
 
