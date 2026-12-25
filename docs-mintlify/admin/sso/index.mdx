@@ -173,24 +173,23 @@ sign-in fails.
 
 | Setting | What it does |
 | --- | --- |
-| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. [Choose a role at sign-in](#choose-a-role-at-sign-in) changes both for SAML sign-in: it gives this role to any user offered no role, new or existing, and refuses them if it's missing. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
+| **Default role** | The role of users that Cube creates through SAML or SCIM. If you pick none, or delete or rename the one you picked, new users get Viewer. With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, SAML sign-in can also give this role to existing users, and doesn't fall back to Viewer. Neither the default role nor a group mapping can make a user an admin: do that in [Admin → Users][ref-manage-users]. |
 | **Map roles by group** | Gives users in the identity provider groups you list the roles you map to these groups. SAML sign-in applies it only to users it creates, instead of the default role. If none of the user's groups maps to a role that still exists, Cube gives them the default role. SCIM applies it whenever it adds a user to a listed group, on top of the user's other roles. Neither removes a role when a user leaves a group. See the [Okta][ref-okta-map-roles] and [Microsoft Entra ID][ref-entra-map-roles] guides. |
 | **Email attribute** | The SAML attribute that holds the user's email. Defaults to `email`. When it's missing, Cube uses Entra's default email claims, then the SAML subject. On a user's first SAML sign-in, Cube links them to the Cube user with this email. With **Auto-provision new users** on, Cube creates that user if there's none. |
 | **Display name attribute** | The SAML attribute that holds the user's name. Defaults to `name`. Cube shows the email when the attribute is missing. |
 | **Groups attribute** | The SAML attribute that lists the user's groups, which **Map roles by group** reads. Defaults to `groups`. See [Limitations](#limitations). |
-| **Signature algorithm** | Has no effect. See [Limitations](#limitations). |
 | **SAML debug mode** | Shows why SAML sign-in failed on the error page. See [Troubleshooting](#troubleshooting). |
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/9883b001-9373-4329-aa5d-e25bed2638bb/-/format/auto/-/quality/smart/saml-attribute-mapping-light.png"
-    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, the Signature algorithm, and the SAML debug mode toggle"
+    src="https://lgo0ecceic.ucarecd.net/545c8e3e-2aa6-417b-8ab3-d32153207823/-/format/auto/-/quality/smart/saml-attribute-mapping-light.png"
+    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, and the SAML debug mode toggle"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/adc1ffee-ca89-41e6-9219-aecdd058580f/-/format/auto/-/quality/smart/saml-attribute-mapping-dark.png"
-    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, the Signature algorithm, and the SAML debug mode toggle"
+    src="https://lgo0ecceic.ucarecd.net/a79e562f-ebec-4faf-a6d0-e9087fd3be1e/-/format/auto/-/quality/smart/saml-attribute-mapping-dark.png"
+    alt="Attribute mapping in the Advanced settings of the SAML section with the Email attribute, Display name attribute, and Groups attribute fields, and the SAML debug mode toggle"
   />
 </Frame>
 
@@ -265,16 +264,18 @@ match. Turn it off once SAML sign-in works.
 ### Sign-in fails once users choose a role
 
 With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
-SAML sign-in when:
+SAML sign-in in these cases:
 
-- no role is offered, and no **Default role** is saved, or the saved one was
-  deleted or renamed. This refuses new users too. Pick a **Default role** and
-  click **Apply** in the **SAML** section;
-- the user is an admin, and either no role is offered or their groups map to a
-  role. Admins sign in with another method, such as **Password authentication**;
-- the user's groups map to roles, but none of them is assigned to the user.
-  Assign one in [Admin → Users][ref-manage-users]: at SAML sign-in, **Map roles
-  by group** gives roles only to users it creates.
+- **There's no default role to fall back on.** No role is offered to the user,
+  and the **Default role** was never saved, or was deleted or renamed. Pick a
+  **Default role** and click **Apply** in the **SAML** section.
+- **The user is an admin.** Cube refuses admins when no role is offered or when
+  their groups map to a role. Admins sign in with another method, such as
+  **Password authentication**.
+- **The user holds none of the mapped roles.** Their groups map to roles, but
+  none of these roles is assigned to them. Assign one in
+  [Admin → Users][ref-manage-users]: at SAML sign-in, **Map roles by group**
+  gives roles only to users it creates.
 
 ## Limitations
 
@@ -282,8 +283,6 @@ SAML sign-in when:
   **SAML** section clears a value saved there. Name the attribute that carries
   groups `groups` in your identity provider, or send Entra's default groups
   claim, so that the default applies.
-- **Signature algorithm** has no effect: Cube doesn't sign its sign-in
-  requests.
 
 [ref-okta-scim]: /admin/sso/okta/scim
 [ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
