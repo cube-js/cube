@@ -23,7 +23,8 @@ job: [Athena](#athena), [Redshift](#redshift), an
 
 - OIDC is on for your account, and it has an `AWS` token config under
   **Admin → OIDC** (see [Enabling OIDC for your account][ref-oidc-enable]).
-- Your AWS user can create IAM OIDC providers and IAM roles.
+- Your AWS user can create IAM OIDC providers and IAM roles. For Redshift, you
+  also need a database administrator who can grant access to schemas.
 - Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
   setup** to see it under **Issuer URL**. It's usually `https://<tenant-name>.cubecloud.dev`, and this page writes it that
   way. If yours differs, use its host wherever this page has
@@ -213,6 +214,13 @@ the deployment's role.
       ]
     }
     ```
+
+    If Athena is in another AWS account, create a second role in that account and
+    attach this policy to it instead. Make its trust policy trust the
+    deployment's role, and give the deployment's role `sts:AssumeRole` on it.
+    Before you connect the deployment, set
+    [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`][ref-athena-assume-role] to the second
+    role's ARN under **Settings → Environment variables**.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or in **Settings → Data sources**, choose **AWS
@@ -235,13 +243,6 @@ the deployment's role.
     CUBEJS_AWS_S3_OUTPUT_LOCATION=s3://my-athena-results/queries/
     CUBEJS_AWS_ATHENA_WORKGROUP=primary
     ```
-
-    If Athena is in another AWS account, also set
-    [`CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN`][ref-athena-assume-role] to a role in
-    that account, and put the Athena permissions on that role. The driver
-    assumes the Athena role with the deployment's role. So give the
-    deployment's role `sts:AssumeRole` on the Athena role, and make the Athena
-    role's trust policy trust the deployment's role.
   </Step>
 </Steps>
 
@@ -299,61 +300,91 @@ role to get temporary database credentials.
         ```
       </Tab>
     </Tabs>
-  </Step>
-  <Step title="Grant the database user access">
-    Redshift signs Cube in as the database user `IAMR:<role-name>`, named after
-    the role. Grant that user access to the schemas and tables Cube queries.
-    Also let it create the pre-aggregations schema, or create tables in it if
-    the schema exists (see [Batching][ref-redshift-batching]).
+
+    If the cluster or workgroup is in another AWS account, create a second role
+    in that account and attach this policy to it instead. Make its trust policy
+    trust the deployment's role, and give the deployment's role `sts:AssumeRole`
+    on it. Before you connect the deployment, set
+    [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`][ref-redshift-assume-role] to the
+    second role's ARN under **Settings → Environment variables**.
   </Step>
   <Step title="Connect the deployment">
-    For a provisioned cluster, in the deployment wizard or in **Settings → Data
-    sources**, choose **AWS Redshift**, and fill in **Hostname**, **Port** and
-    **Database**. Then select **OIDC workload identity federation** and enter the **Cluster
-    identifier**, the **AWS region**, and the role in **IAM role ARN**.
+    <Tabs>
+      <Tab title="Provisioned cluster">
+        In the deployment wizard or in **Settings → Data sources**, choose
+        **AWS Redshift**, and fill in **Hostname**, **Port** and **Database**.
+        Then select **OIDC workload identity federation**, enter the **Cluster
+        identifier**, the **AWS region**, and the role in **IAM role ARN**, and
+        check **SSL**.
 
-    <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
-    </Frame>
+        <Frame>
+          <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
+          <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-dark.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
+        </Frame>
 
-    This sets the variables for [IAM authentication][ref-redshift-driver-iam],
-    with no `CUBEJS_DB_USER` or `CUBEJS_DB_PASS`:
+        This sets the variables for [IAM authentication][ref-redshift-driver-iam],
+        with no `CUBEJS_DB_USER` or `CUBEJS_DB_PASS`:
 
-    ```dotenv
-    CUBEJS_DB_TYPE=redshift
-    AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
-    CUBEJS_DB_HOST=my-cluster.xxx.us-east-1.redshift.amazonaws.com
-    CUBEJS_DB_PORT=5439
-    CUBEJS_DB_NAME=my_database
-    CUBEJS_DB_SSL=true
-    CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
-    CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-cluster
+        ```dotenv
+        CUBEJS_DB_TYPE=redshift
+        AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
+        CUBEJS_DB_HOST=my-cluster.xxx.us-east-1.redshift.amazonaws.com
+        CUBEJS_DB_PORT=5439
+        CUBEJS_DB_NAME=my_database
+        CUBEJS_DB_SSL=true
+        CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
+        CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER=my-cluster
+        ```
+      </Tab>
+      <Tab title="Serverless workgroup">
+        The connection form takes provisioned clusters only. Set the variables
+        for [IAM authentication][ref-redshift-driver-iam] yourself, under
+        **Settings → Environment variables**:
+
+        ```dotenv
+        CUBEJS_DB_TYPE=redshift
+        AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
+        CUBEJS_DB_HOST=my-workgroup.<aws-account-id>.us-east-1.redshift-serverless.amazonaws.com
+        CUBEJS_DB_PORT=5439
+        CUBEJS_DB_NAME=my_database
+        CUBEJS_DB_SSL=true
+        CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
+        CUBEJS_DB_REDSHIFT_WORKGROUP_NAME=my-workgroup
+        ```
+
+        To set them from a script, use
+        [`variables set`][ref-cli-variables-set] or
+        [Set environment variables][ref-api-set-env-vars]. If the deployment has
+        either of these variables, remove it:
+
+        - `CUBEJS_DB_PASS`: Cube signs in with the password whenever one is set.
+        - `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`: queries fail when both it and
+          the workgroup name are set.
+
+        Then query one of your tables, for example in a
+        [Source SQL tab][ref-source-sql-tabs], so that Redshift creates the
+        database user for the next step. Until you grant that user access, the
+        query fails with `permission denied`. If it fails with an AWS error, see
+        [Troubleshooting](#troubleshooting).
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Grant the database user access">
+    When Cube first connects, Redshift creates the database user
+    `IAMR:<role-name>`. It's named after the role you created, or after the role
+    in `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` if you set one. As a database
+    administrator, let this user read the schemas Cube queries and create the
+    pre-aggregations schema:
+
+    ```sql
+    GRANT USAGE ON SCHEMA my_schema TO "IAMR:<role-name>";
+    GRANT SELECT ON ALL TABLES IN SCHEMA my_schema TO "IAMR:<role-name>";
+    GRANT CREATE ON DATABASE my_database TO "IAMR:<role-name>";
     ```
 
-    For a Serverless workgroup, remove `CUBEJS_DB_PASS` if the deployment has it,
-    because Cube signs in with the password whenever one is set. Then set these
-    variables yourself under **Settings → Environment variables**, with
-    `CUBEJS_DB_REDSHIFT_WORKGROUP_NAME` in place of the cluster identifier:
-
-    ```dotenv
-    CUBEJS_DB_TYPE=redshift
-    AWS_ROLE_ARN=arn:aws:iam::<aws-account-id>:role/cube-deployment-<deployment-id>
-    CUBEJS_DB_HOST=my-workgroup.<aws-account-id>.us-east-1.redshift-serverless.amazonaws.com
-    CUBEJS_DB_PORT=5439
-    CUBEJS_DB_NAME=my_database
-    CUBEJS_DB_SSL=true
-    CUBEJS_DB_REDSHIFT_AWS_REGION=us-east-1
-    CUBEJS_DB_REDSHIFT_WORKGROUP_NAME=my-workgroup
-    ```
-
-    If the cluster or workgroup is in another AWS account, also set
-    [`CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`][ref-redshift-assume-role] to a role in
-    that account, and put the Redshift permissions on that role. Redshift then
-    signs Cube in as `IAMR:` followed by that role's name, so grant that user
-    the access from the previous step. Give the deployment's role
-    `sts:AssumeRole` on it, and make its trust policy trust the deployment's
-    role.
+    If the [pre-aggregations schema][ref-redshift-batching] already exists,
+    grant `USAGE` and `CREATE` on it instead of `CREATE` on the database.
+    Repeat the `SELECT` grant when you add tables to `my_schema`.
   </Step>
 </Steps>
 
@@ -365,9 +396,9 @@ instead of access keys.
 
 <Steps>
   <Step title="Give the deployment a role">
-    `AWS_ROLE_ARN` holds the deployment's role. An [Athena](#athena) or
-    [Redshift](#redshift) connection from this page sets it for you. With
-    another data source, create a role, such as
+    `AWS_ROLE_ARN` holds the deployment's role. If you connected
+    [Athena](#athena) or [Redshift](#redshift) as shown on this page, it's
+    already set. With another data source, create a role, such as
     `cube-deployment-<deployment-id>`, with the
     [trust policy from Step 2](#step-3-build-the-trust-policy). Then add it to
     the deployment under **Settings → Environment variables**:
@@ -430,9 +461,9 @@ instead of access keys.
     ```
   </Step>
   <Step title="Configure the export bucket">
-    Set the [export bucket variables][ref-export-bucket-env] on the deployment,
-    without `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and
-    `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`:
+    Under **Settings → Environment variables**, set the
+    [export bucket variables][ref-export-bucket-env], without
+    `CUBEJS_DB_EXPORT_BUCKET_AWS_KEY` and `CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`:
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=s3
@@ -610,7 +641,8 @@ matches each `sub` the agent can get:
     ```
   </Step>
   <Step title="Attach the Bedrock permissions">
-    Grant access to the foundation models and inference profiles you use:
+    Grant access to the foundation models and inference profiles you use. This
+    policy allows Anthropic models:
 
     ```json
     {
@@ -620,9 +652,7 @@ matches each `sub` the agent can get:
           "Effect": "Allow",
           "Action": [
             "bedrock:InvokeModel",
-            "bedrock:InvokeModelWithResponseStream",
-            "bedrock:Converse",
-            "bedrock:ConverseStream"
+            "bedrock:InvokeModelWithResponseStream"
           ],
           "Resource": [
             "arn:aws:bedrock:*::foundation-model/anthropic.*",
@@ -756,15 +786,18 @@ wizard, the button is **Apply**. Cube assumes the role before it saves, shows
 any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
 **Test connection** in **Settings → Pre-aggregation storage**.
 
-Redshift Serverless workgroups, monitoring integrations, Bedrock and the S3
-export bucket have no such check. If Cube can't get database credentials for a
-workgroup, queries to it fail with `ResourceRequest timed out`, and the AWS error
-is in the deployment's logs under `Database Pool Error`. A role that can't read
-or write the S3 export bucket fails the first pre-aggregation build that unloads
-to it. For monitoring integrations, the AWS errors appear in the
-[Vector agent's logs][ref-vector-agent-logs]. For Bedrock, a role that Cube
-can't assume makes the chat fail with an error the first time the agent calls
-the model.
+The other connections have no such check. If their role or its permissions are
+wrong, you find out when Cube first uses the role:
+
+- **Redshift Serverless:** the first query fails with the AWS error. If access
+  breaks later, queries fail with
+  [`ResourceRequest timed out`](#troubleshooting).
+- **S3 export bucket:** the first pre-aggregation build that unloads to the
+  bucket fails.
+- **Monitoring integrations:** the AWS errors appear in the
+  [Vector agent's logs][ref-vector-agent-logs].
+- **Bedrock:** the chat fails with an error the first time the agent calls the
+  model.
 
 To see which deployment assumed which role, use the
 [audit trail][ref-audit-trail].
@@ -774,6 +807,9 @@ To see which deployment assumed which role, use the
 | Error | Cause and fix |
 | --- | --- |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the token's `sub`, which the [audit trail][ref-audit-trail] shows, and remove any `sts:ExternalId` condition. |
+| `not authorized to perform: redshift-serverless:GetCredentials` or `redshift:GetClusterCredentialsWithIAM` | The role's [policy](#redshift) doesn't allow the workgroup or cluster. For a workgroup, the ARN ends with its ID, not its name. For a cluster, the ARN has the cluster identifier and the database name. |
+| `permission denied` from Redshift | The database user can't read a table or schema, or can't create the pre-aggregations schema. [Grant it access](#redshift). |
+| `ResourceRequest timed out` from Redshift | Cube can't open new connections, for example because the role lost access after Cube had connected. Find the cause in the [deployment's logs][ref-deployment-logs] under `Database Pool Error`. |
 | `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it, as shown below the table. |
 | `No OpenIDConnect provider found in your account` | This AWS account has no provider for your issuer URL, or the provider's URL differs from it. [Register the provider](#step-1-register-cube-as-an-oidc-provider-in-aws) with your issuer URL. |
 | `OpenIDConnect provider's HTTPS certificate doesn't match configured thumbprint` | The provider's thumbprints don't match the certificates your issuer URL serves now. Replace them, as shown below the table. |
@@ -808,6 +844,8 @@ aws iam update-open-id-connect-provider-thumbprint \
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-sub-editor]: /admin/deployment/oidc#subject-claim-format
 [ref-audit-trail]: /admin/deployment/oidc#audit-trail
+[ref-deployment-logs]: /admin/deployment#resource-logs
+[ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-support]: /admin/account-billing/support
 [ref-cli-oidc-update]: /reference/cli/administration#oidc-update
 [ref-api-list-configs]: /api-reference/oidc-token-configs/list-oidc-token-configs
