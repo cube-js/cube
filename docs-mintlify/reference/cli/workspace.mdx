@@ -45,8 +45,8 @@ ID     TYPE      NAME                 FOLDER  UPDATED
 7073   WORKBOOK  Q3 sales review      326     2026-12-12T15:02:35.003Z
 ```
 
-A workbook also matches when one of its reports does, so the search finds the
-**Q3 sales review** workbook by its **Orders by status** report.
+A workbook also matches when one of its reports does: **Q3 sales review** is
+listed because one of its reports has "orders" in its name.
 
 To move every workbook in a folder into another folder, read all pages of
 `workbooks list` first, then move each workbook. This script needs
@@ -85,7 +85,7 @@ publish it:
 cube workbooks create DEPLOYMENT_ID --name "Orders overview" --folder FOLDER_ID
 ```
 
-The output holds the new workbook's `id`.
+The command prints the new workbook with its `id`.
 
 </Step>
 <Step title="Add a report to the workbook">
@@ -97,7 +97,7 @@ cube reports create DEPLOYMENT_ID --workbook WORKBOOK_ID --name "Orders by statu
   --sql-query "SELECT orders.status, MEASURE(orders.count) AS order_count FROM orders GROUP BY 1"
 ```
 
-The output holds the new report's `id`.
+The command prints the new report with its `id`.
 
 </Step>
 <Step title="Write the dashboard draft">
@@ -130,8 +130,6 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 ```bash
 cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID
 ```
-
-Viewers see the published version, titled with the workbook's name.
 
 </Step>
 </Steps>
@@ -169,7 +167,7 @@ cube folders create DEPLOYMENT_ID --name "Quarterly reviews" --parent FOLDER_ID
 | --- | --- |
 | `--name NAME` | Required. The folder's name, up to 255 characters. |
 | `--parent FOLDER_ID` | Create the folder inside this folder. Without it, creates it at the workspace root. |
-| `--position N` | The folder's place in the order of the folders next to it, lowest first. Default: `0`. `folders list` and `workspace list` don't sort by it. |
+| `--position N` | The folder's place among the folders next to it in folder pickers, such as the one **Move** opens, lowest first. Folders with the same position go newest first. Default: `0`. `folders list` and `workspace list` don't sort by it. |
 
 ### `folders update`
 
@@ -183,18 +181,22 @@ cube folders update DEPLOYMENT_ID FOLDER_ID --name "2027 planning"
 | Option | Description |
 | --- | --- |
 | `--name NAME` | The new name. |
-| `--position N` | The folder's new place in the order of the folders next to it, lowest first. |
+| `--position N` | The folder's new place among the folders next to it in folder pickers, lowest first. |
 
 ### `folders delete`
 
-Deletes a folder permanently. A folder in the [Trash][ref-trash] is deleted
-with everything inside it. A folder outside the Trash is deleted on its own:
-its workbooks and explorations move to the workspace root and lose the access
-that came from the folder and the folders above it. The command fails while
-such a folder holds subfolders, including ones in the Trash: move or delete
-them first, and delete any in the Trash permanently. When the folder or its
-subfolders hold workbooks and your role can't create and edit them, the command
-fails and names those workbooks.
+Deletes a folder permanently. What happens to its content depends on where the
+folder is:
+
+- **A folder in the [Trash][ref-trash]** is deleted with everything inside it.
+- **Any other folder** is deleted on its own. Its workbooks and explorations
+  move to the workspace root and lose the access that came from the folder and
+  the folders above it.
+
+A folder outside the Trash can't have subfolders, including ones in the Trash:
+move or delete them first, and delete any in the Trash permanently. The command
+also fails when the folder holds workbooks or explorations you can't delete,
+which takes **Full access** to each one. The error names them.
 
 ```bash
 cube folders delete DEPLOYMENT_ID FOLDER_ID
@@ -202,8 +204,9 @@ cube folders delete DEPLOYMENT_ID FOLDER_ID
 
 <Warning>
 
-To move a folder to the Trash with everything inside it instead, as the
-**Workspace** page does, see [Deleting with the CLI or the
+Nothing you delete with `folders delete` goes to the Trash, and you can't
+restore it. To move a folder to the Trash with everything inside it instead, as
+the **Workspace** page does, see [Deleting with the CLI or the
 API][ref-trash-cli].
 
 </Warning>
@@ -242,10 +245,13 @@ cube workbooks list DEPLOYMENT_ID --folder FOLDER_ID
 
 ### `workbooks get`
 
-Shows a workbook as JSON. `dashboardDraft` holds the widgets and layout of the dashboard
-draft, and `dashboardPublished` those of the published dashboard. `publishedDashboard` is
-the published dashboard itself: its `id` and `publicId` identify it in
-[`notifications`](#dashboard-schedules) commands.
+Shows a workbook as JSON. Read it to start a new draft from the current one, or
+to find the IDs that other commands take:
+
+- `dashboardDraft` is the dashboard draft: its widgets and their layout.
+- `publishedDashboard` is the published dashboard. Its `config` has the published
+  widgets, and its `id` and `publicId` identify it in
+  [`notifications`](#dashboard-schedules) commands.
 
 ```bash
 cube workbooks get DEPLOYMENT_ID WORKBOOK_ID
@@ -293,14 +299,15 @@ cube workbooks delete DEPLOYMENT_ID WORKBOOK_ID
 <Warning>
 
 This command deletes the workbook permanently: it doesn't go to the
-[Trash][ref-trash], and you can't restore it.
+[Trash][ref-trash], and you can't restore it. To move it to the Trash instead,
+see [Deleting with the CLI or the API][ref-trash-cli].
 
 </Warning>
 
 ### `workbooks duplicate`
 
 Creates a copy of a workbook, with its reports and its published dashboard, named
-**Copy of** and the original's name. You own the copy. See
+`Copy of <name>`. You own the copy. See
 [Duplicating workbooks][ref-duplicating] for where the copy goes and what it keeps.
 
 ```bash
@@ -321,11 +328,16 @@ creates no new version.
 cube workbooks publish DEPLOYMENT_ID WORKBOOK_ID -d '{"expectedVersionId": 2309}'
 ```
 
-A dashboard that [requires review][ref-reviews] can't be published this way.
+To publish only over the version you last read, set `expectedVersionId` to
+`publishedDashboard.versionId` from [`workbooks get`](#workbooks-get).
+
+A dashboard that [requires review][ref-reviews] can't be published this way:
+Cube returns `400`. [Request a review][ref-request-review] in the dashboard
+builder instead.
 
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Publish a dashboard](/api-reference/workbooks/publish-a-dashboard). With `expectedVersionId`, Cube publishes only if that version is still the published one, and answers `409` otherwise. `allowEmbed` turns [signed embedding][ref-signed-embedding] of the dashboard on or off; without it, the setting stays as it is. For a dashboard that's already published, use [`embed enable-dashboard`](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard) instead. The workbook ID in the command wins over `workbookId` in the body. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Publish a dashboard](/api-reference/workbooks/publish-a-dashboard). With `expectedVersionId`, Cube publishes only if that version is still the published one, and returns `409` otherwise. `allowEmbed` turns [signed embedding][ref-signed-embedding] on or off as you publish; without it, the setting stays as it is. To change it without publishing, use [`embed enable-dashboard`](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard). |
 
 ### `workbooks dashboard`
 
@@ -340,27 +352,52 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube refuses the write with `409` if someone changed the draft since. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube returns `409` and keeps the draft if someone changed it since. |
 
 ### `workbooks ai-thread`
 
 Points an [Analysis widget][ref-analysis] on a published dashboard at another AI
-thread, so viewers see that thread's analysis. Cube publishes a new version that
-changes only this widget, and leaves other unpublished draft changes out. If the
-draft has an Analysis widget with the same `id`, Cube points that widget at the
-thread too.
+thread, so viewers see that thread's analysis. Use it to publish an analysis from
+the draft without publishing the draft's other changes. Cube publishes a new
+version that changes only this widget. If the draft has an Analysis widget with
+the same `id`, Cube points that widget at the thread too.
 
-Use a thread that an Analysis widget of this workbook created. The widget shows no analysis for any other thread,
-such as one from [Analytics Chat][ref-analytics-chat].
+Use a thread that an Analysis widget of this workbook created. A thread from
+[Analytics Chat][ref-analytics-chat] shows no analysis. A thread from another
+workbook's Analysis widget shows only to viewers who can open that workbook.
+
+You need edit access to the workbook. In an embed, the command works only with
+the token of a [Creator Mode][ref-creator-mode] session.
 
 ```bash
 cube workbooks ai-thread DEPLOYMENT_ID WORKBOOK_ID --widget-id WIDGET_ID --thread-id THREAD_ID
 ```
 
+To find the IDs, list the Analysis widgets of the published dashboard with
+[`jq`](https://jqlang.org). Analysis widgets have the type `AI`, and the filter
+also finds the ones inside containers:
+
+```bash
+cube workbooks get DEPLOYMENT_ID WORKBOOK_ID \
+  | jq '.publishedDashboard.config | .. | objects | select(.type? == "AI") | {id, threadId: .config.threadId}'
+```
+
+```json
+{
+  "id": "ai-summary",
+  "threadId": "7c9e6679-7425-40de-944b-e07fc1f90ae7"
+}
+```
+
+`threadId` is the thread of the widget's last saved run, and `null` for a
+widget that hasn't run. Replace
+`.publishedDashboard.config` with `.dashboardDraft` to find the thread of a run in
+the draft.
+
 | Option | Description |
 | --- | --- |
-| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. In the output of [`workbooks get`](#workbooks-get), Analysis widgets are the widgets with `"type": "AI"` under `dashboardPublished`. Cube answers `400` if the widget isn't an Analysis widget. |
-| `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube answers `400` otherwise. In the output of [`workbooks get`](#workbooks-get), an Analysis widget with a saved run holds that run's thread ID in `config.threadId`: under `dashboardDraft` for a run in the draft, and under `dashboardPublished` for the published dashboard. |
+| `--widget-id WIDGET_ID` | Required. The `id` of an Analysis widget in the published dashboard. Cube returns `400` if the published dashboard has no Analysis widget with this `id`. |
+| `--thread-id THREAD_ID` | Required. The ID of the AI thread, a UUID. Cube returns `400` if it isn't one. |
 
 ## Reports
 
@@ -432,12 +469,16 @@ cube reports update DEPLOYMENT_ID REPORT_ID --name "Monthly orders" \
 | `--folder FOLDER_ID` | Move the exploration into this folder. Pass `0` to move it to the workspace root. |
 | `--sql-query SQL` | The new query in [Semantic SQL][ref-sql-query-format]. |
 | `--json-query JSON` | The new query in the [REST (JSON) API query format][ref-json-query-format], converted to Semantic SQL. `--sql-query` wins when you pass both. |
-| [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Update a report](/api-reference/reports/update-a-report). With `expectedVersion`, Cube refuses the update with `409` if the report changed since that version. The options above win over the same fields in it. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | The request body of [Update a report](/api-reference/reports/update-a-report). With `expectedVersion`, Cube returns `409` and keeps the report if it changed since that version. The options above win over the same fields in it. |
 
 ### `reports refresh`
 
 Records that a report was refreshed: it sets the report's `refreshedAt` to now and
-`refreshedBy` to you. It doesn't run the report's query.
+`refreshedBy` to you. It doesn't run the report's query. The
+[Microsoft Excel][ref-excel] and [Google Sheets][ref-sheets] add-ins show when an
+exploration was last refreshed and by whom. Use this command when a script of
+yours writes the exploration's results to the spreadsheet, so the add-in shows
+that refresh too. Read access to the report is enough.
 
 ```bash
 cube reports refresh DEPLOYMENT_ID REPORT_ID
@@ -448,7 +489,9 @@ cube reports refresh DEPLOYMENT_ID REPORT_ID
 Records where an exploration's results sit in a spreadsheet, so the
 [Microsoft Excel][ref-excel] or [Google Sheets][ref-sheets] add-in in that
 spreadsheet lists the placement and refreshes it. An exploration can have several
-placements.
+placements. To change a placement that another user added to the same
+spreadsheet, you need edit access to the exploration; otherwise Cube returns
+`403`.
 
 ```bash
 cube reports connect-workbook DEPLOYMENT_ID REPORT_ID \
@@ -465,9 +508,10 @@ cube reports connect-workbook DEPLOYMENT_ID REPORT_ID \
 
 ### `workspace list`
 
-Lists the folders, workbooks and explorations at the workspace root or in a folder,
-the way the **Workspace** page shows them. Folders come first. With `--search`, it
-looks through the whole workspace.
+Lists the folders, workbooks and explorations at the workspace root or in a folder.
+With `--search`, it looks through the whole workspace. Folders always come first,
+and both folders and the other items are sorted by name, A to Z, unless you set
+`--order-by` and `--direction`.
 
 ```bash
 cube workspace list DEPLOYMENT_ID --type WORKBOOK --type REPORT --order-by name --direction ASC
@@ -478,14 +522,15 @@ cube workspace list DEPLOYMENT_ID --type WORKBOOK --type REPORT --order-by name 
 | `--folder FOLDER_ID` | List the contents of this folder. Without it, lists the workspace root. |
 | `--type TYPE` | Only list items of this type: `FOLDER`, `WORKBOOK` or `REPORT`. Repeat it to list several types. |
 | `--search TEXT` | Only list items whose name contains this text, in any folder. The match ignores case. A workbook also matches when one of its reports does. |
-| `--order-by FIELD` | Sort the workbooks and explorations by `updated_at`, `created_at`, `name` or `viewer_last_viewed_at`. |
-| `--direction DIRECTION` | `ASC` or `DESC`. |
+| `--order-by FIELD` | Sort by `updated_at`, `created_at`, `name` or `viewer_last_viewed_at`. Default: `name`. Set it together with `--direction`. |
+| `--direction DIRECTION` | `ASC` or `DESC`. Default: `ASC`. Set it together with `--order-by`. |
 | [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
 
 ### `workspace shared`
 
-Lists the items shared with embed users through the **All embed users** group:
-the [default dashboards][ref-default-dashboards] that every
+Lists the items shared with embed users through the **All embed users** group, and,
+with an embed session's token, through that user's embed tenant group:
+the [starter dashboards][ref-default-dashboards] that every
 [Creator Mode][ref-creator-mode] user sees. Use it to check what you share before
 embed users open the app.
 
@@ -537,7 +582,7 @@ cube notifications list DEPLOYMENT_ID --dashboard-public-id DASHBOARD_PUBLIC_ID 
 | --- | --- |
 | `--dashboard DASHBOARD_ID` | Only list the schedules of the dashboard with this ID. |
 | `--dashboard-public-id PUBLIC_ID` | Only list the schedules of the dashboard with this public ID. Use it or `--dashboard`, not both. |
-| `--recipient-user USER_ID` | Only list the schedules that notify this user. |
+| `--recipient-user USER_ID` | Only list the schedules that notify this user. Use one recipient filter per command. |
 | `--recipient-email EMAIL` | Only list the schedules that notify the user with this email. |
 | `--recipient-embed-tenant NAME`, `--recipient-external-id ID` | Only list the schedules that notify this embed user. Pass both. |
 | [`--first`, `--after`](/reference/cli#pagination) | Page through the results. |
@@ -554,7 +599,8 @@ cube notifications get DEPLOYMENT_ID NOTIFICATION_ID
 ### `notifications update`
 
 Pauses a schedule: set its `isEnabled` field to `false`. Its recipients stay as
-they are.
+they are. Use it to stop a schedule for everyone and keep its
+settings on record.
 
 ```bash
 cube notifications update DEPLOYMENT_ID NOTIFICATION_ID -d '{"isEnabled": false}'
@@ -562,19 +608,23 @@ cube notifications update DEPLOYMENT_ID NOTIFICATION_ID -d '{"isEnabled": false}
 
 <Warning>
 
-Pausing can't be undone. A paused schedule stays paused for everyone. To stop
-one person's deliveries, remove them with
-[`notifications recipients remove`](#notifications-recipients-remove) instead.
+Pausing can't be undone: a paused schedule stays paused for everyone. To run it
+again, [create an automation][ref-automations-create] from the **Refresh a
+dashboard** or **Deliver a dashboard** template. To stop one person's deliveries,
+remove them with [`notifications recipients remove`](#notifications-recipients-remove)
+instead.
 
 </Warning>
 
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update a scheduled notification](/api-reference/notifications/update-a-scheduled-notification). Cube accepts only `{"isEnabled": false}` and answers `403` to any other body. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update a scheduled notification](/api-reference/notifications/update-a-scheduled-notification). Cube accepts only `{"isEnabled": false}` and returns `403` for any other body. |
 
 ### `notifications delete`
 
-Deletes a schedule and all its recipients.
+Deletes a schedule and all its recipients, for good. Use it to remove a schedule
+that an automation replaced. Like a paused schedule, a deleted one can't be
+created again.
 
 ```bash
 cube notifications delete DEPLOYMENT_ID NOTIFICATION_ID
@@ -583,7 +633,7 @@ cube notifications delete DEPLOYMENT_ID NOTIFICATION_ID
 ### `notifications recipients list`
 
 Lists who a schedule notifies: users, embed users and Slack channels. For a user,
-the `USER` column holds the ID that
+the `USER` column has the ID that
 [`notifications recipients remove`](#notifications-recipients-remove) takes. For an
 embed user or a Slack channel, the table doesn't show that ID: read `embedUserId` or
 `channelId` from the `--json` output.
@@ -600,23 +650,22 @@ cube notifications recipients list DEPLOYMENT_ID NOTIFICATION_ID
 
 Removes recipients from a schedule, up to 1,000 per command. Name each recipient by
 its type and the ID from
-[`notifications recipients list`](#notifications-recipients-list). An embed user
-also needs its `embedTenantName`.
+[`notifications recipients list`](#notifications-recipients-list):
+
+| Recipient | `type` | `id` | Also needs |
+| --- | --- | --- | --- |
+| User | `USER` | The user's ID, a number | |
+| Embed user | `EMBED_USER` | `embedUserId`, a number | `embedTenantName` |
+| Slack channel | `SLACK` | `channelId`, a string | |
 
 ```bash
 cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
-  -d '{"recipients": [{"type": "USER", "id": 42}]}'
+  -d '{"recipients": [{"type": "USER", "id": 42}, {"type": "SLACK", "id": "C0123456789"}]}'
 ```
 
 | Option | Description |
 | --- | --- |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Remove notification recipients](/api-reference/notifications/remove-notification-recipients). |
-
-## Limitations
-
-- `reports connect-workbook` can't prove that the spreadsheet is open, which only the
-  add-in can do. Cube may refuse to add a placement with `403`. Place explorations
-  with the add-in instead.
 
 [ref-folders]: /docs/organize-content/folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
@@ -627,6 +676,7 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dashboard-slug]: /docs/explore-analyze/dashboards#dashboard-slug
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
+[ref-request-review]: /docs/explore-analyze/dashboards/reviews#requesting-a-review
 [ref-dashboards-as-code]: /docs/explore-analyze/dashboards/dashboards-as-code
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
@@ -642,3 +692,4 @@ cube notifications recipients remove DEPLOYMENT_ID NOTIFICATION_ID \
 [ref-schedules]: /docs/explore-analyze/dashboard-deliveries
 [ref-alerts]: /docs/explore-analyze/alerts
 [ref-automations]: /docs/explore-analyze/automations
+[ref-automations-create]: /docs/explore-analyze/automations/create#start-from-a-template
