@@ -2373,7 +2373,7 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                         });
                     }
                 }
-                // Some functions return views, e.g. `md5` and `substr`.
+                // Some functions return views, e.g. `left` of a number.
                 DataType::Utf8View => {
                     let a = array.as_any().downcast_ref::<StringViewArray>().unwrap();
                     for i in 0..num_rows {

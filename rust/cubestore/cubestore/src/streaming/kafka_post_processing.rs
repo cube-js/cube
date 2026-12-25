@@ -228,7 +228,7 @@ impl KafkaPostProcessPlanner {
         ))
     }
 
-    /// Table columns are `Utf8`, but functions like `md5` return `Utf8View`.
+    /// Table columns are `Utf8`, but e.g. `left` of a number returns `Utf8View`.
     fn cast_string_views(plan: LogicalPlan) -> Result<LogicalPlan, CubeError> {
         let LogicalPlan::Projection(Projection { expr, input, .. }) = plan else {
             return Ok(plan);
