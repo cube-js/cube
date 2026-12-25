@@ -65,7 +65,9 @@ tags:
   - name: Usage Analytics
   - name: OpenAPI Spec
   - name: Audit Log
+  - name: Chart Palettes
   - name: Chat History
+  - name: Dashboard Themes
   - name: Data Model History
   - name: Ossie Conversion
   - name: Query History
@@ -282,6 +284,66 @@ paths:
 
 
           An API key scoped to specific deployments answers `403` here.
+  /api/v1/chart-palettes:
+    get:
+      operationId: listChartPalettes
+      parameters:
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartPalettesListResponse'
+          description: ''
+      summary: List chart palettes
+      tags:
+        - Chart Palettes
+      x-mint:
+        content: Lists the chart palettes of the account. Returns every palette unless `first` is set.
+  /api/v1/dashboard-themes:
+    get:
+      operationId: listDashboardThemes
+      parameters:
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DashboardThemesListResponse'
+          description: ''
+      summary: List dashboard themes
+      tags:
+        - Dashboard Themes
+      x-mint:
+        content: >-
+          Lists the saved dashboard themes of the account. Returns every theme unless `first` is
+          set.
   /api/v1/deployments:
     get:
       operationId: getDeployments
@@ -1592,6 +1654,38 @@ paths:
         content: >-
           With its revisions, oldest first. Only requests of automations the caller owns, or every
           one for admins and roles granting `AutomationsManage` on the deployment; others get `404`.
+  /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge:
+    post:
+      operationId: cancelMerge
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: changeRequestUuid
+          required: true
+          schema:
+            type: string
+          description: The change request's UUID, or its `number`.
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChangeRequestDetailResponse'
+          description: ''
+      summary: Cancel a change request merge
+      tags:
+        - Change Requests
+      x-mint:
+        content: >-
+          Stops the merge that waits for the request to compile, or clears one that failed. Deploy
+          branch changes already merged into the request's branch stay there. `200` with the request
+          unchanged when there is none. `409` when it is already being merged (`code:
+          "change_request_merging"`). Only requests of automations the caller owns, or every one for
+          admins and roles granting `AutomationsManage` on the deployment; others get `404`.
   /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close:
     post:
       operationId: closeChangeRequest
@@ -1626,9 +1720,11 @@ paths:
         - Change Requests
       x-mint:
         content: >-
-          Its branch stays. An optional note says why, and the automation's later runs read it.
-          `409` when it is not open. Only requests of automations the caller owns, or every one for
-          admins and roles granting `AutomationsManage` on the deployment; others get `404`.
+          Its branch stays. An optional note says why, and the automation's later runs read it. A
+          merge that waits for the request to compile is cancelled. `409` when it is not open, or is
+          already being merged (`code: "change_request_merging"`). Only requests of automations the
+          caller owns, or every one for admins and roles granting `AutomationsManage` on the
+          deployment; others get `404`.
   /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen:
     post:
       operationId: reopenChangeRequest
@@ -2822,13 +2918,13 @@ paths:
       x-mint:
         content: >-
           Lists the deployment environment variables, cursor-paginated via `first`/`after`. Values
-          of secret-named variables (containing PASS, SECRET, TOKEN, KEY, or CREDENTIAL) are
-          returned as `[ENCRYPTED]`. A deployment connects to its databases through these variables
-          — there is no separate connections endpoint. The default data source uses `CUBEJS_DB_*`
-          (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus
-          the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
-          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
-          `CUBEJS_DS_<NAME>_DB_*`.
+          of variables marked `secret`, and of secret-named ones (containing PASS, SECRET, TOKEN,
+          KEY, or CREDENTIAL), are returned as `[ENCRYPTED]`. A deployment connects to its databases
+          through these variables — there is no separate connections endpoint. The default data
+          source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`,
+          `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or
+          `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources are listed in
+          `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`.
     put:
       operationId: setEnvVariables
       parameters:
@@ -2858,17 +2954,19 @@ paths:
         content: >-
           Upserts deployment environment variables by name; variables not included keep their
           existing values. Passing the `[ENCRYPTED]` placeholder (the masked read value) is rejected
-          — omit variables you do not intend to change. New variable names must be POSIX identifiers
-          (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be resent
-          unchanged so a legacy name can still be updated. This endpoint only adds or updates
+          — omit variables you do not intend to change. Send `secret: true` with a value to mark a
+          variable as a secret: its value is never returned again, by any API or in the UI, and the
+          variable cannot be unmarked, only replaced or deleted. New variable names must be POSIX
+          identifiers (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be
+          resent unchanged so a legacy name can still be updated. This endpoint only adds or updates
           variables by name: the Platform API cannot delete an environment variable. Remove a
-          variable in the Cube Cloud console. A deployment connects to its databases through these
-          variables — there is no separate connections endpoint. The default data source uses
-          `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`,
-          `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*`
-          families some drivers use. Additional data sources are listed in `CUBEJS_DATASOURCES` and
-          configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value
-          is accepted here and only fails when the deployment next connects to the database.
+          variable in the UI. A deployment connects to its databases through these variables — there
+          is no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for
+          example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
+          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
+          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
+          `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value is accepted
+          here and only fails when the deployment next connects to the database.
   /api/v1/deployments/{deploymentId}/environments:
     get:
       operationId: getDeploymentEnvironments
@@ -9865,6 +9963,15 @@ paths:
           Squash-merges the change request's branch into the deploy branch and deletes the branch.
 
 
+          When the deploy branch has changes the change request lacks, and they don't conflict, the
+          response has the change request still `open`, with a `pendingMerge`. Cube merges the
+          deploy branch into the change request's branch, compiles the result, and merges only if it
+          compiles. To follow the merge, use [Get a change
+          request](/api-reference/change-requests/get-a-change-request). To stop it, use [Cancel a
+          change request merge](/api-reference/change-requests/cancel-a-change-request-merge).
+          Approving a newer `headHash` replaces a merge that still waits.
+
+
           When GitHub accepts changes to the deploy branch only through a pull request, send
           `openPullRequest: true` to open one instead. The response has the change request still
           `open`, with its `pullRequestUrl`. The change request turns `merged` when the pull request
@@ -9878,6 +9985,8 @@ paths:
           require a pull request. `openPullRequest` has no effect then: open the pull request in
           your Git repository.
 
+          - `400` with `change_request_not_compiling`: the revision doesn't compile.
+
           - `400` with `change_request_pull_request_required`: GitHub accepts changes to the deploy
           branch only through a pull request, and `openPullRequest` is not set.
 
@@ -9887,6 +9996,8 @@ paths:
           - `409`: the change request is not open or has no branch left.
 
           - `409` with `change_request_moved`: the branch moved past `headHash`.
+
+          - `409` with `change_request_merging`: an earlier approval is already being merged.
 
           - `409` with `change_request_conflicting`: the merge conflicts.
 
@@ -10333,6 +10444,53 @@ paths:
       summary: Rename data-model source files
       tags:
         - Data Model
+  /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff:
+    get:
+      operationId: getSemanticDiff
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: query
+          name: branchName
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: devMode
+          required: false
+          schema:
+            type: boolean
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SemanticDiffResponse'
+          description: ''
+      summary: Compare a branch's compiled data model with production's
+      tags:
+        - Data Model
+      x-mint:
+        content: >-
+          Lists the cubes, views, measures, dimensions and segments the branch adds, modifies and
+          deletes, each with its definition as Cube resolved it (`meta` and `sql` included, and
+          members that are not public). Pass `branchName`, or `devMode=true` for the caller's active
+          dev-mode branch. A renamed member is a deleted and an added one; moving a definition to
+          another file is no change.
+
+
+          Only what Cube's metadata reports is compared. It leaves out, among others,
+          `access_policy`, `data_source`, `sql_table`, `rolling_window`, `time_shift` and the SQL of
+          a refresh key, so a change to one of these alone is not listed. `public` is what a user in
+          no group gets once access policies apply. A cube without members is not listed.
+
+
+          The comparison is with production as it is now, so what production gained after the branch
+          was created shows as deleted or modified: update the branch first. Answers 422, naming the
+          side, when the branch or production does not compile or its API did not come up.
   /build/api/v1/deployments/{deploymentId}/data-model/upload/file:
     post:
       operationId: uploadFile
@@ -12835,6 +12993,13 @@ components:
         number:
           description: Shown as `#12`; the API takes it in place of the UUID.
           type: integer
+        pendingMerge:
+          description: >-
+            A merge that waits until the request compiles with the deploy branch in it, or why the
+            last one failed. Null when there is none, and once a newer commit follows a failed one.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestPendingMergeResponse'
+            - type: 'null'
         pullRequestRequired:
           description: >-
             Whether GitHub accepts changes to the deploy branch only through a pull request, so
@@ -12939,6 +13104,45 @@ components:
         - behind
         - conflicting
         - unknown
+      type: string
+    ChangeRequestPendingMergeResponse:
+      properties:
+        failureCode:
+          description: >-
+            Why it failed: `compile_failed` or `compile_unavailable` (it does not compile with the
+            deploy branch, or could not be compiled), `conflicting` with the deploy branch, `moved`
+            when someone committed to its branch, `target_busy` when the deploy branch kept moving,
+            or `merge_failed`.
+          oneOf:
+            - $ref: '#/components/schemas/ChangeRequestPendingMergeResponseFailureCode'
+            - type: 'null'
+        failureMessage:
+          description: The error behind `failureCode`, when there is one.
+          oneOf:
+            - type: string
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ChangeRequestPendingMergeResponseStatus'
+          description: >-
+            `waiting` while its branch is updated and compiled, which can take minutes; `merging`
+            once it compiled and can no longer be cancelled; `failed` when it ended without merging.
+      required:
+        - status
+      type: object
+    ChangeRequestPendingMergeResponseFailureCode:
+      enum:
+        - compile_failed
+        - compile_unavailable
+        - conflicting
+        - moved
+        - target_busy
+        - merge_failed
+      type: string
+    ChangeRequestPendingMergeResponseStatus:
+      enum:
+        - waiting
+        - merging
+        - failed
       type: string
     ChangeRequestResolutionsInput:
       properties:
@@ -13143,6 +13347,46 @@ components:
             - type: 'null'
       required:
         - items
+      type: object
+    ChartPaletteResponse:
+      properties:
+        colors:
+          items:
+            type: string
+          type: array
+        id:
+          type: integer
+        isDefault:
+          type: boolean
+        name:
+          description: Left out for an embed session.
+          oneOf:
+            - type: string
+            - type: 'null'
+        paletteType:
+          $ref: '#/components/schemas/ChartPaletteResponsePaletteType'
+      required:
+        - id
+        - colors
+        - paletteType
+        - isDefault
+      type: object
+    ChartPaletteResponsePaletteType:
+      enum:
+        - discrete
+        - continuous
+      type: string
+    ChartPalettesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/ChartPaletteResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
       type: object
     ChatHistoryDashboard:
       properties:
@@ -15326,6 +15570,22 @@ components:
             - $ref: '#/components/schemas/WidgetThemeSectionInput'
             - type: 'null'
       type: object
+    DashboardThemeResponse:
+      properties:
+        id:
+          type: integer
+        name:
+          description: Left out for an embed session.
+          oneOf:
+            - type: string
+            - type: 'null'
+        theme:
+          additionalProperties: true
+          type: object
+      required:
+        - id
+        - theme
+      type: object
     DashboardThemeSectionInput:
       properties:
         backgroundColor:
@@ -15336,6 +15596,18 @@ components:
           oneOf:
             - type: string
             - type: 'null'
+      type: object
+    DashboardThemesListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/DashboardThemeResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
       type: object
     DashboardTimeGrain:
       properties:
@@ -17976,6 +18248,13 @@ components:
       properties:
         name:
           type: string
+        secret:
+          description: >-
+            Whether the variable is a secret, whose value is never returned. Set it to `true` to
+            mark the variable; a secret cannot be unmarked, only replaced or deleted.
+          oneOf:
+            - type: boolean
+            - type: 'null'
         value:
           type: string
       required:
@@ -22113,6 +22392,113 @@ components:
       required:
         - id
         - name
+      type: object
+    SemanticDiffDefinition:
+      properties:
+        cubeName:
+          description: The cube or view a member belongs to; for a cube or view, its own name.
+          type: string
+        definition:
+          additionalProperties: true
+          description: >-
+            The definition as Cube resolved it, `meta` and `sql` included. That of a cube or view
+            leaves out its members, which have entries of their own.
+          type: object
+        name:
+          description: 'The full name: `orders` for a cube, `orders.count` for a member.'
+          type: string
+        type:
+          $ref: '#/components/schemas/SemanticDiffDefinitionType'
+      required:
+        - definition
+        - type
+        - name
+        - cubeName
+      type: object
+    SemanticDiffDefinitionType:
+      enum:
+        - cube
+        - view
+        - measure
+        - dimension
+        - segment
+      type: string
+    SemanticDiffModification:
+      properties:
+        after:
+          additionalProperties: true
+          description: The definition on the branch.
+          type: object
+        before:
+          additionalProperties: true
+          description: The definition on production.
+          type: object
+        changedFields:
+          description: 'The top-level fields that differ, sorted: `["meta", "sql"]`.'
+          items:
+            type: string
+          type: array
+        cubeName:
+          description: The cube or view a member belongs to; for a cube or view, its own name.
+          type: string
+        name:
+          description: 'The full name: `orders` for a cube, `orders.count` for a member.'
+          type: string
+        type:
+          $ref: '#/components/schemas/SemanticDiffModificationType'
+      required:
+        - changedFields
+        - before
+        - after
+        - type
+        - name
+        - cubeName
+      type: object
+    SemanticDiffModificationType:
+      enum:
+        - cube
+        - view
+        - measure
+        - dimension
+        - segment
+      type: string
+    SemanticDiffResponse:
+      properties:
+        added:
+          description: What only the branch has.
+          items:
+            $ref: '#/components/schemas/SemanticDiffDefinition'
+          type: array
+        branchCommit:
+          description: >-
+            The commit the branch's API started from; null when it was still starting. Right after a
+            push it can be the previous commit, so ask again a few times if it is not the one you
+            pushed. It can also be a newer one. Edits made in Cube Platform since the API started
+            are compared, but do not change it.
+          oneOf:
+            - type: string
+            - type: 'null'
+        branchName:
+          description: The branch that was compared.
+          type: string
+        deleted:
+          description: What only production has.
+          items:
+            $ref: '#/components/schemas/SemanticDiffDefinition'
+          type: array
+        deploymentId:
+          type: integer
+        modified:
+          description: What both have, resolved differently.
+          items:
+            $ref: '#/components/schemas/SemanticDiffModification'
+          type: array
+      required:
+        - deploymentId
+        - branchName
+        - added
+        - modified
+        - deleted
       type: object
     SetBranchStagingEnvironmentRequest:
       properties:

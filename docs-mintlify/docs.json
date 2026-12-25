@@ -955,6 +955,7 @@
                   "PUT /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
+                  "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
@@ -1215,6 +1216,7 @@
                   "GET /api/v1/deployments/{deploymentId}/change-requests",
                   "GET /api/v1/deployments/{deploymentId}/change-requests/count",
                   "GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge",
                   "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close",
                   "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen"
                 ]
@@ -1422,11 +1424,25 @@
                 ]
               },
               {
+                "group": "Chart Palettes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/chart-palettes"
+                ]
+              },
+              {
                 "group": "Chat History",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads",
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}"
+                ]
+              },
+              {
+                "group": "Dashboard Themes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/dashboard-themes"
                 ]
               },
               {
