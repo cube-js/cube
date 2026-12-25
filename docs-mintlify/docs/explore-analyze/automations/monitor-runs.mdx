@@ -23,14 +23,15 @@ Runs you start use your data access.
 
 ## Inspect a run
 
-Select a run in **Runs** to see what it did. A run that hasn't finished, or
-didn't succeed, shows its status:
+Select a run in **Runs** to see what it did. Hover over a run that failed or
+stopped at a limit to see why. A run that hasn't finished, or didn't succeed,
+shows its status:
 
 | Status | What happened |
 | --- | --- |
 | **Queued** | The run is waiting to start. |
 | **Running** | The run is in progress. |
-| **Failed** | The run stopped with an error. Hover over it to see why. |
+| **Failed** | The run stopped with an error. |
 | **Stopped at its time limit** | The run took longer than its **Run time**. |
 | **Stopped at its cost limit** | The run spent its **AI usage per run**. |
 | **Stopped** | Someone [stopped the run](#stop-a-run). |
@@ -63,7 +64,8 @@ page, you then see its details and files, but not its instructions, the
 conversation or the **Summary**.
 
 Through the API, you can read the same details. On someone else's automation,
-you need **Manage all automations** for everything except the list of runs.
+you need **Manage all automations** for everything except the list of runs. As
+the `runUuid`, use the `run` parameter from the run's link in Cube.
 
 - [List an automation's runs](/api-reference/automations/list-an-automations-runs).
 - [Get a run](/api-reference/automations/get-an-automation-run), with its status
@@ -76,6 +78,59 @@ you need **Manage all automations** for everything except the list of runs.
 - [List a run's files](/api-reference/automation-run-files/list-an-automation-runs-files)
   and [download one](/api-reference/automation-run-files/download-an-automation-runs-file).
 
+### Find out who got an email
+
+When a run's agent emails people, check whom the email missed, so that you can
+follow up with them. For up to 20 people, read the agent's answer: the agent
+learns right away whose copy wasn't sent.
+
+For more than 20 people, Cube sends the copies in the background, and the run
+can finish before they're all out. The agent can say only that the email is on
+its way, and the run's page doesn't show who got it.
+[Get the run](/api-reference/automations/get-an-automation-run) through the API
+instead, and read `emailDeliveries`. As the `runUuid`, use the `run` parameter
+from the run's link in Cube. You need to own the automation or have **Manage
+all automations**.
+
+`emailDeliveries` lists each email that the agent sent to more than 20 people,
+with its `status`:
+
+| Status | What happened |
+| --- | --- |
+| `sending` | Copies are still going out. `pendingCount` says how many are left. |
+| `delivered` | Every copy was sent. |
+| `partial` | Some copies were sent. `sentCount` says how many. |
+| `failed` | No copy is known to have been sent. |
+
+A copy counts as sent when the mail provider accepts it, even if it bounces
+later.
+
+Once the status is `partial` or `failed`, three lists hold the user IDs of
+everyone else:
+
+- `failedUserIds`: their copy wasn't sent. Email only these people. Running the
+  automation again can email everyone.
+- `unconfirmedUserIds`: they may or may not have the email, because the send
+  was interrupted. Cube doesn't send to them again, so that nobody gets the
+  email twice. Ask them before you resend it.
+- `skippedUserIds`: their account was no longer active when their copy was due.
+
+To match an ID to a person,
+[list the users](/reference/cli/users-and-access#users-list):
+
+```bash
+cube users list
+```
+
+```text
+ID  EMAIL              NAME
+42  alice@example.com  Alice
+```
+
+The command prints one page of users. If an ID isn't there,
+[page through the rest](/reference/cli#pagination). The list leaves out
+deactivated users. An admin can look those up at `/admin/users/<ID>` in Cube.
+
 ## Stop a run
 
 Stop a run that's doing the wrong thing, or one you started by mistake,
@@ -83,13 +138,17 @@ before it spends more AI usage. Select **Stop run** in the automation's header,
 or the stop icon next to the run in **Runs**. You need to own the automation or
 have **Manage all automations**.
 
+{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
+
+If the agent already started an email to more than 20 people, stopping the run
+doesn't stop the email: the remaining copies still go out. You can
+[find out who got it](#find-out-who-got-an-email).
+
 The run ends as **Stopped**, with the name of the person who stopped it. The
 AI usage it spent before you stopped it still counts toward your account's AI
 usage. A stopped run isn't a failure: it sends no
 [failure notice](#get-notified-when-it-fails) and doesn't count toward **Pause
 the automation after**.
-
-{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
 
 Through the API,
 [stop a run](/api-reference/automations/stop-an-automation-run).
@@ -155,7 +214,9 @@ skips the Slack notices and still sends the ones in Inbox and by email.
 Failure notices and **Pause the automation after** count runs with the status
 **Failed**, **Stopped at its time limit** or **Stopped at its cost limit**.
 Some runs that Cube couldn't start also show **Failed** in **Runs**, but they
-don't count and send no notice.
+don't count and send no notice. Copies of an agent's email that weren't sent
+don't make a run fail, so nobody is notified about them:
+[find out who got the email](#find-out-who-got-an-email) yourself.
 
 Through the API, set `onFailure` when you
 [create](/api-reference/automations/create-an-automation) or
