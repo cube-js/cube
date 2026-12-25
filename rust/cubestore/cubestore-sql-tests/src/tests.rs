@@ -47,6 +47,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("negative_decimal", negative_decimal),
         t("negative_decimal_scale", negative_decimal_scale),
         t("decimal_math", decimal_math),
+        t("math_functions_on_decimals", math_functions_on_decimals),
         t("custom_types", custom_types),
         t("group_by_boolean", group_by_boolean),
         t("group_by_decimal", group_by_decimal),
@@ -471,6 +472,7 @@ lazy_static::lazy_static! {
         "join_multi_partition_small",
         "join_multi_partition_large",
         "decimal_math",
+        "math_functions_on_decimals",
         "planning_filter_multiple_in_for_decimal",
         "planning_numeric_cast",
         "create_table_with_csv_no_header",
@@ -704,6 +706,55 @@ async fn decimal_math(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
             .map(mk_row)
             .collect::<Vec<_>>()
     );
+    Ok(())
+}
+
+async fn math_functions_on_decimals(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA foo").await?;
+    service
+        .exec_query("CREATE TABLE foo.t (id int, d decimal(28, 5), e decimal(18, 2))")
+        .await?;
+    service
+        .exec_query("INSERT INTO foo.t (id, d, e) VALUES (1, 1.26, 2.5), (2, 2.71, 1), (3, 5, 40)")
+        .await?;
+
+    // `round` is compared with a decimal. The common type of the two has scale 15.
+    let decimal = |tenths: i128| Decimal::new(tenths * 10i128.pow(14));
+    let percent = "round((sum(d) / nullif(sum(e), 0) * 100)::numeric, 1)";
+    let r = service
+        .exec_query(&format!(
+            "SELECT id, {percent} p, \
+                CASE WHEN {percent} IS NULL THEN NULL ELSE least({percent}, max(e)) END l, \
+                greatest({percent}, max(e)) g \
+             FROM foo.t GROUP BY 1 HAVING {percent} > 12 ORDER BY 1 LIMIT 10"
+        ))
+        .await?;
+    assert_eq!(
+        to_rows(&r),
+        rows(&[
+            (1, 50.4, decimal(25), decimal(504)),
+            (2, 271.0, decimal(10), decimal(2710)),
+            (3, 12.5, decimal(125), decimal(400)),
+        ])
+    );
+
+    let r = service
+        .exec_query(
+            "SELECT sum(round(d, 1)), sum(round(d)), sum(trunc(d, 1)), sum(trunc(d)), \
+                sum(ceil(d)), sum(floor(d)), sum(round(id, -1)) \
+             FROM foo.t",
+        )
+        .await?;
+    let sums = [9.0, 9.0, 8.9, 8.0, 10.0, 8.0, 0.0];
+    assert_eq!(
+        to_rows(&r),
+        vec![sums.map(|f: f64| TableValue::Float(f.into())).to_vec()]
+    );
+
+    let r = service
+        .exec_query("SELECT floor(d / 5) * 5 bucket, count(*) FROM foo.t GROUP BY 1 ORDER BY 1")
+        .await?;
+    assert_eq!(to_rows(&r), rows(&[(0.0, 2), (5.0, 1)]));
     Ok(())
 }
 

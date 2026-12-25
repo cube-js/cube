@@ -13,22 +13,26 @@ use crate::queryplanner::{
 };
 use crate::table::Row;
 use crate::CubeError;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{DataType, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::optimizer::propagate_empty_relation::apply_aliasing_projection_if_necessary;
 use serde_derive::{Deserialize, Serialize};
 
 use datafusion::catalog::TableProvider;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion, TreeNodeVisitor};
-use datafusion::common::DFSchemaRef;
 use datafusion::common::TableReference;
+use datafusion::common::{DFSchema, DFSchemaRef};
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::datasource::DefaultTableSource;
 use datafusion::error::DataFusionError;
-use datafusion::logical_expr::expr::{BinaryExpr, Exists, InSubquery, ScalarFunction};
+use datafusion::logical_expr::expr::{
+    AggregateFunction, BinaryExpr, Exists, InSubquery, ScalarFunction,
+};
 use datafusion::logical_expr::expr_rewriter::NamePreserver;
 use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
-use datafusion::logical_expr::Expr;
+use datafusion::logical_expr::type_coercion::functions::{fields_with_udf, UDFCoercionExt};
+use datafusion::logical_expr::utils::merge_schema;
+use datafusion::logical_expr::{cast, Expr, ExprSchemable};
 use datafusion::logical_expr::{
     Aggregate, Distinct, DistinctOn, EmptyRelation, Extension, Filter, Join, Limit, LogicalPlan,
     Projection, RecursiveQuery, Repartition, Sort, Subquery, SubqueryAlias, TableScan, Union,
@@ -82,6 +86,131 @@ pub(crate) fn expand_expr_without_execution(
         }
         expr => Ok(Transformed::no(expr)),
     })
+}
+
+/// Casts arguments of functions to the types that DataFusion 55 runs them on.
+///
+/// A router on an older version still sends plans with the types that DataFusion 46 accepted, while
+/// a cluster is being upgraded, and workers don't coerce types in the plans they get.
+fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let cast_plan = plan.transform_up_with_subqueries(|node| {
+        let mut has_calls = false;
+        node.apply_expressions(|expr| {
+            has_calls = expr.exists(|expr| Ok(takes_fewer_types(expr)))?;
+            Ok(if has_calls {
+                TreeNodeRecursion::Stop
+            } else {
+                TreeNodeRecursion::Continue
+            })
+        })?;
+        if !has_calls {
+            return Ok(Transformed::no(node));
+        }
+        let mut schema = merge_schema(&node.inputs());
+        if let LogicalPlan::TableScan(scan) = &node {
+            schema.merge(&DFSchema::try_from_qualified_schema(
+                scan.table_name.clone(),
+                &scan.source.schema(),
+            )?);
+        }
+        let names = NamePreserver::new(&node);
+        node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let cast_expr = expr.transform_up(|expr| cast_arguments(expr, &schema))?;
+            Ok(if cast_expr.transformed {
+                cast_expr.update_data(|expr| name.restore(expr))
+            } else {
+                cast_expr
+            })
+        })
+    })?;
+    Ok(cast_plan.data)
+}
+
+/// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
+fn takes_fewer_types(expr: &Expr) -> bool {
+    match expr {
+        Expr::ScalarFunction(f) => {
+            matches!(f.name(), "power" | "encode" | "decode" | "make_date")
+        }
+        Expr::AggregateFunction(f) => {
+            let name = f.func.name();
+            matches!(
+                name,
+                "corr"
+                    | "covar_pop"
+                    | "covar_samp"
+                    | "stddev"
+                    | "stddev_pop"
+                    | "var"
+                    | "var_pop"
+                    | "approx_median"
+                    | "approx_percentile_cont"
+                    | "approx_percentile_cont_with_weight"
+            ) || name.starts_with("regr_")
+        }
+        _ => false,
+    }
+}
+
+fn cast_arguments(expr: Expr, schema: &DFSchema) -> Result<Transformed<Expr>, DataFusionError> {
+    if !takes_fewer_types(&expr) {
+        return Ok(Transformed::no(expr));
+    }
+    match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args }) => {
+            // It had an integer version, and the router expects its integers.
+            let integer_power = func.name() == "power"
+                && args
+                    .iter()
+                    .map(|arg| arg.get_type(schema))
+                    .collect::<Result<Vec<_>, _>>()?
+                    .iter()
+                    .all(|t| *t == DataType::Int64);
+            let args = cast_to_signature(args, func.as_ref(), schema)?;
+            Ok(args.update_data(|args| {
+                let call = Expr::ScalarFunction(ScalarFunction { func, args });
+                if integer_power {
+                    cast(call, DataType::Int64)
+                } else {
+                    call
+                }
+            }))
+        }
+        Expr::AggregateFunction(AggregateFunction { func, mut params }) => {
+            let args = cast_to_signature(std::mem::take(&mut params.args), func.as_ref(), schema)?;
+            Ok(args.update_data(|args| {
+                params.args = args;
+                Expr::AggregateFunction(AggregateFunction { func, params })
+            }))
+        }
+        expr => Ok(Transformed::no(expr)),
+    }
+}
+
+fn cast_to_signature<F: UDFCoercionExt>(
+    args: Vec<Expr>,
+    func: &F,
+    schema: &DFSchema,
+) -> Result<Transformed<Vec<Expr>>, DataFusionError> {
+    let fields = args
+        .iter()
+        .map(|arg| Ok(arg.to_field(schema)?.1))
+        .collect::<Result<Vec<_>, DataFusionError>>()?;
+    let accepted = fields_with_udf(&fields, func)?;
+    let mut transformed = false;
+    let args = args
+        .into_iter()
+        .zip(fields.iter().zip(&accepted))
+        .map(|(arg, (field, accepted))| {
+            if field.data_type() == accepted.data_type() {
+                return arg;
+            }
+            transformed = true;
+            cast(arg, accepted.data_type().clone())
+        })
+        .collect();
+    Ok(Transformed::new_transformed(args, transformed))
 }
 
 /// The plan nests subqueries as deep as the whole budget allows, so it is over budget whatever
@@ -1312,7 +1441,9 @@ impl SerializedPlan {
                 }),
             },
         )?;
-        Ok(expand_functions_without_execution(logical_plan)?)
+        Ok(cast_arguments_of_older_plans(
+            expand_functions_without_execution(logical_plan)?,
+        )?)
     }
 
     pub fn trace_obj(&self) -> Option<String> {
@@ -1642,7 +1773,10 @@ mod tests {
     use super::*;
     use datafusion::common::ScalarValue;
     use datafusion::functions::core::expr_fn::{coalesce, nvl, nvl2};
-    use datafusion::functions_aggregate::expr_fn::sum;
+    use datafusion::functions::expr_fn::{encode, md5, power};
+    use datafusion::functions_aggregate::expr_fn::{
+        approx_percentile_cont, corr, max, stddev_pop, sum, var_pop,
+    };
     use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
     use datafusion::physical_plan::ExecutionPlan;
     use datafusion::physical_planner::{DefaultPhysicalPlanner, PhysicalPlanner};
@@ -1779,6 +1913,64 @@ mod tests {
         };
         assert_eq!(values(rows[0]), vec![5, 2]);
         assert_eq!(values(rows[1]), vec![7, 100]);
+    }
+
+    /// The types an older router plans these functions with. It coerces arguments itself, so its
+    /// plan is built here without coercion.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_on_types_of_older_versions() {
+        let decimal = DataType::Decimal128(18, 5);
+        let row = |n: i64, d: f64| vec![lit(n), cast(lit(d), decimal.clone())];
+        let input = LogicalPlanBuilder::values(vec![row(2, 1.5), row(3, 2.5), row(4, 3.5)])
+            .unwrap()
+            .build()
+            .unwrap();
+        let (int, decimal) = (col("column1"), col("column2"));
+        let plan = LogicalPlanBuilder::from(input)
+            .filter(power(int.clone(), lit(2i64)).gt(lit(4i64)))
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![
+                    sum(power(int.clone(), lit(3i64))),
+                    max(md5(encode(cast(int.clone(), DataType::Utf8), lit("hex")))),
+                    var_pop(decimal.clone()),
+                    stddev_pop(int.clone()),
+                    corr(int.clone(), int.clone()),
+                    approx_percentile_cont(int.sort(true, false), lit(1.0f64), None),
+                ],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(&decoded, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        let float = |f: f64| TableValue::Float(f.into());
+        assert_eq!(
+            batches_to_dataframe(batches).unwrap().get_rows(),
+            &vec![Row::new(vec![
+                // The router sums integers.
+                TableValue::Int(27 + 64),
+                TableValue::String("e369853df766fa44e1ed0ff613f563bd".to_string()),
+                float(0.25),
+                float(0.5),
+                float(1.0),
+                float(4.0),
+            ])]
+        );
     }
 
     async fn decode_and_plan(plan: LogicalPlan) -> (Arc<dyn ExecutionPlan>, SessionContext) {
