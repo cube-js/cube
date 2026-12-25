@@ -113,8 +113,9 @@ The agent's conversation in a run that used someone else's access belongs to
 that person. To read it, you need **Access chat history**, or that person has
 to [share the chat](/docs/explore-analyze/analytics-chat#sharing) with you.
 **Manage all automations** isn't enough.
-[Asking about such a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run)
-takes **Access chat history** even if the chat is shared with you.
+[Asking about such a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run),
+or reading its transcript through the API or the MCP server, takes **Access chat
+history** even if the chat is shared with you.
 
 ## Manage automations from code
 
@@ -127,5 +128,7 @@ manage automations from code. For example, you can
 [delete](/api-reference/automations/delete-an-automation) or
 [take over](/api-reference/automations/take-over-an-automation) an automation.
 You can also
-[run an automation](/api-reference/automations/run-an-automation-now) and
-[read its result](/api-reference/automations/read-an-automation-runs-final-answer).
+[run an automation](/api-reference/automations/run-an-automation-now),
+[read its result](/api-reference/automations/read-an-automation-runs-final-answer),
+and [read its transcript](/api-reference/automations/read-an-automation-runs-transcript)
+to see each step the agent took.

@@ -3,8 +3,9 @@ title: Test and monitor runs
 description: Start an automation on demand, inspect its runs and outputs, get notified when it fails, and recover from failures.
 ---
 
-Open an automation from **Automations** to see its runs. To try it, select
-**Run now**. While a run is queued or running, the button changes to
+Check that an automation does what you want before you rely on it, and find out
+why a run failed. Open an automation from **Automations** to see its runs. To
+try it, select **Run now**. While a run is queued or running, the button changes to
 [**Stop run**](#stop-a-run). A run you start sends notifications and delivers
 files like any other run, so check the recipients first. To test a webhook,
 [send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
@@ -258,6 +259,22 @@ has less work to do. If the automation's **Run time** or **AI usage per run** in
 what your account allows, you can raise it there instead. Then select **Run
 now** to check the fix.
 
+If the message doesn't explain why an agent run failed, or a run finished with
+the wrong answer, ask the agent in
+[Analytics Chat](/docs/explore-analyze/analytics-chat) or an
+[MCP client](/docs/integrations/mcp-server/tools#automation-runs):
+
+> Why did the latest run of the Weekly revenue automation fail?
+
+The agent reads the run's [transcript](/docs/integrations/mcp-server/tools#read-a-run):
+the task, each message the run's agent wrote, and each query or tool call with
+its error. For someone else's automation, you need **Manage all automations**. If
+the run used someone else's data access, you also need
+[**Access chat history**](#inspect-a-run).
+
+Through the API,
+[read the transcript](/api-reference/automations/read-an-automation-runs-transcript).
+
 To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
@@ -311,6 +328,27 @@ If the admin turns that off, the person whose data access the run uses
 [connects their own account](/admin/ai/mcp-connectors#connect-your-own-account).
 
 {/* TODO: screenshot — Tools section of the automation form with Use all integrations off, a selected connector and a Removed integration entry */}
+
+## Review runs every week
+
+A run can succeed even though one of its queries failed, and then nobody is
+notified. To catch that, [create an automation](/docs/explore-analyze/automations/create)
+that runs every week and reviews the others, with instructions like these:
+
+> Review how this deployment's other automations ran in the last 7 days. Read
+> the transcript of every run, including the runs that succeeded, and find the
+> queries and tool calls that returned an error. For each automation, say how
+> many runs it had, which step went wrong, and what to change in its
+> instructions.
+
+The review is the run's answer. To have it sent as well, type `@` in the
+instructions and pick a person, a Slack channel or **Inbox**.
+
+The review covers the runs of its owner's automations that used the owner's
+data access. To include runs that
+[used someone else's access](#inspect-a-run), its owner needs **Access chat
+history**. To include other people's automations, its owner also needs **Manage
+all automations**.
 
 ## Take over an automation
 
