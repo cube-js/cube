@@ -1411,7 +1411,12 @@ Each custom granularity has a `name` and these parameters:
 | `interval` | Required, except for a granularity that [overrides a default one](#calendar-cubes) with `sql`. The length of each period, as `quantity unit [quantity unit ...]`, such as `15 minutes` or `1 year 6 months`. Units are `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter` and `year`, or their plurals. |
 | `offset` | How far the periods are shifted from the start of each unit, in the format of `interval`. Quantities can be negative, as in `-1 day` or `1 month -10 days`. |
 | `origin` | A date that one of the periods starts on, as an ISO 8601 [date time string][link-date-time-string], such as `2024-01-02` or `2024-01-02T12:00:00.000Z`. |
+| `sql` | Overrides a default granularity: a SQL expression that returns the start of each date's period. Only for a granularity named after a default one; see [Overriding default granularities](#calendar-cubes). |
 | `title` | The name that tools show for the granularity. |
+
+Don't give a custom granularity a name that differs from a default one only in
+case, such as `Week`. With Tesseract, the default SQL planner, Cube never applies
+it, and a query for `Week` or `week` gets the default granularity.
 
 Without `origin`, `interval` must be a single quantity and unit, one of these:
 
@@ -1498,11 +1503,13 @@ cube(`orders`, {
 
 A granularity with `sql` instead of `interval` overrides a default granularity:
 `sql` maps each date to the start of its period, read from a precomputed column.
-This works in any cube and is most useful in [calendar
+This works in any cube, not only calendar cubes, and needs Tesseract, the default
+SQL planner (see [Limitations](#limitations)). It is most useful in [calendar
 cubes][ref-calendar-cubes], for custom calendars such as fiscal calendars.
 
 A granularity defined with `sql` must be named after a default granularity, in
 lowercase: `second`, `minute`, `hour`, `day`, `week`, `month`, `quarter`, or `year`.
+Cube doesn't reject a name such as `Week`, but it never applies it.
 A granularity under a name of your own, such as
 `fiscal_week`, must be defined with `interval` instead. See [overriding
 granularities][ref-calendar-cubes-granularities] for when to use each style.
@@ -1706,8 +1713,9 @@ cube(`fiscal_calendar`, {
 - The legacy SQL planner, used with
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, generates
   broken SQL for `switch` dimensions, for `case` with `switch`, and for
-  [multi-stage](#multi_stage) dimensions. Leave the variable at its default to
-  use them.
+  [multi-stage](#multi_stage) dimensions. It also ignores granularities defined
+  with `sql`, so queries get `DATE_TRUNC` periods. Leave the variable at its
+  default to use these features.
 - With several `primary_key: true` dimensions, Cube joins their values without
   a separator when it counts distinct rows, so keys such as `(1, 12)` and
   `(11, 2)` count as one row. Build one key from the columns, with a separator,

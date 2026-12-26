@@ -109,6 +109,24 @@ cubes:
           - dimension: cohort_date
             granularity: day
 
+      - name: week_spelled_capitalized_single
+        type: rollup
+        measures:
+          - count
+        time_dimension: cohort_date
+        granularity: Week
+
+      - name: week_spelled_capitalized
+        type: rollup
+        measures:
+          - count
+          - amount
+        dimensions:
+          - app_name
+        time_dimensions:
+          - dimension: cohort_date
+            granularity: Week
+
       - name: week_and_month
         type: rollup
         measures:

@@ -93,6 +93,22 @@ impl PreAggregationsCompiler {
         })
     }
 
+    // A rollup's columns are named by its granularity as written, both by its build and by
+    // the index definitions JS renders, so a predefined name is accepted only in lowercase.
+    fn check_granularity_spelling(
+        name: &PreAggregationFullName,
+        granularity: &str,
+    ) -> Result<(), CubeError> {
+        let canonical = GranularityHelper::canonical_granularity_name(granularity);
+        if canonical == granularity {
+            return Ok(());
+        }
+        Err(CubeError::user(format!(
+            "Pre-aggregation {}.{} uses granularity '{}': write it as '{}'",
+            name.cube_name, name.name, granularity, canonical
+        )))
+    }
+
     pub fn compile_pre_aggregation(
         &mut self,
         name: &PreAggregationFullName,
@@ -187,6 +203,7 @@ impl PreAggregationsCompiler {
             let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
             let mut result = Vec::new();
             for (base_symbol, granularity) in resolved {
+                Self::check_granularity_spelling(name, &granularity)?;
                 let granularity_obj = GranularityHelper::make_granularity_obj(
                     self.query_tools.cube_evaluator().clone(),
                     &mut evaluator_compiler,
@@ -206,7 +223,8 @@ impl PreAggregationsCompiler {
             let base_symbol =
                 Self::time_dimension_symbol_from_ref(self.query_tools.clone(), name, refs)?;
 
-            if static_data.granularity.is_some() {
+            if let Some(granularity) = &static_data.granularity {
+                Self::check_granularity_spelling(name, granularity)?;
                 let evaluator_compiler_cell = self.query_tools.compiler().clone();
                 let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
 

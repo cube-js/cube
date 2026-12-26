@@ -242,7 +242,8 @@ impl CubeEvaluator for MockCubeEvaluator {
             "second", "minute", "hour", "day", "week", "month", "quarter", "year",
         ];
 
-        if predefined.contains(&granularity.as_str()) {
+        // Matches predefined names case-insensitively, as CubeSymbols.resolveGranularity does.
+        if predefined.contains(&granularity.to_lowercase().as_str()) {
             use crate::test_fixtures::cube_bridge::MockGranularityDefinition;
             Ok(Rc::new(
                 MockGranularityDefinition::builder()

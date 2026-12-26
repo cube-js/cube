@@ -731,3 +731,179 @@ async fn test_view_without_prefix_count_by_calendar_year() {
         insta::assert_snapshot!(result);
     }
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_count_by_retail_week_spelled_in_another_case() {
+    let ctx = create_context();
+
+    let query = |granularity: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.count
+                time_dimensions:
+                  - dimension: custom_calendar.retail_date
+                    granularity: {}
+                    dateRange:
+                      - "2025-02-02"
+                      - "2025-04-01"
+                order:
+                  - id: custom_calendar.retail_date
+            "#},
+            granularity
+        )
+    };
+
+    let sql = ctx.build_sql(&query("Week")).unwrap();
+    assert!(
+        sql.contains("retail_week_begin_date"),
+        "the calendar's week SQL must be used:\n{sql}"
+    );
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&query("Week"), SEED).await,
+        ctx.try_execute_pg(&query("week"), SEED).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "Week:\n{result}\nweek:\n{expected}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_granularity_spelled_capitalized_in_model() {
+    let ctx = create_context();
+
+    let query = |measure: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.{}
+                time_dimensions:
+                  - dimension: custom_calendar.date_val
+                    granularity: day
+                    dateRange:
+                      - "2024-02-08"
+                      - "2024-02-18"
+                order:
+                  - id: custom_calendar.date_val
+            "#},
+            measure
+        )
+    };
+    let capitalized = query("count_week_to_date_spelled_capitalized");
+    let lowercase = query("count_week_to_date");
+
+    ctx.build_sql(&capitalized).unwrap();
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&capitalized, SEED).await,
+        ctx.try_execute_pg(&lowercase, SEED).await,
+    ) {
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "Week:\n{result}\nweek:\n{expected}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_view_time_dimension_spelled_in_another_case_keeps_alias() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders_view.count
+        time_dimensions:
+          - dimension: calendar_orders_view.custom_calendar_retail_date
+            granularity: Week
+            dateRange:
+              - "2025-02-02"
+              - "2025-04-01"
+        order:
+          - id: calendar_orders_view.custom_calendar_retail_date
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(
+        sql.contains("custom_calendar_retail_date_Week\""),
+        "the requested spelling must stay in the alias:\n{sql}"
+    );
+    assert!(
+        sql.contains("retail_week_begin_date"),
+        "the calendar's week SQL must be used:\n{sql}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_windows_in_two_spellings_in_one_query() {
+    let ctx = create_context();
+
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders.count_week_to_date
+          - calendar_orders.count_week_to_date_spelled_capitalized
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            granularity: day
+            dateRange:
+              - "2024-02-08"
+              - "2024-02-18"
+        order:
+          - id: custom_calendar.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        for row in table_rows(&result) {
+            assert_eq!(row[1], row[2], "both windows must agree:\n{result}");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn test_multi_stage_measures_by_granularity_spelled_in_another_case() {
+    let ctx = create_context();
+
+    let query = |granularity: &str| {
+        format!(
+            indoc! {r#"
+                measures:
+                  - calendar_orders.count
+                  - calendar_orders.count_week_to_date
+                  - calendar_orders.count_shifted_calendar_m
+                time_dimensions:
+                  - dimension: custom_calendar.date_val
+                    granularity: {}
+                    dateRange:
+                      - "2024-02-01"
+                      - "2024-04-30"
+                order:
+                  - id: custom_calendar.date_val
+            "#},
+            granularity
+        )
+    };
+
+    let sql = ctx.build_sql(&query("MONTH")).unwrap();
+    assert!(
+        sql.contains("date_val_MONTH\""),
+        "the requested spelling must stay in the alias:\n{sql}"
+    );
+
+    if let (Some(result), Some(expected)) = (
+        ctx.try_execute_pg(&query("MONTH"), SEED).await,
+        ctx.try_execute_pg(&query("month"), SEED).await,
+    ) {
+        assert!(result.contains("date_val_MONTH"), "{result}");
+        assert_eq!(
+            table_rows(&result),
+            table_rows(&expected),
+            "MONTH:\n{result}\nmonth:\n{expected}"
+        );
+    }
+}
