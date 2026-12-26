@@ -28,7 +28,8 @@ The tables below give each tool's annotation under **Access**:
   pre-aggregation build, without changing what exists.
 - **Destructive — prompts:** changes or deletes something that exists, or publishes it.
 
-One write tool can publish to production without a prompt: `commit_data_model_changes`. See
+One write tool, `commit_data_model_changes`, can publish to production without a prompt if
+the deployment allows direct commits to the deploy branch. See
 [How model edits stay safe](#how-model-edits-stay-safe).
 
 ## Select a deployment and agent
@@ -229,21 +230,24 @@ that runs past its limit fails with a timeout error.
 | Tool | How long it can run | How to change it |
 | --- | --- | --- |
 | `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
+| `run_source_query` | 2 minutes by default | Set the agent's query timeout, up to 10 minutes |
 | `load_query_results` | 5 minutes, as it runs the query again for each page | — |
-| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below |
+| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Raise your client's request timeout to cover the whole turn, [up to 10 minutes](#limitations) |
 
-`run_query` uses the query timeout of the agent
+`run_query` and `run_source_query` use the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
 default agent or Auto. The deployment's
 [query timeout](/docs/data-modeling/configuration#query-timeout), 10 minutes by default,
 also limits each query to the data source, so the lower of the two applies.
 
-An agent's turn often runs longer than a client's default request timeout, which is 60
-seconds in the MCP TypeScript SDK. When the client sends a `progressToken` with the `chat`
-call, Cube sends a `notifications/progress` notification every 15 seconds until the turn
-ends. A client that resets its timeout on progress, such as the TypeScript SDK with
-`resetTimeoutOnProgress`, keeps the call alive. A client that doesn't cancels the call at
-its own timeout.
+A query can run longer than a client's default request timeout, which is 60 seconds in the
+MCP TypeScript SDK. A client can keep a `run_query` or `run_source_query` call alive with
+progress notifications instead of a longer timeout. When the client sends a `progressToken`
+with the call, Cube sends a `notifications/progress` notification every 15 seconds until
+the query ends. A client that resets its timeout on progress, such as the TypeScript SDK
+with `onprogress` and `resetTimeoutOnProgress`, keeps waiting for the result. `chat` and
+`load_query_results` send no progress notifications, so raise the client's request timeout
+for them, as [this Node.js example][ref-node-timeout] does.
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -419,7 +423,7 @@ whose role can edit the data model, Admin and Developer by default.
 | --- | --- | --- |
 | `list_data_model_files` | Lists the data model's source files (YAML, JavaScript or Python). Pass `branchName` to list a dev branch's files instead of the deploy branch's. | Read-only |
 | `read_data_model_file` | Reads one file's source. Pass `branchName` to read it from a dev branch. | Read-only |
-| `start_data_model_edit` | Enters [development mode][ref-dev-mode] and returns the dev `branchName` that every write tool requires. | Write |
+| `start_data_model_edit` | Enters [development mode][ref-dev-mode]. Creates a shared branch and your personal dev branch from it, and returns the dev `branchName` that every write tool requires. To continue work on a shared branch, pass its name as `branchName`. | Write |
 | `write_data_model_file` | Creates or replaces a whole source file on the dev branch. Compiles the data model and returns `valid` and any `validationError`. | Destructive — prompts |
 | `delete_data_model_file` | Deletes a source file on the dev branch. | Destructive — prompts |
 | `get_data_model_changes` | Shows the pending changes on your dev branch against its parent: the changed files with line counts per file, the unified diff, and a link that opens the changes in the [Data model IDE][ref-reviewing-changes]. | Read-only |
@@ -463,7 +467,8 @@ These rules keep a client's edits off production until you publish them:
   write tools require it.
 - **Merging to production prompts.** `merge_to_default_branch`, which publishes a committed
   branch, is annotated destructive, so clients that honor annotations ask you to confirm
-  it.
+  it. In a client that supports MCP elicitation, the part of MCP that lets a server ask the
+  user for input, Cube also asks you to confirm in a form.
 - **Only some roles get these tools.** Every tool in this section,
   [Committing and publishing changes](#committing-and-publishing-changes) and
   [Pre-aggregations](#pre-aggregations) is offered only to users whose role can edit the
@@ -474,52 +479,73 @@ These rules keep a client's edits off production until you publish them:
 
 <Warning>
 
-`commit_data_model_changes` can publish to production without a prompt. When the dev branch
-was created from the deploy branch and the call sets `confirmPublishToDefaultBranch`, the
-commit lands on the deploy branch and goes live. The tool isn't annotated destructive, so a
-client may run it without asking you. For a role with full **Edit data model**, only the
-tool's own description stands in the way: it tells the agent to set the flag only when you
-explicitly ask, and never to retry a refusal on its own. To rule this out,
+`commit_data_model_changes` can publish to production without a prompt when **Allow direct
+commits to this branch** is on in the deployment's
+[production branch settings][ref-production-branch-settings]. It's off by default, and
+keeping it off rules this out. If you need it on,
 [disable](/docs/integrations/mcp-server#3-disable-tools) `commit_data_model_changes`, or give
 users **Edit data model on dev branches** instead of **Edit data model**.
+
+With the setting on, a commit lands on the deploy branch when the dev branch was created from
+it and the call sets `confirmPublishToDefaultBranch`. The tool isn't annotated destructive,
+so a client may run it without asking you. In a client that supports MCP elicitation, Cube
+asks you to confirm in the same form as a merge. In other clients, only the tool's own
+description stands in the way: it tells the agent to set the flag only when you explicitly
+ask, and never to retry a refusal on its own.
 
 </Warning>
 
 ## Committing and publishing changes
 
 These tools commit a dev branch's edits, publish them or throw them away, so a client can
-finish a change without the Cube UI. Until you commit, the edits are on your dev branch
-only: you see them in Cube once you switch to that branch, and no one else does. These
-tools are offered to the same roles as [Data model editing](#data-model-editing).
+finish a change without the Cube UI. Until you commit, the edits are on your personal dev
+branch, where no one else sees them. To see them in Cube, open the link that
+`get_data_model_changes` returns. These tools are offered to the same roles as [Data model editing](#data-model-editing).
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `get_branch_state` | Reports the branch this session works on, the branch you're on in the Cube UI, the deploy branch, and whether the session's branch has uncommitted edits. | Read-only |
-| `commit_data_model_changes` | Commits the dev branch's edits onto the branch it was created from. If that's the deploy branch, the call must set `confirmPublishToDefaultBranch`, and the commit goes live. | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
-| `commit_to_new_branch` | Commits the dev branch's edits to a new branch, optionally opening a pull request. | Write |
-| `merge_to_default_branch` | Merges a committed branch into the deploy branch, making it live for everyone. | Destructive — prompts |
+| `get_branch_state` | Reports the branch this session works on, the branch you're on in the Cube UI, the deploy branch, and whether the session's branch has uncommitted edits. Pass `branchName` to check another branch. | Read-only |
+| `commit_data_model_changes` | Commits the dev branch's edits onto the branch it was created from, and returns that branch's name as `targetBranchName`. The deploy branch [refuses the commit by default](#how-model-edits-stay-safe): use `commit_to_new_branch` instead. | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
+| `commit_to_new_branch` | Commits the dev branch's edits to a new branch. If the deployment is connected to GitHub, it can also open a pull request to the branch the dev branch was created from. | Write |
+| `merge_to_default_branch` | Merges a committed branch into the deploy branch to [take it live](#when-a-change-goes-live), and deletes the merged branch. | Destructive — prompts |
 | `discard_data_model_changes` | Resets the dev branch to its parent, or to a given commit, throwing away pending edits. | Destructive — prompts |
-| `switch_user_branch` | Switches your Cube UI to a branch, like its branch switcher, so you can see and test what was committed. | Write |
+| `switch_user_branch` | Switches your Cube UI to a [shared branch][ref-shared-branch], like its branch picker, so you can see and test what was committed. Refuses the deploy branch and personal `dev-…` branches. | Write |
 
-These match the **Commit** and **Publish to …** actions and the branch switcher in
+These match the **Commit** and **Publish to …** actions and the branch picker in
 [Development mode][ref-dev-mode]. `merge_to_default_branch` matches **Publish to …**: it
 always targets the deploy branch.
 
 ### Ship a model edit
 
-1. Call `get_branch_state` to check whether the session's branch and the branch your Cube UI
-   shows are the same.
+1. Call `get_branch_state` with the dev `branchName` to see whether it has uncommitted edits
+   and which branch your Cube UI shows.
 2. Once the edits compile and `run_query` returns the right data, call
-   `commit_data_model_changes` to commit them to the branch the dev branch was created from.
-   If that's the deploy branch, read [How model edits stay safe](#how-model-edits-stay-safe)
-   first. To put them on a new branch, optionally with a pull request, call
-   `commit_to_new_branch` instead.
-3. Call `switch_user_branch` to point your Cube UI at the result and check it.
-4. To make the branch live for everyone, call `merge_to_default_branch`. No tool reverts a
-   merge.
+   `commit_data_model_changes`. It commits them to the branch the dev branch was created
+   from, normally the shared branch that `start_data_model_edit` created. If that's the
+   deploy branch, which refuses direct commits by default, call `commit_to_new_branch`
+   instead.
+3. Call `switch_user_branch` with the branch you committed to, which the commit returned as
+   `targetBranchName`, and check the result in the Cube UI.
+4. Call `merge_to_default_branch` with the same branch to [take it live](#when-a-change-goes-live). It
+   deletes the merged branch, and no tool reverts a merge. If the deploy branch takes changes
+   only through a pull request, the merge fails:
+   [open one in Cube or in your Git repository][ref-pull-request-required] instead.
 
-If an edit isn't working out, call `discard_data_model_changes` instead of committing. It
-resets the dev branch only, so it doesn't undo a merge.
+If an edit isn't working out, call `discard_data_model_changes` instead of committing.
+
+### When a change goes live
+
+A change merged or committed to the deploy branch goes live in one of two ways, depending on
+the deployment's [deploy mode][ref-deploy-mode]:
+
+- **Deploy with Git:** Cube starts a production build. The change goes live when the build
+  finishes.
+- **Deploy with CLI:** production doesn't change until someone runs `cube deploy`, by hand or
+  in CI. It builds from the project it runs in, so
+  [pull the change into that project first][ref-cli-dev-mode].
+
+After a merge, your Cube UI is back on the deploy branch. After a direct commit to the deploy
+branch, [exit development mode][ref-exit-dev-mode] to see the change there.
 
 ## Pre-aggregations
 
@@ -567,9 +593,14 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
   limit][ref-row-limit], which can cut the earlier period the same way.
   `periodComparisonErrors` then names that limit. Narrow the query with filters for a
   complete comparison.
+- On the single endpoint, `https://cubecloud.dev/mcp`, a `chat` turn longer than 10 minutes
+  fails with a `502` error, whatever the client's request timeout is.
+- `merge_to_default_branch` removes the merged branch from Cube even when the call sets
+  `removeBranchAfterMerge: false`.
 - A **CSV** downloaded from an interactive view heads each column with the member title,
   even if you renamed the column in Cube.
 
+[ref-node-timeout]: /docs/integrations/mcp-server/api-keys#call-the-mcp-server
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
@@ -583,6 +614,12 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
+[ref-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git
+[ref-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-pull-request-required]: /docs/data-modeling/dev-mode#when-the-button-doesnt-send-changes
+[ref-shared-branch]: /admin/deployment/environments#staging-environments
+[ref-exit-dev-mode]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
 [ref-folders-deleting]: /docs/organize-content/folders#deleting-folders
