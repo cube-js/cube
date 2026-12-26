@@ -11,79 +11,64 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 <Note>
 
-Alerts can no longer be created or edited. To watch a metric, create an
-automation from the
-[**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
-template. Cube doesn't move alerts, on dashboards or on scheduled tasks, to
+Alerts can no longer be created or edited. To watch a metric, replace the alert
+with an [automation](#editing-duplicating-and-deleting). Cube doesn't move
+alerts or scheduled tasks with a condition to
 [Automations](/docs/explore-analyze/automations): they keep running until you
 pause or delete them.
 
 </Note>
 
-An alert is a dashboard delivery or a scheduled task with a condition. Each run checks
-a number first, and people hear about it only when that number meets the
-condition, for example when the orders count goes above 1,000, or revenue
+An alert is a [dashboard delivery][ref-deliveries] with a condition. Each run
+checks a number first, and people hear about it only when that number starts to
+meet the condition, for example when the orders count goes above 1,000, or revenue
 drops by 10% or more from the previous month. Use this page to understand what
 an existing alert checks, why it did or didn't notify, and how to stop or
 replace it.
 
-| Where it lives | What it checks | What happens when the condition starts to hold |
+A [scheduled task][ref-existing-tasks] can have a condition too. It uses the
+same [rule types](#rule-types) and [notifies the same way](#when-an-alert-notifies).
+The rest of this page is about alerts, and the sections that also apply to a
+task name it.
+
+| | What it checks | What happens when the condition starts to hold |
 | --- | --- | --- |
-| A [dashboard delivery][ref-deliveries] | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. |
-| A [scheduled task][ref-existing-tasks] | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
+| An alert | A value on one chart or KPI of the published dashboard | The delivery's notification goes out. |
+| A scheduled task with a condition | A measure of the data model | The agent runs the task's instructions and notifies its recipients. |
+
+## Rule types
+
+A condition reads one number and compares it in one of three ways:
+
+| Rule | Its options | Holds when |
+| --- | --- | --- |
+| **is above or below** | **is above**, **is below**, or **is equal to**, and a value | The number compares with the value as the option says. |
+| **changes by** | **increases by ≥**, **decreases by ≥**, **changes by ≥** (in either direction), and a percentage | The number moved by at least that percentage since the one it is compared with. |
+| **is unusual** | None | The number falls outside the normal range of at least 8 earlier ones: their median ± 3 × the median absolute deviation. |
+
+**is equal to** holds when the number equals the value to within one part in a
+billion, so the rounding noise of a computed value doesn't stop it. If every
+earlier number is the same, the normal range of **is unusual** is that number
+alone.
 
 A task's condition reads its measure for the last complete period at the
 granularity it sets on its time dimension, for example the last month. Without
 a time dimension, only **is above or below** applies, and it reads the
 measure's total over all time.
 
-## Rule types
-
-A condition reads one number and compares it in one of three ways, with the
-same words on a dashboard delivery and on a scheduled task:
-
-| Rule | Its options | Holds when |
-| --- | --- | --- |
-| **is above or below** | **is above**, **is below**, or **is equal to**, and a value | The number compares with the value as the option says. |
-| **changes by** | **increases by ≥**, **decreases by ≥**, **changes by ≥** (in either direction), and a percentage | The number moved by at least that percentage since the one it is compared with. |
-| **is unusual** | None | The number falls outside the normal range of the earlier ones: their median ± 3 × the median absolute deviation. |
-
-**is equal to** holds when the number equals the value to within one part in a
-billion, so the rounding noise of a computed value doesn't stop it.
-
-## How a dashboard alert reads its chart
-
-On a chart with a time dimension, each rule reads the
-[last complete period](#what-an-alert-checks):
-
-- **is above or below** compares that period's value with the value.
-- **changes by** compares that period with the period before it, for example
-  "vs the previous month".
-- **is unusual** compares that period with the normal range of the periods
-  before it.
-
-On a chart or KPI without a time dimension, each rule reads its single value.
-**changes by** and **is unusual** then compare it with the values the alert
-read on its [previous checks](#comparing-with-previous-checks).
-
-**is unusual** needs at least 8 earlier values, periods or checks. If every
-earlier value is the same, the normal range is that value alone. An alert
-reads one measure, even on a chart that shows several. See
-[When a check can't run](#when-a-check-cant-run) for the charts and values it
-can't read.
-
-## What a dashboard alert checks {#what-an-alert-checks}
+## What an alert checks {#what-an-alert-checks}
 
 **The data the notification shows.** The alert reads the chart with the
 schedule's [control values][ref-control-values] and
 [cross-filters][ref-schedule-cross-filters], and the published default of every
-other control, so it reads the data the notification's screenshot shows. As on
-the dashboard, a cross-filter doesn't filter the chart it comes from. For
-example, if the Status filter defaults to completed orders and the schedule
-clears it, the alert reads orders of every status, unless the filter is
-[required][ref-required-filters], which puts it back on completed orders.
-After you republish the dashboard or change a default, the next check uses the
-new version.
+other control, so it reads the data the notification's screenshot shows. For
+example, if the schedule clears the Status filter, the alert reads orders of
+every status. A cleared [required filter][ref-required-filters] goes back to
+its default instead. As on the dashboard, a cross-filter doesn't filter the
+chart it comes from.
+
+**One measure.** An alert reads one measure, even on a chart that shows
+several. The condition summary on its card names the measure.
 
 **The last complete period.** On a chart with a time dimension, the alert
 skips the period still in progress, and any later periods the data holds. A
@@ -92,83 +77,92 @@ granularity the chart is drawn with, so a
 [time granularity switcher][ref-time-granularity] that changes it changes the
 period the alert reads.
 
-**The owner's access.** The check runs once per run, with the data access of
-the alert's owner: the person who created it, unless a
+**The owner's access.** The check runs with the data access of the alert's
+owner: the person who created it, unless a
 [workbook transfer][ref-transfer-ownership] or an admin
 [handing over that person's content][ref-transfer] moved it to someone else.
 
-## Comparing with previous checks
+## How each rule reads a chart
 
-A chart or KPI without a time dimension has no earlier periods to compare with,
-so a **changes by** or **is unusual** alert on it remembers the value it reads
-on each check and compares the next value with those:
+On a chart with a time dimension, each rule reads the last complete period:
+
+- **is above or below** compares that period's value with the condition's
+  value.
+- **changes by** compares that period with the period before it, for example
+  "vs the previous month".
+- **is unusual** compares that period with the normal range of the periods
+  before it.
+
+### Comparing with previous checks
+
+A chart or KPI without a time dimension has a single value and no earlier
+periods. **is above or below** compares it with the condition's value. **changes
+by** and **is unusual** remember the value each check reads, and compare the
+next value with those:
 
 - **changes by** compares with the value the previous check read. The
   schedule's frequency sets what "previous" means: on a daily schedule, a check
-  compares with yesterday's.
+  compares with yesterday's. Its first check only remembers its value.
 - **is unusual** compares with the normal range of the values the earlier
-  checks read, once there are at least 8 of them.
+  checks read.
 
 The alert remembers the values of its last 30 checks. **is above or below**
-alerts, and alerts on a chart with a time dimension, remember nothing.
-
-The first check of a **changes by** alert only remembers its value.
+alerts, and alerts on a chart with a time dimension, remember no values.
 
 **Check condition** is a check like any other: it compares with the remembered
-values and adds its own, so the next scheduled run compares with it. **Send now** reads nothing and
-remembers nothing.
+values and adds its own, so the next scheduled run compares with it.
 
-A check remembers nothing when it can't read a number (for example, the chart
-returned no rows or is now split by a dimension), or when it found the condition
-met but its notification reached no one. The next check then compares with the
-same earlier value.
+A check remembers the value it read even when it can't compare it, for example
+when an **is unusual** rule doesn't have enough earlier values yet. It remembers
+nothing when it can't read a number, for example when the chart returned no
+rows, or when its notification [reached no one](#when-an-alert-notifies). The
+next check then compares with the same earlier value.
 
-Republishing the dashboard keeps the remembered values, as long as the new
-version applies the schedule's [added controls][ref-added-controls] and
-cross-filters as the previous one did. So if you change the chart's filters
-and republish, the next check compares the new value with the values read
-before the change.
+## After you republish the dashboard
+
+The next check reads the new version, defaults included, and the alert keeps
+its [remembered values](#comparing-with-previous-checks). So if you change a
+chart's filters and republish, the next check compares the new value with the
+values read before the change.
+
+The alert starts over when the new version changes which of the schedule's
+[added controls][ref-added-controls] and [cross-filters][ref-schedule-cross-filters]
+apply, for example when it removes the chart a saved cross-filter comes from.
+It then forgets its remembered values and whether its condition held, so the
+next check notifies if the condition holds.
 
 ## When an alert notifies
 
 An alert notifies when its condition **starts** to hold, and again only after
 the condition stops holding and then starts again. So a value that stays above
 its threshold for a week sends one notification, not seven. Nothing is sent
-when the condition stops holding. This works the same on a dashboard alert and
-on a task with a condition.
+when the condition stops holding. A scheduled task with a condition works the
+same way.
 
-On a dashboard alert, a notification counts as sent when it reaches at least
-one person or Slack channel. One that reaches no one — for example, when the
-only recipient is a group with no members and every Slack post fails — doesn't
-count: the next run that finds the condition met tries again.
+An alert's notification counts as sent when it reaches at least one person or
+Slack channel. One that reaches no one, for example because the only recipient
+is a group with no members, doesn't count: the next run that finds the
+condition met tries again.
 
-Pausing a dashboard alert resets whether its condition holds, and its card shows
-that no check has run yet. It keeps its
-[remembered values](#comparing-with-previous-checks).
+An alert also starts over when it moves to a new owner, for example when
+someone [transfers its workbook][ref-transfer-ownership]. It forgets its
+[remembered values](#comparing-with-previous-checks), whether its condition
+held and its last check, so the next check notifies if the condition holds.
 
-Republishing a dashboard with changes to how
-[added controls][ref-added-controls] or cross-filters apply resets whether the
-condition holds, so the next check notifies if the condition holds.
-
-A run whose alert doesn't fire only refreshes the dashboard: it makes no
+A run whose alert doesn't notify only refreshes the dashboard: it makes no
 screenshot or [AI summary][ref-ai-summary], and sends nothing.
-
-If alerts are turned off for your account, a dashboard alert keeps its
-condition and still refreshes the dashboard, but sends nothing. Reach out to
-the [Cube support team](/admin/account-billing/support) to turn them back on.
-The alert checks again on its next run.
 
 ## Send now or check the condition {#sending-now-or-checking-the-condition}
 
 To test an alert, or to send its dashboard without waiting for a run, use
-**Send now** or **Check condition**. They are on a dashboard alert's sidebar
-card and its row menu on the **Refreshes, deliveries and alerts** tab, and on
-a task's page and its row menu on the **Tasks** tab:
+**Send now** or **Check condition**. They are on an alert's sidebar card and its
+row menu on the **Refreshes, deliveries and alerts** tab, and on a task's page
+and its row menu on the **Tasks** tab:
 
-- **Send now** sends to everyone now, without checking the condition. A
-  dashboard alert sends the dashboard without the alert's findings, and a task
-  runs the agent and notifies its recipients. The condition's state and **Last
-  check** stay as they were.
+- **Send now** sends to everyone now, without checking the condition. An alert
+  sends its dashboard with no alert details, and a task runs the
+  agent and notifies its recipients. The condition's state, **Last check**, and
+  the remembered values stay as they were.
 - **Check condition** checks the condition now, as a scheduled run would, and
   notifies only if the condition starts to hold. The result shows in **Last
   check** when the run ends, which can take a few minutes.
@@ -188,16 +182,13 @@ a task's page and its row menu on the **Tasks** tab:
 
 ## The notification
 
-A fired alert sends the schedule's usual notification, with the dashboard link,
-the screenshot, and the [AI summary][ref-ai-summary] if it's on. The
-notification opens with what the alert found:
+An alert that notifies sends the schedule's usual notification, with the
+dashboard link, the screenshot, and the [AI summary][ref-ai-summary] if it's
+on, plus what the alert found:
 
-- **Email:** the subject is `Alert: <chart> on <dashboard>`. The message names
-  the condition, the chart, and the value read: the period it read, plus the
-  previous period and the change for **changes by**, or the normal range for
-  **is unusual**. On a chart without a time dimension, it names the previous
-  check, or the normal range of the earlier checks, in place of the previous
-  period.
+- **Email:** the subject is `Alert: <chart> on <dashboard>`. A box under the
+  dashboard's name shows the condition, the chart, the value the check read,
+  and what it compared the value with.
 - **Slack:** each channel gets a message that opens with the same
   `Alert: <chart> on <dashboard>` line and what the alert read, for example
   "Count increased by 2.5% from 157 in 2026-08 to 161 in 2026-09 (alert at 1%
@@ -225,12 +216,9 @@ with their own access.
 
 To see what an alert watches and how its last check went, open the dashboard's
 [schedules sidebar](/docs/explore-analyze/dashboard-deliveries#accessing-scheduled-refreshes).
-An alert has an **Alert** tag beside its schedule, a summary of its rule, and
-the title of the chart it reads, for example "Condition: Count is above 1,000 ·
-Orders". In a **changes by** rule, what it compares with comes before the
-chart title, for example "vs the previous month", or "vs the previous check" on
-a chart without a time dimension. The
-**Condition** column of the [Refreshes, deliveries and alerts][ref-all-schedules]
+An alert has an **Alert** tag beside its schedule, and its card names its rule
+and the chart it reads, for example "Condition: Count is above 1,000 · Orders".
+The **Condition** column of the [Refreshes, deliveries and alerts][ref-all-schedules]
 tab shows the same summary.
 
 The card's last line shows the last check: how long ago it ran, what it read,
@@ -269,16 +257,14 @@ The **Last check** column of the tab shows the same.
   />
 </Frame>
 
-Only the alert's owner sees the values. Anyone else sees how long ago the
+In the sidebar, only the alert's owner sees the values. Anyone else sees how long ago the
 check ran and what came of it, for example "Last check: 1 minute ago, still
 met, not notified again".
 
 ### When a check can't run {#when-a-check-cant-run}
 
 A check that can't run sends nothing and doesn't change whether the alert
-counts as holding. On a chart without a time dimension, it still remembers the
-value it read, if it read one. Hovering the last-check line shows why, for
-example:
+counts as holding. Hovering the last-check line shows why, for example:
 
 - The chart is no longer on the dashboard, or the measure is no longer in its
   query.
@@ -286,34 +272,60 @@ example:
   values for the same period.
 - The chart is built from a Python analysis or SQL.
 - The chart returned no rows, or there is no complete period yet.
-- An **is unusual** rule has too few complete periods, or a **changes by**
-  rule's previous period was 0.
-- On a chart without a time dimension, a **changes by** rule has no earlier
-  check yet or its previous check read 0, or an **is unusual** rule has fewer
-  than 8 earlier checks.
+- An **is unusual** rule has fewer earlier periods or checks than it
+  [needs](#rule-types).
+- A **changes by** rule has no previous period or check yet, or the previous
+  one read 0.
 
 ## Pause or replace an alert {#editing-duplicating-and-deleting}
 
-To pause an alert for everyone, turn off its switch. A dashboard alert needs
-**Can edit** or **Full access** on the workbook. A task's switch is in its
-row on the **Tasks** tab, and its creator, admins, and users with **Manage all
-scheduled tasks** can turn it off. To stop only your own emails,
-[unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
-To remove an alert, select **Delete** on a
-dashboard alert's card or **Delete alert** in its row menu. For a task, select
-**Delete** on its page or in its row menu.
-
-<Warning>
-
-Pausing can't be undone. A paused alert stops for everyone, and its switch
-stays off.
-
-</Warning>
-
-To change what an alert watches or its rule, create an automation from the
+To keep watching the metric in a way you can edit, create an automation from
+the
 [**Alert when a metric changes**](/docs/explore-analyze/automations/create#set-up-a-metric-alert)
 template, then pause or delete the old alert, so people don't get both
 notifications.
+
+To stop an alert for everyone, pause it with its switch, or select **Delete**
+on its card or **Delete alert** in its row menu. Either needs **Can edit** or
+**Full access** on the workbook. A paused alert stays on the dashboard's
+sidebar with its switch off, and you can still delete it later.
+
+<Warning>
+
+Pausing can't be undone. A paused alert or task stops for everyone, and its
+switch stays off.
+
+</Warning>
+
+Admins can also pause or delete an alert from the
+[Cube CLI](/reference/cli/workspace#dashboard-schedules) or the Platform API,
+with the schedule's `id` from
+[`notifications list`](/reference/cli/workspace#notifications-list):
+
+<Tabs>
+  <Tab title="CLI">
+
+```bash
+cube notifications update <deployment-id> <schedule-id> -d '{"isEnabled": false}'
+cube notifications delete <deployment-id> <schedule-id>
+```
+
+  </Tab>
+  <Tab title="API">
+
+[Pause one](/api-reference/notifications/update-a-scheduled-notification)
+with `{"isEnabled": false}`, or
+[delete one](/api-reference/notifications/delete-a-scheduled-notification).
+
+  </Tab>
+</Tabs>
+
+A scheduled task's switch is in its row on the **Tasks** tab, and its creator,
+admins, and users with **Manage all scheduled tasks** can turn it off. To
+delete a task, select **Delete** on its page or in its row menu.
+
+To stop only your own emails,
+[unsubscribe](/docs/explore-analyze/dashboard-deliveries#subscribing-to-notifications).
 
 While a dashboard or its workbook is in the [Trash][ref-trash], its alerts
 don't run. They run again when you restore it.
@@ -325,6 +337,15 @@ With **Can edit** or **Full access** on its workbook, you can also ask the
 agent to delete one. See
 [Find schedules from chat](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat)
 for who can ask.
+
+## Troubleshooting
+
+### An alert refreshes the dashboard but never sends
+
+Alerts may be turned off for your account. The alert then still refreshes the
+dashboard, but sends nothing. Reach out to the
+[Cube support team](/admin/account-billing/support) to turn them back on. The
+alert checks again on its next run.
 
 [ref-existing-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-ai-summary]: /docs/explore-analyze/dashboard-deliveries#ai-summary
