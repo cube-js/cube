@@ -4359,8 +4359,8 @@ before them:
   `a.id IS NOT DISTINCT FROM b.id`.
 - A join whose condition does more than compare columns, for example if it uses `lower`,
   `date_trunc`, `LIKE` or a cast from text to a number.
-- A join with a subquery that joins tables itself and computes a column from more than one
-  of them, such as `l.price * o.rate`. The joins in the subquery run first.
+- A join with a subquery that joins tables itself and computes a column, such as
+  `l.price * o.rate` or `lower(p.name)`. The joins in the subquery can run first.
 - In a query that joins more than 64 tables, the joins after the first 64 tables.
 
 Write joins that drop many rows before such a join. If it joins a subquery, write them
