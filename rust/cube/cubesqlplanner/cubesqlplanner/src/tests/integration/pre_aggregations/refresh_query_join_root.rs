@@ -1,6 +1,7 @@
 //! The refresh worker asks for a rollup by id, listing its members sorted by
 //! name. Where cubes join each other both ways the order picks the join root,
-//! and a rollup has to match its own refresh query whichever root that gives.
+//! and a rollup has to match its own refresh query whichever root that gives,
+//! as long as the SQL that builds it has the root its queries expect.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -45,6 +46,22 @@ fn test_rollup_matches_its_own_refresh_query() -> Result<(), CubeError> {
 #[test]
 fn test_query_over_other_join_root_does_not_match() -> Result<(), CubeError> {
     assert!(used_names(SORTED_MEMBERS)?.is_empty());
+
+    Ok(())
+}
+
+// Built from `accounts`, it would hold a row for an account without payments,
+// while queries match it as if it was built from `payments`.
+#[test]
+fn test_rollup_built_from_another_root_is_not_refreshed() -> Result<(), CubeError> {
+    let query = indoc! {"
+        dimensions:
+          - accounts.name
+          - payments.service
+        pre_aggregation_id: payments.names_by_service
+    "};
+
+    assert!(used_names(query)?.is_empty());
 
     Ok(())
 }

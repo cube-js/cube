@@ -34,6 +34,13 @@ cubes:
                 - accounts.name
             time_dimension: created_at
             granularity: day
+          # Nothing but dimensions, so the SQL that builds it starts from `accounts`
+          - name: names_by_service
+            type: rollup
+            external: false
+            dimensions:
+                - service
+                - accounts.name
 
     - name: accounts
       sql: "SELECT * FROM accounts"
