@@ -7,6 +7,8 @@
 mod expire;
 mod files;
 mod listing;
+mod manifests;
+mod optimize;
 mod options;
 mod orphans;
 
@@ -43,13 +45,6 @@ pub struct Maintenance {
 pub type Metrics = Vec<(&'static str, usize)>;
 
 impl Maintenance {
-    pub async fn run(&self, procedure: Procedure) -> Result<Metrics> {
-        match procedure {
-            Procedure::ExpireSnapshots(options) => self.expire_snapshots(options).await,
-            Procedure::RemoveOrphanFiles(options) => self.remove_orphan_files(options).await,
-        }
-    }
-
     /// Loads the table, unless its owner says that others need its files.
     async fn load_table(&self) -> Result<Table> {
         let table = self.catalog.load_table(&self.ident).await?;
