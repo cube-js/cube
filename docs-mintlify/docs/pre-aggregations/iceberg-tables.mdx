@@ -295,14 +295,16 @@ in the same way. Cube Store can divide them differently after you add or remove 
 or when it picks other workers for a query that doesn't need all of them. It then runs
 the affected parts again.
 
-Some results don't depend on how files are divided. When a query filters and aggregates a
+Some results don't depend on which worker reads a file. When a query filters and aggregates a
 single table into few groups, such as the number of orders on each day, Cube Store keeps
 the result of each file, or of each range of a large file. After you add or delete rows,
-the next query reads only the new files and those that lost rows.
+the next query reads only the new files and those that lost rows, except in the cases
+described in [Limitations](#limitations).
 
-Cube Store keeps other results of a table only for all files of a worker together. These
-are results with many groups, such as one for each order, and those of queries that only
-compute `min` or `max` without `GROUP BY`. If one of these files is new or lost rows, the
+Cube Store keeps other results of a table only for all files of a worker together.
+Examples are results with many groups, such as one for each order, the first rows of a
+sorted table, as with `ORDER BY created_at DESC LIMIT 10`, and results of queries that
+only compute `min` or `max` without `GROUP BY`. If one of these files is new or lost rows, the
 worker reads all of them again. A query that joins tables before it aggregates them can
 read all of their files again.
 
@@ -463,6 +465,14 @@ behind, and a later insert can write another file with the same number.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
 - Data files have to be in the Parquet format.
+- A repeated query can read data files of more than 24 MiB again, even if they lost no
+  rows. Cube Store keeps results for ranges of such files, and the size of a range depends
+  on how much data the query reads, on the number of workers and on
+  [`CUBESTORE_ICEBERG_TARGET_PARTITIONS`][ref-target-partitions]. A result for a range of
+  one size can't be reused for another size.
+- If a worker's part of a query has more than 4,096 files and ranges of a table, or if
+  their results take more than 64 MiB together, Cube Store keeps only one result for all
+  of them. After you add or delete rows, the worker can read all of them again.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
@@ -470,6 +480,7 @@ behind, and a later insert can write another file with the same number.
 [link-iceberg]: https://iceberg.apache.org
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
+[ref-target-partitions]: /reference/configuration/environment-variables#cubestore_iceberg_target_partitions
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
