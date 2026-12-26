@@ -4331,12 +4331,14 @@ router uses.
 
 ### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
 
-How large the smaller side of a join can be, in memory, for every node to read all of
-it. The larger side then stays where it is. Cube Store divides both sides between the
-nodes when the smaller one is larger than this. Raise the value if joins with
-dimension tables are slow and nodes have memory to spare. If they
-don't, the join can [fail at the memory limit](#cubestore_iceberg_memory_limit), because
-the copy can't move to disk. Set the variable on the router.
+The largest size, in memory, that the smaller side of a join can have for every node to
+read all of it. Cube Store compares this value with its estimate of the smaller side. If
+the estimate is larger, it divides both sides between the nodes. To find out whether a
+higher value can help, see
+[Speed up joins](/docs/pre-aggregations/iceberg-tables#speed-up-joins). The copy on each
+node can't move to disk, so with a value that is too high, joins can
+[fail at the memory limit](#cubestore_iceberg_memory_limit). Set the variable on the
+router.
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
@@ -4365,7 +4367,7 @@ the disk. Such steps include:
   disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
   filter them out if you don't want them. It also ignores `NULL` values in the subquery,
   while `NOT IN` returns no rows if the subquery has one.
-- A join in which the rows of a single key don't fit in memory.
+- A join in which the smaller side has more rows for a single key than fit in memory.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if it needs more disk space than

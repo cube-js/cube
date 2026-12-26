@@ -164,6 +164,27 @@ struct PartsJoin {
 
 type Spilled = Option<Arc<dyn SpillFile>>;
 
+/// What the rows of a part have as their keys.
+#[derive(Default, Clone)]
+struct PartKeys {
+    hash: Option<u64>,
+    has_others: bool,
+    rows: usize,
+    nulls: usize,
+}
+
+impl PartKeys {
+    fn add(&mut self, hash: u64) {
+        self.has_others |= *self.hash.get_or_insert(hash) != hash;
+        self.rows += 1;
+    }
+
+    /// Rows of a single key all go to the same part again.
+    fn can_be_divided(&self) -> bool {
+        self.has_others || self.nulls >= self.rows
+    }
+}
+
 impl PartsJoin {
     fn run(
         self: Arc<Self>,
@@ -188,8 +209,8 @@ impl PartsJoin {
                     Ok(()) => {}
                     Err(DataFusionError::ResourcesExhausted(e)) if level == MAX_LEVEL => {
                         return Err(DataFusionError::ResourcesExhausted(format!(
-                            "A part of a join doesn't fit in memory after dividing it {} times. Many rows may have the same key, or other queries use the memory: {}",
-                            MAX_LEVEL, e
+                            "A part of a join doesn't fit in memory and can't be divided further. Many rows may have the same key, or other queries use the memory: {}",
+                            e
                         )))
                     }
                     Err(DataFusionError::ResourcesExhausted(_)) => {
@@ -245,23 +266,30 @@ impl PartsJoin {
         let batches = futures::stream::iter(batches.into_iter().map(Ok)).chain(rest);
         let buffer = MemoryConsumer::new(format!("HashJoinParts[{}]", self.partition))
             .register(self.context.memory_pool());
-        let build = divide(batches, &build_keys, &build_spills, level, nulls, &buffer).await?;
+        let (build, keys) =
+            divide(batches, &build_keys, &build_spills, level, nulls, &buffer).await?;
         drop(reservation);
         let probe_spills = self.spill_manager(probe.schema());
-        let probe = divide(probe, &probe_keys, &probe_spills, level, nulls, &buffer).await?;
+        let (probe, _) = divide(probe, &probe_keys, &probe_spills, level, nulls, &buffer).await?;
         drop(buffer);
 
         let schema = self.join.schema();
         let parts = build
             .into_iter()
             .zip(probe)
-            .filter(|(build, probe)| build.is_some() || probe.is_some());
+            .zip(keys)
+            .filter(|((build, probe), _)| build.is_some() || probe.is_some());
         let joined = futures::stream::iter(parts)
-            .then(move |(build, probe)| {
+            .then(move |((build, probe), keys)| {
+                let next = if keys.can_be_divided() {
+                    level + 1
+                } else {
+                    MAX_LEVEL
+                };
                 let this = self.clone();
                 let build = read_part(&build_spills, build);
                 let probe = read_part(&probe_spills, probe);
-                async move { this.run(build?, probe?, level + 1).await }
+                async move { this.run(build?, probe?, next).await }
             })
             .try_flatten();
         Ok(Box::pin(RecordBatchStreamAdapter::new(schema, joined)))
@@ -315,7 +343,7 @@ async fn divide(
     level: u64,
     null_equality: NullEquality,
     buffer: &MemoryReservation,
-) -> Result<Vec<Spilled>> {
+) -> Result<(Vec<Spilled>, Vec<PartKeys>)> {
     // Not the hash that divided the rows into partitions, which all have the same rest here.
     let random_state = RandomState::with_seed(level + 1);
     let mut parts = (0..PARTS)
@@ -324,6 +352,7 @@ async fn divide(
             Ok((coalescer, spills.create_in_progress_file("hash join")?))
         })
         .collect::<Result<Vec<_>>>()?;
+    let mut part_keys = vec![PartKeys::default(); PARTS];
     let mut hashes = Vec::new();
     while let Some(batch) = rows.try_next().await? {
         let keys = keys
@@ -338,8 +367,13 @@ async fn divide(
             let is_null = null_equality == NullEquality::NullEqualsNothing
                 && keys.iter().any(|key| key.is_null(row));
             // Rows that match nothing can be in any part, so they don't all go to one.
-            let part = if is_null { row as u64 } else { *hash } % PARTS as u64;
-            indices[part as usize].push(row as u32);
+            let part = (if is_null { row as u64 } else { *hash } % PARTS as u64) as usize;
+            indices[part].push(row as u32);
+            if is_null {
+                part_keys[part].nulls += 1;
+            } else {
+                part_keys[part].add(*hash);
+            }
         }
         for ((coalescer, _), indices) in parts.iter_mut().zip(indices) {
             if !indices.is_empty() {
@@ -369,9 +403,9 @@ async fn divide(
         }
         file.finish()
     });
-    let files = files.collect();
+    let files = files.collect::<Result<Vec<_>>>();
     buffer.free();
-    files
+    Ok((files?, part_keys))
 }
 
 fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {
@@ -596,6 +630,8 @@ mod tests {
         let joined = plan.execute(0, Arc::new(context)).unwrap();
         joined.try_collect::<Vec<_>>().await.unwrap();
         assert!(spilled_files(&plan) > 0);
+        // Dividing the rows of the key again would only write them again.
+        assert!(spilled_files(&plan) <= 2 * PARTS);
     }
 
     #[test]

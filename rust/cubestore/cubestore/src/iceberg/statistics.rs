@@ -12,6 +12,7 @@ use iceberg::spec::{
 use iceberg::table::Table;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -270,20 +271,8 @@ impl StatisticsCache {
         let Some(snapshot) = metadata.current_snapshot() else {
             return TableStatistics::default();
         };
-        let columns = tokio::time::timeout(LOAD_TIMEOUT, self.columns(table, snapshot)).await;
-        let columns = match columns {
-            Ok(Ok(columns)) => columns,
-            Ok(Err(e)) => {
-                log::warn!("Can't read statistics of {}: {}", table.identifier(), e);
-                Default::default()
-            }
-            Err(_) => {
-                log::warn!("Reading statistics of {} timed out", table.identifier());
-                Default::default()
-            }
-        };
         TableStatistics {
-            columns,
+            columns: columns_or_none(table, self.columns(table, snapshot), LOAD_TIMEOUT).await,
             distinct: distinct_counts(metadata),
         }
     }
@@ -300,6 +289,20 @@ impl StatisticsCache {
 }
 
 type Cache = moka::future::Cache<String, Arc<Columns>>;
+
+/// A query doesn't wait long for statistics and doesn't need them.
+async fn columns_or_none(
+    table: &Table,
+    load: impl Future<Output = Result<Arc<Columns>, Arc<iceberg::Error>>>,
+    limit: Duration,
+) -> Arc<Columns> {
+    match tokio::time::timeout(limit, load).await {
+        Ok(Ok(columns)) => return columns,
+        Ok(Err(e)) => log::warn!("Can't read statistics of {}: {}", table.identifier(), e),
+        Err(_) => log::warn!("Reading statistics of {} timed out", table.identifier()),
+    }
+    Default::default()
+}
 
 async fn load_columns(
     cache: Cache,
@@ -404,17 +407,31 @@ mod tests {
         })
     }
 
-    #[tokio::test]
-    async fn unreadable_statistics_are_left_out() {
+    fn table_without_files() -> Table {
         let metadata = metadata(vec![snapshot(1, None)]);
         let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
-        let table = Table::builder()
+        Table::builder()
             .metadata(metadata)
             .identifier(iceberg::TableIdent::from_strs(["db", "t"]).unwrap())
             .file_io(iceberg::io::FileIO::new_with_memory())
             .runtime(iceberg::Runtime::try_current().unwrap())
             .build()
-            .unwrap();
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn queries_do_not_wait_long_for_statistics() {
+        let never = std::future::pending();
+        let table = table_without_files();
+        let columns = columns_or_none(&table, never, Duration::from_millis(10));
+        // Fails instead of waiting forever.
+        let columns = tokio::time::timeout(Duration::from_secs(10), columns).await;
+        assert!(columns.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn unreadable_statistics_are_left_out() {
+        let table = table_without_files();
         let statistics = StatisticsCache::default().load(&table).await;
         assert!(statistics.columns.is_empty());
         let schema = ArrowSchema::new(vec![Field::new("n", DataType::Int64, true)]);

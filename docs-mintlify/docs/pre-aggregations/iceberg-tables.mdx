@@ -276,11 +276,16 @@ When one side of a join is small, such as a dimension table, every node can read
 it, so the rows of the large side don't have to move between nodes. Cube Store does this
 if it estimates, from the statistics of the tables, that the smaller side takes less
 memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by default.
-Otherwise, it divides both sides between the nodes. If joins with dimension tables are
-slow and nodes have memory to spare, raise the variable on the router. Before you do,
-run the query with `EXPLAIN ANALYZE` and look at the `HashJoinExec` step of the join.
-`mode=Partitioned` means that Cube Store divided both sides, so a higher value can help.
-`mode=CollectLeft` means that it already reads one side whole.
+Otherwise, it divides both sides between the nodes.
+
+If a join with a dimension table is slow, run the query with `EXPLAIN ANALYZE` and look
+at the `HashJoinExec` step of the join:
+
+- `mode=CollectLeft` means that Cube Store already reads one side whole, so a higher
+  value doesn't speed up this join.
+- `mode=Partitioned` means that Cube Store divided both sides. If nodes have memory to
+  spare, double the variable on the router and run the query again. Once the value is
+  higher than the estimate, the step shows `mode=CollectLeft`.
 
 The estimates are better if the tables have the number of distinct values of the columns
 you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
