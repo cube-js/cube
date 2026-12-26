@@ -370,6 +370,16 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
     );
     let message = query_error(service, "SELECT valid_to FROM lake.db.types").await;
     assert!(message.contains("'valid_to'"), "{}", message);
+
+    let copy = "CREATE TABLE lake.db.copy AS SELECT key, digest FROM lake.db.types WHERE ratio > 0";
+    service.exec_query(copy).await?;
+    assert_eq!(
+        query(service, "SELECT * FROM lake.db.copy").await,
+        vec![vec![
+            TableValue::String(uuid.to_string()),
+            TableValue::Bytes(vec![1; 16]),
+        ]]
+    );
     Ok(())
 }
 

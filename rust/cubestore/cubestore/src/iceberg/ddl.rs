@@ -1,3 +1,4 @@
+use crate::iceberg::output::is_fixed;
 use crate::CubeError;
 use datafusion::arrow::datatypes::{DataType as ArrowType, Field, Schema as ArrowSchema, TimeUnit};
 use iceberg::arrow::arrow_schema_to_schema_auto_assign_ids;
@@ -14,6 +15,10 @@ use std::collections::HashMap;
 
 /// Option of `WITH (...)` that is not a table property.
 const LOCATION_OPTION: &str = "location";
+
+/// How Arrow tells UUIDs from other values of 16 bytes.
+const EXTENSION_KEY: &str = "ARROW:extension:name";
+const UUID_EXTENSION: &str = "arrow.uuid";
 
 /// Decimals without a precision, as Cube Store defines them.
 const DEFAULT_DECIMAL: (u32, u32) = (18, 5);
@@ -168,7 +173,12 @@ fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
         .iter()
         .map(|field| {
             // That this result has no NULL doesn't mean that later rows can't.
-            Field::new(field.name(), stored_type(field.data_type()), true)
+            let stored = Field::new(field.name(), stored_type(field.data_type()), true);
+            if *stored.data_type() == ArrowType::FixedSizeBinary(16) && !is_fixed(field) {
+                stored.with_metadata([(EXTENSION_KEY.into(), UUID_EXTENSION.into())].into())
+            } else {
+                stored
+            }
         })
         .collect::<Vec<_>>();
     arrow_schema_to_schema_auto_assign_ids(&ArrowSchema::new(fields)).map_err(invalid)
@@ -346,6 +356,7 @@ fn invalid(error: iceberg::Error) -> CubeError {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::output::mark_fixed;
     use crate::sql::parser::{CubeStoreParser, Statement};
     use sqlparser::ast::Statement as SqlStatement;
 
@@ -447,6 +458,8 @@ mod tests {
             (ArrowType::BinaryView, "binary"),
             (dictionary(ArrowType::Utf8), "string"),
             (dictionary(ArrowType::UInt16), "int"),
+            (ArrowType::FixedSizeBinary(16), "uuid"),
+            (ArrowType::FixedSizeBinary(8), "fixed(8)"),
         ]
         .into_iter()
         .unzip();
@@ -460,6 +473,11 @@ mod tests {
         let fields = table.schema.as_struct().fields();
         let types = fields.iter().map(|f| f.field_type.to_string());
         assert_eq!(types.collect::<Vec<_>>(), expected);
+
+        let digest = mark_fixed(Field::new("c", ArrowType::FixedSizeBinary(16), true));
+        let schema = schema_of_query(&ArrowSchema::new(vec![digest])).unwrap();
+        let digest = &schema.as_struct().fields()[0];
+        assert_eq!(digest.field_type.to_string(), "fixed(16)");
     }
 
     #[test]
