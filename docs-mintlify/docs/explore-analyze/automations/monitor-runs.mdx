@@ -50,7 +50,7 @@ A data model run can also open a
 </Frame>
 
 With only **View all automations**, you see the list of runs of someone else's
-automation but can't open them, and the page shows **Run details are private**.
+automation but can't open them.
 
 The agent's conversation in a run belongs to the person whose data access the
 run used. For a run that a schedule, event or webhook started, that's the
@@ -132,9 +132,7 @@ how, open **If it fails** in the automation's form and select **Configure**:
   [Preferences](/docs/preferences#notifications). **By** doesn't apply to Slack
   channels: each one gets one post.
 - **Also tell them when it works again** sends a notice after the next run
-  that succeeds. If someone started that run with **Run now** and the
-  automation is still paused, the email and Slack notices include a reminder
-  to unpause it.
+  that succeeds.
 - **Pause the automation after** a number of failures in a row pauses it and
   sends a notice. The automation stays paused until someone unpauses it.
   Unpausing doesn't reset the count, so until a run succeeds, the next failure
@@ -175,7 +173,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
 | An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
-| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, an admin [connects it again](/admin/ai/mcp-connectors#manage-connectors) and checks that its tools are allowed. If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. |
+| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, or its service rejects the organization's credentials, an admin [reconnects it](/admin/ai/mcp-connectors#manage-connectors). Reconnecting resets its allowed tools and credentials setting, so the admin then [reviews both](/admin/ai/mcp-connectors#limitations). If none of its tools are allowed, an admin [allows the ones the automation needs](/admin/ai/mcp-connectors#choosing-which-tools-are-available). If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. |
 | The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
