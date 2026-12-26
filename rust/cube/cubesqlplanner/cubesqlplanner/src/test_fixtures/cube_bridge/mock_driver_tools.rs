@@ -21,6 +21,9 @@ pub struct MockDriverTools {
     /// When set, dialect-specific native methods mirror CubeStoreQuery
     /// instead of the Postgres defaults (used for external pre-aggregations).
     cubestore: bool,
+    /// When set, `convert_tz` applies this operator without parentheses, as the
+    /// Firebolt (`AT TIME ZONE`) and Vertica (`AT TIMEZONE`) drivers do.
+    bare_convert_tz: Option<&'static str>,
     /// Mirrors the JS `shouldReuseParams` dialect flag: `true` for the Postgres
     /// defaults (`$1` addresses its value), `false` for positional `?`.
     should_reuse_params: bool,
@@ -34,6 +37,7 @@ impl MockDriverTools {
             sql_templates: Rc::new(MockSqlTemplatesRender::default_templates()),
             visible_in_db_time_zone: false,
             cubestore: false,
+            bare_convert_tz: None,
             should_reuse_params: true,
         }
     }
@@ -46,6 +50,7 @@ impl MockDriverTools {
             sql_templates: Rc::new(MockSqlTemplatesRender::default_templates()),
             visible_in_db_time_zone: false,
             cubestore: false,
+            bare_convert_tz: None,
             should_reuse_params: true,
         }
     }
@@ -58,6 +63,7 @@ impl MockDriverTools {
             sql_templates: Rc::new(sql_templates),
             visible_in_db_time_zone: false,
             cubestore: false,
+            bare_convert_tz: None,
             should_reuse_params: true,
         }
     }
@@ -72,6 +78,7 @@ impl MockDriverTools {
             sql_templates: Rc::new(sql_templates),
             visible_in_db_time_zone: false,
             cubestore: false,
+            bare_convert_tz: None,
             should_reuse_params: true,
         }
     }
@@ -94,6 +101,11 @@ impl MockDriverTools {
     /// mirroring CubeStoreQuery.ts (used for external pre-aggregations).
     pub fn with_cubestore_dialect(mut self) -> Self {
         self.cubestore = true;
+        self
+    }
+
+    pub fn with_bare_convert_tz(mut self, operator: &'static str) -> Self {
+        self.bare_convert_tz = Some(operator);
         self
     }
 
@@ -126,6 +138,9 @@ impl DriverTools for MockDriverTools {
         if self.cubestore {
             // CubeStoreQuery.convertTz; sessions are pinned to UTC here.
             return Ok(format!("CONVERT_TZ({}, '+00:00')", field));
+        }
+        if let Some(operator) = self.bare_convert_tz {
+            return Ok(format!("{} {} '{}'", field, operator, self.timezone));
         }
         Ok(format!(
             "({}::timestamptz AT TIME ZONE '{}')",
