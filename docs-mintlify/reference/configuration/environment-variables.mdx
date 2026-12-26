@@ -4347,8 +4347,9 @@ router.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
-The disk space that Iceberg queries on a node can take together when they run
-out of memory. A query that needs more fails.
+The disk space that running Iceberg queries on a node can take together, for data that
+doesn't fit in memory and, in a cluster, for the results that workers pass on. A query
+that needs more fails.
 
 | Possible values                  | Default  |
 | -------------------------------- | -------- |
@@ -4397,6 +4398,27 @@ subdirectory there and removes the subdirectories of processes that no longer ru
 | Possible values | Default                                      |
 | --------------- | -------------------------------------------- |
 | A path          | `iceberg-spill` in the Cube Store data directory |
+
+### `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`
+
+The size of all [results that Cube Store keeps][ref-cubestore-iceberg-stages] for later
+Iceberg queries, in its remote storage. Each node can have copies of them on its disk. When
+they take more, Cube Store removes those that were not used for the longest time, within
+about 10 minutes. It doesn't keep a single result larger than a quarter of the value. `0`
+turns this off and removes what was kept before.
+
+| Possible values                  | Default |
+| -------------------------------- | ------- |
+| A size in bytes, or like `50GiB` | `10GiB` |
+
+### `CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`
+
+How many seconds Cube Store keeps a [result][ref-cubestore-iceberg-stages] that no Iceberg
+query uses.
+
+| Possible values    | Default           |
+| ------------------ | ----------------- |
+| A positive integer | `86400` (one day) |
 
 ### `CUBESTORE_ICEBERG_TASK_SIZE`
 
@@ -4708,6 +4730,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-tables#reuse-results-between-queries
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution

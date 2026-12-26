@@ -87,7 +87,8 @@ enum_from_primitive! {
         TraceObjects = 0x0F00,
         QueueItemPayload = 0x1000,
         IcebergNamespaces = 0x1100,
-        IcebergTables = 0x1200
+        IcebergTables = 0x1200,
+        IcebergStages = 0x1300
     }
 }
 
@@ -113,6 +114,7 @@ impl TableId {
             TableId::QueueItemPayload => true,
             TableId::IcebergNamespaces => false,
             TableId::IcebergTables => false,
+            TableId::IcebergStages => false,
         }
     }
 

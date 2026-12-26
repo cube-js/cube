@@ -19,6 +19,7 @@ use pretty_assertions::assert_eq;
 use std::path::Path;
 use std::str::FromStr;
 use std::sync::Arc;
+use std::time::Duration;
 
 pub(super) type TestResult = Result<(), CubeError>;
 
@@ -319,10 +320,10 @@ pub async fn iceberg_large_files(service: Box<dyn SqlClient>) -> TestResult {
         .await;
 
     let sql = "SELECT count(*), sum(n), min(n), max(n) FROM lake.db.numbers WHERE n >= 0";
-    let all = rows(&[(ROWS, ROWS * (ROWS - 1) / 2, 0, ROWS - 1)]);
-    assert_eq!(query(service, sql).await, all);
     let plan = plan(service, sql).await;
     assert_eq!(scanned(&plan, "splits"), 3, "{}", plan);
+    let all = rows(&[(ROWS, ROWS * (ROWS - 1) / 2, 0, ROWS - 1)]);
+    assert_eq!(query(service, sql).await, all);
 
     // Positions count from the start of the file, not of the range.
     let last = ROWS - 1;
@@ -1102,6 +1103,120 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     Ok(())
 }
 
+/// How many tasks of a query ran and how many of them used a kept result.
+pub(super) async fn stage_tasks(service: &dyn SqlClient, sql: &str) -> (usize, usize) {
+    let plan = plan(service, sql).await;
+    (
+        scanned(&plan, "materialized_tasks"),
+        scanned(&plan, "reused_tasks"),
+    )
+}
+
+/// Runs a query until all it can use is kept. Files are uploaded after the query returns.
+pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
+    for _ in 0..100 {
+        if stage_tasks(service, sql).await.0 == 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    panic!("Stages are not kept: {}", plan(service, sql).await);
+}
+
+/// On a cluster, results of stages are kept for later queries that read the same files.
+pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
+    const FILES: i64 = 4;
+    const ROWS: i64 = 10_000;
+
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("visits", vec![("id", long()), ("page", long())], None)
+        .await;
+    let append = async |file: i64| {
+        let ids = file * ROWS..(file + 1) * ROWS;
+        let pages = ids.clone().map(|n| n % 10);
+        lake.append("visits", vec![longs(ids), longs(pages)]).await
+    };
+    let mut files = Vec::new();
+    for file in 0..FILES {
+        files.extend(append(file).await);
+    }
+
+    let sql = "SELECT page, count(*), sum(id) FROM lake.db.visits WHERE id >= 5 GROUP BY page ORDER BY page LIMIT 1";
+    let page_0 = |rows: i64| (0, rows, 10 * rows * (rows + 1) / 2);
+    let visits = FILES * ROWS / 10;
+    let all = rows(&[page_0(visits - 1)]);
+    assert_eq!(query(service, sql).await, all);
+    if service.prefix() != "cluster" {
+        // A query on one node has no stages.
+        assert_eq!(stage_tasks(service, sql).await, (0, 0));
+        return Ok(());
+    }
+    keep_stages(service, sql).await;
+    assert_eq!(query(service, sql).await, all);
+    // The stages below the last one don't run.
+    let kept = plan(service, sql).await;
+    assert_eq!(scanned(&kept, "files"), 0, "{}", kept);
+
+    // Other steps on top of a stage use its result too.
+    let other = "SELECT count(*) FROM (SELECT page, count(*), sum(id) FROM lake.db.visits WHERE id >= 5 GROUP BY page) t";
+    assert_eq!(query(service, other).await, rows(&[10]));
+
+    // New files and deleted rows.
+    append(FILES).await;
+    let rows_now = visits + ROWS / 10 - 1;
+    let all = rows(&[page_0(rows_now)]);
+    assert!(stage_tasks(service, sql).await.0 > 0);
+    assert_eq!(query(service, sql).await, all);
+    keep_stages(service, sql).await;
+    assert_eq!(query(service, sql).await, all);
+    lake.delete_positions("visits", &files[0], vec![10]).await;
+    let (page, count, sum) = page_0(rows_now);
+    let all = rows(&[(page, count - 1, sum - 10)]);
+    assert!(stage_tasks(service, sql).await.0 > 0);
+    assert_eq!(query(service, sql).await, all);
+    keep_stages(service, sql).await;
+    assert_eq!(query(service, sql).await, all);
+
+    // Whatever changes the result isn't shared.
+    let other = sql.replace("id >= 5", "id >= 15");
+    assert_eq!(stage_tasks(service, &other).await.1, 0);
+    assert_eq!(query(service, &other).await, all);
+    let other = sql.replace("sum(id)", "max(id)");
+    assert_eq!(stage_tasks(service, &other).await.1, 0);
+    lake.create_source(service, "copy").await;
+    let other = sql.replace("lake.db", "copy.db");
+    assert_eq!(stage_tasks(service, &other).await.1, 0);
+    let other = sql.replace("id >= 5", "id >= 5 AND random() >= 0");
+    for _ in 0..3 {
+        assert_eq!(stage_tasks(service, &other).await, (0, 0));
+    }
+
+    // The value of a subquery isn't known when the query is planned.
+    let all_rows = (FILES + 1) * ROWS - 1;
+    let sql = "SELECT count(*) + sum(id * 0) FROM lake.db.visits WHERE id < (SELECT max(n) FROM lake.db.bounds)";
+    lake.create_table("bounds", vec![("n", long())], None).await;
+    for bound in [5, all_rows + 10] {
+        lake.append("bounds", vec![longs([bound])]).await;
+        for _ in 0..2 {
+            let expected = bound.min(all_rows);
+            assert_eq!(query(service, sql).await, rows(&[expected]));
+        }
+    }
+
+    // Stages that read other stages.
+    let sql = "SELECT a.page, count(*) FROM lake.db.visits a JOIN lake.db.visits b ON a.id = b.id + 10 GROUP BY a.page ORDER BY a.page";
+    let joined = query(service, sql).await;
+    assert_eq!(joined.len(), 10);
+    keep_stages(service, sql).await;
+    assert_eq!(query(service, sql).await, joined);
+    let by_count = sql.replace("ORDER BY a.page", "HAVING count(*) > 0 ORDER BY a.page");
+    for _ in 0..2 {
+        assert_eq!(query(service, &by_count).await, joined);
+    }
+    Ok(())
+}
+
 /// On a cluster, workers run the scans, joins, aggregates and writes of these queries.
 pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     const ROWS: i64 = 100_000;
@@ -1124,13 +1239,12 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let total = ROWS * FILES;
     let count = total / 1000;
     let sum = |client| 1000 * (count * (count - 1) / 2) + client * count;
-    let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
-    assert_eq!(query(service, &sql).await, first);
-
     let is_cluster = service.prefix() == "cluster";
     let distributed = plan(service, &sql).await;
     assert_eq!(distributed.contains("NetworkShuffleExec"), is_cluster);
     assert_eq!(scanned(&distributed, "files"), FILES as usize);
+    let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
+    assert_eq!(query(service, &sql).await, first);
 
     // A scan of one small file is not worth a trip, whatever the size of a task.
     let small = plan(service, "SELECT count(*) FROM lake.db.clients WHERE id = 0").await;

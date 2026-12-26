@@ -277,6 +277,27 @@ The query fails if it loses a worker during the second repeat, or after it began
 return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
 
+## Reuse results between queries
+
+Workers run a query in stages: for example, one that reads and aggregates files, and one
+that joins the results. Each worker writes the result of its part of a stage to its disk.
+It keeps results that took at least a second to compute, and copies them to the remote
+storage of Cube Store. A later query that needs the same result from the same data files
+reads it instead, on any worker. So a dashboard that repeats its queries gets faster, and
+new rows in a table never lead to stale results.
+
+Cube Store does this on its own. You can limit how much it keeps on the router and every
+worker:
+
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
+  results together, 10 GiB by default. Set it to `0` to turn this off, for example if
+  rows of Iceberg tables must not be copied to the storage of Cube Store.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
+  result stays, one day by default.
+
+To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
+`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`.
+
 ## Speed up joins
 
 When one side of a join is small, such as a dimension table, every node can read all of
@@ -418,5 +439,7 @@ behind, and a later insert can write another file with the same number.
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-stage-cache-size]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_size
+[ref-stage-cache-ttl]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_ttl_secs
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size

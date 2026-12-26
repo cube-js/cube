@@ -1,6 +1,7 @@
 mod chunk_metrics;
 pub mod chunks;
 pub mod iceberg;
+pub mod iceberg_stage;
 pub mod index;
 pub mod job;
 pub mod listener;
@@ -41,6 +42,9 @@ use crate::metastore::iceberg::{
     IcebergCatalogError, IcebergCatalogResult, IcebergNamespace, IcebergNamespaceIndexKey,
     IcebergNamespaceRocksIndex, IcebergNamespaceRocksTable, IcebergTable, IcebergTableIndexKey,
     IcebergTableRocksIndex, IcebergTableRocksTable,
+};
+use crate::metastore::iceberg_stage::{
+    IcebergStage, IcebergStageIndexKey, IcebergStageRocksIndex, IcebergStageRocksTable,
 };
 use crate::metastore::index::IndexIndexKey;
 use crate::metastore::job::{
@@ -1237,6 +1241,22 @@ pub trait MetaStore: DIService + Send + Sync {
         name: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
 
+    // Kept results of stages of Iceberg queries.
+    async fn iceberg_stages(&self) -> Result<Vec<IdRow<IcebergStage>>, CubeError>;
+    /// Finds the stages among `keys` that are kept.
+    async fn find_iceberg_stages(
+        &self,
+        keys: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError>;
+    /// Keeps a stage instead of the one with the same key.
+    async fn put_iceberg_stage(&self, stage: IcebergStage) -> Result<(), CubeError>;
+    async fn use_iceberg_stages(
+        &self,
+        ids: Vec<u64>,
+        used_at: DateTime<Utc>,
+    ) -> Result<(), CubeError>;
+    async fn delete_iceberg_stages(&self, ids: Vec<u64>) -> Result<(), CubeError>;
+
     async fn create_replay_handle(
         &self,
         table_id: u64,
@@ -1332,6 +1352,9 @@ pub enum MetaStoreEvent {
 
     UpdateIcebergTable(IdRow<IcebergTable>, IdRow<IcebergTable>),
     DeleteIcebergTable(IdRow<IcebergTable>),
+
+    UpdateIcebergStage(IdRow<IcebergStage>, IdRow<IcebergStage>),
+    DeleteIcebergStage(IdRow<IcebergStage>),
 
     // TODO: Split to CacheStoreEvent
     UpdateCacheItem(IdRow<CacheItem>, IdRow<CacheItem>),
@@ -1451,6 +1474,7 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
         MultiPartitionRocksTable::new(table_ref.clone()).migrate()?;
         IcebergNamespaceRocksTable::new(table_ref.clone()).migrate()?;
         IcebergTableRocksTable::new(table_ref.clone()).migrate()?;
+        IcebergStageRocksTable::new(table_ref.clone()).migrate()?;
 
         Ok(())
     }
@@ -1477,6 +1501,14 @@ fn find_iceberg_namespace(
         &IcebergNamespaceRocksIndex::Name,
     )?;
     Ok(row.ok_or(IcebergCatalogError::NamespaceNotFound))
+}
+
+fn find_iceberg_stage(
+    stages: &IcebergStageRocksTable<'_>,
+    key: String,
+) -> Result<Option<IdRow<IcebergStage>>, CubeError> {
+    let key = IcebergStageIndexKey::Key(key);
+    stages.get_single_opt_row_by_index(&key, &IcebergStageRocksIndex::Key)
 }
 
 fn find_iceberg_table_in(
@@ -5074,6 +5106,76 @@ impl MetaStore for RocksMetaStore {
     }
 
     #[tracing::instrument(level = "trace", skip_all)]
+    async fn iceberg_stages(&self) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        self.read_operation_out_of_queue("iceberg_stages", move |db| {
+            IcebergStageRocksTable::new(db).all_rows()
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn find_iceberg_stages(
+        &self,
+        keys: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        self.read_operation_out_of_queue("find_iceberg_stages", move |db| {
+            let stages = IcebergStageRocksTable::new(db);
+            let mut found = Vec::new();
+            for key in keys {
+                found.extend(find_iceberg_stage(&stages, key)?);
+            }
+            Ok(found)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn put_iceberg_stage(&self, stage: IcebergStage) -> Result<(), CubeError> {
+        self.write_operation("put_iceberg_stage", move |db, batch| {
+            let stages = IcebergStageRocksTable::new(db);
+            match find_iceberg_stage(&stages, stage.key().clone())? {
+                Some(row) => stages.update_with_fn(row.get_id(), |_| stage.clone(), batch)?,
+                None => stages.insert(stage, batch)?,
+            };
+            Ok(())
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn use_iceberg_stages(
+        &self,
+        ids: Vec<u64>,
+        used_at: DateTime<Utc>,
+    ) -> Result<(), CubeError> {
+        self.write_operation("use_iceberg_stages", move |db, batch| {
+            let stages = IcebergStageRocksTable::new(db);
+            for id in ids {
+                // It may be deleted by now.
+                if stages.get_row(id)?.is_some() {
+                    stages.update_with_fn(id, |stage| stage.with_used_at(used_at), batch)?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn delete_iceberg_stages(&self, ids: Vec<u64>) -> Result<(), CubeError> {
+        self.write_operation("delete_iceberg_stages", move |db, batch| {
+            let stages = IcebergStageRocksTable::new(db);
+            for id in ids {
+                if stages.get_row(id)?.is_some() {
+                    stages.delete(id, batch)?;
+                }
+            }
+            Ok(())
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_replay_handle(
         &self,
         table_id: u64,
@@ -7309,6 +7411,33 @@ mod tests {
                 Ok(())
             })
             .await
+    }
+
+    #[tokio::test]
+    async fn iceberg_stages_are_kept_by_key() -> Result<(), CubeError> {
+        let (_, meta_store) = RocksMetaStore::prepare_test_metastore("iceberg_stages");
+        let stage = |key: &str, run_id: &str| {
+            IcebergStage::new(key.to_string(), run_id.to_string(), String::new(), 1)
+        };
+        meta_store.put_iceberg_stage(stage("a", "1")).await?;
+        meta_store.put_iceberg_stage(stage("b", "2")).await?;
+        meta_store.put_iceberg_stage(stage("a", "3")).await?;
+        let keys = ["a", "c", "b"].map(String::from).to_vec();
+        let found = meta_store.find_iceberg_stages(keys).await?;
+        let runs = found.iter().map(|s| s.get_row().run_id().as_str());
+        assert_eq!(runs.collect::<Vec<_>>(), ["3", "2"]);
+
+        let later = Utc::now() + chrono::Duration::hours(1);
+        let ids = found.iter().map(|s| s.get_id()).collect::<Vec<_>>();
+        meta_store.delete_iceberg_stages(vec![ids[0]]).await?;
+        // Others can delete a stage while a query uses it.
+        meta_store.use_iceberg_stages(ids.clone(), later).await?;
+        meta_store.delete_iceberg_stages(vec![ids[0]]).await?;
+        let left = meta_store.iceberg_stages().await?;
+        let left = left.iter().map(|s| (s.get_id(), *s.get_row().used_at()));
+        assert_eq!(left.collect::<Vec<_>>(), [(ids[1], later)]);
+        RocksMetaStore::cleanup_test_metastore("iceberg_stages");
+        Ok(())
     }
 
     #[tokio::test]

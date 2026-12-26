@@ -101,6 +101,7 @@ opentelemetry = "0.32.0"
 lru = "0.18.2"
 hashbrown = "0.17"
 moka = { version = "0.10.1", features = ["future"] }
+sha2 = "0.10.8"
 # Already in the tree transitively at this version; used for a timed lock.
 parking_lot = "0.12"
 ctor = "0.1.20"

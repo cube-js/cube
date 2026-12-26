@@ -1,0 +1,287 @@
+use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::stages::key::{hash, Steps};
+use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
+use crate::metastore::iceberg_stage::IcebergStage;
+use crate::CubeError;
+use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
+use datafusion::error::{DataFusionError, Result};
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
+use datafusion::physical_plan::coop::CooperativeExec;
+use datafusion::physical_plan::filter::FilterExec;
+use datafusion::physical_plan::projection::ProjectionExec;
+use datafusion::physical_plan::repartition::RepartitionExec;
+use datafusion::physical_plan::union::UnionExec;
+use datafusion::physical_plan::ExecutionPlan;
+use datafusion_distributed::{BroadcastExec, DistributedLeafExec, NetworkBoundaryExt};
+use std::collections::HashMap;
+use std::sync::Arc;
+use uuid::Uuid;
+
+/// A stage of a plan. Those that it reads come before it.
+struct Stage {
+    number: usize,
+    /// Identifies its rows, if another run would return the same.
+    key: Option<String>,
+    /// Keys of its tasks, if their results are worth a file.
+    tasks: Option<Vec<String>>,
+    /// Indexes of the stages that it reads.
+    inputs: Vec<usize>,
+}
+
+/// Makes stages of a distributed plan keep their results, or read those that are kept.
+pub async fn materialize_stages(
+    plan: Arc<dyn ExecutionPlan>,
+    store: &Arc<StageStore>,
+) -> Result<Arc<dyn ExecutionPlan>, CubeError> {
+    let mut stages = Vec::new();
+    find_stages(&plan, &mut stages)?;
+    let keys = stages.iter().filter_map(|stage| stage.tasks.clone());
+    let kept = store.find(keys.flatten().collect()).await?;
+    let mut tasks = choose_tasks(&stages, &kept);
+    let plan = plan.transform_up(|plan| {
+        let Some(boundary) = plan.as_network_boundary() else {
+            return Ok(Transformed::no(plan));
+        };
+        let stage = boundary.input_stage();
+        let Some((tasks, input)) = tasks.remove(&stage.num()).zip(stage.local_plan().cloned())
+        else {
+            return Ok(Transformed::no(plan));
+        };
+        let input = materialize(input, tasks, store)?;
+        Ok(Transformed::yes(plan.with_new_children(vec![input])?))
+    });
+    Ok(plan.data()?)
+}
+
+/// The steps of a stage without the last one, which divides the rows between the tasks of the next
+/// stage. It runs again, so another query can divide the same rows in another way.
+fn without_exchange(plan: &Arc<dyn ExecutionPlan>) -> Option<&Arc<dyn ExecutionPlan>> {
+    if plan.is::<RepartitionExec>() || plan.is::<BroadcastExec>() {
+        plan.children().into_iter().next()
+    } else {
+        None
+    }
+}
+
+fn materialize(
+    plan: Arc<dyn ExecutionPlan>,
+    tasks: Vec<StageTask>,
+    store: &Arc<StageStore>,
+) -> Result<Arc<dyn ExecutionPlan>> {
+    let input = without_exchange(&plan).unwrap_or(&plan).clone();
+    let is_kept = tasks.iter().all(|task| task.kept.is_some());
+    let mut materialized = MaterializeExec::new(input, tasks, Some(store.clone()));
+    if is_kept {
+        // The stages below don't have to run either.
+        materialized = materialized.without_input();
+    }
+    let materialized = Arc::new(materialized);
+    match without_exchange(&plan) {
+        Some(_) => plan.with_new_children(vec![materialized]),
+        None => Ok(materialized),
+    }
+}
+
+/// Adds the stages that a plan reads, and returns their indexes.
+fn find_stages(plan: &Arc<dyn ExecutionPlan>, stages: &mut Vec<Stage>) -> Result<Vec<usize>> {
+    let mut found = Vec::new();
+    plan.apply(|plan| {
+        let Some(boundary) = plan.as_network_boundary() else {
+            return Ok(TreeNodeRecursion::Continue);
+        };
+        let stage = boundary.input_stage();
+        let plan = stage.local_plan().ok_or_else(|| {
+            DataFusionError::Internal("A stage was sent before it was planned".to_string())
+        })?;
+        let inputs = find_stages(plan, stages)?;
+        let stage = describe(stage.num(), plan, stage.task_count(), inputs, stages)?;
+        found.push(stages.len());
+        stages.push(stage);
+        Ok(TreeNodeRecursion::Jump)
+    })?;
+    Ok(found)
+}
+
+fn describe(
+    number: usize,
+    plan: &Arc<dyn ExecutionPlan>,
+    task_count: usize,
+    inputs: Vec<usize>,
+    stages: &[Stage],
+) -> Result<Stage> {
+    let mut stage = Stage {
+        number,
+        key: None,
+        tasks: None,
+        inputs,
+    };
+    let keys = stage.inputs.iter().map(|input| stages[*input].key.clone());
+    let Some(keys) = keys.collect::<Option<Vec<_>>>() else {
+        return Ok(stage);
+    };
+    let input = without_exchange(plan).unwrap_or(plan);
+    let (Some(all), Some(steps)) = (Steps::of(plan)?, Steps::of(input)?) else {
+        return Ok(stage);
+    };
+    let partitions = input.properties().partitioning.partition_count();
+    let tasks = (0..task_count).map(|task| {
+        let key = steps.key(task, task_count, &keys)?;
+        Ok(key.map(|key| hash(&[key, partitions.to_string()])))
+    });
+    let Some(tasks) = tasks.collect::<Result<Option<Vec<_>>>>()? else {
+        return Ok(stage);
+    };
+    stage.key = Some(hash(&[all.steps_key(), tasks.concat()]));
+    if is_worth_keeping(input)? {
+        stage.tasks = Some(tasks);
+    }
+    Ok(stage)
+}
+
+/// Whether a stage does more than to read files, which is as fast as reading its result. One that
+/// stops at a limit does too, because it can read other rows in the next run.
+fn is_worth_keeping(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
+    let mut is_simple = true;
+    plan.apply(|plan| {
+        if plan.is_network_boundary() {
+            return Ok(TreeNodeRecursion::Jump);
+        }
+        if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
+            is_simple &= leaf.original().fetch().is_none();
+            return Ok(TreeNodeRecursion::Continue);
+        }
+        is_simple &= plan.fetch().is_none();
+        is_simple &= plan.is::<FilterExec>()
+            || plan.is::<ProjectionExec>()
+            || plan.is::<CooperativeExec>()
+            || plan.is::<RepartitionExec>()
+            || plan.is::<CoalescePartitionsExec>()
+            || plan.is::<UnionExec>()
+            || iceberg_scan(plan.as_ref()).is_some();
+        Ok(TreeNodeRecursion::Continue)
+    })?;
+    Ok(!is_simple)
+}
+
+/// Decides which kept results to use. Those of tasks that read different runs of the same stage
+/// don't fit together, so a stage uses either results from the same runs, or those from the runs
+/// that this query reads.
+fn choose_tasks(
+    stages: &[Stage],
+    kept: &HashMap<String, IcebergStage>,
+) -> HashMap<usize, Vec<StageTask>> {
+    let mut runs: Vec<String> = Vec::with_capacity(stages.len());
+    let mut chosen = HashMap::new();
+    for stage in stages {
+        let inputs = stage.inputs.iter().map(|input| &runs[*input]);
+        let inputs = match inputs.collect::<Vec<_>>() {
+            inputs if inputs.is_empty() => String::new(),
+            inputs => hash(&inputs),
+        };
+        let (Some(key), Some(keys)) = (&stage.key, &stage.tasks) else {
+            runs.push(match &stage.key {
+                Some(key) => hash(&[key, &inputs]),
+                None => Uuid::new_v4().to_string(),
+            });
+            continue;
+        };
+        let found = keys.iter().map(|key| kept.get(key)).collect::<Vec<_>>();
+        let first = found.iter().flatten().next().map(|stage| stage.inputs());
+        let is_whole = found
+            .iter()
+            .all(|stage| stage.is_some_and(|stage| Some(stage.inputs()) == first));
+        let inputs = match first {
+            Some(first) if is_whole => first.clone(),
+            _ => inputs,
+        };
+        let tasks = keys.iter().zip(found).map(|(key, found)| {
+            let found = found.filter(|stage| *stage.inputs() == inputs);
+            StageTask {
+                key: key.clone(),
+                run_id: found.map_or_else(|| Uuid::new_v4().to_string(), |s| s.run_id().clone()),
+                inputs: inputs.clone(),
+                kept: found.map(|stage| stage.file_size()),
+            }
+        });
+        let tasks = tasks.collect::<Vec<_>>();
+        let mut parts = vec![key];
+        parts.extend(tasks.iter().map(|task| &task.run_id));
+        runs.push(hash(&parts));
+        chosen.insert(stage.number, tasks);
+    }
+    chosen
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two scans that aggregate, and a join of them in two tasks.
+    fn stages() -> Vec<Stage> {
+        let stage = |number: usize, inputs: Vec<usize>| Stage {
+            number,
+            key: Some(number.to_string()),
+            tasks: Some([0, 1].map(|task| format!("{}.{}", number, task)).to_vec()),
+            inputs,
+        };
+        vec![stage(1, vec![]), stage(2, vec![]), stage(3, vec![0, 1])]
+    }
+
+    fn keep(tasks: &HashMap<usize, Vec<StageTask>>) -> HashMap<String, IcebergStage> {
+        let tasks = tasks.values().flatten().map(|task| {
+            let (run_id, inputs) = (task.run_id.clone(), task.inputs.clone());
+            let stage = IcebergStage::new(task.key.clone(), run_id, inputs, 1);
+            (task.key.clone(), stage)
+        });
+        tasks.collect()
+    }
+
+    fn kept(tasks: &HashMap<usize, Vec<StageTask>>) -> Vec<&str> {
+        let tasks = tasks.values().flatten().filter(|t| t.kept.is_some());
+        let mut kept = tasks.map(|t| t.key.as_str()).collect::<Vec<_>>();
+        kept.sort();
+        kept
+    }
+
+    #[test]
+    fn results_of_the_same_runs_are_used() {
+        let stages = stages();
+        let first = choose_tasks(&stages, &HashMap::new());
+        assert!(kept(&first).is_empty());
+        let all = keep(&first);
+        assert_eq!(
+            choose_tasks(&stages, &all).get(&3).map(|t| t.len()),
+            Some(2)
+        );
+        assert_eq!(
+            kept(&choose_tasks(&stages, &all)),
+            ["1.0", "1.1", "2.0", "2.1", "3.0", "3.1"]
+        );
+
+        // The rest of the join can still read what the first part has read.
+        let without = |keys: &[&str]| {
+            let mut some = all.clone();
+            some.retain(|key, _| !keys.contains(&key.as_str()));
+            some
+        };
+        let tasks = choose_tasks(&stages, &without(&["3.1"]));
+        assert_eq!(kept(&tasks), ["1.0", "1.1", "2.0", "2.1", "3.0"]);
+        // All of the join is there, whatever it has read.
+        let tasks = choose_tasks(&stages, &without(&["1.0", "2.0", "2.1"]));
+        assert_eq!(kept(&tasks), ["1.1", "3.0", "3.1"]);
+        // A part of a stage below runs again, so the rest of the join would not fit.
+        let tasks = choose_tasks(&stages, &without(&["1.0", "3.1"]));
+        assert_eq!(kept(&tasks), ["1.1", "2.0", "2.1"]);
+    }
+
+    #[test]
+    fn stages_without_a_key_run_again() {
+        let mut stages = stages();
+        let all = keep(&choose_tasks(&stages, &HashMap::new()));
+        stages[0].key = None;
+        stages[0].tasks = None;
+        stages[2].key = None;
+        stages[2].tasks = None;
+        assert_eq!(kept(&choose_tasks(&stages, &all)), ["2.0", "2.1"]);
+    }
+}

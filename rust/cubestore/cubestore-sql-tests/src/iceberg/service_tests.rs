@@ -2,7 +2,8 @@
 
 use super::lake::Lake;
 use super::tests::{
-    create_orders, long, longs, plan, query, query_error, spilled, string, TestResult,
+    create_orders, keep_stages, long, longs, plan, query, query_error, spilled, stage_tasks,
+    string, TestResult,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
@@ -519,9 +520,13 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
         create_orders(&lake).await;
         let plan = plan(&service, CITIES).await;
         result.store(plan.contains("DistributedExec"), Ordering::Relaxed);
+        assert!(!plan.contains("MaterializeExec"), "{}", plan);
         Ok(())
     };
-    let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = task_size;
+    let config = |c: &mut ConfigObjImpl| {
+        c.iceberg.task_size = task_size;
+        c.iceberg.stage_cache_size = 0;
+    };
     with_worker(name, port, addresses, config, |_| {}, test).await;
     shared.load(Ordering::Relaxed)
 }
@@ -550,4 +555,35 @@ async fn workers_check_locations_by_their_own_settings() {
     let deny = |c: &mut ConfigObjImpl| c.location_allow_local_fs = false;
     let name = "iceberg_worker_locations";
     with_worker(name, 52451, addresses, |_| {}, deny, test).await;
+}
+
+#[tokio::test]
+async fn queries_run_without_kept_results_that_are_gone() {
+    let addresses = vec!["localhost:52502".to_string(); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let expected = query(&service, CITIES).await;
+        keep_stages(&service, CITIES).await;
+        let mut deleted = 0;
+        for directory in ["-upstream", "-local-store", "_1-local-store"] {
+            let path = format!("iceberg_missing_stages{}/iceberg-stages", directory);
+            for file in std::fs::read_dir(path).into_iter().flatten() {
+                let file = file?.path();
+                if file.is_file() {
+                    std::fs::remove_file(file)?;
+                    deleted += 1;
+                }
+            }
+        }
+        assert!(deleted > 0);
+        assert_eq!(query(&service, CITIES).await, expected);
+        keep_stages(&service, CITIES).await;
+        assert!(stage_tasks(&service, CITIES).await.1 > 0);
+        assert_eq!(query(&service, CITIES).await, expected);
+        Ok(())
+    };
+    let name = "iceberg_missing_stages";
+    with_worker(name, 52501, addresses, |_| {}, |_| {}, test).await;
 }

@@ -1,0 +1,405 @@
+use crate::config::jittered;
+use crate::iceberg::stages::spool::{local_path, StageFile};
+use crate::iceberg::stages::StageTask;
+use crate::metastore::iceberg_stage::IcebergStage;
+use crate::metastore::{IdRow, MetaStore};
+use crate::remotefs::RemoteFs;
+use crate::CubeError;
+use chrono::{DateTime, Utc};
+use datafusion::error::{DataFusionError, Result};
+use datafusion::execution::SpillFile;
+use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+use tokio::runtime::Handle;
+use tokio_util::sync::CancellationToken;
+
+/// Directory of the files, in the remote storage and in the local one.
+const DIRECTORY: &str = "iceberg-stages";
+const EXTENSION: &str = ".arrow";
+/// One result may take this part of the cache.
+const FILES_IN_CACHE: u64 = 4;
+/// Queries that found an entry have this long to open its file after the entry is gone.
+const CLEANUP_INTERVAL: Duration = Duration::from_secs(600);
+/// Entries say when they were used with this precision, to not write for every query.
+const USE_INTERVAL: Duration = Duration::from_secs(60);
+
+/// Results of stages, in the metastore and in the storage of Cube Store.
+pub struct StageStore {
+    meta_store: Arc<dyn MetaStore>,
+    remote_fs: Arc<dyn RemoteFs>,
+    max_size: u64,
+    max_age: Duration,
+    min_time: Duration,
+    /// Threads of the services, which don't have to wait for queries.
+    service_runtime: Handle,
+}
+
+impl std::fmt::Debug for StageStore {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("StageStore").finish_non_exhaustive()
+    }
+}
+
+/// A file that the metastore names is not there.
+#[derive(Debug)]
+struct MissingFile(String);
+
+const MISSING_FILE: &str = "Can't read the kept result of an Iceberg stage";
+
+impl std::fmt::Display for MissingFile {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", MISSING_FILE, self.0)
+    }
+}
+
+impl std::error::Error for MissingFile {}
+
+/// Whether a query can run without the kept results that made it fail.
+pub fn is_missing_file(error: &DataFusionError) -> bool {
+    match error.find_root() {
+        // Workers send the text only.
+        DataFusionError::External(e) => e.to_string().contains(MISSING_FILE),
+        _ => false,
+    }
+}
+
+fn remote_path(run_id: &str) -> String {
+    format!("{}/{}{}", DIRECTORY, run_id, EXTENSION)
+}
+
+/// The run that a file is from. `None` for files that are not results.
+fn run_of_file(path: &str) -> Option<&str> {
+    path.rsplit('/').next()?.strip_suffix(EXTENSION)
+}
+
+impl StageStore {
+    /// Has to be called on the threads of the services.
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        remote_fs: Arc<dyn RemoteFs>,
+        max_size: u64,
+        max_age: Duration,
+        min_time: Duration,
+    ) -> Arc<Self> {
+        Arc::new(Self {
+            meta_store,
+            remote_fs,
+            max_size,
+            max_age,
+            min_time,
+            service_runtime: Handle::current(),
+        })
+    }
+
+    /// A size of 0 turns it off. Cleanup then removes everything that was kept before.
+    pub fn is_on(&self) -> bool {
+        self.max_size > 0
+    }
+
+    /// Whether a task took long enough. Otherwise the next query is as fast without its result.
+    pub fn is_worth(&self, started_at: Instant) -> bool {
+        started_at.elapsed() >= self.min_time
+    }
+
+    /// Runs on the threads of the services.
+    async fn on_service<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, CubeError>> + Send + 'static,
+    ) -> Result<T, CubeError> {
+        self.service_runtime.spawn(work).await?
+    }
+
+    /// Finds results by their keys and notes that they are used.
+    pub async fn find(
+        &self,
+        keys: Vec<String>,
+    ) -> Result<HashMap<String, IcebergStage>, CubeError> {
+        if keys.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let meta_store = self.meta_store.clone();
+        let find = async move {
+            let found = meta_store.find_iceberg_stages(keys).await?;
+            let now = Utc::now();
+            let used = found
+                .iter()
+                .filter(|stage| age(stage.get_row().used_at(), &now) > USE_INTERVAL);
+            let used = used.map(|stage| stage.get_id()).collect::<Vec<_>>();
+            if !used.is_empty() {
+                meta_store.use_iceberg_stages(used, now).await?;
+            }
+            Ok(found)
+        };
+        let found = self.on_service(find).await?.into_iter();
+        Ok(found
+            .map(|stage| (stage.get_row().key().clone(), stage.into_row()))
+            .collect())
+    }
+
+    /// Keeps the result of a task. The query doesn't wait for it.
+    pub fn keep(self: &Arc<Self>, task: StageTask, file: Arc<dyn SpillFile>, size: u64) {
+        if size > self.max_size / FILES_IN_CACHE {
+            return;
+        }
+        let this = self.clone();
+        self.service_runtime.spawn(async move {
+            // Deleted when `file` is dropped.
+            let uploaded = match local_path(file.as_ref()) {
+                Ok(path) => this.upload(task, path, size).await,
+                Err(e) => Err(e.into()),
+            };
+            if let Err(e) = uploaded {
+                log::warn!("Can't keep the result of an Iceberg stage: {}", e);
+            }
+        });
+    }
+
+    async fn upload(&self, task: StageTask, file: &Path, size: u64) -> Result<(), CubeError> {
+        let path = remote_path(&task.run_id);
+        let upload = self.remote_fs.temp_upload_path(path.clone()).await?;
+        if let Some(directory) = Path::new(&upload).parent() {
+            tokio::fs::create_dir_all(directory).await?;
+        }
+        let copied = tokio::fs::copy(file, &upload).await;
+        let uploaded = match copied {
+            Ok(_) => {
+                self.remote_fs
+                    .upload_file(upload.clone(), path.clone())
+                    .await
+            }
+            Err(e) => Err(e.into()),
+        };
+        if let Err(e) = uploaded {
+            let _ = tokio::fs::remove_file(&upload).await;
+            return Err(e);
+        }
+        let stage = IcebergStage::new(task.key, task.run_id, task.inputs, size);
+        // Cleanup deletes the file if this fails, and that of an entry which this one replaces.
+        self.meta_store.put_iceberg_stage(stage).await?;
+        Ok(())
+    }
+
+    /// Opens the local copy of a result. Forgets the result if that fails, so that the query can
+    /// run again without it.
+    pub async fn open(&self, task: &StageTask) -> Result<(PathBuf, StageFile)> {
+        let (remote_fs, meta_store) = (self.remote_fs.clone(), self.meta_store.clone());
+        let task = task.clone();
+        let open = async move {
+            let download = remote_fs.download_file(remote_path(&task.run_id), task.kept);
+            let opened = download.await.and_then(|path| {
+                let file = StageFile::open(Path::new(&path))?;
+                Ok((path.into(), file))
+            });
+            if opened.is_err() {
+                let found = meta_store.find_iceberg_stages(vec![task.key]).await?;
+                let broken = found
+                    .iter()
+                    .filter(|s| *s.get_row().run_id() == task.run_id);
+                let broken = broken.map(|stage| stage.get_id()).collect();
+                meta_store.delete_iceberg_stages(broken).await?;
+            }
+            opened
+        };
+        let opened = self.on_service(open).await;
+        opened.map_err(|e| DataFusionError::External(Box::new(MissingFile(e.message))))
+    }
+
+    /// Removes what is not needed anymore until it is cancelled. Only one node of a cluster,
+    /// `is_router`, does it for the metastore and the remote storage.
+    pub async fn clean_up(&self, is_router: bool, stop_token: CancellationToken) {
+        let mut unknown = HashSet::new();
+        let mut may_have_files = true;
+        loop {
+            tokio::select! {
+                _ = stop_token.cancelled() => return,
+                _ = tokio::time::sleep(jittered(CLEANUP_INTERVAL)) => {}
+            }
+            let removed = async {
+                if is_router {
+                    // Deployments that don't use Iceberg shouldn't pay for listing files.
+                    may_have_files |= self.remove_old().await? > 0;
+                }
+                let with_remote = is_router && may_have_files;
+                self.remove_files(&unknown, with_remote).await
+            };
+            match removed.await {
+                Ok(new) => {
+                    may_have_files = !new.is_empty();
+                    unknown = new;
+                }
+                Err(e) => log::error!("Can't remove old results of Iceberg stages: {}", e),
+            }
+        }
+    }
+
+    /// Forgets results that were not used for long, and the oldest ones if they take too much
+    /// space. Returns how many there were.
+    async fn remove_old(&self) -> Result<usize, CubeError> {
+        let stages = self.meta_store.iceberg_stages().await?;
+        let count = stages.len();
+        let old = old_stages(stages, self.max_size, self.max_age, Utc::now());
+        if !old.is_empty() {
+            self.meta_store.delete_iceberg_stages(old).await?;
+        }
+        Ok(count)
+    }
+
+    /// Deletes files that the metastore doesn't name now and didn't at the last call, which
+    /// returned them as `unknown`. Until then queries may read them.
+    async fn remove_files(
+        &self,
+        unknown: &HashSet<String>,
+        with_remote: bool,
+    ) -> Result<HashSet<String>, CubeError> {
+        let mut files = self.local_files().await?;
+        if with_remote {
+            let remote = self.remote_fs.list(format!("{}/", DIRECTORY)).await?;
+            files.extend(
+                remote
+                    .iter()
+                    .filter_map(|f| run_of_file(f))
+                    .map(String::from),
+            );
+        }
+        if files.is_empty() {
+            return Ok(files);
+        }
+        // Read after the files are listed, or it could lack a result that was just added.
+        for stage in self.meta_store.iceberg_stages().await? {
+            files.remove(stage.get_row().run_id());
+        }
+        let (old, new) = files.into_iter().partition(|f| unknown.contains(f));
+        let old: HashSet<String> = old;
+        for run_id in old {
+            let path = remote_path(&run_id);
+            if with_remote {
+                self.remote_fs.delete_file(path).await?;
+            } else {
+                let path = self.remote_fs.local_file(path).await?;
+                tokio::fs::remove_file(path).await?;
+            }
+        }
+        Ok(new)
+    }
+
+    async fn local_files(&self) -> Result<HashSet<String>, CubeError> {
+        let mut files = HashSet::new();
+        let directory = Path::new(&self.remote_fs.local_path().await?).join(DIRECTORY);
+        let Ok(mut entries) = tokio::fs::read_dir(directory).await else {
+            // Nothing was kept yet.
+            return Ok(files);
+        };
+        while let Some(entry) = entries.next_entry().await? {
+            let name = entry.file_name();
+            files.extend(name.to_str().and_then(run_of_file).map(String::from));
+        }
+        Ok(files)
+    }
+}
+
+fn age(at: &DateTime<Utc>, now: &DateTime<Utc>) -> Duration {
+    now.signed_duration_since(*at).to_std().unwrap_or_default()
+}
+
+fn old_stages(
+    mut stages: Vec<IdRow<IcebergStage>>,
+    max_size: u64,
+    max_age: Duration,
+    now: DateTime<Utc>,
+) -> Vec<u64> {
+    stages.sort_by_key(|stage| std::cmp::Reverse(*stage.get_row().used_at()));
+    let mut size = 0u64;
+    let old = stages.iter().filter(|stage| {
+        size = size.saturating_add(stage.get_row().file_size());
+        size > max_size || age(stage.get_row().used_at(), &now) > max_age
+    });
+    old.map(|stage| stage.get_id()).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::{Config, CubeServices};
+    use crate::iceberg::stages::spool::Spool;
+    use datafusion::execution::TaskContext;
+
+    #[tokio::test]
+    async fn results_are_kept_and_removed() {
+        let test = async |services: CubeServices| {
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            let store = |max_size| {
+                let (meta_store, remote_fs) = (services.meta_store.clone(), remote_fs.clone());
+                let (day, no_time) = (Duration::from_secs(86400), Duration::ZERO);
+                StageStore::new(meta_store, remote_fs, max_size, day, no_time)
+            };
+            assert!(!store(0).is_on());
+            let kept = store(1 << 20);
+            let mut task = StageTask {
+                key: "k".to_string(),
+                run_id: "r".to_string(),
+                inputs: "i".to_string(),
+                kept: Some(1),
+            };
+            let key = || vec!["k".to_string()];
+            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+
+            let spool = Spool::new(1, &TaskContext::default()).unwrap();
+            let (file, size) = spool.complete().unwrap().unwrap();
+            let path = local_path(file.as_ref()).unwrap();
+            kept.upload(task.clone(), path, size).await?;
+            let found = kept.find(key()).await?;
+            assert_eq!(found["k"].file_size(), size);
+            assert_eq!(found["k"].inputs(), "i");
+            task.kept = Some(size);
+            kept.open(&task).await.unwrap();
+
+            // The first call finds nothing to delete, whatever the metastore says.
+            let nothing = HashSet::new();
+            assert_eq!(kept.remove_files(&nothing, true).await?, nothing);
+            assert_eq!(kept.remove_old().await?, 1);
+            assert_eq!(kept.find(key()).await?.len(), 1);
+            assert_eq!(store(0).remove_old().await?, 1);
+            assert!(kept.find(key()).await?.is_empty());
+            let unknown = kept.remove_files(&nothing, true).await?;
+            assert_eq!(unknown.len(), 1);
+            kept.open(&task).await.unwrap();
+            assert_eq!(kept.remove_files(&unknown, true).await?, nothing);
+            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+
+            // A result whose file is broken is forgotten.
+            kept.upload(task.clone(), path, size).await?;
+            let local = remote_fs.local_file(remote_path("r")).await?;
+            std::fs::write(local, "x").unwrap();
+            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            assert!(kept.find(key()).await?.is_empty());
+            Ok(())
+        };
+        Config::test("iceberg_stage_store").start_test(test).await;
+    }
+
+    #[test]
+    fn old_stages_go_first() {
+        let now = Utc::now();
+        let stage = |id: u64, size, minutes| {
+            let stage = IcebergStage::new(id.to_string(), id.to_string(), String::new(), size);
+            IdRow::new(
+                id,
+                stage.with_used_at(now - chrono::Duration::minutes(minutes)),
+            )
+        };
+        let stages = vec![stage(1, 10, 50), stage(2, 10, 5), stage(3, 10, 20)];
+        let old = |size, minutes: u64| {
+            let mut old = old_stages(stages.clone(), size, Duration::from_secs(minutes * 60), now);
+            old.sort();
+            old
+        };
+        assert_eq!(old(100, 100), Vec::<u64>::new());
+        assert_eq!(old(20, 100), [1]);
+        assert_eq!(old(10, 100), [1, 3]);
+        assert_eq!(old(100, 30), [1]);
+        assert_eq!(old(0, 100), [1, 2, 3]);
+    }
+}

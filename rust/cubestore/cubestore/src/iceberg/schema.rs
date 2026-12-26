@@ -19,15 +19,18 @@ const NAMESPACE_SEPARATOR: char = '.';
 /// Shows an Iceberg catalog to the planner of one query.
 pub struct QueryCatalog {
     source: String,
+    source_key: Arc<[u8]>,
     catalog: Arc<dyn Catalog>,
     /// Tables this query has loaded. Keeps all references to a table on one snapshot.
     tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
 }
 
 impl QueryCatalog {
-    pub fn new(source: String, catalog: Arc<dyn Catalog>) -> Self {
+    /// `source_key` changes with the settings of the source.
+    pub fn new(source: String, source_key: Arc<[u8]>, catalog: Arc<dyn Catalog>) -> Self {
         Self {
             source,
+            source_key,
             catalog,
             tables: Arc::new(Mutex::new(HashMap::new())),
         }
@@ -48,6 +51,7 @@ impl CatalogProvider for QueryCatalog {
     fn schema(&self, name: &str) -> Option<Arc<dyn SchemaProvider>> {
         Some(Arc::new(QueryNamespace {
             source: self.source.clone(),
+            source_key: self.source_key.clone(),
             namespace: parse_namespace(name).ok()?,
             catalog: self.catalog.clone(),
             tables: self.tables.clone(),
@@ -68,6 +72,7 @@ pub fn parse_namespace(name: &str) -> std::result::Result<NamespaceIdent, CubeEr
 
 struct QueryNamespace {
     source: String,
+    source_key: Arc<[u8]>,
     namespace: NamespaceIdent,
     catalog: Arc<dyn Catalog>,
     tables: Arc<Mutex<HashMap<TableIdent, Table>>>,
@@ -144,10 +149,10 @@ impl SchemaProvider for QueryNamespace {
             });
         }
         Ok(match self.load(name).await? {
-            Some(table) => Some(Arc::new(IcebergTable::try_new(
-                self.catalog.clone(),
-                table,
-            )?)),
+            Some(table) => {
+                let table = IcebergTable::try_new(self.catalog.clone(), table)?;
+                Some(Arc::new(table.with_source(self.source_key.clone())))
+            }
             None => None,
         })
     }
