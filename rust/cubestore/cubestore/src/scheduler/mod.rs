@@ -16,6 +16,9 @@ use crate::metastore::{
 };
 use crate::remotefs::RemoteFs;
 use crate::shared::deadline_queue::DeadlineQueue;
+use crate::store::compaction::{
+    parent_repartition_pending, splits_after_import, table_imports_pending,
+};
 use crate::store::{ChunkStore, WALStore};
 use crate::util::lock::acquire_lock;
 use crate::util::time_span::warn_long_fut;
@@ -1072,7 +1075,19 @@ impl SchedulerImpl {
                 JobType::RepartitionChunk | JobType::RepartitionRange(_) => {
                     match job.get_row().row_reference() {
                         RowKey::Table(TableId::Chunks, c) => {
-                            let c = self.meta_store.get_chunk(*c).await?;
+                            let c = match self.meta_store.get_chunk(*c).await {
+                                Ok(c) => c,
+                                // Usually collected meanwhile, leaving nothing to re-slice; the
+                                // reconcile sweep covers any other failure.
+                                Err(e) => {
+                                    log::warn!(
+                                        "Skipping re-slice after repartition of chunk {}: {}",
+                                        c,
+                                        e
+                                    );
+                                    return Ok(());
+                                }
+                            };
                             let p = self
                                 .meta_store
                                 .get_partition(c.get_row().get_partition_id())
@@ -1080,12 +1095,24 @@ impl SchedulerImpl {
                             // Re-slice the parent: drains any range whose job has not run
                             // yet and picks up a tail chunk that landed after the previous
                             // slicing (re-slicing is id-pinned, so existing ranges dedup).
-                            self.schedule_repartition_if_needed(&p).await?
+                            self.schedule_repartition_if_needed(&p).await?;
+                            self.schedule_children_compaction_if_drained(&p).await?;
                         }
                         _ => panic!(
                             "Unexpected row reference: {:?}",
                             job.get_row().row_reference()
                         ),
+                    }
+                }
+                JobType::TableImportCSV(_) => {
+                    if let RowKey::Table(TableId::Tables, table_id) = job.get_row().row_reference()
+                    {
+                        self.schedule_first_split_if_imported(*table_id).await?;
+                    }
+                }
+                JobType::PartitionCompaction => {
+                    if let RowKey::Table(TableId::Partitions, p) = job.get_row().row_reference() {
+                        self.reschedule_gated_split_compaction(*p).await?;
                     }
                 }
                 JobType::MultiPartitionSplit => match job.get_row().row_reference() {
@@ -1308,14 +1335,51 @@ impl SchedulerImpl {
             .filter_map(|c| c.get_row().created_at().clone())
             .min();
         let check_row_counts = partition.get_row().multi_partition_id().is_none();
+        // Force compaction if other chunks were created far ago
+        let outlived = min_created_at
+            .map(|min| {
+                Utc::now().signed_duration_since(min).num_seconds()
+                    > self.config.compaction_chunks_max_lifetime_threshold() as i64
+            })
+            .unwrap_or(false);
         if check_row_counts && chunk_sizes > self.config.compaction_chunks_total_size_threshold()
             || chunks.len() > self.config.compaction_chunks_count_threshold() as usize
-            // Force compaction if other chunks were created far ago
-            || min_created_at.map(|min| Utc::now().signed_duration_since(min).num_seconds() > self.config.compaction_chunks_max_lifetime_threshold() as i64).unwrap_or(false)
+            || outlived
         {
+            if self.split_compaction_gated(partition_id, outlived).await? {
+                return Ok(());
+            }
             self.schedule_partition_to_compact(partition).await?;
         }
         Ok(())
+    }
+
+    // A compaction run while a splitting table's gate is closed returns without work, yet holds
+    // a job slot on the node that also runs the parent's repartitions. A child's wait lapses with
+    // the chunk lifetime, as it does in the compaction itself.
+    async fn split_compaction_gated(
+        &self,
+        partition_id: u64,
+        outlived: bool,
+    ) -> Result<bool, CubeError> {
+        let (partition, _, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(partition_id)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(false),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, multi_part.is_some()) {
+            return Ok(false);
+        }
+        if partition.get_row().parent_partition_id().is_none() {
+            table_imports_pending(self.meta_store.as_ref(), &table).await
+        } else if outlived {
+            Ok(false)
+        } else {
+            parent_repartition_pending(self.meta_store.as_ref(), &partition).await
+        }
     }
 
     pub async fn schedule_compaction_in_memory_chunks_if_needed(
@@ -1393,6 +1457,9 @@ impl SchedulerImpl {
         locations: &[&String],
     ) -> Result<(), CubeError> {
         let empty = HashMap::new();
+        // All jobs exist before any runs, so an early import can't see the table's imports as
+        // done while later ones are still unscheduled.
+        let mut nodes_to_notify = Vec::new();
         for &l in locations {
             let node = pick_import_worker(self.config.as_ref(), table_id, l, &empty);
             let job = self
@@ -1404,9 +1471,12 @@ impl SchedulerImpl {
                 ))
                 .await?;
             if job.is_some() {
-                // TODO queue failover
-                self.cluster.notify_job_runner(node).await?;
+                nodes_to_notify.push(node);
             }
+        }
+        for node in nodes_to_notify {
+            // TODO queue failover
+            self.cluster.notify_job_runner(node).await?;
         }
         Ok(())
     }
@@ -1545,6 +1615,107 @@ impl SchedulerImpl {
             self.cluster.notify_job_runner(node).await?;
         }
         Ok(())
+    }
+
+    // The compactions that ran while the imports did skipped splitting, and no chunk event
+    // follows the last import, so the first split is scheduled here.
+    async fn schedule_first_split_if_imported(&self, table_id: u64) -> Result<(), CubeError> {
+        let table = match self.meta_store.get_table_by_id(table_id).await {
+            Ok(t) => t,
+            // Dropped meanwhile.
+            Err(_) => return Ok(()),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, false)
+            || table_imports_pending(self.meta_store.as_ref(), &table).await?
+        {
+            return Ok(());
+        }
+        for index in self.meta_store.get_table_indexes(table_id).await? {
+            for p in self
+                .meta_store
+                .get_active_partitions_by_index_id(index.get_id())
+                .await?
+            {
+                if p.get_row().parent_partition_id().is_none() {
+                    self.schedule_partition_to_compact(&p).await?;
+                }
+            }
+        }
+        Ok(())
+    }
+
+    // Children of a splitting table skip compaction while their parent still has chunks to
+    // hand them, and the child that gets no piece of the last range sees no chunk event, so
+    // every child with chunks is compacted once the parent is drained.
+    async fn schedule_children_compaction_if_drained(
+        &self,
+        parent: &IdRow<Partition>,
+    ) -> Result<(), CubeError> {
+        let (_, index, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(parent.get_id())
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(()),
+        };
+        if !splits_after_import(self.config.as_ref(), &table, multi_part.is_some())
+            || self
+                .meta_store
+                .get_chunks_by_partition(parent.get_id(), false)
+                .await?
+                .iter()
+                .any(|c| !c.get_row().in_memory())
+        {
+            return Ok(());
+        }
+        for child in self
+            .meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await?
+        {
+            // A child left with a few small chunks is under every compaction threshold and would
+            // wait for the chunk lifetime, then rewrite the whole partition anyway.
+            if *child.get_row().parent_partition_id() == Some(parent.get_id())
+                && self
+                    .meta_store
+                    .get_chunks_by_partition(child.get_id(), false)
+                    .await?
+                    .iter()
+                    .any(|c| !c.get_row().in_memory())
+            {
+                self.schedule_partition_to_compact(&child).await?;
+            }
+        }
+        Ok(())
+    }
+
+    // A split compaction that ran while its gate was closed did nothing, and a reschedule made
+    // meanwhile was deduped against it, so the gate is checked again once the job is gone.
+    async fn reschedule_gated_split_compaction(&self, partition_id: u64) -> Result<(), CubeError> {
+        let (partition, _, table, multi_part) = match self
+            .meta_store
+            .get_partition_for_compaction(partition_id)
+            .await
+        {
+            Ok(p) => p,
+            Err(_) => return Ok(()),
+        };
+        if !partition.get_row().is_active()
+            || !splits_after_import(self.config.as_ref(), &table, multi_part.is_some())
+            || !self
+                .meta_store
+                .get_chunks_by_partition(partition_id, false)
+                .await?
+                .iter()
+                .any(|c| !c.get_row().in_memory())
+        {
+            return Ok(());
+        }
+        if self.split_compaction_gated(partition_id, false).await? {
+            return Ok(());
+        }
+        self.schedule_partition_to_compact(&partition).await
     }
 
     pub async fn schedule_partition_to_compact(
@@ -1832,6 +2003,150 @@ mod tests {
             }
         }
         out
+    }
+
+    // A drained parent compacts every child it split into, even one with a single small chunk
+    // that no threshold would pick up.
+    #[tokio::test]
+    async fn drained_parent_schedules_children_compaction() {
+        use crate::cluster::MockCluster;
+        use crate::metastore::{Column, ColumnType, Partition};
+        let name = "drained_parent_children";
+        let config = Config::test(name).update_config(|mut c| {
+            c.split_after_import_enabled = true;
+            c
+        });
+        let (remote_fs, rocks) = RocksMetaStore::prepare_test_metastore(name);
+        let meta_store: Arc<dyn MetaStore> = rocks;
+        let mut cluster = MockCluster::new();
+        cluster.expect_notify_job_runner().returning(|_| Ok(()));
+        cluster
+            .expect_node_name_by_partition()
+            .returning(|_| "worker0".to_string());
+        let (_tx, rx) = broadcast::channel(16);
+        let scheduler = SchedulerImpl::new(
+            meta_store.clone(),
+            Arc::new(cluster),
+            remote_fs,
+            rx,
+            config.config_obj(),
+        );
+
+        meta_store
+            .create_schema("s".to_string(), false)
+            .await
+            .unwrap();
+        let table = meta_store
+            .create_table(
+                "s".to_string(),
+                "t".to_string(),
+                vec![Column::new("n".to_string(), ColumnType::Int, 0)],
+                Some(vec!["loc".to_string()]),
+                None,
+                vec![],
+                false,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                None,
+                false,
+                None,
+            )
+            .await
+            .unwrap();
+        let index = meta_store.get_default_index(table.get_id()).await.unwrap();
+        let root = meta_store
+            .get_active_partitions_by_index_id(index.get_id())
+            .await
+            .unwrap()[0]
+            .clone();
+        let mut children = Vec::new();
+        for _ in 0..2 {
+            children.push(
+                meta_store
+                    .create_partition(Partition::new_child(&root, None))
+                    .await
+                    .unwrap(),
+            );
+        }
+        let parent_chunk = meta_store
+            .create_chunk(root.get_id(), 10, None, None, false)
+            .await
+            .unwrap();
+        meta_store
+            .chunk_uploaded(parent_chunk.get_id())
+            .await
+            .unwrap();
+        meta_store
+            .swap_active_partitions(
+                vec![(root.clone(), vec![])],
+                children.iter().map(|c| (c.clone(), 1)).collect(),
+                children
+                    .iter()
+                    .map(|_| (0, (None, None), (None, None)))
+                    .collect(),
+            )
+            .await
+            .unwrap();
+        for child in &children {
+            let chunk = meta_store
+                .create_chunk(child.get_id(), 10, None, None, false)
+                .await
+                .unwrap();
+            meta_store.chunk_uploaded(chunk.get_id()).await.unwrap();
+        }
+        let compaction_jobs = || async {
+            meta_store
+                .all_jobs()
+                .await
+                .unwrap()
+                .into_iter()
+                .filter(|j| matches!(j.get_row().job_type(), JobType::PartitionCompaction))
+                .count()
+        };
+
+        scheduler
+            .schedule_children_compaction_if_drained(&root)
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, 0);
+
+        meta_store
+            .deactivate_chunks_without_check(vec![parent_chunk.get_id()])
+            .await
+            .unwrap();
+        scheduler
+            .schedule_children_compaction_if_drained(&root)
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, children.len());
+
+        // A compaction that ran while the parent still had chunks did nothing, and the
+        // drained-parent schedule was deduped against it; its deletion schedules it again.
+        let job = meta_store
+            .get_job_by_ref(
+                RowKey::Table(TableId::Partitions, children[0].get_id()),
+                JobType::PartitionCompaction,
+            )
+            .await
+            .unwrap()
+            .unwrap();
+        meta_store.delete_job(job.get_id()).await.unwrap();
+        assert_eq!(compaction_jobs().await, children.len() - 1);
+        scheduler
+            .reschedule_gated_split_compaction(children[0].get_id())
+            .await
+            .unwrap();
+        assert_eq!(compaction_jobs().await, children.len());
+
+        RocksMetaStore::cleanup_test_metastore(name);
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
     }
 
     // Builds a scheduler over a fresh test metastore with a no-op cluster (notify_job_runner
