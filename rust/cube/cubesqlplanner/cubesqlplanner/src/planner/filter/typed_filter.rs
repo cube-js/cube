@@ -17,7 +17,7 @@ use super::operators::like::LikeOp;
 use super::operators::measure_filter::MeasureFilterOp;
 use super::operators::nullability::NullabilityOp;
 use super::operators::rolling_window::{RegularRollingWindowOp, RollingWindowOffsetOp};
-use super::operators::to_date_rolling_window::ToDateRollingWindowOp;
+use super::operators::to_date_rolling_window::{CalendarToDateOp, ToDateRollingWindowOp};
 use super::FilterOperator;
 use crate::planner::time_dimension::UNBOUNDED_INTERVAL;
 use crate::planner::GranularityHelper;
@@ -50,6 +50,7 @@ pub enum FilterOp {
     RegularRollingWindow(RegularRollingWindowOp),
     RollingWindowOffset(RollingWindowOffsetOp),
     ToDateRollingWindow(ToDateRollingWindowOp),
+    CalendarToDate(CalendarToDateOp),
 }
 
 /// The dates a rolling-window filter's base scan reads, as far as they are
@@ -74,6 +75,7 @@ impl FilterOp {
                 | FilterOp::RegularRollingWindow(_)
                 | FilterOp::RollingWindowOffset(_)
                 | FilterOp::ToDateRollingWindow(_)
+                | FilterOp::CalendarToDate(_)
         )
     }
 
@@ -106,6 +108,8 @@ impl FilterOp {
                 Some((from, to)) => RollingScanBand::Bounded(from, to),
                 None => RollingScanBand::Unbounded,
             },
+            // Its start is only known at run time.
+            FilterOp::CalendarToDate(_) => RollingScanBand::Unbounded,
             _ => return Ok(None),
         };
         Ok(Some(band))
@@ -574,6 +578,20 @@ impl TypedFilterBuilder {
                         granularity_obj,
                         time_series,
                         window_range,
+                    ))
+                }
+                FilterOperator::CalendarToDateDateRange => {
+                    let string_at = |at: usize| values.get(at).and_then(|v| v.to_param_string());
+                    let (Some(to), Some(period)) = (string_at(1), string_at(2)) else {
+                        return Err(CubeError::internal(
+                            "Calendar to_date filter needs a date range and a period".to_string(),
+                        ));
+                    };
+                    FilterOp::CalendarToDate(CalendarToDateOp::new(
+                        to,
+                        period,
+                        Self::time_series_name(&values, 3)?,
+                        Self::time_series_name(&values, 4)?,
                     ))
                 }
                 FilterOperator::Contains

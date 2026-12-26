@@ -1,6 +1,6 @@
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::{table_rows, TestContext};
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 fn create_context() -> TestContext {
     let schema = MockSchema::from_yaml_file("common/integration_calendar.yaml");
@@ -729,5 +729,216 @@ async fn test_view_without_prefix_count_by_calendar_year() {
     .await
     {
         insta::assert_snapshot!(result);
+    }
+}
+
+// --- to_date windows without a granularity ---
+//
+// One total per query: the window runs from the start of the retail period the
+// date range opens in to the end of the range.
+
+/// The one row of totals of `measures` over a date range.
+async fn totals(ctx: &TestContext, measures: &[&str], from: &str, to: &str) -> Option<Vec<String>> {
+    let query = formatdoc! {r#"
+        measures: [{}]
+        time_dimensions:
+          - dimension: custom_calendar.date_val
+            dateRange:
+              - "{from}"
+              - "{to}"
+    "#, measures.join(", ")};
+    ctx.build_sql(&query).unwrap();
+    let result = ctx.try_execute_pg(&query, SEED).await?;
+    let mut rows = table_rows(&result);
+    assert_eq!(rows.len(), 1, "{result}");
+    rows.pop()
+}
+
+const COUNT: &str = "calendar_orders.count";
+const MONTH_TO_DATE: &str = "calendar_orders.count_month_to_date";
+const WEEK_TO_DATE: &str = "calendar_orders.count_week_to_date";
+
+/// Retail month 3 starts on April 7, neither at the range's start nor on the
+/// Gregorian April 1, which has one more order on April 6.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_opens_at_the_retail_month_start() {
+    let ctx = create_context();
+    let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], "2024-04-20", "2024-04-24").await else {
+        return;
+    };
+    assert_eq!(row, ["2", "3"]);
+}
+
+/// The range spans two retail months: the window opens with the first of them,
+/// on March 3.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_over_two_retail_months() {
+    let ctx = create_context();
+    let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], "2024-04-01", "2024-04-20").await else {
+        return;
+    };
+    assert_eq!(row, ["2", "6"]);
+}
+
+/// Each window opens at the start of its own period.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_totals_for_week_and_month_together() {
+    let ctx = create_context();
+    let Some(row) = totals(
+        &ctx,
+        &[COUNT, WEEK_TO_DATE, MONTH_TO_DATE],
+        "2024-04-16",
+        "2024-04-24",
+    )
+    .await
+    else {
+        return;
+    };
+    assert_eq!(row, ["2", "3", "3"]);
+}
+
+/// A range already opening on a period's start adds nothing to it.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_from_a_period_start() {
+    let ctx = create_context();
+    let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], "2024-04-07", "2024-04-24").await else {
+        return;
+    };
+    assert_eq!(row, ["3", "3"]);
+}
+
+/// The window ends where the range does, not at the end of its last day: every
+/// order is at midnight, so the one on April 24 is past the range.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_ends_with_the_range() {
+    let ctx = create_context();
+    let Some(row) = totals(
+        &ctx,
+        &[MONTH_TO_DATE],
+        "2024-04-20T00:00:00.000",
+        "2024-04-23T12:00:00.000",
+    )
+    .await
+    else {
+        return;
+    };
+    assert_eq!(row, ["2"]);
+}
+
+/// A multi-stage measure plans its own stages under the window's bounds.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_of_a_multi_stage_measure() {
+    let ctx = create_context();
+    let Some(row) = totals(
+        &ctx,
+        &[
+            COUNT,
+            "calendar_orders.count_month_to_date_multi_stage",
+            "calendar_orders.count_month_to_date_prev_year",
+        ],
+        "2025-04-20",
+        "2025-04-24",
+    )
+    .await
+    else {
+        return;
+    };
+    assert_eq!(row, ["0", "2", "3"]);
+}
+
+/// The range's end is a date of the query's timezone: April 24, 00:00 UTC is
+/// still April 23 in Los Angeles.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_in_a_timezone() {
+    let ctx = create_context();
+    for (timezone, expected) in [("UTC", "2"), ("America/Los_Angeles", "3")] {
+        let query = formatdoc! {r#"
+            timezone: {timezone}
+            measures:
+              - calendar_orders.count_month_to_date
+            time_dimensions:
+              - dimension: custom_calendar.date_val
+                dateRange:
+                  - "2024-04-20"
+                  - "2024-04-23"
+        "#};
+        assert!(ctx.build_sql(&query).unwrap().contains(timezone));
+        if let Some(result) = ctx.try_execute_pg(&query, SEED).await {
+            assert_eq!(table_rows(&result), [[expected]], "{timezone}");
+        }
+    }
+}
+
+/// The calendar fixture with `from` in its sql replaced by `to`.
+fn create_context_with_calendar(from: &str, to: &str) -> TestContext {
+    let yaml = std::fs::read_to_string(format!(
+        "{}/src/test_fixtures/schemas/yaml_files/common/integration_calendar.yaml",
+        env!("CARGO_MANIFEST_DIR")
+    ))
+    .unwrap();
+    assert!(yaml.contains(from), "the calendar's sql moved");
+    TestContext::new(MockSchema::from_yaml(&yaml.replace(from, to)).unwrap()).unwrap()
+}
+
+/// The calendar ends on April 6 with a 5-week month, longer than the nominal
+/// month its last row would be given: the window still opens at its start.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_late_in_the_last_retail_month() {
+    let ctx = create_context_with_calendar("generate_series(1, 728)", "generate_series(1, 63)");
+    let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], "2024-04-04", "2024-04-06").await else {
+        return;
+    };
+    assert_eq!(row, ["1", "5"]);
+}
+
+/// Past the calendar's last day there is no period to count.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_after_the_calendar() {
+    let ctx = create_context_with_calendar("generate_series(1, 728)", "generate_series(1, 63)");
+    let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], "2024-04-20", "2024-04-24").await else {
+        return;
+    };
+    assert_eq!(row, ["0", "0"]);
+}
+
+/// A calendar of business days, on a weekend inside a period, on the skipped
+/// Sunday a period starts on, and on the Saturday before it.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_over_days_the_calendar_skips() {
+    let ctx = create_context_with_calendar(
+        "FROM final",
+        "FROM final WHERE EXTRACT(ISODOW FROM date_val) < 6",
+    );
+    for (from, to, expected) in [
+        ("2024-04-20", "2024-04-21", ["0", "1"]),
+        ("2024-04-07", "2024-04-24", ["3", "3"]),
+        ("2024-04-06", "2024-04-09", ["0", "2"]),
+    ] {
+        let Some(row) = totals(&ctx, &[COUNT, MONTH_TO_DATE], from, to).await else {
+            return;
+        };
+        assert_eq!(row, expected, "{from}..{to}");
+    }
+}
+
+/// A window nested in a calendar `to_date` one is applied to the query's range,
+/// not to the outer window: trailing, trailing by day, and another `to_date`.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_to_date_total_over_a_nested_window() {
+    let ctx = create_context();
+    for (measure, from, expected) in [
+        ("count_trailing_week_month_to_date", "2024-04-20", "2"),
+        (
+            "count_trailing_week_by_day_month_to_date",
+            "2024-04-20",
+            "6",
+        ),
+        ("count_month_to_date_week_to_date", "2024-04-23", "3"),
+    ] {
+        let measure = format!("calendar_orders.{measure}");
+        let Some(row) = totals(&ctx, &[&measure], from, "2024-04-24").await else {
+            return;
+        };
+        assert_eq!(row, [expected], "{measure}");
     }
 }

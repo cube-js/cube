@@ -250,6 +250,53 @@ cubes:
           type: to_date
           granularity: month
 
+      - name: count_month_to_date_multi_stage
+        type: sum
+        multi_stage: true
+        sql: "{count}"
+        rolling_window:
+          type: to_date
+          granularity: month
+
+      - name: count_trailing_week
+        type: count
+        rolling_window:
+          trailing: 7 day
+
+      - name: count_trailing_week_month_to_date
+        type: sum
+        multi_stage: true
+        sql: "{count_trailing_week}"
+        rolling_window:
+          type: to_date
+          granularity: month
+
+      - name: count_trailing_week_by_day_month_to_date
+        type: sum
+        multi_stage: true
+        sql: "{count_trailing_week}"
+        grain:
+          include:
+            - custom_calendar.date_val.day
+        rolling_window:
+          type: to_date
+          granularity: month
+
+      - name: count_month_to_date_week_to_date
+        type: sum
+        multi_stage: true
+        sql: "{count_month_to_date}"
+        rolling_window:
+          type: to_date
+          granularity: week
+
+      - name: count_month_to_date_prev_year
+        type: number
+        multi_stage: true
+        sql: "{count_month_to_date}"
+        time_shift:
+          - name: one_year
+
 views:
   - name: calendar_orders_view
     cubes:

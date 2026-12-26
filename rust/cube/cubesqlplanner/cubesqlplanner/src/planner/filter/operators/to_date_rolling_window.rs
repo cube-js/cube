@@ -40,3 +40,24 @@ impl ToDateRollingWindowOp {
         }
     }
 }
+
+/// `period_series` supplies the start of the window. It gives the calendar's last
+/// period a nominal length; a range past that finds its period in `day_series`.
+#[derive(Clone, Debug)]
+pub struct CalendarToDateOp {
+    pub(crate) to: String,
+    pub(crate) period: String,
+    pub(crate) period_series: String,
+    pub(crate) day_series: String,
+}
+
+impl CalendarToDateOp {
+    pub fn new(to: String, period: String, period_series: String, day_series: String) -> Self {
+        Self {
+            to,
+            period,
+            period_series,
+            day_series,
+        }
+    }
+}

@@ -115,6 +115,7 @@ impl TypedFilter {
                     | FilterOp::RegularRollingWindow(_)
                     | FilterOp::RollingWindowOffset(_)
                     | FilterOp::ToDateRollingWindow(_)
+                    | FilterOp::CalendarToDate(_)
             ) {
                 return Err(CubeError::user(format!(
                     "FILTER_PARAMS binding for time shift `{}` of `{}` needs a date-range filter, \
@@ -245,7 +246,8 @@ impl TypedFilter {
             // its tail. The band's own bounds are what the column gets.
             FilterOp::RegularRollingWindow(_)
             | FilterOp::RollingWindowOffset(_)
-            | FilterOp::ToDateRollingWindow(_) => {
+            | FilterOp::ToDateRollingWindow(_)
+            | FilterOp::CalendarToDate(_) => {
                 let Some((from, to)) = self.rolling_window_band(&ctx, query_tools.timezone())?
                 else {
                     return Ok(None);
@@ -299,6 +301,7 @@ fn dispatch_to_sql(op: &FilterOp, ctx: &FilterSqlContext) -> Result<String, Cube
         FilterOp::RegularRollingWindow(op) => op.to_sql(ctx),
         FilterOp::RollingWindowOffset(op) => op.to_sql(ctx),
         FilterOp::ToDateRollingWindow(op) => op.to_sql(ctx),
+        FilterOp::CalendarToDate(op) => op.to_sql(ctx),
     }
 }
 

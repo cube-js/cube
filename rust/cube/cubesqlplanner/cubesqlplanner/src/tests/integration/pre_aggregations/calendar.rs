@@ -1,6 +1,6 @@
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
-use indoc::indoc;
+use indoc::{formatdoc, indoc};
 
 const SEED: &str = "integration_calendar_pre_agg_tables.sql";
 const YAML: &str = "common/integration_calendar_pre_agg.yaml";
@@ -473,6 +473,29 @@ async fn date_filter_reads_the_raw_date_beside_a_sql_week() {
             rollup_vs_source(&query, &["demand_by_plain_raw_and_week"]).await
         {
             assert_eq!(rollup, source, "{from}..{to}");
+        }
+    }
+}
+
+/// Without a granularity, the window opens on a row of the calendar that no
+/// rollup holds, so a range that fits the rollup's own grain doesn't match it.
+#[tokio::test(flavor = "multi_thread")]
+async fn calendar_to_date_total_falls_back_to_source() {
+    // Mid-week, and a whole retail week.
+    for (from, to) in [("2025-02-11", "2025-02-13"), ("2025-02-09", "2025-02-15")] {
+        let query = formatdoc! {r#"
+            measures:
+              - demand.gross_demand_week_to_date
+            time_dimensions:
+              - dimension: retail_calendar.retail_date
+                dateRange:
+                  - "{from}"
+                  - "{to}"
+        "#};
+        for rollup in ["week_to_date_by_retail_day", "week_to_date_by_retail_week"] {
+            if let Some((rollup, source)) = fallback_vs_source(&query, &[rollup]).await {
+                assert_eq!(rollup, source, "{from}..{to}");
+            }
         }
     }
 }

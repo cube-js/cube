@@ -1,6 +1,8 @@
 use super::{FilterOperationSql, FilterSqlContext};
 use crate::physical_plan::TimeSeries;
-use crate::planner::filter::operators::to_date_rolling_window::ToDateRollingWindowOp;
+use crate::planner::filter::operators::to_date_rolling_window::{
+    CalendarToDateOp, ToDateRollingWindowOp,
+};
 use cubenativeutils::CubeError;
 
 impl FilterOperationSql for ToDateRollingWindowOp {
@@ -30,5 +32,24 @@ impl FilterOperationSql for ToDateRollingWindowOp {
 
         let date_field = ctx.convert_tz(ctx.member_sql())?;
         ctx.plan_templates.time_range_filter(date_field, from, to)
+    }
+}
+
+impl FilterOperationSql for CalendarToDateOp {
+    fn to_sql(&self, ctx: &FilterSqlContext) -> Result<String, CubeError> {
+        // The series is laid out in the query's timezone. The end of the range is
+        // a literal, compared with the bare member so an engine can prune by it.
+        let column = TimeSeries::period_start_column(&self.period);
+        let from = format!(
+            "COALESCE({}, {})",
+            ctx.time_series_bound(&self.period_series, "min", &column)?,
+            ctx.time_series_bound(&self.day_series, "min", &column)?
+        );
+        let to = ctx.format_and_allocate_to_date(&self.to)?;
+        let lower = ctx
+            .plan_templates
+            .gte(ctx.convert_tz(ctx.member_sql())?, from)?;
+        let upper = ctx.plan_templates.lte(ctx.member_sql().to_string(), to)?;
+        Ok(format!("{lower} AND {upper}"))
     }
 }

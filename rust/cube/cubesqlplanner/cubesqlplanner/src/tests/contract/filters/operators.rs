@@ -99,6 +99,10 @@ fn op(op: &FilterOp) -> String {
             o.time_series,
             span(&o.window_range)
         ),
+        FilterOp::CalendarToDate(o) => format!(
+            "CalendarToDate to={:?} period={:?} period_series={:?} day_series={:?}",
+            o.to, o.period, o.period_series, o.day_series
+        ),
     }
 }
 
@@ -265,6 +269,7 @@ fn test_rolling_operator_names() {
         FilterOperator::RegularRollingWindowDateRange,
         FilterOperator::RollingWindowOffsetDateRange,
         FilterOperator::ToDateRollingWindowDateRange,
+        FilterOperator::CalendarToDateDateRange,
     ] {
         assert_eq!(operator.to_string(), "inDateRange", "{operator:?}");
     }
@@ -1030,6 +1035,36 @@ const ROLLING_OPERATIONS: &[(&str, (Rolling, Result<&str, &str>))] = &[
                 values: &[V::S("2024-01-01"), V::S("2024-01-31"), V::S("fortnight")],
             },
             Err("Granularity 'fortnight' not found"),
+        ),
+    ),
+    (
+        "calendar to_date",
+        (
+            Rolling {
+                member: "base.col_time",
+                operator: FilterOperator::CalendarToDateDateRange,
+                values: &[
+                    V::S("2024-01-01"),
+                    V::S("2024-01-31"),
+                    V::S("month"),
+                    V::S("months"),
+                    V::S("days"),
+                ],
+            },
+            Ok(
+                r#"CalendarToDate to="2024-01-31" period="month" period_series="months" day_series="days""#,
+            ),
+        ),
+    ),
+    (
+        "calendar to_date, no inputs",
+        (
+            Rolling {
+                member: "base.col_time",
+                operator: FilterOperator::CalendarToDateDateRange,
+                values: &[],
+            },
+            Err("Calendar to_date filter needs a date range and a period"),
         ),
     ),
 ];
