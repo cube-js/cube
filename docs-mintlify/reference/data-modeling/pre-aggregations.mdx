@@ -910,13 +910,16 @@ cube(`orders`, {
 </CodeGroup>
 
 A partition stores only the rows with a time dimension value in its period, so
-rows where the value is `NULL` aren't stored. If an `original_sql`
-pre-aggregation is partitioned by a time dimension that needs a join, such as
-one that reads another cube, filter the `sql` of the pre-aggregation's own cube
-by that dimension with [`FILTER_PARAMS`][ref-filter-params]. The filter has to
-match the period exactly: a wider one stores the same rows in several
+rows where the value is `NULL` aren't stored.
+
+Partition an `original_sql` pre-aggregation by a time dimension that reads only
+its own cube. If you need one that takes a join, such as a dimension that reads
+another cube, filter the `sql` of the pre-aggregation's own cube by that
+dimension with [`FILTER_PARAMS`][ref-filter-params]. Join the other table in
+that `sql`, and pass the column that the dimension reads to `filter()`. Don't
+pass a function that widens the range: the same rows would be stored in several
 partitions. Without a filter by both the start and the end of the period,
-queries to that cube fail.
+queries that read the pre-aggregation fail.
 
 A pre-aggregation has one partition for each `partition_granularity` period of
 its [build range][self-buildrange]. Cube builds this set of partitions for each
