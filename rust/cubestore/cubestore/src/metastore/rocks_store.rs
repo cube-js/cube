@@ -1178,6 +1178,9 @@ impl RocksStore {
         details: Arc<dyn RocksStoreDetails>,
     ) -> Result<Arc<Self>, CubeError> {
         if !fs::metadata(path).await.is_ok() {
+            if let Some(parent) = path.parent() {
+                fs::create_dir_all(parent).await?;
+            }
             let opts = BackupEngineOptions::new(dump_path)?;
             let mut backup = BackupEngine::open(&opts, &Env::new()?)?;
             backup.restore_from_latest_backup(&path, &path, &RestoreOptions::default())?;
