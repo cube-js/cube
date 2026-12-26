@@ -50,6 +50,7 @@ const TABLE_TYPE: &str = "table_type";
 const ICEBERG: &str = "ICEBERG";
 const METADATA_LOCATION: &str = "metadata_location";
 const PREVIOUS_METADATA_LOCATION: &str = "previous_metadata_location";
+const DO_NOT_UPDATE_STATS: &str = "DO_NOT_UPDATE_STATS";
 const TABLE_LOCK_ENABLED: &str = "engine.hive.lock-enabled";
 
 const LOCATION: &str = "location";
@@ -375,7 +376,7 @@ impl Metastore {
         // Otherwise the metastore lists all files of the table.
         context
             .properties
-            .insert("DO_NOT_UPDATE_STATS".to_string(), "true".to_string());
+            .insert(DO_NOT_UPDATE_STATS.to_string(), "true".to_string());
         let mut request =
             AlterTableRequest::builder(database, name, table.clone()).environment_context(context);
         // Not all databases of a metastore can check it, so it's not sent if the lock is enough.
@@ -394,6 +395,11 @@ impl Metastore {
                     ),
                 )));
             }
+            // The client's older call has no context. Hive 3 takes this from the table too, and
+            // removes it there.
+            table
+                .parameters
+                .insert(DO_NOT_UPDATE_STATS.to_string(), "true".to_string());
             altered = self.client.alter_table(database, name, &table).await;
         }
         let Err(error) = altered else {

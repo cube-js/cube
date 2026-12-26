@@ -17,7 +17,7 @@ use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::spec::{ListType, NestedField, PrimitiveType, Transform, Type};
 use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -1153,6 +1153,16 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+fn metadata_files(directory: &Path) -> usize {
+    let entries = std::fs::read_dir(directory).unwrap();
+    let paths = entries.map(|entry| entry.unwrap().path());
+    let count = |path: PathBuf| match path.is_dir() {
+        true => metadata_files(&path),
+        false => path.to_string_lossy().ends_with(".metadata.json") as usize,
+    };
+    paths.map(count).sum()
+}
+
 pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     for version in [3, 4] {
@@ -1194,8 +1204,33 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         );
 
         // A lock is found and released if the answer with it got lost.
-        server.lose_next_lock();
+        server.lose_next("lock", true);
         query(service, "INSERT INTO hive.sales.kept VALUES (4)").await;
+        assert_eq!(server.held_locks(), 0);
+
+        // Changes are looked up if the answer to them got lost.
+        let alter = match version >= 4 {
+            true => "alter_table_req",
+            false => "alter_table",
+        };
+        let count = "SELECT count(*) FROM hive.sales.kept";
+        server.lose_next(alter, true);
+        query(service, "INSERT INTO hive.sales.kept VALUES (5)").await;
+        assert_eq!(query(service, count).await, rows(&[5]));
+        server.lose_next("create_table", true);
+        query(service, "CREATE TABLE hive.sales.found (id bigint)").await;
+        let found = "SELECT count(*) FROM hive.sales.found";
+        assert_eq!(query(service, found).await, rows(&[0]));
+
+        // If they are not there, they can still come, so their metadata has to stay.
+        let files = metadata_files(warehouse.path());
+        server.lose_next(alter, false);
+        query_error(service, "INSERT INTO hive.sales.kept VALUES (6)").await;
+        assert_eq!(query(service, count).await, rows(&[5]));
+        assert_eq!(metadata_files(warehouse.path()), files + 1);
+        server.lose_next("create_table", false);
+        query_error(service, "CREATE TABLE hive.sales.lost (id bigint)").await;
+        assert_eq!(metadata_files(warehouse.path()), files + 2);
         assert_eq!(server.held_locks(), 0);
 
         // Hive 4 can tell on its own if another commit was faster.

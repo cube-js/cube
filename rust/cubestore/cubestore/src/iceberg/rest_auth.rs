@@ -141,6 +141,9 @@ impl CheckedAuth {
     /// like the other `props`.
     fn check_sign_in(&self, uri: &str, props: &HashMap<String, String>) -> Result<()> {
         check_catalog_uri(uri)?;
+        if let Some(prefix) = props.get("prefix") {
+            check_prefix(prefix)?;
+        }
         if self.auth_type.is_bound_to_origin() {
             check_origin(REST_CATALOG_PROP_URI, uri, &self.uri)?;
         }
@@ -230,6 +233,21 @@ fn check_catalog_uri(uri: &str) -> Result<()> {
         return Err(Error::new(
             ErrorKind::DataInvalid,
             "uri of an iceberg source can't have a query or a fragment",
+        ));
+    }
+    Ok(())
+}
+
+/// It becomes a part of the path as it is, so it must not lead out of the catalog.
+fn check_prefix(prefix: &str) -> Result<()> {
+    let is_parent = |part: &str| part.to_lowercase().replace("%2e", ".") == "..";
+    if prefix.contains(['?', '#', '\\']) || prefix.split('/').any(is_parent) {
+        return Err(Error::new(
+            ErrorKind::DataInvalid,
+            format!(
+                "prefix '{}' of an iceberg source is not a path",
+                prefix.escape_default()
+            ),
         ));
     }
     Ok(())
@@ -731,10 +749,14 @@ mod tests {
 
         check(&[uri], &[]).unwrap();
         check(&[uri], &[(SIGNING_NAME, "glue")]).unwrap();
+        check(&[uri], &[("prefix", "projects/a%3Ab/c..d")]).unwrap();
         check(&[uri, iam, keys[0], keys[1]], &[]).unwrap();
         for (source, sent) in [
             (vec![uri, iam], vec![]),
             (vec![uri], vec![iam]),
+            (vec![uri, ("prefix", "a?Action=x")], vec![]),
+            (vec![uri], vec![("prefix", "a/../../b")]),
+            (vec![uri], vec![("prefix", ".%2E/b")]),
             (vec![uri], vec![("uri", "https://glue.example.com/iceberg")]),
             (
                 vec![("uri", "https://catalog.example.com/?Action=x&y=")],

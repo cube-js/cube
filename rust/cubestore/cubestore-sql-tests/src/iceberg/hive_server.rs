@@ -172,6 +172,14 @@ fn parameter(table: &Struct, name: &str) -> Option<String> {
     }
 }
 
+fn take_parameter(table: &mut Struct, name: &str) -> Option<String> {
+    let value = parameter(table, name);
+    if let Some(Value::Map(_, _, parameters)) = table.get_mut(&9) {
+        parameters.retain(|(key, _)| *key != string(name));
+    }
+    value
+}
+
 /// An exception that a call declares: the number of its field and its message.
 struct Failure(i16, String);
 
@@ -192,7 +200,8 @@ struct State {
     is_overtaken: bool,
     /// What the holders of locks have said about themselves.
     agents: BTreeMap<i64, String>,
-    loses_lock: bool,
+    /// Methods whose next call loses the connection, and if it does its work before.
+    lost_calls: BTreeMap<String, bool>,
 }
 
 #[derive(Clone)]
@@ -236,9 +245,10 @@ impl HiveServer {
         self.state.lock().unwrap().is_overtaken = true;
     }
 
-    /// The answer to the next request for a lock gets lost.
-    pub fn lose_next_lock(&self) {
-        self.state.lock().unwrap().loses_lock = true;
+    /// The next call of a method gets no answer, whether `is_done` or not.
+    pub fn lose_next(&self, method: &str, is_done: bool) {
+        let mut state = self.state.lock().unwrap();
+        state.lost_calls.insert(method.to_string(), is_done);
     }
 
     pub fn held_locks(&self) -> usize {
@@ -281,10 +291,12 @@ impl HiveServer {
             let Value::Struct(arguments) = read_value(&mut input, STRUCT).await? else {
                 unreachable!()
             };
+            let lost = self.state.lock().unwrap().lost_calls.remove(&method);
+            if lost == Some(false) {
+                return Ok(());
+            }
             let reply = self.call(&method, &arguments);
-            let is_lost =
-                method == "lock" && std::mem::take(&mut self.state.lock().unwrap().loses_lock);
-            if is_lost {
+            if lost == Some(true) {
                 return Ok(());
             }
             let (kind, body) = match reply {
@@ -387,7 +399,13 @@ impl HiveServer {
             }
             "alter_table" => {
                 let key = key(arguments, 1, 2);
-                Some(state.alter(key, inner(arguments, 3), None))
+                let mut table = inner(arguments, 3);
+                // Without it a real one lists all files of the table.
+                assert!(
+                    take_parameter(&mut table, "DO_NOT_UPDATE_STATS").is_some(),
+                    "The metastore would update the statistics"
+                );
+                Some(state.alter(key, table, None))
             }
             "alter_table_req" if self.version >= 4 => {
                 let request = inner(arguments, 1);
