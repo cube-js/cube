@@ -29,12 +29,21 @@ enum QueryResultFormat: ubyte {
     Arrow = 1,
 }
 
+enum SqlDialect: ubyte {
+    // MySQL-like: backtick or double-quoted identifiers, backslash escapes, `?` placeholders.
+    Legacy = 0,
+    // Double-quoted identifiers, standard string literals, `$1` placeholders.
+    Postgres = 1,
+}
+
 table HttpQuery {
     query: string;
     trace_obj: string;
     inline_tables: [HttpTable];
     parameters: [HttpParameter];
     response_format: QueryResultFormat = Legacy;
+    // Dialect of `query`. Servers that don't know the field parse it as Legacy.
+    dialect: SqlDialect = Legacy;
 }
 
 table HttpTable {

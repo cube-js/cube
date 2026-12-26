@@ -305,6 +305,15 @@ impl QueryParameter {
 
 pub type QueryParameters = Vec<QueryParameter>;
 
+/// Dialect a client writes its SQL in. SQL stored in the metastore is always `Legacy`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, Hash, Eq, PartialEq, DeepSizeOf)]
+pub enum SqlDialect {
+    /// [`MySqlDialectWithBackTicks`]
+    #[default]
+    Legacy,
+    Postgres,
+}
+
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct SqlQueryContext {
     pub user: Option<String>,
@@ -312,6 +321,8 @@ pub struct SqlQueryContext {
     pub trace_obj: Option<String>,
     pub process_id: Option<String>,
     pub parameters: Option<QueryParameters>,
+    #[serde(default)]
+    pub dialect: SqlDialect,
 }
 
 impl SqlQueryContext {
@@ -342,6 +353,12 @@ impl SqlQueryContext {
     pub fn with_parameters(&self, parameters: &Option<QueryParameters>) -> Self {
         let mut res = self.clone();
         res.parameters = parameters.clone();
+        res
+    }
+
+    pub fn with_dialect(&self, dialect: SqlDialect) -> Self {
+        let mut res = self.clone();
+        res.dialect = dialect;
         res
     }
 }
@@ -827,8 +844,17 @@ impl SqlServiceImpl {
         }
 
         let ast = {
-            let mut parser = CubeStoreParser::new(query, context.parameters.take())?;
-            parser.parse_statement()?
+            let mut parser = CubeStoreParser::new_with_dialect(
+                query,
+                context.parameters.take(),
+                context.dialect,
+            )?;
+            let ast = parser.parse_statement()?;
+            if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {
+                // The result cache tells apart queries by their parameters
+                context.parameters = parser.into_parameters();
+            }
+            ast
         };
         // trace!("AST is: {:?}", ast);
         tracing::Span::current().record("cubestore.query.kind", statement_kind(&ast));
@@ -1300,14 +1326,18 @@ impl SqlServiceImpl {
             }) => {
                 let command = match object_type {
                     ObjectType::Schema => {
-                        self.db.delete_schema(names[0].to_string()).await?;
+                        let name = names[0]
+                            .0
+                            .iter()
+                            .map(|part| part.as_ident().unwrap().value.as_str())
+                            .join(".");
+                        self.db.delete_schema(name).await?;
                         &"drop_schema"
                     }
                     ObjectType::Table => {
-                        let table = self
-                            .db
-                            .get_table(names[0].0[0].to_string(), names[0].0[1].to_string())
-                            .await?;
+                        let schema = names[0].0[0].as_ident().unwrap().value.clone();
+                        let name = names[0].0[1].as_ident().unwrap().value.clone();
+                        let table = self.db.get_table(schema, name).await?;
                         self.db.drop_table(table.get_id()).await?;
                         &"drop_table"
                     }
@@ -1524,8 +1554,12 @@ impl SqlService for SqlServiceImpl {
         q: &str,
     ) -> Result<QueryPlans, CubeError> {
         let ast = {
-            let replaced_quote = q.replace("\\'", "''");
-            let mut parser = CubeStoreParser::new(&replaced_quote, context.parameters)?;
+            let query = match context.dialect {
+                SqlDialect::Legacy => q.replace("\\'", "''"),
+                SqlDialect::Postgres => q.to_string(),
+            };
+            let mut parser =
+                CubeStoreParser::new_with_dialect(&query, context.parameters, context.dialect)?;
             parser.parse_statement()?
         };
         match ast {

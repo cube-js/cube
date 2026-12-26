@@ -1,6 +1,7 @@
 use crate::metastore::{table::Table, IdRow};
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::sql::InlineTables;
+use crate::sql::SqlDialect;
 use crate::sql::SqlQueryContext;
 use crate::store::DataFrame;
 use crate::{app_metrics, CubeError};
@@ -14,9 +15,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{watch, Mutex};
 
+// Floats have neither `Hash` nor `Eq`, their text has both
+fn parameters_key(context: &SqlQueryContext) -> Option<String> {
+    context.parameters.as_ref().map(|p| format!("{:?}", p))
+}
+
 #[derive(Clone, Hash, Eq, PartialEq, Debug, DeepSizeOf)]
 pub struct SqlResultCacheKey {
     query: String,
+    dialect: SqlDialect,
+    parameters: Option<String>,
     inline_tables: InlineTables,
     partition_ids: Vec<u64>,
     chunk_ids: Vec<u64>,
@@ -27,7 +35,7 @@ impl SqlResultCacheKey {
         &self.query
     }
 
-    pub fn from_plan(query: &str, inline_tables: &InlineTables, plan: &SerializedPlan) -> Self {
+    pub fn from_plan(query: &str, context: &SqlQueryContext, plan: &SerializedPlan) -> Self {
         let mut partition_ids = HashSet::new();
         let mut chunk_ids = HashSet::new();
         for index in plan.index_snapshots().iter() {
@@ -44,7 +52,9 @@ impl SqlResultCacheKey {
         chunk_ids.sort();
         Self {
             query: query.to_string(),
-            inline_tables: (*inline_tables).clone(),
+            dialect: context.dialect,
+            parameters: parameters_key(context),
+            inline_tables: context.inline_tables.clone(),
             partition_ids,
             chunk_ids,
         }
@@ -54,14 +64,18 @@ impl SqlResultCacheKey {
 #[derive(Clone, Hash, Eq, PartialEq, Debug)]
 pub struct SqlQueueCacheKey {
     query: String,
+    dialect: SqlDialect,
+    parameters: Option<String>,
     inline_tables: InlineTables,
 }
 
 impl SqlQueueCacheKey {
-    pub fn from_query(query: &str, inline_tables: &InlineTables) -> Self {
+    pub fn from_query(query: &str, context: &SqlQueryContext) -> Self {
         Self {
             query: query.to_string(),
-            inline_tables: (*inline_tables).clone(),
+            dialect: context.dialect,
+            parameters: parameters_key(context),
+            inline_tables: context.inline_tables.clone(),
         }
     }
 }
@@ -219,7 +233,7 @@ impl SqlResultCache {
         F: Future<Output = Result<DataFrame, CubeError>> + Send + 'static,
     {
         Box::pin(async move {
-            let result_key = SqlResultCacheKey::from_plan(&query, &context.inline_tables, &plan);
+            let result_key = SqlResultCacheKey::from_plan(&query, &context, &plan);
 
             if let Some(result) = self.result_cache.get(&result_key) {
                 app_metrics::DATA_QUERIES_CACHE_HIT.increment();
@@ -227,7 +241,7 @@ impl SqlResultCache {
                 return Ok(result);
             }
 
-            let queue_key = SqlQueueCacheKey::from_query(&query, &context.inline_tables);
+            let queue_key = SqlQueueCacheKey::from_query(&query, &context);
 
             if !is_background_refresh {
                 if let Some(stale_result) = self.try_get_stale(&queue_key) {

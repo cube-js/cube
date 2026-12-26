@@ -19,12 +19,12 @@ import {
   TableColumnQueryResult,
   TableStructure,
 } from '@cubejs-backend/base-driver';
-import { AsyncDebounce, escapeStringMySql, formatCubeStore, getEnv, isVersionGte } from '@cubejs-backend/shared';
+import { AsyncDebounce, escapeStringMySql, formatCubeStore, formatPostgres, getEnv, isVersionGte } from '@cubejs-backend/shared';
 import fetch from 'node-fetch';
 
 import { ConnectionConfig } from './types';
 import { WebSocketConnection } from './WebSocketConnection';
-import { QueryResultFormat } from '../codegen';
+import { QueryResultFormat, SqlDialect } from '../codegen';
 
 const CubeStoreCapabilityMinVersion = {
   queueExclusive: '1.6.22',
@@ -34,6 +34,7 @@ const CubeStoreCapabilityMinVersion = {
   queueTouch: '1.8.23',
   sendableParameters: '1.6.38',
   arrowFormat: '1.6.66',
+  postgresDialect: '1.8.48',
 } satisfies Record<string, string>;
 type CubeStoreCapability = keyof typeof CubeStoreCapabilityMinVersion;
 
@@ -71,6 +72,8 @@ type CreateTableOptions = {
 type CubeStoreQueryOptions = QueryOptions & {
   sendParameters?: boolean,
   responseFormat?: QueryResultFormat,
+  /** Dialect `query` is written in, `Legacy` by default. `Postgres` needs a Cube Store that supports it. */
+  dialect?: SqlDialect,
 };
 
 export class CubeStoreDriver extends BaseDriver implements DriverInterface {
@@ -108,10 +111,11 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
   }
 
   public async query<R = any>(query: string, values: any[], options?: CubeStoreQueryOptions): Promise<R[]> {
-    const { inlineTables, sendParameters, responseFormat, ...queryTracingObj } = options ?? {};
+    const { inlineTables, sendParameters, responseFormat, dialect, ...queryTracingObj } = options ?? {};
 
     if (!sendParameters) {
-      query = formatCubeStore(query, values || []);
+      const format = dialect === SqlDialect.Postgres ? formatPostgres : formatCubeStore;
+      query = format(query, values || []);
     }
 
     const tracingObj = { ...queryTracingObj, instance: getEnv('instanceId') };
@@ -122,6 +126,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       responseFormat: responseFormat ?? (
         await this.hasCapability('arrowFormat') ? QueryResultFormat.Arrow : QueryResultFormat.Legacy
       ),
+      dialect,
+      // An older Cube Store ignores the flag and reads the query as `Legacy`.
+      requirement: dialect === SqlDialect.Postgres ? {
+        feature: 'the Postgres dialect',
+        minVersion: CubeStoreCapabilityMinVersion.postgresDialect,
+      } : undefined,
     });
   }
 

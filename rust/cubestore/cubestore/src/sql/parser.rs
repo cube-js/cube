@@ -2,7 +2,7 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
-use crate::sql::{QueryParameter, QueryParameters};
+use crate::sql::{QueryParameter, QueryParameters, SqlDialect};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
     ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
@@ -12,7 +12,7 @@ use sqlparser::ast::{
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;
-use sqlparser::dialect::Dialect;
+use sqlparser::dialect::{Dialect, PostgreSqlDialect};
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::{Span, Token, Tokenizer};
 use std::ops::ControlFlow;
@@ -250,6 +250,7 @@ pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
     placeholder_index: usize,
+    dialect: SqlDialect,
 }
 
 macro_rules! parse_sql_options {
@@ -439,23 +440,196 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
     }
 }
 
+// Names are compared case-sensitively downstream, so unquoted ones are folded here, as in the SQL
+// API. Statement handlers match on `SingleQuotedString` only; the tokenizer has already resolved
+// the escapes of the other literals.
+fn normalize_postgres_tokens(tokens: &mut [Token]) {
+    for token in tokens {
+        let value = match token {
+            Token::Word(word) if word.quote_style.is_none() => {
+                word.value.make_ascii_lowercase();
+                continue;
+            }
+            Token::EscapedStringLiteral(value) | Token::UnicodeStringLiteral(value) => {
+                std::mem::take(value)
+            }
+            Token::DollarQuotedString(literal) => std::mem::take(&mut literal.value),
+            _ => continue,
+        };
+        *token = Token::SingleQuotedString(value);
+    }
+}
+
+// `CACHE` and `QUEUE` read their parameters while parsing, where the expected type is known.
+fn is_cachestore_command(tokens: &[Token]) -> bool {
+    tokens
+        .iter()
+        .find(|token| !matches!(token, Token::Whitespace(_)))
+        .is_some_and(|token| {
+            matches!(token, Token::Word(w) if w.value.eq_ignore_ascii_case("cache")
+                || w.value.eq_ignore_ascii_case("queue"))
+        })
+}
+
+// Replaces every `$n` with its value as a literal. A value stays one token, so it cannot change
+// the structure of the statement. Done before parsing rather than on the AST: walking a wide
+// `UNION ALL` before `BalanceTimeSeries` has regrouped it overflows the stack.
+fn bind_parameters(
+    tokens: Vec<Token>,
+    parameters: &[QueryParameterHolder],
+) -> Result<Vec<Token>, ParserError> {
+    if !tokens.iter().any(|t| matches!(t, Token::Placeholder(_))) {
+        return Ok(tokens);
+    }
+
+    let mut bound = Vec::with_capacity(tokens.len());
+    for token in tokens {
+        let Token::Placeholder(placeholder) = &token else {
+            bound.push(token);
+            continue;
+        };
+        let previous = bound
+            .iter()
+            .rev()
+            .find(|token| !matches!(token, Token::Whitespace(_)));
+
+        let literal = match numbered_parameter(parameters, placeholder)? {
+            QueryParameter::Null => Token::make_keyword("NULL"),
+            QueryParameter::BoolValue(true) => Token::make_keyword("TRUE"),
+            QueryParameter::BoolValue(false) => Token::make_keyword("FALSE"),
+            QueryParameter::Int64Value(v) => Token::Number(v.to_string(), false),
+            QueryParameter::Float64Value(v) => {
+                let mut number = v.to_string();
+                // Without a fraction it would be read as an integer
+                if v.is_finite() && !number.contains('.') {
+                    number.push_str(".0");
+                }
+                Token::Number(number, false)
+            }
+            QueryParameter::BinaryValue(v) => Token::HexStringLiteral(hex::encode(v)),
+            // The SQL API accepts numbers sent as strings here
+            QueryParameter::StringValue(v)
+                if is_row_count_position(previous) && v.parse::<i64>().is_ok() =>
+            {
+                Token::Number(v, false)
+            }
+            QueryParameter::StringValue(v) => Token::SingleQuotedString(v),
+        };
+        // `-$1` with a negative value has to be `-(-1)`: `--1` is not a number
+        let is_nested = previous == Some(&Token::Minus)
+            && matches!(&literal, Token::Number(number, _) if number.starts_with('-'));
+        if is_nested {
+            bound.extend([Token::LParen, literal, Token::RParen]);
+        } else {
+            bound.push(literal);
+        }
+    }
+    Ok(bound)
+}
+
+fn is_row_count_position(previous: Option<&Token>) -> bool {
+    matches!(previous, Some(Token::Word(w)) if matches!(
+        w.keyword,
+        Keyword::LIMIT | Keyword::OFFSET | Keyword::FIRST | Keyword::NEXT
+    ))
+}
+
+// Cloned rather than taken: `$1` may appear more than once in a statement.
+fn numbered_parameter(
+    parameters: &[QueryParameterHolder],
+    placeholder: &str,
+) -> Result<QueryParameter, ParserError> {
+    let number = placeholder
+        .strip_prefix('$')
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(|| {
+            ParserError::ParserError(format!(
+                "Unsupported placeholder: {}, please use $1, $2, ...",
+                placeholder
+            ))
+        })?;
+
+    parameters
+        .get(number - 1)
+        .cloned()
+        .flatten()
+        .ok_or_else(|| {
+            ParserError::ParserError(format!(
+                "Placeholder index is out of bound, actual: {}, parameters length: {}",
+                placeholder,
+                parameters.len()
+            ))
+        })
+}
+
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let dialect = &MySqlDialectWithBackTicks {};
-        let mut tokenizer = Tokenizer::new(dialect, sql);
-        let tokens = tokenizer.tokenize()?;
+        Self::new_with_dialect(sql, parameters, SqlDialect::Legacy)
+    }
+
+    pub fn new_with_dialect(
+        sql: &str,
+        parameters: Option<QueryParameters>,
+        dialect: SqlDialect,
+    ) -> Result<Self, ParserError> {
+        let parser_dialect: &'static dyn Dialect = match dialect {
+            SqlDialect::Legacy => &MySqlDialectWithBackTicks {},
+            SqlDialect::Postgres => &PostgreSqlDialect {},
+        };
+        let mut tokens = Tokenizer::new(parser_dialect, sql).tokenize()?;
+        let parameters: Option<Vec<QueryParameterHolder>> =
+            parameters.map(|parameters| parameters.into_iter().map(Some).collect());
+        if dialect == SqlDialect::Postgres {
+            normalize_postgres_tokens(&mut tokens);
+            if !is_cachestore_command(&tokens) {
+                tokens = bind_parameters(tokens, parameters.as_deref().unwrap_or_default())?;
+            }
+        }
 
         Ok(CubeStoreParser {
-            parser: Parser::new(dialect)
+            parser: Parser::new(parser_dialect)
                 .with_recursion_limit(sql_parser_recursion_limit())
                 .with_tokens(tokens),
-            parameters: parameters
-                .map(|parameters| parameters.into_iter().map(|p| Some(p)).collect()),
+            parameters,
             placeholder_index: 0,
+            dialect,
         })
     }
 
+    /// The parameters no `?` has consumed.
+    pub fn into_parameters(self) -> Option<QueryParameters> {
+        self.parameters
+            .map(|parameters| parameters.into_iter().flatten().collect())
+    }
+
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        let statement = self.parse_any_statement()?;
+        // `Legacy` ignores whatever follows the statement, which clients may rely on
+        if self.dialect == SqlDialect::Postgres {
+            self.expect_end_of_query()?;
+        }
+        Ok(statement)
+    }
+
+    fn expect_end_of_query(&mut self) -> Result<(), ParserError> {
+        let mut is_terminated = false;
+        while self.parser.consume_token(&Token::SemiColon) {
+            is_terminated = true;
+        }
+        match self.parser.peek_token().token {
+            Token::EOF => Ok(()),
+            _ if is_terminated => Err(ParserError::ParserError(
+                "Multiple statements in one query are not supported".to_string(),
+            )),
+            token => Err(ParserError::ParserError(format!(
+                "Expected: end of statement, found: {}",
+                token
+            ))),
+        }
+    }
+
+    fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
@@ -585,6 +759,10 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     fn unwrap_placeholder(&mut self, placeholder: &str) -> Result<QueryParameter, ParserError> {
+        if self.dialect == SqlDialect::Postgres {
+            return numbered_parameter(self.parameters.as_deref().unwrap_or_default(), placeholder);
+        }
+
         let parameters = if let Some(parameters) = self.parameters.as_mut() {
             parameters
         } else {
@@ -1272,6 +1450,146 @@ mod tests {
     fn parse_stmt(query: &str) -> Result<Statement, CubeError> {
         let mut parser = CubeStoreParser::new(query, None)?;
         Ok(parser.parse_statement()?)
+    }
+
+    fn parse_postgres(
+        query: &str,
+        parameters: Option<QueryParameters>,
+    ) -> Result<Statement, CubeError> {
+        let mut parser =
+            CubeStoreParser::new_with_dialect(query, parameters, SqlDialect::Postgres)?;
+        Ok(parser.parse_statement()?)
+    }
+
+    #[test]
+    fn postgres_string_literals() -> Result<(), CubeError> {
+        for (literal, expected) in [
+            (r"'a\b'", r"a\b"),
+            (r"'a\'", r"a\"),
+            ("'it''s'", "it's"),
+            (r"E'a\nb\'c'", "a\nb'c"),
+            (r"U&'\0061b'", "ab"),
+            ("$$it's$$", "it's"),
+            ("$tag$a$$b$tag$", "a$$b"),
+        ] {
+            match parse_postgres(&format!("CACHE SET 'key' {}", literal), None)? {
+                Statement::Cache(CacheCommand::Set { value, .. }) => assert_eq!(value, expected),
+                s => panic!("Expected CACHE SET, got {:?}", s),
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_identifiers() -> Result<(), CubeError> {
+        // Quoted names mean the same in both dialects.
+        let query = r#"SELECT "a" FROM "s"."t""#;
+        assert_eq!(parse_postgres(query, None)?, parse_stmt(query)?);
+        assert!(parse_postgres("SELECT `a` FROM t", None).is_err());
+        assert!(parse_stmt("SELECT `a` FROM t").is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_folds_unquoted_identifiers() -> Result<(), CubeError> {
+        let folded = parse_stmt(r#"SELECT t.a AS b, "C" FROM s.t WHERE x = 'Text'"#)?;
+        let query = r#"SELECT T.A AS B, "C" FROM S.T WHERE X = 'Text'"#;
+        assert_eq!(parse_postgres(query, None)?, folded);
+        assert_ne!(parse_stmt(query)?, folded);
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_rejects_text_after_the_statement() -> Result<(), CubeError> {
+        assert!(parse_postgres("SELECT 1;", None).is_ok());
+        assert!(parse_postgres("CACHE GET 'a';", None).is_ok());
+        for query in [
+            "SELECT 1; SELECT 2",
+            "SELECT 1 FROM t )",
+            "CACHE GET 'a' 'b'",
+        ] {
+            assert!(parse_postgres(query, None).is_err(), "{}", query);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_binds_parameters_in_statements() -> Result<(), CubeError> {
+        let parameters = || {
+            Some(vec![
+                QueryParameter::StringValue("it's $2; --".to_string()),
+                QueryParameter::Int64Value(-5),
+                QueryParameter::Float64Value(4.0),
+                QueryParameter::BoolValue(true),
+                QueryParameter::Null,
+                QueryParameter::StringValue("10".to_string()),
+                QueryParameter::BinaryValue(vec![0, 255]),
+            ])
+        };
+        for (query, expected) in [
+            ("SELECT $1, $1", "SELECT 'it''s $2; --', 'it''s $2; --'"),
+            ("SELECT 1 - $2, - $2", "SELECT 1 - (-5), -(-5)"),
+            ("SELECT a / $3 WHERE $4", "SELECT a / 4.0 WHERE true"),
+            ("SELECT DATE $1, $7", "SELECT DATE 'it''s $2; --', X'00ff'"),
+            (
+                "SELECT a IN ($5, $6) LIMIT $6 OFFSET $6",
+                "SELECT a IN (NULL, '10') LIMIT 10 OFFSET 10",
+            ),
+            (
+                "INSERT INTO s.t (a) VALUES ($1), ($5)",
+                "INSERT INTO s.t (a) VALUES ('it''s $2; --'), (NULL)",
+            ),
+            ("EXPLAIN SELECT '$1', $4", "EXPLAIN SELECT '$1', true"),
+        ] {
+            match parse_postgres(query, parameters())? {
+                Statement::Statement(statement) => assert_eq!(statement.to_string(), expected),
+                other => panic!("Expected an SQL statement, got {:?}", other),
+            }
+        }
+
+        for query in ["SELECT $0", "SELECT $8", "SELECT $a", "SELECT ?"] {
+            assert!(parse_postgres(query, parameters()).is_err(), "{}", query);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_numbered_placeholders() -> Result<(), CubeError> {
+        let parameters = || {
+            Some(vec![
+                QueryParameter::StringValue("value".to_string()),
+                QueryParameter::Int64Value(60),
+                QueryParameter::StringValue("key".to_string()),
+            ])
+        };
+
+        match parse_postgres("CACHE SET TTL $2 $3 $1", parameters())? {
+            Statement::Cache(CacheCommand::Set {
+                key, value, ttl, ..
+            }) => {
+                assert_eq!(key.value, "key");
+                assert_eq!(value, "value");
+                assert_eq!(ttl, Some(60));
+            }
+            s => panic!("Expected CACHE SET, got {:?}", s),
+        }
+        match parse_postgres("CACHE SET $1 $1", parameters())? {
+            Statement::Cache(CacheCommand::Set { key, value, .. }) => {
+                assert_eq!((key.value.as_str(), value.as_str()), ("value", "value"));
+            }
+            s => panic!("Expected CACHE SET, got {:?}", s),
+        }
+
+        for query in [
+            "CACHE GET $0",
+            "CACHE GET $4",
+            "CACHE GET $a",
+            "CACHE GET ?",
+        ] {
+            assert!(parse_postgres(query, parameters()).is_err(), "{}", query);
+        }
+        assert!(parse_postgres("CACHE GET $1", None).is_err());
+        Ok(())
     }
 
     #[test]

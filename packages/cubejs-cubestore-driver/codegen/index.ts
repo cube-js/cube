@@ -21,4 +21,5 @@ export { HttpTable } from './http-table.js';
 export { Int64Value } from './int64-value.js';
 export { NullValue } from './null-value.js';
 export { QueryResultFormat } from './query-result-format.js';
+export { SqlDialect } from './sql-dialect.js';
 export { StringValue } from './string-value.js';
