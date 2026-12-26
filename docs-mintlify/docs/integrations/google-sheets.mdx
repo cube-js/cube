@@ -69,7 +69,7 @@ pane. To switch deployments later, click the deployment name at the top of the p
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/16dc8bfa-086d-43d5-938c-a34f1172070c/-/format/auto/-/quality/smart/sheets-choose-deployment-dark.png" alt="Choose deployment list in the Cube for Sheets pane with a search field and six deployments" />
 </Frame>
 
-To sign out, open the menu at the top right of the pane and click **Sign out**.
+To sign out, open the menu at the top left of the pane and click **Sign out**.
 
 ## Create explorations via pivot table
 
@@ -275,6 +275,10 @@ screen in the pane.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/222c5542-480c-4ba4-a72a-0a23f9ff47bd/-/format/auto/-/quality/smart/sheets-refresh-all-run-dark.png" alt="Spreadsheet home of the Cube for Sheets pane during Refresh all, with Refreshing, Queued and No changes rows and the 2 of 5 refreshed footer with Stop" />
 </Frame>
 
+To refresh only the explorations on one sheet, open the **⋮** menu next to the
+sheet's name and click **Refresh all explorations**. Their placements on other sheets
+are refreshed too. Neither way refreshes unsaved explorations.
+
 ### Resume an unsaved exploration
 
 An exploration you ran but didn't save stays in the spreadsheet, with a **Not
@@ -341,17 +345,22 @@ To discard an exploration you haven't saved, choose **Delete exploration** from 
 editor's **⋮** menu. To start it over with an empty query instead, choose **Reset
 query**. This also clears the data it wrote, without asking.
 
-To take a placement off this spreadsheet but keep the exploration saved, open the
-placement from the home, then choose **Detach exploration** from the editor's **⋮**
-menu. You can [place it again](#find-and-place-an-exploration) later.
-
 {/* TODO: screenshot — the editor's ⋮ menu of a saved exploration, open on all its items from Open in Cube to Move to Trash */}
 
+To take a placement off this spreadsheet but keep the exploration saved, find it on the
+home, then choose **Detach** from the **⋮** menu on its row. You can [place it
+again](#find-and-place-an-exploration) later.
+
+To detach everything on one sheet, choose **Detach all explorations** from the **⋮**
+menu next to the sheet's name. This also discards the sheet's unsaved explorations
+for good, so first save any you want to keep.
+
 Deleting an exploration also clears the data it wrote anywhere in this spreadsheet.
-Detaching clears only the placement you detach. To keep the data, turn off **Clear
-the data it wrote** when the add-on asks you to confirm. Data that a deleted
-exploration wrote in other spreadsheets stays there, but you can't refresh it while the
-exploration is in the Trash.
+Detaching clears only what you detach, and the exploration's other placements keep
+their data. To keep the data in either case, turn off **Clear the data it wrote**
+when the add-on asks you to confirm. Data that a deleted exploration wrote in other
+spreadsheets stays there, but you can't refresh it while the exploration is in the
+Trash.
 
 {/* TODO: screenshot — the add-on's Move exploration to Trash confirmation with the Clear the data it wrote checkbox */}
 
@@ -362,7 +371,7 @@ since and want to keep.
 
 ## Change add-on settings
 
-To change how the add-on behaves for you, open the menu at the top right of the
+To change how the add-on behaves for you, open the menu at the top left of the
 pane and click **Settings**. Your settings apply in every spreadsheet.
 
 - **Open exploration from the sheet:** selecting a cell in a placement opens its
@@ -387,7 +396,7 @@ The chat pane is currently in preview, and the tools it can call may still chang
 </Warning>
 
 In the chat pane, the agent answers questions about your data and acts on the
-spreadsheet. To open it, open the menu at the top right of the pane and click
+spreadsheet. To open it, open the menu at the top left of the pane and click
 **New chat**. Ask the agent to run a query and place the result, place a saved
 exploration, or refresh, save, or clear a placement. It can read cells and create,
 rename, or delete sheets. It can also organize your saved explorations into
@@ -423,7 +432,7 @@ Answers are tables, not charts.
   <img src="https://static.cube.dev/docs/integrations/google-sheets/chat-pane.png" alt="Chat pane of the Cube for Sheets add-on with a question about the cities with the most completed orders and the agent answering with a table" />
 </Frame>
 
-To reopen a past conversation, open the menu at the top right of the pane and click
+To reopen a past conversation, open the menu at the top left of the pane and click
 **Chat History**. It lists your conversations in the add-on on this deployment, from
 any device. In Cube, find them with the [search dialog][ref-analytics-chat-history].
 Admins and anyone with the **Access chat history** permission can read them on
