@@ -53,7 +53,7 @@ including private embeds.
 
 | Setting | Governs | Default |
 | --- | --- | --- |
-| **Allow AI features in embeds** | Every AI surface in embeds. While it's off, you can't change the three AI switches below. Session key: [`allowAi`](#ai). | On |
+| **Allow AI features in embeds** | Every AI surface in embeds, and the [Chat API](/reference/embed-apis/chat-api#ai-access). While it's off, you can't change the three AI switches below. Session key: [`allowAi`](#ai). | On |
 | **Show AI chat on embedded dashboards** | The AI chat on embedded published dashboards. Session key: [`showDashboardChat`](#ai). | On |
 | **Show AI chat in the embedded workspace** | The AI chat in the Creator Mode workbook. Session key: [`showWorkbookChat`](#ai). | On |
 | **Allow AI summary widgets in embeds** | Running and refreshing Analysis widgets. Session key: [`showAiWidgets`](#ai). | On |
@@ -142,9 +142,11 @@ dashboard. They work only on `/embed/*` URLs.
 | `timezone=America/New_York` | Sets the time zone queries run in, over `settings.timezone`, while [user time zones](/admin/time-zones) are on. See [Time zones](/embedding/iframe/time-zones). | All |
 | `theme=dark` | Sets the color scheme: `light`, `dark`, or `auto`, which follows the viewer's operating system or browser setting. See [Customization](/embedding/iframe/customization#color-scheme). | All |
 
-The dashboard header switches let you remove controls your own page already has,
-such as a second back button that goes somewhere else. When you hide every
-control in the header, the header goes away too. The workbook header has only a
+The dashboard header switches let you remove
+[controls](/embedding/iframe/dashboards#show-or-hide-header-controls) your own
+page already has, such as a second back button that goes somewhere else. When you
+hide every control in the header, the header goes away too. The [workbook
+header](/embedding/iframe/creator-mode#hide-features-for-a-customer) has only a
 back button switch, because the rest of it is for editing: the name, tabs,
 **Publish**, and **Share**.
 
