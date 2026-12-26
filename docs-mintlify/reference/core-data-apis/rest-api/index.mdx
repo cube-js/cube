@@ -512,11 +512,10 @@ Cube grants `meta-private` only to admins and to users whose
 deployment. For anyone else, it leaves the scope out of the token without an
 error, so check `data.scopes` in the response.
 
-`include_private` doesn't bypass [data access policies][ref-dap]. Whatever a data
-access policy hides from the token's security context is never returned by the
-entity endpoints, even with `include_private`. It never appears in
-`member_references`, `cube_references`, or `joins`, and `table_references` and
-`column_references` are never traced through it.
+Even with `include_private`, the entity endpoints never return what a
+[data access policy][ref-dap] hides from the token's security context. It never
+appears in `member_references`, `cube_references`, or `joins`, and
+`table_references` and `column_references` are never traced through it.
 
 To get lineage through what data access policies hide, use
 [model export][ref-ref-model-export]. It's meant for catalog integrations, so

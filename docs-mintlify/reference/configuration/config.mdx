@@ -1970,9 +1970,9 @@ examples. Syncs run on the Cube cloud platform.
 Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for
 this instance. In development mode, the REST (JSON) and GraphQL APIs accept
 requests without a token or with an invalid one, with an empty security
-context, unless [`check_auth`](#check_auth) is set: then it decides, as outside
-development mode. Playground needs no authentication. Never set it to
-`true` where anyone else can reach the instance.
+context. Don't count on a [`check_auth`](#check_auth) function to reject them.
+Playground needs no authentication. Never set `dev_server` to `true` where
+anyone else can reach the instance.
 
 By default,
 [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)

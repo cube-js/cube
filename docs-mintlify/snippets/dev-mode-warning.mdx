@@ -12,8 +12,8 @@ every other setting.
 
 In development mode, the [REST (JSON)](/reference/core-data-apis/rest-api) and
 [GraphQL](/reference/core-data-apis/graphql-api) APIs accept requests with a missing or invalid
-token. A custom [`check_auth`](/reference/configuration/config#check_auth) still runs and can
-reject them.
+token. Don't count on a custom [`check_auth`](/reference/configuration/config#check_auth)
+function to reject them.
 
 Development mode also mounts [Playground](/docs/explore-analyze/playground) and its supporting
 endpoints with no authentication. Anyone who can reach the instance gets a ready-to-use API token
