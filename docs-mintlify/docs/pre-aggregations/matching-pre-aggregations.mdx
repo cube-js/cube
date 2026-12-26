@@ -194,8 +194,9 @@ These rules decide whether a rollup's time dimension serves a query:
   period boundaries of the rollup's granularity, e.g., `2024-01-01` to
   `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
   time dimension in `dimensions`, which stores a row per distinct timestamp.
-  At a granularity defined with `sql`, only a rollup that lists the time
-  dimension in `dimensions` matches.
+  At a granularity defined with `sql`, or a custom one whose `interval` has
+  hours, minutes or seconds, only a rollup that lists the time dimension in
+  `dimensions` matches.
   For an `inDateRange` filter in the REST (JSON) API, you can also pass the
   range in [`timeDimensions`][ref-time-dimensions-format] instead, where
   `allow_non_strict_date_range_match` applies.
@@ -552,15 +553,18 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
-- A rollup at a [custom granularity][ref-custom-granularity] of whole months,
-  quarters or years doesn't serve time-shift measures if its periods start after
-  midnight on the 28th of a month, or on a later day. Months have different
-  lengths, so such a day can move when it is shifted. Use a `day` rollup instead,
-  or an `hour` rollup if the periods don't start at midnight.
-- A rollup at a custom `1 day` granularity that doesn't start at midnight, e.g.,
-  one with `offset: 6 hours`, doesn't serve a time shift in months, quarters or
-  years. Use a rollup at a finer granularity that the start time falls on, e.g.,
-  `hour`.
+- A rollup at a [custom granularity][ref-custom-granularity] of whole months or
+  quarters doesn't serve time-shift measures if its periods start after midnight
+  on the 28th of a month, or on a later day. The same goes for a granularity of
+  whole years that starts at the end of February. Months have different lengths,
+  so such a day can move when it is shifted. Use a `day` rollup instead. If the
+  periods don't start at midnight, use a finer granularity that the start time
+  falls on, e.g., `hour` for 06:00.
+- A rollup at a custom granularity of a day or less doesn't serve a time shift in
+  months, quarters or years if none of its periods starts at midnight, e.g.,
+  `1 day` with `offset: 6 hours` or `1 hour` with `offset: 30 minutes`. Use a
+  finer granularity that the start times fall on, e.g., `hour` for the first one
+  and `minute` for the second one.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views

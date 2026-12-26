@@ -305,7 +305,11 @@ impl Granularity {
             (period, 0) => {
                 let starts_before_clamped_days =
                     origin_day < 28 || (origin_day == 28 && origin_time == 0);
-                shift_seconds == 0 && shift_months % period == 0 && starts_before_clamped_days
+                // A shift by whole years clamps only February 29.
+                let starts_away_from_clamped_days = period % 12 == 0 && self.origin.month() != 2;
+                shift_seconds == 0
+                    && shift_months % period == 0
+                    && (starts_before_clamped_days || starts_away_from_clamped_days)
             }
             // Months and days have no common measure.
             _ => false,
@@ -580,6 +584,11 @@ mod tests {
             ("1 quarter", "2024-02-01"),
             ("6 months", "2024-01-01"),
             ("1 year", "2024-04-01"),
+            ("1 year", "2024-04-30"),
+            ("1 year", "2024-12-29T06:00:00"),
+            ("1 year", "2024-02-28T06:00:00"),
+            ("1 year", "2024-02-29"),
+            ("2 years", "2024-03-31"),
         ];
         let shifts = [
             "5 hours",
@@ -593,6 +602,7 @@ mod tests {
             "1 quarter",
             "6 months",
             "1 year",
+            "2 years",
         ];
         let dates = sample_dates();
         let mut outcomes = std::collections::HashSet::new();
