@@ -176,10 +176,11 @@ When a member's `sql` is a compound expression, such as `{price} + {tax}`, Cube
 wraps it in parentheses inside another member's arithmetic or logic, and in
 filters, so that operator precedence doesn't change its meaning. For example, if
 `price_with_tax` is `{price} + {tax}`, then `{price_with_tax} * {quantity}`
-generates `("orders".price + "orders".tax) * "orders".quantity`. In a function
-argument, such as `ABS({price_with_tax})`, or in a `CAST`, Cube leaves it
-unwrapped. Before a `::` cast or `AT TIME ZONE`, add the parentheses yourself
-(see [Limitations](#limitations)).
+generates `("orders".price + "orders".tax) * "orders".quantity`. When the
+reference is a whole function argument, as in `ABS({price_with_tax})`, or the
+value in a `CAST`, Cube leaves it unwrapped. Some operators, such as `::`,
+`AT TIME ZONE` and `DIV`, need parentheses that you add yourself (see
+[Limitations](#limitations)).
 
 ### Case sensitivity and reserved keywords
 
@@ -785,9 +786,15 @@ dimensions][ref-recipe-string-time-dimensions].
   [`alias`][ref-join-alias], such as `country`. Then use the alias in the
   references: `{customers.country.name}` and `{warehouses.country.name}`.
 - Cube doesn't always add parentheses around a compound member before a `::` cast
-  or `AT TIME ZONE`. For example, `{price_with_tax}::int` and
-  `ABS({price_with_tax}::int)` cast only `tax`. Add them yourself, as in
+  or `AT TIME ZONE`, or next to a `DIV`, `MOD` or `XOR` operator, which MySQL has.
+  For example, `{price_with_tax}::int` and `ABS({price_with_tax}::int)` cast only
+  `tax`, and `{price_with_tax} DIV 2` divides only `tax`. Add them yourself, as in
   `({price_with_tax})::int`.
+- Cube doesn't always add parentheses around a member whose own `sql` uses
+  `AT TIME ZONE`, `DIV`, `MOD` or `XOR`. For example, if `unit_price` is
+  `{price} DIV {quantity}`, then `100 / {unit_price}` divides 100 by `price`
+  first. Put the member's whole `sql` in parentheses, as in
+  `({price} DIV {quantity})`.
 - In a YAML model, a reference to a member named like a [Python
   keyword][link-python-reserved-words], such as `{from}` or `CUBE.from`, fails
   to compile. Rename the member, or define the cubes that reference it in
