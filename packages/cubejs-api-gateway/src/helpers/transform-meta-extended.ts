@@ -52,14 +52,16 @@ function withCompiledMembers(
   );
 
   const findDefinition = (type: typeof MEMBER_TYPES[number], member: any) => {
-    if (!member.includedMember) {
-      return member;
+    let source = member;
+    let sourcePath: string | undefined;
+    // A view can include another view: only the last member in the chain has the formula
+    while (source?.includedMember) {
+      sourcePath = source.includedMember;
+      const { cubeName, memberName } = getMemberPath(source.includedMember);
+      source = evaluatedCubes[cubeName]?.[type]?.[memberName];
     }
 
-    const { cubeName, memberName } = getMemberPath(member.includedMember);
-    return readable.has(`${type}:${member.includedMember}`)
-      ? evaluatedCubes[cubeName]?.[type]?.[memberName]
-      : undefined;
+    return !sourcePath || readable.has(`${type}:${sourcePath}`) ? source : undefined;
   };
 
   return Object.fromEntries(Object.entries(cubeDefinitions).map(([cubeName, definition]) => {

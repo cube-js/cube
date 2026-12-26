@@ -82,6 +82,10 @@ views:
       - join_path: eu_orders
         split: true
         includes: "*"
+  - name: orders_overview
+    cubes:
+      - join_path: orders
+        includes: "*"
 `;
 
 const before: Formulas = { status: 'shipped', size: 5, city: 'city' };
@@ -147,6 +151,8 @@ describe('extended metadata', () => {
       'eu_orders.completed_count',
       'orders.completed_count',
       'orders.done',
+      'orders_overview.completed_count',
+      'orders_overview.done',
       'split_orders_eu_orders.completed',
       'split_orders_eu_orders.completed_count',
     ]);
@@ -157,12 +163,17 @@ describe('extended metadata', () => {
       'base_orders.size',
       'eu_orders.size',
       'orders.size',
+      'orders_overview.size',
       'split_orders_eu_orders.size',
     ]);
   });
 
   test('a changed SQL shows in the member included through a join alias', async () => {
-    expect(await changedMembers({ city: 'UPPER(city)' })).toEqual(['orders.customer_city', 'users.city']);
+    expect(await changedMembers({ city: 'UPPER(city)' })).toEqual([
+      'orders.customer_city',
+      'orders_overview.customer_city',
+      'users.city',
+    ]);
   });
 
   test('a view does not reveal the formulas of a cube that the request does not see', async () => {
@@ -170,11 +181,13 @@ describe('extended metadata', () => {
     expect(cubes.map(({ name }) => name)).not.toContain('base_orders');
 
     const members = membersByName(cubes);
-    expect(members['orders.completed_count'].filters).toBeUndefined();
-    expect(members['orders.size'].case).toBeUndefined();
-    expect(members['orders.done'].sql).toBeUndefined();
+    for (const view of ['orders', 'orders_overview']) {
+      expect(members[`${view}.completed_count`]).toMatchObject({ sql: undefined, filters: undefined });
+      expect(members[`${view}.size`]).toMatchObject({ sql: undefined, case: undefined });
+      expect(members[`${view}.done`].sql).toBeUndefined();
 
-    expect(members['orders.customer_city'].sql).toBe('`city`');
+      expect(members[`${view}.customer_city`].sql).toBe('`city`');
+    }
     expect(members['eu_orders.completed'].sql).toBe('`${CUBE}.status = \'shipped\'`'); // eslint-disable-line no-template-curly-in-string
   });
 
