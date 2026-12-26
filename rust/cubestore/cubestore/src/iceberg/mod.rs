@@ -767,7 +767,7 @@ impl IcebergServiceImpl {
             Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
             None => None,
         };
-        let creation = ddl::table_creation(
+        let mut creation = ddl::table_creation(
             &statement,
             ident.name().to_string(),
             query.as_ref().map(|q| q.logical.schema().as_arrow()),
@@ -777,6 +777,12 @@ impl IcebergServiceImpl {
             self.create_table_in_location(&statement.name, catalog.clone(), namespace, creation)
                 .await?
         } else {
+            let source = source_name(&statement.name)?.unwrap_or_default();
+            let catalogs = &self.engine().await?.catalogs;
+            creation.location = catalogs
+                .new_location(&source, catalog.as_ref(), &ident)
+                .await
+                .map_err(catalog_error)?;
             catalog.create_table(ident.namespace(), creation).await
         };
         let table = match created {
@@ -1493,6 +1499,27 @@ mod tests {
         let mut names = metadata.map(|file| file.unwrap().file_name().into_string().unwrap());
         assert!(!names.any(|name| name.ends_with(".metadata.json")));
         drop_refused(catalog.as_ref(), &created).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn new_tables_get_rows_while_their_location_is_checked() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        let storage = IcebergStorageFactory::new(true, Vec::new(), false);
+        let check = async || keep_if_alone(&storage, catalog.as_ref(), &created).await;
+        check().await.unwrap();
+
+        let path = directory.path().join("db/t/export.parquet");
+        std::fs::write(&path, "rows of others").unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+        let error = check().await.unwrap_err();
+        assert!(error.message.contains("export.parquet"), "{}", error);
+        let exists = catalog.table_exists(created.identifier()).await;
+        assert!(!exists.unwrap());
+        assert!(path.exists());
     }
 
     #[tokio::test]

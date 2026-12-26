@@ -36,7 +36,9 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
 files outside of the location of the table. `skipped_files_count` is the number of those that
 the table doesn't need anymore. The statement also removes branches and tags that are older
-than their own `max-ref-age-ms`, or than the table property `history.expire.max-ref-age-ms`.
+than their own `max-ref-age-ms`, or than the table property `history.expire.max-ref-age-ms`. The
+files that only their latest snapshot used stay until you
+[run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
 
 | Argument | Description |
 | --- | --- |
@@ -103,7 +105,8 @@ Find the directory of a table to delete what a dropped table or a failed
 The built-in catalog puts the files of a new table in
 `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
 the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
-in these names. A table created with `location` has its files in that location
+in these names. In Glue, the files are in `<table>-<random id>` in the location of the
+database, or in `<warehouse>/<namespace>.db` if it has none. A table created with `location` has its files in that location
 instead, and a table added by its metadata file keeps them where they were.
 
 Several directories can start with the name of the same table, because a table
@@ -182,9 +185,17 @@ catalog, see [Limitations](#limitations).
   `expire_snapshots` looks for such files in the `metadata` directory, `remove_orphan_files` in
   the whole location of the table.
 - `remove_orphan_files` can't run on a table whose location is the root of a bucket.
-- Nothing can change the settings of a branch while its table is in the built-in catalog. If the
-  `max-snapshot-age-ms` of a branch is shorter than `retention_threshold`, `expire_snapshots` can
-  fail there every time. Change the setting before you add the table to the built-in catalog.
+- Nothing can change the settings of a branch while its table is in the built-in catalog. If a
+  branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can fail every time, even
+  if that setting is longer than `retention_threshold`. The setting counts the age of a snapshot
+  from its commit, and `retention_threshold` counts from when the snapshot was replaced. Remove
+  the setting before you add the table to the built-in catalog. If the table is already there,
+  raise `retain_last` until the statement succeeds. This doesn't help if the branch has its own
+  `min-snapshots-to-keep`.
+
+If a table in a REST or Glue catalog can't use these statements, delete its old files with
+another engine, such as Spark. Other engines can't connect to the built-in catalog, so its tables
+have no such way.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

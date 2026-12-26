@@ -13,7 +13,7 @@ mod orphans;
 pub use options::Procedure;
 
 use crate::iceberg::maintenance::files::FileSet;
-use crate::iceberg::maintenance::listing::list_files;
+use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::metastore::{Column, ColumnType};
 use crate::store::DataFrame;
@@ -87,7 +87,8 @@ pub fn metrics_to_dataframe(metrics: Metrics) -> DataFrame {
 }
 
 /// Refuses a new table on top of files of others, as its maintenance would take them for its own.
-/// `metadata_file` is that of the table if it exists already.
+/// `metadata_file` is that of the table if it exists already. Files that are newer than it can be
+/// those of the first inserts, so they are no reason to refuse the table.
 pub async fn check_new_location(
     storage: &IcebergStorageFactory,
     config: &StorageConfig,
@@ -95,12 +96,15 @@ pub async fn check_new_location(
     metadata_file: Option<&str>,
 ) -> Result<()> {
     let mut own = FileSet::default();
-    metadata_file.into_iter().for_each(|path| {
+    let mut created_at = None;
+    if let Some(path) = metadata_file {
         own.insert(path);
-    });
+        created_at = modified_at(storage, config, path).await?;
+    }
     let mut files = list_files(storage, config, location).await?;
     while let Some(file) = files.try_next().await? {
-        if !own.contains(&file.path) {
+        let is_new = created_at.is_some_and(|time| file.modified_at >= Some(time));
+        if !is_new && !own.contains(&file.path) {
             return Err(Error::new(
                 ErrorKind::PreconditionFailed,
                 format!(

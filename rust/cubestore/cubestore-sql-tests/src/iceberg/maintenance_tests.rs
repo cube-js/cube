@@ -7,7 +7,7 @@ use crate::SqlClient;
 use cubestore::table::TableValue;
 use pretty_assertions::assert_eq;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 /// What a procedure returns.
 async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
@@ -395,42 +395,64 @@ pub async fn iceberg_location_with_files(service: Box<dyn SqlClient>) -> TestRes
     let service = service.as_ref();
     let warehouse = tempfile::tempdir()?;
     create_source(service, "lake", warehouse.path()).await;
+    // Its location can only be checked after the table was created.
+    let lake = Lake::start().await;
+    lake.create_source(service, "rest").await;
     let directory = warehouse.path().join("raw");
     let nested = directory.join("2024");
     std::fs::create_dir_all(&nested)?;
     let file = nested.join("export.parquet");
     std::fs::write(&file, "rows of others")?;
+    let hour = Duration::from_secs(3600);
+    let old = std::fs::File::options().write(true).open(&file)?;
+    old.set_modified(SystemTime::now() - hour)?;
+    for source in ["lake", "rest"] {
+        check_location_with_files(service, source, &directory, &file).await;
+    }
+    Ok(())
+}
+
+async fn check_location_with_files(
+    service: &dyn SqlClient,
+    source: &str,
+    directory: &Path,
+    file: &Path,
+) {
+    let nested = file.parent().unwrap();
+    let table = format!("{}.db.t", source);
     for (location, definition) in [
-        (&directory, "(n bigint)"),
-        (&nested, "(n bigint)"),
-        (&directory, "AS SELECT 1 AS n"),
+        (directory, "(n bigint)"),
+        (nested, "(n bigint)"),
+        (directory, "AS SELECT 1 AS n"),
     ] {
         let with = format!("WITH (location = 'file://{}')", location.display());
         let sql = match definition.strip_prefix("AS") {
-            Some(_) => format!("CREATE TABLE lake.db.t {} {}", with, definition),
-            None => format!("CREATE TABLE lake.db.t {} {}", definition, with),
+            Some(_) => format!("CREATE TABLE {} {} {}", table, with, definition),
+            None => format!("CREATE TABLE {} {} {}", table, definition, with),
         };
         let message = query_error(service, &sql).await;
         assert!(message.contains("has files already"), "{}", message);
         assert!(message.contains("export.parquet"), "{}", message);
-        assert_eq!(files(&directory), [file.clone()]);
-        let message = query_error(service, "SELECT * FROM lake.db.t").await;
+        assert_eq!(files(directory), [file]);
+        let message = query_error(service, &format!("SELECT * FROM {}", table)).await;
         assert!(message.contains("not found"), "{}", message);
     }
 
     let sql = format!(
-        "CREATE TABLE lake.db.t WITH (location = 'file://{}/table') AS SELECT 1 AS n",
-        directory.display()
+        "CREATE TABLE {} WITH (location = 'file://{}/{}') AS SELECT 1 AS n",
+        table,
+        directory.display(),
+        source
     );
     query(service, &sql).await;
     let message = query_error(service, &sql).await;
     assert!(message.contains("already exists"), "{}", message);
     let clean = "remove_orphan_files(retention_threshold => '0s')";
-    execute(service, "lake.db.t", clean).await;
+    execute(service, &table, clean).await;
     assert!(file.exists());
-    let sql = "SELECT n FROM lake.db.t";
-    assert_eq!(query(service, sql).await, rows(&[1]));
-    Ok(())
+    let sql = format!("SELECT n FROM {}", table);
+    assert_eq!(query(service, &sql).await, rows(&[1]));
+    query(service, &format!("DROP TABLE {} PURGE", table)).await;
 }
 
 fn latest_metadata(directory: &Path) -> PathBuf {

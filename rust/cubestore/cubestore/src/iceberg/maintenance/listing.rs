@@ -7,7 +7,7 @@ use iceberg::{Error, ErrorKind, Result};
 use iceberg_storage_opendal::{OpenDalStorage, OpenDalStorageFactory};
 use opendal::layers::{RetryLayer, TimeoutLayer};
 use opendal::services::FsConfig;
-use opendal::{Configurator, Operator};
+use opendal::{Configurator, Metadata, Operator};
 use url::Url;
 
 pub struct ListedFile {
@@ -49,10 +49,7 @@ pub async fn list_files(
         let file = match entry {
             Ok(entry) if entry.metadata().is_file() => Some(Ok(ListedFile {
                 path: format!("{}{}", root, entry.path()),
-                modified_at: entry
-                    .metadata()
-                    .last_modified()
-                    .map(|time| time.into_inner().as_millisecond()),
+                modified_at: time_of(entry.metadata()),
             })),
             Ok(_) => None,
             Err(e) => Some(Err(storage_error(e))),
@@ -60,6 +57,23 @@ pub async fn list_files(
         futures::future::ready(file)
     });
     Ok(files.boxed())
+}
+
+/// When the file at `path` was written, by the clock of the storage.
+pub async fn modified_at(
+    storage: &IcebergStorageFactory,
+    config: &StorageConfig,
+    path: &str,
+) -> Result<Option<i64>> {
+    storage.check(config, path)?;
+    let (operator, root) = open(config, path)?;
+    let metadata = operator.stat(&path[root.len()..]).await;
+    Ok(time_of(&metadata.map_err(storage_error)?))
+}
+
+fn time_of(metadata: &Metadata) -> Option<i64> {
+    let time = metadata.last_modified()?;
+    Some(time.into_inner().as_millisecond())
 }
 
 /// Opens the storage of `location`. Returns the part of `location` that names it, with the slash

@@ -171,10 +171,13 @@ impl Expired {
             needed.insert(path);
         });
         // Those that another commit on a branch replaced just before this one, or that reached the
-        // age of their branch just now.
+        // age of their branch just now. A branch or tag that was removed could be read until then.
+        let refs = serde_json::to_value(before.metadata())?["refs"].take();
+        let heads = refs.as_object().into_iter().flatten();
         let read_since: HashSet<i64> = current_since(before.metadata(), cutoff)
             .map(|snapshot| snapshot.snapshot_id())
             .chain(replaced_on_branches(after.metadata(), cutoff))
+            .chain(heads.filter_map(|(_, head)| head["snapshot-id"].as_i64()))
             .collect();
         let read = expired
             .iter()
@@ -379,6 +382,16 @@ mod tests {
         assert_eq!(metrics[3], ("deleted_manifest_lists_count", 2));
     }
 
+    fn with_metadata(table: &Table, metadata: String) -> Table {
+        Table::builder()
+            .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
+            .identifier(table.identifier().clone())
+            .file_io(table.file_io().clone())
+            .runtime(Runtime::current())
+            .build()
+            .unwrap()
+    }
+
     #[tokio::test]
     async fn snapshots_replaced_during_the_commit() {
         let directory = tempfile::tempdir().unwrap();
@@ -404,6 +417,16 @@ mod tests {
         // The second one was committed after the cutoff, and queries may still read the first.
         assert_eq!(find(0).await, (1, 0));
 
+        // The first one was that of a tag, which was too old and is gone.
+        let first = before.metadata().history()[0].snapshot_id;
+        let mut metadata = serde_json::to_value(before.metadata()).unwrap();
+        metadata["refs"]["old"] =
+            json!({ "snapshot-id": first, "type": "tag", "max-ref-age-ms": 1 });
+        let tagged = with_metadata(&before, metadata.to_string());
+        let (now, others) = (Utc::now().timestamp_millis(), FileSet::default());
+        let found = Expired::find(&tagged, &after, &others, now).await.unwrap();
+        assert_eq!((found.snapshots, found.manifest_lists.len()), (1, 0));
+
         // The metadata of a table that was added can name files of others.
         let current = after.metadata().current_snapshot_id();
         let mut snapshots = before.metadata().snapshots();
@@ -412,14 +435,7 @@ mod tests {
             .unwrap();
         let metadata = serde_json::to_string(before.metadata()).unwrap();
         let metadata = metadata.replace(old.manifest_list(), "file:///others/1.avro");
-        let before = Table::builder()
-            .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
-            .identifier(before.identifier().clone())
-            .file_io(before.file_io().clone())
-            .runtime(Runtime::current())
-            .build()
-            .unwrap();
-        let (now, others) = (Utc::now().timestamp_millis(), FileSet::default());
+        let before = with_metadata(&before, metadata);
         let found = Expired::find(&before, &after, &others, now).await.unwrap();
         assert_eq!((found.snapshots, found.skipped), (1, 1));
         assert!(found.into_paths().is_empty());

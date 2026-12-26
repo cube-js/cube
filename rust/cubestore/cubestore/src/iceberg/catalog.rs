@@ -6,7 +6,7 @@ use crate::metastore::MetaStore;
 use crate::CubeError;
 use async_trait::async_trait;
 use iceberg::io::{FileIOBuilder, StorageConfig, StorageFactory};
-use iceberg::{Catalog, CatalogBuilder, Runtime};
+use iceberg::{Catalog, CatalogBuilder, Runtime, TableIdent};
 use iceberg_catalog_glue::GlueCatalogBuilder;
 use iceberg_catalog_rest::{
     AuthManager, AuthSession, HttpClient, NoopAuthManager, OAuth2Manager, RestCatalogBuilder,
@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use url::Url;
+use uuid::Uuid;
 
 /// Opened catalogs hold access tokens and settings fetched from the catalog service. Both are
 /// refreshed by opening the catalog again after this time.
@@ -238,6 +239,19 @@ fn endpoint_url(name: &str, value: &str) -> Option<String> {
         .then(|| format!("https://{}", value))
 }
 
+fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) -> String {
+    let database = match database {
+        Some(location) => location.trim_end_matches('/').to_string(),
+        None => format!(
+            "{}/{}.db",
+            warehouse.trim_end_matches('/'),
+            table.namespace().to_url_string()
+        ),
+    };
+    let id = Uuid::new_v4().to_simple();
+    format!("{}/{}-{}", database, table.name(), id)
+}
+
 struct OpenCatalog {
     settings: IcebergCatalogSettings,
     opened_at: Instant,
@@ -300,6 +314,30 @@ impl IcebergCatalogs {
     /// with each table.
     pub fn storage_settings(&self, name: &str) -> Option<StorageConfig> {
         self.open.lock().get(name)?.storage.clone()
+    }
+
+    /// A directory of its own for a new table, if the catalog wouldn't choose one. The client of
+    /// Glue takes one that has just the name of the table, where others can have files already.
+    pub async fn new_location(
+        &self,
+        name: &str,
+        catalog: &dyn Catalog,
+        table: &TableIdent,
+    ) -> iceberg::Result<Option<String>> {
+        let warehouse = {
+            let open = self.open.lock();
+            let settings = open.get(name).map(|open| &open.settings);
+            let Some(settings) = settings.filter(|s| s.catalog_type == "glue") else {
+                return Ok(None);
+            };
+            settings.properties.get("warehouse").cloned()
+        };
+        let namespace = catalog.get_namespace(table.namespace()).await?;
+        Ok(Some(glue_location(
+            namespace.properties().get("location").map(String::as_str),
+            &warehouse.unwrap_or_default(),
+            table,
+        )))
     }
 
     async fn open(
@@ -473,6 +511,19 @@ mod tests {
     use crate::queryplanner::test_utils::MetaStoreMock;
     use crate::sql::parser::{CubeStoreParser, Statement};
     use warp::Filter;
+
+    #[test]
+    fn glue_tables_get_their_own_directory() {
+        let table = TableIdent::from_strs(["sales", "orders"]).unwrap();
+        for (database, directory) in [
+            (None, "s3://b/warehouse/sales.db/orders-"),
+            (Some("s3://b/other/"), "s3://b/other/orders-"),
+        ] {
+            let location = || glue_location(database, "s3://b/warehouse/", &table);
+            assert!(location().starts_with(directory), "{}", location());
+            assert_ne!(location(), location());
+        }
+    }
 
     fn parse(options: &str) -> Result<IcebergCatalogSettings, CubeError> {
         let sql = format!("CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES ({options})");

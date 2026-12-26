@@ -256,7 +256,7 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
   if the table isn't in the catalog. If the error says that the location has files already,
   the statement didn't write those files. Delete them only if they are from an earlier
   attempt, and choose another location otherwise. Without `location`, the built-in catalog
-  uses a new directory for each attempt. To delete an old one, look for the
+  and Glue use a new directory for each attempt. To delete an old one, look for the
   [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
