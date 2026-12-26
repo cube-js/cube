@@ -154,12 +154,18 @@ fn check_region(name: &str, value: &str) -> Result<(), CubeError> {
     )))
 }
 
+/// Endpoints that REST catalogs may send as a path on the catalog itself.
+const PATH_ENDPOINTS: &[&str] = &["s3.signer.endpoint", "client.refresh-credentials-endpoint"];
+
 /// The address a client will connect to because of this property. Endpoints may be written
 /// without a scheme, which clients take as `https`.
 fn endpoint_url(name: &str, value: &str) -> Option<String> {
     let is_http = Url::parse(value).is_ok_and(|url| matches!(url.scheme(), "http" | "https"));
     if is_http {
         return Some(value.to_string());
+    }
+    if PATH_ENDPOINTS.contains(&name) {
+        return None;
     }
     ["endpoint", "uri", "url", "host"]
         .iter()
@@ -425,6 +431,13 @@ mod tests {
         check("s3.endpoint", "catalog.example.com:9000").unwrap();
         check("warehouse", "main").unwrap();
         check("scope", "https://storage.azure.com/.default").unwrap();
+        check("s3.signer.endpoint", "v1/aws/s3/sign").unwrap();
+        check("s3.signer.endpoint", "https://other.example.com/sign").unwrap_err();
+        check(
+            "client.refresh-credentials-endpoint",
+            "/v1/namespaces/db/tables/t/credentials",
+        )
+        .unwrap();
         for denied in [
             "http://other.example.com",
             "HTTP://169.254.169.254/",
