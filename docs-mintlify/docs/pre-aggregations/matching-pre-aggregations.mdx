@@ -303,10 +303,9 @@ periods. So the rollup's granularity must divide each of these evenly:
   length: `7 day` needs a `day` rollup even though it spans a week, while
   `1 week` works with a `week` rollup;
 - the period of a `to_date` window: a `day` or `month` rollup serves
-  month-to-date and year-to-date measures, while a `quarter` rollup serves
-  quarter-to-date and year-to-date ones, but not month-to-date ones.
-  A `week` rollup can't serve either, because weeks straddle month and year
-  boundaries.
+  month-to-date, quarter-to-date and year-to-date measures, while a `quarter`
+  rollup serves all of them except month-to-date. A `week` rollup serves none of
+  them, because weeks straddle month, quarter and year boundaries.
 
 Some windows in weeks and quarters need a finer rollup than these rules say. See
 [Limitations](#limitations).
@@ -557,8 +556,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   - The window belongs to a [multi-stage][ref-multi-stage] measure. A `quarter`
     rollup that holds such a measure is never built. Use a `month` rollup.
   - The time dimension defines its `quarter` granularity with `sql`. A `quarter`
-    rollup that holds such a window is never built. Use a `month` rollup: it
-    serves queries by month and year, but not by quarter.
+    rollup that holds such a window is never built. Use a `month` rollup. It
+    serves queries by month and by year if neither granularity is defined with
+    `sql`. It doesn't serve queries by quarter.
   - A `time_shift` moves the measure by an interval that isn't a whole number of
     quarters, such as `1 month` or `4 month`. Use a rollup whose `granularity`
     divides the shift evenly: `month` for `1 month`, `day` for `1 week`.
