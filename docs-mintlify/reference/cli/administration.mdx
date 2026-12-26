@@ -224,9 +224,10 @@ Delete an embed tenant. Needs the Admin role. Stop generating sessions for
 the customer first (see [Delete an embed tenant when a customer
 leaves](/embedding/iframe/embed-tenants#delete-an-embed-tenant)). The name must
 match exactly, in lowercase. Deleting a name that has no tenant also succeeds,
-so check the name first with [List embed
-tenants](/api-reference/embed-tenants/list-embed-tenants): `cube api GET
-/api/v1/embed-tenants`.
+so check the name first. [List embed
+tenants](/api-reference/embed-tenants/list-embed-tenants) finds the embed
+tenants whose name contains the `search` text:
+`cube api GET /api/v1/embed-tenants -q search=acme-corp`.
 
 <Warning>
 
@@ -254,9 +255,9 @@ List an embed tenant's [tenant groups](/embedding/iframe/embed-tenants#groups),
 with their IDs and member counts. Needs the Admin role.
 
 For a name that has no embed tenant, the command lists no groups, so an empty
-list can also mean a mistyped name. Check the name with
+list can also mean a mistyped name. To check the name, search for it with
 [List embed tenants](/api-reference/embed-tenants/list-embed-tenants):
-`cube api GET /api/v1/embed-tenants`.
+`cube api GET /api/v1/embed-tenants -q search=acme-corp`.
 
 ```bash
 cube embed tenant groups acme-corp --first 50
