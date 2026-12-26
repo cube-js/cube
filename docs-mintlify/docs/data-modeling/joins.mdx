@@ -131,15 +131,23 @@ ORDER BY 3 DESC
 
 A many-to-many relationship goes through an associative table. For example, a
 post can have many topics, a topic can belong to many posts, and the
-`post_topics` table holds one row for each pair:
-
-<Frame caption="Many-to-Many Entity Diagram for posts, topics and post_topics">
-  <img src="https://static.cube.dev/docs/data-modeling/joins/61343995.png" alt="Many-to-Many Entity Diagram for posts, topics and post_topics" />
-</Frame>
+`post_topics` table holds one row for each pair.
 
 Model the associative table as a cube, and chain the joins in one direction,
-`posts` → `post_topics` → `topics`. A view then reaches `topics` through
-`post_topics`:
+`posts` → `post_topics` → `topics`:
+
+```mermaid actions={false}
+flowchart LR
+  accTitle: Joins of a many-to-many relationship
+  accDescr: The posts cube joins the post_topics cube as one_to_many on post_id, and the post_topics cube joins the topics cube as many_to_one on topic_id. Both joins go in the same direction, from posts to topics.
+  P["<b>posts</b>"]:::tile
+  PT["<b>post_topics</b><br/><code>post_id</code>, <code>topic_id</code>"]:::tile
+  T["<b>topics</b>"]:::tile
+  P -->|<code>one_to_many</code>| PT
+  PT -->|<code>many_to_one</code>| T
+```
+
+A view then reaches `topics` through `post_topics`:
 
 <CodeGroup>
 
@@ -483,6 +491,22 @@ A _diamond subgraph_ is two or more join paths between the same two cubes. In
 this example, an order has a customer and ships from a warehouse, and each of
 them is in a country. So `orders` reaches `countries` through `customers` and
 through `warehouses`:
+
+```mermaid actions={false}
+flowchart LR
+  accTitle: Two join paths from orders to countries
+  accDescr: The orders cube joins the customers cube and the warehouses cube, and each of them joins the countries cube. All four joins are many_to_one, so orders reaches countries through customers and through warehouses.
+  O["<b>orders</b>"]:::tile
+  C["<b>customers</b>"]:::tile
+  W["<b>warehouses</b>"]:::tile
+  N["<b>countries</b>"]:::tile
+  O --> C
+  O --> W
+  C --> N
+  W --> N
+```
+
+All four joins are `many_to_one`:
 
 <CodeGroup>
 

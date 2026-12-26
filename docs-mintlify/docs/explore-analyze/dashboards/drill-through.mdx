@@ -103,17 +103,17 @@ The target dashboard applies each value it arrives with, in this order:
 
 1. To a placed [filter][ref-filter] on the same field.
 2. To a placed filter on the same cube dimension in another semantic view, when that view includes the dimension once. The filter parameter in the URL is rewritten to that field.
-3. To a filter added to the target's [Dynamic controls][ref-dynamic-controls] widget, when the widget allows filters on that field or, failing that, on the same cube dimension in another semantic view. The added filter shows the value, and the URL carries it as a `dc_` parameter.
+3. To a filter added to the target's [Dynamic controls][ref-dynamic-controls] widget, when the widget allows filters on that field or, failing that, on the same cube dimension in another semantic view. The added filter shows the value. The URL carries the filter as a `dc_` parameter, and the value as the `f_` parameter of the filter's field.
 
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/target-filtered-light.png"
+    src="https://lgo0ecceic.ucarecd.net/131fa853-7511-4513-a447-e7ef2795f027/-/format/auto/-/quality/smart/target-filtered-light.png"
     alt="Order details dashboard opened from a drill-through, with a Users State is us-ca filter added to its dynamic controls"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/drill-through/target-filtered-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/8636671a-172a-4392-ad83-dfd14585538c/-/format/auto/-/quality/smart/target-filtered-dark.png"
     alt="Order details dashboard opened from a drill-through, with a Users State is us-ca filter added to its dynamic controls"
   />
 </Frame>
