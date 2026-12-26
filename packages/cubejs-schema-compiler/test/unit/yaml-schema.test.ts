@@ -532,7 +532,7 @@ cubes:
     const compilers = prepareYamlCompiler(
       `cubes:
       - name: Products
-        sql: select { "string"+123 } as a1, { 123abc } as a2 from tbl
+        sql: select { string+123 } as a1, { abc 123 } as a2 from tbl
         dimensions:
     `
     );
@@ -2534,6 +2534,90 @@ cubes:
       expect(measure.filter.include[0].member).toBe('orders.created_at');
       expect(measure.filter.include[0].operator).toBe('afterDate');
       expect(measure.filter.include[0].values).toEqual(['2024-01-01']);
+    });
+  });
+
+  describe('Braces in raw SQL', () => {
+    const generatedSql = async (cubeSql: string) => {
+      const compilers = prepareYamlCompiler(
+        `cubes:
+  - name: orders
+    sql: |
+${cubeSql.split('\n').map(line => `      ${line}`).join('\n')}
+    dimensions:
+      - name: state
+        sql: STATE
+        type: string
+        primary_key: true
+`
+      );
+
+      await compilers.compiler.compile();
+
+      return new PostgresQuery(compilers, { dimensions: ['orders.state'] }).buildSqlAndParams()[0];
+    };
+
+    it('keeps regex quantifiers', async () => {
+      const sql = `SELECT REGEXP_SUBSTR('CA', '^[A-Z]{2}$') AS STATE`;
+
+      expect(await generatedSql(sql)).toContain(sql);
+    });
+
+    it('keeps braces inside a SQL comment', async () => {
+      const comment = '-- comment with json-ish braces: {"value": ..., "value_type": ...}';
+
+      expect(await generatedSql(`${comment}\nSELECT 'CA' AS STATE`)).toContain(comment);
+    });
+
+    it('keeps braces inside a JSON string literal', async () => {
+      const sql = `SELECT '{"value": 1}' AS RAW_JSON, '{"a": {"b": []}, "c": {}}' AS STATE`;
+
+      expect(await generatedSql(sql)).toContain(sql);
+    });
+
+    it('keeps other braces that do not start with a name', async () => {
+      const sql = `SELECT '{2,} {1,3} {,3} {} { 2 }' AS STATE, '{1,2,3}'::int[] AS ids`;
+
+      expect(await generatedSql(sql)).toContain(sql);
+    });
+
+    it('still resolves member references next to and inside literal braces', async () => {
+      const sql = await generatedSql(
+        `SELECT '{"cube": "{CUBE}", "code": "^{2}$"}' AS STATE, '{"id": "' || {CUBE}.id || '"}' AS ID, '{ orders }' AS NAME`
+      );
+
+      expect(sql).toContain(
+        `SELECT '{"cube": ""orders"", "code": "^{2}$"}' AS STATE, '{"id": "' || "orders".id || '"}' AS ID, '"orders"' AS NAME`
+      );
+    });
+
+    it('keeps backslash escaped braces', async () => {
+      expect(await generatedSql(`SELECT '\\{2\\} \\{CUBE\\} \\{"a": 1\\}' AS STATE`))
+        .toContain(`SELECT '{2} {CUBE} {"a": 1}' AS STATE`);
+    });
+
+    it('keeps literal braces in an f-string nested in FILTER_PARAMS', async () => {
+      const compilers = prepareYamlCompiler(
+        `cubes:
+  - name: orders
+    sql: >
+      SELECT 'CA' AS STATE WHERE {FILTER_PARAMS.orders.state.filter(lambda x: f"state ~ '^[A-Z]{2}\\{3\\}$' AND state = {x}")}
+    dimensions:
+      - name: state
+        sql: STATE
+        type: string
+        primary_key: true
+`
+      );
+
+      await compilers.compiler.compile();
+
+      const [filtered] = new PostgresQuery(compilers, {
+        dimensions: ['orders.state'],
+        filters: [{ member: 'orders.state', operator: 'equals', values: ['CA'] }],
+      }).buildSqlAndParams();
+
+      expect(filtered).toContain(`state ~ '^[A-Z]{2}{3}$' AND state = $1`);
     });
   });
 });
