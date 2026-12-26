@@ -16,7 +16,7 @@ reference][ref-schema-ref-preaggs] lists every parameter.
 
 When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
 the data source. In rollup-only mode, Cube answers queries only from
-pre-aggregations, with one exception described below. Use it to keep end
+pre-aggregations, with the exceptions described below. Use it to keep end
 users' queries off your data warehouse, for example to suspend the warehouse
 between pre-aggregation builds.
 
@@ -51,6 +51,11 @@ A query to a rollup with
 can still run on the data source, for example when it reads outside the build
 range. The option's entry lists every case. Leave the option off if you suspend
 the warehouse.
+
+A `rollup_lambda` with
+[`union_with_source_data`](/reference/data-modeling/pre-aggregations#union_with_source_data)
+reads its most recent rows from the data source at query time. Leave it off if
+you suspend the warehouse.
 
 Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
 in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in

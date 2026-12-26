@@ -41,20 +41,30 @@ requests each cache type served over time.
 Even when pre-aggregations match all your queries, a new or malformed query can
 still reach the data source. In the [rollup-only mode][ref-rollup-only-mode], Cube
 rejects every query that no pre-aggregation matches, with the
-`No pre-aggregation table has been built for this query yet` error. When a matching
-pre-aggregation isn't built yet, an instance that builds pre-aggregations, such as one
-in development mode, builds it first and then serves the query. In production, a
-[refresh worker][ref-deploy-refresh-wrkr] keeps building and refreshing
-pre-aggregations in the background. In Cube Core, [run one][ref-prod-refresh-wrkr]: without it, nothing
-builds pre-aggregations in production, and every query fails.
+`No pre-aggregation table has been built for this query yet` error.
 
-Streamed [SQL API][ref-sql-api-streaming] queries fail too, unless a pre-aggregation
+Some queries still reach the data source in this mode. To keep them off it:
+
+- **Store pre-aggregations in Cube Store.** Each query that a pre-aggregation
+  stored in the data source serves runs there.
+- **Leave [`fallback_to_source_outside_build_range`][ref-fallback] off.** A query
+  to a rollup with that option can still run on the data source, for example when
+  it reads outside the build range. The option's entry lists every case.
+- **Leave [`union_with_source_data`][ref-union-source] off.** A lambda
+  pre-aggregation with that option reads its most recent rows from the data source
+  at query time.
+
+When a matching pre-aggregation isn't built yet, an instance that builds
+pre-aggregations, such as one in development mode, builds it first and then serves
+the query. On an API instance, the query fails until a [refresh
+worker][ref-deploy-refresh-wrkr] builds it. In Cube Core, [run
+one][ref-prod-refresh-wrkr]: without it, nothing builds pre-aggregations in
+production, and every query fails.
+
+In this mode, streamed [SQL API][ref-sql-api-streaming] queries fail unless a pre-aggregation
 stored in the data source serves them: a streamed query can't read pre-aggregations
-in Cube Store.
-
-With the mode on, leave [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
-off: a query to a rollup with that option still runs on the data source, such as
-when it reads outside the build range.
+in Cube Store. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode] for which
+queries are streamed.
 
 Turn the mode on only when Query History shows no **No cache** requests that
 your users rely on: once it's on, those queries fail.
@@ -74,11 +84,22 @@ pre-aggregations once a day, after the load. Set the cadence with the `every`
 parameter of the [refresh key][ref-pre-agg-refresh-key], as an interval such as
 `1 day` or as a CRON string with a time zone:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 refresh_key:
   every: "0 6 * * *"
   timezone: America/New_York
 ```
+
+```javascript title="JavaScript"
+refresh_key: {
+  every: `0 6 * * *`,
+  timezone: `America/New_York`
+}
+```
+
+</CodeGroup>
 
 A refresh key with only `every` doesn't query your data source to decide when to
 refresh. A refresh key with `sql` runs its query on your data source at each check.
@@ -187,28 +208,8 @@ cube(`orders`, {
 </CodeGroup>
 
 An incremental refresh key with `every` doesn't query your data source to decide
-when to refresh either. At each refresh, Cube rebuilds the partitions inside the
-update window. To find the time range to split into partitions, it also runs `MIN`
-and `MAX` over the time dimension on your data source, which can scan the whole
-column of a large table. To avoid that scan, set [`build_range_start` and
-`build_range_end`][ref-build-range] to queries that don't read the table, such as
-`SELECT CURRENT_DATE - INTERVAL '2 year'` and `SELECT CURRENT_DATE + INTERVAL '1 day'`.
-With daily partitions, keep the range under about 2.5 years: more than 1,000
-partitions can run Cube out of memory (see
-[`partition_granularity`](/reference/data-modeling/pre-aggregations#partition_granularity)).
-
-Cube doesn't build partitions outside that range, and a query reads no data
-there. Outside rollup-only mode, you can run such queries on your data source
-instead: set
-[`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range).
-With the option on, a query for `this month` reaches past `CURRENT_DATE +
-INTERVAL '1 day'` on every day except the last of the month, so it runs on your
-data source. To avoid that, end the range after the end of the longest current
-period your queries use, as the
-[option's entry](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
-shows. Cube then builds a partition for each period up to that end and rebuilds
-the future ones at every refresh. With `partition_granularity: day` and the daily
-refresh above, that is up to about 30 extra queries to your data source a day.
+when to refresh either. At each refresh, Cube rebuilds only the partitions inside
+the update window.
 
 In Cube, you can see each partition, when it was built, and its size on the
 [Pre-Aggregations][ref-pre-aggs-page] page:
@@ -218,16 +219,63 @@ In Cube, you can see each partition, when it was built, and its size on the
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/pre-aggregations/partitions-multiple-dark.png" alt="Partitions tab of a pre-aggregation partitioned by year, with each partition build time and size" />
 </Frame>
 
+## Set the build range without scanning the table
+
+To find the time range to split into partitions, Cube runs `MIN` and `MAX` over
+the time dimension on your data source at each refresh. On a large table, that can
+scan the whole column. To avoid the scan, set [`build_range_start` and
+`build_range_end`][ref-build-range] in the pre-aggregation to queries that don't
+read the table:
+
+<CodeGroup>
+
+```yaml title="YAML"
+build_range_start:
+  sql: SELECT CURRENT_DATE - INTERVAL '2 year'
+build_range_end:
+  sql: SELECT CURRENT_DATE + INTERVAL '1 day'
+```
+
+```javascript title="JavaScript"
+build_range_start: {
+  sql: `SELECT CURRENT_DATE - INTERVAL '2 year'`
+},
+build_range_end: {
+  sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
+}
+```
+
+</CodeGroup>
+
+With daily partitions, keep the range under about 2.5 years: more than 1,000
+partitions can run Cube out of memory (see
+[`partition_granularity`][ref-partition-granularity]).
+
+Cube builds no partitions outside the build range. A query returns no rows for
+the dates outside it, without an error. To run such queries on your data source
+instead, set [`fallback_to_source_outside_build_range`][ref-fallback] to `true`.
+In rollup-only mode, leave it off, as [above](#keep-unmatched-queries-off-the-data-source).
+
+With the option on and the range above, which ends tomorrow, a `this month` query
+runs on your data source too, on every day but the last of the month. To keep it on the
+pre-aggregation, end the range after the end of this month, as the [option's
+entry][ref-fallback] shows. Cube then rebuilds every future partition at each
+refresh, and each rebuild queries your data source. With daily partitions and a
+daily refresh, that's up to about 30 extra queries a day.
 
 [ref-config-data-sources]: /admin/connect-to-data/data-sources
 [ref-pre-aggs]: /docs/pre-aggregations
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-fallback]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
+[ref-union-source]: /reference/data-modeling/pre-aggregations#union_with_source_data
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-query-history]: /admin/monitoring/query-history#exploring-queries
 [ref-cache-type]: /docs/pre-aggregations#cache-type
 [ref-performance-cache-type]: /admin/monitoring/performance#cache-type
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
+[ref-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
 [ref-deploy-refresh-wrkr]: /cube-core/architecture#refresh-worker
 [ref-prod-refresh-wrkr]: /cube-core/deployment#set-up-refresh-worker
 [ref-env-rollup-only]: /reference/configuration/environment-variables#cubejs_rollup_only
