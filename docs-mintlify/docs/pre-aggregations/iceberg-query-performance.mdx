@@ -135,7 +135,7 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
 When a query joins three or more tables with inner joins on equal columns, Cube Store
 also picks the order of these joins. It starts with those that it estimates to leave the
 fewest rows, such as a join with the products of a single brand. So you can list the
-tables of these joins in any order, with [one exception][ref-join-reordering]. Cube Store
+tables of these joins in any order, with [some exceptions][ref-join-reordering]. Cube Store
 doesn't move inner joins into or out of a `LEFT`, `RIGHT` or `FULL` join. If an inner join
 drops many rows and the result stays the same, write it before the outer join.
 
