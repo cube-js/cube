@@ -1,6 +1,6 @@
 const { Pool } = require('vertica-nodejs');
 const { BaseDriver } = require('@cubejs-backend/query-orchestrator');
-const { getEnv } = require('@cubejs-backend/shared');
+const { getEnv, assertDataSource } = require('@cubejs-backend/shared');
 const VerticaQuery = require('./VerticaQuery');
 
 const defaultGenericType = 'text';
@@ -19,18 +19,33 @@ const connectListener = async (client) => {
 };
 
 class VerticaDriver extends BaseDriver {
-  constructor(config) {
+  constructor(config = {}) {
     super();
+
+    const dataSource = config.dataSource || assertDataSource('default');
+    const preAggregations = config.preAggregations || false;
+    const host = config.host || getEnv('dbHost', { dataSource, preAggregations });
+    // vertica-nodejs ignores `tls_mode` once `tls_config` is set, so leave TLS
+    // to `V_TLS_MODE` or a connection string when they may turn TLS on:
+    // otherwise `CUBEJS_DB_SSL` alone could silently drop the certificate
+    // verification they ask for.
+    const tlsMode = config.tls_mode || process.env.V_TLS_MODE;
+    const ssl = (tlsMode && tlsMode !== 'disable') || config.connectionString
+      ? undefined
+      : this.getSslOptions(dataSource, preAggregations);
+
     this.pool = new Pool({
       max:
-        process.env.CUBEJS_DB_MAX_POOL && parseInt(process.env.CUBEJS_DB_MAX_POOL, 10) ||
+        getEnv('dbMaxPoolSize', { dataSource, preAggregations }) ||
         config.maxPoolSize || 8,
-      host: process.env.CUBEJS_DB_HOST,
-      database: process.env.CUBEJS_DB_NAME,
-      port: process.env.CUBEJS_DB_PORT,
-      user: process.env.CUBEJS_DB_USER,
-      password: process.env.CUBEJS_DB_PASS,
-      ssl: this.getSslOptions(),
+      host,
+      database: getEnv('dbName', { dataSource, preAggregations }),
+      port: getEnv('dbPort', { dataSource, preAggregations }),
+      user: getEnv('dbUser', { dataSource, preAggregations }),
+      password: getEnv('dbPass', { dataSource, preAggregations }),
+      // vertica-nodejs ignores `ssl` and passes `tls_config` to `tls.connect()`
+      // as is. `host` lets it verify the certificate against the server's name.
+      ...(ssl ? { tls_config: { host, ...ssl } } : {}),
       ...config,
     });
 
@@ -55,7 +70,7 @@ class VerticaDriver extends BaseDriver {
   }
 
   async release() {
-    this.pool.end();
+    return this.pool.end();
   }
 
   informationSchemaQuery() {
