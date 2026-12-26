@@ -214,16 +214,18 @@ server][ref-mcp-server] and the [Chat API][ref-chat-api].
    sees it if any of their roles does. Admins always see it.
 
 The chat is then hidden everywhere in Cube, such as on the home page, in the
-sidebar and in Explore, workbooks, dashboards and the IDE. The rest of the role's
-access stays the same. A link to an existing chat opens it read-only.
+sidebar and in Explore, workbooks, dashboards and the IDE. A link to an existing
+chat opens it read-only.
 
 Nothing changes in [embedded dashboards and chats][ref-embedding] or in the Excel
 and Google Sheets add-ins. The agent also keeps [answering in
 Slack][ref-slack-agent], where **View in Cube** opens the chat read-only.
 
-This permission only hides the chat and isn't a security control. To stop a role
-from using AI, uncheck **Access AI agents**, **Full access** and **Manage
-deployments (account-wide)**: each of them lets its users reach the agent.
+This permission only hides the chat and isn't a security control. To stop the
+role's users from reaching the agent at all, uncheck **Access AI agents**, **Full
+access** and **Manage deployments (account-wide)**: any one of them gives access
+to the agent. Check the users' other roles too, because the built-in roles also
+grant it.
 
 #### Email permissions
 

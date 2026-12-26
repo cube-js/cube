@@ -58,9 +58,10 @@ grant: `view`, `explore` or `develop`.
   Cube](/admin/users-and-permissions/custom-roles#console-access). Leave it out
   for a role whose holders should reach Cube only through the API, such as a
   service account's.
-- `UIChatUse` shows them the AI chat in Cube. It needs `DeploymentAgentRead` on
-  the deployment. Leave it out to give the role [AI without the chat in
-  Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube).
+- `UIChatUse` shows them the AI chat in Cube, together with
+  `DeploymentAgentRead` on the deployment. To give the role [AI without the chat
+  in Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube),
+  leave out `UIChatUse` and keep `DeploymentAgentRead`.
 
 `--deployment` and `--action` build one `Deployment` policy together, so each
 needs the other: neither has a default, because a guessed one would grant
