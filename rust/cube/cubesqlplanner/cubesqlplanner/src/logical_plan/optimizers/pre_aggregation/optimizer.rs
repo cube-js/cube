@@ -13,7 +13,7 @@ use crate::planner::filter::{FilterOp, RollingScanBand};
 use crate::planner::join_hints::JoinHints;
 use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGroups};
 use crate::planner::planners::multi_stage::TimeShiftState;
-use crate::planner::planners::{CommonUtils, JoinTreeBuilder};
+use crate::planner::planners::CommonUtils;
 use crate::planner::state::State;
 use crate::planner::symbols::MeasureTimeShifts;
 use crate::planner::time_dimension::{QueryDateTime, QueryDateTimeHelper};
@@ -962,7 +962,7 @@ impl PreAggregationOptimizer {
         // join root, so its own join could differ from the rollup's.
         let query_groups = if self.requested_by_id
             && match_state == MatchState::Full
-            && self.is_built_from_own_root(pre_aggregation)?
+            && self.is_built_over_own_join(pre_aggregation)?
         {
             pre_aggregation.multi_fact_join_groups.clone()
         } else {
@@ -1278,12 +1278,12 @@ impl PreAggregationOptimizer {
         MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
     }
 
-    /// Whether the SQL that builds the rollup selects from the cube its join groups
-    /// are rooted at. That SQL is planned from the references the way
+    /// Whether the SQL that builds the rollup reaches every member's cube the way
+    /// its join groups do. That SQL is planned from the references the way
     /// `rollupPreAggregationQuery` lists them: by kind, sorted by name, those with
-    /// an explicit join path first. A rollup built from another root holds other
+    /// an explicit join path first. A rollup built over another join holds other
     /// rows than the queries matching it expect, so it must not be refreshed.
-    fn is_built_from_own_root(
+    fn is_built_over_own_join(
         &self,
         pre_aggregation: &CompiledPreAggregation,
     ) -> Result<bool, CubeError> {
@@ -1314,23 +1314,28 @@ impl PreAggregationOptimizer {
         for member in with_path.iter().chain(bare.iter()) {
             hints.extend(&collect_join_hints(member)?);
         }
-        if hints.is_empty() {
-            return Ok(false);
-        }
-        let join_tree_builder = JoinTreeBuilder::new(self.query_tools.clone());
-        let Some((_, build_tree)) = self
-            .query_tools
-            .join_tree_cache()
-            .get_or_try_build(&hints, || join_tree_builder.try_build_for_hints(&hints))?
+        let build_hints = MeasuresJoinHints::builder(&hints).build(&pre_aggregation.measures)?;
+        let Ok(build_groups) =
+            MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), build_hints)?
         else {
             return Ok(false);
         };
-        let build_root = build_tree.root().cube_id();
-        Ok(pre_aggregation
-            .multi_fact_join_groups
-            .groups()
+
+        let own_groups = &pre_aggregation.multi_fact_join_groups;
+        let same_dimension_paths = pre_aggregation
+            .dimensions
             .iter()
-            .all(|(tree, _)| tree.root().cube_id() == build_root))
+            .chain(pre_aggregation.time_dimensions.iter())
+            .chain(pre_aggregation.segments.iter())
+            .all(|member| {
+                own_groups.resolve_join_path_for_dimension(member)
+                    == build_groups.resolve_join_path_for_dimension(member)
+            });
+        let same_measure_paths = pre_aggregation.measures.iter().all(|measure| {
+            own_groups.resolve_join_path_for_measure(measure)
+                == build_groups.resolve_join_path_for_measure(measure)
+        });
+        Ok(same_dimension_paths && same_measure_paths)
     }
 
     fn are_join_paths_matching(

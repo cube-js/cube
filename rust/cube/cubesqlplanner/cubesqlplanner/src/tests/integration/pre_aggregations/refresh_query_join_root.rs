@@ -1,7 +1,7 @@
 //! The refresh worker asks for a rollup by id, listing its members sorted by
 //! name. Where cubes join each other both ways the order picks the join root,
 //! and a rollup has to match its own refresh query whichever root that gives,
-//! as long as the SQL that builds it has the root its queries expect.
+//! as long as the SQL that builds it joins cubes the way its queries expect.
 
 use crate::test_fixtures::cube_bridge::MockSchema;
 use crate::test_fixtures::test_utils::TestContext;
@@ -22,9 +22,11 @@ const SORTED_MEMBERS: &str = indoc! {"
 "};
 
 fn used_names(query: &str) -> Result<Vec<String>, CubeError> {
-    let ctx = TestContext::new(MockSchema::from_yaml_file(
-        "common/bidirectional_join_rollup.yaml",
-    ))?;
+    used_names_in("common/bidirectional_join_rollup.yaml", query)
+}
+
+fn used_names_in(schema: &str, query: &str) -> Result<Vec<String>, CubeError> {
+    let ctx = TestContext::new(MockSchema::from_yaml_file(schema))?;
     let (_, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
     Ok(pre_aggrs
         .iter()
@@ -62,6 +64,24 @@ fn test_rollup_built_from_another_root_is_not_refreshed() -> Result<(), CubeErro
     "};
 
     assert!(used_names(query)?.is_empty());
+
+    Ok(())
+}
+
+// Same root, but built with `regions` joined through `buyers`, while queries
+// match it as if it was joined through `stores`.
+#[test]
+fn test_rollup_built_over_another_path_is_not_refreshed() -> Result<(), CubeError> {
+    let query = indoc! {"
+        measures:
+          - sales.amount
+        dimensions:
+          - sales.buyers.regions.code
+          - sales.stores.regions.name
+        pre_aggregation_id: sales.by_region
+    "};
+
+    assert!(used_names_in("common/diamond_join_rollup.yaml", query)?.is_empty());
 
     Ok(())
 }
