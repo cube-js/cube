@@ -362,7 +362,7 @@ behind, and a later insert can write another file with the same number.
 | --- | --- |
 | `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
 | `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
-| `warehouse` | Warehouse to use. Required for `cubestore`, `glue` and `s3tables`. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
+| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
@@ -376,7 +376,7 @@ behind, and a later insert can write another file with the same number.
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
-| `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Without it, Cube Store names no user, and takes locks as `cubestore` |
+| `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Cube Store also takes locks as this user, and records it as the owner of the tables it creates or adds. Without the option, Cube Store names no user when it connects, and uses `cubestore` for locks and as the owner |
 | `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
 | `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered` |
 
@@ -384,8 +384,8 @@ behind, and a later insert can write another file with the same number.
 
 | Option | Description |
 | --- | --- |
-| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
-| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source, then the credentials the catalog sends, then those of its environment |
+| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without either option, Cube Store uses the credentials the catalog sends, then those of its environment |
 | `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 

@@ -1246,6 +1246,22 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             futures::future::try_join_all(inserts).await?;
             let count = "SELECT count(*) FROM hive.sales.free";
             assert_eq!(query(service, count).await, rows(&[5]));
+
+            // A source can turn the locks off, and a table can turn them on again.
+            let source = format!(
+                "CREATE SOURCE OR UPDATE hive_free AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}', \"iceberg.engine.hive.lock-enabled\" = 'false')",
+                uri,
+                warehouse.path().display()
+            );
+            service.exec_query(&source).await?;
+            let before = server.unlocked_changes();
+            query(service, "INSERT INTO hive_free.sales.kept VALUES (6)").await;
+            assert_eq!(server.unlocked_changes(), before + 1);
+            let with_locks = "WITH (\"engine.hive.lock-enabled\" = 'true')";
+            let create = format!("CREATE TABLE hive_free.sales.locked (id bigint) {with_locks}");
+            service.exec_query(&create).await?;
+            query(service, "INSERT INTO hive_free.sales.locked VALUES (1)").await;
+            assert_eq!(server.unlocked_changes(), before + 1);
         } else {
             let message = query_error(service, insert).await;
             assert!(message.contains("without a lock"), "{}", message);
