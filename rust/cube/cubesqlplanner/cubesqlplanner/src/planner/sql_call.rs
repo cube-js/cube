@@ -478,6 +478,11 @@ impl SqlCall {
                 let mut found_closing = false;
 
                 while let Some(&next_ch) = chars.peek() {
+                    // Another `{` means this one is text of the template, such as
+                    // the opening brace of JSON. Leave the new one for the next turn
+                    if next_ch == '{' {
+                        break;
+                    }
                     chars.next();
                     if next_ch == '}' {
                         found_closing = true;
@@ -936,6 +941,21 @@ mod tests {
                 SqlCallReference::Unresolved(rendered) => format!("unresolved:{}", rendered),
             })
             .collect()
+    }
+
+    #[test]
+    fn substitute_template_keeps_braces_around_placeholders() {
+        let deps = vec!["orders".to_string()];
+        let substitute = |template: &str| {
+            SqlCall::substitute_template(template, &deps, &[], &[], &[], &[]).unwrap()
+        };
+
+        assert_eq!(
+            substitute(r#"'{"id": "' || {arg:0}.id || '"}'"#),
+            r#"'{"id": "' || orders.id || '"}'"#
+        );
+        assert_eq!(substitute("{ {arg:0} } {{arg:0}}"), "{ orders } {orders}");
+        assert_eq!(substitute("{2} {a {arg:0}"), "{2} {a orders");
     }
 
     #[test]
