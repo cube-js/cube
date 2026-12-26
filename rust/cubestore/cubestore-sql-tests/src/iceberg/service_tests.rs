@@ -127,8 +127,14 @@ async fn sorts_of_cube_store_tables_spill() {
 #[tokio::test]
 async fn queries_of_cube_store_tables_fail_at_the_limit() {
     // The first query sorts when it merges the partitions, the second one in every partition.
-    for sql in [SORT, "SELECT text FROM foo.wide ORDER BY text LIMIT 100000"] {
-        sort_with_limit("query_memory_limit_fail", 1 << 20, sql, |sorted| {
+    for (name, sql) in [
+        ("query_memory_limit_fail", SORT),
+        (
+            "query_memory_limit_fail_topk",
+            "SELECT text FROM foo.wide ORDER BY text LIMIT 100000",
+        ),
+    ] {
+        sort_with_limit(name, 1 << 20, sql, |sorted| {
             let message = sorted.unwrap_err().message;
             assert!(
                 message.contains("CUBESTORE_QUERY_MEMORY_LIMIT"),
