@@ -50,7 +50,9 @@ dimension. Its value is a JSON object:
 | `type` | The condition, from the [table below](#conditions). |
 | `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [whole-period range](#ranges). |
 | `caseSensitive` | For substring conditions. `true` matches case. Defaults to `false`. |
-| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, a measure checked in its [**Viewers can rank by**][ref-top-n] applies. On that filter, any other measure is ignored, and so is a missing `rankMeasure`: the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. Without `rankMeasure`, that filter ranks by the view's first measure. |
+| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, a measure checked in its [**Viewers can rank by**][ref-top-n] applies. On that filter, any other measure is ignored, and so is a missing `rankMeasure`: the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. Without `rankMeasure` or `rankViewMeasure`, that filter ranks by the view's first measure. |
+| `rankViewMeasure` | For `top_n` and `bottom_n`. A measure of [another view][ref-rank-other-view] to rank by, with its view prefix, such as `orders.count`. It applies when the filter is set to rank by that measure, or is set to a condition other than `top` or `bottom`. Otherwise the filter keeps the measure it's set to rank by. Beside a `rankMeasure`, it's ignored, and `rankMeasure` decides. |
+| `grain` | For `top_n`, `bottom_n`, `first_n` and `last_n` on a time dimension. The period to rank: `day`, `week`, `month`, `quarter` or `year`. Without it, the filter ranks whole days. |
 
 Without `type`, each filter keeps its own condition.
 `f_orders.status={"value":"shipped"}` gives `is shipped` on a filter set to
@@ -71,6 +73,7 @@ type][ref-operators]:
 | `contains`, `starts with`, `ends with` and their `not` forms | `contains`, `starts_with`, `ends_with`, `not_contains`, `not_starts_with`, `not_ends_with` |
 | `is null`, `is not null`, `is empty`, `is not empty` | `is_null`, `is_not_null`, `is_empty`, `is_not_empty`. These take no `value`. |
 | [`top`, `bottom`][ref-top-n] | `top_n`, `bottom_n`. The `value` is the number of values to keep, such as `10`. |
+| [`first`, `last`][ref-first-n] | `first_n`, `last_n`. The `value` is the number of values to keep, such as `10`. A link can also set them on a time filter, though its menu doesn't offer them, unless the filter limits its [**Allowed operators**][ref-allowed-operators]. |
 
 The dashboard [ignores](#why-a-link-value-is-ignored) a parameter with any
 other `type`.
@@ -78,6 +81,24 @@ other `type`.
 On a **Boolean** dimension, `is true` and `is false` are both `equals`, with
 `value` set to the string `"true"` or `"false"`:
 `f_orders.is_paid={"value":"true"}`.
+
+### Top, bottom, first and last
+
+The `value` of `top_n`, `bottom_n`, `first_n` and `last_n` is a whole number of
+at least 1. The rest of the ranking goes in `rankMeasure`, `rankViewMeasure` and
+`grain`, next to `type`. This link keeps the 3 months with the highest
+**Count**:
+
+```text
+f_orders.created_at={"type":"top_n","value":3,"grain":"month","rankMeasure":"count"}
+```
+
+On a **City** filter that isn't set to `top` or `bottom`, this one keeps the 3
+cities with the highest **Count** of the `orders` view:
+
+```text
+f_users.city={"type":"top_n","value":3,"rankViewMeasure":"orders.count"}
+```
 
 ### Relative dates
 
@@ -251,13 +272,12 @@ Agent][ref-dashboard-agent] clear a control the same way.
 A link carries what viewers picked, and nothing that the dashboard gives
 everyone:
 
-- **Defaults stay out.** A static default, a [default
-  granularity][ref-default-granularity] or a default [resolved from the
-  data][ref-defaults-from-data] isn't in the link. Everyone gets these from the
-  dashboard, and the link stays right after the defaults change. Switching
-  tabs is the exception: it can put a tab filter's default in the link, as
-  [Filters on one field in different tabs](#filters-on-one-field-in-different-tabs)
-  describes.
+- **Defaults stay out.** A static default, such as `top` · **1 by Count**, or a
+  [default granularity][ref-default-granularity] isn't in the link. Everyone
+  gets these from the dashboard, and the link stays right after the defaults
+  change. Switching tabs is the exception: it can put a tab filter's default in
+  the link, as [Filters on one field in different
+  tabs](#filters-on-one-field-in-different-tabs) describes.
 - **User attribute values stay out.** A value from a [user
   attribute][ref-user-attribute-default] isn't in the link, whether it set a
   filter or a switcher directly or through a [parent
@@ -406,8 +426,7 @@ whose condition takes no value, such as `is null`, is the exception: see
 link records `{"value":[]}`.
 
 Resetting a value that several filters share removes the field from the link.
-Each of those filters goes back to the value it opens on for that viewer: its
-published value, or the value its default resolves from the data.
+Each of those filters goes back to the value it opens on for that viewer.
 
 In the [dashboard builder][ref-workbooks], each filter on a field changes on
 its own. An `f_` you open the builder with
@@ -466,15 +485,16 @@ With filters in tabs:
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-default-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#default-granularity
-[ref-defaults-from-data]: /docs/explore-analyze/dashboards/widgets/filters#defaults-resolved-from-the-data
 [ref-drill-through-landing]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-embed-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-filters]: /docs/explore-analyze/dashboards/widgets/filters
+[ref-first-n]: /docs/explore-analyze/dashboards/widgets/filters#first-n-and-last-n
 [ref-operators]: /docs/explore-analyze/dashboards/widgets/filters#operators-by-dimension-type
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
 [ref-parent-children]: /docs/explore-analyze/dashboards/widgets/parent-controls#children
 [ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-rank-other-view]: /docs/explore-analyze/dashboards/widgets/filters#rank-by-a-measure-of-another-view
 [ref-relative-date-values]: /reference/data-modeling/view#default_ui_filters
 [ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
