@@ -1,6 +1,6 @@
 use datafusion::arrow::datatypes::Schema;
 use datafusion::common::stats::Precision;
-use datafusion::common::Statistics;
+use datafusion::common::{ColumnStatistics, Statistics};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::physical_plan::Partitioning;
 use futures::StreamExt;
@@ -31,6 +31,8 @@ pub struct IcebergSplits {
     groups: Vec<Vec<FileScanTask>>,
     files: usize,
     num_rows: Precision<usize>,
+    /// For the planner. Not sent to workers.
+    columns: Vec<ColumnStatistics>,
 }
 
 impl IcebergSplits {
@@ -56,7 +58,14 @@ impl IcebergSplits {
             groups: assign_to_partitions(splits, partitions),
             files: num_files,
             num_rows,
+            columns: Vec::new(),
         })
+    }
+
+    /// Adds what is known about the columns that the scan reads.
+    pub fn with_columns(mut self, columns: Vec<ColumnStatistics>) -> Self {
+        self.columns = columns;
+        self
     }
 
     /// Splits that were assigned to partitions before.
@@ -72,6 +81,7 @@ impl IcebergSplits {
             groups,
             files,
             num_rows,
+            columns: Vec::new(),
         }
     }
 
@@ -81,6 +91,11 @@ impl IcebergSplits {
 
     pub fn len(&self) -> usize {
         self.groups.iter().map(|g| g.len()).sum()
+    }
+
+    /// Rows of the files, if they are known.
+    pub fn num_rows(&self) -> Option<usize> {
+        self.num_rows.get_value().copied()
     }
 
     pub fn total_size(&self) -> u64 {
@@ -284,7 +299,18 @@ impl FileScanTaskProvider for IcebergSplits {
                 None => Precision::Absent,
             },
         };
-        Ok(Statistics::new_unknown(schema).with_num_rows(num_rows))
+        let mut statistics = Statistics::new_unknown(schema).with_num_rows(num_rows);
+        if partition.is_none() && self.columns.len() == schema.fields().len() {
+            let sizes = self
+                .columns
+                .iter()
+                .map(|c| c.byte_size.get_value().copied());
+            if let Some(size) = sizes.sum::<Option<usize>>() {
+                statistics.total_byte_size = Precision::Inexact(size);
+            }
+            statistics.column_statistics = self.columns.clone();
+        }
+        Ok(statistics)
     }
 
     fn fmt_as(&self, f: &mut Formatter) -> std::fmt::Result {

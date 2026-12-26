@@ -416,6 +416,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_snapshots", iceberg_snapshots),
         t("iceberg_names", iceberg_names),
         t("iceberg_sources", iceberg_sources),
+        t("iceberg_statistics", iceberg_statistics),
         t("iceberg_spilling", iceberg_spilling),
         t("iceberg_insert", iceberg_insert),
         t("iceberg_create_table_as", iceberg_create_table_as),
@@ -476,6 +477,7 @@ lazy_static::lazy_static! {
         "iceberg_select",
         "iceberg_snapshots",
         "iceberg_sources",
+        "iceberg_statistics",
         "iceberg_spilling",
         "iceberg_types",
 

@@ -2333,6 +2333,12 @@ impl Config {
                         None,
                         Some(1),
                     ),
+                    broadcast_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_BROADCAST_SIZE",
+                        32 << 20,
+                        None,
+                        None,
+                    ),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -2656,6 +2662,7 @@ impl Config {
                     max_spill_size: 10 << 30,
                     target_partitions: 4,
                     task_size: 1,
+                    broadcast_size: 1 << 20,
                 },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,

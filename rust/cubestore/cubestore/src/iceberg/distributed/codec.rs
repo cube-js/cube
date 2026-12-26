@@ -1,3 +1,4 @@
+use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{share_schema, IcebergSplits};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::write::{PartitionValuesExec, WriteInputExec};
@@ -51,6 +52,7 @@ enum Step {
     Write(WriteStep),
     PartitionValues(PartitionStep),
     WriteInput(WriteInputStep),
+    SpillingJoin,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -202,7 +204,7 @@ fn only_input(inputs: &[Arc<dyn ExecutionPlan>]) -> Result<Arc<dyn ExecutionPlan
     match inputs {
         [input] => Ok(input.clone()),
         _ => Err(DataFusionError::Internal(format!(
-            "Iceberg write step has {} inputs",
+            "Iceberg step has {} inputs",
             inputs.len()
         ))),
     }
@@ -231,6 +233,7 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::Write(step) => self.decode_write(step, only_input(inputs)?),
             Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
             Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
+            Step::SpillingJoin => Ok(Arc::new(SpillingJoinExec::try_new(only_input(inputs)?)?)),
         }
     }
 
@@ -248,6 +251,8 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::PartitionValues(encode_partition_values(values)?)
         } else if let Some(input) = node.downcast_ref::<WriteInputExec>() {
             Step::WriteInput(encode_write_input(input))
+        } else if node.is::<SpillingJoinExec>() {
+            Step::SpillingJoin
         } else {
             return Err(DataFusionError::Internal(format!(
                 "{} can't run on workers",

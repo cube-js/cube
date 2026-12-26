@@ -270,13 +270,23 @@ row, for the router, in either case. If workers took part, the plan in that row 
 If a worker stops while it runs its part, the query fails. Repeat it. Before you repeat
 a `CREATE TABLE ... AS`, check what the failed attempt [left behind](#limitations).
 
+## Speed up joins
+
+Cube Store estimates the size of both sides of a join from the statistics of the
+tables. It reads the smaller side into memory, and gives every node a copy of it if it's
+smaller than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size].
+
+The estimates are better if the tables have the number of distinct values of the columns
+you join by. Engines such as Trino and Spark add it when you run their `ANALYZE`
+statement. Run it again after a table has changed a lot.
+
 ## Set memory, disk and time limits
 
-Queries and inserts on Iceberg tables share a memory limit on each node. When a sort or an
+Queries and inserts on Iceberg tables share a memory limit on each node. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
-[fail at the limit][ref-memory-limit], such as those that join large tables or return
-very large results.
+[fail at the limit][ref-memory-limit], such as those that join large tables on
+something other than equal values, or return very large results.
 
 In a cluster, set these variables on the router and every worker:
 
@@ -376,6 +386,7 @@ behind, and a later insert can write another file with the same number.
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
+[ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout

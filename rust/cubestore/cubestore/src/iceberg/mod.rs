@@ -11,7 +11,9 @@ mod metastore_catalog;
 mod output;
 mod schema;
 mod spill_dir;
+mod spilling_join;
 mod splits;
+mod statistics;
 mod storage;
 mod table;
 mod write;
@@ -23,6 +25,7 @@ use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::distributed::{IcebergCodec, QueryWorkers, WorkerServer, Workers};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
+use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -88,6 +91,8 @@ const BATCH_SIZE: usize = 8192;
 const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Bytes in a row of a join input whose columns are not known.
+const ASSUMED_ROW_SIZE: usize = 64;
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -177,6 +182,8 @@ struct Engine {
     server: OnceLock<WorkerServer>,
     target_partitions: usize,
     task_size: usize,
+    broadcast_size: usize,
+    statistics: Arc<StatisticsCache>,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -256,6 +263,8 @@ impl Engine {
             server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
             task_size: settings.task_size,
+            broadcast_size: settings.broadcast_size,
+            statistics: Default::default(),
         })
     }
 
@@ -282,10 +291,16 @@ impl Engine {
             .with_target_partitions(self.target_partitions)
             .with_batch_size(BATCH_SIZE)
             .with_create_default_catalog_and_schema(false)
-            .with_default_catalog_and_schema(DEFAULT_CATALOG, DEFAULT_SCHEMA);
+            .with_default_catalog_and_schema(DEFAULT_CATALOG, DEFAULT_SCHEMA)
+            .with_extension(self.statistics.clone());
         let options = config.options_mut();
         options.sql_parser.enable_ident_normalization = false;
         options.explain.show_statistics = true;
+        // A join reads a side of up to this size whole, on every node, and doesn't move the other.
+        options.optimizer.hash_join_single_partition_threshold = self.broadcast_size;
+        options.optimizer.hash_join_single_partition_threshold_rows =
+            self.broadcast_size / ASSUMED_ROW_SIZE;
+        options.optimizer.use_statistics_registry = true;
         let mut builder = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),

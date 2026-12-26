@@ -177,6 +177,68 @@ pub async fn iceberg_joins(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
+    const ROWS: i64 = 50_000;
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    for name in ["visits", "users"] {
+        lake.create_table(name, vec![("id", long()), ("name", string())], None)
+            .await;
+    }
+    let names = |ids: std::ops::Range<i64>| {
+        Arc::new(StringArray::from_iter_values(
+            ids.map(|n| format!("{:0>80}", n % 1000)),
+        ))
+    };
+    for from in [0, ROWS] {
+        let ids = from..from + ROWS;
+        lake.append("visits", vec![longs(ids.clone()), names(ids)])
+            .await;
+    }
+    lake.append("users", vec![longs(0..10), names(0..10)]).await;
+
+    // The planner knows the values of all files, and how many different ones there are if another
+    // engine counted them.
+    let scan = "SELECT id, name FROM lake.db.visits WHERE id < 5";
+    let before = plan(service, scan).await;
+    lake.set_distinct_count("visits", 2, 1000).await;
+    lake.append("visits", vec![longs([-1]), names(0..1)]).await;
+    let after = plan(service, scan).await;
+    // Plans with workers show no statistics.
+    if !after.contains("DistributedExec") {
+        assert!(
+            before.contains("Min=Inexact(Int64(0)) Max=Inexact(Int64(99999))"),
+            "{}",
+            before
+        );
+        assert!(!before.contains("Distinct=Inexact(1000)"), "{}", before);
+        assert!(after.contains("Min=Inexact(Int64(-1))"), "{}", after);
+        assert!(after.contains("Distinct=Inexact(1000)"), "{}", after);
+    }
+
+    // The small table is copied and the large one stays where it is, wherever the query has them.
+    for tables in [
+        "lake.db.visits v JOIN lake.db.users u",
+        "lake.db.users u JOIN lake.db.visits v",
+    ] {
+        let sql = format!(
+            "SELECT count(*), min(u.name) FROM {} ON v.name = u.name",
+            tables
+        );
+        let plan = plan(service, &sql).await;
+        assert!(plan.contains("mode=CollectLeft"), "{}", plan);
+        let first = "0".repeat(80);
+        let expected = rows(&[(1001, first.as_str())]);
+        assert_eq!(query(service, &sql).await, expected);
+    }
+    // Two large tables are both divided.
+    let sql = "SELECT count(*) FROM lake.db.visits a JOIN lake.db.visits b ON a.id = b.id AND a.name = b.name";
+    let plan = plan(service, sql).await;
+    assert!(plan.contains("mode=Partitioned"), "{}", plan);
+    assert_eq!(query(service, sql).await, rows(&[2 * ROWS + 1]));
+    Ok(())
+}
+
 pub async fn iceberg_deletes(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
@@ -560,10 +622,10 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
 
     let total = ROWS * FILES;
     let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text) rn FROM lake.db.wide) t WHERE n + 1 = rn";
-    let plan = plan(service, sql).await;
+    let sorted = plan(service, sql).await;
     // Workers of a cluster have a limit each, and sort less than that.
-    if !plan.contains("DistributedExec") {
-        assert!(spilled(&plan), "{}", plan);
+    if !sorted.contains("DistributedExec") {
+        assert!(spilled(&sorted), "{}", sorted);
     }
     assert_eq!(
         query(service, sql).await,
@@ -589,7 +651,7 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
 }
 
 /// Whether any step of the plan wrote a spill file.
-fn spilled(plan: &str) -> bool {
+pub(super) fn spilled(plan: &str) -> bool {
     plan.split("spill_count=")
         .skip(1)
         .any(|s| !s.starts_with('0'))

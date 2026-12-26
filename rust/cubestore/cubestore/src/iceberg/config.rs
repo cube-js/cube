@@ -14,6 +14,8 @@ pub struct IcebergConfig {
     pub target_partitions: usize,
     /// Bytes of table files that are worth a task on one more worker.
     pub task_size: usize,
+    /// Bytes of the smaller side of a join up to which every node gets a copy of it.
+    pub broadcast_size: usize,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

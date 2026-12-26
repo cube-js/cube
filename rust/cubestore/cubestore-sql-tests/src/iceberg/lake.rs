@@ -9,10 +9,10 @@ use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
 use iceberg::spec::{
-    DataContentType, DataFile, DataFileFormat, ManifestListWriter, ManifestWriterBuilder,
-    NestedField, Operation, PartitionKey, Schema, SchemaRef, Snapshot, SnapshotReference,
-    SnapshotRetention, Summary, Transform, Type, UnboundPartitionField, UnboundPartitionSpec,
-    MAIN_BRANCH,
+    BlobMetadata, DataContentType, DataFile, DataFileFormat, ManifestListWriter,
+    ManifestWriterBuilder, NestedField, Operation, PartitionKey, Schema, SchemaRef, Snapshot,
+    SnapshotReference, SnapshotRetention, StatisticsFile, Summary, Transform, Type,
+    UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
 };
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
@@ -296,6 +296,31 @@ impl Lake {
             },
         ];
         self.commit(table.identifier(), updates).await;
+    }
+
+    /// Adds the number of distinct values of a column to the current snapshot, as `ANALYZE` of
+    /// other engines does. The file with the sketch isn't written, as only this number is read.
+    pub async fn set_distinct_count(&self, name: &str, field_id: i32, count: u64) {
+        let table = self.table(name).await;
+        let snapshot = table.metadata().current_snapshot().unwrap();
+        let statistics = StatisticsFile {
+            snapshot_id: snapshot.snapshot_id(),
+            statistics_path: format!("{}/metadata/s.stats", table.metadata().location()),
+            file_size_in_bytes: 0,
+            file_footer_size_in_bytes: 0,
+            key_metadata: None,
+            blob_metadata: vec![BlobMetadata {
+                r#type: "apache-datasketches-theta-v1".to_string(),
+                snapshot_id: snapshot.snapshot_id(),
+                sequence_number: snapshot.sequence_number(),
+                fields: vec![field_id],
+                properties: HashMap::from([("ndv".to_string(), count.to_string())]),
+            }],
+        };
+        let transaction = Transaction::new(&table);
+        let update = transaction.update_statistics().set_statistics(statistics);
+        let transaction = update.apply(transaction).unwrap();
+        transaction.commit(&self.catalog).await.unwrap();
     }
 
     /// Replaces the columns of a table, given by field id. Doesn't add a snapshot.

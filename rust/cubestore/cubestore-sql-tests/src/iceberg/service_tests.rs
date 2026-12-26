@@ -1,7 +1,7 @@
 //! Tests that need settings of their own.
 
 use super::lake::Lake;
-use super::tests::{create_orders, plan, query, query_error, string, TestResult};
+use super::tests::{create_orders, plan, query, query_error, spilled, string, TestResult};
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices};
 use cubestore::sql::SqlService;
@@ -235,6 +235,32 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
         Ok(())
     };
     router.start_test(test).await;
+}
+
+#[tokio::test]
+async fn joins_of_large_tables_spill() {
+    const ROWS: usize = 100_000;
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 30 << 20;
+    with_service("iceberg_large_join", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        for table in ["a", "b"] {
+            lake.create_table(table, vec![("text", string())], None)
+                .await;
+            let text = (0..ROWS).map(|n| format!("{:0>200}", n));
+            let text = Arc::new(StringArray::from_iter_values(text));
+            lake.append(table, vec![text]).await;
+        }
+        let sql =
+            "SELECT count(*), sum(length(b.text)) FROM lake.db.a JOIN lake.db.b ON a.text = b.text";
+        let plan = plan(&service, sql).await;
+        let join = plan.lines().find(|l| l.contains("SpillingJoinExec"));
+        assert!(join.is_some_and(spilled), "{}", plan);
+        let expected = [ROWS, ROWS * 200].map(|n| TableValue::Int(n as i64));
+        assert_eq!(query(&service, sql).await, [expected]);
+        Ok(())
+    })
+    .await;
 }
 
 const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";
