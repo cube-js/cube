@@ -79,13 +79,13 @@ Then click **Test & create**.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-light.png"
-    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+    src="https://lgo0ecceic.ucarecd.net/b798fc51-cf73-4ce9-a7c1-84539f7b1c3a/-/format/auto/-/quality/smart/add-data-source-light.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Cancel, Save without testing and Test & create buttons"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-dark.png"
-    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+    src="https://lgo0ecceic.ucarecd.net/361ca535-8a5b-4db1-be35-a34d4c384054/-/format/auto/-/quality/smart/add-data-source-dark.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Cancel, Save without testing and Test & create buttons"
   />
 </Frame>
 
@@ -98,6 +98,14 @@ restarts your development mode so that you can use the data source right away.
 </Step>
 
 </Steps>
+
+### Save without testing
+
+If the database can't accept connections from Cube yet, for example because its
+allowlist doesn't have Cube's IP addresses, fill in the connection form and
+click **Save without testing** instead of **Test & create**. Queries to the data
+source fail until Cube can connect to it. To test the connection later, click
+**Edit** on the data source's row, then **Test & save**.
 
 ### Confirm the data sources Cube will query
 
