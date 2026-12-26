@@ -141,14 +141,16 @@ two places:
 
 Select your data source in the list of data source types, then fill in its
 form. Each data source page above lists the settings its connection takes.
-Cube tests the connection before it saves the form. If the test fails, Cube
-shows the error that the database returned, so you can fix the fields and try
-again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
 </Frame>
+
+Cube tests the connection before it saves the form. If the test fails, Cube
+shows the error, so you can fix the fields and try again. In **Settings → Data
+sources**, you can also [save without testing][ref-save-without-testing], for
+example while your database doesn't accept connections from Cube yet.
 
 Cube saves the form as environment variables, which you can see on the
 deployment's **Settings → Environment variables** page. To connect a data
@@ -263,6 +265,7 @@ You can also write a new driver or improve an
 
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
+[ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#deployments
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
