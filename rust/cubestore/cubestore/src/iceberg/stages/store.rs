@@ -8,6 +8,7 @@ use crate::CubeError;
 use chrono::{DateTime, Utc};
 use datafusion::error::{DataFusionError, Result};
 use futures::StreamExt;
+use serde_derive::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -44,6 +45,24 @@ pub struct StageStore {
 impl std::fmt::Debug for StageStore {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("StageStore").finish_non_exhaustive()
+    }
+}
+
+/// A file with the result of a task.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct KeptFile {
+    pub key: String,
+    pub run_id: String,
+    pub size: u64,
+}
+
+impl KeptFile {
+    pub fn of(stage: &IcebergStage) -> Self {
+        Self {
+            key: stage.key().clone(),
+            run_id: stage.run_id().clone(),
+            size: stage.file_size(),
+        }
     }
 }
 
@@ -161,9 +180,35 @@ impl StageStore {
         if keys.is_empty() {
             return Ok(HashMap::new());
         }
+        let meta_store = self.meta_store.clone();
+        let find = async move { meta_store.find_iceberg_stages(keys).await };
+        let found = self.on_service(find).await?;
+        let found = self.use_stages(found).await?.into_iter();
+        Ok(found.map(|stage| (stage.key().clone(), stage)).collect())
+    }
+
+    /// Finds results that have some of `splits` apart from others, by the steps of each.
+    pub async fn find_parts(
+        &self,
+        splits: HashMap<String, HashSet<String>>,
+    ) -> Result<Vec<IcebergStage>, CubeError> {
+        if splits.is_empty() {
+            return Ok(Vec::new());
+        }
+        let meta_store = self.meta_store.clone();
+        let steps = splits.keys().cloned().collect();
+        let find = async move { meta_store.find_iceberg_stage_parts(steps).await };
+        let found = needed_parts(self.on_service(find).await?, splits);
+        self.use_stages(found).await
+    }
+
+    /// Returns the results whose files are there, and notes that they are used.
+    async fn use_stages(
+        &self,
+        found: Vec<IdRow<IcebergStage>>,
+    ) -> Result<Vec<IcebergStage>, CubeError> {
         let (remote_fs, meta_store) = (self.remote_fs.clone(), self.meta_store.clone());
-        let find = async move {
-            let found = meta_store.find_iceberg_stages(keys).await?;
+        let check = async move {
             let checks = found.into_iter().map(|stage| {
                 let remote_fs = remote_fs.clone();
                 async move {
@@ -173,7 +218,7 @@ impl StageStore {
                     (stage, exists)
                 }
             });
-            let checks = futures::stream::iter(checks).buffer_unordered(CONCURRENT_CHECKS);
+            let checks = futures::stream::iter(checks).buffered(CONCURRENT_CHECKS);
             let (mut found, mut missing) = (Vec::new(), Vec::new());
             for (stage, exists) in checks.collect::<Vec<_>>().await {
                 match exists {
@@ -196,14 +241,12 @@ impl StageStore {
             });
             Ok(found)
         };
-        let found = self.on_service(find).await?.into_iter();
-        Ok(found
-            .map(|stage| (stage.get_row().key().clone(), stage.into_row()))
-            .collect())
+        let found = self.on_service(check).await?.into_iter();
+        Ok(found.map(|stage| stage.into_row()).collect())
     }
 
     /// Keeps the result of a task. The query doesn't wait for it.
-    pub fn keep(self: &Arc<Self>, task: StageTask, file: CompleteFile) {
+    pub fn keep(self: &Arc<Self>, task: StageTask, file: CompleteFile, splits: Vec<String>) {
         if file.size > self.max_size / FILES_IN_CACHE {
             return;
         }
@@ -211,7 +254,7 @@ impl StageStore {
         self.service_runtime.spawn(async move {
             // Deleted when `file` is dropped.
             let uploaded = match file.path() {
-                Ok(path) => this.upload(task, path, file.size).await,
+                Ok(path) => this.upload(task, path, file.size, splits).await,
                 Err(e) => Err(e.into()),
             };
             if let Err(e) = uploaded {
@@ -220,7 +263,13 @@ impl StageStore {
         });
     }
 
-    async fn upload(&self, task: StageTask, file: &Path, size: u64) -> Result<(), CubeError> {
+    async fn upload(
+        &self,
+        task: StageTask,
+        file: &Path,
+        size: u64,
+        splits: Vec<String>,
+    ) -> Result<(), CubeError> {
         let path = remote_path(&task.run_id);
         let upload = self.remote_fs.temp_upload_path(path.clone()).await?;
         if let Some(directory) = Path::new(&upload).parent() {
@@ -239,16 +288,19 @@ impl StageStore {
             let _ = tokio::fs::remove_file(&upload).await;
             return Err(e);
         }
-        let stage = IcebergStage::new(task.key, task.run_id, task.inputs, size);
+        let mut stage = IcebergStage::new(task.key, task.run_id, task.inputs, size);
+        if let Some(parts) = task.parts.filter(|_| !splits.is_empty()) {
+            stage = stage.with_parts(parts.steps, splits);
+        }
         // Cleanup deletes the file if this fails, and that of an entry which this one replaces.
         self.meta_store.put_iceberg_stage(stage).await?;
         Ok(())
     }
 
     /// Opens the local copy of a result.
-    pub async fn open(&self, task: &StageTask) -> Result<(PathBuf, StageFile)> {
+    pub async fn open(&self, file: &KeptFile) -> Result<(PathBuf, StageFile)> {
         let remote_fs = self.remote_fs.clone();
-        let (path, size) = (remote_path(&task.run_id), task.kept);
+        let (path, size) = (remote_path(&file.run_id), Some(file.size));
         let open = async move {
             let local = match remote_fs.download_file(path.clone(), size).await {
                 Ok(local) => local,
@@ -267,16 +319,16 @@ impl StageStore {
         };
         match self.on_service(open).await {
             Ok(Ok(opened)) => Ok(opened),
-            Ok(Err((reason, true))) => Err(self.forget(task, reason).await),
+            Ok(Err((reason, true))) => Err(self.forget(file, reason).await),
             Ok(Err((reason, false))) => Err(missing_file(reason)),
             Err(e) => Err(missing_file(e.message)),
         }
     }
 
     /// Forgets a result that can't be read. Returns the error that lets the query run again.
-    pub async fn forget(&self, task: &StageTask, reason: String) -> DataFusionError {
+    pub async fn forget(&self, file: &KeptFile, reason: String) -> DataFusionError {
         let meta_store = self.meta_store.clone();
-        let (key, run_id) = (task.key.clone(), task.run_id.clone());
+        let (key, run_id) = (file.key.clone(), file.run_id.clone());
         let forget = async move {
             let found = meta_store.find_iceberg_stages(vec![key]).await?;
             let broken = found.iter().filter(|s| *s.get_row().run_id() == run_id);
@@ -382,6 +434,27 @@ impl StageStore {
     }
 }
 
+/// The results that have a split which no newer one has.
+fn needed_parts(
+    mut found: Vec<IdRow<IcebergStage>>,
+    mut splits: HashMap<String, HashSet<String>>,
+) -> Vec<IdRow<IcebergStage>> {
+    found.sort_by_key(|stage| std::cmp::Reverse(stage.get_id()));
+    found.retain(|stage| {
+        let stage = stage.get_row();
+        let splits = stage.steps().as_ref().and_then(|s| splits.get_mut(s));
+        let Some(splits) = splits else {
+            return false;
+        };
+        let missing = splits.len();
+        stage.parts().iter().for_each(|part| {
+            splits.remove(part);
+        });
+        splits.len() < missing
+    });
+    found
+}
+
 fn age(at: &DateTime<Utc>, now: &DateTime<Utc>) -> Duration {
     now.signed_duration_since(*at).to_std().unwrap_or_default()
 }
@@ -420,25 +493,31 @@ mod tests {
             };
             assert!(!store(0).is_on());
             let kept = store(1 << 20);
-            let mut task = StageTask {
+            let task = StageTask {
                 key: "k".to_string(),
                 run_id: "r".to_string(),
                 inputs: "i".to_string(),
-                kept: Some(1),
+                kept: None,
                 is_wanted: false,
+                parts: None,
             };
             let key = || vec!["k".to_string()];
-            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            let mut stored = KeptFile {
+                key: "k".to_string(),
+                run_id: "r".to_string(),
+                size: 1,
+            };
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
 
             let spool = Spool::new(1, &TaskContext::default(), &space).unwrap();
-            let file = spool.complete().unwrap().unwrap();
+            let file = spool.complete(HashMap::new()).unwrap().unwrap();
             let (path, size) = (file.path().unwrap(), file.size);
-            kept.upload(task.clone(), path, size).await?;
+            kept.upload(task.clone(), path, size, vec![]).await?;
             let found = kept.find(key()).await?;
             assert_eq!(found["k"].file_size(), size);
             assert_eq!(found["k"].inputs(), "i");
-            task.kept = Some(size);
-            kept.open(&task).await.unwrap();
+            stored.size = size;
+            kept.open(&stored).await.unwrap();
 
             // The first call finds nothing to delete, whatever the metastore says.
             let nothing = HashSet::new();
@@ -449,25 +528,25 @@ mod tests {
             assert!(kept.find(key()).await?.is_empty());
             let unknown = kept.remove_files(&nothing, true).await?;
             assert_eq!(unknown.len(), 1);
-            kept.open(&task).await.unwrap();
+            kept.open(&stored).await.unwrap();
             assert_eq!(kept.remove_files(&unknown, true).await?, nothing);
-            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
 
             // One that only this node can't read stays, and is downloaded again.
-            kept.upload(task.clone(), path, size).await?;
+            kept.upload(task.clone(), path, size, vec![]).await?;
             let local = remote_fs.local_file(remote_path("r")).await?;
             std::fs::write(&local, "x").unwrap();
-            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
             assert_eq!(kept.find(key()).await?.len(), 1);
-            kept.open(&task).await.unwrap();
+            kept.open(&stored).await.unwrap();
 
             // A result whose content is broken is forgotten.
             std::fs::write(&local, vec![0; size as usize]).unwrap();
-            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
 
             // So is one whose file is gone from the remote storage.
-            kept.upload(task.clone(), path, size).await?;
+            kept.upload(task.clone(), path, size, vec![]).await?;
             assert_eq!(kept.find(key()).await?.len(), 1);
             remote_fs.delete_file(remote_path("r")).await?;
             assert!(kept.find(key()).await?.is_empty());
@@ -478,6 +557,31 @@ mod tests {
             Ok(())
         };
         Config::test("iceberg_stage_store").start_test(test).await;
+    }
+
+    #[test]
+    fn newer_parts_are_used() {
+        let stage = |id: u64, steps: &str, parts: &[&str]| {
+            let parts = parts.iter().map(|part| part.to_string()).collect();
+            let stage = IcebergStage::new(id.to_string(), id.to_string(), String::new(), 1);
+            IdRow::new(id, stage.with_parts(steps.to_string(), parts))
+        };
+        let found = vec![
+            stage(1, "s", &["1", "2"]),
+            stage(2, "s", &["2", "3"]),
+            stage(3, "s", &["3", "4"]),
+            stage(4, "s", &["5"]),
+            stage(5, "t", &["1"]),
+        ];
+        let needed = |splits: &[&str]| {
+            let splits = splits.iter().map(|split| split.to_string()).collect();
+            let needed = needed_parts(found.clone(), HashMap::from([("s".to_string(), splits)]));
+            needed.iter().map(|s| s.get_id()).collect::<Vec<_>>()
+        };
+        assert_eq!(needed(&["1", "2", "3"]), [3, 2, 1]);
+        assert_eq!(needed(&["2", "3"]), [3, 2]);
+        assert_eq!(needed(&["3", "4", "6"]), [3]);
+        assert!(needed(&["6"]).is_empty());
     }
 
     #[test]

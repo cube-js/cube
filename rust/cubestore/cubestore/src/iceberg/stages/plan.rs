@@ -1,6 +1,9 @@
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::stages::key::{hash, Steps};
-use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
+use crate::iceberg::stages::parts::is_divisible;
+use crate::iceberg::stages::{
+    KeptFile, KeptParts, MaterializeExec, StageStore, StageTask, TaskParts,
+};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::CubeError;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
@@ -13,7 +16,7 @@ use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::union::UnionExec;
 use datafusion::physical_plan::ExecutionPlan;
 use datafusion_distributed::{BroadcastExec, DistributedLeafExec, NetworkBoundaryExt};
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use uuid::Uuid;
 
@@ -24,6 +27,9 @@ struct Stage {
     key: Option<String>,
     /// Keys of its tasks, if their results are worth a file.
     tasks: Option<Vec<String>>,
+    /// Identifies its steps without the splits, and the splits of each task, if it can aggregate
+    /// each split apart from the others.
+    parts: Option<(String, Vec<Vec<String>>)>,
     /// Indexes of the stages that it reads.
     inputs: Vec<usize>,
 }
@@ -40,6 +46,11 @@ pub async fn materialize_stages(
     let keys = keys.filter_map(|stage| stage.tasks.clone());
     let kept = store.find(keys.flatten().collect()).await?;
     let mut tasks = choose_tasks(&stages, &kept);
+    if reuse {
+        let splits = splits_to_read(&stages, &tasks);
+        let parts = store.find_parts(splits).await?;
+        choose_parts(&stages, &mut tasks, &parts);
+    }
     let plan = plan.transform_up(|plan| {
         let Some(boundary) = plan.as_network_boundary() else {
             return Ok(Transformed::no(plan));
@@ -115,6 +126,7 @@ fn describe(
         number,
         key: None,
         tasks: None,
+        parts: None,
         inputs,
     };
     let keys = stage.inputs.iter().map(|input| stages[*input].key.clone());
@@ -136,6 +148,9 @@ fn describe(
     stage.key = Some(hash(&[all.steps_key(), tasks.concat()]));
     if is_worth_keeping(input)? {
         stage.tasks = Some(tasks);
+        if is_divisible(input) {
+            stage.parts = steps.parts()?;
+        }
     }
     Ok(stage)
 }
@@ -205,6 +220,10 @@ fn choose_tasks(
                 inputs: inputs.clone(),
                 kept: found.map(|stage| stage.file_size()),
                 is_wanted,
+                parts: stage.parts.as_ref().map(|(steps, _)| TaskParts {
+                    steps: steps.clone(),
+                    kept: Vec::new(),
+                }),
             }
         });
         let tasks = tasks.collect::<Vec<_>>();
@@ -214,6 +233,64 @@ fn choose_tasks(
         chosen.insert(stage.number, tasks);
     }
     chosen
+}
+
+/// Splits that tasks would have to read, by the steps that read them.
+fn splits_to_read(
+    stages: &[Stage],
+    tasks: &HashMap<usize, Vec<StageTask>>,
+) -> HashMap<String, HashSet<String>> {
+    let mut to_read = HashMap::<_, HashSet<_>>::new();
+    for stage in stages {
+        let (Some((steps, splits)), Some(tasks)) = (&stage.parts, tasks.get(&stage.number)) else {
+            continue;
+        };
+        for (task, splits) in tasks.iter().zip(splits) {
+            if task.kept.is_none() {
+                let all = to_read.entry(steps.clone()).or_default();
+                all.extend(splits.iter().cloned());
+            }
+        }
+    }
+    to_read
+}
+
+/// Tells tasks which of their splits are in the `found` results. The first ones are preferred.
+fn choose_parts(
+    stages: &[Stage],
+    tasks: &mut HashMap<usize, Vec<StageTask>>,
+    found: &[IcebergStage],
+) {
+    let mut files = HashMap::new();
+    for (index, stage) in found.iter().enumerate() {
+        for split in stage.parts() {
+            files
+                .entry((stage.steps().as_ref(), split))
+                .or_insert(index);
+        }
+    }
+    for stage in stages {
+        let tasks = tasks.get_mut(&stage.number).into_iter().flatten();
+        let Some((steps, splits)) = &stage.parts else {
+            continue;
+        };
+        for (task, splits) in tasks.zip(splits) {
+            let Some(parts) = task.parts.as_mut().filter(|_| task.kept.is_none()) else {
+                continue;
+            };
+            let mut kept = BTreeMap::<_, Vec<_>>::new();
+            for split in splits {
+                if let Some(index) = files.get(&(Some(steps), split)) {
+                    kept.entry(*index).or_default().push(split.clone());
+                }
+            }
+            let kept = kept.into_iter().map(|(index, splits)| KeptParts {
+                file: KeptFile::of(&found[index]),
+                splits,
+            });
+            parts.kept = kept.collect();
+        }
+    }
 }
 
 #[cfg(test)]
@@ -226,6 +303,7 @@ mod tests {
             number,
             key: Some(number.to_string()),
             tasks: Some([0, 1].map(|task| format!("{}.{}", number, task)).to_vec()),
+            parts: None,
             inputs,
         };
         vec![stage(1, vec![]), stage(2, vec![]), stage(3, vec![0, 1])]
@@ -284,6 +362,39 @@ mod tests {
         // A part of a stage below runs again, so the rest of the join would not fit.
         let tasks = choose_tasks(&stages, &without(&["1.0", "3.1"]));
         assert_eq!(kept(&tasks), ["1.1", "2.0", "2.1"]);
+    }
+
+    #[test]
+    fn tasks_use_the_parts_that_are_kept() {
+        let strings = |all: &[&str]| all.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let mut stages = stages();
+        let splits = vec![strings(&["a", "b", "c"]), strings(&["d"])];
+        stages[0].parts = Some(("s".to_string(), splits));
+        let mut all = keep(&choose_tasks(&stages, &HashMap::new()));
+        all.retain(|key, _| key == "1.1");
+        let mut tasks = choose_tasks(&stages, &all);
+        let to_read = splits_to_read(&stages, &tasks);
+        let missing = strings(&["a", "b", "c"]).into_iter().collect();
+        assert_eq!(to_read, HashMap::from([("s".to_string(), missing)]));
+
+        let stage = |run_id: &str, steps: &str, splits: &[&str]| {
+            IcebergStage::new(run_id.to_string(), run_id.to_string(), String::new(), 1)
+                .with_parts(steps.to_string(), strings(splits))
+        };
+        let found = [
+            stage("other", "t", &["a", "b", "c", "d"]),
+            stage("new", "s", &["b", "d", "x"]),
+            stage("old", "s", &["a", "b"]),
+        ];
+        choose_parts(&stages, &mut tasks, &found);
+        let [first, second] = tasks[&1].as_slice() else {
+            panic!("Expected two tasks")
+        };
+        let kept = first.parts.as_ref().unwrap().kept.iter();
+        let kept = kept.map(|k| (k.file.run_id.as_str(), k.splits.join(" ")));
+        let expected = [("new", "b".to_string()), ("old", "a".to_string())];
+        assert_eq!(kept.collect::<Vec<_>>(), expected);
+        assert!(second.parts.as_ref().unwrap().kept.is_empty());
     }
 
     #[test]

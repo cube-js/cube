@@ -661,6 +661,26 @@ async fn queries_run_without_kept_results_that_are_gone() {
             assert_eq!(sorted().await, expected);
             keep_stages(&service, sql).await;
         }
+
+        // The results of single files are broken when a new file is added.
+        keep_stages(&service, CITIES).await;
+        for file in kept_files() {
+            let mut file = std::fs::File::options().write(true).open(file)?;
+            std::io::Write::write_all(&mut file, &[0; 64])?;
+        }
+        lake.append(
+            "orders",
+            vec![
+                longs([5]),
+                Arc::new(StringArray::from(vec!["Oslo"])),
+                longs([50]),
+            ],
+        )
+        .await;
+        assert_eq!(
+            query(&service, CITIES).await,
+            rows(&[("Oslo", 2, 8), ("Paris", 2, 3), ("Rome", 1, 4)])
+        );
         Ok(())
     };
     let name = "iceberg_missing_stages";

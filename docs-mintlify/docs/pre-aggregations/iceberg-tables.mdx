@@ -295,6 +295,12 @@ in the same way. Cube Store can divide them differently after you add or remove 
 or when it picks other workers for a query that doesn't need all of them. It then runs
 the affected parts again.
 
+Some results don't depend on how files are divided. When a query filters and aggregates a
+table into few groups, such as the revenue of each country, Cube Store keeps the result of
+each file, or of each range of a large file. After you add or delete rows, the next query
+reads only the new files and those that lost rows. A result with many groups, such as one
+for each order, is kept as a whole instead, so the query reads all files again.
+
 A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
 neither can a stage that reads from it, because that value is different in each query. To
 reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
@@ -310,7 +316,9 @@ same values on the router and every worker:
   result stays, one day by default.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
-`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`.
+`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. For the
+other tasks, `reused_splits` shows how many results of single files or ranges they used,
+and `materialized_splits` how many they had to read.
 
 If all tasks of a stage reused a result, the plan leaves out the steps that didn't have to
 run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the

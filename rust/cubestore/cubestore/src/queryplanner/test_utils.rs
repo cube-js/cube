@@ -809,6 +809,13 @@ impl MetaStore for MetaStoreMock {
         panic!("MetaStore mock!")
     }
 
+    async fn find_iceberg_stage_parts(
+        &self,
+        _steps: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
     async fn put_iceberg_stage(&self, _stage: IcebergStage) -> Result<(), CubeError> {
         panic!("MetaStore mock!")
     }

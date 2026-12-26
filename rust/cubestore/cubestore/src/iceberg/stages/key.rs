@@ -96,6 +96,19 @@ impl Steps {
         hash(&[&self.bytes])
     }
 
+    /// Identifies steps that read a single table, without the files, and the splits of each task.
+    pub fn parts(&self) -> Result<Option<(String, Vec<Vec<String>>)>> {
+        let [scan] = self.scans.as_slice() else {
+            return Ok(None);
+        };
+        let tasks = scan.tasks.iter().map(|splits| {
+            let splits = splits.groups().iter().flatten();
+            splits.map(split_key).collect::<Result<Vec<_>>>()
+        });
+        let steps = hash(&[b"parts", self.bytes.as_slice(), &scan.source]);
+        Ok(Some((steps, tasks.collect::<Result<Vec<_>>>()?)))
+    }
+
     /// Identifies what a task returns. `inputs` are the stages it reads.
     pub fn key(&self, task: usize, tasks: usize, inputs: &[String]) -> Result<Option<String>> {
         let mut parts = vec![self.bytes.clone()];
@@ -172,7 +185,10 @@ impl Scan {
             return Ok(None);
         };
         let limits = scans.iter().map(|(source, _)| source.fetch());
-        let mut settings = to_json(&limits.collect::<Vec<_>>())?;
+        let mut limits = limits.collect::<Vec<_>>();
+        // The same steps in another number of tasks.
+        limits.dedup();
+        let mut settings = to_json(&limits)?;
         settings.extend(source);
         // The Iceberg types have more than those of the steps, such as defaults for old files.
         if let Some(file) = scans.iter().find_map(|(_, splits)| splits.first()) {
@@ -229,7 +245,7 @@ fn is_known(expr: &dyn PhysicalExpr) -> bool {
 }
 
 /// Identifies the rows of a part of a file that are not deleted.
-fn split_key(split: &FileScanTask) -> Result<String> {
+pub fn split_key(split: &FileScanTask) -> Result<String> {
     // Planning gives the deletes in no fixed order.
     let deletes = split.deletes().iter().map(to_json);
     let mut deletes = deletes.collect::<Result<Vec<_>>>()?;
