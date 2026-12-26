@@ -3,43 +3,55 @@ title: REST (JSON) API
 description: "Deliver data from Cube over HTTP to front-end apps, notebooks, low-code tools, and automated jobs."
 ---
 
-REST (JSON) API delivers data from Cube over HTTP to:
+Use the REST (JSON) API to query data from Cube and read its data model over
+HTTP. Front-end applications call it, usually through the
+[JavaScript SDK][ref-javascript-sdk]. Data notebooks, such as
+[Observable][ref-observable], low-code tools, such as [Retool][ref-retool], and
+automated jobs call it too.
 
-- Most commonly, front-end applications
-- Some [data notebooks][ref-notebooks], e.g., [Observable][ref-observable]
-- [Low-code tools][ref-low-code], e.g., [Retool][ref-retool]
-- Automated jobs
+The [API reference][ref-ref-rest-api] has an entry for each endpoint, with its
+parameters and request and response examples. `/v1/subscribe` is covered in
+the [`/v1/load`][ref-ref-load] entry, and `/graphql` in the
+[GraphQL API][ref-graphql-api] reference. For the query syntax, see
+[query format][ref-rest-query-format].
 
-The [API reference][ref-ref-rest-api] has an entry for each endpoint you call
-directly, with its parameters and request and response examples. `/v1/subscribe`
-is covered in the [`/v1/load`][ref-ref-load] entry, and `/graphql` in the
-[GraphQL API][ref-graphql-api] reference. Playground and Rollup Designer use
-`/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` internally, so they have
-no entry. For query syntax, see [query format][ref-rest-query-format].
+The API reference is generated from an OpenAPI spec,
+[`core-data.yaml`][gh-cube-openspec], which you can load into tools like
+Swagger. See [Limitations](#limitations) for what those tools don't show.
 
-<Info>
+## Prerequisites
 
-The API reference is generated from an OpenAPI spec, [`core-data.yaml`][gh-cube-openspec],
-that you can use with tools like Swagger. Endpoint descriptions are in its `x-mint.content`
-extension, which only Mintlify renders, so other tools show the endpoints without them.
-The response schemas of `/v1/load` and `/v1/meta` don't match the responses: see each
-endpoint's entry for what it returns.
+### Authentication
 
-</Info>
+Every request carries an API token, except the [`/livez`][ref-ref-livez] and
+[`/readyz`][ref-ref-readyz] health checks. Cube checks the token to authorize
+the request and reads the [security context][ref-security-context] from it. Use the
+security context in [`query_rewrite`][ref-config-queryrewrite] to filter what
+each user sees.
+
+Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) or
+after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
+[JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
+generate it) or, in Cube, your [personal Core Data API token][ref-personal-token].
+The [Metadata API](#metadata-api) takes a different token.
+
+In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
+reject requests: a request without a token, or with a token that fails
+verification, runs with an empty security context. A valid token still sets
+the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to
+reject requests in development mode either. Over
+[WebSocket](#websocket-transport), still send a token, with any value: without
+one, requests fail with `Not authorized`.
 
 ## Transport
 
-The REST (JSON) API supports the following transports:
-
-| Transport | Description | When to use |
-| --- | --- | --- |
-| HTTP | HTTP-based protocol with long polling | Use by default |
-| WebSocket | [WebSocket][link-websocket]-based protocol with support for real-time updates | Use to have the server push subscription updates instead of the client polling the API |
+Call the API over HTTP by default. Use [WebSocket][link-websocket] to have Cube
+push updates to a query's result to the client, instead of the client polling
+the API.
 
 ### HTTP transport
 
-You can use the `curl` utility to execute requests to the REST (JSON) API. Provide the [API
-token](#authentication) in the `Authorization` header:
+Run a query with `curl`:
 
 ```bash
 curl \
@@ -72,8 +84,7 @@ curl \
   http://localhost:4000/cubejs-api/v1/load
 ```
 
-You can also use the [`jq` utility][link-jq-utility] to format responses
-from the REST (JSON) API in your terminal:
+To read a response in your terminal, pipe it through [`jq`][link-jq-utility]:
 
 ```bash
 curl \
@@ -83,17 +94,14 @@ curl \
   http://localhost:4000/cubejs-api/v1/load | jq .data
 ```
 
-You can also introspect the data model by querying the [`/v1/meta`
-endpoint][ref-ref-meta-endpoint]:
+To list the cubes, views and members you can query, call
+[`/v1/meta`][ref-ref-meta-endpoint]:
 
 ```bash
 curl \
   -H "Authorization: TOKEN" \
   http://localhost:4000/cubejs-api/v1/meta | jq
 ```
-
-You can also use the [JavaScript SDK][ref-javascript-sdk] to call the REST (JSON) API
-from your JavaScript applications.
 
 ### WebSocket transport
 
@@ -103,27 +111,66 @@ to `true`. Cube then accepts WebSocket connections on any path of its HTTP port,
 or only on [`web_sockets_base_path`](/reference/configuration/config#web_sockets_base_path)
 when you set it.
 
-You can use the [`websocat` utility][link-websocat] to test the WebSocket transport:
+To try the transport, connect with [`websocat`][link-websocat]:
 
 ```bash
-websocat ws://localhost:4000/cubejs-api/v1/ws --text
+websocat ws://localhost:4000/ --text
 ```
 
-After connecting, send the [API token](#authentication) as the first message:
+Send the [API token](#authentication) as the first message:
 
 ```json
 {"authorization":"TOKEN"}
 ```
 
-Then, send requests. Each request should include a distinct `messageId`, the desired API
-endpoint in `method`, and additional `params`:
+Wait until Cube replies with `{"handshake":true}`. Before that, requests can
+fail with `Not authorized`. Then send requests. Set `method` to one of these
+methods, and put its parameters in `params`:
+
+| `method` | Parameters |
+| --- | --- |
+| [`load`][ref-ref-load] | `query`, `queryType`, `cache` |
+| `subscribe` | `query`, `queryType` |
+| [`sql`][ref-ref-sql], [`dry-run`][ref-ref-dry-run] | `query` |
+| [`meta`][ref-ref-meta] | `onlyViews` |
+| `unsubscribe` | None |
+
+Give each request its own `messageId`, an integer or a string of up to 16
+[request ID characters](#request-span-annotation). To tie requests together, as
+in [Request span annotation](#request-span-annotation), set `requestId` to the
+interaction's `spanId` alone: Cube appends `-span-` and a unique suffix.
 
 ```json
 {"messageId":"1","method":"load","params":{"query":{"measures":["orders.count"]}}}
 ```
 
-Clients using the [JavaScript SDK][ref-javascript-sdk] can be switched to WebSocket
-by passing `WebSocketTransport` to the `CubeApi` constructor:
+Cube replies with a JSON object. Its `messageId` is the request's `messageId`,
+always as a string, `status` is the HTTP status code, and `message` is the
+response body that the same request gets over HTTP. When Cube finishes handling
+a request or a run of a subscription, it also sends
+`{"messageProcessedId":"1"}` with the request's `messageId`. You can ignore it.
+It's the only reply to `unsubscribe`.
+
+To receive updates to a query's result, send `subscribe` instead of `load`.
+Cube runs the query right away, then checks its result every
+[`process_subscriptions_interval`][ref-process-subscriptions-interval]
+milliseconds, 5000 by default. The result comes from the cache until the
+[`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set `refresh_key` to
+how fresh the updates must be. Cube replies with the first result, then each
+time the result changes, and on every run while the query fails or hits
+[`Continue wait`](#continue-wait).
+
+To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
+request:
+
+```json
+{"messageId":"2","method":"subscribe","params":{"query":{"measures":["orders.count"]}}}
+{"messageId":"2","method":"unsubscribe"}
+```
+
+To switch the [JavaScript SDK][ref-javascript-sdk] to WebSocket, pass a
+`WebSocketTransport` to `cube()`. Then call `subscribe()` to receive updates,
+as in the [real-time data fetch][ref-recipe-real-time-data-fetch] recipe:
 
 ```javascript
 import cube from "@cubejs-client/core"
@@ -137,20 +184,14 @@ const cubeApi = cube({
 })
 ```
 
-<Note>
-
-See [this recipe][ref-recipe-real-time-data-fetch] for an example of real-time
-data fetch using the WebSocket transport.
-
-</Note>
-
 ## Configuration
 
-REST (JSON) API is enabled by default and secured using [API scopes][self-api-scopes]
-and [CORS][self-cors].
+The REST (JSON) API is on by default. Use [API scopes][self-api-scopes] to
+control who can call which endpoints, and [CORS][self-cors] to control which
+websites can call it from a browser.
 
-To find your REST (JSON) API endpoint in Cube, open the **REST API** tab of the
-[**API credentials** page][ref-api-credentials].
+In Cube, you can copy your REST (JSON) API endpoint from the **REST API** tab
+of the [**API credentials** page][ref-api-credentials].
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/02bc0db7-e9dd-4acb-b57f-bea4cbbad367/-/format/auto/-/quality/smart/api-credentials-light.png" alt="Settings → API credentials page with tabs for each API; the REST API tab shows the deployment's endpoint and a sample curl command." />
@@ -159,54 +200,49 @@ To find your REST (JSON) API endpoint in Cube, open the **REST API** tab of the
 
 ### Base path
 
-By default, all REST (JSON) API endpoints are prefixed with a base path of
-`/cubejs-api`, e.g., the `/v1/load` endpoint will be available at
-`/cubejs-api/v1/load`.
-
-<Info>
-
-Exception: the [`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] health checks are not
-prefixed with a base path.
-
-</Info>
-
-You can set a desired base path using the [`basePath`][ref-conf-basepath]
-configuration option.
+Endpoint paths start with the base path, `/cubejs-api` by default: `/v1/load`
+is at `/cubejs-api/v1/load`. To serve the API under another path, set the
+[`base_path`][ref-conf-basepath] configuration option. The
+[`/livez`][ref-ref-livez] and [`/readyz`][ref-ref-readyz] health checks have no
+base path.
 
 ### API scopes
 
-Most REST (JSON) API endpoints belong to an API scope, e.g., the `/v1/load` endpoint
-belongs to the `data` scope. The endpoints in the **No scope** row need none. Use API scopes to let only
-some users call an endpoint, or nobody.
+Use API scopes to let only some users call an endpoint, or nobody. Each
+endpoint needs the scopes in its row:
 
-| API scope | REST (JSON) API endpoints | Accessible by default? |
-| --- | --- | --- |
-| `meta`    | [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata], `/v1/graphql-to-json` and `/v1/pre-aggregations/can-use` (internal), [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `data`), [`/v1/sql`][ref-ref-sql] with `format=sql`, [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (all with `sql`) | ✅ Yes |
-| `data`    | [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run], [`/v1/cubesql`][ref-ref-cubesql] and [`/v1/cubesql/params`][ref-ref-cubesql-params] (with `meta`), `/graphql` queries (with `graphql`) | ✅ Yes |
-| `graphql` | `/graphql` (with `data` for queries; introspection needs only `graphql`) | ✅ Yes |
-| `sql`     | [`/v1/sql`][ref-ref-sql] (with `meta` for `format=sql`), [`/v1/convert-query`][ref-ref-convert-query] and [`/v1/sql-filters`][ref-ref-sql-filters] (with `meta`), [`/v1/cubesql`][ref-ref-cubesql] queries with [pushdown][ref-query-pushdown] (with `meta` and `data`) | ✅ Yes |
-| `jobs`    | [`/v1/pre-aggregations/jobs`][ref-ref-paj] | ❌ No |
-| No scope  | [`/v1/running-query/{requestId}`][ref-ref-cancel], [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | ✅ Yes |
+| Endpoint | API scopes it needs |
+| --- | --- |
+| [`/v1/load`][ref-ref-load], [`/v1/subscribe`][ref-ref-load], [`/v1/dry-run`][ref-ref-dry-run] | `data` |
+| [`/v1/meta`][ref-ref-meta], [Metadata API][ref-ref-metadata] | `meta` |
+| [`/v1/sql`][ref-ref-sql] | `sql`, and `meta` with `format=sql` |
+| [`/v1/convert-query`][ref-ref-convert-query], [`/v1/sql-filters`][ref-ref-sql-filters] ([`POST`][ref-ref-sql-filters-edit]) | `sql` and `meta` |
+| [`/v1/cubesql`][ref-ref-cubesql] | `data` and `meta`, and `sql` for a query with [pushdown][ref-query-pushdown] |
+| [`/v1/cubesql/params`][ref-ref-cubesql-params] | `data` and `meta` |
+| `/graphql` | `graphql`, and `data` for a query; introspection needs only `graphql` |
+| [`/v1/pre-aggregations/jobs`][ref-ref-paj] | `jobs` |
+| [`/v1/running-query/{requestId}`][ref-ref-cancel], [`/livez`][ref-ref-livez], [`/readyz`][ref-ref-readyz] | None |
 
-An endpoint listed with another scope needs both: planning a SQL query reads
-the data model, and a GraphQL query runs as a `/v1/load` query. A `/v1/cubesql`
-query with pushdown also needs `sql`, because Cube generates the SQL it pushes
-down as a `/v1/sql` query.
+Every scope except `jobs` is granted by default. Some endpoints need several
+scopes: planning SQL reads the data model, which needs `meta`, and a GraphQL
+query runs as a `/v1/load` query, which needs `data`. A `/v1/cubesql` query
+with pushdown also needs `sql`, because Cube generates the SQL it pushes down
+as a `/v1/sql` query.
 
-You can set accessible API scopes _for all requests_ using the
-[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) environment variable. For example, to disallow
-access to the GraphQL API for everyone, set [`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to
-`meta,data,sql`.
+To set the scopes for all requests, use the
+[`CUBEJS_DEFAULT_API_SCOPES`][ref-env-default-api-scopes] environment variable.
+For example, set it to `meta,data,sql` to turn off the GraphQL API for
+everyone.
 
-You can also select accessible API scopes _for each request_ using the
-[`contextToApiScopes`][ref-conf-contexttoapiscopes] configuration option, based
-on the provided [security context][ref-security-context]. For example, to
-restrict access to the `/v1/meta` endpoint to service accounts only, you can set
-[`CUBEJS_DEFAULT_API_SCOPES`](/reference/configuration/environment-variables#cubejs_default_api_scopes) to `data,graphql,sql` and use the following
-configuration in the `cube.js` file, assuming that service accounts have
-`service: true` in their security context. Other users then can't call the
-endpoints that need `meta` with another scope either, such as
-[`/v1/cubesql`][ref-ref-cubesql]:
+To set the scopes for each request, based on its
+[security context][ref-security-context], use the
+[`context_to_api_scopes`][ref-conf-contexttoapiscopes] configuration option. For
+example, to let only service accounts call `/v1/meta`, set
+`CUBEJS_DEFAULT_API_SCOPES` to `data,graphql,sql`. Then add `meta` to
+`defaultScopes`, the scopes from `CUBEJS_DEFAULT_API_SCOPES`, for the security
+contexts that have `service: true`. Other users can still call `/v1/load`, but
+not the endpoints that need `meta` together with another scope, such as
+[`/v1/cubesql`][ref-ref-cubesql], or the [SQL API][ref-sql-api]. In `cube.js`:
 
 ```javascript
 module.exports = {
@@ -222,12 +258,11 @@ module.exports = {
 
 ### CORS
 
-REST (JSON) API supports [Cross-Origin Resource Sharing (CORS)][mdn-cors]. By default,
-requests from any origin (`*`) are allowed.
-
-You can configure CORS using the [`http.cors`][ref-config-cors] configuration
-option. For example, to allow requests from a specific domain only, use the
-following configuration in the `cube.js` file:
+By default, web pages on any origin (`*`) can call the API from the browser,
+through [Cross-Origin Resource Sharing (CORS)][mdn-cors]. To allow only your
+own origins, set the [`http.cors`][ref-config-cors] configuration option. For
+example, to allow requests only from `https://example.com`, add this to
+`cube.js`:
 
 ```javascript
 module.exports = {
@@ -239,64 +274,47 @@ module.exports = {
 }
 ```
 
-## Prerequisites
-
-### Authentication
-
-Cube uses API tokens to authorize requests and also for passing additional
-security context, which can be used in the
-[`queryRewrite`][ref-config-queryrewrite] property in your [`cube.js`
-configuration file][ref-config-js].
-
-Send the token in the `Authorization` header, alone (`Authorization: <TOKEN>`) or
-after a `Bearer` prefix (`Authorization: Bearer <TOKEN>`). The token is a
-[JSON Web Token](https://jwt.io) (see [JWT authentication][ref-jwt] for how to
-generate it) or your [personal Core Data API token][ref-personal-token].
-The [Metadata API](#metadata-api) takes a different token: one from
-[Create deployment environment token for meta sync][ref-cpa-meta-sync-token],
-with the `Bearer` prefix.
-
-In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
-reject requests: a request without a token, or with a token that fails
-verification, runs with an empty security context. A valid token still sets
-the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to reject
-requests in development mode either.
-
 ## Requests
 
 ### Error handling
 
 | Status | Error response                  | Description                                                                                                                                                    |
 | ------ | ------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 400    | Error message                   | General error. It may be a database error, timeout, or other issue. Check error message for details.                                                           |
-| 403    | Authorization header isn't set  | You didn't provide an auth token. Send a valid API token in the `Authorization` header.                                                                        |
-| 403    | Invalid token                   | The auth token provided is not valid. It may be expired or have invalid signature.                                                                             |
-| 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `contextToApiScopes`. |
-| 500    | Error message                   | Cube internal server error. Check error message for details.                                                                                                   |
+| 400    | Error message                   | The request or the query failed, for example in the database. The `error` field says why.                                                                      |
+| 403    | Authorization header isn't set  | You didn't provide an API token. Send a valid API token in the `Authorization` header.                                                                        |
+| 403    | Invalid token                   | The API token provided is not valid. It may be expired or have invalid signature.                                                                             |
+| 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`. |
+| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. Some invalid, rejected or failed requests get `500` too: see [Limitations](#limitations). |
+
+[`/v1/cubesql`][ref-ref-cubesql] streams its response. If the query fails, even
+when its SQL is invalid, the status is `200` and a line of the response has
+the `error` field. A missing `meta` or `sql` scope is reported this way too.
 
 ### Request span annotation
 
-Set the `x-request-id` header so that Cube can tie together the requests of
-one user interaction, such as a `Continue wait` retry cycle. Its value is
-`${spanId}-span-${requestSequenceId}`: `spanId` stays the same for the whole
-interaction, and `requestSequenceId` makes each request's ID unique.
+Set the `x-request-id` header to tie together the requests of one user
+interaction, such as a [`Continue wait`](#continue-wait) retry cycle. The
+header's value is `${spanId}-span-${requestSequenceId}`: `spanId` stays the same
+for the whole interaction, and `requestSequenceId` makes each request's ID
+unique. Without the header, Cube uses the `traceparent` header, or generates a
+random ID for each request.
+
+To cancel all queries that share a `spanId` at once, call
+[`/v1/running-query/{requestId}`][ref-ref-cancel]. To be able to cancel one query
+on its own, give it its own `spanId`, and keep it when you retry that query.
 
 <Warning>
 
-`spanId` must be unique and unpredictable, e.g., a random UUID. This is
-important for security: don't use sequential or otherwise guessable values. If
-you don't need your own identifier, don't set `x-request-id`: Cube then uses
-the `traceparent` header, or generates a random ID.
+Make `spanId` unique and unpredictable, such as a random UUID.
+`/v1/running-query/{requestId}` needs no API scope, so anyone with a valid
+token who guesses a `spanId` can cancel that interaction's queries.
 
 </Warning>
 
-A request ID must be 1 to 128 characters long. It can contain only `A-Z`,
-`a-z`, `0-9`, and the `+`, `/`, `=`, `.`, `_`, `:`, `@`, `~`, and `-`
-characters. If `x-request-id` is not set, Cube uses the `traceparent` header
-as the request ID. The same rules apply to both headers and to the `requestId`
-of a [WebSocket](#websocket-transport) message. Cube rejects an HTTP request
-with an invalid request ID with the `400` status code. For a WebSocket message
-with an invalid request ID, Cube sends an error reply with `status` set to `400`.
+A request ID is 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `+`, `/`, `=`,
+`.`, `_`, `:`, `@`, `~` and `-`. The same rules apply to `traceparent` and to
+the `requestId` of a [WebSocket](#websocket-transport) message. Cube rejects a
+request with an invalid request ID with `400`.
 
 ## Cache control
 
@@ -343,26 +361,50 @@ flowchart TB
 
 ## `Continue wait`
 
-If the request takes too long to be processed, the REST (JSON) API responds with
-`{ "error": "Continue wait" }` and the status code 200.
+When a `/v1/load` query takes too long, the API responds with
+`{ "error": "Continue wait" }` and the `200` status code. So does `/v1/cubesql`
+when you set `throwContinueWait` to `true`; otherwise, it keeps the request
+open until the result is ready. The query keeps running in Cube's query queue.
+Send the same request again until you get the result, with the same `spanId` in
+[`x-request-id`](#request-span-annotation) each time.
 
-This is part of the long polling mechanism:
-- After an API instance receives a request, it adds the query to the query queue.
-- If the query takes too long to be processed, the API instance will respond with `Continue wait`. Receiving `Continue wait` doesn't mean the database query has been canceled, and it's actually still being processed by Cube.
-- Clients who received `Continue wait` should continuously retry the same query in a loop until they get a successful result. Database queries that are no longer retried by clients will be marked as orphaned and removed from the query queue. Subsequent calls to the REST (JSON) API are idempotent and don't lead to scheduling new database queries if not required by the [`refresh_key`][ref-schema-ref-cube-refresh-key].
+Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
+`message` has `"error": "Continue wait"`. Send the same message again, with
+the same `messageId` and `requestId`, until you get the result. A subscription
+gets the same reply, but you don't need to send it again: Cube keeps re-running
+it and sends the result when it's ready.
 
-Possible reasons of `Continue wait`:
-- The query is too heavy for the upstream database, i.e., it takes too long to be processed.
-- The maximum [concurrency][ref-concurrency] is reached, i.e., there are many queries
-waiting in the query queue until the previous ones are completed.
+The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you. Its
+`load()` is slow to retry over WebSocket, and `/graphql` returns `Continue wait`
+with `500`: see [Limitations](#limitations).
 
-[`continueWaitTimeout`][ref-conf-queue-opts] configuration option can be adjusted
-in order to change the time Cube waits before returning `Continue wait` message.
-Before you increase the timeout, address the root cause:
-- Switch from a [traditional database][ref-traditional-databases] to a [data
-warehouse][ref-data-warehouses].
-- Increase the [concurrency][ref-concurrency] if your database can handle it.
-- Implement [pre-aggregations][ref-pre-aggregations] to reduce the query time by using Cube Store.
+Retrying doesn't start a new database query while the first one runs: Cube
+returns the result of the running one. The `spanId` matters when the
+[`refresh_key`][ref-schema-ref-cube-refresh-key] changes before you get the
+result. With the same `spanId`, Cube returns the result it already has and
+refreshes it in the background. With a new one, Cube can run the query again.
+By default, you then wait at most once more before Cube returns the earlier
+result. With the `must-revalidate` [cache strategy](#cache-control) and a new
+`spanId` each time, you can keep getting `Continue wait` for as long as the
+`refresh_key` keeps changing.
+
+When clients stop retrying, Cube removes the query from the queue if it hasn't
+started. A query that is already running continues. To cancel it, call
+[`/v1/running-query/{requestId}`][ref-ref-cancel].
+
+A query hits `Continue wait` when the database takes long to run it, or when
+it waits in the queue behind other queries because the maximum
+[concurrency][ref-concurrency] is reached. A query also hits it when Cube has to
+build a [pre-aggregation][ref-pre-aggregations] first, as in development mode.
+To change how long Cube waits before it responds with `Continue wait`, set
+`continueWaitTimeout` in [`orchestrator_options`][ref-conf-queue-opts]. Before
+you increase it, address the root cause:
+
+- Switch from a [transactional database][ref-traditional-databases] to a
+  [data warehouse][ref-data-warehouses].
+- Increase the [concurrency][ref-concurrency], if your database can handle it.
+- Add [pre-aggregations][ref-pre-aggregations], so Cube Store serves the query
+  in less time.
 
 ## Metadata API
 
@@ -429,7 +471,8 @@ lists the scopes it carries:
 }
 ```
 
-Without `--json`, the CLI prints only the token.
+Without `--json`, the CLI prints only the token. The token carries the security
+context only if you can edit the deployment.
 
 ### Private cubes and members
 
@@ -450,8 +493,16 @@ set to `false`. A view's `table_references`, and the `column_references` of its
 members, then include the tables and columns it reads through private cubes; by
 default, these are left out.
 
+```bash
+curl \
+  -H "Authorization: Bearer TOKEN" \
+  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/customers?include_private=true"
+```
+
 `include_private` needs a token with the `meta-private` scope as well as
-`meta`. Without it, the request fails with `403`.
+`meta`. Without it, the request fails with `403`. Only metadata sync tokens
+carry `meta-private`: it isn't an [API scope](#api-scopes), so you can't grant
+it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`.
 
 To get such a token, add `--scope meta-private` to the CLI command above, or
 `"scopes": ["meta-private"]` to the body of the
@@ -462,24 +513,54 @@ Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
 error, so check `data.scopes` in the response.
-Tokens from the general-purpose [token endpoint][ref-cpa-create-token] never
-carry `meta-private`.
 
-`include_private` doesn't bypass [data access policies][ref-dap]. Whatever a data
-access policy hides from the token's security context is never returned by the
-entity endpoints, even with `include_private`. It never appears in
-`member_references`, `cube_references`, or `joins`, and `table_references` and
-`column_references` are never traced through it. Only
-[model export][ref-ref-model-export] includes it.
+Even with `include_private`, the entity endpoints never return what a
+[data access policy][ref-dap] hides from the token's security context. It never
+appears in `member_references`, `cube_references`, or `joins`, and
+`table_references` and `column_references` are never traced through it.
 
-```bash
-curl \
-  -H "Authorization: Bearer TOKEN" \
-  "https://your-deployment.aws-us-east-1.cubecloudapp.dev/cubejs-api/v1/entities/customers?include_private=true"
-```
+To get lineage through what data access policies hide, use
+[model export][ref-ref-model-export]. It's meant for catalog integrations, so
+it includes private definitions and everything data access policies hide from
+metadata requests, and it needs a token with `meta-private` too. Data access
+policies still apply to queries.
+
+## Limitations
+
+- Over WebSocket, `subscribe` ignores `cache` in `params`, so a subscription
+  uses `stale-if-slow`. To use another [cache strategy](#cache-control),
+  send `load` with `cache` in `params` each time you need the result.
+- Over WebSocket, when `load()` in the [JavaScript SDK][ref-javascript-sdk]
+  gets [`Continue wait`](#continue-wait), it sends the request again only after
+  up to 60 seconds. Call `load()` over HTTP instead.
+- Some rejected requests get `500` instead of `403`: a query to a hidden member
+  ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
+  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
+  and, in Cube Core, a request that `check_auth` rejects with an exception.
+- A `/graphql` query that fails while it runs gets `500` instead of `400`, or
+  instead of `403` when the token lacks the `data` scope. The message is in the
+  `errors` array of the response, not in `error`.
+- A `/graphql` query that hits [`Continue wait`](#continue-wait) also gets `500`,
+  instead of `200` ([#6651](https://github.com/cube-js/cube/issues/6651)). When
+  the `message` in `errors` is `Continue wait`, send the same request again.
+- `/v1/convert-query`, and `/v1/sql` with `format=sql`, return `500` instead of
+  `400` when `query` is missing, isn't valid SQL, or uses a table or column that
+  doesn't exist. `/v1/convert-query` also does so when `input` or `output` is
+  missing or has an unsupported value.
+- `POST /v1/sql` with `format=sql` returns `500` when `disable_post_processing`
+  is missing. Set it to `true` or `false`.
+- In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
+  descriptions are in the `x-mint.content` extension, which only this site
+  renders. Other tools, such as Swagger, show the endpoints without them.
+- In the same spec, the response schemas of `/v1/load` and `/v1/meta` don't
+  match the responses. See each endpoint's entry in the
+  [API reference][ref-ref-rest-api] for what it returns.
 
 [mdn-cors]: https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS
-[ref-config-js]: /reference/configuration/config
+[ref-process-subscriptions-interval]: /reference/configuration/config#process_subscriptions_interval
+[ref-ref-sql-filters-edit]: /api-reference/data/edit-sql-filters
+[ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-env-default-api-scopes]: /reference/configuration/environment-variables#cubejs_default_api_scopes
 [ref-config-queryrewrite]: /reference/configuration/config#query_rewrite
 [ref-conf-queue-opts]: /reference/configuration/config#orchestrator_options
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format#query-properties
@@ -489,9 +570,7 @@ curl \
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-config-check-auth]: /reference/configuration/config#check_auth
-[ref-notebooks]: /admin/connect-to-data/visualization-tools#notebooks
 [ref-observable]: /admin/connect-to-data/visualization-tools/observable
-[ref-low-code]: /admin/connect-to-data/visualization-tools#low-code-tools
 [ref-retool]: /admin/connect-to-data/visualization-tools/retool
 [ref-conf-basepath]: /reference/configuration/config#base_path
 [ref-conf-contexttoapiscopes]: /reference/configuration/config#context_to_api_scopes
@@ -535,7 +614,6 @@ curl \
 [ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-cpa-environments]: /api-reference/environments/get-deployment-environments
 [ref-cpa-deployments]: /api-reference/deployments/get-deployments
-[ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-dap]: /docs/data-modeling/data-access-policies

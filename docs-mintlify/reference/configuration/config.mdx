@@ -1386,7 +1386,8 @@ The function receives the request and the token: the value of the
 `x-cube-authorization` header, or of the `Authorization` header if it isn't set,
 without a `Bearer` prefix. Return an object with a `security_context` field, in
 snake case in both languages, to set the security context. Raise an exception to
-reject the request.
+reject the request. In [development mode][ref-development-mode], Cube can still
+run a request that the function rejects.
 
 By default, Cube verifies the token as a JSON Web Token (see
 [`api_secret`](#api_secret) and [`jwt`](#jwt)), and its payload becomes the
@@ -1937,9 +1938,10 @@ module.exports = {
 
 ### `process_subscriptions_interval`
 
-How often, in milliseconds, Cube runs the queries that [WebSocket][ref-websockets]
-clients subscribe to again. Cube sends a client the new result only when it
-changes. `5000` by default.
+How often, in milliseconds, Cube checks the results of the queries that WebSocket
+clients subscribe to. `5000` by default. A shorter interval doesn't make the
+results fresher than the [`refresh_key`][ref-schema-cube-ref-refresh-key] allows.
+See [WebSocket transport][ref-websockets] for when a client gets a reply.
 
 <CodeGroup>
 
@@ -1970,9 +1972,9 @@ examples. Syncs run on the Cube cloud platform.
 Turns [development mode][ref-development-mode] on (`true`) or off (`false`) for
 this instance. In development mode, the REST (JSON) and GraphQL APIs accept
 requests without a token or with an invalid one, with an empty security
-context, unless [`check_auth`](#check_auth) is set: then it decides, as outside
-development mode. Playground needs no authentication. Never set it to
-`true` where anyone else can reach the instance.
+context. Don't count on a [`check_auth`](#check_auth) function to reject them.
+Playground needs no authentication. Never set `dev_server` to `true` where
+anyone else can reach the instance.
 
 By default,
 [`CUBEJS_DEV_MODE`](/reference/configuration/environment-variables#cubejs_dev_mode)
