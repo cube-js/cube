@@ -67,11 +67,14 @@ midnight UTC.
 When the account or a deployment reaches its limit, Cube pauses its services
 until the count resets. On the Free plan, every deployment in the account
 pauses. On the Starter plan, only the deployment over its limit pauses, and
-you can see that the usage limit is reached on its **Status** page. Cube checks usage
-about once an hour, so a deployment can run some queries over the limit before
-it pauses.
+its **New chat** and **Explore** pages show **Usage limit reached**. Cube checks
+usage about once an hour, so a deployment can run some queries over the limit
+before it pauses.
 
-{/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f2f84a73-68db-4fb2-bab4-7330f95b4ef8/-/format/auto/-/quality/smart/usage-limit-light.png" alt="Explore page of a deployment over its limit, with the Usage limit reached notice and the Upgrade plan button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5c4ed27a-f0f4-4b02-901b-3c7f37355272/-/format/auto/-/quality/smart/usage-limit-dark.png" alt="Explore page of a deployment over its limit, with the Usage limit reached notice and the Upgrade plan button" />
+</Frame>
 
 To keep querying on the Free plan, upgrade to the Starter plan, which counts
 queries per deployment, or to the Premium plan, which has no daily limit. On
@@ -98,7 +101,10 @@ banner. To record more queries or keep them longer:
 - **Free plan:** upgrade to [another plan][ref-pricing], which allows Cluster
   deployments.
 
-{/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76fa5fe4-daa2-42aa-bb2d-9765eba98f12/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d4aa8e0-9045-4f33-844c-1166ef22a3a7/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+</Frame>
 
 ### Audit Log {#data-collected-and-retained-by-audit-log}
 
