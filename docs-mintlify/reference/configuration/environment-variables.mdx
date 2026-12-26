@@ -3057,8 +3057,9 @@ after reconnecting. See also
 ### `CUBESTORE_EVENT_LOOP_WORKER_THREADS`
 
 The number of threads that run Cube Store's work in the main process and in
-each select worker. Lower it to keep Cube Store within a CPU limit you give
-its container.
+each select worker. Queries over Iceberg tables run on threads of their own, set with
+[`CUBESTORE_ICEBERG_TARGET_PARTITIONS`](#cubestore_iceberg_target_partitions). To keep
+Cube Store within a CPU limit you give its container, lower both.
 
 | Possible values    | Default                                         |
 | ------------------ | ----------------------------------------------- |
@@ -3087,7 +3088,8 @@ the router; workers ignore it.
 
 ### `CUBESTORE_MAIN_STACK_SIZE`
 
-The stack size, in bytes, of each thread of the main Cube Store process. This
+The stack size, in bytes, of each thread of the main Cube Store process, except the
+threads that run queries over Iceberg tables, whose stack is always 8 MiB. This
 stack holds the query nesting that
 [`CUBESTORE_SQL_PARSER_RECURSION_LIMIT`](#cubestore_sql_parser_recursion_limit)
 and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
@@ -3752,9 +3754,18 @@ and the file location, regardless of load.
 ### `CUBESTORE_LOCATION_ALLOW_HOSTS`
 
 The hosts that `http://` and `https://` locations in
-`CREATE TABLE ... LOCATION` can point to:
+`CREATE TABLE ... LOCATION` can point to. For
+[Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
+set in the source or sent by its catalog, and to Azure storage accounts, such as
+`myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
+AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
+Cloud Storage and Azure can only be on Google's and Azure's own hosts, such as
+`storage.googleapis.com` and `myaccount.dfs.core.windows.net`, because the host gets an
+access token. To use any other host, add it to the list. An entry can be:
 
-- `*` on its own allows every host.
+- `*` on its own allows every host, except those that
+  [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
+  refuses when it's on.
 - `files.example.com` matches that host on any port.
 - `files.example.com:8443` matches that port only.
 - `*` inside an entry stands for one domain label: `*.example.com` matches
@@ -3778,8 +3789,9 @@ it again.
 
 ### `CUBESTORE_LOCATION_ALLOW_LOCAL_FS`
 
-If `true`, a location in `CREATE TABLE ... LOCATION` can be a path on the
-local filesystem of the Cube Store node. If `false`, Cube Store rejects local
+If `true`, a location in `CREATE TABLE ... LOCATION`, or the files of an
+[Iceberg table][ref-cubestore-iceberg], can be on the local filesystem of the
+Cube Store node. If `false`, Cube Store rejects local
 paths, but still accepts `temp://` uploads. Turn it on only when an operator
 manages the import files on the Cube Store hosts. Set it on the router and
 every worker: the node that runs an import checks it again.
@@ -3801,6 +3813,13 @@ allowed. An IP address listed with a port, such as `127.0.0.1:9000`, stays
 allowed only on that port, and only when the location uses the IP address
 itself, not a host name that resolves to it. With it on, downloads for imports
 don't use HTTP proxies from the environment.
+
+The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
+Cube Store can't check what the host of an Iceberg storage endpoint or an
+AWS Glue endpoint resolves or redirects to. List the host of each such endpoint in
+[`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
+source sets the endpoint or its catalog sends it. `*` is not enough, except for
+Google's and Azure's own hosts.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4250,6 +4269,22 @@ waits for a planning slot no longer than this.
 | ------------------------- | ------- |
 | A whole number of seconds | `120`   |
 
+### `CUBESTORE_QUERY_MEMORY_LIMIT`
+
+The memory that one query over pre-aggregations can use on a node for sorts,
+aggregations and joins. The limit applies separately to reading the node's own
+partitions and to merging the results of all partitions, so a node that does both
+can use up to twice this much for one query. Steps that can use the disk continue
+there when they reach the limit, and other steps fail the query. Without a value
+there is no limit.
+Set it on the router and every worker: each node applies its own value. For
+Iceberg tables, set
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
+
+| Possible values                   | Default  |
+| --------------------------------- | -------- |
+| A size in bytes, or like `500MiB` | No limit |
+
 ### `CUBESTORE_SQL_PARSER_RECURSION_LIMIT`
 
 The maximum nesting depth of expressions, subqueries, and parentheses in one
@@ -4282,6 +4317,54 @@ Set the same value on the router and every worker.
 | Possible values                                   | Default      |
 | ------------------------------------------------- | ------------ |
 | `full_merge`, `streaming`, `vectorized_streaming` | `full_merge` |
+
+## Cube Store: Iceberg tables
+
+These variables limit [queries over Iceberg tables][ref-cubestore-iceberg]. Set
+them on the router, which runs these queries.
+
+### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
+
+The disk space that Iceberg queries on a node can take together when they run
+out of memory. A query that needs more fails.
+
+| Possible values                  | Default  |
+| -------------------------------- | -------- |
+| A size in bytes, or like `50GiB` | `100GiB` |
+
+### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
+
+The memory that all Iceberg queries on a node can use together for sorts,
+aggregations, joins and results. Queries that reach it continue on disk. A
+query fails if a step can't use the disk, if its result doesn't fit in the
+memory that running Iceberg queries leave free, or if it needs more disk space
+than
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
+Raise the limit that the query reached, or make the query read or return less.
+
+| Possible values                 | Default                                                                              |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| A size in bytes, or like `8GiB` | On Linux, half of the memory available to the node. On macOS and Windows, `2GiB` |
+
+### `CUBESTORE_ICEBERG_SPILL_DIR`
+
+The directory for the data that Iceberg queries move to disk. Use a fast local
+disk. Cube Store creates a subdirectory there each time it starts. When it runs the
+first Iceberg query after a restart, it removes the subdirectories of processes that no
+longer run.
+
+| Possible values | Default                                      |
+| --------------- | -------------------------------------------- |
+| A path          | `iceberg-spill` in the Cube Store data directory |
+
+### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
+
+The number of parts a node processes in parallel for one Iceberg query. It's
+also the number of threads that all Iceberg queries on the node share.
+
+| Possible values    | Default             |
+| ------------------ | ------------------- |
+| A positive integer | Number of CPU cores |
 
 ## Cube Store: cache and queue
 
@@ -4569,6 +4652,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-connection-pooling]: /admin/connect-to-data/concurrency#connection-pooling
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
+[ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution

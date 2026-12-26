@@ -1,0 +1,254 @@
+//! An Iceberg REST catalog that keeps its tables in memory, for tests.
+
+use iceberg::spec::{TableMetadata, TableMetadataBuilder, UnboundPartitionSpec};
+use iceberg::{TableCreation, TableRequirement, TableUpdate};
+use serde_json::{json, Value};
+use std::collections::{BTreeMap, HashMap};
+use std::path::Path;
+use std::sync::{Arc, Mutex};
+use warp::http::{Method, StatusCode};
+use warp::Filter;
+
+/// Separates the levels of a namespace in URLs.
+const LEVEL_SEPARATOR: &str = "%1F";
+
+struct Entry {
+    metadata: TableMetadata,
+    metadata_location: String,
+}
+
+type TableKey = (Vec<String>, String);
+
+#[derive(Default)]
+struct State {
+    namespaces: BTreeMap<Vec<String>, HashMap<String, String>>,
+    tables: BTreeMap<TableKey, Entry>,
+    /// How many times each table was loaded.
+    loads: HashMap<TableKey, usize>,
+    /// Commits to refuse with a conflict before accepting one.
+    conflicts: usize,
+}
+
+struct Failure(StatusCode, &'static str, String);
+
+impl Failure {
+    fn no_table(key: &TableKey) -> Self {
+        Failure(
+            StatusCode::NOT_FOUND,
+            "NoSuchTableException",
+            format!("Table does not exist: {}.{}", key.0.join("."), key.1),
+        )
+    }
+}
+
+impl<E: std::error::Error> From<E> for Failure {
+    fn from(e: E) -> Self {
+        Failure(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "TestCatalogFailure",
+            e.to_string(),
+        )
+    }
+}
+
+type Reply = Result<Value, Failure>;
+
+#[derive(Clone)]
+pub struct CatalogServer {
+    state: Arc<Mutex<State>>,
+    warehouse: String,
+}
+
+impl CatalogServer {
+    /// Serves on a free local port until the runtime stops. Returns the URL.
+    pub fn start(warehouse: &Path) -> (Self, String) {
+        let server = Self {
+            state: Arc::new(Mutex::new(State::default())),
+            warehouse: format!("file://{}", warehouse.display()),
+        };
+        let handler = server.clone();
+        let route = warp::method()
+            .and(warp::path::full())
+            .and(warp::body::bytes())
+            .map(
+                move |method: Method, path: warp::path::FullPath, body: warp::hyper::body::Bytes| {
+                    let (status, body) = match handler.handle(&method, path.as_str(), &body) {
+                        Ok(value) => (StatusCode::OK, value),
+                        Err(Failure(code, kind, message)) => (
+                            code,
+                            json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
+                        ),
+                    };
+                    warp::reply::with_status(warp::reply::json(&body), status)
+                },
+            );
+        let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
+        tokio::spawn(serving);
+        (server, format!("http://{}", address))
+    }
+
+    pub fn loads(&self, namespace: &str, table: &str) -> usize {
+        let key = (vec![namespace.to_string()], table.to_string());
+        let state = self.state.lock().unwrap();
+        state.loads.get(&key).copied().unwrap_or(0)
+    }
+
+    pub fn fail_commits(&self, count: usize) {
+        self.state.lock().unwrap().conflicts = count;
+    }
+
+    fn handle(&self, method: &Method, path: &str, body: &[u8]) -> Reply {
+        let path = path.trim_matches('/').split('/').collect::<Vec<_>>();
+        let levels =
+            |s: &str| -> Vec<String> { s.split(LEVEL_SEPARATOR).map(|l| l.to_string()).collect() };
+        let mut state = self.state.lock().unwrap();
+        match (method.as_str(), path.as_slice()) {
+            ("GET", ["v1", "config"]) => Ok(json!({"defaults": {}, "overrides": {}})),
+            ("POST", ["v1", "namespaces"]) => {
+                let request: Value = serde_json::from_slice(body)?;
+                let namespace = serde_json::from_value(request["namespace"].clone())?;
+                state.namespaces.insert(namespace, HashMap::new());
+                Ok(json!({"namespace": request["namespace"], "properties": {}}))
+            }
+            (_, ["v1", "namespaces", namespace, ..])
+                if !state.namespaces.contains_key(&levels(namespace)) =>
+            {
+                Err(Failure(
+                    StatusCode::NOT_FOUND,
+                    "NoSuchNamespaceException",
+                    format!("Namespace does not exist: {}", namespace),
+                ))
+            }
+            ("GET" | "HEAD", ["v1", "namespaces", namespace]) => {
+                Ok(json!({"namespace": levels(namespace), "properties": {}}))
+            }
+            ("POST", ["v1", "namespaces", namespace, "tables"]) => {
+                self.create_table(&mut state, levels(namespace), body)
+            }
+            (method, ["v1", "namespaces", namespace, "tables", table]) => {
+                let key = (levels(namespace), table.to_string());
+                match method {
+                    "GET" | "HEAD" => {
+                        let entry = state
+                            .tables
+                            .get(&key)
+                            .ok_or_else(|| Failure::no_table(&key))?;
+                        let reply = load_result(entry);
+                        *state.loads.entry(key).or_default() += 1;
+                        Ok(reply)
+                    }
+                    "POST" => self.commit(&mut state, key, body),
+                    "DELETE" => state
+                        .tables
+                        .remove(&key)
+                        .map(|_| json!({}))
+                        .ok_or_else(|| Failure::no_table(&key)),
+                    _ => Err(not_found(method, &path)),
+                }
+            }
+            (method, path) => Err(not_found(method, path)),
+        }
+    }
+
+    fn create_table(&self, state: &mut State, namespace: Vec<String>, body: &[u8]) -> Reply {
+        let request: Value = serde_json::from_slice(body)?;
+        let name = request["name"].as_str().unwrap_or_default().to_string();
+        let key = (namespace, name.clone());
+        if state.tables.contains_key(&key) {
+            return Err(Failure(
+                StatusCode::CONFLICT,
+                "AlreadyExistsException",
+                format!("Table already exists: {}", name),
+            ));
+        }
+        let properties: HashMap<String, String> = match &request["properties"] {
+            Value::Null => HashMap::new(),
+            properties => serde_json::from_value(properties.clone())?,
+        };
+        let spec: Option<UnboundPartitionSpec> =
+            serde_json::from_value(request["partition-spec"].clone())?;
+        let location = match request["location"].as_str() {
+            Some(location) => location.to_string(),
+            None => format!("{}/{}/{}", self.warehouse, key.0.join("/"), name),
+        };
+        let creation = TableCreation::builder()
+            .name(name)
+            .location(location)
+            .schema(serde_json::from_value(request["schema"].clone())?)
+            .partition_spec_opt(spec)
+            .properties(properties)
+            .build();
+        let metadata = TableMetadataBuilder::from_table_creation(creation)?
+            .build()?
+            .metadata;
+        let entry = new_entry(metadata, 0);
+        let reply = load_result(&entry);
+        state.tables.insert(key, entry);
+        Ok(reply)
+    }
+
+    fn commit(&self, state: &mut State, key: TableKey, body: &[u8]) -> Reply {
+        let conflict =
+            |message: String| Failure(StatusCode::CONFLICT, "CommitFailedException", message);
+        if state.conflicts > 0 {
+            state.conflicts -= 1;
+            return Err(conflict("Another writer was faster".to_string()));
+        }
+        let mut request: Value = serde_json::from_slice(body)?;
+        let requirements: Vec<TableRequirement> =
+            serde_json::from_value(request["requirements"].take())?;
+        let updates: Vec<TableUpdate> = serde_json::from_value(request["updates"].take())?;
+        let entry = state
+            .tables
+            .get_mut(&key)
+            .ok_or_else(|| Failure::no_table(&key))?;
+        for requirement in requirements {
+            requirement
+                .check(Some(&entry.metadata))
+                .map_err(|e| conflict(e.to_string()))?;
+        }
+        let mut builder = entry
+            .metadata
+            .clone()
+            .into_builder(Some(entry.metadata_location.clone()));
+        for update in updates {
+            builder = update.apply(builder)?;
+        }
+        let version = entry.metadata.metadata_log().len() + 1;
+        *entry = new_entry(builder.build()?.metadata, version);
+        Ok(json!({
+            "metadata-location": entry.metadata_location,
+            "metadata": serde_json::to_value(&entry.metadata)?,
+        }))
+    }
+}
+
+fn not_found(method: &str, path: &[&str]) -> Failure {
+    Failure(
+        StatusCode::BAD_REQUEST,
+        "UnsupportedOperationException",
+        format!("Unsupported request: {} /{}", method, path.join("/")),
+    )
+}
+
+/// The metadata files are named, but never written: clients get their content from the catalog.
+fn new_entry(metadata: TableMetadata, version: usize) -> Entry {
+    let metadata_location = format!(
+        "{}/metadata/{:05}-{}.metadata.json",
+        metadata.location(),
+        version,
+        uuid::Uuid::new_v4()
+    );
+    Entry {
+        metadata,
+        metadata_location,
+    }
+}
+
+fn load_result(entry: &Entry) -> Value {
+    json!({
+        "metadata-location": entry.metadata_location,
+        "metadata": entry.metadata,
+        "config": {},
+    })
+}

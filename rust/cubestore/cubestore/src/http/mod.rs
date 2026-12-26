@@ -14,6 +14,7 @@ use crate::sql::{
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use crate::util::metrics;
+use crate::util::strings::sql_for_log;
 use crate::util::WorkerLoop;
 use crate::{app_metrics, CubeError};
 use cubeshared::codegen::{
@@ -874,14 +875,7 @@ impl HttpServer {
                                 command,
                             },
                             Err(e) => {
-                                let command_text = match &command {
-                                    HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
-                                    HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
-                                    HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
-                                    HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),
-                                    HttpCommand::QueryResultArrow { .. } => format!("HttpCommand::QueryResultArrow {{}}"),
-                                    HttpCommand::QueryResultCompleted => format!("HttpCommand::QueryResultCompleted"),
-                                };
+                                let command_text = format!("{:?}", command);
                                 let level = if is_rate_limit_error(&e) {
                                     log::Level::Warn
                                 } else {
@@ -965,14 +959,7 @@ impl HttpServer {
                     });
                 } else {
                     cube_ext::spawn(async move {
-                        let command_text = match &command {
-                            HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
-                            HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
-                            HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
-                            HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),
-                            HttpCommand::QueryResultArrow { .. } => format!("HttpCommand::QueryResultArrow {{}}"),
-                            HttpCommand::QueryResultCompleted => format!("HttpCommand::QueryResultCompleted"),
-                        };
+                        let command_text = format!("{:?}", command);
                         let res = HttpServer::process_command(
                             sql_service.clone(),
                             sql_query_context,
@@ -1212,7 +1199,7 @@ pub struct HttpMessage {
     connection_id: Option<String>,
 }
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, PartialEq)]
 pub enum HttpCommand {
     Query {
         query: String,
@@ -1240,6 +1227,27 @@ pub enum HttpCommand {
     Error {
         error: String,
     },
+}
+
+/// Written to logs, so without credentials and results.
+impl std::fmt::Debug for HttpCommand {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (name, field) = match self {
+            HttpCommand::Query { query, .. } => ("Query", Some(("query", sql_for_log(query)))),
+            HttpCommand::Error { error } => ("Error", Some(("error", error.into()))),
+            HttpCommand::CloseConnection { error } => {
+                ("CloseConnection", Some(("error", error.into())))
+            }
+            HttpCommand::ResultSet { .. } => ("ResultSet", None),
+            HttpCommand::QueryResultArrow { .. } => ("QueryResultArrow", None),
+            HttpCommand::QueryResultCompleted => ("QueryResultCompleted", None),
+        };
+        let mut debug = f.debug_struct(&format!("HttpCommand::{}", name));
+        if let Some((name, value)) = field {
+            debug.field(name, &value);
+        }
+        debug.finish()
+    }
 }
 
 impl HttpMessage {
@@ -1860,6 +1868,20 @@ mod tests {
             !first.cancel.is_cancelled() && !second.cancel.is_cancelled(),
             "unauthenticated connections are not attributable and stay untracked"
         );
+    }
+
+    #[test]
+    fn debug_of_a_command_hides_credentials() {
+        let command = HttpCommand::Query {
+            query: "CREATE SOURCE lake AS 'iceberg' VALUES (token = 'secret')".to_string(),
+            inline_tables: vec![],
+            trace_obj: None,
+            parameters: None,
+            response_format: QueryResultFormat::Legacy,
+        };
+        let text = format!("{:?}", command);
+        assert!(text.contains("CREATE SOURCE lake"), "{}", text);
+        assert!(!text.contains("secret"), "{}", text);
     }
 
     #[tokio::test]

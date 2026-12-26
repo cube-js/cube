@@ -15,3 +15,20 @@ debug = true
 
 [patch.crates-io]
 chrono-tz = { git = "https://github.com/cube-js/chrono-tz", rev = "eec5a8cadb1b40e139195581be5f0b16afa61145" }
+arrow = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-arith = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-array = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-avro = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-buffer = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-cast = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-data = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-ipc = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-ord = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-schema = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-select = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-string = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+parquet = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+parquet-geospatial = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+arrow-flight = { git = "https://github.com/cube-js/arrow-rs.git", branch = "df-55.2.0" }
+datafusion-proto = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
+datafusion = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }

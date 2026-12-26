@@ -284,7 +284,8 @@
                 "group": "Cube Store architecture",
                 "root": "docs/pre-aggregations/cube-store-architecture",
                 "pages": [
-                  "docs/pre-aggregations/cube-store-cache-and-queue"
+                  "docs/pre-aggregations/cube-store-cache-and-queue",
+                  "docs/pre-aggregations/iceberg-tables"
                 ]
               }
             ]

@@ -136,6 +136,10 @@ impl StreamingServiceImpl {
             .clone();
 
         match meta_source.get_row().source_type() {
+            SourceCredentials::Iceberg(_) => Err(CubeError::user(format!(
+                "Source '{}' is an iceberg source and can't be used for streaming tables",
+                meta_source.get_row().name()
+            ))),
             SourceCredentials::KSql {
                 user,
                 password,

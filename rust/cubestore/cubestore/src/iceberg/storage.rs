@@ -1,0 +1,271 @@
+use crate::iceberg::catalog::{check_endpoints, check_token_host};
+use crate::import::host_filter::LocationHostFilter;
+use crate::CubeError;
+use async_trait::async_trait;
+use bytes::Bytes;
+use futures::stream::BoxStream;
+use iceberg::io::{
+    FileMetadata, FileRead, FileWrite, InputFile, OutputFile, Storage, StorageConfig,
+    StorageFactory,
+};
+use iceberg::{Error, ErrorKind, Result};
+use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
+use serde_derive::{Deserialize, Serialize};
+use std::sync::Arc;
+
+/// Builds object storage clients by the scheme of each path. Locations and storage endpoints
+/// come from the catalog, so they are held to what the node allows.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct IcebergStorageFactory {
+    allow_local_fs: bool,
+    allow_hosts: Vec<String>,
+    deny_private_ips: bool,
+}
+
+impl IcebergStorageFactory {
+    pub fn new(allow_local_fs: bool, allow_hosts: Vec<String>, deny_private_ips: bool) -> Self {
+        Self {
+            allow_local_fs,
+            allow_hosts,
+            deny_private_ips,
+        }
+    }
+
+    fn filter(&self) -> Result<LocationHostFilter> {
+        LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
+    }
+
+    fn check_path(&self, path: &str) -> Result<()> {
+        if !self.allow_local_fs {
+            check_is_remote(path)?;
+        }
+        let Some(endpoint) = azure_endpoint(path) else {
+            return Ok(());
+        };
+        let filter = self.filter()?;
+        check_endpoints(&filter, [(&"endpoint".to_string(), &endpoint)]).map_err(denied)?;
+        check_token_host(&filter, "location", &endpoint).map_err(denied)
+    }
+}
+
+fn check_is_remote(path: &str) -> Result<()> {
+    let is_local = match url::Url::parse(path) {
+        Ok(url) => matches!(url.scheme(), "file" | "memory"),
+        Err(_) => true,
+    };
+    if is_local {
+        return Err(Error::new(
+            ErrorKind::FeatureUnsupported,
+            format!(
+                "Iceberg location '{}' is not in object storage. Set CUBESTORE_LOCATION_ALLOW_LOCAL_FS=true to allow local paths.",
+                path
+            ),
+        ));
+    }
+    Ok(())
+}
+
+/// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
+fn azure_endpoint(path: &str) -> Option<String> {
+    let url = url::Url::parse(path).ok()?;
+    let scheme = match url.scheme() {
+        "abfs" | "wasb" => "http",
+        "abfss" | "wasbs" => "https",
+        _ => return None,
+    };
+    let host = url.host_str()?.to_ascii_lowercase();
+    // Blob storage is read through the other service of the same account.
+    Some(format!(
+        "{}://{}",
+        scheme,
+        host.replacen(".blob.", ".dfs.", 1)
+    ))
+}
+
+fn denied(error: CubeError) -> Error {
+    Error::new(ErrorKind::FeatureUnsupported, error.message)
+}
+
+#[typetag::serde(name = "CubeStoreIcebergStorageFactory")]
+impl StorageFactory for IcebergStorageFactory {
+    fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
+        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        Ok(Arc::new(CheckedStorage {
+            inner: OpenDalResolvingStorageFactory::new().build(config)?,
+            allowed: self.clone(),
+        }))
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CheckedStorage {
+    inner: Arc<dyn Storage>,
+    allowed: IcebergStorageFactory,
+}
+
+impl CheckedStorage {
+    fn for_path(&self, path: &str) -> Result<&Arc<dyn Storage>> {
+        self.allowed.check_path(path)?;
+        Ok(&self.inner)
+    }
+}
+
+#[async_trait]
+#[typetag::serde(name = "CubeStoreCheckedStorage")]
+impl Storage for CheckedStorage {
+    async fn exists(&self, path: &str) -> Result<bool> {
+        self.for_path(path)?.exists(path).await
+    }
+
+    async fn metadata(&self, path: &str) -> Result<FileMetadata> {
+        self.for_path(path)?.metadata(path).await
+    }
+
+    async fn read(&self, path: &str) -> Result<Bytes> {
+        self.for_path(path)?.read(path).await
+    }
+
+    async fn reader(&self, path: &str) -> Result<Box<dyn FileRead>> {
+        self.for_path(path)?.reader(path).await
+    }
+
+    async fn write(&self, path: &str, bs: Bytes) -> Result<()> {
+        self.for_path(path)?.write(path, bs).await
+    }
+
+    async fn writer(&self, path: &str) -> Result<Box<dyn FileWrite>> {
+        self.for_path(path)?.writer(path).await
+    }
+
+    async fn delete(&self, path: &str) -> Result<()> {
+        self.for_path(path)?.delete(path).await
+    }
+
+    async fn delete_prefix(&self, path: &str) -> Result<()> {
+        self.for_path(path)?.delete_prefix(path).await
+    }
+
+    async fn delete_stream(&self, paths: BoxStream<'static, String>) -> Result<()> {
+        use futures::StreamExt;
+        let paths = paths.collect::<Vec<_>>().await;
+        for path in &paths {
+            self.allowed.check_path(path)?;
+        }
+        self.inner
+            .delete_stream(futures::stream::iter(paths).boxed())
+            .await
+    }
+
+    // The files returned here keep `inner`: their path was checked and never changes.
+    fn new_input(&self, path: &str) -> Result<InputFile> {
+        self.for_path(path)?.new_input(path)
+    }
+
+    fn new_output(&self, path: &str) -> Result<OutputFile> {
+        self.for_path(path)?.new_output(path)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use iceberg::io::FileIOBuilder;
+
+    fn factory(allow_local_fs: bool) -> IcebergStorageFactory {
+        IcebergStorageFactory::new(
+            allow_local_fs,
+            vec!["storage.example.com".to_string()],
+            true,
+        )
+    }
+
+    #[tokio::test]
+    async fn local_paths_need_permission() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "data").unwrap();
+        let location = format!("file://{}", path.display());
+
+        let open = |allow| FileIOBuilder::new(Arc::new(factory(allow))).build();
+        assert_eq!(
+            open(true)
+                .new_input(&location)
+                .unwrap()
+                .read()
+                .await
+                .unwrap(),
+            Bytes::from("data")
+        );
+        for denied in [location.as_str(), path.to_str().unwrap(), "memory:/f"] {
+            let err = open(false).new_input(denied).unwrap_err();
+            assert!(
+                err.to_string()
+                    .contains("CUBESTORE_LOCATION_ALLOW_LOCAL_FS"),
+                "{}: {}",
+                denied,
+                err
+            );
+        }
+        assert!(check_is_remote("s3://bucket/f").is_ok());
+    }
+
+    #[test]
+    fn endpoints_follow_the_allowlist() {
+        let open = |endpoint: &str| {
+            FileIOBuilder::new(Arc::new(factory(false)))
+                .with_prop("s3.endpoint", endpoint)
+                .with_prop("s3.region", "us-east-1")
+                .build()
+                .new_input("s3://bucket/f")
+        };
+        open("https://storage.example.com").unwrap();
+        let err = open("http://169.254.169.254").unwrap_err();
+        assert!(err.to_string().contains("s3.endpoint"), "{}", err);
+    }
+
+    #[test]
+    fn unresolved_hosts_have_to_be_listed_by_name() {
+        let open = |deny: bool, endpoint: &str, path: &str| {
+            let factory = IcebergStorageFactory::new(false, vec!["*".to_string()], deny);
+            FileIOBuilder::new(Arc::new(factory))
+                .with_prop("s3.endpoint", endpoint)
+                .with_prop("s3.region", "us-east-1")
+                .build()
+                .new_input(path)
+                .map(|_| ())
+        };
+        // `localhost` stands for any name that leads to a private address.
+        let azure = "abfss://fs@account.dfs.core.windows.net/f";
+        open(false, "http://localhost:9000", "s3://bucket/f").unwrap();
+        open(false, "https://1.1.1.1", azure).unwrap();
+        for (deny, endpoint, path) in [
+            (true, "http://localhost:9000", "s3://bucket/f"),
+            // Could redirect to a private address.
+            (true, "https://1.1.1.1", "s3://bucket/f"),
+            (
+                false,
+                "https://1.1.1.1",
+                "abfss://fs@account.dfs.example.com/f",
+            ),
+            (
+                false,
+                "https://1.1.1.1",
+                "wasb://fs@account.blob.example.com/f",
+            ),
+        ] {
+            let err = open(deny, endpoint, path).unwrap_err().to_string();
+            assert!(err.contains("has to be listed"), "{}: {}", path, err);
+        }
+        let listed = factory(false);
+        listed
+            .check_path("abfss://fs@a.dfs.example.com/f")
+            .unwrap_err();
+    }
+
+    #[test]
+    fn the_permission_survives_serialization() {
+        let io = FileIOBuilder::new(Arc::new(factory(false))).build();
+        let io = iceberg::io::FileIO::deserialize_all(&io.serialize_all().unwrap()).unwrap();
+        assert!(io.new_input("file:///f").is_err());
+    }
+}
