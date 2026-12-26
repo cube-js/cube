@@ -66,6 +66,14 @@ impl<'a> Snapshots<'a> {
         }
     }
 
+    /// Reads what is left of the snapshots if some of their files are gone.
+    pub fn that_may_lack_files(table: &'a Table) -> Self {
+        Self {
+            table,
+            may_lack_files: true,
+        }
+    }
+
     /// The result, or nothing if the file is gone and may be.
     async fn unless_missing<T>(&self, path: &str, read: Result<T>) -> Result<Option<T>> {
         match read {
@@ -198,11 +206,7 @@ impl Maintenance {
             metadata_files(other.metadata()).for_each(|path| {
                 files.insert(path);
             });
-            let snapshots = Snapshots {
-                table: &other,
-                may_lack_files: true,
-            };
-            snapshots
+            Snapshots::that_may_lack_files(&other)
                 .add_files(other.metadata().snapshots().cloned().collect(), files)
                 .await?;
         }

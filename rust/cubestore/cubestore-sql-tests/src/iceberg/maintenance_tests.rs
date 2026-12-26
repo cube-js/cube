@@ -120,6 +120,11 @@ pub async fn iceberg_expire_snapshots(service: Box<dyn SqlClient>) -> TestResult
     );
     assert_eq!(files(&directory).len(), before - 6);
     assert_eq!(query(service, sql).await, rows(&[1, 4]));
+    // As if another catalog had expired the first snapshot.
+    let now = lake.table("numbers").await;
+    let first = now.metadata().snapshots().min_by_key(|s| s.timestamp_ms());
+    let list = first.unwrap().manifest_list().trim_start_matches("file://");
+    std::fs::remove_file(list).unwrap();
     let call = "expire_snapshots(retention_threshold => '0s')";
     assert_eq!(execute(service, table, call).await, expired(1, 0, 0, 1));
     assert_eq!(execute(service, table, call).await, expired(0, 0, 0, 0));

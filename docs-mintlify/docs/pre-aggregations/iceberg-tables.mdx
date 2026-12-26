@@ -265,13 +265,19 @@ snapshot has. Delete them with:
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
 ```
 
-You can't undo either statement. To see how many files `remove_orphan_files` would delete,
-run it with `dry_run => true` first. Both statements return what they did as rows with a
-`metric_name` and a `metric_value`.
+Both statements return what they did as rows with a `metric_name` and a `metric_value`. You
+can't undo either of them. To see how many files `remove_orphan_files` would delete, run it
+with `dry_run => true` first and look at `orphan_files_count`. In such a run,
+`deleted_files_count` is always 0.
+
+Both statements stop after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10
+minutes by default. If `expire_snapshots` fails or runs out of time, it can leave files of
+snapshots that it already removed. Running it again doesn't delete these files, so run
+`remove_orphan_files`.
 
 | Argument | Description |
 | --- | --- |
-| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. `expire_snapshots` keeps all snapshots that were the current one at some time in this period. `remove_orphan_files` keeps files that are newer. The default is `7d`, and [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value |
+| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. `expire_snapshots` keeps all snapshots that were the current one at some time in this period. `remove_orphan_files` keeps files that are newer. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | For `expire_snapshots`, how many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 | `dry_run` | For `remove_orphan_files`, `true` to count the files without deleting them |
 
@@ -283,8 +289,10 @@ another table has its data in this location and its metadata elsewhere.
 
 If two catalogs have the same table, neither statement can see that a snapshot is still in
 use when the other catalog only reads it. Drop the table from one of them without `PURGE`
-before you run the statements, or turn them off for the table with the table property
-`gc.enabled` set to `false`.
+before you run the statements. If both catalogs have to keep the table, make Cube Store
+refuse the statements: set the table property `"gc.enabled"` to `false` before you add the
+table to the second catalog. Set it in the `WITH` of `CREATE TABLE`, or with the engine that
+manages the table. Cube Store can't change the properties of an existing table.
 
 ## Troubleshooting
 
@@ -300,12 +308,13 @@ after that state. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
-tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots`
-deleted files of the version of the table that it restores. Then add the table again from
-a newer metadata file, as described below.
+tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
+`remove_orphan_files` deleted files that the restored version of a table needs. Add such a
+table again from a newer metadata file, as described below.
 
-If a table is still there but lacks rows, start at step 3, and drop the table without
-`PURGE` before step 4. To get a table back:
+If a table is still there but lacks rows, or needs files that `expire_snapshots` or
+`remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
+step 4. To get a table back:
 
 1. [Create the source](#connect-a-catalog) again with the same `warehouse`.
 2. Create the namespace, for example

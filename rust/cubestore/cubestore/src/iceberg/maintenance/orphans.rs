@@ -3,8 +3,7 @@ use crate::iceberg::maintenance::files::{
 };
 use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::options::OrphanOptions;
-use crate::iceberg::maintenance::{delete_files, Maintenance, Metrics};
-use chrono::Utc;
+use crate::iceberg::maintenance::{cutoff, delete_files, Maintenance, Metrics};
 use futures::TryStreamExt;
 use iceberg::table::Table;
 use iceberg::Result;
@@ -17,9 +16,7 @@ impl Maintenance {
     /// that failed.
     pub async fn remove_orphan_files(&self, options: OrphanOptions) -> Result<Metrics> {
         let before = self.load_table().await?;
-        let cutoff = Utc::now()
-            .timestamp_millis()
-            .saturating_sub(options.retention.as_millis() as i64);
+        let cutoff = cutoff(options.retention);
         let mut needed = FileSet::default();
         add_files(&before, &mut needed).await?;
 
@@ -54,7 +51,7 @@ impl Maintenance {
                 self.ident
             )));
         }
-        if !after.metadata().metadata_location()?.starts_with(location) {
+        if path_inside(location, &after.metadata().metadata_location()?).is_none() {
             metadata.extend(self.list_metadata_files(&after).await?);
         }
         check_listing(&before, &after, &found, unknown.is_empty())?;
@@ -107,7 +104,7 @@ fn check_listing(before: &Table, after: &Table, found: &FileSet, is_clean: bool)
     };
     let location = before.metadata().location();
     // Tables can have their metadata elsewhere.
-    let sample = sample.filter(|path| path.starts_with(location));
+    let sample = sample.filter(|path| path_inside(location, path).is_some());
     match sample {
         Some(path) if !is_clean && !found.contains(path) => Err(unsafe_to_delete(format!(
             "{} is not among the files listed in {}, so files of the table can't be told from others",
@@ -117,10 +114,14 @@ fn check_listing(before: &Table, after: &Table, found: &FileSet, is_clean: bool)
     }
 }
 
+/// The path of a file or directory from `location` on, if it's in there.
+fn path_inside<'a>(location: &str, path: &'a str) -> Option<&'a str> {
+    let inside = path.strip_prefix(location.trim_end_matches('/'))?;
+    inside.starts_with('/').then_some(inside)
+}
+
 fn is_iceberg_file(location: &str, path: &str) -> bool {
-    let inside = path
-        .strip_prefix(location.trim_end_matches('/'))
-        .unwrap_or(path);
+    let inside = path_inside(location, path).unwrap_or(path);
     // Storage clients take two slashes for one, and would delete another file.
     let is_ambiguous = inside.trim_start_matches('/').contains("//");
     // By convention, other names than those of partitions start like this if they are hidden.
@@ -134,6 +135,21 @@ fn is_iceberg_file(location: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn directories_with_similar_names() {
+        for location in ["s3://b/t", "s3://b/t/"] {
+            for (path, expected) in [
+                ("s3://b/t/metadata", Some("/metadata")),
+                ("s3://b/t/metadata/1.avro", Some("/metadata/1.avro")),
+                ("s3://b/t-metadata/1.avro", None),
+                ("s3://b/t2", None),
+                ("s3://b/other/t/1.avro", None),
+            ] {
+                assert_eq!(path_inside(location, path), expected, "{}", path);
+            }
+        }
+    }
 
     #[test]
     fn only_iceberg_files() {
