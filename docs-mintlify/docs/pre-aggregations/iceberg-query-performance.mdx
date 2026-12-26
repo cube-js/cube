@@ -11,9 +11,12 @@ to activate them for your account.
 
 </Warning>
 
-This page covers the speed and the limits of queries over
-[Iceberg tables](/docs/pre-aggregations/iceberg-tables). To connect a catalog and to
-query, create or fill its tables, start there.
+Use this page to make queries over Iceberg tables faster: let workers share them, reuse
+their results and speed up their joins. You can also set how much memory, disk and time
+they can use.
+
+To connect a catalog, or to query, create and fill tables, start with
+[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
 
 ## Run queries on workers
 
@@ -156,7 +159,9 @@ more than 120 seconds, the default. Cube Store stops a query that runs longer. T
 same limit applies to queries over pre-aggregations. Inserts have
 [their own limit](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows).
 
-## Queries run on the router after a worker error
+## Troubleshooting
+
+### Queries run on the router after a worker error
 
 If workers answer the router but can't connect to each other, a query fails on the
 workers. The router tries the workers once more, then runs the query alone, which takes
