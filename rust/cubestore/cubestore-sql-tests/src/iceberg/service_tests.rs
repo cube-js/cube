@@ -11,6 +11,7 @@ use datafusion::arrow::array::StringArray;
 use pretty_assertions::assert_eq;
 use std::fmt::Write;
 use std::future::Future;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -203,46 +204,85 @@ async fn proxy(address: &str, target: &'static str) -> JoinSet<()> {
     tasks
 }
 
-#[tokio::test]
-async fn a_lost_worker_is_replaced() {
-    const META: &str = "localhost:52411";
-    const WORKER: &str = "localhost:52412";
-    const PROXIES: [&str; 2] = ["localhost:52413", "localhost:52414"];
-    let router = Config::test("iceberg_lost_worker").update_config(|mut c| {
-        c.server_name = META.to_string();
-        c.metastore_bind_address = Some(META.to_string());
-        c.select_workers = PROXIES.map(|p| p.to_string()).to_vec();
+/// Runs a test on a router whose only worker listens on `port + 1`. The router keeps its metastore
+/// on `port` and reaches the worker at `addresses`.
+async fn with_worker<T: Future<Output = TestResult> + Send>(
+    name: &str,
+    port: u16,
+    addresses: Vec<String>,
+    update_config: impl FnOnce(&mut ConfigObjImpl),
+    test: impl FnOnce(Arc<dyn SqlService>) -> T + Send,
+) {
+    let meta = format!("localhost:{}", port);
+    let router = Config::test(name).update_config(|mut c| {
+        c.server_name = meta.clone();
+        c.metastore_bind_address = Some(meta.clone());
+        c.select_workers = addresses;
+        update_config(&mut c);
         c
     });
-    let worker = Config::test("iceberg_lost_worker_1").update_config(|mut c| {
-        c.server_name = WORKER.to_string();
-        c.worker_bind_address = Some(WORKER.to_string());
-        c.metastore_remote_address = Some(META.to_string());
+    let worker = Config::test(&format!("{}_1", name)).update_config(|mut c| {
+        c.server_name = format!("localhost:{}", port + 1);
+        c.worker_bind_address = Some(c.server_name.clone());
+        c.metastore_remote_address = Some(meta.clone());
         c
     });
     let test = |services: CubeServices| async move {
-        worker
-            .start_test_worker(|_| async move {
-                let service = client(&services.sql_service);
-                let lake = Lake::connect(&service).await;
-                create_orders(&lake).await;
-                let _first = proxy(PROXIES[0], WORKER).await;
-                let second = proxy(PROXIES[1], WORKER).await;
-
-                let sql = "SELECT city, count(*) FROM lake.db.orders GROUP BY city";
-                let expected = query(&service, sql).await.len();
-                let shared = plan(&service, sql).await;
-                assert!(shared.contains("DistributedExec"), "{}", shared);
-
-                // The router still takes it for available.
-                drop(second);
-                assert_eq!(query(&service, sql).await.len(), expected);
-                let shared = plan(&service, sql).await;
-                assert!(shared.contains("DistributedExec"), "{}", shared);
-                Ok(())
-            })
-            .await;
+        let test = |_| test(services.sql_service);
+        worker.start_test_worker(test).await;
         Ok(())
     };
     router.start_test(test).await;
+}
+
+const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";
+
+#[tokio::test]
+async fn a_lost_worker_is_replaced() {
+    const WORKER: &str = "localhost:52412";
+    const PROXIES: [&str; 2] = ["localhost:52413", "localhost:52414"];
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let _first = proxy(PROXIES[0], WORKER).await;
+        let second = proxy(PROXIES[1], WORKER).await;
+
+        let expected = query(&service, CITIES).await;
+        let shared = plan(&service, CITIES).await;
+        assert!(shared.contains("DistributedExec"), "{}", shared);
+
+        // The router still takes it for available.
+        drop(second);
+        assert_eq!(query(&service, CITIES).await, expected);
+        let shared = plan(&service, CITIES).await;
+        assert!(shared.contains("DistributedExec"), "{}", shared);
+        Ok(())
+    };
+    with_worker("iceberg_lost_worker", 52411, addresses, |_| {}, test).await;
+}
+
+/// Whether a query of a few small files goes to workers.
+async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
+    let shared = Arc::new(AtomicBool::new(false));
+    let result = shared.clone();
+    let addresses = vec![format!("localhost:{}", port + 1); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let plan = plan(&service, CITIES).await;
+        result.store(plan.contains("DistributedExec"), Ordering::Relaxed);
+        Ok(())
+    };
+    let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = task_size;
+    with_worker(name, port, addresses, config, test).await;
+    shared.load(Ordering::Relaxed)
+}
+
+#[tokio::test]
+async fn small_scans_stay_on_the_router() {
+    assert!(!is_shared("iceberg_small_scan", 52421, 1 << 20).await);
+    assert!(is_shared("iceberg_shared_scan", 52431, 100).await);
 }

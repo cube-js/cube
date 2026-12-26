@@ -79,7 +79,6 @@ struct PartitionStep {
 
 #[derive(Serialize, Deserialize)]
 struct WriteInputStep {
-    /// Whether each column can be NULL.
     nullable: Vec<bool>,
 }
 

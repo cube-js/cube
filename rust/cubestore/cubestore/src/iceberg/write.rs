@@ -155,7 +155,6 @@ impl WriteInputExec {
         })
     }
 
-    /// Whether each column can be NULL.
     pub fn nullable(&self) -> Vec<bool> {
         nullable_columns(&self.schema)
     }
@@ -241,7 +240,6 @@ fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     )?)
 }
 
-/// Whether each column can be NULL.
 pub fn nullable_columns(schema: &Schema) -> Vec<bool> {
     schema.fields().iter().map(|f| f.is_nullable()).collect()
 }

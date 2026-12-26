@@ -3727,8 +3727,8 @@ in parallel. To make each batch of a CSV import smaller instead, set
 
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
-applies to statements that write to [Iceberg tables][ref-cubestore-iceberg], on
-the router that runs them. Streaming imports have no timeout.
+applies to statements that write to [Iceberg tables][ref-cubestore-iceberg]. For
+them, only the router's value counts. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |

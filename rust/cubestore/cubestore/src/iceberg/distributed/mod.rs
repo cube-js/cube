@@ -323,6 +323,20 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn queries_prefer_the_least_busy_workers() {
+        let workers = Workers::new(&["a:1".to_string(), "b:1".to_string()]);
+        for url in &workers.urls {
+            record_check(&mut *workers.checks.lock().await, url, Ok(()));
+        }
+        let first = workers.for_query("q").await.unwrap();
+        let again = workers.for_query("q").await.unwrap();
+        assert_eq!(first.urls(), again.urls());
+        first.count_use(&first.urls()[0]);
+        let other = workers.for_query("q").await.unwrap();
+        assert_eq!(other.urls()[0], first.urls()[1]);
+    }
+
+    #[tokio::test]
     async fn queries_do_not_wait_for_a_lost_worker() {
         // Accepts connections and never answers.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();

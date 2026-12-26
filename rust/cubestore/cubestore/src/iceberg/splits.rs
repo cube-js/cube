@@ -79,7 +79,6 @@ impl IcebergSplits {
         &self.groups
     }
 
-    /// Number of splits.
     pub fn len(&self) -> usize {
         self.groups.iter().map(|g| g.len()).sum()
     }
