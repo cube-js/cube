@@ -92,6 +92,22 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     })
 }
 
+/// Refuses a source whose endpoints the location allowlist does not cover.
+pub fn check_source(
+    filter: &LocationHostFilter,
+    settings: &IcebergCatalogSettings,
+) -> Result<(), CubeError> {
+    check_endpoints(filter, &settings.properties)?;
+    if let ("glue", Some(uri)) = (
+        settings.catalog_type.as_str(),
+        settings.properties.get("uri"),
+    ) {
+        let url = endpoint_url("uri", uri).unwrap_or_default();
+        check_unresolved_host(filter, "uri", &url)?;
+    }
+    Ok(())
+}
+
 /// Refuses endpoints that the location allowlist does not cover.
 pub fn check_endpoints<'a>(
     filter: &LocationHostFilter,
@@ -236,14 +252,7 @@ impl IcebergCatalogs {
         name: &str,
         settings: &IcebergCatalogSettings,
     ) -> Result<Arc<dyn Catalog>, CubeError> {
-        check_endpoints(&self.host_filter, &settings.properties)?;
-        if let ("glue", Some(uri)) = (
-            settings.catalog_type.as_str(),
-            settings.properties.get("uri"),
-        ) {
-            let url = endpoint_url("uri", uri).unwrap_or_default();
-            check_unresolved_host(&self.host_filter, "uri", &url)?;
-        }
+        check_source(&self.host_filter, settings)?;
         let properties = settings.properties.clone().into_iter().collect();
         let opened: iceberg::Result<Arc<dyn Catalog>> = match settings.catalog_type.as_str() {
             "rest" => RestCatalogBuilder::default()
@@ -455,6 +464,24 @@ mod tests {
         ] {
             let message = check("s3.endpoint", denied).unwrap_err().message;
             assert!(message.contains("s3.endpoint"), "{}", message);
+        }
+    }
+
+    #[test]
+    fn glue_hosts_have_to_be_listed_by_name() {
+        let any = LocationHostFilter::new(&["*".to_string()], true).unwrap();
+        let named = LocationHostFilter::new(&["glue.example.com".to_string()], true).unwrap();
+        for uri in ["https://glue.example.com", "glue.example.com"] {
+            let glue = parse(&format!(
+                "type = 'glue', warehouse = 's3://b/w', uri = '{uri}'"
+            ))
+            .unwrap();
+            let message = check_source(&any, &glue).unwrap_err().message;
+            assert!(message.contains("listed by its name"), "{}", message);
+            check_source(&named, &glue).unwrap();
+            // The client of REST catalogs checks the addresses that it resolves.
+            let rest = parse(&format!("type = 'rest', uri = '{uri}'")).unwrap();
+            check_source(&any, &rest).unwrap();
         }
     }
 

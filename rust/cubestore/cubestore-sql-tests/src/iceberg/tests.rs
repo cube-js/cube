@@ -536,7 +536,7 @@ pub async fn iceberg_sources(service: Box<dyn SqlClient>) -> TestResult {
 
 /// Sorts and aggregates more than fits in the memory limit of the test configuration.
 pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
-    const ROWS: i64 = 400_000;
+    const ROWS: i64 = 100_000;
     const FILES: i64 = 5;
 
     let service = service.as_ref();

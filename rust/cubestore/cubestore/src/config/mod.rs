@@ -2645,7 +2645,7 @@ impl Config {
                 location_deny_private_ips: false,
                 query_memory_limit: None,
                 iceberg: IcebergConfig {
-                    memory_limit: 1 << 30,
+                    memory_limit: 256 << 20,
                     spill_dir: None,
                     max_spill_size: 10 << 30,
                     target_partitions: 4,

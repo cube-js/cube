@@ -512,6 +512,6 @@ impl IcebergService for IcebergServiceImpl {
     }
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {
-        catalog::check_endpoints(&host_filter(self.config.as_ref())?, &settings.properties)
+        catalog::check_source(&host_filter(self.config.as_ref())?, settings)
     }
 }
