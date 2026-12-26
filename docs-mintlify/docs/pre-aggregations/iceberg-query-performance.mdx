@@ -167,7 +167,8 @@ Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an i
 `CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
 jobs such as imports and compactions. Before you repeat an insert that timed out,
 [check the table](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
-because its rows can be there already.
+because its rows can be there already. Before you repeat a `CREATE TABLE ... AS` that
+timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Troubleshooting
 
