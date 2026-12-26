@@ -114,7 +114,7 @@ the statement again with all of its options: they replace the previous ones.
 | `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4`, it can't be `host` |
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
-| `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue, or to S3 Tables and the files of its tables. Without keys, Cube Store uses the AWS credentials of its environment |
+| `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
 | `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Without it, Cube Store names no user, and takes locks as `cubestore` |
 | `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
 | `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered` |
