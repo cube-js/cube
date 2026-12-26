@@ -173,7 +173,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
 | An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
-| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, or its service rejects the organization's credentials, an admin [reconnects it](/admin/ai/mcp-connectors#manage-connectors). Reconnecting resets its allowed tools and credentials setting, so the admin then [reviews both](/admin/ai/mcp-connectors#limitations). If none of its tools are allowed, an admin [allows the ones the automation needs](/admin/ai/mcp-connectors#choosing-which-tools-are-available). If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. |
+| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, or its service rejects the organization's credentials, an admin [reconnects it](/admin/ai/mcp-connectors#manage-connectors). Reconnecting resets its allowed tools and credentials setting, so the admin then [reviews both](/admin/ai/mcp-connectors#limitations). If none of its tools are allowed, an admin [allows the ones the automation needs](/admin/ai/mcp-connectors#choosing-which-tools-are-available). If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. If it was added again, the owner also selects the new one there. |
 | The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
@@ -214,11 +214,10 @@ Cube also stops an automation's automatic runs:
 
 ## Take over an automation
 
-Runs started by a schedule, an event in Cube or a webhook use the owner's data
-access, and only the owner can edit an automation. To change someone else's
-automation, select **Take over** on its page. You need **Manage all
-automations**. From then on, runs started by a schedule, an event or a webhook
-use your data access, and the previous owner can no longer edit the
+Take over someone else's automation to edit it, or to keep it running after its
+owner leaves. Select **Take over** on the automation's page. You need **Manage
+all automations**. From then on, runs started by a schedule, an event in Cube or
+a webhook use your data access, and the previous owner can no longer edit the
 automation. Taking over doesn't give you the agent's conversations in earlier
 runs: [Inspect a run](#inspect-a-run) says who can read them.
 
@@ -232,6 +231,9 @@ Taking over changes only the owner. After you take over:
 - **Check that you can open the dashboard it refreshes or delivers, or the
   report it writes to Google Sheets.** If you can't, a dashboard delivery fails.
   A refresh or a Google Sheets run is skipped, and nobody is told.
+- **Check that you can open the dashboards it reacts to**, if it runs on
+  [**Review requested** or **Dashboard published**](/docs/explore-analyze/automations/create#choose-a-trigger).
+  An event on a dashboard you can't open doesn't start a run.
 - **Check that you have Access AI agents** if the automation runs an agent.
 - **Connect your Google account** if the automation writes to Google Sheets.
   Every run uses the
