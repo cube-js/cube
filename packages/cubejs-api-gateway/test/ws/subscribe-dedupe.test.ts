@@ -31,7 +31,7 @@ describe('ApiGateway.subscribe result dedupe', () => {
 
   const tick = () => gw.subscribe({
     query: {},
-    context: {},
+    context: { securityContext: {}, requestId: 'test-req' },
     res,
     subscribe,
     subscriptionState,
@@ -123,5 +123,31 @@ describe('ApiGateway.subscribe result dedupe', () => {
     await tick();
 
     expect(res).toHaveBeenCalledTimes(3);
+  });
+
+  test('sends nothing while a query runs again, nor when its result is unchanged', async () => {
+    stubLoad(new ResultWrapper([{ a: 1 }]));
+    await tick();
+    stubLoad({ error: 'Continue wait' }, { status: 200 });
+    await tick();
+    await tick();
+    stubLoad(new ResultWrapper([{ a: 1 }]));
+    await tick();
+
+    expect(res).toHaveBeenCalledTimes(1);
+
+    stubLoad(new ResultWrapper([{ a: 2 }]));
+    await tick();
+
+    expect(res).toHaveBeenCalledTimes(2);
+  });
+
+  test('sends Continue wait until the first result', async () => {
+    stubLoad({ error: 'Continue wait' }, { status: 200 });
+    await tick();
+    stubLoad(new ResultWrapper([{ a: 1 }]));
+    await tick();
+
+    expect(res.mock.calls.map(([message]) => message.error)).toEqual(['Continue wait', undefined]);
   });
 });

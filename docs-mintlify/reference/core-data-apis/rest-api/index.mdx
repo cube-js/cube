@@ -300,9 +300,9 @@ with an invalid request ID, Cube sends an error reply with `status` set to `400`
 
 ## Cache control
 
-Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
-[`/v1/cubesql`][ref-ref-cubesql] to choose how a query uses the
-[in-memory cache][ref-in-memory-cache]. It's `stale-if-slow` by default:
+Set the `cache` parameter of [`/v1/load`][ref-ref-load],
+[`/v1/subscribe`][ref-ref-load] or [`/v1/cubesql`][ref-ref-cubesql] to choose how
+a query uses the [in-memory cache][ref-in-memory-cache]. It's `stale-if-slow` by default:
 
 | Strategy | Description |
 | --- | --- |

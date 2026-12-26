@@ -16,10 +16,10 @@ the user reloading the page.
 
 ## Data modeling
 
-A subscription returns new data only when the query's cache is invalidated,
-and the cube's [`refresh_key`][ref-refresh-key] decides when that happens. Set
-it to a check that changes when new rows arrive, and set `every` to how often
-Cube runs the check:
+By default, a subscription returns new data only when the query's cache is
+invalidated, and the cube's [`refresh_key`][ref-refresh-key] decides when that
+happens. Set it to a check that changes when new rows arrive, and set `every` to
+how often Cube runs the check:
 
 <CodeGroup>
 
@@ -191,10 +191,12 @@ milliseconds, 5000 by default. Cube sends a result to the client only when it
 differs from the last one it sent, so your callback runs only on a change.
 While the query fails, your callback gets the error on every run.
 
-The query goes through the regular cache, so an update can lag a data change
-by the refresh key's `every` plus the subscription interval. If the subscribed
-queries take longer than the interval to run, Cube skips the next run until
-they finish.
+By default, the query goes through the regular cache, so an update can lag a
+data change by the refresh key's `every` plus the subscription interval. To skip
+the in-memory cache on every run, pass [`cache: 'no-cache'`][ref-load-options] in
+the options of `subscribe()` or `useCubeQuery`. Each run then queries your
+database, unless a pre-aggregation serves the query. If the subscribed queries
+take longer than the interval to run, Cube skips the next run until they finish.
 
 [ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-pre-aggregations]: /docs/pre-aggregations
@@ -207,4 +209,5 @@ they finish.
 [ref-jwt]: /embedding/authentication/jwt#generating-json-web-tokens
 [ref-ws-transport]: /reference/javascript-sdk/reference/cubejs-client-ws-transport
 [ref-subscribe]: /reference/javascript-sdk/reference/cubejs-client-core#subscribe
+[ref-load-options]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
 [ref-use-cube-query]: /reference/javascript-sdk/reference/cubejs-client-react#usecubequery
