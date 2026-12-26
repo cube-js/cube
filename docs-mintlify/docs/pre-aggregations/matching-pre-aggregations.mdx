@@ -557,8 +557,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
     rollup that holds such a measure is never built. Use a `month` rollup.
   - The time dimension defines its `quarter` granularity with `sql`. A `quarter`
     rollup that holds such a window is never built. Use a `month` rollup. It
-    serves queries by month and by year if neither granularity is defined with
-    `sql`. It doesn't serve queries by quarter.
+    doesn't serve queries by quarter. [Matching time
+    dimensions](#matching-time-dimensions) says which rollups serve the other
+    granularities defined with `sql`.
   - A `time_shift` moves the measure by an interval that isn't a whole number of
     quarters, such as `1 month` or `4 month`. Use a rollup whose `granularity`
     divides the shift evenly: `month` for `1 month`, `day` for `1 week`.
