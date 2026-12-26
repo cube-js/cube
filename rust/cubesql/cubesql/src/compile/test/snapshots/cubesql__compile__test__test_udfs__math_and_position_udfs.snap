@@ -1,0 +1,9 @@
+---
+source: cubesql/src/compile/test/test_udfs.rs
+expression: "execute_query(\"SELECT\n                DEGREES(PI()) AS degrees,\n                RADIANS(180) AS radians,\n                SIGN(-2.5) AS sign_neg,\n                SIGN(0) AS sign_zero,\n                SIGN(7) AS sign_pos,\n                ATAN2(1, 1) AS atan2,\n                COT(1) AS cot,\n                WIDTH_BUCKET(5.35, 0.024, 10.06, 5) AS bucket,\n                WIDTH_BUCKET(0.5e308, -1.7e308, 1.7e308, 10) AS bucket_wide,\n                ATAN2(1, NULL) AS atan2_null,\n                POSITION('om' IN 'Thomas') AS position\n            \".to_string(),\nDatabaseProtocol::PostgreSQL).await?"
+---
++---------+-------------------+----------+-----------+----------+--------------------+--------------------+--------+-------------+------------+----------+
+| degrees | radians           | sign_neg | sign_zero | sign_pos | atan2              | cot                | bucket | bucket_wide | atan2_null | position |
++---------+-------------------+----------+-----------+----------+--------------------+--------------------+--------+-------------+------------+----------+
+| 180     | 3.141592653589793 | -1       | 0         | 1        | 0.7853981633974483 | 0.6420926159343306 | 3      | 7           | NULL       | 3        |
++---------+-------------------+----------+-----------+----------+--------------------+--------------------+--------+-------------+------------+----------+
