@@ -578,6 +578,20 @@ paths:
           name: status
           schema:
             $ref: '#/components/schemas/GetDeploymentAutomationRunsQueryStatus'
+        - in: query
+          name: createdAfter
+          schema:
+            pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+            type: string
+            description: Only runs created at or after this ISO 8601 date or date-time.
+        - in: query
+          name: createdBefore
+          schema:
+            pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+            type: string
+            description: >-
+              Only runs created at or before this ISO 8601 date-time. A date alone (`2026-10-01`)
+              includes that whole day, UTC.
       responses:
         '200':
           content:
@@ -590,10 +604,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Newest first. Filter by `subjectKey` for every run about one subject, or by `status`, e.g.
-          `queued`. Runs of every automation the caller sees. Unless the caller owns it, is an admin
-          or has `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`,
-          `changeRequest`, `usage` and cost are blank.
+          Newest first. Filter by `subjectKey` for every run about one subject, by `status`, e.g.
+          `queued`, or by when it was created. Runs of every automation the caller sees. Unless the
+          caller owns it, is an admin or has `AutomationsManage`, a run's `outcome`, `subjectKey`,
+          `chatThreadUuid`, `changeRequest`, `usage` and cost are blank.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}:
     get:
       operationId: getAutomationRun
@@ -797,6 +811,55 @@ paths:
         content: >-
           Stops a queued or running run; it ends as `stopped` and is not a failure. `409` when the
           run already finished. `404` if the caller cannot manage its automation.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript:
+    get:
+      operationId: getAutomationRunTranscript
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunTranscriptItemsListResponse'
+          description: ''
+      summary: Read an automation run's transcript
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Find out what a run did, or why it failed: the task it was given, each message the agent
+          wrote and each tool it called, oldest first, with the arguments, SQL, status and error of
+          each call. The user the run ran as can read it while they own the automation. Anyone else
+          needs both the automation's runs (admins and `AutomationsManage`) and access to the
+          deployment's chat history; others get `404`. Query result rows and other tool output are
+          not included, but the agent's messages can quote them. Credentials are masked on a
+          best-effort basis and long texts are cut, ending in `…`. The owner's later messages in the
+          run's chat are not included. A page holds up to 200 items, 50 by default, and fewer when
+          they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates
@@ -1005,9 +1068,9 @@ paths:
           for a template the caller may not use; `400` for inputs or a trigger that do not validate,
           a blank automation without a name or instructions, a report, dashboard, spreadsheet or tab
           the caller cannot open, a missing name when the template has none, or a schedule that runs
-          more often than the account allows; `403` without `AutomationsCreate` on the deployment;
-          `409` when the caller already has the account's limit of active scheduled automations in
-          this deployment.
+          more often than the account allows or a one-time run that is not in the next five years;
+          `403` without `AutomationsCreate` on the deployment; `409` when the caller already has the
+          account's limit of active scheduled automations in this deployment.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}:
     delete:
       operationId: deleteAutomation
@@ -1101,8 +1164,9 @@ paths:
           Saves a new version with the fields sent. Pass `inputs` to update the settings of a
           structured dashboard action. Only the owner may update an automation. Schedule, event, and
           webhook runs use the owner's access. `400` for an invalid trigger or a schedule that runs
-          more often than allowed. `409` when a new schedule would pass the account's limit of
-          active scheduled automations.
+          more often than allowed, or a new one-time run that is not in the next five years. `409`
+          when a new schedule would pass the account's limit of active scheduled automations, or for
+          a one-time automation that already ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft:
     put:
       operationId: saveAutomationDraft
@@ -1207,6 +1271,7 @@ paths:
         content: >-
           Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API
           returns `409` if you request a run while the automation is paused. Saves no new version.
+          `409` for a one-time automation that already ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume:
     post:
       operationId: resumeAutomation
@@ -1234,8 +1299,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Lets its trigger start runs again; runs it missed while paused are not made up. `409` when
-          a schedule would pass the account's limit of active scheduled automations.
+          Lets its trigger start runs again; runs it missed while paused are not made up. `400` for
+          a one-time automation whose time has passed. `409` when a schedule would pass the
+          account's limit of active scheduled automations, or for a one-time automation that already
+          ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs:
     get:
       operationId: listRunsOfAutomation
@@ -1263,6 +1330,24 @@ paths:
               - $ref: '#/components/schemas/GetAutomationRunsQueryStatus'
               - type: 'null'
         - in: query
+          name: createdAfter
+          schema:
+            description: Only runs created at or after this ISO 8601 date or date-time.
+            oneOf:
+              - pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+                type: string
+              - type: 'null'
+        - in: query
+          name: createdBefore
+          schema:
+            description: >-
+              Only runs created at or before this ISO 8601 date-time. A date alone (`2026-10-01`)
+              includes that whole day, UTC.
+            oneOf:
+              - pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+                type: string
+              - type: 'null'
+        - in: query
           name: after
           schema:
             type: string
@@ -1283,10 +1368,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Newest first. Filter by `subjectKey` to find previous runs about one subject. `404` if the
-          caller cannot see the automation. Unless the caller owns it, is an admin or has
-          `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`, `changeRequest`,
-          `usage` and cost are blank.
+          Newest first. Filter by `subjectKey` to find previous runs about one subject, by `status`,
+          or by when a run was created. `404` if the caller cannot see the automation. Unless the
+          caller owns it, is an admin or has `AutomationsManage`, a run's `outcome`, `subjectKey`,
+          `chatThreadUuid`, `changeRequest`, `usage` and cost are blank.
     post:
       operationId: runAutomation
       parameters:
@@ -1325,8 +1410,9 @@ paths:
           chat access (`403` otherwise). `data` reaches the run as context. Without `data`, a call
           while the caller's own Run now is queued joins it and returns that run's `runId`. `202`
           with `status` `started` or `accepted` (queued, start not yet confirmed). `400` for a body
-          key other than `data`. `409` when it is paused or has no owner or prompt; `413` for `data`
-          over 64 KB; `503` when the run could not start.
+          key other than `data`. `409` when it is paused, is a one-time automation that already ran,
+          or has no owner or prompt; `413` for `data` over 64 KB; `503` when the run could not
+          start.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
     post:
       operationId: takeOverAutomation
@@ -6353,9 +6439,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkbookDashboard'
           description: ''
-      summary: Update workbook dashboard
+      summary: Save the dashboard draft
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Replaces the whole dashboard draft. The published dashboard doesn't change until you
+          publish.
+
+
+          A `TEXT` widget that is new, or whose `config.content` changed, gets its `position.h`
+          fitted to its text, and the widgets below it move to match. Any other `TEXT` widget keeps
+          the height you send. A widget you send without `responsiveLayouts` keeps its saved ones,
+          unless you moved or resized it. A save from an embed session is stored as sent.
+
+
+          Requires **edit** access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread:
     post:
       operationId: updatePublishedDashboardAiWidgetThread
@@ -6458,8 +6557,8 @@ paths:
 
           Read `GET /workbooks/{workbookId}/dashboard/file` first and copy each `oldText` from its
           `content`, including whitespace. Without `replaceAll`, `oldText` must occur exactly once.
-          Edits apply in order; if any one fails, nothing is saved. The result is validated like
-          `PUT /workbooks/{workbookId}/dashboard`.
+          Edits apply in order; if any one fails, nothing is saved. The result is validated and laid
+          out like `PUT /workbooks/{workbookId}/dashboard`.
 
 
           Returns the new `content` and `hash`. Pass `expectedHash` to get `409` instead of editing
@@ -9379,14 +9478,9 @@ paths:
         - Usage Analytics
       x-mint:
         content: >-
-          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
-          key, embed JWT, or any bearer token) must belong to a user with the admin role.
-
-
           Issues a short-lived Cube API token for Cube's internal **Usage Analytics** deployment —
-          the data shown on **Admin → Usage Analytics** — so you can query your own usage and
-          billing data programmatically (REST API, BI tools, scripts) instead of only through the
-          embedded page.
+          the data shown on **Admin → Usage Analytics** — so you can query your own usage data
+          programmatically (REST API, BI tools, scripts) instead of only through the embedded page.
 
 
           The token is scoped to your account: it carries the same server-resolved security context
@@ -9397,6 +9491,10 @@ paths:
 
           Tokens expire after 1 hour (see `expiresAt`). Issue a fresh one per session or scheduled
           refresh — issuing is idempotent and cheap.
+
+
+          Requires an administrator, or a role that grants `UsageAnalyticsRead`. Billing data also
+          needs an administrator or `BillingRead`.
 
 
           Requires Usage Analytics to be enabled for the account, otherwise `404` is returned.
@@ -10927,8 +11025,8 @@ components:
       properties:
         queued:
           description: >-
-            True when the email was accepted and is still being sent in the background. Delivery is
-            not yet confirmed.
+            True when the email was only accepted and is still going out. Delivery is not yet
+            confirmed.
           type: boolean
         recipientCount:
           description: How many people the email is being sent to, each separately.
@@ -11632,6 +11730,7 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/AutomationResponseStatus'
+          description: '`done` is a one-time automation that already ran.'
         template:
           description: The template it was created from.
           oneOf:
@@ -11668,6 +11767,7 @@ components:
         - active
         - paused
         - draft
+        - done
       type: string
     AutomationRunChangeRequestLinkResponse:
       properties:
@@ -11732,6 +11832,13 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+        emailDeliveries:
+          description: >-
+            One entry for each email the agent sent to more than 20 people during the run, with who
+            it reached.
+          items:
+            $ref: '#/components/schemas/AutomationRunEmailDeliveryResponse'
+          type: array
         errorCode:
           oneOf:
             - type: string
@@ -11822,6 +11929,7 @@ components:
           format: uuid
           type: string
       required:
+        - emailDeliveries
         - uuid
         - number
         - automationUuid
@@ -11848,6 +11956,57 @@ components:
         - timed_out
         - budget_exceeded
         - stopped
+      type: string
+    AutomationRunEmailDeliveryResponse:
+      properties:
+        failedUserIds:
+          description: Users whose copy was not sent.
+          items:
+            type: integer
+          type: array
+        id:
+          description: Identifies the email within the run.
+          type: string
+        pendingCount:
+          description: Recipients still waiting for their copy.
+          type: integer
+        recipientCount:
+          type: integer
+        sentCount:
+          description: Copies the mail provider accepted.
+          type: integer
+        skippedUserIds:
+          description: Users no longer active when their copy was due.
+          items:
+            type: integer
+          type: array
+        status:
+          $ref: '#/components/schemas/AutomationRunEmailDeliveryResponseStatus'
+          description: '`sending` until every recipient has an outcome, then `delivered`, `partial` or `failed`.'
+        unconfirmedUserIds:
+          description: >-
+            Users who may or may not have the email: the send was interrupted before its result was
+            known. Never sent again, so nobody gets it twice.
+          items:
+            type: integer
+          type: array
+      required:
+        - id
+        - status
+        - recipientCount
+        - sentCount
+        - pendingCount
+        - failedUserIds
+        - unconfirmedUserIds
+        - skippedUserIds
+      type: object
+    AutomationRunEmailDeliveryResponseStatus:
+      enum:
+        - sending
+        - delivered
+        - partial
+        - failed
+        - skipped
       type: string
     AutomationRunFileResponse:
       properties:
@@ -12105,6 +12264,83 @@ components:
         - started
         - accepted
       type: string
+    AutomationRunTranscriptItemResponse:
+      properties:
+        error:
+          description: Why the tool call failed.
+          oneOf:
+            - type: string
+            - type: 'null'
+        input:
+          description: The tool's arguments as JSON. A query has `sql` instead.
+          oneOf:
+            - type: string
+            - type: 'null'
+        messageId:
+          type: string
+        rowCount:
+          description: How many rows a query returned. The rows are not included.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        sql:
+          description: The SQL a query tool ran.
+          oneOf:
+            - type: string
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        status:
+          description: How the tool call ended; `incomplete` when it never returned.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunTranscriptItemResponseStatus'
+            - type: 'null'
+        text:
+          description: What a `user` or `model` item says.
+          oneOf:
+            - type: string
+            - type: 'null'
+        tool:
+          description: The name of the tool.
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AutomationRunTranscriptItemResponseType'
+          description: >-
+            `user` is the task the run was given, `model` a message the agent wrote, `tool` a tool
+            it called.
+      required:
+        - type
+        - messageId
+      type: object
+    AutomationRunTranscriptItemResponseStatus:
+      enum:
+        - success
+        - error
+        - incomplete
+      type: string
+    AutomationRunTranscriptItemResponseType:
+      enum:
+        - user
+        - model
+        - tool
+      type: string
+    AutomationRunTranscriptItemsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationRunTranscriptItemResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
     AutomationRunUsageResponse:
       properties:
         cacheReadTokens:
@@ -12338,7 +12574,11 @@ components:
           minLength: 1
           type: string
         params:
-          description: The trigger's settings, e.g. `{ cron, timezone }`.
+          description: >-
+            The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at,
+            timezone }` for `schedule.once`, which runs the automation a single time. `at` is a
+            local date and time to the minute, such as `2027-03-15T09:00`, in the next five years.
+            `timezone` is a name such as `Europe/Berlin`.
           not:
             type: 'null'
       required:
@@ -18912,6 +19152,7 @@ components:
         - active
         - paused
         - draft
+        - done
       type: string
     GetChangeRequestsQueryStatus:
       enum:
@@ -20056,6 +20297,7 @@ components:
               - AlertsDelete
               - AuditLogManage
               - BillingRead
+              - UsageAnalyticsRead
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage
@@ -21793,6 +22035,7 @@ components:
               - AlertsDelete
               - AuditLogManage
               - BillingRead
+              - UsageAnalyticsRead
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage

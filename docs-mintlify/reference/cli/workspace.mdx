@@ -340,7 +340,7 @@ cube workbooks dashboard DEPLOYMENT_ID WORKBOOK_ID -d @dashboard.json
 
 | Option | Description |
 | --- | --- |
-| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube refuses the write with `409` if someone changed the draft since. |
+| [`-d`, `--data`](/reference/cli#request-bodies) | Required. The request body of [Save the dashboard draft](/api-reference/workbooks/save-the-dashboard-draft): the draft in `dashboardDraft`. With `expectedHash` set to the `dashboardDraftHash` you read, Cube refuses the write with `409` if someone changed the draft since. |
 
 ### `workbooks ai-thread`
 

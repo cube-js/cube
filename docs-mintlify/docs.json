@@ -1165,6 +1165,7 @@
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
                   "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
                   "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
                   "GET /api/v1/deployments/{deploymentId}/automation-templates",
                   "POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions",
                   "GET /api/v1/deployments/{deploymentId}/automation-triggers",
@@ -1935,6 +1936,10 @@
     {
       "source": "/docs/integrations/power-bi/ntlm",
       "destination": "/reference/core-data-apis/dax-api/ntlm"
+    },
+    {
+      "source": "/api-reference/workbooks/update-workbook-dashboard",
+      "destination": "/api-reference/workbooks/save-the-dashboard-draft"
     },
     {
       "source": "/api-reference/env-variables/get-env-variables",

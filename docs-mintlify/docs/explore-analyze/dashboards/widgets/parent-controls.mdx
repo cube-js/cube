@@ -63,7 +63,7 @@ On the preset's tab in the parent's settings, the control's **Set to** row shows
 
 {/* TODO: screenshot — a parent's settings on its Second tab, with the Created at row set to Year and the message under it saying the preset sets Year, which is not an allowed granularity */}
 
-An edit through the API or the [workbook agent](/docs/explore-analyze/workbooks/workbook-agent) that leaves a preset in that state is saved as written. [Update workbook dashboard](/api-reference/workbooks/update-workbook-dashboard) and [Replace text in the dashboard draft](/api-reference/workbooks/replace-text-in-the-dashboard-draft) list each preset the edit left applying nothing in `strandedPresets`, up to 20, and set `strandedPresetsHasMore` when there are more. A preset that already applied nothing before the edit isn't listed. The workbook agent is told the same, so it can name those presets to you.
+An edit through the API or the [workbook agent](/docs/explore-analyze/workbooks/workbook-agent) that leaves a preset in that state still saves, and the preset keeps the value you sent. [Save the dashboard draft](/api-reference/workbooks/save-the-dashboard-draft) and [Replace text in the dashboard draft](/api-reference/workbooks/replace-text-in-the-dashboard-draft) list each preset the edit left applying nothing in `strandedPresets`, up to 20, and set `strandedPresetsHasMore` when there are more. A preset that already applied nothing before the edit isn't listed. The workbook agent is told the same, so it can name those presets to you.
 
 ## Several parents on one control
 
