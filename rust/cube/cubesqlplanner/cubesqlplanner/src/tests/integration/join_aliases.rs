@@ -246,6 +246,31 @@ async fn test_calendar_instances() {
     }
 }
 
+// The series reads the calendar on its own: days without orders still get a
+// row, carrying the month's running count.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_calendar_to_date_through_an_alias_keeps_days_without_facts() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - orders.count_retail_month_to_date
+        time_dimensions:
+          - dimension: orders.calendar_created.date_val
+            granularity: day
+            dateRange:
+              - "2025-01-18"
+              - "2025-01-22"
+        order:
+          - id: orders.calendar_created.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        insta::assert_snapshot!(result);
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calendar_shift_through_an_alias() {
     let ctx = create_context();
