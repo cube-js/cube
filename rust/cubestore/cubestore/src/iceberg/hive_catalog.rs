@@ -1,5 +1,5 @@
 use crate::iceberg::staged_commit::{
-    discard_metadata, new_table_location, path_part, StagedCommit,
+    discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
 use crate::CubeError;
 use async_trait::async_trait;
@@ -11,13 +11,14 @@ use hive_metastore::model::{
     Table as HiveTable,
 };
 use hive_metastore::transport::Framing;
+use hive_metastore::txn::ShowLocksRequest;
 use hive_metastore::{Client, DropDatabaseOptions, Endpoint};
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
-use iceberg::spec::{PrimitiveType, TableMetadata, TableMetadataBuilder, Type};
+use iceberg::spec::{PrimitiveType, TableMetadata, Type};
 use iceberg::table::Table;
 use iceberg::{
-    drop_table_data, Catalog, Error, ErrorKind, MetadataLocation, Namespace, NamespaceIdent,
-    Result, Runtime, TableCommit, TableCreation, TableIdent,
+    drop_table_data, Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
+    TableCommit, TableCreation, TableIdent,
 };
 use std::collections::{BTreeMap, HashMap};
 use std::fmt;
@@ -26,6 +27,7 @@ use std::time::Duration;
 use tokio::runtime::Handle;
 use tokio::time::Instant;
 use url::Url;
+use uuid::Uuid;
 
 const URI: &str = "uri";
 const WAREHOUSE: &str = "warehouse";
@@ -330,7 +332,7 @@ impl Metastore {
             parameters.insert(PREVIOUS_METADATA_LOCATION.to_string(), base.clone());
             table.sd.columns = columns.clone();
         };
-        self.alter(&database, &name, Some(&base), table_locks, change)
+        self.alter(&database, &name, &base, table_locks, change)
             .await
     }
 
@@ -339,7 +341,7 @@ impl Metastore {
         &self,
         database: &str,
         name: &str,
-        base: Option<&String>,
+        base: &str,
         table_locks: Option<bool>,
         change: impl FnOnce(&mut HiveTable),
     ) -> std::result::Result<(), Refused> {
@@ -357,7 +359,7 @@ impl Metastore {
         &self,
         database: &str,
         name: &str,
-        base: Option<&String>,
+        base: &str,
         is_locked: bool,
         change: impl FnOnce(&mut HiveTable),
     ) -> std::result::Result<(), Refused> {
@@ -365,7 +367,7 @@ impl Metastore {
         let Some(current) = metadata_location(&table).cloned() else {
             return Err(no_metadata_location(database, name).into());
         };
-        if base.is_some_and(|base| *base != current) {
+        if base != current {
             return Err(conflict(database, name, "was changed by another commit"));
         }
         change(&mut table);
@@ -415,20 +417,29 @@ impl Metastore {
         let component = LockComponent::builder(LockType::EXCLUSIVE, LockLevel::TABLE, database)
             .table_name(name)
             .build();
+        let agent = format!("Cube Store {}", Uuid::new_v4().to_simple());
         let host = std::env::var("HOSTNAME").unwrap_or_else(|_| "cubestore".to_string());
         let request = LockRequest::builder([component], &self.user, host)
-            .agent_info("Cube Store")
+            .agent_info(&agent)
             .build();
-        let mut lock = self.client.lock(&request).await.map_err(hive_error)?;
-        let lock_id = lock.lock_id;
+        let (lock_id, mut state) = match self.client.lock(&request).await {
+            Ok(lock) => (lock.lock_id, lock.state),
+            Err(e) => {
+                let lost = match e.is_uncertain() {
+                    true => self.lost_lock(database, name, &agent).await,
+                    false => None,
+                };
+                lost.ok_or_else(|| hive_error(e))?
+            }
+        };
         let started = Instant::now();
         let mut pause = MIN_LOCK_POLL;
         loop {
-            match lock.state {
+            match state {
                 LockState::ACQUIRED => return Ok(lock_id),
                 LockState::WAITING => {}
-                state => {
-                    let reason = format!("can't be locked, the lock is {:?}", state);
+                other => {
+                    let reason = format!("can't be locked, the lock is {:?}", other);
                     return Err(conflict(database, name, &reason));
                 }
             }
@@ -439,14 +450,30 @@ impl Metastore {
             tokio::time::sleep(pause).await;
             pause = (pause * 2).min(MAX_LOCK_POLL);
             let check = CheckLockRequest::builder(lock_id).build();
-            lock = match self.client.check_lock(&check).await {
-                Ok(lock) => lock,
+            state = match self.client.check_lock(&check).await {
+                Ok(lock) => lock.state,
                 Err(e) => {
                     self.unlock(lock_id).await;
                     return Err(hive_error(e).into());
                 }
             };
         }
+    }
+
+    /// A lock that the metastore has given in an answer that got lost. Nobody would release it.
+    async fn lost_lock(&self, database: &str, name: &str, agent: &str) -> Option<(i64, LockState)> {
+        // The metastore keeps names in lower case.
+        let request = ShowLocksRequest::builder()
+            .db_name(database.to_lowercase())
+            .table_name(name.to_lowercase())
+            .build();
+        let shown = self.client.show_locks(&request).await;
+        let shown = shown
+            .map_err(|e| log::warn!("Can't look for a lock in Hive Metastore: {}", e))
+            .ok()?;
+        let mut locks = shown.locks.into_iter();
+        let own = locks.find(|lock| lock.agent_info.as_deref() == Some(agent))?;
+        Some((own.lock_id, own.state))
     }
 
     /// If this fails, the metastore releases the lock after some minutes.
@@ -718,12 +745,7 @@ impl Catalog for HiveCatalog {
             };
             creation.location = Some(new_table_location(&base, &creation.name));
         }
-        let metadata = TableMetadataBuilder::from_table_creation(creation)?
-            .build()?
-            .metadata;
-        let file = MetadataLocation::try_new_with_metadata(&metadata)?;
-        metadata.write_to(&self.file_io, &file).await?;
-        let location = file.to_string();
+        let (metadata, location) = write_new_metadata(&self.file_io, creation).await?;
         if let Err(refused) = self.add_table(&ident, &metadata, &location).await {
             if matches!(refused, Refused::Surely(_)) {
                 discard_metadata(&self.file_io, &location).await;
@@ -772,26 +794,11 @@ impl Catalog for HiveCatalog {
         }
     }
 
-    async fn rename_table(&self, src: &TableIdent, dest: &TableIdent) -> Result<()> {
-        let (database, name) = names(src)?;
-        let (new_database, new_name) = names(dest)?;
-        if self.table_exists(dest).await? {
-            return Err(Error::new(
-                ErrorKind::TableAlreadyExists,
-                format!("Table {} already exists", dest),
-            ));
-        }
-        let metastore = self.metastore.clone();
-        let (database, name) = (database.to_string(), name.to_string());
-        let (new_database, new_name) = (new_database.to_string(), new_name.to_string());
-        let change = async move {
-            let rename = |table: &mut HiveTable| {
-                table.db_name = new_database;
-                table.table_name = new_name;
-            };
-            metastore.alter(&database, &name, None, None, rename).await
-        };
-        Ok(self.run(change).await??)
+    async fn rename_table(&self, _src: &TableIdent, _dest: &TableIdent) -> Result<()> {
+        Err(Error::new(
+            ErrorKind::FeatureUnsupported,
+            "Renaming tables is not supported for Hive Metastore",
+        ))
     }
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {

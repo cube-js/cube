@@ -1,16 +1,16 @@
 use crate::iceberg::staged_commit::{
-    discard_metadata, new_table_location, path_part, StagedCommit,
+    discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
 use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult};
 use crate::metastore::MetaStore;
 use crate::CubeError;
 use async_trait::async_trait;
 use iceberg::io::FileIO;
-use iceberg::spec::{TableMetadata, TableMetadataBuilder};
+use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{
-    drop_table_data, Catalog, Error, ErrorKind, MetadataLocation, Namespace, NamespaceIdent,
-    Result, Runtime, TableCommit, TableCreation, TableIdent,
+    drop_table_data, Catalog, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
+    TableCommit, TableCreation, TableIdent,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
@@ -222,13 +222,7 @@ impl Catalog for MetastoreCatalog {
         if creation.location.is_none() {
             creation.location = Some(self.new_table_location(&parent, &creation.name));
         }
-        let metadata = TableMetadataBuilder::from_table_creation(creation)?
-            .build()?
-            .metadata;
-        let metadata_location = MetadataLocation::try_new_with_metadata(&metadata)?;
-        metadata.write_to(&self.file_io, &metadata_location).await?;
-
-        let metadata_location = metadata_location.to_string();
+        let (metadata, metadata_location) = write_new_metadata(&self.file_io, creation).await?;
         let created = self
             .meta_store
             .create_iceberg_table(

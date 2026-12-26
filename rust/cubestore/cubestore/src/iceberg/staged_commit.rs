@@ -1,7 +1,9 @@
 use iceberg::io::FileIO;
-use iceberg::spec::{TableMetadata, TableMetadataRef};
+use iceberg::spec::{TableMetadata, TableMetadataBuilder, TableMetadataRef};
 use iceberg::table::Table;
-use iceberg::{delete_removed_metadata_files, MetadataLocation, Result, Runtime, TableCommit};
+use iceberg::{
+    delete_removed_metadata_files, MetadataLocation, Result, Runtime, TableCommit, TableCreation,
+};
 use std::str::FromStr;
 use uuid::Uuid;
 
@@ -72,6 +74,19 @@ impl StagedCommit {
         delete_removed_metadata_files(table.file_io(), &self.base_metadata, table.metadata()).await;
         table
     }
+}
+
+/// Writes the first metadata file of a table that the catalog doesn't know yet.
+pub async fn write_new_metadata(
+    file_io: &FileIO,
+    creation: TableCreation,
+) -> Result<(TableMetadata, String)> {
+    let metadata = TableMetadataBuilder::from_table_creation(creation)?
+        .build()?
+        .metadata;
+    let location = MetadataLocation::try_new_with_metadata(&metadata)?;
+    metadata.write_to(file_io, &location).await?;
+    Ok((metadata, location.to_string()))
 }
 
 /// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.

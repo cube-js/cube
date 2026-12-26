@@ -628,6 +628,9 @@ mod tests {
             if method == Method::HEAD {
                 return reply(StatusCode::NO_CONTENT, Vec::new());
             }
+            if headers.contains_key("if-none-match") {
+                return reply(StatusCode::NOT_MODIFIED, Vec::new());
+            }
             let body = match path {
                 "/v1/config" => json!({"defaults": {}, "overrides": {}}),
                 "/v1/credentials" => {
@@ -653,7 +656,8 @@ mod tests {
                 }
                 _ => return reply(StatusCode::NOT_FOUND, b"{}".to_vec()),
             };
-            reply(StatusCode::OK, body.to_string().into_bytes())
+            let response = Response::builder().header("etag", "\"1\"");
+            response.body(body.to_string().into_bytes()).unwrap()
         }
     }
 
@@ -734,6 +738,15 @@ mod tests {
         server.is_down.store(true, Ordering::SeqCst);
         let kept = catalog.reloaded(loaded.clone()).await;
         assert_eq!(kept.metadata_location(), loaded.metadata_location());
+    }
+
+    #[tokio::test]
+    async fn tables_with_credentials_are_loaded_anew() {
+        let (server, url) = Server::start(true, Duration::from_secs(3600));
+        let catalog = open(&url, HashMap::new()).await;
+        catalog.load_table(&table()).await.unwrap();
+        catalog.load_table(&table()).await.unwrap();
+        assert_eq!(server.issued.load(Ordering::SeqCst), 2);
     }
 
     #[tokio::test]

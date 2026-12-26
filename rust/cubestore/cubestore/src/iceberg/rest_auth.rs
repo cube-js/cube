@@ -10,7 +10,6 @@ use iceberg_catalog_rest::{
     PayloadHashMode, SigV4Signer, AUTH_TYPE_NONE, AUTH_TYPE_OAUTH2, REST_CATALOG_PROP_AUTH_TYPE,
     REST_CATALOG_PROP_URI,
 };
-use reqsign_core::time::Timestamp;
 use reqsign_core::{Context, OsEnv, ProvideCredential};
 use reqsign_google::{
     DefaultCredentialProvider, EnvCredentialProvider, ServiceAccountTokenCredentialProvider,
@@ -40,6 +39,8 @@ const GOOGLE_DEFAULT_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platfo
 const GOOGLE_STORAGE_CREDENTIALS: &str = "gcs.credentials-json";
 
 /// Credentials are replaced when they are valid for less than this.
+/// Between attempts to renew credentials after one has failed.
+const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 const EXPIRY_MARGIN: Duration = Duration::from_secs(300);
 const TOKEN_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -242,6 +243,54 @@ impl AuthSession for SharedSession {
     }
 }
 
+/// Credentials that are replaced before they expire.
+struct Renewed<T>(Mutex<Option<Current<T>>>);
+
+struct Current<T> {
+    value: T,
+    expires_at: Option<SystemTime>,
+    renew_at: Option<SystemTime>,
+}
+
+impl<T> Default for Renewed<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T: Clone> Renewed<T> {
+    /// `request` gives new credentials and when they expire. If it fails, the current ones do as
+    /// long as they are valid.
+    async fn get(
+        &self,
+        request: impl Future<Output = Result<(T, Option<SystemTime>)>>,
+    ) -> Result<T> {
+        let mut current = self.0.lock().await;
+        let is_past = |at: Option<SystemTime>| at.is_some_and(|at| SystemTime::now() >= at);
+        if let Some(current) = current.as_ref() {
+            if !is_past(current.renew_at) && !is_past(current.expires_at) {
+                return Ok(current.value.clone());
+            }
+        }
+        match (request.await, current.as_mut()) {
+            (Ok((value, expires_at)), _) => {
+                *current = Some(Current {
+                    value: value.clone(),
+                    expires_at,
+                    renew_at: expires_at.and_then(|at| at.checked_sub(EXPIRY_MARGIN)),
+                });
+                Ok(value)
+            }
+            (Err(e), Some(current)) if !is_past(current.expires_at) => {
+                log::warn!("Can't renew credentials that expire soon: {}", e);
+                current.renew_at = Some(SystemTime::now() + RETRY_INTERVAL);
+                Ok(current.value.clone())
+            }
+            (Err(e), _) => Err(e),
+        }
+    }
+}
+
 /// Signs requests for services of AWS.
 #[derive(Debug)]
 struct SigV4Session {
@@ -254,6 +303,14 @@ struct SigV4Session {
 impl AuthSession for SigV4Session {
     async fn authenticate(&self, request: &mut HttpRequest) -> Result<()> {
         self.inner.authenticate(request).await?;
+        // The signature is for the host of this header if there is one. With another host than the
+        // one that gets the request, that one could send it on in the name of this node.
+        if request.headers().contains_key(http_iceberg::header::HOST) {
+            return Err(Error::new(
+                ErrorKind::DataInvalid,
+                "Requests to the catalog can't be signed with a header 'host' of their own",
+            ));
+        }
         let credentials = self.credentials.get().await?;
         self.signer.sign(request, &credentials)
     }
@@ -263,7 +320,7 @@ impl AuthSession for SigV4Session {
 struct AwsCredentials {
     fixed: Option<Credentials>,
     provider: OnceCell<SharedCredentialsProvider>,
-    current: Mutex<Option<Credentials>>,
+    current: Renewed<Credentials>,
 }
 
 impl fmt::Debug for AwsCredentials {
@@ -294,7 +351,7 @@ impl AwsCredentials {
         Ok(Self {
             fixed,
             provider: OnceCell::new(),
-            current: Mutex::new(None),
+            current: Renewed::default(),
         })
     }
 
@@ -302,13 +359,10 @@ impl AwsCredentials {
         if let Some(fixed) = &self.fixed {
             return Ok(fixed.clone());
         }
-        let mut current = self.current.lock().await;
-        let deadline = SystemTime::now() + EXPIRY_MARGIN;
-        if let Some(current) = current.as_ref() {
-            if current.expiry().map_or(true, |expiry| expiry > deadline) {
-                return Ok(current.clone());
-            }
-        }
+        self.current.get(self.request()).await
+    }
+
+    async fn request(&self) -> Result<(Credentials, Option<SystemTime>)> {
         let provider = self
             .provider
             .get_or_try_init(|| async {
@@ -322,8 +376,8 @@ impl AwsCredentials {
             .provide_credentials()
             .await
             .map_err(|e| credentials_error("AWS", &e).with_source(e))?;
-        *current = Some(new.clone());
-        Ok(new)
+        let expires_at = new.expiry();
+        Ok((new, expires_at))
     }
 
     async fn default_region(&self) -> Result<String> {
@@ -372,7 +426,7 @@ struct GoogleTokens {
     key: Option<String>,
     scopes: String,
     context: OnceCell<Context>,
-    current: Mutex<Option<Token>>,
+    current: Renewed<String>,
 }
 
 impl fmt::Debug for GoogleTokens {
@@ -400,18 +454,15 @@ impl GoogleTokens {
                 .collect::<Vec<_>>()
                 .join(" "),
             context: OnceCell::new(),
-            current: Mutex::new(None),
+            current: Renewed::default(),
         }
     }
 
     async fn get(&self) -> Result<String> {
-        let mut current = self.current.lock().await;
-        let deadline = Timestamp::now() + EXPIRY_MARGIN;
-        if let Some(token) = current.as_ref() {
-            if token.expires_at.map_or(true, |expiry| expiry > deadline) {
-                return Ok(token.access_token.clone());
-            }
-        }
+        self.current.get(self.new_token()).await
+    }
+
+    async fn new_token(&self) -> Result<(String, Option<SystemTime>)> {
         let context = self
             .context
             .get_or_try_init(|| async {
@@ -433,9 +484,8 @@ impl GoogleTokens {
             .await
             .map_err(|e| credentials_error("Google", e))?
             .ok_or_else(|| credentials_error("Google", "none are configured"))?;
-        let value = token.access_token.clone();
-        *current = Some(token);
-        Ok(value)
+        let expires_at = token.expires_at.map(|at| at.as_system_time());
+        Ok((token.access_token, expires_at))
     }
 
     async fn request(&self, context: &Context) -> reqsign_core::Result<Option<Token>> {
@@ -521,29 +571,78 @@ mod tests {
         assert_eq!(both.key.as_deref(), Some("catalog"));
     }
 
+    fn request() -> HttpRequest {
+        let client = reqwest_iceberg::Client::new();
+        HttpRequest::new(client.get("https://example.com/").build().unwrap())
+    }
+
     #[tokio::test]
-    async fn google_tokens_are_sent_until_they_expire() {
+    async fn google_tokens_are_sent() {
         let tokens = Arc::new(tokens([(GOOGLE_AUTH_CREDENTIALS, "not a key")]));
         let session = GoogleSession {
             tokens: tokens.clone(),
         };
-        let request = || {
-            let client = reqwest_iceberg::Client::new();
-            HttpRequest::new(client.get("https://example.com/").build().unwrap())
-        };
-        let token = |left| Token {
-            access_token: "secret".to_string(),
-            expires_at: Some(Timestamp::now() + left),
-        };
+        let err = session.authenticate(&mut request()).await.unwrap_err();
+        assert!(err.to_string().contains("Google credentials"), "{}", err);
 
-        *tokens.current.lock().await = Some(token(EXPIRY_MARGIN * 2));
+        let token = async { Ok(("secret".to_string(), None)) };
+        tokens.current.get(token).await.unwrap();
         let mut signed = request();
         session.authenticate(&mut signed).await.unwrap();
         assert_eq!(signed.headers()["authorization"], "Bearer secret");
+    }
 
-        // A new one is requested, for which the key is no good.
-        *tokens.current.lock().await = Some(token(EXPIRY_MARGIN / 2));
-        let err = session.authenticate(&mut request()).await.unwrap_err();
-        assert!(err.to_string().contains("Google credentials"), "{}", err);
+    #[tokio::test]
+    async fn valid_credentials_are_used_when_renewal_fails() {
+        let renewed = Renewed::default();
+        let new =
+            |value: u32, left: Duration| async move { Ok((value, Some(SystemTime::now() + left))) };
+        let failing = || async { Err(credentials_error("test", "out of order")) };
+
+        // For a while they are good without asking.
+        assert_eq!(renewed.get(new(1, EXPIRY_MARGIN * 2)).await.unwrap(), 1);
+        assert_eq!(renewed.get(new(2, EXPIRY_MARGIN)).await.unwrap(), 1);
+
+        let renewed = Renewed::default();
+        let short = Duration::from_millis(500);
+        assert_eq!(renewed.get(new(1, short)).await.unwrap(), 1);
+        assert_eq!(renewed.get(failing()).await.unwrap(), 1);
+        // The next attempt is not made at once.
+        assert_eq!(renewed.get(new(2, short)).await.unwrap(), 1);
+        tokio::time::sleep(short).await;
+        assert!(renewed.get(failing()).await.is_err());
+        assert_eq!(renewed.get(new(3, EXPIRY_MARGIN * 2)).await.unwrap(), 3);
+    }
+
+    #[tokio::test]
+    async fn no_other_host_is_signed() {
+        let keys = [(ACCESS_KEY_ID, "id"), (SECRET_ACCESS_KEY, "secret")];
+        let keys = keys.map(|(name, value)| (name.to_string(), value.to_string()));
+        let session = SigV4Session {
+            inner: Arc::new(NoSession),
+            signer: SigV4Signer::builder()
+                .region("us-east-1")
+                .service("sts")
+                .mode(PayloadHashMode::StandardAws)
+                .build(),
+            credentials: Arc::new(AwsCredentials::new(&BTreeMap::from(keys)).unwrap()),
+        };
+        session.authenticate(&mut request()).await.unwrap();
+        let mut other = request();
+        let host = "sts.amazonaws.com".parse().unwrap();
+        other.headers_mut().insert("host", host);
+        let err = session.authenticate(&mut other).await.unwrap_err();
+        assert!(err.to_string().contains("'host'"), "{}", err);
+        assert!(!other.headers().contains_key("authorization"));
+    }
+
+    #[derive(Debug)]
+    struct NoSession;
+
+    #[async_trait]
+    impl AuthSession for NoSession {
+        async fn authenticate(&self, _request: &mut HttpRequest) -> Result<()> {
+            Ok(())
+        }
     }
 }

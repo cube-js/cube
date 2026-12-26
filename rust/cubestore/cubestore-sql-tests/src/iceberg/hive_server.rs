@@ -190,6 +190,9 @@ struct State {
     waits: usize,
     unlocked_changes: usize,
     is_overtaken: bool,
+    /// What the holders of locks have said about themselves.
+    agents: BTreeMap<i64, String>,
+    loses_lock: bool,
 }
 
 #[derive(Clone)]
@@ -233,6 +236,11 @@ impl HiveServer {
         self.state.lock().unwrap().is_overtaken = true;
     }
 
+    /// The answer to the next request for a lock gets lost.
+    pub fn lose_next_lock(&self) {
+        self.state.lock().unwrap().loses_lock = true;
+    }
+
     pub fn held_locks(&self) -> usize {
         self.state.lock().unwrap().locks.len()
     }
@@ -273,7 +281,13 @@ impl HiveServer {
             let Value::Struct(arguments) = read_value(&mut input, STRUCT).await? else {
                 unreachable!()
             };
-            let (kind, body) = match self.call(&method, &arguments) {
+            let reply = self.call(&method, &arguments);
+            let is_lost =
+                method == "lock" && std::mem::take(&mut self.state.lock().unwrap().loses_lock);
+            if is_lost {
+                return Ok(());
+            }
+            let (kind, body) = match reply {
                 Some(Ok(result)) => (CALL_REPLY, result.into_iter().map(|v| (0, v)).collect()),
                 Some(Err(Failure(field, message))) => {
                     let exception = Value::Struct(Struct::from([(1, string(message))]));
@@ -394,7 +408,34 @@ impl HiveServer {
                 state.last_lock += 1;
                 let id = state.last_lock;
                 state.locks.push((id, key(component, 3, 4)));
+                state.agents.insert(id, text(&request, 5));
                 Some(Ok(Some(state.lock_response(id))))
+            }
+            "show_locks" => {
+                let key = key(&inner(arguments, 1), 1, 2);
+                let ids = state.locks.iter().filter(|(_, locked)| *locked == key);
+                let ids = ids.map(|(id, _)| *id).collect::<Vec<_>>();
+                let mut locks = Vec::new();
+                for id in ids {
+                    let Value::Struct(mut lock) = state.lock_response(id) else {
+                        unreachable!()
+                    };
+                    let state_of_lock = lock.remove(&2).unwrap();
+                    let agent = state.agents.get(&id).cloned().unwrap_or_default();
+                    lock.extend([
+                        (2, string(&key.0)),
+                        (3, string(&key.1)),
+                        (5, state_of_lock),
+                        (6, Value::I32(3)),
+                        (8, Value::I64(0)),
+                        (10, string("user")),
+                        (11, string("host")),
+                        (13, string(agent)),
+                    ]);
+                    locks.push(Value::Struct(lock));
+                }
+                let locks = Value::List(STRUCT, locks);
+                Some(Ok(Some(Value::Struct(Struct::from([(1, locks)])))))
             }
             "check_lock" => {
                 let Some(Value::I64(id)) = inner(arguments, 1).remove(&1) else {

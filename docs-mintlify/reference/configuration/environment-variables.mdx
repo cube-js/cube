@@ -3822,7 +3822,8 @@ allowed only on that port, and only when the location uses the IP address
 itself, not a host name that resolves to it. With it on, downloads for imports
 don't use HTTP proxies from the environment.
 
-The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
+The same applies to REST catalogs and Amazon S3 Tables, when you use them for
+[Iceberg tables][ref-cubestore-iceberg].
 Cube Store can't check what the host of an Iceberg storage endpoint, an
 AWS Glue endpoint or a Hive Metastore resolves or redirects to. List each such host in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the

@@ -1105,6 +1105,45 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     Ok(())
 }
 
+pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    let source = format!(
+        "CREATE SOURCE OR UPDATE buckets AS 'iceberg' VALUES (type = 's3tables', warehouse = 'arn:aws:s3tables:us-east-1:111122223333:bucket/test', uri = '{}', aws_access_key_id = 'id', aws_secret_access_key = 'secret')",
+        lake.url
+    );
+    service.exec_query(&source).await?;
+    let create = "CREATE TABLE buckets.db.copy AS SELECT id FROM buckets.db.orders";
+    service.exec_query(create).await?;
+    let count = "SELECT count(*) FROM buckets.db.copy";
+    assert_eq!(query(service, count).await, rows(&[4]));
+
+    // The catalog confirms that a table is still the same, and sends a changed one.
+    let before = lake.server.unchanged_loads();
+    assert_eq!(query(service, count).await, rows(&[4]));
+    assert!(lake.server.unchanged_loads() > before);
+    query(service, "INSERT INTO buckets.db.copy VALUES (9)").await;
+    assert_eq!(query(service, count).await, rows(&[5]));
+
+    let message = query_error(service, "DROP TABLE buckets.db.copy").await;
+    assert!(message.contains("Add PURGE"), "{}", message);
+    assert_eq!(query(service, count).await, rows(&[5]));
+    service
+        .exec_query("DROP TABLE buckets.db.copy PURGE")
+        .await?;
+    assert_eq!(lake.server.purges(), 1);
+
+    // A failed statement leaves no table, though it can't be dropped without its files.
+    let failing =
+        "CREATE TABLE buckets.db.failed AS SELECT CAST(city AS bigint) AS n FROM buckets.db.orders";
+    query_error(service, failing).await;
+    assert_eq!(lake.server.purges(), 2);
+    let message = query_error(service, "SELECT * FROM buckets.db.failed").await;
+    assert!(message.contains("failed"), "{}", message);
+    Ok(())
+}
+
 pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     for version in [3, 4] {
@@ -1144,6 +1183,11 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             query(service, "SELECT count(*) FROM hive.sales.kept").await,
             rows(&[3])
         );
+
+        // A lock is found and released if the answer with it got lost.
+        server.lose_next_lock();
+        query(service, "INSERT INTO hive.sales.kept VALUES (4)").await;
+        assert_eq!(server.held_locks(), 0);
 
         // Hive 4 can tell on its own if another commit was faster.
         let without_locks = "WITH (\"engine.hive.lock-enabled\" = 'false')";

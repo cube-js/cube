@@ -100,8 +100,8 @@ the statement again with all of its options: they replace the previous ones.
 | Option | Description |
 | --- | --- |
 | `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
-| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default |
-| `warehouse` | Warehouse to use. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. Required for both. For `s3tables`, the ARN of the table bucket. Required. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
+| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
+| `warehouse` | Warehouse to use. Required for `cubestore`, `glue` and `s3tables`. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
@@ -111,7 +111,7 @@ the statement again with all of its options: they replace the previous ones.
 | `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
 | `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
 | `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
-| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project` |
+| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4`, it can't be `host` |
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue, or to S3 Tables and the files of its tables. Without keys, Cube Store uses the AWS credentials of its environment |
@@ -125,7 +125,8 @@ the statement again with all of its options: they replace the previous ones.
 
 If the source has no keys for storage, Cube Store asks a REST catalog for credentials
 to the files of each table. When these are about to expire, it gets new ones, so long
-queries can go on. To ask for something else, set `header.x-iceberg-access-delegation`.
+queries can go on. It asks with the header `x-iceberg-access-delegation: vended-credentials`. To send
+another value, set `header.x-iceberg-access-delegation`.
 
 When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
@@ -140,7 +141,8 @@ S3 Tables, such as `s3tables.us-east-1.amazonaws.com`. With `rest.auth.type = 'g
 that isn't on `googleapis.com` has to be listed there by name, and `*` is not enough.
 
 A Hive Metastore creates the directories of namespaces and tables itself, so it needs
-access to the `warehouse` too. Many only know `s3a://` addresses, and not `s3://`.
+access to the `warehouse` too, and to the location of every table that you create with
+`location` or add by its metadata file. Many only know `s3a://` addresses, and not `s3://`.
 Cube Store reads both. It locks a table in the metastore while it commits, like Spark and
 Trino do, so all of them can write to the same tables.
 
@@ -163,9 +165,9 @@ ORDER BY 2 DESC;
 ```
 
 If a namespace has several levels, put it in quotes:
-`lake."sales.europe".orders`. A Hive Metastore has no such namespaces. Names are
-case-sensitive, except in a Hive Metastore, which keeps the names of namespaces and
-tables in lower case.
+`lake."sales.europe".orders`. AWS Glue, S3 Tables and Hive Metastores have no
+such namespaces, and keep names of namespaces and tables in lower case, so write them
+that way. In other catalogs, names are case-sensitive.
 
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
@@ -248,7 +250,8 @@ that ran out of time or got no answer from the catalog can still have added its 
 so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to have the catalog delete them too. S3 Tables always
+its files in storage. Add `PURGE` to delete them too. In the built-in catalog and with a Hive Metastore,
+Cube Store deletes the files itself, with its own access to storage. S3 Tables always
 deletes the files, so `PURGE` is required there.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
