@@ -2531,6 +2531,16 @@ export class BaseQuery {
     return timeDimension.dateFieldType() === 'string' ? '?' : this.timeStampCast('?');
   }
 
+  /**
+   * Whether a date filter that ends at the last millisecond of a period can compare with the next
+   * millisecond instead, to include the rows with a finer timestamp in between. Return false in a
+   * dialect that compares dates as text, where `2024-04-01` is less than `2024-04-01T00:00:00.000Z`,
+   * or that overrides `timeRangeFilter()`: the comparison with the next millisecond doesn't use it.
+   */
+  public exclusiveDateRangeEnd(): boolean {
+    return true;
+  }
+
   public timeRangeFilter(dimensionSql: string, fromTimeStampParam: string, toTimeStampParam: string) {
     return `${dimensionSql} >= ${fromTimeStampParam} AND ${dimensionSql} <= ${toTimeStampParam}`;
   }

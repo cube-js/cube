@@ -694,6 +694,7 @@ fn invoke_driver_tools<IT: InnerTypes>(b: &NativeDriverTools<IT>) -> InvokeResul
     r.record("time_grouped_column", b.time_grouped_column(s(), s()));
     r.record("sql_templates", b.sql_templates());
     r.record("timestamp_precision", b.timestamp_precision());
+    r.record("exclusive_date_range_end", b.exclusive_date_range_end());
     r.record("time_stamp_cast", b.time_stamp_cast(s()));
     r.record("date_time_cast", b.date_time_cast(s()));
     r.record("in_db_time_zone", b.in_db_time_zone(s()));

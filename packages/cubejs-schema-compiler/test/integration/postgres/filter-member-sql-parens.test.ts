@@ -267,12 +267,12 @@ cubes:
         member: 'orders.shifted_at',
         operator: 'inDateRange',
         values: ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'],
-      }, `WHERE (${TS} >= $1::timestamptz AND ${TS} <= $2::timestamptz)`],
+      }, `WHERE (${TS} >= $1::timestamptz AND ${TS} < $2::timestamptz)`],
       ['notInDateRange', {
         member: 'orders.shifted_at',
         operator: 'notInDateRange',
         values: ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'],
-      }, `WHERE (${TS} < $1::timestamptz OR ${TS} > $2::timestamptz)`],
+      }, `WHERE (${TS} < $1::timestamptz OR ${TS} >= $2::timestamptz)`],
       ['beforeDate', {
         member: 'orders.shifted_at',
         operator: 'beforeDate',

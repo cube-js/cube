@@ -285,6 +285,10 @@ impl DriverTools for MockDriverTools {
         ))
     }
 
+    fn exclusive_date_range_end(&self) -> Result<bool, CubeError> {
+        Ok(true)
+    }
+
     fn support_generated_series_for_custom_td(&self) -> Result<bool, CubeError> {
         Ok(true)
     }

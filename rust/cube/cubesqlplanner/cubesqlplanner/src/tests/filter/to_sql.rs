@@ -803,8 +803,8 @@ fn test_in_date_range_date_only() {
     "#});
     assert_filter(
         &result,
-        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at <= $_1_$::timestamptz)"#,
-        &["2024-01-01T00:00:00.000", "2024-12-31T23:59:59.999"],
+        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at < $_1_$::timestamptz)"#,
+        &["2024-01-01T00:00:00.000", "2025-01-01T00:00:00.000"],
     );
 }
 
@@ -837,8 +837,8 @@ fn test_not_in_date_range() {
     "#});
     assert_filter(
         &result,
-        r#"("visitors".created_at < $_0_$::timestamptz OR "visitors".created_at > $_1_$::timestamptz)"#,
-        &["2024-01-01T00:00:00.000", "2024-12-31T23:59:59.999"],
+        r#"("visitors".created_at < $_0_$::timestamptz OR "visitors".created_at >= $_1_$::timestamptz)"#,
+        &["2024-01-01T00:00:00.000", "2025-01-01T00:00:00.000"],
     );
 }
 
@@ -869,8 +869,8 @@ fn test_before_or_on_date() {
     "#});
     assert_filter(
         &result,
-        r#"("visitors".created_at <= $_0_$::timestamptz)"#,
-        &["2024-06-01T23:59:59.999"],
+        r#"("visitors".created_at < $_0_$::timestamptz)"#,
+        &["2024-06-02T00:00:00.000"],
     );
 }
 
@@ -885,8 +885,8 @@ fn test_after_date() {
     "#});
     assert_filter(
         &result,
-        r#"("visitors".created_at > $_0_$::timestamptz)"#,
-        &["2024-06-01T23:59:59.999"],
+        r#"("visitors".created_at >= $_0_$::timestamptz)"#,
+        &["2024-06-02T00:00:00.000"],
     );
 }
 
@@ -918,8 +918,8 @@ fn test_time_dimension_date_range() {
     "#});
     assert_filter(
         &result,
-        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at <= $_1_$::timestamptz)"#,
-        &["2024-01-01T00:00:00.000", "2024-12-31T23:59:59.999"],
+        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at < $_1_$::timestamptz)"#,
+        &["2024-01-01T00:00:00.000", "2025-01-01T00:00:00.000"],
     );
 }
 

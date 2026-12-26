@@ -14,11 +14,18 @@ pub struct DateRangeOp {
     pub(crate) kind: DateRangeKind,
     pub(crate) from: String,
     pub(crate) to: String,
+    /// The member holds its dates as text.
+    pub(crate) is_text: bool,
 }
 
 impl DateRangeOp {
-    pub fn new(kind: DateRangeKind, from: String, to: String) -> Self {
-        Self { kind, from, to }
+    pub fn new(kind: DateRangeKind, from: String, to: String, is_text: bool) -> Self {
+        Self {
+            kind,
+            from,
+            to,
+            is_text,
+        }
     }
 
     /// Formats `from` / `to` with the given fractional-seconds

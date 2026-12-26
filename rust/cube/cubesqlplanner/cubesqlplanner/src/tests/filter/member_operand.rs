@@ -198,8 +198,8 @@ fn test_in_date_range_compound_member() {
     "});
     assert_filter(
         &result,
-        &format!("({TS_MEMBER} >= $_0_$::timestamptz AND {TS_MEMBER} <= $_1_$::timestamptz)"),
-        &["2024-01-01T00:00:00.000", "2024-01-31T23:59:59.999"],
+        &format!("({TS_MEMBER} >= $_0_$::timestamptz AND {TS_MEMBER} < $_1_$::timestamptz)"),
+        &["2024-01-01T00:00:00.000", "2024-02-01T00:00:00.000"],
     );
 }
 

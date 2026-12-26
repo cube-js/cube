@@ -48,6 +48,11 @@ export class SqliteQuery extends BaseQuery {
     return `(CAST((${numeric}) as int) - ((${numeric}) < CAST((${numeric}) as int)))`;
   }
 
+  public exclusiveDateRangeEnd() {
+    // SQLite compares dates as text, with no more than milliseconds
+    return false;
+  }
+
   public timeStampCast(value: string) {
     return `strftime('%Y-%m-%dT%H:%M:%f', ${value})`;
   }

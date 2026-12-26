@@ -33,8 +33,8 @@ fn test_in_date_range_from_partition_range() {
     // __FROM_PARTITION_RANGE skips formatting and tz conversion but still gets allocated + cast
     assert_filter(
         &result,
-        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at <= $_1_$::timestamptz)"#,
-        &["__FROM_PARTITION_RANGE", "2024-12-31T23:59:59.999"],
+        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at < $_1_$::timestamptz)"#,
+        &["__FROM_PARTITION_RANGE", "2025-01-01T00:00:00.000"],
     );
 }
 
@@ -156,7 +156,7 @@ fn test_partition_range_mixed_with_regular_date_and_tz() {
     // TO: regular date — gets formatted and tz-converted
     assert_filter(
         &result,
-        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at <= $_1_$::timestamptz)"#,
-        &["__FROM_PARTITION_RANGE", "2025-01-01T07:59:59.999"],
+        r#"("visitors".created_at >= $_0_$::timestamptz AND "visitors".created_at < $_1_$::timestamptz)"#,
+        &["__FROM_PARTITION_RANGE", "2025-01-01T08:00:00.000"],
     );
 }

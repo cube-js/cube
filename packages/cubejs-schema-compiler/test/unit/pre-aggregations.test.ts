@@ -381,9 +381,9 @@ describe('pre-aggregations', () => {
       }]);
 
       expect(lambdaParams).toContain(FROM_PARTITION_RANGE);
-      expect(lambdaParams).toContain('2024-02-29T23:59:59.999Z');
+      expect(lambdaParams).toContain('2024-03-01T00:00:00.000Z');
       expect(lambdaParams).toContain('2024-02-01T00:00:00.000Z');
-      expect(lambdaSql).toMatch(/<=/);
+      expect(lambdaSql).toMatch(/ts < \$\d+/);
     });
 
     it('converts the bound out of the query timezone', async () => {
@@ -394,7 +394,7 @@ describe('pre-aggregations', () => {
 
       // matchedTimeDimensionDateRange is local and offset-free, so an unconverted bound would
       // cut the source query off 8 hours early. February is still PST, DST starts March 10.
-      expect(lambdaParams).toContain('2024-03-01T07:59:59.999Z');
+      expect(lambdaParams).toContain('2024-03-01T08:00:00.000Z');
       expect(lambdaParams).toContain('2024-02-01T08:00:00.000Z');
     });
 
@@ -406,7 +406,7 @@ describe('pre-aggregations', () => {
 
       // With lambda-view we observe all 'fresh' data, with no partition/buildRange limit.
       expect(lambdaParams).toEqual([FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT]);
-      expect(lambdaSql).not.toMatch(/<=/);
+      expect(lambdaSql).not.toMatch(/</);
     });
 
     it('exposes the source bound for the orchestrator to skip on', async () => {
