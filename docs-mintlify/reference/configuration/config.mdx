@@ -1572,14 +1572,22 @@ module.exports = {
 
 ### `check_sql_auth`
 
-A function that authenticates connections to the [SQL API][ref-sql-api] and sets
-their security context. Use it to give each SQL user their own password and
-security context. By default, Cube accepts the user name and the password from
-[`sql_user`](#sql_user) and [`sql_password`](#sql_password), with an empty
-security context. See those options for development mode.
+A function that authenticates connections to the [SQL API][ref-sql-api] and the
+[DAX API][ref-dax-api] and sets their security context. Use it to give each user
+their own password and security context. By default, Cube accepts the user name
+and the password from [`sql_user`](#sql_user) and
+[`sql_password`](#sql_password), with an empty security context. See those options for development mode.
 
-The function receives the request, the user name and the password. Raise an
-exception to reject the user. Return an object with these fields:
+The function receives the request, the user name and the password. The request
+has these fields:
+
+| Field | Description |
+| --- | --- |
+| `protocol` | The protocol of the connection: `postgres` for the SQL API, `xmla` for the DAX API. |
+| `method` | The authentication method: `password` for the SQL API; `basic`, `kerberos` or `ntlm` for the DAX API. |
+| `meta.database` | The database name that the client connects to, such as the `dbname` of `psql`. Only SQL API connections have it. |
+
+Raise an exception to reject the user. Return an object with these fields:
 
 | Field | Description |
 | --- | --- |
@@ -1631,12 +1639,75 @@ module.exports = {
 
 </CodeGroup>
 
-The request has the `protocol` and the authentication `method`. For example,
-the DAX API sends `xmla` and `ntlm` for NTLM authentication, such as from Power
-BI with the `runas` command or from the Power BI gateway. Over NTLM, the
-function gets no password, and the user name can be a Windows user name. Cube
-checks the client's NTLM response against the `password` the function returns.
-This example accepts any user name over NTLM whose client authenticates with
+Use `meta.database` to serve several tenants through one SQL API endpoint: each
+client connects to the database named after its tenant. This example rejects a
+user who doesn't belong to that tenant, and puts the tenant in the security
+context, where options such as [`context_to_app_id`][self-opts-ctx-to-appid] use
+it to keep tenants apart (see [multitenancy][ref-multitenancy]). When a session
+changes its user, the request has the same `meta.database`, so the new user is
+checked against the same tenant:
+
+<CodeGroup>
+
+```python title="Python"
+from cube import config
+
+# For example, loaded from your user service
+USERS = {
+  'alice': {'password': 'alice_password', 'tenants': ['acme']},
+  'bob': {'password': 'bob_password', 'tenants': ['acme', 'globex']}
+}
+
+@config('check_sql_auth')
+def check_sql_auth(req: dict, user_name: str, password: str) -> dict:
+  user = USERS.get(user_name)
+  tenant = req['meta'].get('database')
+
+  if user is None or tenant not in user['tenants']:
+    raise Exception('Access denied')
+
+  return {
+    'password': user['password'],
+    'securityContext': {
+      'tenant': tenant
+    }
+  }
+```
+
+```javascript title="JavaScript"
+// For example, loaded from your user service
+const USERS = {
+  alice: { password: 'alice_password', tenants: ['acme'] },
+  bob: { password: 'bob_password', tenants: ['acme', 'globex'] }
+}
+
+module.exports = {
+  checkSqlAuth: (req, user_name, password) => {
+    const user = USERS[user_name]
+    const tenant = req.meta.database
+
+    if (!user || !user.tenants.includes(tenant)) {
+      throw new Error('Access denied')
+    }
+
+    return {
+      password: user.password,
+      securityContext: {
+        tenant
+      }
+    }
+  }
+}
+```
+
+</CodeGroup>
+
+The DAX API sends the `xmla` protocol and the `ntlm` method for [NTLM
+authentication][ref-dax-api-ntlm], such as from Power BI with the `runas`
+command or from the Power BI gateway. Over NTLM, the function gets no password,
+and the user name can be a Windows user name. Cube checks the client's NTLM
+response against the `password` the function returns. This example accepts any
+user name over NTLM whose client authenticates with
 `CUBEJS_SQL_PASSWORD`:
 
 <CodeGroup>
@@ -2188,6 +2259,8 @@ environment variable. The option takes precedence.
 [ref-refreshing-preaggs]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-sql-api]: /reference/core-data-apis/sql-api
+[ref-dax-api]: /reference/core-data-apis/dax-api
+[ref-dax-api-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [ref-sql-api-virtual-user]: /reference/core-data-apis/sql-api/security#virtual-user-filter
 [ref-pre-aggregations-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-pre-aggregations-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
