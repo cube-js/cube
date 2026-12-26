@@ -31,6 +31,12 @@ impl IcebergStorageFactory {
         }
     }
 
+    /// Refuses a path or settings for its storage that the node doesn't allow.
+    pub fn check(&self, config: &StorageConfig, path: &str) -> Result<()> {
+        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        self.check_path(path)
+    }
+
     fn filter(&self) -> Result<LocationHostFilter> {
         LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }
@@ -66,7 +72,7 @@ fn check_is_remote(path: &str) -> Result<()> {
 }
 
 /// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
-fn azure_endpoint(path: &str) -> Option<String> {
+pub fn azure_endpoint(path: &str) -> Option<String> {
     let url = url::Url::parse(path).ok()?;
     let scheme = match url.scheme() {
         "abfs" | "wasb" => "http",

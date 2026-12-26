@@ -384,6 +384,33 @@ impl Lake {
         )
     }
 
+    pub async fn set_property(&self, name: &str, key: &str, value: &str) {
+        let updates = HashMap::from([(key.to_string(), value.to_string())]);
+        self.commit(&ident(name), vec![TableUpdate::SetProperties { updates }])
+            .await;
+    }
+
+    /// Removes all snapshots but the current one from the table. Their files stay.
+    pub async fn forget_snapshots(&self, name: &str) {
+        let table = self.table(name).await;
+        let current = table.metadata().current_snapshot_id();
+        let ids = table.metadata().snapshots().map(|s| s.snapshot_id());
+        let snapshot_ids = ids.filter(|id| Some(*id) != current).collect();
+        let updates = vec![TableUpdate::RemoveSnapshots { snapshot_ids }];
+        self.commit(table.identifier(), updates).await;
+    }
+
+    /// Makes the first snapshot the current one again.
+    pub async fn roll_back(&self, name: &str) {
+        let table = self.table(name).await;
+        let first = table.metadata().history()[0].snapshot_id;
+        let updates = vec![TableUpdate::SetSnapshotRef {
+            ref_name: MAIN_BRANCH.to_string(),
+            reference: SnapshotReference::new(first, SnapshotRetention::branch(None, None, None)),
+        }];
+        self.commit(table.identifier(), updates).await;
+    }
+
     async fn commit(&self, table: &TableIdent, updates: Vec<TableUpdate>) {
         let response = reqwest::Client::new()
             .post(format!(

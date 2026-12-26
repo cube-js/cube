@@ -164,8 +164,9 @@ more than 120 seconds, the default. Cube Store stops a query that runs longer. T
 same limit applies to queries over pre-aggregations.
 
 Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
-rows or a `CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
-jobs such as imports and compactions. Before you repeat an insert or a change of rows that timed out,
+rows, a `CREATE TABLE ... AS`, or a statement that [deletes old files](/docs/pre-aggregations/iceberg-table-maintenance)
+needs more than 10 minutes, the default. The same limit applies to jobs such as imports and
+compactions. Before you repeat an insert or a change of rows that timed out,
 [check the table](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
 because the statement can have taken effect already. Before you repeat a `CREATE TABLE ... AS` that
 timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).

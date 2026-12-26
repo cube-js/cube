@@ -1,5 +1,6 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::change_tests::*;
+use crate::iceberg::maintenance_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
@@ -434,6 +435,23 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_distributed_changes", iceberg_distributed_changes),
         t("iceberg_merge", iceberg_merge),
         t("iceberg_update", iceberg_update),
+        t("iceberg_expire_snapshots", iceberg_expire_snapshots),
+        t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
+        t("iceberg_remove_leftovers", iceberg_remove_leftovers),
+        t("iceberg_location_with_files", iceberg_location_with_files),
+        t(
+            "iceberg_metadata_in_another_place",
+            iceberg_metadata_in_another_place,
+        ),
+        t(
+            "iceberg_table_without_catalog",
+            iceberg_table_without_catalog,
+        ),
+        t("iceberg_shared_files", iceberg_shared_files),
+        t(
+            "iceberg_shared_files_without_new_rows",
+            iceberg_shared_files_without_new_rows,
+        ),
     ];
 
     let test_list = if prefix == "migration" {
@@ -483,6 +501,7 @@ lazy_static::lazy_static! {
         "iceberg_deletes",
         "iceberg_distributed",
         "iceberg_distributed_changes",
+        "iceberg_expire_snapshots",
         "iceberg_insert",
         "iceberg_insert_into_partitions",
         "iceberg_joins",
@@ -490,7 +509,14 @@ lazy_static::lazy_static! {
         "iceberg_merge",
         "iceberg_names",
         "iceberg_pruning",
+        "iceberg_remove_orphan_files",
         "iceberg_select",
+        "iceberg_remove_leftovers",
+        "iceberg_location_with_files",
+        "iceberg_metadata_in_another_place",
+        "iceberg_table_without_catalog",
+        "iceberg_shared_files",
+        "iceberg_shared_files_without_new_rows",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",

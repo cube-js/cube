@@ -1,3 +1,4 @@
+use crate::iceberg::maintenance::check_metadata_directory;
 use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult};
 use crate::metastore::MetaStore;
 use crate::CubeError;
@@ -96,7 +97,7 @@ impl MetastoreCatalog {
 
     /// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.
     /// The library takes the name of the next file from this one, which needs a number and an id.
-    async fn rename_metadata(&self, table: &Table, location: &str) -> Result<String> {
+    async fn rename_metadata(&self, table: Table, location: &str) -> Result<Table> {
         let name = location.rsplit('/').next().unwrap_or_default();
         let version = name.trim_start_matches('v');
         let version = version.split(|c: char| !c.is_ascii_digit()).next();
@@ -104,8 +105,12 @@ impl MetastoreCatalog {
         let new = MetadataLocation::try_new_with_metadata(table.metadata())?.to_string();
         let new = new.replacen("/00000-", &format!("/{:0>5}-", version), 1);
         let file = MetadataLocation::from_str(&new)?;
-        table.metadata().write_to(&self.file_io, &file).await?;
-        Ok(new)
+        // Lists the original as the version before it, or it would look like one of another catalog.
+        let metadata = table.metadata().clone();
+        let metadata = metadata.into_builder(Some(location.to_string()));
+        let metadata = metadata.build()?.metadata;
+        metadata.write_to(&self.file_io, &file).await?;
+        self.table(table.identifier().clone(), new, metadata)
     }
 
     /// Removes a metadata file that no table refers to.
@@ -361,6 +366,7 @@ impl Catalog for MetastoreCatalog {
             ));
         }
         let metadata = TableMetadata::read_from(&self.file_io, &metadata_location).await?;
+        check_metadata_directory(&metadata, &metadata_location)?;
         let created = self
             .meta_store
             .create_iceberg_table(
@@ -378,11 +384,12 @@ impl Catalog for MetastoreCatalog {
         let ident = commit.identifier().clone();
         let mut current = self.load_table(&ident).await?;
         let base_location = current.metadata_location_result()?.to_string();
+        // A registered file can have changed since then.
+        check_metadata_directory(current.metadata(), &base_location)?;
         let mut renamed = None;
         if MetadataLocation::from_str(&base_location).is_err() {
-            let location = self.rename_metadata(&current, &base_location).await?;
-            current = self.table(ident.clone(), location.clone(), current.metadata().clone())?;
-            renamed = Some(location);
+            current = self.rename_metadata(current, &base_location).await?;
+            renamed = Some(current.metadata_location_result()?.to_string());
         }
         let base_metadata = current.metadata_ref();
 

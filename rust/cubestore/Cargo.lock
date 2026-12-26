@@ -2236,6 +2236,7 @@ dependencies = [
  "nanoid",
  "num",
  "object_store",
+ "opendal",
  "opentelemetry",
  "parking_lot",
  "parquet-format",

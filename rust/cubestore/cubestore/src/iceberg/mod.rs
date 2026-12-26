@@ -10,6 +10,7 @@ pub mod config;
 mod cooperative_joins;
 mod ddl;
 mod distributed;
+mod maintenance;
 mod metastore_catalog;
 mod output;
 mod scan;
@@ -34,6 +35,9 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
+use crate::iceberg::maintenance::{
+    check_metadata_directory, check_new_location, metrics_to_dataframe, Maintenance, Procedure,
+};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -81,11 +85,11 @@ use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetric
 use futures::StreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
-use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
-    visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
-    TableObject,
+    visit_relations, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType, Query,
+    Statement, TableObject, Value,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -140,6 +144,14 @@ pub trait IcebergService: DIService + Send + Sync {
         &self,
         statement: Statement,
         inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError>;
+
+    /// Runs a procedure that maintains an Iceberg table, and returns what it did.
+    async fn maintain(
+        &self,
+        table: &ObjectName,
+        procedure: &Ident,
+        arguments: &[(Ident, Value)],
     ) -> Result<DataFrame, CubeError>;
 
     /// Creates `source.namespace`. Returns false if the first part is not an Iceberg source.
@@ -828,19 +840,35 @@ impl IcebergServiceImpl {
                 Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
                     Ok(None)
                 }
-                registered => registered.map(|_| None).map_err(catalog_error),
+                registered => {
+                    let table = registered.map_err(catalog_error)?;
+                    check_registered_table(catalog.as_ref(), &table).await?;
+                    Ok(None)
+                }
             };
         }
         let query = match statement.query.take() {
             Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
             None => None,
         };
-        let creation = ddl::table_creation(
+        let mut creation = ddl::table_creation(
             &statement,
             ident.name().to_string(),
             query.as_ref().map(|q| q.logical.schema().as_arrow()),
         )?;
-        let created = catalog.create_table(ident.namespace(), creation).await;
+        let created = if creation.location.is_some() {
+            let namespace = ident.namespace().clone();
+            self.create_table_in_location(&statement.name, catalog.clone(), namespace, creation)
+                .await?
+        } else {
+            let source = source_name(&statement.name)?.unwrap_or_default();
+            let catalogs = &self.engine().await?.catalogs;
+            creation.location = catalogs
+                .new_location(&source, catalog.as_ref(), &ident)
+                .await
+                .map_err(catalog_error)?;
+            catalog.create_table(ident.namespace(), creation).await
+        };
         let table = match created {
             Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
                 return Ok(None)
@@ -848,6 +876,43 @@ impl IcebergServiceImpl {
             created => created.map_err(catalog_error)?,
         };
         Ok(query.map(|query| (catalog, table, query)))
+    }
+
+    /// Creates a table whose location the statement chose, unless there are files of others.
+    async fn create_table_in_location(
+        &self,
+        name: &ObjectName,
+        catalog: Arc<dyn Catalog>,
+        namespace: NamespaceIdent,
+        creation: TableCreation,
+    ) -> Result<iceberg::Result<Table>, CubeError> {
+        let engine = self.engine().await?;
+        let storage = engine.storage.clone();
+        let source = source_name(name)?.unwrap_or_default();
+        if let (Some(config), Some(location)) = (
+            engine.catalogs.storage_settings(&source),
+            &creation.location,
+        ) {
+            let checked = check_new_location(&storage, &config, location, None).await;
+            let ident = TableIdent::new(namespace.clone(), creation.name.clone());
+            // The files can be those of the table itself, which the catalog says then.
+            if let Err(e) = checked {
+                if !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+                    return Err(CubeError::user(e.to_string()));
+                }
+            }
+        }
+        // Some catalogs give access to a location only after they created the table. A statement
+        // that runs out of time must not leave the table there without the check.
+        let create = async move {
+            let table = match catalog.create_table(&namespace, creation).await {
+                Ok(table) => table,
+                Err(e) => return Ok(Err(e)),
+            };
+            keep_if_alone(&storage, catalog.as_ref(), &table).await?;
+            Ok(Ok(table))
+        };
+        tokio::spawn(create.in_current_span()).await?
     }
 
     async fn drop_tables(
@@ -923,6 +988,73 @@ pub fn batch_size(batch: &RecordBatch) -> usize {
             size.unwrap_or_else(|_| column.get_array_memory_size())
         })
         .sum()
+}
+
+/// Takes a table out of the catalog again if its metadata file is in the wrong place. The built-in
+/// catalog checks this itself, others only after they read the file.
+async fn check_registered_table(catalog: &dyn Catalog, table: &Table) -> Result<(), CubeError> {
+    let path = table.metadata_location_result().map_err(catalog_error)?;
+    let Err(error) = check_metadata_directory(table.metadata(), path) else {
+        return Ok(());
+    };
+    let mut message = error.to_string();
+    if let Err(e) = catalog.drop_table(table.identifier()).await {
+        message = format!(
+            "{}. The table '{}' could not be removed. Drop it without PURGE: {}",
+            message,
+            table.identifier(),
+            e
+        );
+    }
+    Err(CubeError::user(message))
+}
+
+/// Drops a new table again if there are files of others in its location.
+async fn keep_if_alone(
+    storage: &IcebergStorageFactory,
+    catalog: &dyn Catalog,
+    table: &Table,
+) -> Result<(), CubeError> {
+    let location = table.metadata().location();
+    let config = table.file_io().config();
+    let check = check_new_location(storage, config, location, table.metadata_location());
+    let mut error = match tokio::time::timeout(CLEANUP_TIMEOUT, check).await {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(e)) => CubeError::user(e.to_string()),
+        Err(_) => CubeError::user(format!("Listing the files in {} took too long", location)),
+    };
+    if let Err(e) = drop_refused(catalog, table).await {
+        error.message = format!(
+            "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
+            error.message,
+            table.identifier(),
+            e
+        );
+    }
+    Err(error)
+}
+
+/// Drops a new table whose location isn't allowed, even if others added rows since then, and
+/// deletes its metadata files. Either would give them a way to delete the files that are there.
+/// Another table with its name stays.
+async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result<()> {
+    let ident = created.identifier();
+    let table = match catalog.load_table(ident).await {
+        Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(()),
+        table => table?,
+    };
+    if table.metadata().uuid() != created.metadata().uuid() {
+        return Ok(());
+    }
+    catalog.drop_table(ident).await?;
+    let earlier = table.metadata().metadata_log().iter();
+    let earlier = earlier.map(|version| version.metadata_file.as_str());
+    for path in table.metadata_location().into_iter().chain(earlier) {
+        if let Err(e) = table.file_io().delete(path).await {
+            log::warn!("Can't delete unused Iceberg metadata {}: {}", path, e);
+        }
+    }
+    Ok(())
 }
 
 /// Drops the empty table that a failed statement created. Others can write to it or replace it
@@ -1048,6 +1180,10 @@ fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
 
 fn catalog_error(error: iceberg::Error) -> CubeError {
     CubeError::user(format!("Iceberg catalog error: {}", error))
+}
+
+fn maintenance_error(error: iceberg::Error) -> CubeError {
+    CubeError::user(format!("Iceberg maintenance failed: {}", error))
 }
 
 /// Sources a statement uses. Refuses names the engine does not resolve.
@@ -1385,6 +1521,39 @@ impl IcebergService for IcebergServiceImpl {
         }
     }
 
+    async fn maintain(
+        &self,
+        table: &ObjectName,
+        procedure: &Ident,
+        arguments: &[(Ident, Value)],
+    ) -> Result<DataFrame, CubeError> {
+        if table.0.len() < 3 {
+            return Err(CubeError::user(format!(
+                "Only iceberg tables, named source.namespace.table, have procedures. '{}' is not one",
+                table
+            )));
+        }
+        let min_retention = self.config.iceberg_config().min_retention;
+        let procedure = Procedure::parse(procedure, arguments, min_retention)?;
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let (catalog, ident) = self.open_table_name(table).await?;
+            let engine = self.engine().await?;
+            let maintenance = Maintenance {
+                catalog,
+                ident,
+                storage: engine.storage.clone(),
+                runtime: iceberg::Runtime::new(engine.runtime.get()?),
+            };
+            let task = engine
+                .runtime
+                .spawn(async move { maintenance.run(procedure).await })?;
+            let metrics = task.await?.map_err(maintenance_error)?;
+            Ok(metrics_to_dataframe(metrics))
+        })
+        .await
+    }
+
     async fn create_namespace(
         &self,
         name: &ObjectName,
@@ -1436,7 +1605,48 @@ impl IcebergService for IcebergServiceImpl {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::config::Config;
+    use crate::iceberg::maintenance::tests::{append, new_table};
+
+    #[tokio::test]
+    async fn refused_tables_are_dropped_with_their_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        // Tables whose query failed stay if they have rows.
+        let (ident, metadata) = (created.identifier(), created.metadata());
+        let dropped = drop_if_unused(catalog.as_ref(), ident, metadata).await;
+        assert!(!dropped.unwrap());
+        drop_refused(catalog.as_ref(), &created).await.unwrap();
+        assert!(!catalog.table_exists(ident).await.unwrap());
+        // Nobody can add the table again.
+        let metadata = std::fs::read_dir(directory.path().join("db/t/metadata")).unwrap();
+        let mut names = metadata.map(|file| file.unwrap().file_name().into_string().unwrap());
+        assert!(!names.any(|name| name.ends_with(".metadata.json")));
+        drop_refused(catalog.as_ref(), &created).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn new_tables_get_rows_while_their_location_is_checked() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        let storage = IcebergStorageFactory::new(true, Vec::new(), false);
+        let check = async || keep_if_alone(&storage, catalog.as_ref(), &created).await;
+        check().await.unwrap();
+
+        let path = directory.path().join("db/t/export.parquet");
+        std::fs::write(&path, "rows of others").unwrap();
+        let file = std::fs::File::options().write(true).open(&path).unwrap();
+        file.set_modified(std::time::SystemTime::now() - Duration::from_secs(60))
+            .unwrap();
+        let error = check().await.unwrap_err();
+        assert!(error.message.contains("export.parquet"), "{}", error);
+        let exists = catalog.table_exists(created.identifier()).await;
+        assert!(!exists.unwrap());
+        assert!(path.exists());
+    }
 
     #[tokio::test]
     async fn create_table_as_leaves_nothing_after_a_timeout() {

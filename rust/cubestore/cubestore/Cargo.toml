@@ -40,6 +40,8 @@ iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b96267545
 iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-catalog-glue = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-storage-opendal = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["opendal-azdls", "opendal-gcs"] }
+# Lists files, which iceberg-storage-opendal doesn't do. Has to be the version that it uses.
+opendal = { version = "0.58.2", default-features = false }
 datafusion-distributed = "5.0.0"
 iceberg-datafusion = { git = "https://github.com/apache/datafusion-iceberg", rev = "d6e7b80" }
 csv = "1.1.3"
