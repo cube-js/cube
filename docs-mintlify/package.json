@@ -13,7 +13,6 @@
     "api:check": "node scripts/extract-api.mjs --check"
   },
   "devDependencies": {
-    "@sindresorhus/slugify": "^2.2.0",
     "js-yaml": "^4.3.2",
     "mintlify": "^4.3.205"
   }
