@@ -241,20 +241,35 @@ view, click **Edit** in its sidebar. The view dialog has two tabs:
     <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/visual-model/add-view-dialog-dark.png" alt="View dialog on the Details tab with the Base Cube, View name, Title and Description fields" />
   </Frame>
 
-- **Cubes**: the members the view takes from each cube. Select members one by one, or
-  check **Include all** ([`includes`][ref-view-includes]). Check **Prefix fields** to
-  put the cube's name in front of its member names ([`prefix`][ref-view-prefix]). To
-  take members from another cube, click **Add Cube** and pick the cube and its
-  **Join path** ([`join_path`][ref-view-join-path]). A cube that no join path reaches
-  can't be added.
+- **Cubes**: the members the view takes from each cube
+  ([`includes` and `excludes`][ref-view-includes]):
+
+  - **Include all** is checked by default: the view takes every member of the cube,
+    including those that aren't [public][ref-dimension-public] and those that someone
+    adds to the cube later. To leave out a dimension or measure, clear its checkbox.
+    **Include all** then shows a dash, and the view still gets the members added later.
+  - To take only the members you pick, clear **Include all** and select them one by
+    one. If **Include all** shows a dash, click it twice to clear it. Members added to
+    the cube later stay out of the view until you select them.
+
+  **Include all** also covers the cube's [segments][ref-segments] and
+  [hierarchies][ref-hierarchies], which the dialog doesn't list. Clearing it leaves them
+  all out. To pick some of them, use [YAML](#yaml-mode).
+
+  To take members from another cube, click **Add Cube**, pick the cube and its
+  **Join path** ([`join_path`][ref-view-join-path]), and click **Add**. A cube that
+  no join path reaches can't be added (see [Join cubes](#join-cubes)). **Prefix fields**
+  puts the cube's name in front of its member names ([`prefix`][ref-view-prefix]), and
+  is checked by default for each cube you add this way.
 
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ed43e627-3392-47b1-9b28-5d3b9783847d/-/format/auto/-/quality/smart/view-cubes-tab-light.png" alt="View dialog on the Cubes tab with members of the products cube checked, the Include all and Prefix fields checkboxes, the Join path picker and the Add Cube button" />
     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dc2eb104-0cf1-416a-8543-8d0ba6796e54/-/format/auto/-/quality/smart/view-cubes-tab-dark.png" alt="View dialog on the Cubes tab with members of the products cube checked, the Include all and Prefix fields checkboxes, the Join path picker and the Add Cube button" />
   </Frame>
 
-Visual Model saves a new view to `views/<name>.yml` in your data model folder. For
-every view option, see the [view reference][ref-view].
+Click **Save** to write the view to its file. For a new view, **Save** is on the
+dialog's **Cubes** tab, and the file is `views/<name>.yml` in your data model folder.
+For every view option, see the [view reference][ref-view].
 
 ## Set access policies
 
