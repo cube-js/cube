@@ -75,8 +75,9 @@ app editor, the **Builder** tab of a workbook that shows an app. The dashboard
 comes back with its widgets. Turn it into an app again, and the earlier app
 comes back as it was, with no new build.
 
-The **Design** button shows only if you can chat with the agent in the
-workbook. For example, it's hidden when AI is off for your account.
+You can create or convert an app only if you can chat with the agent in the
+workbook. Otherwise, for example when AI is off for your account, a new workbook
+starts as a dashboard and the **Design** button is hidden.
 
 ## Choose a format
 
@@ -159,15 +160,17 @@ KPI cards show the last complete period.
 
 Ask the agent for the filters viewers need, for example "add a date range
 picker and a Region filter that filter all reports". In a date range picker,
-viewers pick a preset, such as _Last 7 days_, or a custom range. Presets mean the same as
-Cube's [relative date ranges][ref-relative-date-range]: _Last 7 days_ is the
-seven days that ended yesterday, and _This month_ is the whole calendar month.
+viewers pick a preset, such as _Last 7 days_, or a custom range. Presets mean
+the same as Cube's [relative date ranges][ref-relative-date-range]: _Last 7
+days_ is the seven days that ended yesterday, and _This month_ is the whole
+calendar month.
 
 A filter changes only the charts that the agent connected to it. To see which
 ones, hover over the filter or tab to it: the charts it changes get an outline,
 and the others fade. A card that a filter doesn't change shows a filter icon
 with a line through it. Hover over the icon to see the filters that don't
-apply, for example _Not filtered by Region_. To make a chart follow a filter,
+apply, for example _Not filtered by Region_. Some charts
+[don't show the icon](#preview-limitations). To make a chart follow a filter,
 ask the agent, for example "make every chart respond to the Region filter".
 
 {/* TODO: screenshot — app card with the filter icon and its "Not filtered by" tooltip */}
@@ -372,15 +375,17 @@ downloads the app's draft the same way, once you run or discard your code edits.
 Apps have no print version, so **Download settings** has no **Layout** row. In
 a PDF, **Classic**, **Side filters** and **Story** apps are one tall page, and a
 slide deck has one page per slide, without the buttons under it. A PNG shows
-all slides, one under another. A PDF has a
+the slides one under another. Both formats have a
 [height limit](#preview-limitations).
 
 ## Apps in embedded analytics
 
 Embed a published app as you would any other dashboard, in
-[signed and private embeds][ref-embedding]. In signed embeds, Cube runs its
-reports with the embed user's [user attributes][ref-user-attributes] too, so
+[signed and private embeds][ref-embedding]. In signed embeds, Cube runs the
+app's reports with the embed user's [user attributes][ref-user-attributes], so
 two viewers can see different numbers in the same app.
+[Python reports](#governed-data-access) are the exception: every viewer sees
+the same saved result.
 
 [`cube:action:set-filter`][ref-action-set-filter] and
 [filter parameters in the embed URL][ref-url-filters] filter every report that
@@ -391,7 +396,8 @@ emits, see [Events][ref-events].
 To let viewers present a [slide deck](#present-a-slide-deck) full screen, the
 iframe's `allow` attribute must include `fullscreen`, as in
 `allow="microphone; fullscreen"`. The host page's `Permissions-Policy` header,
-and any parent iframe, must allow it too.
+and any parent iframe, must allow it too. Otherwise, the deck shows no
+**Full screen** button.
 
 <Warning>
 
@@ -431,8 +437,8 @@ app, and admins get an [inbox notification][ref-inbox-types]. See
 
 ## Troubleshooting
 
-Viewers of a published app, and you in the app editor, can see these states
-instead of the app. For the states only the app editor shows, see
+Viewers of a published app, and you in the app editor, can meet these problems.
+For the ones that only the app editor shows, see
 [Troubleshooting][ref-code-troubleshooting] on the code page.
 
 ### The app couldn't start
@@ -470,21 +476,25 @@ The app's slide deck component is out of date. Ask the agent to update it.
 - When an app is a drill-through's target, a report that can't take the
   drill-through's value, such as one on a view without that dimension, fails to
   load.
-- The filter icon shows only on cards, so a chart without it may still ignore
-  a filter. Hover over the filter to see the charts it changes.
+- A chart outside a card can ignore a filter without fading or showing the
+  filter icon. If the app's code doesn't
+  [declare a filter][ref-components-module], no card shows the icon for it, and
+  hovering over the filter can fade the charts it changes. To check a chart, ask
+  the agent which filters change it.
 - **Alert when a metric changes** watches a chart widget on a published
   dashboard, so it can't watch a chart in an app.
-- A PDF holds up to 14,400 pixels of the app's height, about 18 slides of a
-  deck. The rest of the app is cut off.
+- A PDF or PNG holds up to 14,400 pixels of the app's height: about 18 slides of
+  a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
-  zone, so close to midnight the [current period][ref-current-period] can end a
-  day early or late.
+  zone. When the two time zones differ, the [current period][ref-current-period]
+  can end a day early or late close to midnight.
 - An app can read the results of workbook reports but can't write data back to
   a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-components]: /docs/explore-analyze/apps/components
+[ref-components-module]: /docs/explore-analyze/apps/components#app-cube-module
 [ref-current-period]: /docs/explore-analyze/apps/components#current-period
 [ref-chart-choice]: /docs/explore-analyze/apps/components#how-the-agent-picks-charts
 [ref-read-report-data]: /docs/explore-analyze/apps/components#read-report-data
