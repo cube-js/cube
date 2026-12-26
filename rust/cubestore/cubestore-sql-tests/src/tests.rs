@@ -151,6 +151,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("hyperloglog_postgres", hyperloglog_postgres),
         t("hyperloglog_snowflake", hyperloglog_snowflake),
         t("hyperloglog_databricks", hyperloglog_databricks),
+        t("approx_set", approx_set),
         t("xirr", xirr),
         t(
             "aggregate_index_hll_databricks",
@@ -3060,6 +3061,97 @@ async fn hyperloglog_snowflake(service: Box<dyn SqlClient>) -> Result<(), CubeEr
         .exec_query("INSERT INTO s.Data(id, hll) VALUES(2, X'020C0200C02FF58941D5F0C6')")
         .await
         .unwrap_err();
+    Ok(())
+}
+
+async fn approx_set(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA hll").await?;
+    service
+        .exec_query("CREATE TABLE hll.visits (page text, visitor int, name text)")
+        .await?;
+    service
+        .exec_query("CREATE TABLE hll.rollup (page text, visitors bytes)")
+        .await?;
+
+    // 3000 visitors of `a`, 40 of them come again and to `b`. Nobody has a known name on `c`.
+    let mut rows = Vec::new();
+    for i in 0..3000 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+    }
+    for i in 0..40 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+        rows.push(format!("('b', {i}, 'v{i}')"));
+        rows.push(format!("('c', {i}, NULL)"));
+    }
+    for chunk in rows.chunks(1000) {
+        service
+            .exec_query(&format!(
+                "INSERT INTO hll.visits (page, visitor, name) VALUES {}",
+                chunk.join(", ")
+            ))
+            .await?;
+    }
+
+    let result = service
+        .exec_query(
+            "SELECT page, cardinality(approx_set(name)), cardinality(approx_set(visitor)) \
+             FROM hll.visits GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    let count = |rows: &[Vec<TableValue>], row: usize, column: usize| match &rows[row][column] {
+        TableValue::Int(v) => *v,
+        v => panic!("expected a count, got {v:?}"),
+    };
+    let rows = to_rows(&result);
+    let a = count(&rows, 0, 1);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    let a = count(&rows, 0, 2);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    assert_eq!(count(&rows, 1, 1), 40);
+    assert_eq!(count(&rows, 1, 2), 40);
+    assert_eq!(count(&rows, 2, 1), 0);
+    assert_eq!(count(&rows, 2, 2), 40);
+
+    // Values are compared as strings.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits")
+        .await?;
+    let total = count(&to_rows(&result), 0, 0);
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(CAST(visitor AS varchar))) FROM hll.visits")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // Stored sketches give the same result as one sketch of all rows.
+    let result = service
+        .exec_query("SELECT page, approx_set(visitor) FROM hll.visits GROUP BY 1 ORDER BY 1")
+        .await?;
+    let sketches = to_rows(&result)
+        .into_iter()
+        .map(|row| match row.as_slice() {
+            [TableValue::String(page), TableValue::Bytes(sketch)] => {
+                let sketch: String = sketch.iter().map(|b| format!("{b:02X}")).collect();
+                format!("('{page}', X'{sketch}')")
+            }
+            row => panic!("unexpected row {row:?}"),
+        })
+        .collect::<Vec<_>>();
+    service
+        .exec_query(&format!(
+            "INSERT INTO hll.rollup (page, visitors) VALUES {}",
+            sketches.join(", ")
+        ))
+        .await?;
+    let result = service
+        .exec_query("SELECT cardinality(merge(visitors)) FROM hll.rollup")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // No rows.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits WHERE page = 'd'")
+        .await?;
+    assert_eq!(to_rows(&result), vec![vec![TableValue::Int(0)]]);
     Ok(())
 }
 

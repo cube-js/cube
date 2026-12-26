@@ -56,6 +56,10 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
     return `APPROX_DISTINCT(CAST(${sql} AS VARCHAR))`;
   }
 
+  public override hllInit(sql: string) {
+    return `approx_set(CAST(${sql} AS VARCHAR))`;
+  }
+
   /**
    * Has more templates than `CubeStoreQuery`, which leaves what Cube Store before v1.6 fails on
    * out: a deployment may keep its pre-aggregations in a Cube Store older than its Cube API.

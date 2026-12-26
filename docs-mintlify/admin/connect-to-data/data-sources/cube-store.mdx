@@ -194,8 +194,6 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
   `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
   `external: false`.
-- `count_distinct_approx` measures work in queries to your tables, but not in a
-  `rollup` pre-aggregation.
 - A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
   `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
 - In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps

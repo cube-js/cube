@@ -14,14 +14,14 @@
 
 use crate::error::Result;
 use crate::instance::HllInstance;
+use crate::murmur3::murmur3_hash64;
 
 /// HyperLogLog sketch estimates a size of a set (i.e. the number of unique elements in it) without
 /// storing all the elements in the set.
 ///
 /// Port of the HyperLogLog from Airlift.
 /// You can deserialize sketches produced by Airlift by using `read()`.
-/// In fact, the code to add new elements has not been ported yet, so reading existing sketches is
-/// the only way to produce non-empty sets at this point.
+/// `insert()` hashes elements the way Airlift hashes strings.
 #[derive(Debug, Clone)]
 pub struct HllSketch {
     instance: HllInstance,
@@ -66,6 +66,11 @@ impl HllSketch {
 
     pub fn write(&self) -> Vec<u8> {
         self.instance.write()
+    }
+
+    /// Adds an element to the set.
+    pub fn insert(&mut self, element: &[u8]) {
+        self.instance.insert_hash(murmur3_hash64(element));
     }
 
     /// Produces an estimate of the current set size.

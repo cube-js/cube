@@ -88,6 +88,19 @@ impl HllInstance {
         }
     }
 
+    /// Adds an element by its hash. All elements of the sketches that are merged together must be
+    /// hashed with the same function.
+    pub fn insert_hash(&mut self, hash: u64) {
+        match self {
+            Sparse(s) => {
+                if s.insert_hash(hash) {
+                    self.make_dense_if_necessary();
+                }
+            }
+            Dense(d) => d.insert_hash(hash),
+        }
+    }
+
     pub fn cardinality(&self) -> u64 {
         match self {
             Sparse(s) => s.cardinality(),
@@ -472,6 +485,26 @@ impl SparseHll {
 
     pub fn merge_with(&mut self, o: &SparseHll) {
         self.entries = self.merge_entries(o);
+    }
+
+    /// Returns true iff the element took a new entry, i.e. the sketch has grown.
+    pub fn insert_hash(&mut self, hash: u64) -> bool {
+        let bucket = compute_index(hash, SparseHll::EXTENDED_PREFIX_BITS);
+        let value = number_of_leading_zeros(hash, SparseHll::EXTENDED_PREFIX_BITS);
+        let entry = SparseHll::encode_entry(bucket, value);
+        match self
+            .entries
+            .binary_search_by_key(&bucket, |e| SparseHll::decode_bucket_index(*e))
+        {
+            Ok(i) => {
+                self.entries[i] = max(self.entries[i], entry);
+                false
+            }
+            Err(i) => {
+                self.entries.insert(i, entry);
+                true
+            }
+        }
     }
 
     pub fn to_dense(&self) -> DenseHll {
@@ -886,8 +919,7 @@ impl DenseHll {
         }
     }
 
-    #[allow(dead_code)]
-    fn insert_hash(&mut self, hash: u64) {
+    pub fn insert_hash(&mut self, hash: u64) {
         let index = compute_index(hash, self.index_bit_len);
         let value = compute_value(hash, self.index_bit_len);
 
@@ -1195,7 +1227,6 @@ fn index_bit_length(n: u32) -> Result<u8> {
     }
 }
 
-#[allow(dead_code)]
 fn compute_index(hash: u64, index_bit_len: u8) -> u32 {
     (hash >> (64 - index_bit_len)) as u32
 }
@@ -1204,7 +1235,6 @@ fn compute_value(hash: u64, index_bit_len: u8) -> u8 {
     number_of_leading_zeros(hash, index_bit_len) + 1
 }
 
-#[allow(dead_code)]
 fn number_of_leading_zeros(hash: u64, index_bit_len: u8) -> u8 {
     // place a 1 in the LSB to preserve the original number of leading zeros if the hash happens to be 0.
     let value = (hash << index_bit_len) | (1 << (index_bit_len - 1));
@@ -1277,7 +1307,8 @@ impl BitCursor<'_> {
 
 #[cfg(test)]
 mod tests {
-    use crate::instance::{compute_index, compute_value, number_of_buckets};
+    use crate::instance::{compute_index, compute_value, number_of_buckets, DenseHll, HllInstance};
+    use crate::murmur3::murmur3_hash64;
     use std::cmp::max;
 
     mod serialization {
@@ -1743,6 +1774,61 @@ mod tests {
             assert_eq!(hll.cardinality(), 655);
         }
     }
+    #[test]
+    fn test_instance_insert() {
+        for index_bit_len in [4, 11, 12, 16] {
+            let mut hll = HllInstance::new(1 << index_bit_len).unwrap();
+            let mut expected = DenseHll::new(index_bit_len);
+            assert_eq!(hll.cardinality(), 0);
+
+            for i in 0..20_000u64 {
+                let h = murmur3_hash64(&i.to_le_bytes());
+                expected.insert_hash(h);
+                hll.insert_hash(h);
+                // Adding an element again changes nothing.
+                hll.insert_hash(h);
+
+                if i < 50 || i % 1000 == 0 {
+                    let mut read = HllInstance::read(&hll.write()).unwrap();
+                    assert_eq!(read.cardinality(), hll.cardinality());
+                    assert_eq!(read.ensure_dense().write(), expected.write());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_instance_insert_long_runs_of_zeros() {
+        let mut hll = HllInstance::new(4096).unwrap();
+        let mut expected = DenseHll::new(12);
+        // The hashes share the bits of a sparse entry's index and differ in the zeros after them.
+        for h in [1 << 30, 1 << 10, 1 << 37, 0] {
+            hll.insert_hash(h);
+            expected.insert_hash(h);
+        }
+        assert_eq!(hll.cardinality(), 1);
+        assert_eq!(hll.ensure_dense().write(), expected.write());
+    }
+
+    #[test]
+    fn test_instance_insert_and_merge() {
+        // The first pair stays sparse, the others are mixed and dense.
+        for (left, right) in [(20, 30), (20, 5000), (5000, 20), (5000, 7000)] {
+            let sketch = |values: std::ops::Range<u64>| {
+                let mut hll = HllInstance::new(4096).unwrap();
+                for i in values {
+                    hll.insert_hash(murmur3_hash64(&i.to_le_bytes()));
+                }
+                hll
+            };
+            let overlap = 10;
+            let mut merged = sketch(0..left);
+            merged.merge_with(&sketch(left - overlap..left + right));
+            let mut all = sketch(0..left + right);
+            assert_eq!(merged.ensure_dense().write(), all.ensure_dense().write());
+        }
+    }
+
     // TODO: port tests for Sparse HLLs and HLLInstance.
 
     struct TestingHll {

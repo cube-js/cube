@@ -14,6 +14,7 @@
 mod bias_correction;
 mod error;
 mod instance;
+mod murmur3;
 mod sketch;
 
 pub use error::HllError;
