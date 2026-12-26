@@ -144,10 +144,12 @@ By default, the automation resolves conflicts on its own. When a change to
 the deploy branch conflicts with one of its open requests, a run merges the
 deploy branch in and resolves the conflict. This happens even when people
 have committed to the request. While that run works, the request shows
-**Fixing conflicts** instead of **Merge**. Each fix counts as a run of the
-automation and shows in its **Runs** as **Merge conflict in** and the
-request's number. If no run is fixing the conflicts, you can see on the
-**Overview** tab whether automatic fixing is on.
+**Fixing conflicts** instead of **Merge**. If no run is fixing the
+conflicts, you can see on the **Overview** tab whether automatic fixing is on.
+
+Each fix counts as a run of the automation. When you open one from the
+automation's **Runs**, it starts with **Fix the merge conflicts with** and
+the deploy branch's name, in place of the automation's instructions.
 
 The run keeps both sides' changes where it can. Otherwise, it keeps the side
 that it can tell should win, and drops the other side's change.
@@ -176,23 +178,24 @@ and [send its other limits along](#limit-how-many-requests-an-automation-opens).
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/710c50d2-f703-45c0-8810-4341f74f1a95/-/format/auto/-/quality/smart/automations-limits-dark.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
 </Frame>
 
+### When conflicts are left to you
+
 Even with **Fix merge conflicts** on, conflicts are left to you in these
 cases:
 
 - **No run started.** Only a change to the deploy branch starts a fix, so a
   conflict that comes from a commit to the request's branch stays until the
   deploy branch changes again. No fix starts while the automation is paused,
-  after a one-time automation has run, or once the automation has had 50 runs
-  in 24 hours, or fewer if you lowered its
-  [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
+  or after the scheduled run of an automation set to **Run once**. The same
+  happens once the automation has had 50 runs in 24 hours, or fewer if you
+  lowered its [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
 - **The two sides want incompatible things.** When the run can't keep both
   changes or tell which one should win, it commits nothing. Its answer names
   the file and the reason. To find the run, open the automation's
   [**Runs**](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
-  and look for one that started after the deploy branch changed and shows
-  **Merge conflict**, without a request's number, under **Started by** in its
-  details. When several requests conflict, pick the run whose answer names a
-  file that your request changes.
+  and select the ones from after the deploy branch changed, until you see one
+  that starts with **Fix the merge conflicts with**. When several requests
+  conflict, pick the run whose answer names a file that your request changes.
 - **Too many files conflict.** The agent can't resolve more than 100
   conflicted files, or more than 5 MB of their text, in a run or in a chat.
   Use **Open in IDE** and pull from the deploy branch instead.

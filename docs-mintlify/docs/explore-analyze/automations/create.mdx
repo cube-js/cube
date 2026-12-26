@@ -221,9 +221,11 @@ handle, see [Create an automation webhook](/api-reference/automations/create-an-
 
 - If your sender retries, send the same `Webhook-Id` header with each retry of
   an event. Cube starts no second run for a repeated `Webhook-Id`.
-- A webhook starts at most one run a minute, with a body of up to 64 KB. It
-  starts no run once the automation has had 50 runs of any kind in 24 hours,
-  or fewer if you lower **Runs per day** in [Settings](#set-run-limits).
+- The body can be up to 64 KB.
+- A webhook starts no run within a minute of the automation's previous run,
+  whatever started that one. It also starts no run once the automation has had
+  50 runs of any kind in 24 hours, or fewer if you lower **Runs per day** in
+  [Settings](#set-run-limits).
 - **Generate a new secret** replaces the secret. Senders that use the old one
   get `401` until you give them the new one.
 
@@ -245,15 +247,18 @@ in the table, but not above it. **Reset to defaults** brings back the defaults.
 | **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
 | **Open change requests** | How many of its change requests can wait for review at once. When that many are open, a run updates one of them instead of opening another. Runs that work at the same time can still [exceed the limit](/docs/explore-analyze/automations/review-changes#limitations). | Your account's limit: 5, unless an administrator set it between 1 and 20. |
 | **Fix merge conflicts** | When a change to the deploy branch conflicts with one of its open change requests, a run merges the deploy branch into that change request and [resolves the conflict](/docs/explore-analyze/automations/review-changes#resolve-conflicts). Each fix counts as a run. | On |
-| **Runs per day** | How many runs the automation can have in 24 hours, up to 50. Runs of any kind count. Past it, events, webhook calls and merge conflicts start no run. Shows only with an event or webhook trigger. | 50 |
+| **Runs per day** | How many runs of any kind the automation can have in 24 hours before events, webhook calls and merge conflicts stop starting new ones, up to 50. Shows only with an event or webhook trigger. | 50 |
 
 Administrators change your account's limits with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
 Automations that run without AI have no AI usage, change request or merge
-conflict settings. Scheduled and manual automations don't show **Runs per
-day**. They stop fixing merge conflicts after 50 runs of any kind in 24 hours,
-or fewer if you set `limits.maxRunsPerDay` with
-[Update an automation](/api-reference/automations/update-an-automation).
+conflict settings.
+
+Scheduled and manual automations don't show **Runs per day**. They stop fixing
+merge conflicts after 50 runs of any kind in 24 hours. To lower that number,
+set `limits.maxRunsPerDay` with
+[Update an automation](/api-reference/automations/update-an-automation) and
+[send the automation's other limits along](/docs/explore-analyze/automations/review-changes#limit-how-many-requests-an-automation-opens).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/edc53423-b611-447d-82bb-9a0680c284ff/-/format/auto/-/quality/smart/automations-limits-light.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
