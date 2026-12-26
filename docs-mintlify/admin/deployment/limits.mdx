@@ -104,9 +104,9 @@ banner. To record more queries or keep them longer:
 
 [Audit Log][ref-audit-log] keeps events for 365 days. A CSV download, or an
 export through the [Export the audit log][ref-audit-log-export] endpoint,
-returns at most the 10,000 newest events in the date range. To export more,
-split the range into shorter ones, or narrow the export with the endpoint's
-`eventName` or `userEmail` filter.
+returns at most the 10,000 newest events in the time range. To export more,
+split the range into shorter ones, or narrow the export down with
+[the search or a filter][ref-audit-log-download].
 
 ### Monitoring Integrations {#data-exported-via-monitoring-integrations}
 
@@ -237,6 +237,7 @@ a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
 [ref-monitoring-integrations-tiers]: /admin/account-billing/pricing#monitoring-integrations-tiers
 [ref-monitoring-integrations-usage]: /admin/monitoring/monitoring-integrations#check-the-exported-volume
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-audit-log-download]: /admin/monitoring/audit-log#downloading-events
 [ref-audit-log-export]: /api-reference/audit-log/export-the-audit-log
 [ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
