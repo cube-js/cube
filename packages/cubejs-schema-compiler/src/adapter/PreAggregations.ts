@@ -13,6 +13,9 @@ import { BaseQuery } from './BaseQuery';
 import type { JoinChain } from './BaseQuery';
 import type { FilterToWhere } from './QueryTypes';
 import {
+  type DimensionDefinition,
+  type MeasureDefinition,
+  type MemberSymbolDefinition,
   PreAggregationReferences,
   PreAggregationTimeDimensionReference
 } from '../compiler/CubeEvaluator';
@@ -493,9 +496,94 @@ export class PreAggregations {
         td => td.dateRange && this.isTimeDimensionReference(foundPreAggregation, td.dimension)
       );
 
-    return matchedTimeDimension?.boundaryDateRangeFormatted() ||
+    const dateRange = matchedTimeDimension?.boundaryDateRangeFormatted() ||
       this.dateRangeFiltersFor(foundPreAggregation)[0]?.formattedDateRange() || // TODO intersect all date ranges
       undefined;
+
+    // The planner reports the dates each usage of a rollup reads, but not those read from an originalSql table
+    if (dateRange && foundPreAggregation.preAggregation.type === 'originalSql' && this.readsOtherDates(foundPreAggregation)) {
+      return undefined;
+    }
+
+    return dateRange;
+  }
+
+  /**
+   * The members that `members` are built from, themselves included. `collectMemberNamesFor()` alone doesn't
+   * follow a `case`, a sub-query dimension or a masked member. Some rows can still show that one unmasked, so
+   * both its own SQL and the SQL of its mask count.
+   */
+  protected membersBehind(members: { getMembers(): unknown[] }[]): string[] {
+    const { query } = this;
+    const { cubeEvaluator } = query;
+    const found = new Set<string>();
+    // A filter group returns the members of its filters as nested arrays
+    const pending: (() => void)[] = R.flatten(members.map(member => member.getMembers()))
+      .map(member => () => query.traverseSymbol(member));
+
+    while (pending.length) {
+      const names = query.evaluateSymbolSqlWithContext(
+        () => query.collectMemberNamesFor(pending.pop()!), { skipMasking: true }
+      ).map(name => cubeEvaluator.resolveMemberPath(name)?.targetPath);
+
+      for (const name of names) {
+        if (name && !found.has(name)) {
+          found.add(name);
+
+          const member = cubeEvaluator.byPathAnyType(name) as Partial<MeasureDefinition & DimensionDefinition & MemberSymbolDefinition>;
+          const unseenSql = [
+            member.case?.switch,
+            ...(member.case?.when || []).flatMap(({ sql, label }) => [sql, typeof label === 'object' && label.sql]),
+            member.case?.else?.sql,
+            typeof member.case?.else?.label === 'object' && member.case.else.label.sql,
+            member.subQuery && member.sql,
+          ].filter(sql => typeof sql === 'function');
+          pending.push(...unseenSql.map(sql => () => { query.evaluateSql(name.split('.')[0], sql); }));
+
+          const { mask } = member;
+          if (query.maskedMembers.has(name) && mask && typeof mask === 'object' && mask.sql) {
+            const maskSql = mask.sql;
+            // A view copies the mask, but its SQL refers to the members of the cube
+            pending.push(() => { query.evaluateSql((member.aliasMember || name).split('.')[0], maskSql); });
+          }
+        }
+      }
+    }
+
+    return [...found];
+  }
+
+  /**
+   * Whether the query can read rows outside its dates on the partition dimension: a member it uses
+   * shifts them, reads a rolling window, or drops the filter on them.
+   */
+  protected readsOtherDates(foundPreAggregation: PreAggregationForDescription): boolean {
+    const { cubeEvaluator } = this.query;
+    const targetPath = (reference: string) => cubeEvaluator.resolveMemberPath(reference)?.targetPath || reference;
+    const behindDimension = (reference: string) => this.membersBehind([this.query.newDimension(targetPath(reference))]);
+
+    const behindPartition = behindDimension(foundPreAggregation.references.timeDimensions[0].dimension);
+    const isPartitionDimension = (reference: string) => behindDimension(reference)
+      .some(path => behindPartition.includes(path));
+
+    return this.membersBehind(this.query.allMembersConcat(false)).some(path => {
+      const { included, rollingWindow, multiStage, timeShiftReferences, filter } =
+        cubeEvaluator.byPathAnyType(path) as Partial<MeasureDefinition>;
+
+      // A view copies the shift of a measure it includes but can rename or leave out the shift's dimension.
+      // The cube's measure is in this list too
+      if (included) {
+        return false;
+      }
+
+      return !!rollingWindow || !!multiStage && (
+        !!timeShiftReferences?.some(({ timeDimension }) => !timeDimension || isPartitionDimension(timeDimension)) ||
+        !!filter?.excludeReferences?.some(isPartitionDimension) ||
+        !!filter?.keepOnlyReferences && !filter.keepOnlyReferences.some(
+          reference => this.isTimeDimensionReference(foundPreAggregation, targetPath(reference))
+        )
+      );
+    });
   }
 
   /**
