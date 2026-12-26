@@ -90,10 +90,12 @@ Each key you leave out keeps its default: `auto` for `llm` and `small_llm`,
 and Cube's built-in embedding model for `embedding_llm`.
 [Small LLM](#small-llm) shows what `auto` picks for an agent on a BYOM LLM.
 
-To check the assignment, open the agent in **Admin → Agents**. Its read-only
-**LLM**, **Small LLM** and **Embedding model** fields show the models it
-uses. A reference that matches no model shows as
-**(configured via YAML — not found)**.
+In a multi-agent setup, you can check the assignment on the
+[agent's page](/admin/ai/multi-agent#check-an-agents-settings) in
+**Admin → Agents**. Its read-only **LLM**, **Small LLM** and
+**Embedding model** fields show the models it uses. A reference that matches
+no model shows as **(configured via YAML — not found)**, and the agent runs as
+if you had left the key out.
 
 ## Managing models
 
@@ -107,7 +109,8 @@ models, you can:
   by `name`, so update the reference in `agents/config.yml`. A reference by
   `id` survives a rename.
 - **Delete** the model. This can't be undone. An agent that used it gets the
-  same model as if its YAML key were left out: `auto`. Under
+  same model as if its YAML key were left out: `auto` for `llm` and
+  `small_llm`, or Cube's built-in embedding model for `embedding_llm`. Under
   [Approved only](/admin/ai#how-models-are-checked), an `llm` on `auto` runs
   only on an approved model that Cube hosts.
 
@@ -267,7 +270,8 @@ models, and so does [Custom Anthropic-compatible](#custom-anthropic-compatible).
 GCP Vertex AI also supports it for Gemini models (see
 [GCP Vertex AI](#gcp-vertex-ai)). The **Enable thinking** toggle is on when you
 add a model. With thinking on, the agent's reasoning shows in the chat and in
-the Chat API's [`thinking` field][ref-chat-api-thinking].
+the Chat API's [`thinking` field][ref-chat-api-thinking]. With the toggle off,
+Claude Sonnet 5.5, Opus 5.5 and Haiku 5.5 still think, but no reasoning shows.
 
 **Thinking effort** sets how much the model reasons. Higher effort is slower
 and uses more of your provider's tokens, so lower it to get faster, cheaper
@@ -441,7 +445,7 @@ endpoint:
 
 A mode that doesn't match the model makes every request fail. If the model
 doesn't support extended thinking, turn **Enable thinking** off. Short tasks
-run without thinking. [**Thinking effort**](#extended-thinking) works as on
+don't use these settings. [**Thinking effort**](#extended-thinking) works as on
 the other Claude models: in **Budgeted** mode, it sets the thinking budget.
 
 <Frame>

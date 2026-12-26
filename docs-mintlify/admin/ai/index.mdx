@@ -152,8 +152,8 @@ pin one, set `embedding_llm` to
 `text-embedding-3-large`, `text-embedding-3-small`, or a
 [BYOM](/admin/ai/bring-your-own-model) reference.
 
-Memories saved with one embedding model aren't found with another, so changing
-`embedding_llm` starts the agent's memory over.
+The agent keeps its memories when you change `embedding_llm`: Cube indexes them
+again with the new model the next time the agent searches them.
 
 ## Restricting models
 
@@ -268,7 +268,7 @@ runs only on hosted models. Under **Approved only**, in this order:
 Approval doesn't cover [embedding models](#embedding-models), so agents still
 search memories and other context with Cube's built-in one. To keep those
 calls on your provider too, set `embedding_llm` to one of your own embedding
-models. This starts the agent's memory over.
+models.
 
 Approval does cover the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
