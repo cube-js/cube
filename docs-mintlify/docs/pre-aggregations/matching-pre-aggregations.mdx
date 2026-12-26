@@ -209,9 +209,9 @@ These rules decide whether a rollup's time dimension serves a query:
   separate copy of a rollup that does, such as one with a time dimension,
   for each time zone. The refresh worker builds copies for the time zones in
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
-  by default. A query in a time zone with no built copy still uses the rollup
-  and doesn't fall back to the data source (see [Common
-  pitfalls](#common-pitfalls)).
+  by default. A query in a time zone with no built copy still matches the
+  rollup. See [Common pitfalls](#common-pitfalls) for when it fails and when it
+  runs on the data source.
 
 ### Matching ungrouped queries
 
@@ -530,7 +530,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
   such a query fails with *No pre-aggregation partitions were built yet*. Add
   the time zone to
-  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
+  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. If
+  the rollup sets [`fallback_to_source_outside_build_range`][ref-fallback-to-source],
+  a query with a date range runs on the data source instead of failing.
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
 
@@ -554,6 +556,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-filter-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators

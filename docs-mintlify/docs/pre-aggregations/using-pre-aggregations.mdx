@@ -16,14 +16,18 @@ reference][ref-schema-ref-preaggs] lists every parameter.
 
 When no pre-aggregation [matches][ref-matching-preaggs] a query, Cube queries
 the data source. In rollup-only mode, Cube answers queries only from
-pre-aggregations, with one exception described below. Use it to keep end
+pre-aggregations, except for queries to a rollup that
+[falls back to the data source](#fallback-in-rollup-only-mode). Use it to keep end
 users' queries off your data warehouse, for example to suspend the warehouse
 between pre-aggregation builds.
 
 In Cube, turn on **Rollup Only mode** in **Settings → Configuration**, under
-**Configuration flags**:
+**Configuration flags**, and click **Apply**:
 
-{/* TODO: screenshot — Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/94837f08-9093-4172-bd64-3faeb7548060/-/format/auto/-/quality/smart/rollup-only-mode-light.png" alt="Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on and the Apply button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/60ff1997-8f3f-448a-a735-4eeaeacfb2c2/-/format/auto/-/quality/smart/rollup-only-mode-dark.png" alt="Configuration flags in Settings → Configuration with the Rollup Only mode toggle turned on and the Apply button" />
+</Frame>
 
 In Cube Core, set
 [`CUBEJS_ROLLUP_ONLY`](/reference/configuration/environment-variables#cubejs_rollup_only)
@@ -31,31 +35,58 @@ to `true`, and [run a refresh worker][ref-prod-list-refresh]. In production,
 API instances don't build pre-aggregations, so without a refresh worker every
 query fails.
 
-In this mode, a query that no pre-aggregation matches fails with this error:
+In this mode, Cube answers a query like this:
+
+```mermaid actions={false}
+flowchart TB
+  accTitle: How Cube answers a query in rollup-only mode
+  accDescr: A query that no pre-aggregation matches fails. A query to a rollup with fallback_to_source_outside_build_range runs on the data source when the option applies, for example when the query reads outside the build range. Otherwise, a query whose pre-aggregation isn't built yet fails on an API instance, and a query whose pre-aggregation is built is served from it.
+  A(["<b>A query arrives</b>"]):::start
+  Q1{{"Does a pre-aggregation<br/>match it?"}}:::ask
+  Q2{{"Does the rollup fall back<br/>to the data source?"}}:::ask
+  Q3{{"Is the pre-aggregation<br/>built?"}}:::ask
+  F1["<b>Fails</b>"]:::tile
+  F2["<b>Fails on an API instance</b>"]:::tile
+  R1["<b>Runs on the data source</b>"]:::out
+  R2["<b>Served from the<br/>pre-aggregation</b>"]:::out
+  A -.-> Q1
+  Q1 -.->|<b class=no>No</b>| F1
+  Q1 -.->|<b class=yes>Yes</b>| Q2
+  Q2 -.->|<b class=yes>Yes</b>| R1
+  Q2 -.->|<b class=no>No</b>| Q3
+  Q3 -.->|<b class=no>No</b>| F2
+  Q3 -.->|<b class=yes>Yes</b>| R2
+```
+
+A query that no pre-aggregation matches fails with this error:
 
 ```text
 No pre-aggregation table has been built for this query yet. Please check your refresh worker configuration if it persists.
 ```
 
+Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
+in Cube Store, so only a pre-aggregation stored in the data source matches
+them. Without one, they fail too. See
+[`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode] for which queries are
+streamed.
+
 A query whose matching pre-aggregation isn't built yet fails on an API instance
 with [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]
 until the [refresh worker][ref-refreshing] builds it. An instance that builds
-pre-aggregations builds a missing one while it answers the query. Such an
-instance is a refresh worker that also serves queries, an instance in
-development mode, or an API instance with
+pre-aggregations, such as a refresh worker that also serves queries or an
+instance in development mode, builds a missing one while it answers the query.
+Don't set
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
-set to `true`.
+to `true` on an API instance in rollup-only mode: Cube rejects the combination,
+and every query fails with an error.
+
+### Fall back to the data source {#fallback-in-rollup-only-mode}
 
 A query to a rollup with
 [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range)
 can still run on the data source, for example when it reads outside the build
-range. The option's entry lists every case. Leave the option off if you suspend
-the warehouse.
-
-Streamed [SQL API][ref-sql-api-streaming] queries can't read pre-aggregations
-in Cube Store. In rollup-only mode, they fail unless a pre-aggregation stored in
-the data source serves them. See [`CUBESQL_STREAM_MODE`][ref-cubesql-stream-mode]
-for which queries are streamed.
+range. The option's entry lists every case, and the SQL API queries that fail
+instead of falling back. Leave the option off if you suspend the warehouse.
 
 ## Refresh strategy
 
