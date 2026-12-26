@@ -169,6 +169,15 @@ mod tests {
 
     #[tokio::test]
     async fn queries_can_finish_that_read_an_expired_tag() {
+        read_tag_that_is_removed(false).await;
+    }
+
+    #[tokio::test]
+    async fn queries_can_finish_that_read_a_tag_that_others_removed() {
+        read_tag_that_is_removed(true).await;
+    }
+
+    async fn read_tag_that_is_removed(by_others: bool) {
         let directory = tempfile::tempdir().unwrap();
         let (catalog, table) = new_table(directory.path()).await;
         for name in ["1", "2"] {
@@ -180,15 +189,19 @@ mod tests {
             storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
             runtime: Runtime::current(),
         };
+        let set_refs = |table: &Table, refs: serde_json::Value| {
+            let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+            metadata["refs"] = refs;
+            let path = table.metadata_location().unwrap().replace("file://", "");
+            std::fs::write(path, metadata.to_string()).unwrap();
+        };
         // Puts an old tag on the first snapshot, and returns the manifest list of that.
         let add_tag = async || {
             let table = maintenance.load_table().await.unwrap();
             let first = table.metadata().history()[0].snapshot_id;
-            let mut metadata = serde_json::to_value(table.metadata()).unwrap();
-            metadata["refs"]["old"] =
-                json!({ "snapshot-id": first, "type": "tag", "max-ref-age-ms": 1 });
-            let path = table.metadata_location().unwrap().replace("file://", "");
-            std::fs::write(path, metadata.to_string()).unwrap();
+            let mut refs = serde_json::to_value(table.metadata()).unwrap()["refs"].take();
+            refs["old"] = json!({ "snapshot-id": first, "type": "tag", "max-ref-age-ms": 1 });
+            set_refs(&table, refs);
             let snapshot = table.metadata().snapshot_by_id(first).unwrap();
             snapshot.manifest_list().replace("file://", "")
         };
@@ -218,7 +231,15 @@ mod tests {
         let retention = Duration::from_secs(3);
         let manifest_list = add_tag().await;
         tokio::time::sleep(retention + Duration::from_millis(100)).await;
+        if by_others {
+            append(catalog.as_ref(), table.identifier(), "3").await;
+            let table = maintenance.load_table().await.unwrap();
+            let mut refs = serde_json::to_value(table.metadata()).unwrap()["refs"].take();
+            refs.as_object_mut().unwrap().remove("old").unwrap();
+            set_refs(&table, refs);
+        }
         assert_eq!(expire(retention).await, 1);
+        assert!(std::fs::exists(&manifest_list).unwrap());
         clean(retention).await;
         assert!(std::fs::exists(&manifest_list).unwrap());
         // Queries that started before the tag was gone had this time.
