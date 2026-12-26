@@ -117,6 +117,14 @@ describe('cache mode in the query object', () => {
       return cacheModes();
     };
 
+    test('keeps the cache modes of requests apart when queryRewrite returns a shared query object', async () => {
+      const shared = { measures };
+      const queryRewrite = async () => shared;
+
+      expect(await load(queryRewrite, { measures, cache: 'no-cache' })).toEqual(['no-cache']);
+      expect(await load(queryRewrite, { measures })).toEqual(['stale-if-slow']);
+    });
+
     test('keeps query.cache when queryRewrite changes the query in place', async () => {
       const queryRewrite = async (q) => {
         q.limit = 10;

@@ -61,6 +61,8 @@ desired time zone in the [TZ Database Name](https://en.wikipedia.org/wiki/Tz_dat
 format, e.g., `America/Los_Angeles`.
 - **`ungrouped` (`Boolean`):** If set to `true`, Cube will run an
 [ungrouped query][ref-ungrouped-query].
+- **`cache` (`String`):** The [cache control][ref-cache-control] strategy for your query:
+`stale-if-slow` (the default), `stale-while-revalidate`, `must-revalidate`, or `no-cache`.
 
 
 ## `RootWhereInput`
@@ -139,6 +141,7 @@ format, e.g., `America/Los_Angeles`.
 
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
 [ref-rest-api]: /api-reference/data/json-query
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone

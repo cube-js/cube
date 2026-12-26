@@ -48,6 +48,12 @@ describe('cache mode', () => {
 
   test('rejects an unknown cache mode', () => {
     expect(() => normalizeQuery({ ...baseQuery, cache: 'sometimes' as any }, false)).toThrow(/Invalid query format/);
+    expect(() => normalizeQuery({ ...baseQuery, cacheMode: 'sometimes' as any }, false)).toThrow(/Invalid query format/);
+  });
+
+  test('overrides an unknown query.cacheMode with the cacheMode argument', () => {
+    const result = normalizeQuery({ ...baseQuery, cacheMode: 'sometimes' as any }, false, 'no-cache');
+    expect(result.cacheMode).toBe('no-cache');
   });
 });
 
