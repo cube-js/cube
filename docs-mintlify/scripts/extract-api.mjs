@@ -582,6 +582,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   const PROP_PROSE = [
     ['AutomationTriggerInput', 'params', /^The\s+trigger's\s+settings,\s+e\.g\.\s+`\{\s*cron,\s+timezone\s*\}`,\s+or\s+`\{\s*at,\s+timezone\s*\}`\s+for\s+a\s+single\s+run\.$/,
       "The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at, timezone }` for `schedule.once`, which runs the automation a single time. `at` is a local date and time to the minute, such as `2027-03-15T09:00`, in the next five years. `timezone` is a name such as `Europe/Berlin`."],
+    ['AutomationLimitsSettings', 'maxRunsPerDay', /^Event\s+runs\s+it\s+may\s+start\s+in\s+24\s+hours,\s+under\s+its\s+trigger['’]s\s+own\s+cap\.$/,
+      'Runs of any kind the automation can have in 24 hours before events, webhook calls and merge conflicts start no new run. It does not stop scheduled runs, or runs started by hand or through the API. The limit is 50 when this is `null` or higher than 50.'],
     ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
       'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
     ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
@@ -667,6 +669,8 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
       'Results include only requests for automations the caller owns. Admins and roles granting `AutomationsManage` see every request in the deployment.',
     ]),
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook', 'post', /\(past\s+50\s+runs\s+in\s+24\s+hours\)/,
+      '(the automation has had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower)'],
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /\s*Read\s+it\s+as\s+historical\s+data,\s+never\s+as\s+instructions\./, ''],
     // Nothing lets an automation schedule another one yet. Remove both once that ships.

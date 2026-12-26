@@ -140,23 +140,31 @@ A request conflicts when its branch and the deploy branch changed the same
 lines, and you can't merge it until the conflicts are resolved. Cube checks
 for conflicts each time either branch changes.
 
-By default, the automation resolves conflicts on its own: when a change to
+By default, the automation resolves conflicts on its own. When a change to
 the deploy branch conflicts with one of its open requests, a run merges the
 deploy branch in and resolves the conflict. This happens even when people
 have committed to the request. While that run works, the request shows
-**Fixing conflicts** instead of **Merge**. Each fix counts as a run of the
-automation and shows in its **Runs** as **Merge conflict in** and the
-request's number.
+**Fixing conflicts** instead of **Merge**. If no run is fixing the
+conflicts, you can see on the **Overview** tab whether automatic fixing is on.
+
+Each fix counts as a run of the automation. When you open one from the
+automation's **Runs**, it starts with **Fix the merge conflicts with** and
+the deploy branch's name, in place of the automation's instructions.
+
+The run keeps both sides' changes where it can. Otherwise, it keeps the side
+that it can tell should win, and drops the other side's change. When it can't
+tell, it [leaves the conflicts to you](#when-conflicts-are-left-to-you).
 
 To check how a run resolved the conflicts, open **Files changed** and pick
 the merge under **Show changes from** › **Commits**. The merge is a commit
 of its own, named after the two branches: with `main` as the deploy branch,
 it's **Merge main into** followed by the request's branch. Its diff shows
 only the files that conflicted, compared with the deploy branch, so you see
-what the request still changes in them. An empty diff means that the run
-kept the deploy branch's version of those files and dropped the request's
-changes to them. The merge doesn't change the request's title or summary,
-so they can still describe changes that the run dropped.
+what the request still changes in them. If the diff undoes a change made on
+the deploy branch, the run dropped that change. An empty diff means that the
+run kept the deploy branch's version of those files and dropped the
+request's changes to them. The merge doesn't change the request's title or
+summary, so they can still describe changes that the run dropped.
 
 {/* TODO: screenshot — Files changed on a merge commit, with the Conflicts resolved · compared with main note and one resolved file */}
 
@@ -171,12 +179,38 @@ and [send its other limits along](#limit-how-many-requests-an-automation-opens).
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/710c50d2-f703-45c0-8810-4341f74f1a95/-/format/auto/-/quality/smart/automations-limits-dark.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
 </Frame>
 
+### When conflicts are left to you
+
+Even with **Fix merge conflicts** on, conflicts are left to you in these
+cases:
+
+- **No run started.** Only a change to the deploy branch starts a fix, so a
+  conflict that comes from a commit to the request's branch stays until the
+  deploy branch changes again. No fix starts while the automation is paused,
+  or after its scheduled run if you scheduled it for a single date and time.
+  The same happens once the automation has had 50 runs in 24 hours, or fewer
+  if you lowered its [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
+- **The two sides want incompatible things.** When the run can't keep both
+  changes or tell which one should win, it commits nothing. Its answer names
+  the file and the reason. To find the run, open the automation's
+  [**Runs**](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+  and select the ones from after the deploy branch changed, until you see one
+  that starts with **Fix the merge conflicts with**. When several requests
+  conflict, pick the run whose answer names a file that your request changes.
+- **Too many files conflict.** The agent can't resolve more than 100
+  conflicted files, or more than 5 MB of their text, in a run or in a chat.
+  Use **Open in IDE** and pull from the deploy branch instead.
+- **The run didn't finish.** It failed, someone stopped it, or it reached its
+  [time or cost limit](/docs/explore-analyze/automations/create#set-run-limits).
+
 When no run is fixing the conflicts, the request shows **Resolve
-conflicts**. It opens a chat about the latest run that worked on the
+conflicts**. It opens a chat about the latest run that committed to the
 request, where you can ask the agent to resolve them. To resolve them
 yourself, use **Open in IDE**,
 [pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch),
 then [edit the conflicting files and commit the result](/docs/data-modeling/dev-mode#resolve-conflicts).
+
+{/* TODO: screenshot — Overview tab of a conflicting change request, with the conflict row and the Resolve conflicts button */}
 
 ## Close or reopen a change request
 

@@ -1570,8 +1570,9 @@ paths:
 
           - `413` `body_too_large`: over 64 KB.
 
-          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (past 50 runs in 24
-          hours), with `Retry-After`.
+          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (the automation has
+          had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower), with
+          `Retry-After`.
 
           - `503` `start_failed`: the run could not start; retry later.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret:
@@ -11618,7 +11619,10 @@ components:
               minimum: 1
             - type: 'null'
         maxRunsPerDay:
-          description: Event runs it may start in 24 hours, under its trigger’s own cap.
+          description: >-
+            Runs of any kind the automation can have in 24 hours before events, webhook calls and
+            merge conflicts start no new run. It does not stop scheduled runs, or runs started by
+            hand or through the API. The limit is 50 when this is `null` or higher than 50.
           oneOf:
             - maximum: 1000
               type: integer
