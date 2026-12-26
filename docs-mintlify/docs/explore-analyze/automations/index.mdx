@@ -26,10 +26,17 @@ automations…** to search by name or description.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9ece250-af4d-435c-a5c7-daf882fe725d/-/format/auto/-/quality/smart/automations-list-dark.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
 </Frame>
 
-Each row tells you whether the automation needs attention:
+Check each row for the automation's next run, its last result, and changes
+waiting for your review:
 
 - **Next run** shows when a scheduled automation runs next, or a **Paused** or
-  **Draft** tag.
+  **Draft** tag. **Needs attention** means that the last run with the owner's
+  data access failed because it couldn't use one of the
+  [MCP connectors chosen for it](/docs/explore-analyze/automations/create#choose-mcp-connectors).
+  Hover over the tag to see why. To clear it,
+  [fix the cause](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+  Some fixes need an admin. The owner then selects **Run now**, or waits for the
+  next automatic run.
 - **Last run** shows how long ago it ran. It turns red when that run failed.
 - **Change requests** shows **To review** when the automation has a
   [change request](/docs/explore-analyze/automations/review-changes) waiting.
@@ -86,7 +93,10 @@ automation but can't open them. Administrators grant these permissions in
 
 Runs started by a schedule, an event in Cube, or a webhook use the owner's
 data access. Runs you start with **Run now** or the Platform API use your
-access.
+access. The owner can
+[limit which tools a run can use](/docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use).
+A limit only takes tools away: a run never gets more access than the person it
+runs as.
 
 To start a run either way, or to ask about a run, you also need the built-in
 Explorer, Developer or Admin role, or a custom role with a

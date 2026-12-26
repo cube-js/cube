@@ -111,8 +111,10 @@ On every deployment type:
   API][ref-chat-api-auth] and embedding APIs accept a Cube token.
 - **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
   `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
-  [Source SQL tabs][ref-source-sql], the [SQL Runner][ref-sql-runner] and the
-  [Snowflake semantic views][ref-snowflake-semantic-views] push.
+  [Source SQL tabs][ref-source-sql], [source SQL in Explore][ref-explore-source-sql], the
+  [SQL Runner][ref-sql-runner], the [Snowflake semantic views][ref-snowflake-semantic-views] push,
+  and SQL that the agent, its [automation runs][ref-automation-tools] or an
+  [MCP client][ref-mcp-editing] run on the data source.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
   [security context][ref-cloud-auth].
 - **Redact personal information in exported chats** (`redactChatHistory`) and
@@ -337,6 +339,7 @@ the variable and use the flag.
 [ref-api-settings]: /api-reference/deployments/get-deployment-settings
 [ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-automation-tools]: /docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use
 [ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
@@ -352,7 +355,9 @@ the variable and use the flag.
 [ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-encryption-keys]: /admin/deployment/encryption-keys
 [ref-env-vars-reference]: /reference/configuration/environment-variables
+[ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-launchpad]: /docs/explore-analyze/workbooks#configuring-the-launchpad
+[ref-mcp-editing]: /docs/integrations/mcp-server/tools#data-model-editing
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-model-configuration]: /docs/data-modeling/configuration
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations

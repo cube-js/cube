@@ -1,6 +1,6 @@
 ---
 title: Create an automation
-description: Set up an automation from a template, with the agent, or from your own instructions, and choose when it runs.
+description: Set up an automation from a template, with the agent, or from your own instructions, choose when it runs, and limit what it can do.
 ---
 
 Open **Automations** in your deployment and select **New automation**. When
@@ -143,6 +143,89 @@ that carries out the instructions under **Runs on**.
 After you create the automation,
 [select **Run now**](/docs/explore-analyze/automations/monitor-runs) to try it.
 Check the recipients first if it sends a message or delivers a file.
+
+## Choose which tools a run can use
+
+Runs usually start with nobody watching, so let each one use only the tools
+its job needs. For example, you can keep an automation that emails a weekly
+summary from editing your dashboards or data model.
+
+By default, a run can use every tool that you and the agent can, including
+ones added later. To limit it, open **Tools** in the form and select
+**Configure**. Turn off **Use all tools**, then clear the groups that the run
+doesn't need. For the weekly summary, leave only **Email** selected. The run
+can always read data, even with no group selected.
+
+In the table, "you" is the person the run acts as: the owner, or whoever starts
+it with **Run now** or through the API.
+
+| Group | What a run can do with it |
+| --- | --- |
+| **Email** | Send email to you, or also to other people in your account if your [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user) allow it. |
+| **Slack** | Post to Slack channels and send direct messages to you or other people in your Slack workspace. |
+| **Inbox** | Send messages to your [inbox](/docs/inbox). |
+| **Reports and dashboards** | Create, edit, refresh, publish and delete reports, dashboards and folders. |
+| **Data model** | Edit the data model on a branch and propose the changes in a [change request](/docs/explore-analyze/automations/review-changes), sync dbt, and build pre-aggregations. |
+| **SQL on the data source** | Run SQL directly on your database, outside the semantic layer. If **Enable DDL operations in SQL** is on in the [deployment's settings](/admin/deployment/settings#configuration-flags), it can also change or delete data. |
+| **Web** | Search the web and open links. |
+| **Connected MCP tools** | Use your [MCP connectors](/admin/ai/mcp-connectors), which may send messages or change data in other apps. See [Choose MCP connectors](#choose-mcp-connectors). |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c79f74cf-c4d4-4256-a121-9061921da99f/-/format/auto/-/quality/smart/automations-tools-light.png" alt="Tools section of the automation form with Use all tools turned off, Email selected, and the other tool groups cleared" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb67e628-3e8b-4aaa-898d-e6a7b3ce7b53/-/format/auto/-/quality/smart/automations-tools-dark.png" alt="Tools section of the automation form with Use all tools turned off, Email selected, and the other tool groups cleared" />
+</Frame>
+
+A limited run can't change who has access to content, change settings or edit
+automations, because no group covers these. A group that Cube adds later stays
+off until you select it.
+
+A group you don't have access to is disabled. For example, **Slack** needs an
+admin to [connect Slack](/docs/integrations/slack#setup) first.
+
+The limit applies only to what the agent does in a run. It doesn't apply to
+[failure notices](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails),
+which Cube still sends, or to a chat where you
+[ask about a finished run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run).
+
+Keep the groups that a template relies on: **Email** or **Slack** to send a
+[metric alert](#set-up-a-metric-alert), and **Data model** for the data model
+templates. Templates that [run without AI](#start-from-a-template) have no
+**Tools** section until you select **Edit instructions**.
+
+### Choose MCP connectors
+
+With **Connected MCP tools** selected, a run can use every MCP connector that
+you and the agent can. To allow only some, turn off **Use all integrations**
+and clear the others. If a connector is disabled, the line under its name says
+what it needs: [connect your own account](/admin/ai/mcp-connectors#connect-your-own-account),
+or ask an admin to connect it and allow its tools.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2ab5b1b4-f524-49b5-8a2f-f2d5808ac012/-/format/auto/-/quality/smart/automations-mcp-light.png" alt="Connected MCP tools group with Use all integrations turned off, GitHub selected, Linear cleared, and Notion disabled until you sign in" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d6868908-a064-4ea0-aca6-043263482ad8/-/format/auto/-/quality/smart/automations-mcp-dark.png" alt="Connected MCP tools group with Use all integrations turned off, GitHub selected, Linear cleared, and Notion disabled until you sign in" />
+</Frame>
+
+If a connector you chose this way is disconnected or deleted, has no allowed
+tools, or needs a new sign-in, the run fails instead of carrying on without it.
+To fix it, clear the connector here, or see what to do under
+[Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+When a run that uses the owner's data access fails this way, the automation shows
+[**Needs attention**](/docs/explore-analyze/automations#find-an-automation).
+
+Through the API, set `tools` and `mcpIntegrationIds` when you
+[create](/api-reference/automations/create-an-automation) or
+[update](/api-reference/automations/update-an-automation) an automation. An
+update keeps the saved value of a field you leave out. To get the values for both,
+[get the automation run capabilities](/api-reference/automation-capabilities/get-automation-run-capabilities):
+
+- **For `tools`**, send the `key` of each group in `toolGroups` that you want runs
+  to use. You can use a group only if its `available` is `true`. An empty list
+  allows only reading data. `null`, the default, sets no limit.
+- **For `mcpIntegrationIds`**, include `mcp` in `tools`, then send the `id` of each
+  connector in `mcpIntegrations` that you want runs to use. You can use a
+  connector only if its `access` is `ready`. An empty list allows no connectors.
+  `null`, the default, allows every connector that you and the agent can use,
+  including ones added later.
 
 ## Set up a metric alert
 
