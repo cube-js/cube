@@ -1,5 +1,6 @@
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{share_schema, IcebergSplits};
+use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::write::{PartitionValuesExec, WriteInputExec};
 use datafusion::common::DataFusionError;
@@ -31,11 +32,20 @@ use std::sync::Arc;
 pub struct IcebergCodec {
     storage: Arc<IcebergStorageFactory>,
     runtime: iceberg::Runtime,
+    stages: Option<Arc<StageStore>>,
 }
 
 impl IcebergCodec {
-    pub fn new(storage: Arc<IcebergStorageFactory>, runtime: iceberg::Runtime) -> Self {
-        Self { storage, runtime }
+    pub fn new(
+        storage: Arc<IcebergStorageFactory>,
+        runtime: iceberg::Runtime,
+        stages: Option<Arc<StageStore>>,
+    ) -> Self {
+        Self {
+            storage,
+            runtime,
+            stages,
+        }
     }
 
     fn file_io(&self, properties: HashMap<String, String>) -> FileIO {
@@ -53,6 +63,7 @@ enum Step {
     PartitionValues(PartitionStep),
     WriteInput(WriteInputStep),
     SpillingJoin,
+    Materialize(Vec<StageTask>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -233,6 +244,11 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::Write(step) => self.decode_write(step, only_input(inputs)?),
             Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
             Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
+            Step::Materialize(tasks) => Ok(Arc::new(MaterializeExec::new(
+                only_input(inputs)?,
+                tasks,
+                self.stages.clone(),
+            ))),
             Step::SpillingJoin => Ok(Arc::new(SpillingJoinExec::try_new(only_input(inputs)?)?)),
         }
     }
@@ -251,6 +267,8 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::PartitionValues(encode_partition_values(values)?)
         } else if let Some(input) = node.downcast_ref::<WriteInputExec>() {
             Step::WriteInput(encode_write_input(input))
+        } else if let Some(stage) = node.downcast_ref::<MaterializeExec>() {
+            Step::Materialize(stage.tasks().to_vec())
         } else if node.is::<SpillingJoinExec>() {
             Step::SpillingJoin
         } else {

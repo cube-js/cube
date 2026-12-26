@@ -2486,6 +2486,7 @@ mod tests {
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
+                    remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                 ),
@@ -2576,6 +2577,7 @@ mod tests {
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
+                    remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                 ),
@@ -2701,6 +2703,7 @@ mod tests {
                 BasicProcessRateLimiter::new(),
                 crate::iceberg::IcebergServiceImpl::new(
                     meta_store.clone(),
+                    remote_fs.clone(),
                     config.config_obj(),
                     crate::iceberg::TcpWorkerConnector::new(),
                 ),

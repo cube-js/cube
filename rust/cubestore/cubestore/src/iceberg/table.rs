@@ -31,6 +31,8 @@ pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
+    /// Tells kept results of this source from those of others.
+    source: Option<Arc<[u8]>>,
 }
 
 impl IcebergTable {
@@ -68,7 +70,13 @@ impl IcebergTable {
             catalog,
             table,
             schema: Arc::new(schema),
+            source: None,
         })
+    }
+
+    pub fn with_source(mut self, source: Arc<[u8]>) -> Self {
+        self.source = Some(source);
+        self
     }
 
     fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
@@ -131,7 +139,9 @@ impl TableProvider for IcebergTable {
             .map_or(1, |w| w.urls().len());
         let splits = IcebergSplits::try_new(files, config.target_partitions(), nodes)?;
         let columns = statistics.columns(&schema, &self.field_ids(&schema)?, splits.num_rows());
-        let splits = splits.with_columns(columns);
+        let splits = splits
+            .with_columns(columns)
+            .with_source(self.source.clone());
         let source = IcebergDataSource::builder(
             config,
             schema,

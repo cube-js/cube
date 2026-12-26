@@ -17,7 +17,8 @@ impl<T: AsyncRead + AsyncWrite + Send + Unpin> NodeStream for T {}
 /// Opens connections that the worker at the other end passes to `IcebergService::serve_worker`.
 #[async_trait]
 pub trait WorkerConnector: DIService + Send + Sync {
-    /// `worker` is one of the select workers, `host:port`.
+    /// `worker` is one of the select workers, `host:port`, with the host as URLs spell it: in lower
+    /// case.
     async fn connect(&self, worker: &str) -> Result<Box<dyn NodeStream>, CubeError>;
 
     /// How long a worker may take to answer a new connection before queries go on without it.

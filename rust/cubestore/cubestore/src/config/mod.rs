@@ -240,6 +240,20 @@ impl CubeServices {
 
         if self
             .injector
+            .has_service_typed::<dyn IcebergService>()
+            .await
+        {
+            let iceberg = self
+                .injector
+                .get_service_typed::<dyn IcebergService>()
+                .await;
+            let is_router = !self.cluster.is_select_worker();
+            let stop_token = self.cluster.stop_token();
+            cube_ext::spawn(async move { iceberg.clean_up(is_router, stop_token).await });
+        }
+
+        if self
+            .injector
             .has_service_typed::<dyn ChunkDataStore>()
             .await
         {
@@ -2339,6 +2353,17 @@ impl Config {
                         None,
                         None,
                     ),
+                    stage_cache_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE",
+                        10 << 30,
+                        None,
+                        None,
+                    ),
+                    stage_cache_ttl: Duration::from_secs(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS",
+                        24 * 60 * 60,
+                    )),
+                    stage_cache_min_time: Duration::from_secs(1),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -2663,6 +2688,9 @@ impl Config {
                     target_partitions: 4,
                     task_size: 1,
                     broadcast_size: 1 << 20,
+                    stage_cache_size: 1 << 30,
+                    stage_cache_ttl: Duration::from_secs(60 * 60),
+                    stage_cache_min_time: Duration::ZERO,
                 },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,
@@ -3439,6 +3467,7 @@ impl Config {
         self.injector
             .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
                 IcebergServiceImpl::new(
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,

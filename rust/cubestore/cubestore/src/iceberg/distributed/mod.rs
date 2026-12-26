@@ -203,8 +203,7 @@ fn record_check(
     }
 }
 
-/// Workers of one query. Task `i` of every stage runs on worker `i`, which leaves on the node
-/// what a shuffle does not have to move.
+/// Workers of one query, the preferred ones first.
 pub struct QueryWorkers {
     urls: Vec<Url>,
     used: Mutex<HashSet<Url>>,
@@ -220,11 +219,12 @@ impl QueryWorkers {
     async fn start_task<T, F: Future<Output = Result<T>>>(
         &self,
         task: usize,
+        task_count: usize,
         start_on: impl Fn(Url) -> F,
     ) -> Option<Result<T>> {
         let mut result = None;
-        for n in 0..self.urls.len() {
-            let url = worker_of_task(&self.urls, task + n)?;
+        let urls = workers_of_tasks(&self.urls, task_count);
+        for url in urls.iter().cycle().skip(task).take(urls.len()) {
             match start_on(url.clone()).await {
                 Ok(started) => {
                     self.count_use(url);
@@ -290,9 +290,10 @@ fn divide_scan(
         return None;
     }
     let divide = || {
-        let workers = (0..event.task_count).filter_map(|task| worker_of_task(workers, task));
+        let workers = workers_of_tasks(workers, event.task_count);
+        let workers = workers.into_iter().cycle().take(event.task_count);
         let parts = splits
-            .for_workers(&workers.cloned().collect::<Vec<_>>())
+            .for_workers(&workers.collect::<Vec<_>>())
             .into_iter()
             .map(|part| {
                 let part = source.with_file_scan_task_provider(Arc::new(part))?;
@@ -305,8 +306,13 @@ fn divide_scan(
     Some(divide())
 }
 
-fn worker_of_task(workers: &[Url], task: usize) -> Option<&Url> {
-    workers.get(task.checked_rem(workers.len())?)
+/// The workers for the tasks of a stage, then the others, which take over if one is lost. The
+/// order of the first ones is the same for all queries, as kept results depend on it.
+fn workers_of_tasks(workers: &[Url], task_count: usize) -> Vec<Url> {
+    let mut workers = workers.to_vec();
+    let used = task_count.min(workers.len());
+    workers[..used].sort();
+    workers
 }
 
 /// Whether an error is from the connection to a worker and not from the query that runs there.
@@ -326,7 +332,9 @@ struct TaskPlacement(Arc<QueryWorkers>);
 impl RouteTaskHandler for TaskPlacement {
     async fn handle(&self, event: RouteTaskEvent<'_>) -> Option<Result<RouteTaskEventResponse>> {
         self.0
-            .start_task(event.task_key.task_number, |url| event.dialer.dial(url))
+            .start_task(event.task_key.task_number, event.task_count, |url| {
+                event.dialer.dial(url)
+            })
             .await
     }
 }
@@ -444,6 +452,18 @@ mod tests {
         assert_eq!(other.urls()[0], first.urls()[1]);
     }
 
+    #[test]
+    fn stages_use_the_same_workers_in_the_same_order() {
+        let url = |name: &str| Url::parse(&format!("http://{}:1", name)).unwrap();
+        let workers = ["c", "b", "a"].map(url);
+        assert_eq!(workers_of_tasks(&workers, 1), workers);
+        assert_eq!(workers_of_tasks(&workers, 2), ["b", "c", "a"].map(url));
+        for count in [3, 4] {
+            assert_eq!(workers_of_tasks(&workers, count), ["a", "b", "c"].map(url));
+        }
+        assert!(workers_of_tasks(&[], 2).is_empty());
+    }
+
     #[tokio::test]
     async fn tasks_of_a_lost_worker_count_for_the_one_that_takes_them() {
         let workers = connect_to(&["a:1", "b:1", "c:1"].map(str::to_string));
@@ -460,12 +480,12 @@ mod tests {
             }
             Ok(url)
         };
-        let started = query.start_task(0, start_on).await.unwrap().unwrap();
+        let started = query.start_task(0, 1, start_on).await.unwrap().unwrap();
         assert_eq!(started, *next);
         assert_eq!(*lock(&workers.running), HashMap::from([(next.clone(), 1)]));
 
         let refuse = |_| async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) };
-        assert!(query.start_task(0, refuse).await.unwrap().is_err());
+        assert!(query.start_task(0, 1, refuse).await.unwrap().is_err());
     }
 
     #[tokio::test]
