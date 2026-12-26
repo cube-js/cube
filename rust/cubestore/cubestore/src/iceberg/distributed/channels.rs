@@ -51,13 +51,15 @@ impl Channels {
         let connect = tower::service_fn(move |uri: Uri| {
             let connector = connector.clone();
             async move {
-                let worker = uri.authority().map_or("", |a| a.as_str());
-                connector.connect(worker).await.map(TokioIo::new)
+                // A URL leaves out the default port of its scheme.
+                let port = uri.port_u16().unwrap_or(80);
+                let worker = format!("{}:{}", uri.host().unwrap_or_default(), port);
+                connector.connect(&worker).await.map(TokioIo::new)
             }
         });
         let channel = Endpoint::from_shared(url.to_string())
             .map_err(|e| DataFusionError::External(Box::new(e)))?
-            .connect_timeout(CONNECT_TIMEOUT)
+            .connect_timeout(CONNECT_TIMEOUT.max(self.connector.answer_timeout()))
             .http2_keep_alive_interval(self.keepalive_interval)
             .keep_alive_timeout(self.keepalive_timeout)
             .connect_with_connector_lazy(connect);

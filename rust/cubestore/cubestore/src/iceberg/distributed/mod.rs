@@ -334,11 +334,57 @@ impl RouteTaskHandler for TaskPlacement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CubeError;
     use datafusion::error::DataFusionError;
     use datafusion_distributed::Worker;
+    use futures::StreamExt;
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::transport::Server;
+
+    /// Reaches workers without TCP, after they started for `start`.
+    struct SlowConnector {
+        start: Duration,
+        answer_timeout: Duration,
+        connected: Mutex<Vec<String>>,
+    }
+
+    crate::di_service!(SlowConnector, [WorkerConnector]);
+
+    #[async_trait]
+    impl WorkerConnector for SlowConnector {
+        async fn connect(&self, worker: &str) -> Result<Box<dyn NodeStream>, CubeError> {
+            lock(&self.connected).push(worker.to_string());
+            tokio::time::sleep(self.start).await;
+            let (client, server) = tokio::io::duplex(1 << 16);
+            let worker = Worker::default().with_version(crate::VERSION);
+            let connections = futures::stream::iter([Ok::<_, std::io::Error>(
+                connector::ServedStream(Box::new(server)),
+            )])
+            .chain(futures::stream::pending());
+            let server = Server::builder().add_service(worker.into_worker_server());
+            tokio::spawn(server.serve_with_incoming(connections));
+            Ok(Box::new(client))
+        }
+
+        fn answer_timeout(&self) -> Duration {
+            self.answer_timeout
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectors_decide_how_workers_are_reached() {
+        for (answer_timeout, found) in [(30, true), (3, false)] {
+            let connector = Arc::new(SlowConnector {
+                start: Duration::from_secs(10),
+                answer_timeout: Duration::from_secs(answer_timeout),
+                connected: Default::default(),
+            });
+            let workers = Workers::new(&["worker:80".to_string()], connector.clone());
+            assert_eq!(workers.for_query("q").await.is_some(), found);
+            assert_eq!(*lock(&connector.connected), ["worker:80"]);
+        }
+    }
 
     fn connect_to(addresses: &[String]) -> Workers {
         Workers::new(addresses, TcpWorkerConnector::new())
