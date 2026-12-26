@@ -301,8 +301,12 @@ The dashboard builder has no controls to set a dashboard's
 the agent in the chat to do both, unless you [turned the chat or its authoring off](#ai).
 A drill-through opens its target by slug. If the target has none, they first ask the
 agent to set one, in the same chat and by the target's name: *"set the slug of the
-Order details dashboard to order-details"*. To delete a drill-through, they select
-**Remove drill-through** in the chart's menu.
+Order details dashboard to order-details"*. Setting a slug takes **Can edit** or
+**Full access** on the target. Embed users can only view a [starter
+dashboard](#default-dashboards), so set its slug and the
+[filters](/docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values)
+a drill-through needs in your main workspace. To delete a drill-through, they
+select **Remove drill-through** in the chart's menu.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2af8399a-21ec-4fd2-874d-d254bd1e9943/-/format/auto/-/quality/smart/creator-mode-remove-drill-through-light.png" alt="Chart menu in the Creator Mode dashboard builder with Edit in workbook, Remove drill-through, Agent, Hide title and Remove chart" />

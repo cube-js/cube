@@ -405,6 +405,33 @@ drill-through dialog, which offers a slug for a dashboard you can edit.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
 </Frame>
 
+To set the slug from a script, update the dashboard's workbook:
+
+<Tabs>
+<Tab title="CLI">
+
+Run [`cube workbooks update`][ref-cli-update]:
+
+```bash
+cube workbooks update DEPLOYMENT_ID WORKBOOK_ID --slug orders-detail
+```
+
+</Tab>
+<Tab title="API">
+
+Call [Update a workbook][ref-update-api] with an [API key][ref-api-keys]:
+
+```bash
+curl --request PUT \
+  --url 'https://TENANT.cubecloud.dev/api/v1/deployments/DEPLOYMENT_ID/workbooks/WORKBOOK_ID' \
+  --header 'Authorization: Bearer sk-YOUR_API_KEY' \
+  --header 'Content-Type: application/json' \
+  --data '{"slug": "orders-detail"}'
+```
+
+</Tab>
+</Tabs>
+
 You can set up the data model and the dashboard in either order. A link to a
 slug that no dashboard has yet opens a not-found page, until a dashboard in the
 deployment takes that slug. If you clear or change a slug that links or
@@ -419,7 +446,9 @@ doesn't change the dashboard's own link.
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
 [ref-cli-publish]: /reference/cli/workspace#workbooks-publish
 [ref-cli-login]: /reference/cli#log-in
+[ref-cli-update]: /reference/cli/workspace#workbooks-update
 [ref-publish-api]: /api-reference/workbooks/publish-a-dashboard
+[ref-update-api]: /api-reference/workbooks/update-a-workbook
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-get-deployments]: /api-reference/deployments/get-deployments
 [ref-list-workspace-items]: /api-reference/workspace/list-workspace-items
