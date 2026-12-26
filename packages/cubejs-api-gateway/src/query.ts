@@ -668,6 +668,14 @@ const queryCancelPreAggregationPreviewSchema = Joi.object<CancelPreAggregationsQ
   queryKeys: Joi.array().items(Joi.string())
 });
 
+type PreAggregationsQueueQuery = {
+  dataSource?: string,
+};
+
+const queryPreAggregationsQueueSchema = Joi.object<PreAggregationsQueueQuery, true>({
+  dataSource: Joi.string(),
+});
+
 /** @throws {UserError} */
 function validateQuery<T>(schema: Joi.ObjectSchema<T>, query: unknown): T {
   const { error, value } = schema.validate(query);
@@ -693,6 +701,8 @@ const normalizeQueryPreAggregationPreview = (query: unknown): PreAggregationPrev
 
 const normalizeQueryCancelPreAggregations = (query: unknown): CancelPreAggregationsQuery => validateQuery(queryCancelPreAggregationPreviewSchema, query);
 
+const normalizeQueryPreAggregationsQueue = (query: unknown): PreAggregationsQueueQuery => validateQuery(queryPreAggregationsQueueSchema, query);
+
 export {
   getQueryGranularity,
   getPivotQuery,
@@ -701,6 +711,7 @@ export {
   normalizeQueryPreAggregations,
   normalizeQueryPreAggregationPreview,
   normalizeQueryCancelPreAggregations,
+  normalizeQueryPreAggregationsQueue,
   parseInputMemberExpression,
   remapToQueryAdapterFormat,
 };
