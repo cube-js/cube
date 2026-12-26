@@ -936,3 +936,114 @@ async fn date_range_on_a_member_computed_from_the_stored_one() {
         }
     }
 }
+
+fn ranged_query(measure: &str, granularity: &str, from: &str, to: &str) -> String {
+    formatdoc! {r#"
+        measures:
+          - activity.{measure}
+        time_dimensions:
+          - dimension: activity.cohort_date
+            granularity: {granularity}
+            dateRange:
+              - "{from}"
+              - "{to}"
+        order:
+          - id: activity.cohort_date
+    "#}
+}
+
+#[test]
+fn date_range_is_checked_against_the_grain_of_the_rollup() {
+    for (pre_agg, granularity, from, to, served) in [
+        ("quarter_only", "quarter", "2024-04-01", "2024-06-30", true),
+        ("quarter_only", "quarter", "2024-01-01", "2024-12-31", true),
+        ("quarter_only", "quarter", "2024-04-01", "2024-05-31", false),
+        ("quarter_only", "quarter", "2024-05-01", "2024-07-31", false),
+        ("quarter_only", "year", "2024-04-01", "2024-06-30", true),
+        ("quarter_only", "month", "2024-04-01", "2024-06-30", false),
+        // Both April 1 and July 1, 2024 are Mondays.
+        ("week_only", "week", "2024-04-01", "2024-04-28", true),
+        ("week_only", "week", "2024-06-03", "2024-06-30", true),
+        ("week_only", "week", "2024-01-08", "2024-01-28", true),
+        ("week_only", "week", "2024-04-02", "2024-04-28", false),
+        ("week_only", "month", "2024-04-01", "2024-06-30", false),
+        ("all_grains", "quarter", "2024-04-01", "2024-06-30", true),
+        ("week_and_month", "week", "2024-04-01", "2024-04-28", true),
+        (
+            "week_and_month",
+            "quarter",
+            "2024-04-01",
+            "2024-06-30",
+            true,
+        ),
+        (
+            "half_day_only",
+            "half_day",
+            "2024-12-02",
+            "2024-12-08",
+            true,
+        ),
+        (
+            "half_day_only",
+            "half_day",
+            "2024-12-02T06:00:00.000",
+            "2024-12-08T05:59:59.999",
+            false,
+        ),
+    ] {
+        let query = ranged_query("count", granularity, from, to);
+        let (sql, usages) = ctx_with(&[pre_agg])
+            .build_sql_with_used_pre_aggregations(&query)
+            .unwrap();
+        assert_eq!(
+            !usages.is_empty(),
+            served,
+            "`{pre_agg}` by {granularity} from {from} to {to}; SQL:\n{sql}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn quarter_query_on_whole_quarters_reads_the_quarter_rollup() {
+    for (measure, pre_agg) in [
+        ("count", "quarter_only"),
+        ("unique_apps", "unique_apps_by_quarter"),
+    ] {
+        for timezone in ["UTC", "America/Los_Angeles"] {
+            let query = ranged_query(measure, "quarter", "2024-10-01", "2025-03-31");
+            let query = format!("{query}timezone: {timezone}\n");
+            if let Some((rollup, source)) = rollup_vs_source(&query, pre_agg).await {
+                assert_eq!(rollup, source, "{measure} {timezone}");
+            }
+        }
+    }
+}
+
+// July 1, 2024 is a Monday.
+#[tokio::test(flavor = "multi_thread")]
+async fn week_query_from_a_month_start_reads_the_week_rollup() {
+    let query = ranged_query("count", "week", "2024-07-01", "2024-12-29");
+    if let Some((rollup, source)) = rollup_vs_source(&query, "week_only").await {
+        assert_eq!(rollup, source);
+    }
+}
+
+// The range falls on the rollup's grain, but the query's buckets are coarser,
+// and distinct counts can't be added up.
+#[tokio::test(flavor = "multi_thread")]
+async fn distinct_count_by_a_coarser_granularity_than_the_rollup_falls_back() {
+    for (granularity, from, to, pre_agg) in [
+        (
+            "quarter",
+            "2024-10-01",
+            "2025-03-31",
+            "unique_apps_by_month",
+        ),
+        ("month", "2024-12-05", "2025-01-20", "unique_apps_by_day"),
+    ] {
+        let query = ranged_query("unique_apps", granularity, from, to);
+        if let Some((rollup, source)) = fallback_vs_source(&query, pre_agg).await {
+            assert_eq!(rollup, source, "by {granularity}");
+        }
+    }
+}

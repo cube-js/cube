@@ -367,19 +367,30 @@ impl<'a> DimensionMatcher<'a> {
         };
         let is_sql_defined_granularity = is_sql_granularity(time_dimension);
 
-        let granularity = if non_strict {
-            time_dimension.granularity().clone()
-        } else {
-            time_dimension.rollup_granularity(self.query_tools.timezone())?
+        let tz = self.query_tools.timezone();
+        let range = match time_dimension.date_range_vec().as_deref() {
+            Some([from, to]) if !non_strict => Some((from.clone(), to.clone())),
+            _ => None,
         };
+        // A granularity common to the query and the bounds of its range. It can
+        // be finer than the coarsest one: April 1 counts as a month's start, not
+        // a quarter's. `bounds_on_grain` below is the exact check.
+        let range_granularity = if range.is_some() {
+            time_dimension.rollup_granularity(tz)?
+        } else {
+            time_dimension.granularity().clone()
+        };
+        let granularity = time_dimension
+            .granularity()
+            .clone()
+            .or_else(|| range_granularity.clone());
 
         // The buckets come from the model's SQL, so whether a range falls on
         // their boundaries can't be told from the granularity's interval.
-        if is_sql_defined_granularity && !non_strict && time_dimension.date_range_vec().is_some() {
+        if is_sql_defined_granularity && range.is_some() {
             return Ok(MatchState::NotMatched);
         }
 
-        let tz = self.query_tools.timezone();
         // Stored time dimensions are keyed by the member a view member
         // references.
         let base_symbol_id = time_dimension.base_symbol().peel_refs().id().clone();
@@ -405,23 +416,25 @@ impl<'a> DimensionMatcher<'a> {
                     || (td.granularity() == &granularity
                         && is_sql_granularity(td) == is_sql_defined_granularity)
             };
-            // A range read without a granularity is served by a column whose
-            // grain both its bounds fall on.
-            let range = match time_dimension.date_range_vec().as_deref() {
-                Some([from, to]) if time_dimension.granularity().is_none() && !non_strict => {
-                    Some((from.clone(), to.clone()))
-                }
-                _ => None,
+            // A range is served by a column whose grain both its bounds fall on.
+            // `bounds_on_grain` refuses custom grains with a time part, so a
+            // column of the query's own granularity also serves whole buckets.
+            let serves_range = |td: &TimeDimensionSymbol| {
+                let Some((from, to)) = &range else {
+                    return true;
+                };
+                td.granularity_obj()
+                    .as_ref()
+                    .is_some_and(|grain| grain.bounds_on_grain(from, to, tz).unwrap_or(false))
+                    || (time_dimension.granularity() == &range_granularity && is_exact(td))
             };
             let exact = entries.iter().position(|entry| is_exact(&entry.symbol));
             let mut serves = Vec::with_capacity(entries.len());
             for entry in entries.iter() {
                 let td = &entry.symbol;
-                let derives = if let Some((from, to)) = &range {
-                    td.granularity_obj()
-                        .as_ref()
-                        .is_some_and(|grain| grain.bounds_on_grain(from, to, tz).unwrap_or(false))
-                } else if is_exact(td) {
+                let derives = if !serves_range(td) {
+                    false
+                } else if time_dimension.granularity().is_none() || is_exact(td) {
                     true
                 } else if is_sql_defined_granularity
                     || td.granularity().is_none()
