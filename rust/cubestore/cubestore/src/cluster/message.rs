@@ -91,9 +91,8 @@ impl NetworkMessage {
         }
     }
 
-    /// Whether the receiver has to run the same [SERIALIZED_PLAN_VERSION] as the sender.
-    ///
-    /// [SERIALIZED_PLAN_VERSION]: crate::queryplanner::serialized_plan::SERIALIZED_PLAN_VERSION
+    /// Whether the receiver has to run the sender's `SERIALIZED_PLAN_VERSION`. For transports that
+    /// compare versions before they send, such as the one of Cube Cloud.
     pub fn has_plan(&self) -> bool {
         match self {
             NetworkMessage::RouterSelect(..)

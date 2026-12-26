@@ -437,11 +437,8 @@ pub struct PreSerializedPlan {
     max_query_plan_depth: usize,
 }
 
-/// Version of the plans that nodes of a cluster send each other.
-///
-/// Bump it with every change after which a node can't run plans of the previous version, or runs
-/// them with other results: an upgrade of DataFusion, or a new field that older nodes must not
-/// ignore. While a cluster is being upgraded, plans then only run on nodes of the same version.
+/// Bump it when nodes of the previous version can't run the new plans, or run them with other
+/// results: after an upgrade of DataFusion, or with a field they must not ignore.
 pub const SERIALIZED_PLAN_VERSION: u32 = 1;
 
 /// Version of plans from before [SERIALIZED_PLAN_VERSION] was sent.
@@ -1510,7 +1507,7 @@ impl SerializedPlan {
     }
 
     /// Plans of an unknown version are still tried: released nodes don't send one.
-    fn check_version(&self) -> Result<(), CubeError> {
+    pub fn check_version(&self) -> Result<(), CubeError> {
         match self.version {
             SERIALIZED_PLAN_VERSION | UNKNOWN_PLAN_VERSION => Ok(()),
             version => Err(CubeError::internal(format!(
