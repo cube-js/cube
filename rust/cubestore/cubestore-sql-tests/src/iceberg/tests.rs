@@ -828,6 +828,22 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
             "CREATE TABLE lake.db.t (id bigint, city text) PARTITION BY (city) WITH (location = 's3://bucket/t')",
             "found: WITH",
         ),
+        (
+            "CREATE TEMPORARY TABLE lake.db.t (id int)",
+            "Unsupported SQL",
+        ),
+        (
+            "CREATE OR REPLACE TABLE lake.db.t (id int)",
+            "Unsupported SQL",
+        ),
+        (
+            "CREATE EXTERNAL TABLE lake.db.t (id int) STORED AS PARQUET LOCATION 's3://bucket/t'",
+            "Unsupported SQL",
+        ),
+        (
+            "CREATE TABLE lake.db.\"t$snapshots\" AS SELECT 1 a",
+            "is reserved",
+        ),
     ] {
         let message = query_error(service, sql).await;
         assert!(message.contains(error), "{}: {}", sql, message);

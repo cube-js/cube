@@ -109,6 +109,10 @@ impl Debug for QueryNamespace {
     }
 }
 
+pub fn is_metadata_table(name: &str) -> bool {
+    parse_metadata_table(name).is_some()
+}
+
 /// Splits `orders$snapshots` into the table and the metadata table asked for.
 fn parse_metadata_table(name: &str) -> Option<(&str, MetadataTableType)> {
     let (table, metadata) = name.rsplit_once('$')?;

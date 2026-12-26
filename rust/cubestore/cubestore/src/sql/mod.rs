@@ -1000,7 +1000,11 @@ impl SqlServiceImpl {
                 let res = self.create_schema(name, if_not_exists).await?;
                 Ok(DataFrame::from(vec![res]).into())
             }
-            CubeStoreStatement::Statement(statement) if iceberg::writes_iceberg(&statement) => {
+            // Forms of CREATE TABLE that end up here, such as TEMPORARY, are not supported.
+            CubeStoreStatement::Statement(statement)
+                if iceberg::writes_iceberg(&statement)
+                    && !matches!(statement, Statement::CreateTable(_)) =>
+            {
                 app_metrics::DATA_QUERIES.add_with_tags(
                     1,
                     Some(&vec![metrics::format_tag("command", "write_iceberg")]),

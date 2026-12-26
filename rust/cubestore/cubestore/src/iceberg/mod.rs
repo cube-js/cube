@@ -16,7 +16,7 @@ use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::output::OutputTypes;
-use crate::iceberg::schema::{is_missing, parse_namespace, QueryCatalog};
+use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -460,6 +460,12 @@ impl IcebergServiceImpl {
         inline_tables: &InlineTables,
     ) -> Result<Option<(Arc<dyn Catalog>, Table, PlannedQuery)>, CubeError> {
         let (catalog, ident) = self.open_table_name(&statement.name).await?;
+        if is_metadata_table(ident.name()) {
+            return Err(CubeError::user(format!(
+                "The name '{}' is reserved for the metadata of a table",
+                ident.name()
+            )));
+        }
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
         }
