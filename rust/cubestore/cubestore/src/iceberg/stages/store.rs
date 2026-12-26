@@ -217,9 +217,8 @@ impl StageStore {
     }
 
     /// Notes that results are used. Doesn't look for their files, because that takes longer than
-    /// many queries. If a file is gone, the query runs again without kept results, or fails if it
-    /// has returned rows already. Either way all results without a file are forgotten then, so that
-    /// later queries don't find them.
+    /// many queries. If one is gone, `open` forgets it and the query runs again, or fails if it has
+    /// returned rows already.
     fn use_stages(&self, found: Vec<IdRow<IcebergStage>>) -> Vec<IcebergStage> {
         let now = Utc::now();
         let used = found
