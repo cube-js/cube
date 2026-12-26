@@ -304,7 +304,6 @@ impl IcebergServiceImpl {
     }
 }
 
-/// Bytes of the rows in a batch, without the rest of buffers it shares with others.
 /// The part of the memory limit that a query result takes.
 pub struct ResultMemory(Arc<MemoryReservation>);
 
@@ -314,6 +313,7 @@ impl ResultMemory {
     }
 }
 
+/// Bytes of the rows in a batch, without the rest of buffers it shares with others.
 pub fn batch_size(batch: &RecordBatch) -> usize {
     let columns = batch.columns().iter();
     columns

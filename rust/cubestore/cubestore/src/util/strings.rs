@@ -37,7 +37,10 @@ pub fn sql_for_log(query: &str) -> Cow<'_, str> {
     let Some(found) = SOURCE_STATEMENT.captures(query) else {
         return Cow::Borrowed(query);
     };
-    if found[0].len() == query.len() || found[1].eq_ignore_ascii_case("select") {
+    let is_query = ["select", "with"]
+        .iter()
+        .any(|word| found[1].eq_ignore_ascii_case(word));
+    if is_query || found[0].len() == query.len() {
         return Cow::Borrowed(query);
     }
     Cow::Owned(format!("{} <options hidden>", &found[0]))
@@ -63,6 +66,7 @@ mod tests {
         for query in [
             "SELECT source FROM t WHERE a = 'b'",
             "SELECT a source, b FROM t",
+            "WITH source AS (SELECT 1) SELECT * FROM source",
             "INSERT INTO t (source) VALUES ('a')",
             "CREATE TABLE source (id int)",
         ] {

@@ -4264,8 +4264,11 @@ waits for a planning slot no longer than this.
 ### `CUBESTORE_QUERY_MEMORY_LIMIT`
 
 The memory that one query over pre-aggregations can use on a node for sorts,
-aggregations and joins. Steps that can use the disk continue there when they
-reach it, and other steps fail the query. Without a value there is no limit.
+aggregations and joins. The limit applies separately to reading the node's own
+partitions and to merging the results of all partitions, so a node that does both
+can use up to twice this much for one query. Steps that can use the disk continue
+there when they reach the limit, and other steps fail the query. Without a value
+there is no limit.
 Set it on the router and every worker: each node applies its own value. For
 Iceberg tables, set
 [`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) instead.
