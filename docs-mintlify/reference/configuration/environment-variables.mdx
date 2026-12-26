@@ -256,9 +256,12 @@ when you run Cube from your own code.
 
 A path to a PEM file with CA certificates that Node.js trusts in addition to its
 built-in ones. Set it when Cube connects to a server whose certificate a private
-CA issued, e.g., a BI tool that [Semantic Layer Sync][ref-sls] syncs to. Node.js
-reads it once at startup, so restart the deployment after you set it.
-`CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` have no effect on such connections.
+CA issued, e.g., a data source, or a BI tool that [Semantic Layer Sync][ref-sls]
+syncs to. On the Cube cloud platform, commit the file to your data model's
+repository, e.g., as `certs/ca.pem`, and set the variable to its absolute path,
+`/cube/conf/certs/ca.pem`. Node.js reads the variable once at startup, so restart
+the deployment after you set it. `CURL_CA_BUNDLE` and `REQUESTS_CA_BUNDLE` have no
+effect on such connections.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -870,7 +873,7 @@ Vertica driver always reads it. See [Connection pooling][ref-connection-pooling]
 ### `CUBEJS_DB_MIN_POOL`
 
 The number of connections the driver keeps open in its pool. Postgres, Amazon
-Redshift, Materialize, CrateDB and Microsoft SQL Server read it.
+Redshift, RisingWave, Materialize, CrateDB and Microsoft SQL Server read it.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -993,19 +996,31 @@ the host and port.
 If `true`, Cube connects to the data source over TLS. What it does depends on
 the data source:
 
-- Postgres, Amazon Redshift, CrateDB, MySQL, MongoDB, QuestDB, Vertica, Presto
-  and Trino use TLS with the `CUBEJS_DB_SSL_*` variables below.
+- Postgres, Amazon Redshift, RisingWave, CrateDB, MySQL, SingleStore, MongoDB,
+  QuestDB, Presto and Trino use TLS with the `CUBEJS_DB_SSL_*` variables below.
 - Microsoft SQL Server encrypts the connection and ignores the `CUBEJS_DB_SSL_*`
   variables.
-- ClickHouse, Druid, Dremio and Pinot connect over HTTPS.
-- Materialize uses TLS unless this variable is `false`. With `true`, it also
-  verifies the server's certificate.
+- ClickHouse, Druid, Dremio and Pinot connect over HTTPS. If you connect to Druid
+  or Dremio with [`CUBEJS_DB_URL`](#cubejs_db_url), use an `https://` URL instead:
+  this variable has no effect. The same goes for a Pinot
+  [`CUBEJS_DB_HOST`](#cubejs_db_host) that starts with `http://` or `https://`.
+- Materialize uses TLS and verifies the server's certificate unless this variable
+  is `false`.
+- Vertica connects without TLS even with `true`. To encrypt the connection, set
+  [`V_TLS_MODE`][ref-ds-vertica-ssl] instead.
 
 For the data sources in the first item, Cube verifies the server's certificate
 only when
 [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
-`true`. Data sources not listed here don't read this variable. Any value other
-than `true` or `false` fails the connection.
+`true`. For Microsoft SQL Server, ClickHouse, Druid, Dremio, Pinot and
+Materialize, Cube always verifies it. If a private CA issued it, set
+[`NODE_EXTRA_CA_CERTS`](#node_extra_ca_certs).
+
+Data sources not listed here don't read this variable. Where Cube reads it, any
+value other than `true` or `false` fails the connection. For the setup steps for
+the data sources in the first item, see [Using SSL connections to a data
+source][ref-recipe-ssl]. For the others, see the [data source's
+page][ref-config-db].
 
 | Possible values | Default                                |
 | --------------- | -------------------------------------- |
@@ -1022,7 +1037,10 @@ documentation][nodejs-docs-tls-options].
 | ------------------------------------------------- | ------- |
 | A PEM certificate bundle, or a path to one        | None    |
 
-Cube reads it only while TLS is on (see [`CUBEJS_DB_SSL`](#cubejs_db_ssl)).
+It takes effect only when
+[`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
+`true`, for the data sources in the first item under
+[`CUBEJS_DB_SSL`](#cubejs_db_ssl).
 
 ### `CUBEJS_DB_SSL_CERT`
 
@@ -1043,17 +1061,18 @@ documentation][nodejs-docs-tls-options].
 
 | Possible values                         | Default |
 | --------------------------------------- | ------- |
-| A PEM private key, or a path to one     | None    |
+| A PEM private key, or a path to one (see [Limitations](#limitations) for the accepted formats) | None    |
 
 ### `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`
 
 If `true`, Cube verifies the data source's certificate against
-[`CUBEJS_DB_SSL_CA`](#cubejs_db_ssl_ca), or against the system's CA
-certificates when that's unset, and refuses the connection if it doesn't
+[`CUBEJS_DB_SSL_CA`](#cubejs_db_ssl_ca), or against the CA certificates that
+Node.js trusts when that's unset, and refuses the connection if it doesn't
 verify. Setting it to `true` also turns TLS on for the data sources that use the
 `CUBEJS_DB_SSL_*` variables, listed under [`CUBEJS_DB_SSL`](#cubejs_db_ssl).
-ClickHouse, Druid, Dremio, Pinot, Materialize and Microsoft SQL Server don't
-read it.
+It doesn't turn on TLS or verification for ClickHouse, Druid, Dremio, Pinot,
+Materialize, Microsoft SQL Server or Vertica. To verify Vertica's certificate,
+set [`V_TLS_MODE`][ref-ds-vertica-ssl] to `verify-ca` or `verify-full`.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1061,9 +1080,9 @@ read it.
 
 ### `CUBEJS_DB_SSL_SERVERNAME`
 
-The server name to use for SNI (Server Name Indication) when establishing the
-TLS connection. For more information, check the `options.servername` property
-for TLS Secure Contexts [in the Node.js documentation][nodejs-docs-tls-options].
+Leave this variable unset: while TLS is on, it fails the connection to most data
+sources (see [Limitations](#limitations)). It's meant to set the server name for
+SNI (Server Name Indication).
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -1420,7 +1439,9 @@ These variables configure [IAM authentication][ref-ds-redshift-iam] for the
 [Amazon Redshift][ref-ds-redshift] data source. Cube uses it when
 [`CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`](#cubejs_db_redshift_cluster_identifier)
 or [`CUBEJS_DB_REDSHIFT_WORKGROUP_NAME`](#cubejs_db_redshift_workgroup_name) is
-set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't.
+set and [`CUBEJS_DB_PASS`](#cubejs_db_pass) isn't. It also requires
+[`CUBEJS_DB_NAME`](#cubejs_db_name) and
+[`CUBEJS_DB_REDSHIFT_AWS_REGION`](#cubejs_db_redshift_aws_region).
 
 ### `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN`
 
@@ -1462,7 +1483,8 @@ The identifier of a provisioned Redshift cluster. Set it, and leave
 
 The name of a Redshift Serverless workgroup. Set it instead of
 `CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER`, and leave `CUBEJS_DB_PASS` unset, to
-connect with IAM authentication.
+connect with IAM authentication. If you set both and leave `CUBEJS_DB_PASS`
+unset, the connection fails.
 
 | Possible values         | Default |
 | ----------------------- | ------- |
@@ -1783,7 +1805,8 @@ pre-aggregation takes precedence over both.
 
 ## Hive
 
-These variables configure the [Hive][ref-ds-hive] data source.
+These variables configure the [Hive][ref-ds-hive] data source. Its driver is
+deprecated and will be removed in a future release.
 
 ### `CUBEJS_DB_HIVE_CDH_VER`
 
@@ -4482,6 +4505,14 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
   `Bag Attributes` headers.
 - Cube reads a `CUBEJS_DB_SSL_*` value as a file path only when it includes a
   directory. Write `./ca.pem`, not `ca.pem`.
+- While [`CUBEJS_DB_SSL`](#cubejs_db_ssl) or
+  [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](#cubejs_db_ssl_reject_unauthorized) is
+  `true`, any value in [`CUBEJS_DB_SSL_SERVERNAME`](#cubejs_db_ssl_servername)
+  fails the connection with `is not a valid SSL servername`. Microsoft SQL
+  Server, ClickHouse, Druid and Dremio ignore the value.
+- Pinot, Materialize and Vertica don't use the `CUBEJS_DB_SSL_*` certificates and
+  key, but an invalid one still fails the connection while `CUBEJS_DB_SSL` or
+  `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. Leave them unset.
 - The SQL API takes its defaults in development mode only with
   `CUBEJS_DEV_MODE=true`:
   - With `CUBEJS_DEV_MODE=true` and the [`dev_server`][ref-config-dev-server]
@@ -4625,6 +4656,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-ds-redshift]: /admin/connect-to-data/data-sources/aws-redshift
 [ref-ds-redshift-iam]: /admin/connect-to-data/data-sources/aws-redshift#iam-authentication
 [ref-ds-snowflake]: /admin/connect-to-data/data-sources/snowflake
+[ref-ds-vertica-ssl]: /admin/connect-to-data/data-sources/vertica#ssl
 [ref-env-vars-cloud]: /admin#cube-cloud
 [ref-env-vars-core]: /admin#set-environment-variables-in-cube-core
 [ref-environments]: /admin/deployment/environments
@@ -4654,6 +4686,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-query-history]: /admin/monitoring/query-history
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-queue-concurrency]: /docs/pre-aggregations/cube-store-cache-and-queue#how-many-queries-run-on-a-data-source-at-once
+[ref-recipe-ssl]: /recipes/configuration/using-ssl-connections-to-data-source
 [ref-ref-cubesql]: /api-reference/data/sql-query
 [ref-refresh-groups]: /docs/pre-aggregations/refresh-groups
 [ref-refresh-groups-latest]: /docs/pre-aggregations/refresh-groups#when-queries-read-the-latest-tables
