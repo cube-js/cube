@@ -13,6 +13,7 @@ use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
 use datafusion::arrow::array::StringArray;
 use futures::StreamExt;
+use iceberg::spec::Transform;
 use pretty_assertions::assert_eq;
 use std::fmt::Write;
 use std::future::Future;
@@ -83,6 +84,36 @@ async fn dropped_results_free_memory() {
         }
         let sql = "SELECT text FROM lake.db.wide";
         assert_eq!(query(&client, sql).await.len(), 10_000);
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn partitions_count_towards_the_memory_limit() {
+    // Each takes 512 bytes, however many files it has.
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 4 << 10;
+    with_service("iceberg_partition_memory", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        for (table, partitions, appends) in [("few", 4, 3), ("many", 12, 1)] {
+            let columns = vec![("id", long()), ("n", long())];
+            let by_id = Some(("id", Transform::Identity));
+            lake.create_table(table, columns, by_id).await;
+            for _ in 0..appends {
+                let rows = vec![longs(0..partitions), longs(0..partitions)];
+                lake.append(table, rows).await;
+            }
+        }
+        let sql = "SELECT file_count FROM lake.db.\"few$partitions\"";
+        assert_eq!(query(&service, sql).await, rows(&[3, 3, 3, 3]));
+        let sql = "SELECT file_count FROM lake.db.\"many$partitions\"";
+        let message = query_error(&service, sql).await;
+        assert!(
+            message.contains("partitions of an iceberg table"),
+            "{}",
+            message
+        );
         Ok(())
     })
     .await;
