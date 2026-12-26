@@ -1,0 +1,90 @@
+name: Release patch version
+
+# Runs lerna-publish.sh on master: bumps the patch version, pushes the commit and the tag, and
+# creates the GitHub release. The tag then starts publish.yml, which does the actual publishing.
+#
+# Only repository admins can release. GitHub lets everyone with write access dispatch a workflow,
+# so there are two gates:
+#   - the first step fails unless the person who started this run (or re-run) is an admin;
+#   - RELEASE_GH_TOKEN is a secret of the `release` environment, whose deployment branches are
+#     limited to master, so a copy of this file edited on another branch can't read it.
+#
+# RELEASE_GH_TOKEN needs write access to the contents of this repository and must be allowed to
+# push to master. GITHUB_TOKEN can't replace it: tags it pushes don't start other workflows.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-patch
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Release patch version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    environment: release
+    env:
+      CUBESTORE_SKIP_POST_INSTALL: true
+      # Versioning needs no built dependencies, so don't run their install scripts next to the token
+      YARN_ENABLE_SCRIPTS: false
+    steps:
+      # A step and not a job of its own: "Re-run failed jobs" would skip a job that already passed.
+      # triggering_actor is who started this attempt, actor is always who started the first one.
+      - name: Check that the release is started by an admin from master
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          RELEASER: ${{ github.triggering_actor }}
+          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_GH_TOKEN != '' }}
+        run: |
+          PERMISSION=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$RELEASER/permission" --jq .permission)
+          if [ "$PERMISSION" != "admin" ]; then
+            echo "::error::Only repository admins can release, $RELEASER has '$PERMISSION' access"
+            exit 1
+          fi
+          if [ "$GITHUB_REF" != "refs/heads/master" ]; then
+            echo "::error::Run this workflow from master, not from $GITHUB_REF"
+            exit 1
+          fi
+          if [ "$HAS_RELEASE_TOKEN" != "true" ]; then
+            echo "::error::RELEASE_GH_TOKEN is not set in the release environment"
+            exit 1
+          fi
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          # The branch and not the commit of the run: lerna refuses a detached HEAD, and master
+          # could have moved while the run was queued
+          ref: master
+          # lerna builds the changelog from the commits since the last tag
+          fetch-depth: 0
+          token: ${{ secrets.RELEASE_GH_TOKEN }}
+      - name: Install Node.js 24.x
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24.x
+      - name: Yarn install
+        run: yarn install --immutable
+      # The version hook of rust/cubestore updates Cargo.lock with the toolchain pinned there
+      - name: Install Rust
+        working-directory: rust/cubestore
+        run: rustup toolchain install
+      - name: Release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+          # Yarn defaults to immutable installs on CI, but the bump has to update yarn.lock.
+          # lerna-publish.sh has its own check for unexpected changes.
+          YARN_ENABLE_IMMUTABLE_INSTALLS: false
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          ./lerna-publish.sh patch --yes
+      - name: Write summary
+        env:
+          RELEASER: ${{ github.triggering_actor }}
+        run: |
+          TAG="v$(jq -r .version lerna.json)"
+          echo "Released [$TAG]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$TAG), started by $RELEASER" >> "$GITHUB_STEP_SUMMARY"

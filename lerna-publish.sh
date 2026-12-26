@@ -35,8 +35,11 @@ fi
 
 # GH_TOKEN, for the release step's --create-release=github. Sourced after the
 # argument checks so that --help works on a checkout that has no .gh-token yet
-# - the file is gitignored, so a fresh clone never has one.
-. .gh-token
+# - the file is gitignored, so a fresh clone never has one. CI has no such file
+# and passes GH_TOKEN in the environment instead.
+if [ -f .gh-token ] || [ -z "${GH_TOKEN:-}" ]; then
+  . .gh-token
+fi
 
 # Cleanup below discards staged as well as unstaged changes to tracked files.
 # Refuse to start if the tree already carries any, so that cleanup can only ever
