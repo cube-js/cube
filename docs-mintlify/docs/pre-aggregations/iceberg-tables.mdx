@@ -81,9 +81,7 @@ Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
-`s3.endpoint`, or that its catalog sends. It has to list the host of an endpoint for
-Google Cloud Storage or Azure that isn't one of Google or Azure itself, even if it has
-`*`, because the host gets an access token.
+`s3.endpoint`, or that its catalog sends.
 
 ## Query tables
 

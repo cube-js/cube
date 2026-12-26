@@ -3057,8 +3057,9 @@ after reconnecting. See also
 ### `CUBESTORE_EVENT_LOOP_WORKER_THREADS`
 
 The number of threads that run Cube Store's work in the main process and in
-each select worker. Lower it to keep Cube Store within a CPU limit you give
-its container.
+each select worker. Queries over Iceberg tables run on threads of their own, set with
+[`CUBESTORE_ICEBERG_TARGET_PARTITIONS`](#cubestore_iceberg_target_partitions). To keep
+Cube Store within a CPU limit you give its container, lower both.
 
 | Possible values    | Default                                         |
 | ------------------ | ----------------------------------------------- |
@@ -3087,7 +3088,8 @@ the router; workers ignore it.
 
 ### `CUBESTORE_MAIN_STACK_SIZE`
 
-The stack size, in bytes, of each thread of the main Cube Store process. This
+The stack size, in bytes, of each thread of the main Cube Store process, except the
+threads that run queries over Iceberg tables, whose stack is always 8 MiB. This
 stack holds the query nesting that
 [`CUBESTORE_SQL_PARSER_RECURSION_LIMIT`](#cubestore_sql_parser_recursion_limit)
 and [`CUBESTORE_MAX_QUERY_PLAN_DEPTH`](#cubestore_max_query_plan_depth) allow,
@@ -3756,9 +3758,10 @@ The hosts that `http://` and `https://` locations in
 [Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
-AWS Glue, Amazon S3 and Google Cloud Storage. `*` doesn't allow other endpoints for
-Google Cloud Storage and Azure, because they get an access token: list their hosts. An
-entry can be:
+AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
+Cloud Storage and Azure can only be on Google's and Azure's own hosts, such as
+`storage.googleapis.com` and `myaccount.dfs.core.windows.net`, because the host gets an
+access token. To use any other host, add it to the list. An entry can be:
 
 - `*` on its own allows every host, except those that
   [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
@@ -3815,7 +3818,8 @@ The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
 Cube Store can't check what the host of an Iceberg storage endpoint or an
 AWS Glue endpoint resolves or redirects to. List the host of each such endpoint in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
-source sets the endpoint or its catalog sends it: `*` is not enough.
+source sets the endpoint or its catalog sends it. `*` is not enough, except for
+Google's and Azure's own hosts.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -4345,8 +4349,9 @@ Raise the limit that the query reached, or make the query read or return less.
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
 The directory for the data that Iceberg queries move to disk. Use a fast local
-disk. Cube Store creates a subdirectory there, and empties it when it runs the
-first Iceberg query after a restart.
+disk. Cube Store creates a subdirectory there each time it starts. When it runs the
+first Iceberg query after a restart, it removes the subdirectories of processes that no
+longer run.
 
 | Possible values | Default                                      |
 | --------------- | -------------------------------------------- |

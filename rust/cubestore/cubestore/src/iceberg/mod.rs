@@ -6,6 +6,7 @@ pub mod catalog;
 pub mod config;
 mod output;
 mod schema;
+mod spill_dir;
 mod storage;
 mod table;
 
@@ -14,6 +15,7 @@ use crate::config::ConfigObj;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::QueryCatalog;
+use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
@@ -48,7 +50,6 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{mpsc, OnceCell};
@@ -108,6 +109,7 @@ crate::di_service!(IcebergServiceImpl, [IcebergService]);
 struct Engine {
     catalogs: IcebergCatalogs,
     runtime_env: Arc<RuntimeEnv>,
+    _spill_dir: SpillDir,
     runtime: QueryRuntime,
     target_partitions: usize,
 }
@@ -156,18 +158,15 @@ impl Drop for QueryRuntime {
 impl Engine {
     fn new(config: &dyn ConfigObj) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
-        let spill_dir = prepare_spill_dir(
-            &settings
-                .spill_dir
-                .clone()
-                .unwrap_or_else(|| config.data_dir().join("iceberg-spill")),
-            config.server_name(),
-        )?;
+        let spill_dir = match &settings.spill_dir {
+            Some(dir) => SpillDir::create(dir)?,
+            None => SpillDir::create(&config.data_dir().join("iceberg-spill"))?,
+        };
         let memory_pool =
             TrackConsumersPool::new(FairSpillPool::new(settings.memory_limit), TOP_CONSUMERS);
         let runtime_env = RuntimeEnvBuilder::new()
             .with_memory_pool(Arc::new(memory_pool))
-            .with_temp_file_path(spill_dir)
+            .with_temp_file_path(&spill_dir.path)
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
         let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
@@ -184,6 +183,7 @@ impl Engine {
         Ok(Self {
             catalogs,
             runtime_env,
+            _spill_dir: spill_dir,
             runtime,
             target_partitions: settings.target_partitions.max(1),
         })
@@ -209,17 +209,6 @@ impl Engine {
         state.mark_start_execution();
         state
     }
-}
-
-/// Makes the directory for this node's spill files and clears what a crash left there.
-fn prepare_spill_dir(base: &Path, server_name: &str) -> Result<PathBuf, CubeError> {
-    let server_name = server_name.replace(|c: char| !c.is_ascii_alphanumeric(), "_");
-    let dir = base.join(format!("cubestore-iceberg-{}", server_name));
-    if dir.exists() {
-        std::fs::remove_dir_all(&dir)?;
-    }
-    std::fs::create_dir_all(&dir)?;
-    Ok(dir)
 }
 
 fn host_filter(config: &dyn ConfigObj) -> Result<LocationHostFilter, CubeError> {
