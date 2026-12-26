@@ -2,11 +2,14 @@
 
 use super::lake::Lake;
 use super::tests::{create_orders, query, query_error, string, TestResult};
-use crate::BasicSqlClient;
+use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl};
 use cubestore::sql::SqlService;
+use cubestore::table::{Row, TableValue};
+use cubestore::CubeError;
 use datafusion::arrow::array::StringArray;
 use pretty_assertions::assert_eq;
+use std::fmt::Write;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
@@ -73,4 +76,66 @@ async fn dropped_results_free_memory() {
         Ok(())
     })
     .await;
+}
+
+const SORT: &str = "SELECT text FROM foo.wide ORDER BY text";
+
+/// Sorts 40 MB of rows of a Cube Store table with a memory limit.
+async fn sort_with_limit(
+    name: &str,
+    limit: usize,
+    sql: &'static str,
+    check: fn(Result<Vec<Row>, CubeError>),
+) {
+    const ROWS: usize = 200_000;
+    let limit = |c: &mut ConfigObjImpl| c.query_memory_limit = Some(limit);
+    with_service(name, limit, |service| async move {
+        let service = client(&service);
+        let dir = tempfile::tempdir()?;
+        let mut csv = "id,text\n".to_string();
+        for n in 0..ROWS {
+            writeln!(csv, "{},{:0>200}", n, n * 7919 % ROWS).unwrap();
+        }
+        let file = dir.path().join("wide.csv");
+        std::fs::write(&file, csv)?;
+        query(&service, "CREATE SCHEMA foo").await;
+        let create = format!(
+            "CREATE TABLE foo.wide (id int, text text) LOCATION '{}'",
+            file.display()
+        );
+        query(&service, &create).await;
+        let sorted = service.exec_query(sql).await;
+        check(sorted.map(|rows| rows.get_rows().clone()));
+        Ok(())
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn sorts_of_cube_store_tables_spill() {
+    sort_with_limit("query_memory_limit_spill", 30 << 20, SORT, |sorted| {
+        let sorted = sorted.unwrap();
+        assert_eq!(sorted.len(), 200_000);
+        for n in [0, 1, 199_999] {
+            let expected = TableValue::String(format!("{:0>200}", n));
+            assert_eq!(sorted[n], Row::new(vec![expected]));
+        }
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn queries_of_cube_store_tables_fail_at_the_limit() {
+    // The first query sorts when it merges the partitions, the second one in every partition.
+    for sql in [SORT, "SELECT text FROM foo.wide ORDER BY text LIMIT 100000"] {
+        sort_with_limit("query_memory_limit_fail", 1 << 20, sql, |sorted| {
+            let message = sorted.unwrap_err().message;
+            assert!(
+                message.contains("CUBESTORE_QUERY_MEMORY_LIMIT"),
+                "{}",
+                message
+            );
+        })
+        .await;
+    }
 }

@@ -2372,7 +2372,7 @@ pub fn batches_to_dataframe(batches: Vec<RecordBatch>) -> Result<DataFrame, Cube
                         } else {
                             let nanos = a.value(i).checked_mul(1000).ok_or_else(|| {
                                 CubeError::user(format!(
-                                    "Column '{}' has a time outside of 1677-09-21 to 2262-04-11, which this result format can't hold. Cast it to VARCHAR, or request the result in the Arrow format.",
+                                    "Column '{}' has a time outside of 1677-09-21 to 2262-04-11, which this result format can't hold. Cast it to VARCHAR.",
                                     batch.schema_ref().field(column_index).name()
                                 ))
                             })?;
