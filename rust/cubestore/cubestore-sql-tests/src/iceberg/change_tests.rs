@@ -249,6 +249,21 @@ pub async fn iceberg_merge(service: Box<dyn SqlClient>) -> TestResult {
             assert!(message.contains(error), "{}: {}", sql, message);
         }
     }
+
+    // The two copies of a row can be found in different partitions, where each is written.
+    let lake = Lake::connect(service).await;
+    let create = "CREATE TABLE lake.db.moved (id bigint, part bigint) PARTITION BY (part)";
+    service.exec_query(create).await?;
+    query(service, "INSERT INTO lake.db.moved VALUES (1, 0)").await;
+    let stored = lake.stored_files("moved");
+    for part in 2..8 {
+        let sql = format!("MERGE INTO lake.db.moved t USING (VALUES (1, 1), (1, {})) s (id, part) ON t.id = s.id WHEN MATCHED THEN UPDATE SET part = s.part", part);
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("more than one source row"), "{}", message);
+    }
+    assert_eq!(lake.stored_files("moved"), stored);
+    let sql = "SELECT id, part FROM lake.db.moved";
+    assert_eq!(query(service, sql).await, rows(&[(1, 0)]));
     Ok(())
 }
 
@@ -328,6 +343,24 @@ pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResu
         assert_eq!(lake.stored_files("orders"), stored);
         assert_eq!(lake.snapshot("orders").await, snapshot);
     }
+
+    // Each of these would leave one row if it ran after the other one, so they can't remove both.
+    let lake = Lake::connect(service).await;
+    service
+        .exec_query("CREATE TABLE lake.db.pair (id bigint) PARTITION BY (id)")
+        .await?;
+    query(service, "INSERT INTO lake.db.pair VALUES (1), (2)").await;
+    lake.server.delay_commits(Duration::from_millis(500));
+    let delete = |id| {
+        format!(
+            "DELETE FROM lake.db.pair WHERE id = {} AND (SELECT count(*) FROM lake.db.pair) > 1",
+            id
+        )
+    };
+    let (first, second) = (delete(1), delete(2));
+    tokio::join!(query(service, &first), query(service, &second));
+    let sql = "SELECT count(*) FROM lake.db.pair";
+    assert_eq!(query(service, sql).await, rows(&[1]));
 
     // A table can leave alone what others add in the meantime.
     let lake = Lake::connect(service).await;

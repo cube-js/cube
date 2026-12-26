@@ -10,7 +10,7 @@ pub use exec::{ChangeWriteExec, WrittenChanges};
 pub use rewrite::{changed_table, TARGET};
 
 use crate::iceberg::changes::deletes::{write_deletes, Deletes};
-use crate::iceberg::changes::exec::IS_WRITTEN_COLUMN;
+use crate::iceberg::changes::exec::{IS_WRITTEN_COLUMN, MATCHED_TWICE};
 use crate::iceberg::changes::rewrite::{rewrite, Action, ChangeKind, RowChanges, LEADING_COLUMNS};
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::table::IcebergTable;
@@ -193,6 +193,9 @@ impl Change {
         let table = self.target.table();
         let data_files = read_data_files(table, &changes.data_files)?;
         written.extend(data_files.iter().map(|f| f.file_path().to_string()));
+        if changes.has_repeated {
+            return Err(Error::new(ErrorKind::DataInvalid, MATCHED_TWICE).into());
+        }
         let Deletes {
             removed_data_files,
             removed_delete_files,
@@ -211,7 +214,12 @@ impl Change {
             .remove_delete_files(removed_delete_files)
             .add_delete_files(added, changed_data_files);
         if self.is_serializable()? {
-            change = change.read_rows(self.read_rows());
+            change = if self.reads_all_rows {
+                change.reads_table()
+            } else {
+                let rows = self.target.scanned_rows();
+                change.read_rows(rows.unwrap_or(Predicate::AlwaysTrue))
+            };
             if moves_rows {
                 change = change.moves_rows();
             }
@@ -221,13 +229,6 @@ impl Change {
         }
         change.commit(self.target.catalog().as_ref()).await?;
         Ok(())
-    }
-
-    fn read_rows(&self) -> Predicate {
-        if self.reads_all_rows {
-            return Predicate::AlwaysTrue;
-        }
-        self.target.scanned_rows().unwrap_or(Predicate::AlwaysTrue)
     }
 
     /// Whether rows that others add in the meantime matter, by the settings of the table.

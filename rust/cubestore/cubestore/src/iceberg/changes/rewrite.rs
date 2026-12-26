@@ -87,7 +87,10 @@ pub fn rewrite(
         _ => return Err(CubeError::internal("Not a change of rows".to_string())),
     };
     if !target.is_renamed {
-        qualify(&mut statement, &target)?;
+        qualify(&mut statement, &target.name, &target.alias)?;
+    }
+    if let Some((name, alias)) = wrapped_source(&statement) {
+        qualify(&mut statement, &name, &alias)?;
     }
     match statement {
         Statement::Delete(delete) => rewrite_delete(delete, &target),
@@ -183,16 +186,36 @@ fn is_end_of(parts: &[&Ident], name: &ObjectName) -> bool {
             .all(|(part, of)| of.as_ident().is_some_and(|of| of.value == part.value))
 }
 
-/// Columns can be named with the whole name of the table, which isn't there anymore.
-fn qualify(statement: &mut Statement, target: &Target) -> Result<()> {
+/// The source of a `MERGE`, if it doesn't have an alias and gets lost in a subquery.
+fn wrapped_source(statement: &Statement) -> Option<(ObjectName, Ident)> {
+    let Statement::Merge(merge) = statement else {
+        return None;
+    };
+    let mut kinds = merge.clauses.iter().map(|clause| &clause.clause_kind);
+    if !kinds.any(|kind| *kind == MergeClauseKind::NotMatchedBySource) {
+        return None;
+    }
+    match &merge.source {
+        TableFactor::Table {
+            name, alias: None, ..
+        } => {
+            let last = name.0.last()?.as_ident()?;
+            Some((name.clone(), last.clone()))
+        }
+        _ => None,
+    }
+}
+
+/// Columns can be named with the whole name of a table, which isn't there anymore.
+fn qualify(statement: &mut Statement, name: &ObjectName, alias: &Ident) -> Result<()> {
     let mut found = false;
     let _ = visit_expressions_mut(statement, |expr| {
         if let Expr::CompoundIdentifier(parts) = expr {
-            let lengths = (2..=target.name.0.len()).rev();
+            let lengths = (2..=name.0.len()).rev();
             for length in lengths.filter(|n| *n < parts.len()) {
                 let table = parts[..length].iter().collect::<Vec<_>>();
-                if is_end_of(&table, &target.name) {
-                    parts.splice(..length, [target.alias.clone()]);
+                if is_end_of(&table, name) {
+                    parts.splice(..length, [alias.clone()]);
                     found = true;
                     break;
                 }
@@ -201,10 +224,10 @@ fn qualify(statement: &mut Statement, target: &Target) -> Result<()> {
         ControlFlow::<()>::Continue(())
     });
     // The short name could stand for a table of the same name in another place.
-    let has_other = visit_relations(statement, |name| {
-        let last = name.0.last().and_then(|part| part.as_ident());
-        let is_same_name = last.is_some_and(|last| last.value == target.alias.value);
-        if is_same_name && *name != target.name {
+    let has_other = visit_relations(statement, |other| {
+        let last = other.0.last().and_then(|part| part.as_ident());
+        let is_same_name = last.is_some_and(|last| last.value == alias.value);
+        if is_same_name && other != name {
             ControlFlow::Break(())
         } else {
             ControlFlow::Continue(())
@@ -213,7 +236,7 @@ fn qualify(statement: &mut Statement, target: &Target) -> Result<()> {
     if found && has_other.is_break() {
         return Err(CubeError::user(format!(
             "The statement has another table with the name {}. Give '{}' an alias",
-            target.alias, target.name
+            alias, name
         )));
     }
     Ok(())
@@ -741,6 +764,13 @@ mod tests {
         let query = by_source.unwrap().query.to_string();
         let expected = r#"LEFT OUTER JOIN (SELECT *, true AS "(source)" FROM lake.db.s) AS s"#;
         assert!(query.contains(expected), "{}", query);
+
+        let named = try_rewrite(
+            "MERGE INTO lake.db.orders t USING lake.db.s ON t.id = lake.db.s.id
+             WHEN NOT MATCHED BY SOURCE THEN DELETE",
+        );
+        let query = named.unwrap().query.to_string();
+        assert!(query.contains("AS s ON t.id = s.id"), "{}", query);
     }
 
     #[test]

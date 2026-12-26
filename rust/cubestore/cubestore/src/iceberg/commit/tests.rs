@@ -6,8 +6,10 @@ use iceberg::spec::{
     DataFileBuilder, Datum, Literal, NestedField, PrimitiveType, Schema, Struct, Transform, Type,
     UnboundPartitionField, UnboundPartitionSpec,
 };
+use iceberg::transaction::{ApplyTransactionAction, Transaction};
 use iceberg::{CatalogBuilder, Namespace, NamespaceIdent, TableCreation, TableIdent};
 use pretty_assertions::assert_eq;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// What happens to a commit on its way to the catalog.
@@ -19,6 +21,8 @@ enum Trouble {
     LostAnswer,
     /// The answer is lost, and the request is repeated on the way.
     LateConflict,
+    /// As before, and then the catalog can't be reached.
+    LateConflictAndDown,
     /// The request is lost.
     LostRequest,
 }
@@ -27,6 +31,7 @@ enum Trouble {
 struct TestCatalog {
     inner: Arc<dyn Catalog>,
     troubles: Mutex<Vec<Trouble>>,
+    is_down: AtomicBool,
 }
 
 impl TestCatalog {
@@ -44,6 +49,7 @@ impl TestCatalog {
         Self {
             inner,
             troubles: Mutex::new(Vec::new()),
+            is_down: AtomicBool::new(false),
         }
     }
 
@@ -108,6 +114,9 @@ impl TestCatalog {
 #[async_trait]
 impl Catalog for TestCatalog {
     async fn load_table(&self, table: &TableIdent) -> iceberg::Result<Table> {
+        if self.is_down.load(Ordering::Relaxed) {
+            return Err(Error::new(ErrorKind::Unexpected, "connection refused"));
+        }
         self.inner.load_table(table).await
     }
 
@@ -124,8 +133,10 @@ impl Catalog for TestCatalog {
                 self.inner.update_table(commit).await?;
                 Err(lost)
             }
-            Some(Trouble::LateConflict) => {
+            Some(trouble @ (Trouble::LateConflict | Trouble::LateConflictAndDown)) => {
                 self.inner.update_table(commit).await?;
+                let is_down = matches!(trouble, Trouble::LateConflictAndDown);
+                self.is_down.store(is_down, Ordering::Relaxed);
                 let conflict = Error::new(ErrorKind::CatalogCommitConflicts, "conflict");
                 Err(conflict.with_retryable(true))
             }
@@ -594,6 +605,52 @@ async fn lost_answers_are_looked_up() {
     let error = replace(base, &data("a", 0), data("a2", 0)).commit(&catalog);
     let error = error.await.unwrap_err();
     assert!(matches!(error, CommitError::Unknown(_)), "{:?}", error);
+}
+
+#[tokio::test]
+async fn late_conflicts_keep_the_files_of_the_commit() {
+    for retries in ["0", "1"] {
+        let catalog = TestCatalog::new().await;
+        let table = catalog.create(FormatVersion::V2).await;
+        let transaction = Transaction::new(&table);
+        let set = transaction.update_table_properties();
+        let set = set.set("commit.retry.num-retries".to_string(), retries.to_string());
+        let transaction = set.apply(transaction).unwrap();
+        transaction.commit(catalog.inner.as_ref()).await.unwrap();
+        let add =
+            |base, path| TableChange::new(base, Operation::Append).add_data_files([data(path, 0)]);
+
+        catalog.make_trouble([Trouble::LateConflict]);
+        let change = add(catalog.table().await, "a");
+        let table = change.commit(&catalog).await.unwrap();
+        assert_eq!(files(&table).await, named(&[("a", 1)]));
+
+        catalog.make_trouble([Trouble::LateConflictAndDown]);
+        let result = add(table, "b").commit(&catalog).await;
+        assert!(matches!(result, Err(CommitError::Unknown(_))));
+        // It was committed, and can be read.
+        let table = catalog.table().await;
+        assert_eq!(files(&table).await, named(&[("a", 1), ("b", 2)]));
+    }
+}
+
+#[tokio::test]
+async fn changes_that_read_the_table_conflict_with_all_others() {
+    let catalog = TestCatalog::new().await;
+    catalog.create(FormatVersion::V2).await;
+    let base = catalog.append([data("a", 0), data("b", 1)]).await;
+    let change =
+        |base| delete(base, position_deletes("d", 1, "b", "b"), &data("b", 1)).reads_table();
+    // The same rows in another file.
+    let rewrite = replace(base.clone(), &data("a", 0), data("a2", 0)).with_data_sequence_number(1);
+    rewrite.commit(&catalog).await.unwrap();
+    let table = change(base).commit(&catalog).await.unwrap();
+
+    catalog
+        .delete(position_deletes("e", 0, "a2", "a2"), &data("a2", 0))
+        .await;
+    let reason = conflict_reason(change(table), &catalog).await;
+    assert!(reason.contains("has read"), "{}", reason);
 }
 
 #[test]

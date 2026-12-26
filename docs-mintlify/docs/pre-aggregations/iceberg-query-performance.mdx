@@ -163,11 +163,11 @@ Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries ne
 more than 120 seconds, the default. Cube Store stops a query that runs longer. The
 same limit applies to queries over pre-aggregations.
 
-Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert or a
-`CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
-jobs such as imports and compactions. Before you repeat an insert that timed out,
+Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
+rows or a `CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
+jobs such as imports and compactions. Before you repeat an insert or a change of rows that timed out,
 [check the table](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
-because its rows can be there already. Before you repeat a `CREATE TABLE ... AS` that
+because the statement can have taken effect already. Before you repeat a `CREATE TABLE ... AS` that
 timed out, check what it [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Troubleshooting

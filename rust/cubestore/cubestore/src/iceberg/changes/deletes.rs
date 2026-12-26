@@ -161,7 +161,9 @@ async fn find_files(table: &Table, positions: &Positions, has_vectors: bool) -> 
                 }
                 DataContentType::PositionDeletes => {
                     // Others stay in use, but not next to a deletion vector.
-                    if has_vectors || file.referenced_data_file().is_some() {
+                    let is_replaced = file.referenced_data_file().is_some()
+                        && file.file_format() == DataFileFormat::Parquet;
+                    if has_vectors || is_replaced {
                         older.push(file.clone());
                     }
                 }

@@ -712,6 +712,28 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
         assert_eq!(query(service, &sql).await, rows(&[200]));
         assert_eq!(query(service, &read(table)).await, expected);
     }
+
+    // Partitions that begin and end in the middle of a batch.
+    lake.create_table("many", vec![("id", long())], None).await;
+    for file in 0..8 {
+        let ids = (0..20_000).map(|n| n * 8 + file);
+        lake.append("many", vec![longs(ids)]).await;
+    }
+    let sum = 160_000i64 * 159_999 / 2;
+    for (name, partitions) in [("wide", "truncate(10000, id)"), ("hashed", "bucket(4, id)")] {
+        let sql = format!(
+            "CREATE TABLE lake.db.{} PARTITION BY ({}) AS SELECT id FROM lake.db.many",
+            name, partitions
+        );
+        service.exec_query(&sql).await?;
+        let sql = format!("UPDATE lake.db.{} SET id = id + 1", name);
+        assert_eq!(query(service, &sql).await, rows(&[160_000]));
+        let sql = format!("SELECT count(*), sum(id) FROM lake.db.{}", name);
+        assert_eq!(
+            query(service, &sql).await,
+            rows(&[(160_000, sum + 160_000)])
+        );
+    }
     Ok(())
 }
 

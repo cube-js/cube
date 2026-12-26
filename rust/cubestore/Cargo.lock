@@ -4362,7 +4362,7 @@ dependencies = [
 [[package]]
 name = "iceberg"
 version = "0.10.1"
-source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#8f7112d19e94c4199806457eca0d9e71573408dd"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4422,7 +4422,7 @@ dependencies = [
 [[package]]
 name = "iceberg-catalog-glue"
 version = "0.10.1"
-source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#8f7112d19e94c4199806457eca0d9e71573408dd"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4438,7 +4438,7 @@ dependencies = [
 [[package]]
 name = "iceberg-catalog-rest"
 version = "0.10.1"
-source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#8f7112d19e94c4199806457eca0d9e71573408dd"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4475,7 +4475,7 @@ dependencies = [
 [[package]]
 name = "iceberg-property-macro"
 version = "0.10.1"
-source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#8f7112d19e94c4199806457eca0d9e71573408dd"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4485,7 +4485,7 @@ dependencies = [
 [[package]]
 name = "iceberg-storage-opendal"
 version = "0.10.1"
-source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#8f7112d19e94c4199806457eca0d9e71573408dd"
 dependencies = [
  "anyhow",
  "async-trait",

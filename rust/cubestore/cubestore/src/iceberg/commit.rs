@@ -101,6 +101,7 @@ pub struct TableChange {
     changed_data_files: Vec<DataFile>,
     moves_rows: bool,
     read_rows: Option<Predicate>,
+    reads_table: bool,
 }
 
 impl TableChange {
@@ -117,6 +118,7 @@ impl TableChange {
             changed_data_files: Vec::new(),
             moves_rows: false,
             read_rows: None,
+            reads_table: false,
         }
     }
 
@@ -166,6 +168,12 @@ impl TableChange {
     /// The change depends on there being no other rows that match `rows`.
     pub fn read_rows(mut self, rows: Predicate) -> Self {
         self.read_rows = Some(rows);
+        self
+    }
+
+    /// The change depends on all rows of the table, in any way.
+    pub fn reads_table(mut self) -> Self {
+        self.reads_table = true;
         self
     }
 
@@ -223,6 +231,14 @@ impl TableChange {
                     continue;
                 }
             }
+            if writer.is_sent {
+                // A conflict can come from a repeated request after the first one was committed.
+                match catalog.load_table(self.base.identifier()).await {
+                    Ok(table) if writer.is_committed(&table) => return Ok(table),
+                    Ok(_) => {}
+                    Err(e) => return Err(CommitError::Unknown(e)),
+                }
+            }
             writer.discard_except(&self.base, &HashSet::new()).await;
             return match error {
                 CommitError::Failed(e) if e.kind() == ErrorKind::CatalogCommitConflicts => {
@@ -260,6 +276,7 @@ impl TableChange {
             .updates(update.updates)
             .requirements(update.requirements)
             .build();
+        writer.is_sent = true;
         let committed = catalog.update_table(commit).await.map_err(|e| {
             if e.retryable() || e.kind() == ErrorKind::CatalogCommitConflicts {
                 CommitError::Failed(e)
@@ -282,6 +299,9 @@ impl TableChange {
         }
         if !is_ancestor(base.current_snapshot_id(), now) {
             return conflict("the table doesn't go on from the snapshot that was read");
+        }
+        if self.reads_table && has_other_rows(base.current_snapshot_id(), now) {
+            return conflict("it changed rows that this one has read");
         }
         let base_sequence_number = base
             .current_snapshot()
@@ -631,6 +651,8 @@ pub struct SnapshotWriter {
     snapshot_id: i64,
     /// Every file gets another name, also those of later attempts.
     written: Vec<String>,
+    /// The catalog got the snapshot, so whether the files are in use has to be looked up.
+    is_sent: bool,
 }
 
 impl SnapshotWriter {
@@ -641,6 +663,7 @@ impl SnapshotWriter {
             commit_id: Uuid::new_v4(),
             snapshot_id: { ids }.find(is_free).unwrap_or(1),
             written: Vec::new(),
+            is_sent: false,
         }
     }
 
@@ -826,6 +849,19 @@ pub fn read_manifests(
 pub fn is_deletion_vector(file: &DataFile) -> bool {
     file.content_type() == DataContentType::PositionDeletes
         && file.file_format() == DataFileFormat::Puffin
+}
+
+/// Whether a later snapshot than the given one did more than write the same rows to other files.
+fn has_other_rows(since: Option<i64>, metadata: &TableMetadata) -> bool {
+    let mut snapshot = metadata.current_snapshot();
+    while let Some(later) = snapshot.filter(|s| Some(s.snapshot_id()) != since) {
+        if later.summary().operation != Operation::Replace {
+            return true;
+        }
+        let parent = later.parent_snapshot_id();
+        snapshot = parent.and_then(|id| metadata.snapshot_by_id(id));
+    }
+    false
 }
 
 /// Whether the current snapshot comes from the given one through commits only.

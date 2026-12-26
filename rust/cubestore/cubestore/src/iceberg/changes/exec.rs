@@ -139,6 +139,8 @@ pub struct WrittenChanges {
     pub data_files: Vec<Vec<u8>>,
     pub positions: Positions,
     pub rows: u64,
+    /// A row was changed twice, so nothing can be committed.
+    pub has_repeated: bool,
 }
 
 impl WrittenChanges {
@@ -154,9 +156,7 @@ impl WrittenChanges {
             for (path, positions) in paths.iter().zip(positions).filter_map(|(p, b)| p.zip(b)) {
                 let positions = RoaringTreemap::deserialize_from(positions)?;
                 let known = all.positions.entry(path.to_string()).or_default();
-                if !known.is_disjoint(&positions) {
-                    return Err(matched_twice());
-                }
+                all.has_repeated |= !known.is_disjoint(&positions);
                 *known |= positions;
             }
             let rows = rows.iter().flatten().map(|rows| rows.unsigned_abs());
@@ -166,12 +166,8 @@ impl WrittenChanges {
     }
 }
 
-fn matched_twice() -> DataFusionError {
-    DataFusionError::Execution(
-        "MERGE can't change a row of the iceberg table twice: it matched more than one source row"
-            .to_string(),
-    )
-}
+pub const MATCHED_TWICE: &str =
+    "MERGE can't change a row of the iceberg table twice: it matched more than one source row";
 
 struct Gathered {
     positions: Positions,
@@ -236,7 +232,7 @@ impl Gathered {
                 DataFusionError::Internal(format!("Position {} in {}", position, path))
             })?;
             if !known.insert(position) {
-                return Err(matched_twice());
+                return Err(DataFusionError::Execution(MATCHED_TWICE.to_string()));
             }
         }
         Ok(())
@@ -453,8 +449,8 @@ mod tests {
         );
 
         let twice = result(Vec::new(), positions("a", &[2]), Some(1)).unwrap();
-        let error = WrittenChanges::gather(&[results[2].clone(), twice]);
-        let error = error.err().unwrap().to_string();
-        assert!(error.contains("more than one source row"), "{}", error);
+        assert!(!all.has_repeated);
+        let all = WrittenChanges::gather(&[results[2].clone(), twice]).unwrap();
+        assert!(all.has_repeated);
     }
 }

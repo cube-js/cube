@@ -243,28 +243,32 @@ lacks, use `WHEN NOT MATCHED BY SOURCE`. If a statement would change a row of th
 twice, because several rows of the batch match it, it fails and changes nothing. Leave one
 row per key in the batch, for example with `row_number()` in a subquery after `USING`.
 
-`UPDATE ... FROM` and `DELETE ... USING` aren't available. Use `MERGE` or a subquery
-instead.
-
 ### When others write to the table
 
 You can change a table while other statements or engines write to it. If one of them changed
 the same rows first, or added rows that the statement would have to change too, Cube Store
-runs the statement again on the latest rows, up to five times. After that, it returns an
+runs the statement again on the latest rows, up to four times. After that, it returns an
 error and changes nothing, so you can repeat the statement. Like inserts, changes stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout].
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout]. A change that ran out of time or got
+no answer from the catalog can still have been made, so check the table before you repeat
+it. Otherwise, a statement such as `SET amount = amount * 1.2` can apply twice.
 
-If many other writers add rows that don't matter for the statement, let it ignore them: set the
+If a statement runs again too often because others keep adding rows, let it ignore them: set the
 [table property][link-properties] `write.delete.isolation-level`,
-`write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. For a new table,
-you can do this in the `WITH` of `CREATE TABLE`.
+`write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. The statement
+then ignores every row that others add while it runs, including rows that match its
+condition. For a new table, set the property in the `WITH` of `CREATE TABLE`. For an existing
+table in a REST or Glue catalog, set it with another engine. You can't set it for an existing
+table in the built-in catalog.
 
 ### How changes are stored
 
 Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
 lists the old rows, or a deletion vector in tables of format version 3, and writes the new
 versions of the rows to new data files. This makes changes fast, also in large files, but
-queries have to read the delete files too. Cube Store ignores the table properties
+queries have to read the delete files too. If queries get slower after many changes to a table
+in a REST or Glue catalog, compact it with another engine, such as Spark. You can't compact
+tables of the built-in catalog. Cube Store ignores the table properties
 `write.delete.mode`, `write.update.mode` and `write.merge.mode`. A data file that has no
 rows left is removed from the table.
 
@@ -280,7 +284,8 @@ WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.m
 
 Take the address of the file from the catalog that has the table. In AWS Glue,
 it's the `metadata_location` parameter of the table. With an older metadata file, the
-table lacks the rows added after it. If the metastore was erased, see
+table lacks the rows added after it, and has the rows deleted or updated after it as they
+were before. If the metastore was erased, see
 [Tables of the built-in catalog are gone](#tables-of-the-built-in-catalog-are-gone).
 
 Don't write to such a table through two catalogs: neither of them sees the
@@ -318,14 +323,14 @@ built-in catalog. They are also gone if Cube Store starts without its local data
 directory and can't restore the metastore from
 [persistent storage](/cube-core/running-in-production#persistent-storage), for example
 because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
-created after the state it restores. Older tables stay, but lack the rows inserted
-after that state. Neither statement deletes the files of the tables.
+created after the state it restores. Older tables stay, but go back to the rows they
+had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
 tables fail. Drop them again without `PURGE`.
 
-If a table is still there but lacks rows, start at step 3, and drop the table without
+If a table is still there but lacks rows or has old ones, start at step 3, and drop the table without
 `PURGE` before step 4. To get a table back:
 
 1. [Create the source](#connect-a-catalog) again with the same `warehouse`.
@@ -346,14 +351,17 @@ If a table is still there but lacks rows, start at step 3, and drop the table wi
    it without `PURGE` and add it from another file. Try the other files with the same
    number first, then those with the next lower number.
 
-The file with the highest number isn't always the right one. An insert that failed, or
-that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
-behind, and a later insert can write another file with the same number.
+The file with the highest number isn't always the right one. A statement that failed to
+write to the table, or that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves
+its file behind, and a later one can write another file with the same number.
 
 ## Limitations
 
 - You can't change rows of tables with format version 1. Upgrade such a table to version
-  2 with the engine that manages it.
+  2 with the engine that manages it. If you add the table to the built-in catalog, upgrade
+  it first, because other engines can't change the table there.
+- `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
+  two, use `MERGE` or a subquery.
 - Files that an insert or a change of rows wrote can stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
@@ -371,7 +379,7 @@ behind, and a later insert can write another file with the same number.
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](#files-of-the-built-in-catalog).
-- A statement that adds rows to a partitioned table that Cube Store didn't create takes more
+- An `INSERT`, `UPDATE` or `MERGE` on a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
   the engine that manages the table. If you add the table to the built-in catalog, set
