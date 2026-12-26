@@ -66,8 +66,9 @@ agent fills in the name, trigger and instructions in the form, and you can keep
 asking it for changes. **Undo** reverts the agent's last edit.
 
 The **Automation agent** opens in a floating window. Dock it with **Open in the
-side panel**, or minimize it to work on the form. It's also there when you
-edit an automation, so you can ask about it or change it.
+side panel**, or minimize it to work on the form. To ask it about an
+automation you already have, or to have it make a change,
+[edit the automation as a page](/docs/explore-analyze/automations#edit-an-automation).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/84e4ff17-1683-48d1-9606-76459c6cb09b/-/format/auto/-/quality/smart/automations-agent-light.png" alt="New automation form with the Automation agent window, its Start from suggestions and its prompt" />
@@ -83,25 +84,61 @@ browser's time zone, which you can change.
 | Trigger | When to use it |
 | --- | --- |
 | **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). Viewers can't start runs (see [Access to automations](/docs/explore-analyze/automations#access-to-automations)). |
-| **Schedule** | Run at a recurring time: **Repeat on an interval**, or a **Cron expression**. |
+| **Schedule** | Run at a time you pick: [on a repeating schedule](#repeat-on-a-schedule) or [once](#run-once). |
 | **Webhook is received** | Start a run when another system sends an HTTP request to Cube. See [Connect a webhook](#connect-a-webhook). |
-| **When something happens in Cube** | Respond to something that happens in the deployment, from the groups below. |
+| **When something happens in Cube** | Start a run after an event in the deployment, such as a finished build. See [Respond to an event in Cube](#respond-to-an-event-in-cube). |
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bd703bb1-0953-4ab2-9103-e82399d3513c/-/format/auto/-/quality/smart/automations-trigger-light.png" alt="When it runs trigger picker with Schedule, Manual only, Webhook is received, and the Data model, Workspace and Administration event groups" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b76dc736-9319-4b43-8129-15fb13624692/-/format/auto/-/quality/smart/automations-trigger-dark.png" alt="When it runs trigger picker with Schedule, Manual only, Webhook is received, and the Data model, Workspace and Administration event groups" />
 </Frame>
 
-**Repeat on an interval** runs every few hours, every day, on chosen days of
-the week, or every few months, at a time you pick. A **Cron expression**
-covers any other pattern. Start from a **Preset** or type five fields: minute,
-hour, day of month, month and day of week. Both kinds run in the **Time zone**
-you choose, and **Next runs** shows the next three times, so you can check the
-schedule before you save it. Administrators can set a minimum interval and a
-limit on how many active schedules one person has in a deployment, with the
-[automation settings API](/api-reference/automation-settings/update-automation-settings).
+### Repeat on a schedule
 
-{/* TODO: screenshot — Schedule trigger with Repeat on an interval, Time zone and Next runs */}
+Use a repeating schedule for regular work, such as a report every weekday
+morning. **Repeat on an interval** runs every hour or every few hours, on the
+hour. It can also run at an hour you pick: every day, on chosen days of the
+week, or on the 1st of every month or every few months. A **Cron expression**
+covers any other pattern, such as 9:30 every day. Start from a **Preset** or
+type five fields: minute, hour, day of month, month and day of week. Both kinds
+run in the time zone you choose. For a new automation, **Next runs** shows the next three times, so
+you can check the schedule before you save it. Administrators can
+[limit schedules](#set-run-limits).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c6f2b4c5-0f76-4ef9-9494-a5b0cd6f1bbd/-/format/auto/-/quality/smart/automations-interval-light.png" alt="Schedule trigger set to Repeat on an interval, with the days, the time, the time zone and the next runs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b36153d2-7209-4472-abc4-26e5ba06a4f2/-/format/auto/-/quality/smart/automations-interval-dark.png" alt="Schedule trigger set to Repeat on an interval, with the days, the time, the time zone and the next runs" />
+</Frame>
+
+### Run once
+
+Use **Run once** for a job you need a single time, such as sending a
+dashboard on the morning of a board meeting. Pick a date, a time and a time
+zone. The time must be in the future, at most five years ahead.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4683599a-1c4e-4115-acb5-900874fa3de9/-/format/auto/-/quality/smart/automations-once-light.png" alt="Schedule trigger set to Run once, with the date and time, the time zone and the line that says when it runs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ee6f72d7-8d74-4127-9537-f3e17edf2a8b/-/format/auto/-/quality/smart/automations-once-dark.png" alt="Schedule trigger set to Run once, with the date and time, the time zone and the line that says when it runs" />
+</Frame>
+
+To try the automation before then, select **Run now**. It still runs at the
+time you picked. A trial run also sends its messages and files, so check the
+recipients first.
+
+Once the scheduled run starts, the automation is
+[**Done**](/docs/explore-analyze/automations#find-an-automation). You can't
+edit it or schedule it again, even if that run fails.
+
+Through the API, [create the automation](/api-reference/automations/create-an-automation)
+with the `schedule.once` trigger. In its `params`, set `at` to a local date and
+time, such as `2027-03-15T09:00`, and `timezone` to a time zone name, such as
+`Europe/Berlin`.
+
+### Respond to an event in Cube
+
+Use an event for work that follows something in the deployment, such as sending
+a message when a production build fails. Pick the event under **When something
+happens in Cube**:
 
 | Event group | Event | Details |
 | --- | --- | --- |
@@ -130,7 +167,9 @@ automation scheduled for Monday at 9:00 AM:
 Two icons above the instructions help you before the first run.
 **Verify instructions** asks the agent whether the next run can do everything
 the instructions ask. **Tidy up instructions** adds paragraphs, lists and
-formatting without changing your words.
+formatting without changing your words. When you edit an automation, the icons
+appear only when you
+[open the form as a page](/docs/explore-analyze/automations#edit-an-automation).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76bf00bc-a2e1-4453-82b1-f66cf74afa4f/-/format/auto/-/quality/smart/automations-instr-light.png" alt="Instructions editor with written instructions and the Verify instructions and Tidy up instructions icons above it" />
@@ -219,9 +258,11 @@ appear in **Webhook ready** after you save it.
 
 Send a `POST` to the URL with `Content-Type: application/json` and
 `Authorization: Bearer <secret>`. The run gets the JSON body as its input.
-**Show example** shows a complete request, and **Send test request** sends one
-that starts a real run. For the responses and error codes a sender has to
-handle, see [Create an automation webhook](/api-reference/automations/create-an-automation-webhook).
+**Show example** shows a `curl` request that you can copy. Before you send it,
+create the automation and set `AUTOMATION_SECRET` to your secret. Change the
+`Webhook-Id` for each test. The **Webhook ready** dialog also has **Send test
+request**, which starts a real run. For the responses and error codes a sender
+has to handle, see [Create an automation webhook](/api-reference/automations/create-an-automation-webhook).
 
 - If your sender retries, send the same `Webhook-Id` header with each retry of
   an event. Cube starts no second run for a repeated `Webhook-Id`.
@@ -256,6 +297,14 @@ in the table, but not above it. **Reset to defaults** brings back the defaults.
 
 Administrators change your account's limits with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
+They can also set a minimum interval for repeating schedules, and limit how
+many active schedules one person has in a deployment. Each request replaces all
+of the account's automation limits, so
+[send the other limits along](/docs/explore-analyze/automations/review-changes#limit-how-many-requests-an-automation-opens).
+
+An automation set to **Run once** counts toward the limit on active schedules
+until its scheduled run starts. Paused automations don't count.
+
 Automations that run without AI have no AI usage, change request or merge
 conflict settings.
 
