@@ -370,9 +370,12 @@ same limit applies to queries over pre-aggregations. Inserts have
 
 ### Queries run on the router after a worker error
 
-If workers answer the router but can't connect to each other, a query fails on the workers
-and the router then runs it alone, which takes longer and needs more memory. Make sure
-that each worker can connect to every other worker at its address in `CUBESTORE_WORKERS`.
+If workers answer the router but can't connect to each other, a query fails on the
+workers. The router tries the workers once more, then runs the query alone, which takes
+longer and needs more memory on the router. For each failed attempt, the router logs a
+warning that starts with `Running an Iceberg query again` and ends with the error. Make
+sure that each worker can connect to every other worker at its address in
+`CUBESTORE_WORKERS`.
 
 ### Tables of the built-in catalog are gone
 

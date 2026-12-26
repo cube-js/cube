@@ -1126,12 +1126,14 @@ impl IcebergService for IcebergServiceImpl {
         let task = self.engine().await?.runtime.spawn(async move {
             let _admitted = admitted;
             let run = async {
-                // Counted again below.
-                drop(started.held);
                 let first = futures::stream::iter(started.first.into_iter().map(Ok));
                 let mut batches = first.chain(started.batches);
                 while let Some(batch) = batches.next().await {
-                    let batch = output.convert(&batch.map_err(query_error)?)?;
+                    let batch = batch.map_err(query_error)?;
+                    // Counted again below. Later batches find nothing left here.
+                    let gathered = started.held.size().min(batch_size(&batch));
+                    started.held.shrink(gathered);
+                    let batch = output.convert(&batch)?;
                     held.try_grow(batch_size(&batch)).map_err(query_error)?;
                     if sender.send(Ok(batch)).await.is_err() {
                         break;
