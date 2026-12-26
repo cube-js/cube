@@ -280,7 +280,7 @@ needs the Explorer role or higher, and a call your role doesn't allow fails.
 | `delete_folder` | Moves a workspace folder to the [Trash][ref-trash] with everything in it: subfolders, workbooks with their dashboards, and explorations. You can restore the folder whole from the Trash. If the folder or its subfolders hold workbooks, your role must be able to create and edit workbooks ([Deleting folders][ref-folders-deleting]). | Destructive — prompts |
 | `update_dashboard` | Saves the whole dashboard layout to the workbook **draft**, replacing every widget. Doesn't go live. Takes the `hash` from `read_workbook` as `expectedHash` and refuses a stale one. An optional `name` renames the workbook, which is also the published dashboard's title, at once. If the rename fails, the draft stays saved and the result carries a warning. | Destructive — prompts |
 | `edit_dashboard` | Changes part of the workbook **draft** with text edits, each an `oldText` copied from the `read_workbook` text and its `newText`. Takes the `hash` as `expectedHash`, refuses a stale one, and returns the new `hash`. Doesn't go live. | Destructive — prompts |
-| `publish_dashboard` | Publishes the current draft, with its reports as they are now, to make it live. If neither the draft nor its reports changed, publishing again does nothing. | Destructive — prompts |
+| `publish_dashboard` | Publishes the current draft, with its reports as they are now, to make it live. If neither the draft nor its reports changed, publishing again does nothing. A dashboard that [requires review][ref-requiring-review] is published only from its review, so the call fails. | Destructive — prompts |
 
 Every tool in this table takes an optional `deploymentId`, and without it uses the
 session's deployment. `list_workspace_items` gives the IDs the other tools take: a folder's
@@ -692,6 +692,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-read-only-explorations]: /docs/explore-analyze/explore#read-only-explorations
 [ref-grid]: /docs/explore-analyze/dashboards/widgets/layout#grid
 [ref-stack]: /docs/explore-analyze/dashboards/widgets/layout#stack
+[ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
