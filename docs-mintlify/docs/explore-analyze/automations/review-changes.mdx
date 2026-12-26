@@ -150,7 +150,7 @@ only the files that conflicted, compared with the deploy branch, so you see
 what the request still changes in them. An empty diff means that the run
 kept the deploy branch's version of those files and dropped the request's
 changes to them. The merge doesn't change the request's title or summary,
-which still describe what the automation proposed.
+so they can still describe changes that the run dropped.
 
 {/* TODO: screenshot — Files changed on a merge commit, with the Conflicts resolved · compared with main note and one resolved file */}
 
@@ -168,8 +168,9 @@ and [send its other limits along](#limit-how-many-requests-an-automation-opens).
 When no run is fixing the conflicts, the request shows **Resolve
 conflicts**. It opens a chat about the latest run that worked on the
 request, where you can ask the agent to resolve them. To resolve them
-yourself, use **Open in IDE** and
-[pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch).
+yourself, use **Open in IDE**,
+[pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch),
+then [edit the conflicting files and commit the result](/docs/data-modeling/dev-mode#resolve-conflicts).
 
 ## Close or reopen a change request
 
