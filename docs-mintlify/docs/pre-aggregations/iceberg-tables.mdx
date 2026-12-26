@@ -238,8 +238,9 @@ SELECT manifest_list FROM lake.sales."orders$snapshots";
 
 Before you delete a directory, make sure that no table uses it. Sources with the same
 `warehouse` put their tables next to each other, so run the query for the tables of
-each source. A table that has never had rows returns no paths. While there is one,
-keep all directories that start with its name.
+each source. Cube Store has no statement that lists these tables, so keep every
+directory whose table you can't identify. A table that has never had rows returns no
+paths. While there is one, keep all directories that start with its name.
 
 ## Set memory, disk and time limits
 
@@ -263,7 +264,10 @@ gets slower instead of running the node out of memory. Some queries can still
 ### Tables of the built-in catalog are gone
 
 `SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
-built-in catalog. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+built-in catalog. They are also gone if Cube Store starts without its local data
+directory and with different
+[persistent storage](/cube-core/running-in-production#persistent-storage), such as
+another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
 created after the state it restores. Older tables stay, but lack the rows inserted
 after that state. Neither statement deletes the files of the tables.
 
