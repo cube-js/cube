@@ -1,3 +1,4 @@
+use crate::CubeError;
 use datafusion::arrow::array::{Array, RecordBatch, RecordBatchOptions};
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::common::tree_node::TreeNodeRecursion;
@@ -11,9 +12,7 @@ use futures::StreamExt;
 use std::fmt::Formatter;
 use std::sync::Arc;
 
-/// Gives rows the nullability of the table's columns, and refuses a NULL where it isn't allowed.
-///
-/// It also stops the optimizer from merging projections through it: the partition expression above reads
+/// Stops the optimizer from merging projections through it: the partition expression above reads
 /// columns by position without declaring them, so a merge would make it read the wrong ones.
 #[derive(Debug)]
 pub struct WriteInputExec {
@@ -117,10 +116,12 @@ impl ExecutionPlan for WriteInputExec {
 fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     for (field, column) in schema.fields().iter().zip(batch.columns()) {
         if !field.is_nullable() && column.logical_null_count() > 0 {
-            return Err(DataFusionError::Execution(format!(
-                "Column '{}' of the iceberg table can't be null",
-                field.name()
-            )));
+            return Err(DataFusionError::External(Box::new(CubeError::user(
+                format!(
+                    "Column '{}' of the iceberg table can't be null",
+                    field.name()
+                ),
+            ))));
         }
     }
     let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));

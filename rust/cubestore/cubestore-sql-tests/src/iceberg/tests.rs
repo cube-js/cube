@@ -6,7 +6,7 @@ use cubestore::metastore::{Column, ColumnType};
 use cubestore::sql::{InlineTable, SqlQueryContext};
 use cubestore::store::DataFrame;
 use cubestore::table::{Row, TableValue};
-use cubestore::CubeError;
+use cubestore::{CubeError, CubeErrorCauseType};
 use datafusion::arrow::array::{
     ArrayRef, Date32Array, Decimal128Array, FixedSizeBinaryArray, Float64Array, Int64Array,
     ListArray, StringArray, TimestampMicrosecondArray,
@@ -687,6 +687,9 @@ pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
         let message = query_error(service, sql).await;
         assert!(message.contains(error), "{}: {}", sql, message);
     }
+    let nulls = "INSERT INTO lake.db.orders (city) VALUES ('Oslo')";
+    let error = service.exec_query(nulls).await.unwrap_err();
+    assert_eq!(error.cause, CubeErrorCauseType::User);
     assert_eq!(
         query(service, "SELECT count(*) FROM lake.db.orders").await,
         rows(&[11])
@@ -780,6 +783,8 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         assert!(message.contains("quote a namespace"), "{}", message);
     }
     query_error(service, "DROP SCHEMA lake.a, lake.b").await;
+    let message = query_error(service, "CREATE SCHEMA lakee.a").await;
+    assert!(message.contains("'lakee' is not found"), "{}", message);
 
     // A wrong name keeps the tables before it.
     create_orders(&lake).await;
@@ -815,4 +820,39 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         assert!(message.contains(error), "{}: {}", sql, message);
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+    use crate::BasicSqlClient;
+    use cubestore::config::Config;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn late_writes_are_cleaned_up() {
+        let config = Config::test("iceberg_late_writes").update_config(|mut c| {
+            c.import_job_timeout = 2;
+            c
+        });
+        config
+            .start_test(|services| async move {
+                let service = BasicSqlClient {
+                    prefix: "in_process",
+                    service: services.sql_service,
+                };
+                let lake = Lake::connect(&service).await;
+                create_orders(&lake).await;
+
+                lake.server.delay_commits(Duration::from_secs(20));
+                let sql = "CREATE TABLE lake.db.late AS SELECT * FROM lake.db.orders";
+                let message = query_error(&service, sql).await;
+                assert!(message.contains("in 2 seconds"), "{}", message);
+                assert!(!message.contains("could not be removed"), "{}", message);
+                let message = query_error(&service, "SELECT * FROM lake.db.late").await;
+                assert!(message.contains("not found"), "{}", message);
+                Ok(())
+            })
+            .await;
+    }
 }

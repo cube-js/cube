@@ -988,6 +988,12 @@ impl SqlServiceImpl {
                 {
                     return Ok(DataFrame::empty().into());
                 }
+                if schema_name.0.len() > 1 {
+                    return Err(CubeError::user(format!(
+                        "Iceberg source '{}' is not found",
+                        schema_name.0[0]
+                    )));
+                }
 
                 let name =
                     normalize_for_schema_table_or_index_name(schema_name.0[0].as_ident().unwrap());

@@ -517,7 +517,7 @@ impl IcebergServiceImpl {
     ) -> Result<T, CubeError> {
         tokio::time::timeout_at(deadline, write).await.map_err(|_| {
             CubeError::user(format!(
-                "The iceberg write did not finish in {} seconds, the limit set by CUBESTORE_IMPORT_JOB_TIMEOUT. Check the table before you repeat it: its last step may have been completed.",
+                "The iceberg write did not finish in {} seconds, the limit set by CUBESTORE_IMPORT_JOB_TIMEOUT. Check its outcome before you repeat it: its last step may have been completed.",
                 self.write_timeout().as_secs()
             ))
         })?
@@ -659,6 +659,10 @@ fn query_error(error: DataFusionError) -> CubeError {
         | DataFusionError::SchemaError(_, _)
         | DataFusionError::SQL(_, _)
         | DataFusionError::NotImplemented(_) => CubeError::user(error.strip_backtrace()),
+        DataFusionError::External(e) => match e.downcast_ref::<CubeError>() {
+            Some(e) => e.clone(),
+            None => error.into(),
+        },
         _ => error.into(),
     }
 }
@@ -819,27 +823,35 @@ impl IcebergService for IcebergServiceImpl {
         name: &ObjectName,
         if_not_exists: bool,
     ) -> Result<bool, CubeError> {
-        let Some((catalog, namespace)) = self.open_namespace(name).await? else {
-            return Ok(false);
-        };
-        match catalog.create_namespace(&namespace, HashMap::new()).await {
-            Err(e) if if_not_exists && e.kind() == ErrorKind::NamespaceAlreadyExists => {}
-            created => {
-                created.map_err(catalog_error)?;
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let Some((catalog, namespace)) = self.open_namespace(name).await? else {
+                return Ok(false);
+            };
+            match catalog.create_namespace(&namespace, HashMap::new()).await {
+                Err(e) if if_not_exists && e.kind() == ErrorKind::NamespaceAlreadyExists => {}
+                created => {
+                    created.map_err(catalog_error)?;
+                }
             }
-        }
-        Ok(true)
+            Ok(true)
+        })
+        .await
     }
 
     async fn drop_namespace(&self, name: &ObjectName, if_exists: bool) -> Result<bool, CubeError> {
-        let Some((catalog, namespace)) = self.open_namespace(name).await? else {
-            return Ok(false);
-        };
-        match catalog.drop_namespace(&namespace).await {
-            Err(e) if if_exists && is_missing(e.kind()) => {}
-            dropped => dropped.map_err(catalog_error)?,
-        }
-        Ok(true)
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let Some((catalog, namespace)) = self.open_namespace(name).await? else {
+                return Ok(false);
+            };
+            match catalog.drop_namespace(&namespace).await {
+                Err(e) if if_exists && is_missing(e.kind()) => {}
+                dropped => dropped.map_err(catalog_error)?,
+            }
+            Ok(true)
+        })
+        .await
     }
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {

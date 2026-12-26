@@ -6,6 +6,7 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use warp::http::{Method, StatusCode};
 use warp::Filter;
 
@@ -29,6 +30,8 @@ struct State {
     conflicts: usize,
     /// Refuse to drop tables.
     keep_tables: bool,
+    /// How long a commit waits before it starts.
+    commit_delay: Duration,
     /// Tables dropped with a request to delete their files, which stay here.
     purged: Vec<TableKey>,
 }
@@ -75,8 +78,11 @@ impl CatalogServer {
             .and(warp::path::full())
             .and(warp::query::raw().or(warp::any().map(String::new)).unify())
             .and(warp::body::bytes())
-            .map(
+            .then(
                 move |method: Method, path: warp::path::FullPath, query: String, body: warp::hyper::body::Bytes| {
+                    let handler = handler.clone();
+                    async move {
+                    handler.wait(&method, path.as_str()).await;
                     let reply = handler.handle(&method, path.as_str(), &query, &body);
                     let (status, body) = match reply {
                         Ok(value) => (StatusCode::OK, value),
@@ -86,6 +92,7 @@ impl CatalogServer {
                         ),
                     };
                     warp::reply::with_status(warp::reply::json(&body), status)
+                    }
                 },
             );
         let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
@@ -111,6 +118,19 @@ impl CatalogServer {
     /// Makes dropping a table fail, or work again.
     pub fn keep_tables(&self, keep: bool) {
         self.state.lock().unwrap().keep_tables = keep;
+    }
+
+    pub fn delay_commits(&self, delay: Duration) {
+        self.state.lock().unwrap().commit_delay = delay;
+    }
+
+    /// Before the server takes a request, so that others go on in the meantime.
+    async fn wait(&self, method: &Method, path: &str) {
+        let is_commit = method == Method::POST && path.contains("/tables/");
+        let delay = self.state.lock().unwrap().commit_delay;
+        if is_commit && !delay.is_zero() {
+            tokio::time::sleep(delay).await;
+        }
     }
 
     fn handle(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Reply {
