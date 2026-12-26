@@ -217,6 +217,7 @@ impl Maintenance {
             })
             .buffer_unordered(CONCURRENCY);
         let mut versions = Vec::new();
+        let mut missing = Vec::new();
         let mut count = 0;
         while let Some((path, metadata)) = candidates.next().await {
             let metadata = match metadata {
@@ -224,6 +225,7 @@ impl Maintenance {
                 metadata => metadata?,
             };
             let Some(metadata) = metadata else {
+                missing.push(path);
                 continue;
             };
             if metadata.uuid() == table.metadata().uuid() {
@@ -237,12 +239,17 @@ impl Maintenance {
         // Snapshots of earlier versions were expired, but this may have stopped before their files
         // were deleted. The others were committed elsewhere, maybe without a new snapshot.
         add_previous(&versions, &mut own);
+        // Catalogs delete old versions. A newer one that isn't among the candidates took its place.
+        let is_own = |path: &str| own.contains(path) || files.contains(path);
+        if let Some(path) = missing.iter().find(|path| !is_own(path)) {
+            return Err(vanished(path));
+        }
         for version in versions {
             if own.contains(&version.path) {
                 continue;
             }
             let Some(metadata) = read_metadata(table, &version.path).await? else {
-                continue;
+                return Err(vanished(&version.path));
             };
             // A failed commit deletes the files of its snapshot, and nobody can read such a version.
             let is_readable = match metadata.current_snapshot() {
@@ -307,6 +314,13 @@ async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMetadata
     Err(Error::new(error.kind(), message).with_source(error))
 }
 
+fn vanished(path: &str) -> Error {
+    unsafe_to_delete(format!(
+        "{} was deleted while the statement ran, so files that another table needs may not be known. Run the statement again",
+        path
+    ))
+}
+
 /// An error for a table whose files can't be told apart from others.
 pub fn unsafe_to_delete(message: String) -> Error {
     Error::new(ErrorKind::PreconditionFailed, message)
@@ -315,6 +329,11 @@ pub fn unsafe_to_delete(message: String) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::storage::IcebergStorageFactory;
+    use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
+    use iceberg::{CatalogBuilder, Runtime};
+    use std::sync::Arc;
 
     #[test]
     fn names_of_one_file() {
@@ -338,6 +357,35 @@ mod tests {
         ] {
             assert!(!files.contains(other), "{}", other);
         }
+    }
+
+    #[tokio::test]
+    async fn metadata_files_that_vanish() {
+        let warehouse = (MEMORY_CATALOG_WAREHOUSE.to_string(), "memory:/".to_string());
+        let catalog = MemoryCatalogBuilder::default().load("lake", HashMap::from([warehouse]));
+        let table = table(&[1], &[(1, 1)]);
+        let maintenance = Maintenance {
+            catalog: Arc::new(catalog.await.unwrap()),
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        let find = async |path: &str, known: &str| {
+            let mut files = FileSet::default();
+            files.insert(known);
+            let candidates = vec![path.to_string()];
+            let found = maintenance.add_files_of_others(&table, candidates, &mut files);
+            found.await.map_err(|e| e.to_string())
+        };
+        let (other, own) = (
+            "file:///t/metadata/2.metadata.json",
+            "file:///t/metadata/1.metadata.json",
+        );
+        let error = find(other, own).await.unwrap_err();
+        assert!(error.contains("2.metadata.json was deleted"), "{}", error);
+        // Old versions of the table itself are not needed.
+        assert_eq!(find(own, "").await, Ok(0));
+        assert_eq!(find(other, other).await, Ok(0));
     }
 
     #[test]

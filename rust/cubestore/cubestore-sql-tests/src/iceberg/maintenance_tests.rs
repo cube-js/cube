@@ -396,3 +396,43 @@ pub async fn iceberg_shared_files_without_new_rows(service: Box<dyn SqlClient>) 
     assert_eq!(query(service, sql).await, rows(&[1, 2, 3]));
     Ok(())
 }
+
+pub async fn iceberg_location_with_files(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "lake", warehouse.path()).await;
+    let directory = warehouse.path().join("raw");
+    let nested = directory.join("2024");
+    std::fs::create_dir_all(&nested)?;
+    let file = nested.join("export.parquet");
+    std::fs::write(&file, "rows of others")?;
+    for (location, definition) in [
+        (&directory, "(n bigint)"),
+        (&nested, "(n bigint)"),
+        (&directory, "AS SELECT 1 AS n"),
+    ] {
+        let with = format!("WITH (location = 'file://{}')", location.display());
+        let sql = match definition.strip_prefix("AS") {
+            Some(_) => format!("CREATE TABLE lake.db.t {} {}", with, definition),
+            None => format!("CREATE TABLE lake.db.t {} {}", definition, with),
+        };
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("has files already"), "{}", message);
+        assert!(message.contains("export.parquet"), "{}", message);
+        assert_eq!(files(&directory), [file.clone()]);
+        let message = query_error(service, "SELECT * FROM lake.db.t").await;
+        assert!(message.contains("not found"), "{}", message);
+    }
+
+    let sql = format!(
+        "CREATE TABLE lake.db.t WITH (location = 'file://{}/table') AS SELECT 1 AS n",
+        directory.display()
+    );
+    query(service, &sql).await;
+    let clean = "remove_orphan_files(retention_threshold => '0s')";
+    execute(service, "lake.db.t", clean).await;
+    assert!(file.exists());
+    let sql = "SELECT n FROM lake.db.t";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    Ok(())
+}
