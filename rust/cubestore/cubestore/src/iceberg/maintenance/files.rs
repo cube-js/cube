@@ -4,11 +4,11 @@ use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::{Maintenance, CONCURRENCY};
 use futures::stream::{self, StreamExt, TryStreamExt};
 use futures::FutureExt;
-use iceberg::spec::{Manifest, ManifestFile, SnapshotRef, TableMetadata};
+use iceberg::spec::{Manifest, ManifestFile, MetadataLog, SnapshotRef, TableMetadata};
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind, Result};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 
 /// Files that have to stay. Tables can have millions of files, so it keeps a hash of each. If two
 /// had the same one, a file would stay that could go, and never the other way round.
@@ -161,52 +161,60 @@ pub fn metadata_files(metadata: &TableMetadata) -> impl Iterator<Item = &str> {
         .chain(partition_statistics.map(|s| s.statistics_path.as_str()))
 }
 
-/// A metadata file with the id of the table to maintain.
-struct Version {
-    path: String,
-    /// The files of the versions before it, as far as it lists them.
-    previous: Vec<u128>,
+/// The latest snapshots of all branches and tags.
+pub fn heads(metadata: &TableMetadata) -> Result<HashSet<i64>> {
+    let refs = serde_json::to_value(metadata)?["refs"].take();
+    let refs = refs.as_object().into_iter().flatten();
+    Ok(refs
+        .filter_map(|(_, head)| head["snapshot-id"].as_i64())
+        .chain(metadata.current_snapshot_id())
+        .collect())
 }
 
-impl Version {
-    fn new(path: String, metadata: &TableMetadata) -> Self {
-        let log = metadata.metadata_log().iter();
-        Self {
-            path,
-            previous: log.map(|log| FileSet::key(&log.metadata_file)).collect(),
+/// The versions that led to the current one, as far as they are known. A version lists only some of
+/// those before it, so this goes on with the oldest one that it lists.
+pub async fn earlier_versions(table: &Table) -> Vec<MetadataLog> {
+    let mut found = Vec::new();
+    let mut seen = FileSet::default();
+    let mut listed = table.metadata().metadata_log().to_vec();
+    loop {
+        listed.retain(|version| seen.insert(&version.metadata_file));
+        listed.sort_by_key(|version| version.timestamp_ms);
+        let mut next = None;
+        for version in &listed {
+            // Catalogs delete old versions. Those before one that can't be read stay unknown, and
+            // count as versions of others.
+            if let Ok(Some(metadata)) = read_metadata(table, &version.metadata_file).await {
+                next = Some(metadata);
+                break;
+            }
         }
-    }
-}
-
-/// Adds all versions to `own` that led to one which it has. A version lists only some of those
-/// before it.
-fn add_previous(versions: &[Version], own: &mut FileSet) {
-    let by_file: HashMap<_, _> = versions
-        .iter()
-        .map(|version| (FileSet::key(&version.path), &version.previous))
-        .collect();
-    let mut found: Vec<_> = own.0.iter().copied().collect();
-    while let Some(file) = found.pop() {
-        let previous = by_file.get(&file).into_iter().copied().flatten();
-        found.extend(previous.filter(|file| own.0.insert(**file)));
+        found.append(&mut listed);
+        match next {
+            Some(metadata) => listed = metadata.metadata_log().to_vec(),
+            None => return found,
+        }
     }
 }
 
 impl Maintenance {
     /// Adds what the metadata files of others among `candidates` need, and returns their number.
     /// They can be of a table in the same place, of another catalog that has this one too, or of a
-    /// commit whose answer was lost.
+    /// commit whose answer was lost. `earlier` has the versions before that of `table`: snapshots
+    /// of those were expired, but this may have stopped before their files were deleted.
     pub async fn add_files_of_others(
         &self,
         table: &Table,
+        earlier: &[MetadataLog],
         candidates: Vec<String>,
         files: &mut FileSet,
     ) -> Result<usize> {
         let mut own = FileSet::default();
         own.insert(table.metadata_location_result()?);
-        metadata_files(table.metadata()).for_each(|path| {
-            own.insert(path);
-        });
+        for version in earlier {
+            own.insert(&version.metadata_file);
+        }
+        let candidates = candidates.into_iter().filter(|path| !own.contains(path));
         let mut candidates = stream::iter(candidates)
             .map(|path| {
                 async move {
@@ -216,53 +224,73 @@ impl Maintenance {
                 .boxed()
             })
             .buffer_unordered(CONCURRENCY);
-        let mut versions = Vec::new();
         let mut missing = Vec::new();
         let mut count = 0;
         while let Some((path, metadata)) = candidates.next().await {
-            let metadata = match metadata {
-                Err(_) if own.contains(&path) => continue,
-                metadata => metadata?,
-            };
-            let Some(metadata) = metadata else {
+            let Some(metadata) = metadata? else {
                 missing.push(path);
                 continue;
             };
-            if metadata.uuid() == table.metadata().uuid() {
-                versions.push(Version::new(path, &metadata));
-            } else {
+            // A version of the table that was committed elsewhere, maybe without a new snapshot. A
+            // failed commit deletes the files of its snapshot, and nobody can read such a version.
+            let is_readable = match metadata.current_snapshot() {
+                Some(current) if metadata.uuid() == table.metadata().uuid() => {
+                    table.file_io().exists(current.manifest_list()).await?
+                }
+                _ => true,
+            };
+            if is_readable {
                 self.add_other(table, &path, metadata, files).await?;
                 count += 1;
             }
         }
-
-        // Snapshots of earlier versions were expired, but this may have stopped before their files
-        // were deleted. The others were committed elsewhere, maybe without a new snapshot.
-        add_previous(&versions, &mut own);
         // Catalogs delete old versions. A newer one that isn't among the candidates took its place.
-        let is_own = |path: &str| own.contains(path) || files.contains(path);
-        if let Some(path) = missing.iter().find(|path| !is_own(path)) {
-            return Err(vanished(path));
+        match missing.iter().find(|path| !files.contains(path)) {
+            Some(path) => Err(vanished(path)),
+            None => Ok(count),
         }
-        for version in versions {
-            if own.contains(&version.path) {
+    }
+
+    /// Adds the files of snapshots that were the latest of a branch or tag at `cutoff`, also if they
+    /// were expired since then. Queries that started later may still read them.
+    pub async fn add_files_at(
+        &self,
+        table: &Table,
+        earlier: &[MetadataLog],
+        cutoff: i64,
+        files: &mut FileSet,
+    ) -> Result<()> {
+        if table.metadata().last_updated_ms() <= cutoff {
+            return Ok(());
+        }
+        let mut earlier = earlier.to_vec();
+        earlier.sort_by_key(|version| version.timestamp_ms);
+        let current = earlier.partition_point(|version| version.timestamp_ms <= cutoff);
+        // The next one if the catalog deleted it.
+        for version in &earlier[current.saturating_sub(1)..] {
+            let path = &version.metadata_file;
+            let Some(metadata) = read_metadata(table, path).await? else {
                 continue;
-            }
-            let Some(metadata) = read_metadata(table, &version.path).await? else {
-                return Err(vanished(&version.path));
             };
-            // A failed commit deletes the files of its snapshot, and nobody can read such a version.
-            let is_readable = match metadata.current_snapshot() {
-                Some(current) => table.file_io().exists(current.manifest_list()).await?,
-                None => true,
-            };
-            if is_readable {
-                self.add_other(table, &version.path, metadata, files)
-                    .await?;
-                count += 1;
-            }
+            let heads = heads(&metadata)?.into_iter();
+            let snapshots = heads.filter_map(|id| metadata.snapshot_by_id(id).cloned());
+            let snapshots = snapshots.collect();
+            let version = self.with_metadata(table, path, metadata)?;
+            return Snapshots::that_may_lack_files(&version)
+                .add_files(snapshots, files)
+                .await;
         }
-        Ok(count)
+        Ok(())
+    }
+
+    fn with_metadata(&self, table: &Table, path: &str, metadata: TableMetadata) -> Result<Table> {
+        Table::builder()
+            .file_io(table.file_io().clone())
+            .metadata_location(path)
+            .metadata(metadata)
+            .identifier(self.ident.clone())
+            .runtime(self.runtime.clone())
+            .build()
     }
 
     async fn add_other(
@@ -276,13 +304,7 @@ impl Maintenance {
         metadata_files(&metadata).for_each(|path| {
             files.insert(path);
         });
-        let other = Table::builder()
-            .file_io(table.file_io().clone())
-            .metadata_location(path)
-            .metadata(metadata)
-            .identifier(self.ident.clone())
-            .runtime(self.runtime.clone())
-            .build()?;
+        let other = self.with_metadata(table, path, metadata)?;
         Snapshots::that_may_lack_files(&other)
             .add_files(other.metadata().snapshots().cloned().collect(), files)
             .await
@@ -329,10 +351,12 @@ pub fn unsafe_to_delete(message: String) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::maintenance::tests::{table, with_metadata};
     use crate::iceberg::storage::IcebergStorageFactory;
     use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
     use iceberg::{CatalogBuilder, Runtime};
+    use serde_json::json;
+    use std::collections::HashMap;
     use std::sync::Arc;
 
     #[test]
@@ -374,7 +398,8 @@ mod tests {
             let mut files = FileSet::default();
             files.insert(known);
             let candidates = vec![path.to_string()];
-            let found = maintenance.add_files_of_others(&table, candidates, &mut files);
+            let earlier = earlier_versions(&table).await;
+            let found = maintenance.add_files_of_others(&table, &earlier, candidates, &mut files);
             found.await.map_err(|e| e.to_string())
         };
         let (other, own) = (
@@ -388,26 +413,45 @@ mod tests {
         assert_eq!(find(other, other).await, Ok(0));
     }
 
-    #[test]
-    fn earlier_versions() {
-        let version = |path: &str, previous: &[&str]| Version {
-            path: path.to_string(),
-            previous: previous.iter().map(|path| FileSet::key(path)).collect(),
+    #[tokio::test]
+    async fn versions_that_led_to_the_current_one() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = |name: &str| {
+            format!(
+                "file://{}/{}.metadata.json",
+                directory.path().display(),
+                name
+            )
         };
-        let versions = [
-            version("/t/1", &[]),
-            version("/t/2", &["/t/1"]),
-            version("/t/3", &["/t/2"]),
-            version("/t/4", &["/t/3"]),
+        let version = |time: i64, previous: &[(i64, &str)]| {
+            let table = table(&[1], &[(1, 1)]);
+            let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+            metadata["last-updated-ms"] = json!(time);
+            let log = previous
+                .iter()
+                .map(|(time, name)| json!({ "timestamp-ms": time, "metadata-file": path(name) }));
+            metadata["metadata-log"] = log.collect();
+            serde_json::from_value::<TableMetadata>(metadata).unwrap()
+        };
+        let current = version(6, &[(4, "4"), (5, "5")]);
+        for (name, metadata) in [
+            ("1", version(1, &[])),
+            ("2", version(2, &[(1, "1")])),
+            ("3", version(3, &[(2, "2")])),
             // Another catalog went on from the second version.
-            version("/t/3b", &["/t/2", "/t/1"]),
-        ];
-        let mut own = FileSet::default();
-        own.insert("/t/4");
-        add_previous(&versions, &mut own);
-        let own = versions.iter().filter(|v| own.contains(&v.path));
-        let own: Vec<_> = own.map(|v| v.path.as_str()).collect();
-        assert_eq!(own, ["/t/1", "/t/2", "/t/3", "/t/4"]);
+            ("3b", version(3, &[(1, "1"), (2, "2")])),
+            // The fourth one is gone.
+            ("5", version(5, &[(3, "3"), (4, "4")])),
+        ] {
+            let file = path(name).replace("file://", "");
+            std::fs::write(file, serde_json::to_string(&metadata).unwrap()).unwrap();
+        }
+        let current = serde_json::to_string(&current).unwrap();
+        let table = with_metadata(&table(&[1], &[(1, 1)]), current);
+        let versions = earlier_versions(&table).await.into_iter();
+        let mut found: Vec<_> = versions.map(|version| version.metadata_file).collect();
+        found.sort();
+        assert_eq!(found, ["1", "2", "3", "4", "5"].map(path));
     }
 
     #[test]

@@ -1,11 +1,13 @@
-use crate::iceberg::maintenance::files::{metadata_files, unsafe_to_delete, FileSet, Snapshots};
+use crate::iceberg::maintenance::files::{
+    earlier_versions, heads, metadata_files, unsafe_to_delete, FileSet, Snapshots,
+};
 use crate::iceberg::maintenance::options::ExpireOptions;
 use crate::iceberg::maintenance::orphans::check_location;
 use crate::iceberg::maintenance::{
     cutoff, delete_files, files_are_left, is_below, Maintenance, Metrics,
 };
 use chrono::Utc;
-use iceberg::spec::{SnapshotRef, TableMetadata};
+use iceberg::spec::{SnapshotRef, TableMetadata, MAIN_BRANCH};
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
 use iceberg::Result;
@@ -22,7 +24,7 @@ impl Maintenance {
             .metadata()
             .snapshots()
             .any(|snapshot| snapshot.timestamp_ms() < older_than);
-        if !has_old {
+        if !has_old && !has_old_refs(before.metadata())? {
             return Ok(Expired::default().metrics());
         }
         // Before the commit, because the table shouldn't change if this fails.
@@ -31,7 +33,8 @@ impl Maintenance {
         let before = self.load_table().await?;
         check_location(&before)?;
         let mut others = FileSet::default();
-        self.add_files_of_others(&before, candidates, &mut others)
+        let earlier = earlier_versions(&before).await;
+        self.add_files_of_others(&before, &earlier, candidates, &mut others)
             .await?;
         let older_than = replaced_before(before.metadata(), cutoff);
         check_branch_ages(before.metadata(), cutoff, options.retain_last)?;
@@ -54,6 +57,21 @@ impl Maintenance {
         delete_files(before.file_io(), expired.into_paths()).await?;
         Ok(metrics)
     }
+}
+
+/// Whether there is a branch or tag that expires because of its own age.
+fn has_old_refs(metadata: &TableMetadata) -> Result<bool> {
+    let default = metadata.table_properties().max_ref_age_ms()?;
+    let now = Utc::now().timestamp_millis();
+    let json = serde_json::to_value(metadata)?;
+    let refs = json["refs"].as_object().into_iter().flatten();
+    let mut others = refs.filter(|(name, _)| *name != MAIN_BRANCH);
+    Ok(others.any(|(_, r)| {
+        let id = r["snapshot-id"].as_i64();
+        let snapshot = id.and_then(|id| metadata.snapshot_by_id(id));
+        let age = r["max-ref-age-ms"].as_i64().unwrap_or(default);
+        snapshot.is_some_and(|snapshot| now.saturating_sub(snapshot.timestamp_ms()) > age)
+    }))
 }
 
 /// The time from which on snapshots are needed to read the table as of `cutoff` or later.
@@ -101,12 +119,10 @@ fn check_branch_ages(
     };
     let now = Utc::now().timestamp_millis();
     let json = serde_json::to_value(metadata)?;
-    let refs = || json["refs"].as_object().into_iter().flatten();
-    let mut retained: HashSet<i64> = refs()
-        .filter_map(|(_, r)| r["snapshot-id"].as_i64())
-        .collect();
+    let refs = json["refs"].as_object().into_iter().flatten();
+    let mut retained = heads(metadata)?;
     let mut expired = Vec::new();
-    for (name, branch) in refs().filter(|(_, r)| r["type"] == "branch") {
+    for (name, branch) in refs.filter(|(_, r)| r["type"] == "branch") {
         let age = branch["max-snapshot-age-ms"].as_i64();
         let older_than = age.map_or(older_than, |age| now.saturating_sub(age));
         let count = branch["min-snapshots-to-keep"].as_u64();
@@ -172,12 +188,10 @@ impl Expired {
         });
         // Those that another commit on a branch replaced just before this one, or that reached the
         // age of their branch just now. A branch or tag that was removed could be read until then.
-        let refs = serde_json::to_value(before.metadata())?["refs"].take();
-        let heads = refs.as_object().into_iter().flatten();
         let read_since: HashSet<i64> = current_since(before.metadata(), cutoff)
             .map(|snapshot| snapshot.snapshot_id())
             .chain(replaced_on_branches(after.metadata(), cutoff))
-            .chain(heads.filter_map(|(_, head)| head["snapshot-id"].as_i64()))
+            .chain(heads(before.metadata())?)
             .collect();
         let read = expired
             .iter()
@@ -260,7 +274,7 @@ impl Expired {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::{append, new_table, table};
+    use crate::iceberg::maintenance::tests::{append, new_table, table, with_metadata};
     use crate::iceberg::storage::IcebergStorageFactory;
     use async_trait::async_trait;
     use iceberg::{
@@ -380,16 +394,6 @@ mod tests {
         // The version of the new commit is not one of another catalog, which would need the files.
         assert_eq!(metrics[0], ("expired_snapshots_count", 2));
         assert_eq!(metrics[3], ("deleted_manifest_lists_count", 2));
-    }
-
-    fn with_metadata(table: &Table, metadata: String) -> Table {
-        Table::builder()
-            .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
-            .identifier(table.identifier().clone())
-            .file_io(table.file_io().clone())
-            .runtime(Runtime::current())
-            .build()
-            .unwrap()
     }
 
     #[tokio::test]

@@ -1,5 +1,5 @@
 use crate::iceberg::maintenance::files::{
-    is_metadata_file, metadata_files, unsafe_to_delete, FileSet, Snapshots,
+    earlier_versions, is_metadata_file, metadata_files, unsafe_to_delete, FileSet, Snapshots,
 };
 use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::options::OrphanOptions;
@@ -49,8 +49,11 @@ impl Maintenance {
         check_location(&after)?;
         check_listing(&before, &after, &found, unknown.is_empty())?;
         add_files(&after, &mut needed).await?;
+        let earlier = earlier_versions(&after).await;
+        self.add_files_at(&after, &earlier, cutoff, &mut needed)
+            .await?;
         let others = self
-            .add_files_of_others(&after, metadata, &mut needed)
+            .add_files_of_others(&after, &earlier, metadata, &mut needed)
             .await?;
 
         unknown.retain(|path| !needed.contains(path));
@@ -156,7 +159,73 @@ fn is_iceberg_file(location: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::maintenance::options::ExpireOptions;
+    use crate::iceberg::maintenance::tests::{append, new_table, table};
+    use crate::iceberg::storage::IcebergStorageFactory;
+    use iceberg::Runtime;
+    use serde_json::json;
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    #[tokio::test]
+    async fn queries_can_finish_that_read_an_expired_tag() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, table) = new_table(directory.path()).await;
+        for name in ["1", "2"] {
+            append(catalog.as_ref(), table.identifier(), name).await;
+        }
+        let maintenance = Maintenance {
+            catalog: catalog.clone(),
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        // Puts an old tag on the first snapshot, and returns the manifest list of that.
+        let add_tag = async || {
+            let table = maintenance.load_table().await.unwrap();
+            let first = table.metadata().history()[0].snapshot_id;
+            let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+            metadata["refs"]["old"] =
+                json!({ "snapshot-id": first, "type": "tag", "max-ref-age-ms": 1 });
+            let path = table.metadata_location().unwrap().replace("file://", "");
+            std::fs::write(path, metadata.to_string()).unwrap();
+            let snapshot = table.metadata().snapshot_by_id(first).unwrap();
+            snapshot.manifest_list().replace("file://", "")
+        };
+        let expire = async |retention| {
+            let options = ExpireOptions {
+                retention,
+                retain_last: None,
+            };
+            let metrics = maintenance.expire_snapshots(options).await.unwrap();
+            let table = maintenance.load_table().await.unwrap();
+            assert!(table.metadata().snapshot_for_ref("old").is_none());
+            metrics[0].1
+        };
+        let clean = async |retention| {
+            let options = OrphanOptions {
+                retention,
+                dry_run: false,
+            };
+            maintenance.remove_orphan_files(options).await.unwrap();
+        };
+
+        add_tag().await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        // The tag goes also if all snapshots stay.
+        assert_eq!(expire(Duration::from_secs(3600)).await, 0);
+
+        let retention = Duration::from_secs(3);
+        let manifest_list = add_tag().await;
+        tokio::time::sleep(retention + Duration::from_millis(100)).await;
+        assert_eq!(expire(retention).await, 1);
+        clean(retention).await;
+        assert!(std::fs::exists(&manifest_list).unwrap());
+        // Queries that started before the tag was gone had this time.
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        clean(Duration::ZERO).await;
+        assert!(!std::fs::exists(&manifest_list).unwrap());
+    }
 
     #[tokio::test]
     async fn the_listing_has_to_have_the_table() {

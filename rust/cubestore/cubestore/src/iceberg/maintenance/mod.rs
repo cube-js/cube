@@ -213,6 +213,17 @@ pub mod tests {
     use std::collections::HashMap;
     use std::path::Path;
 
+    /// The table with other metadata.
+    pub fn with_metadata(table: &Table, metadata: String) -> Table {
+        Table::builder()
+            .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
+            .identifier(table.identifier().clone())
+            .file_io(table.file_io().clone())
+            .runtime(Runtime::current())
+            .build()
+            .unwrap()
+    }
+
     /// An empty table in a catalog that has its files in `directory`.
     pub async fn new_table(directory: &Path) -> (Arc<dyn Catalog>, Table) {
         let warehouse = format!("file://{}", directory.display());

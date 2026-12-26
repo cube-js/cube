@@ -37,8 +37,9 @@ It returns what it did as rows with a `metric_name` and a `metric_value`. It doe
 files outside of the location of the table. `skipped_files_count` is the number of those that
 the table doesn't need anymore. The statement also removes branches and tags that are older
 than their own `max-ref-age-ms`, or than the table property `history.expire.max-ref-age-ms`. The
-files that only their latest snapshot used stay until you
-[run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
+files that only their latest snapshot used stay, because queries may still read them. To delete
+them, [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
+has passed again.
 
 | Argument | Description |
 | --- | --- |
@@ -99,7 +100,7 @@ properties of an existing table.
 ## Find the files of a table
 
 Find the directory of a table to delete what a dropped table or a failed
-`CREATE TABLE ... AS` left in the warehouse of the built-in catalog, or to
+`CREATE TABLE ... AS` left in storage, or to
 [get a lost table back](#tables-of-the-built-in-catalog-are-gone).
 
 The built-in catalog puts the files of a new table in
@@ -179,7 +180,9 @@ catalog, see [Limitations](#limitations).
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
-    with the table property `write.metadata.path`.
+    with the table property `write.metadata.path`. If such a table is in a REST or Glue catalog,
+    delete its old files with another engine, such as Spark. Other engines can't connect to the
+    built-in catalog.
 - Both statements stop without deleting files if they can't read a metadata file that they find
   and that isn't an earlier version of the table, because it may need some of the files.
   `expire_snapshots` looks for such files in the `metadata` directory, `remove_orphan_files` in
@@ -192,10 +195,6 @@ catalog, see [Limitations](#limitations).
   the setting before you add the table to the built-in catalog. If the table is already there,
   raise `retain_last` until the statement succeeds. This doesn't help if the branch has its own
   `min-snapshots-to-keep`.
-
-If a table in a REST or Glue catalog can't use these statements, delete its old files with
-another engine, such as Spark. Other engines can't connect to the built-in catalog, so its tables
-have no such way.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
