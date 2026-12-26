@@ -117,25 +117,29 @@ fn columns_of_manifest(manifest: &Manifest) -> Columns {
     })
 }
 
-/// Numbers of distinct values that other engines computed, by column. Taken from the last
-/// snapshot that has them, as most changes add little to them.
+/// Numbers of distinct values that other engines computed, by column. Each is taken from the last
+/// snapshot that has it, as most changes add little to them.
 fn distinct_counts(metadata: &TableMetadata) -> HashMap<i32, u64> {
+    let mut all = HashMap::new();
+    let fields = metadata.current_schema().as_struct().fields();
     let mut snapshot = metadata.current_snapshot();
     while let Some(current) = snapshot {
         if let Some(file) = metadata.statistics_for_snapshot(current.snapshot_id()) {
-            let counts = file.blob_metadata.iter().filter_map(|blob| {
-                let [column] = blob.fields.as_slice() else {
-                    return None;
-                };
-                Some((*column, blob.properties.get("ndv")?.parse().ok()?))
-            });
-            return counts.collect();
+            for blob in &file.blob_metadata {
+                let count = blob.properties.get("ndv").and_then(|n| n.parse().ok());
+                if let ([column], Some(count)) = (blob.fields.as_slice(), count) {
+                    all.entry(*column).or_insert(count);
+                }
+            }
+            if fields.iter().all(|field| all.contains_key(&field.id)) {
+                break;
+            }
         }
         snapshot = current
             .parent_snapshot_id()
             .and_then(|parent| metadata.snapshot_by_id(parent));
     }
-    HashMap::new()
+    all
 }
 
 /// Statistics of a table's columns.
@@ -195,29 +199,30 @@ fn width(data_type: &DataType, column: Option<&Column>) -> Option<usize> {
     }
     match data_type {
         DataType::Boolean => Some(1),
-        DataType::Utf8 | DataType::Binary => {
+        DataType::FixedSizeBinary(width) => usize::try_from(*width).ok(),
+        DataType::Utf8 | DataType::Binary | DataType::LargeBinary => {
             let column = column.filter(|c| c.rows > 0 && c.bytes > 0)?;
             // Text is often stored in a half or a third of its size. Repeated texts take almost
             // nothing, however long they are.
             let stored = (column.bytes * 2).div_ceil(column.rows) as usize;
-            Some(size_of::<i32>() + stored.max(shortest_width(column)))
+            // The offset of a value is this long at most.
+            Some(size_of::<i64>() + stored.max(shortest_width(column)))
         }
         _ => None,
     }
 }
 
-/// What the bounds of a text column tell about the length of its values.
+/// The length of a text column's values. Bounds only tell it if there is a single value: between
+/// two short ones can be long ones.
 fn shortest_width(column: &Column) -> usize {
-    let length = |value: &Datum| match value.literal() {
-        PrimitiveLiteral::String(text) => Some(text.len()),
-        _ => None,
-    };
-    let longest = match &column.bounds {
-        Some(Bounds::OnlyNulls) => Some(0),
-        Some(Bounds::Between(min, max)) => length(min).max(length(max)),
-        None => None,
-    };
-    longest.filter(|l| *l < BOUND_LENGTH).unwrap_or(LONG_TEXT)
+    match &column.bounds {
+        Some(Bounds::OnlyNulls) => 0,
+        Some(Bounds::Between(min, max)) if min == max => match min.literal() {
+            PrimitiveLiteral::String(text) if text.len() < BOUND_LENGTH => text.len(),
+            _ => LONG_TEXT,
+        },
+        _ => LONG_TEXT,
+    }
 }
 
 fn scalar(value: &Datum) -> Option<ScalarValue> {
@@ -376,34 +381,32 @@ mod tests {
         }
     }
 
-    #[tokio::test]
-    async fn unreadable_statistics_are_left_out() {
-        let metadata = serde_json::json!({
+    fn metadata(snapshots: Vec<serde_json::Value>) -> serde_json::Value {
+        serde_json::json!({
             "format-version": 2,
             "table-uuid": "9c12d441-03fe-4693-9a96-a0705ddf69c1",
             "location": "memory:/t",
-            "last-sequence-number": 1,
-            "last-updated-ms": 1,
-            "last-column-id": 1,
+            "last-sequence-number": snapshots.len(),
+            "last-updated-ms": snapshots.len(),
+            "last-column-id": 2,
             "current-schema-id": 0,
             "schemas": [{"type": "struct", "schema-id": 0, "fields": [
-                {"id": 1, "name": "n", "required": false, "type": "long"}
+                {"id": 1, "name": "n", "required": false, "type": "long"},
+                {"id": 2, "name": "m", "required": false, "type": "long"}
             ]}],
             "default-spec-id": 0,
             "partition-specs": [{"spec-id": 0, "fields": []}],
             "last-partition-id": 999,
             "default-sort-order-id": 0,
             "sort-orders": [{"order-id": 0, "fields": []}],
-            "current-snapshot-id": 1,
-            "snapshots": [{
-                "snapshot-id": 1,
-                "timestamp-ms": 1,
-                "sequence-number": 1,
-                "summary": {"operation": "append"},
-                "manifest-list": "memory:/t/missing.avro",
-                "schema-id": 0
-            }]
-        });
+            "current-snapshot-id": snapshots.len(),
+            "snapshots": snapshots
+        })
+    }
+
+    #[tokio::test]
+    async fn unreadable_statistics_are_left_out() {
+        let metadata = metadata(vec![snapshot(1, None)]);
         let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
         let table = Table::builder()
             .metadata(metadata)
@@ -465,10 +468,67 @@ mod tests {
     fn repeated_texts_can_be_long() {
         let text = |value: &str| between(Datum::string(value), Datum::string(value));
         let width = |bounds, bytes| width(&DataType::Utf8, Some(&column(1000, bytes, bounds)));
-        assert_eq!(width(text("Oslo"), 100), Some(4 + 4));
-        assert_eq!(width(text("0123456789abcdef"), 100), Some(4 + LONG_TEXT));
-        assert_eq!(width(None, 100), Some(4 + LONG_TEXT));
-        assert_eq!(width(None, 100_000), Some(4 + 200));
+        assert_eq!(width(text("Oslo"), 100), Some(8 + 4));
+        assert_eq!(width(text("0123456789abcdef"), 100), Some(8 + LONG_TEXT));
+        let short = between(Datum::string("-"), Datum::string("unknown"));
+        assert_eq!(width(short, 100), Some(8 + LONG_TEXT));
+        assert_eq!(width(Some(Bounds::OnlyNulls), 100), Some(8 + 1));
+        assert_eq!(width(None, 100), Some(8 + LONG_TEXT));
+        assert_eq!(width(None, 100_000), Some(8 + 200));
         assert_eq!(width(None, 0), None);
+    }
+
+    #[test]
+    fn binary_values_have_a_size() {
+        let column = column(1000, 100_000, None);
+        assert_eq!(width(&DataType::FixedSizeBinary(16), None), Some(16));
+        assert_eq!(width(&DataType::LargeBinary, Some(&column)), Some(8 + 200));
+    }
+
+    fn snapshot(id: i64, parent: Option<i64>) -> serde_json::Value {
+        serde_json::json!({
+            "snapshot-id": id,
+            "parent-snapshot-id": parent,
+            "timestamp-ms": id,
+            "sequence-number": id,
+            "summary": {"operation": "append"},
+            "manifest-list": "memory:/t/missing.avro",
+            "schema-id": 0
+        })
+    }
+
+    #[test]
+    fn distinct_counts_come_from_the_last_snapshot_that_has_them() {
+        let statistics = |snapshot: i64, counts: &[(i32, &str)]| {
+            let blobs = counts.iter().map(|(column, count)| {
+                serde_json::json!({
+                    "type": "apache-datasketches-theta-v1",
+                    "snapshot-id": snapshot,
+                    "sequence-number": snapshot,
+                    "fields": [column],
+                    "properties": {"ndv": count}
+                })
+            });
+            serde_json::json!({
+                "snapshot-id": snapshot,
+                "statistics-path": "memory:/t/stats.puffin",
+                "file-size-in-bytes": 1,
+                "file-footer-size-in-bytes": 1,
+                "blob-metadata": blobs.collect::<Vec<_>>()
+            })
+        };
+        let snapshots = vec![
+            snapshot(1, None),
+            snapshot(2, Some(1)),
+            snapshot(3, Some(2)),
+        ];
+        let mut metadata = metadata(snapshots);
+        metadata["statistics"] = serde_json::json!([
+            statistics(1, &[(1, "10"), (2, "20")]),
+            statistics(2, &[(1, "11")])
+        ]);
+        let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
+        let expected = HashMap::from([(1, 11), (2, 20)]);
+        assert_eq!(distinct_counts(&metadata), expected);
     }
 }

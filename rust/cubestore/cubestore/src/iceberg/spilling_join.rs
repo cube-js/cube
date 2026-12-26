@@ -425,17 +425,20 @@ fn read_once(stream: SendableRecordBatchStream) -> Result<Arc<dyn ExecutionPlan>
 mod tests {
     use super::*;
     use datafusion::arrow::array::{ArrayRef, Int64Array, StringArray};
+    use datafusion::arrow::datatypes::{DataType, Field, Schema};
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::common::JoinType;
     use datafusion::execution::memory_pool::{FairSpillPool, MemoryPool};
     use datafusion::execution::runtime_env::RuntimeEnvBuilder;
-    use datafusion::physical_expr::expressions::Column;
+    use datafusion::logical_expr::Operator;
+    use datafusion::physical_expr::expressions::{BinaryExpr, Column};
+    use datafusion::physical_plan::joins::utils::JoinFilter;
     use datafusion::prelude::SessionConfig;
 
     fn side(name: &str, keys: impl Iterator<Item = Option<i64>>) -> Arc<dyn ExecutionPlan> {
         let keys = keys.collect::<Vec<_>>();
         let batches = keys.chunks(1000).enumerate().map(|(n, keys)| {
-            let rows = (0..keys.len()).map(|i| Some(format!("{}{:0>50}", name, n * 1000 + i)));
+            let rows = (0..keys.len()).map(|i| Some(format!("{:0>50}{}", n * 1000 + i, name)));
             let columns = [
                 (
                     format!("{}_key", name),
@@ -457,9 +460,31 @@ mod tests {
     }
 
     fn join(join_type: JoinType, build_keys: i64, fetch: Option<usize>) -> Arc<dyn ExecutionPlan> {
-        // Every tenth key is NULL, and both sides have keys that the other lacks.
+        let nulls = NullEquality::NullEqualsNothing;
+        join_with(join_type, build_keys, fetch, nulls, None)
+    }
+
+    /// On top of equal keys, the row of the left side has to come later than that of the right one.
+    fn later_on_the_left() -> JoinFilter {
+        let texts = ["l", "r"].map(|name| Field::new(name, DataType::Utf8, true));
+        let text = |name, n| Arc::new(Column::new(name, n)) as Arc<dyn PhysicalExpr>;
+        JoinFilter::new(
+            Arc::new(BinaryExpr::new(text("l", 0), Operator::Gt, text("r", 1))),
+            JoinFilter::build_column_indices(vec![1], vec![1]),
+            Arc::new(Schema::new(texts.to_vec())),
+        )
+    }
+
+    fn join_with(
+        join_type: JoinType,
+        build_keys: i64,
+        fetch: Option<usize>,
+        nulls: NullEquality,
+        filter: Option<JoinFilter>,
+    ) -> Arc<dyn ExecutionPlan> {
+        // Some keys are NULL, and both sides have keys that the other lacks.
         let keys = |from: i64, keys: i64| {
-            (0..20_000).map(move |i| (i % 10 != 0).then_some(from + i % keys))
+            (0..20_000).map(move |i| (i % 200 != 0).then_some(from + i % keys))
         };
         let left = side("l", keys(0, build_keys));
         let right = side("r", keys(5000, 15_000));
@@ -471,11 +496,11 @@ mod tests {
             left,
             right,
             on,
-            None,
+            filter,
             &join_type,
             None,
             PartitionMode::Partitioned,
-            NullEquality::NullEqualsNothing,
+            nulls,
             false,
         )
         .unwrap();
@@ -519,15 +544,27 @@ mod tests {
             JoinType::LeftMark,
             JoinType::RightMark,
         ] {
-            let plain = join(join_type, 15_000, None);
-            let expected = sorted(&run(plain.as_ref(), usize::MAX).await.unwrap());
-            for (memory, spills) in [(usize::MAX, false), (1 << 20, true), (100 << 10, true)] {
-                let plan = SpillingJoinExec::try_new(join(join_type, 15_000, None)).unwrap();
-                let actual = sorted(&run(&plan, memory).await.unwrap());
-                assert!(actual == expected, "{} with {}", join_type, memory);
-                assert_eq!(spilled_files(&plan) > 0, spills, "{}", memory);
-                // Parts that don't fit are divided again.
-                assert_eq!(spilled_files(&plan) > 2 * PARTS, memory < 1 << 20);
+            let memory = [(usize::MAX, false), (1 << 20, true), (100 << 10, true)];
+            for (nulls, filter, memory) in [
+                (NullEquality::NullEqualsNothing, None, &memory[..]),
+                (NullEquality::NullEqualsNull, None, &memory[1..2]),
+                (
+                    NullEquality::NullEqualsNothing,
+                    Some(later_on_the_left()),
+                    &memory[1..2],
+                ),
+            ] {
+                let name = format!("{} {:?} {}", join_type, nulls, filter.is_some());
+                let join = || join_with(join_type, 15_000, None, nulls, filter.clone());
+                let expected = sorted(&run(join().as_ref(), usize::MAX).await.unwrap());
+                for &(memory, spills) in memory {
+                    let plan = SpillingJoinExec::try_new(join()).unwrap();
+                    let actual = sorted(&run(&plan, memory).await.unwrap());
+                    assert!(actual == expected, "{} with {}", name, memory);
+                    assert_eq!(spilled_files(&plan) > 0, spills, "{}", memory);
+                    // Parts that don't fit are divided again.
+                    assert_eq!(spilled_files(&plan) > 2 * PARTS, memory < 1 << 20);
+                }
             }
         }
     }

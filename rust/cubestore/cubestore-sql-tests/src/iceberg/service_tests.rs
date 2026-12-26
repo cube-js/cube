@@ -258,6 +258,22 @@ async fn joins_of_large_tables_spill() {
         assert!(join.is_some_and(spilled), "{}", plan);
         let expected = [ROWS, ROWS * 200].map(|n| TableValue::Int(n as i64));
         assert_eq!(query(&service, sql).await, [expected]);
+
+        let sql = "SELECT count(*) FROM lake.db.a WHERE NOT EXISTS (SELECT 1 FROM lake.db.b WHERE a.text = b.text)";
+        let plan = self::plan(&service, sql).await;
+        let join = plan.lines().find(|l| l.contains("SpillingJoinExec"));
+        assert!(join.is_some_and(spilled), "{}", plan);
+        assert_eq!(query(&service, sql).await, [[TableValue::Int(0)]]);
+        // Holds the rows until it has seen the whole subquery, for a NULL among its values.
+        let texts = "SELECT text FROM lake.db.a UNION ALL SELECT text FROM lake.db.a";
+        let not_in = "text NOT IN (SELECT text FROM lake.db.b)";
+        let sql = format!("SELECT count(*) FROM ({}) t WHERE {}", texts, not_in);
+        let message = query_error(&service, &sql).await;
+        assert!(
+            message.contains("CUBESTORE_ICEBERG_MEMORY_LIMIT"),
+            "{}",
+            message
+        );
         Ok(())
     })
     .await;

@@ -4361,6 +4361,9 @@ the disk. Such steps include:
 - A join on something other than equal values.
 - A join that reads its smaller side whole on every node. If it fails, lower
   [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size).
+- `NOT IN` with a subquery, when the query checks many rows. `NOT EXISTS` can use the
+  disk. It also keeps rows whose value is `NULL`, so filter them out if you don't want
+  them.
 - A join in which the rows of a single key don't fit in memory.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
