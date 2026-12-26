@@ -243,7 +243,7 @@ in the table, but not above it. **Reset to defaults** brings back the defaults.
 | --- | --- | --- |
 | **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an administrator lowered it. |
 | **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
-| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | Your account's limit: 5, unless an administrator set it between 1 and 20. |
+| **Open change requests** | How many of its change requests can wait for review at once. When that many are open, a run updates one of them instead of opening another. Runs that work at the same time can still [exceed the limit](/docs/explore-analyze/automations/review-changes#limitations). | Your account's limit: 5, unless an administrator set it between 1 and 20. |
 | **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges the production branch into that change request and resolves the conflict. Each fix counts as a run. | On |
 | **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. | 50 |
 
