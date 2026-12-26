@@ -552,22 +552,16 @@ export class PreAggregations {
     const targetPath = (reference: string) => cubeEvaluator.resolveMemberPath(reference)?.targetPath || reference;
     const behindDimension = (reference: string) => this.membersBehind([this.query.newDimension(targetPath(reference))]);
 
-    const partitionPath = targetPath(foundPreAggregation.references.timeDimensions[0].dimension);
-    const [partitionCube] = partitionPath.split('.');
-    const behindPartition = behindDimension(partitionPath);
+    const behindPartition = behindDimension(foundPreAggregation.references.timeDimensions[0].dimension);
     const isPartitionDimension = (reference: string) => behindDimension(reference)
       .some(path => behindPartition.includes(path));
-    // A shift of any dimension of a calendar cube moves the calendar's rows
-    const isShiftOfPartition = (reference: string) => isPartitionDimension(reference) ||
-      !!cubeEvaluator.getCubeDefinition(partitionCube).calendar &&
-        behindDimension(reference).some(path => path.split('.')[0] === partitionCube);
 
     return this.membersBehind(this.query.allMembersConcat(false)).some(path => {
       const { rollingWindow, multiStage, timeShiftReferences, filter } =
         cubeEvaluator.byPathAnyType(path) as Partial<MeasureDefinition>;
 
       return !!rollingWindow || !!multiStage && (
-        !!timeShiftReferences?.some(({ timeDimension }) => !timeDimension || isShiftOfPartition(timeDimension)) ||
+        !!timeShiftReferences?.some(({ timeDimension }) => !timeDimension || isPartitionDimension(timeDimension)) ||
         !!filter?.excludeReferences?.some(isPartitionDimension) ||
         !!filter?.keepOnlyReferences && !filter.keepOnlyReferences.some(
           reference => this.isTimeDimensionReference(foundPreAggregation, targetPath(reference))

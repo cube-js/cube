@@ -50,6 +50,10 @@ cubes:
         sql: "{CUBE}.sold_on = {days.date}"
         relationship: many_to_one
 
+      - name: retail_days
+        sql: "{CUBE}.sold_on = {retail_days.date}"
+        relationship: many_to_one
+
     dimensions:
       - name: id
         sql: id
@@ -67,6 +71,15 @@ cubes:
         type: number
         time_shift:
           - time_dimension: days.date
+            interval: 1 month
+            type: prior
+
+      - name: total_prior_retail_month
+        multi_stage: true
+        sql: "{total}"
+        type: number
+        time_shift:
+          - time_dimension: retail_days.retail_date
             interval: 1 month
             type: prior
 
@@ -90,6 +103,37 @@ cubes:
         type: sum
         rolling_window:
           trailing: 2 month
+
+  - name: retail_days
+    calendar: true
+    sql: >
+      SELECT * FROM (
+        SELECT date, date - interval '3 days' AS retail_date
+        FROM generate_series('2024-01-01'::timestamp, '2024-05-31'::timestamp, '1 day') AS date
+      ) AS d
+      WHERE {FILTER_PARAMS.retail_days.date.filter('date')}
+
+    dimensions:
+      - name: date
+        sql: date
+        type: time
+        primary_key: true
+        public: true
+
+      - name: retail_date
+        sql: retail_date
+        type: time
+
+    pre_aggregations:
+      - name: retail_days_main
+        type: original_sql
+        external: false
+        time_dimension: date
+        partition_granularity: month
+        build_range_start:
+          sql: "SELECT '2024-01-01'::timestamp"
+        build_range_end:
+          sql: "SELECT '2024-05-31'::timestamp"
 
   - name: channels
     sql: "SELECT 'web' AS name"
@@ -287,6 +331,16 @@ views:
 
     it('a time shift reads the shifted month through a view', async () => {
       expect(await totalFor('payments_view.total_prior_month', {}, 'payments_view.paid_at')).toEqual(['10']);
+    });
+
+    // The shift moves the join to the calendar, so the calendar's own rows stay those of the requested month
+    it('a time shift of another dimension of a calendar loads only the requested month', async () => {
+      const [description] = (await query('sales.total_prior_retail_month', {}, 'retail_days.date'))
+        .preAggregations!.preAggregationsDescription();
+
+      expect(description.preAggregationId).toEqual('retail_days.retail_days_main');
+      expect(description.matchedTimeDimensionDateRange).toEqual(['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999']);
+      expect(await totalFor('sales.total_prior_retail_month', {}, 'retail_days.date')).toEqual(['10']);
     });
 
     it('a time shift moves the dates of a plain filter', async () => {
