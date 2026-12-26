@@ -4420,8 +4420,10 @@ The copies don't count towards this value or
 Cube Store doesn't keep:
 
 - A single result larger than a quarter of the value.
-- Results of stages that only read, filter or union rows, because reading the files again
-  is as fast.
+- Results of stages that only read, filter or union rows, or compute columns from them.
+  Cube Store assumes that reading the files again is as fast.
+- Results that need more disk space than
+  [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves for them.
 - Results of stages that use `random()` or the value of a subquery, as in
   `WHERE id < (SELECT max(id) FROM ...)`, and of stages that read from them.
 

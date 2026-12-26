@@ -282,14 +282,18 @@ return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, 
 
 When [workers share a query](#run-queries-on-workers), Cube Store can keep intermediate
 results and reuse them in later queries, so a dashboard that repeats its queries gets
-faster. New rows in a table never lead to stale results, because Cube Store reuses a
-result only for the same data files. Queries that the router runs alone don't keep or
+faster. Added or deleted rows never lead to stale results, because Cube Store reuses a
+result only for the same data files and delete files. Queries that the router runs alone don't keep or
 reuse results.
 
 Workers run a query in stages: for example, one that reads and aggregates files, and one
 that joins the results. If a worker's part of a stage took at least a second, Cube Store
-copies its result to its remote storage, with [some exceptions][ref-stage-cache-size]. A
-later query that needs the same result reads it instead, on any worker.
+copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
+
+A later query reads that result, on any worker, if its files are divided between workers
+in the same way. Cube Store can divide them differently after you add or remove a worker,
+or when it picks other workers for a query that doesn't need all of them. It then runs
+the affected parts again.
 
 A stage that uses `now()` runs again in every query, and so does each stage that reads
 from it, because the value of `now()` is different every time. To reuse their results,

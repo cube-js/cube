@@ -196,6 +196,7 @@ fn choose_tasks(
             Some(first) if is_whole => first.clone(),
             _ => inputs,
         };
+        let is_wanted = found.iter().any(Option::is_some);
         let tasks = keys.iter().zip(found).map(|(key, found)| {
             let found = found.filter(|stage| *stage.inputs() == inputs);
             StageTask {
@@ -203,6 +204,7 @@ fn choose_tasks(
                 run_id: found.map_or_else(|| Uuid::new_v4().to_string(), |s| s.run_id().clone()),
                 inputs: inputs.clone(),
                 kept: found.map(|stage| stage.file_size()),
+                is_wanted,
             }
         });
         let tasks = tasks.collect::<Vec<_>>();
@@ -271,6 +273,14 @@ mod tests {
         // All of the join is there, whatever it has read.
         let tasks = choose_tasks(&stages, &without(&["1.0", "2.0", "2.1"]));
         assert_eq!(kept(&tasks), ["1.1", "3.0", "3.1"]);
+        // The slow part of the join was kept without what it has read, which doesn't fit. All of
+        // the join is kept next time.
+        let tasks = choose_tasks(&stages, &without(&["1.0", "1.1", "2.0", "2.1", "3.1"]));
+        assert!(kept(&tasks).is_empty());
+        let is_wanted = |stage: usize| tasks[&stage].iter().all(|task| task.is_wanted);
+        assert_eq!([1, 2, 3].map(is_wanted), [false, false, true]);
+        let join = tasks.into_iter().filter(|(stage, _)| *stage == 3).collect();
+        assert_eq!(kept(&choose_tasks(&stages, &keep(&join))), ["3.0", "3.1"]);
         // A part of a stage below runs again, so the rest of the join would not fit.
         let tasks = choose_tasks(&stages, &without(&["1.0", "3.1"]));
         assert_eq!(kept(&tasks), ["1.1", "2.0", "2.1"]);

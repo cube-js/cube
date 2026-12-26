@@ -75,11 +75,14 @@ pub fn missing_file(reason: String) -> DataFusionError {
     DataFusionError::External(Box::new(MissingFile(reason)))
 }
 
-async fn has_file(remote_fs: &dyn RemoteFs, stage: &IcebergStage) -> Result<bool, CubeError> {
-    let path = remote_path(stage.run_id());
-    let files = remote_fs.list_with_metadata(path.clone()).await?;
+async fn has_file(
+    remote_fs: &dyn RemoteFs,
+    path: &str,
+    size: Option<u64>,
+) -> Result<bool, CubeError> {
+    let files = remote_fs.list_with_metadata(path.to_string()).await?;
     let mut files = files.iter().filter(|file| file.remote_path == path);
-    Ok(files.any(|file| file.file_size == stage.file_size()))
+    Ok(files.any(|file| size.is_none_or(|size| file.file_size == size)))
 }
 
 fn remote_path(run_id: &str) -> String {
@@ -148,7 +151,9 @@ impl StageStore {
             let checks = found.into_iter().map(|stage| {
                 let remote_fs = remote_fs.clone();
                 async move {
-                    let exists = has_file(remote_fs.as_ref(), stage.get_row()).await;
+                    let path = remote_path(stage.get_row().run_id());
+                    let size = Some(stage.get_row().file_size());
+                    let exists = has_file(remote_fs.as_ref(), &path, size).await;
                     (stage, exists)
                 }
             });
@@ -230,13 +235,26 @@ impl StageStore {
         let remote_fs = self.remote_fs.clone();
         let (path, size) = (remote_path(&task.run_id), task.kept);
         let open = async move {
-            let path = remote_fs.download_file(path, size).await?;
-            let file = StageFile::open(Path::new(&path))?;
-            Ok((path.into(), file))
+            let local = match remote_fs.download_file(path.clone(), size).await {
+                Ok(local) => local,
+                // Other nodes may be able to read it, unless it is gone.
+                Err(e) => {
+                    let exists = has_file(remote_fs.as_ref(), &path, size).await;
+                    // The next query downloads it again if the local copy is damaged.
+                    let _ = tokio::fs::remove_file(remote_fs.local_file(path).await?).await;
+                    return Ok(Err((e.message, matches!(exists, Ok(false)))));
+                }
+            };
+            Ok(match StageFile::open(Path::new(&local)) {
+                Ok(file) => Ok((local.into(), file)),
+                Err(e) => Err((e.to_string(), true)),
+            })
         };
         match self.on_service(open).await {
-            Ok(opened) => Ok(opened),
-            Err(e) => Err(self.forget(task, e.message).await),
+            Ok(Ok(opened)) => Ok(opened),
+            Ok(Err((reason, true))) => Err(self.forget(task, reason).await),
+            Ok(Err((reason, false))) => Err(missing_file(reason)),
+            Err(e) => Err(missing_file(e.message)),
         }
     }
 
@@ -392,6 +410,7 @@ mod tests {
                 run_id: "r".to_string(),
                 inputs: "i".to_string(),
                 kept: Some(1),
+                is_wanted: false,
             };
             let key = || vec!["k".to_string()];
             assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
@@ -419,10 +438,16 @@ mod tests {
             assert_eq!(kept.remove_files(&unknown, true).await?, nothing);
             assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
 
-            // A result whose file is broken is forgotten.
+            // One that only this node can't read stays, and is downloaded again.
             kept.upload(task.clone(), path, size).await?;
             let local = remote_fs.local_file(remote_path("r")).await?;
-            std::fs::write(local, "x").unwrap();
+            std::fs::write(&local, "x").unwrap();
+            assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
+            assert_eq!(kept.find(key()).await?.len(), 1);
+            kept.open(&task).await.unwrap();
+
+            // A result whose content is broken is forgotten.
+            std::fs::write(&local, vec![0; size as usize]).unwrap();
             assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
 

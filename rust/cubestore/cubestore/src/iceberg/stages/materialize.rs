@@ -28,6 +28,9 @@ pub struct StageTask {
     pub inputs: String,
     /// Size of the file with the result, if there is one.
     pub kept: Option<u64>,
+    /// Whether to keep the result of a quick task too, for the results that are kept of the other
+    /// tasks of its stage. They can only be used together.
+    pub is_wanted: bool,
 }
 
 /// Writes the result of a task to a file as fast as it comes, and returns it from there. Reads the
@@ -168,7 +171,8 @@ impl New {
                     return writer.spool.fail(e);
                 }
                 // Before the reader of the last partition knows, because the query may end then.
-                if running.fetch_sub(1, Ordering::AcqRel) == 1 && store.is_worth(started_at) {
+                let is_last = running.fetch_sub(1, Ordering::AcqRel) == 1;
+                if is_last && (task.is_wanted || store.is_worth(started_at)) {
                     writer.keep(&store, task);
                 }
                 writer.is_done = true;
