@@ -117,6 +117,7 @@ export type DimensionDefinition = {
   subQuery?: boolean;
   propagateFiltersToSubQuery?: boolean;
   aliasMember?: string;
+  aliasMemberPath?: string;
 };
 
 export type TimeShiftDefinition = {

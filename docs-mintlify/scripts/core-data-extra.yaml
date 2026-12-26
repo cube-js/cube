@@ -200,8 +200,13 @@ overlays:
       Each member has `name` (qualified with the cube or view name), `title`, `shortTitle` and
       `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
       them. Segments have no `type`. Like cubes and views, members have `public` and
-      `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
-      that:
+      `isVisible`. A measure or dimension included in a view also has `aliasMember`, the cube
+      member it comes from. An included dimension also has `aliasMemberPath`, the cube join path
+      it's included through, ending with the member (e.g., `orders.customers.city` for a `cubes`
+      entry with `join_path: orders.customers`). Neither is set for a `switch` or `geo`
+      dimension, or for a member included through a join alias. A view's own measure or
+      dimension whose `sql` only references a member has `aliasMember`, but no
+      `aliasMemberPath`. Beyond that:
 
       - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
         `type` is the type of the value (e.g., `number`). They also have `cumulative`,
@@ -298,6 +303,7 @@ overlays:
                           public: true
                           primaryKey: false
                           aliasMember: orders.status
+                          aliasMemberPath: orders.status
                       segments: []
                       hierarchies: []
                       folders: []

@@ -842,17 +842,23 @@ In the SQL API, you can get a multi-fact query without a
 multi-fact view: join two or more views on a common dimension, and group
 by it. This is useful when each fact already has its own view.
 
-Cube merges the views into one multi-fact query when:
+With the default SQL planner, Cube merges the views into one multi-fact query
+when:
 
 - each view includes the cube of the common dimension at a root-level join
   path, such as `customers`, not `orders.customers`;
 - every column in the join condition is a dimension, and both sides of each
   equality resolve to the same cube member;
-- the query groups by exactly the join key, no more and no fewer dimensions.
+- the query groups by exactly the join key, no more and no fewer dimensions;
+- a condition on a view whose columns an outer join can fill with `NULL`,
+  whether in the `ON` clause or in a subquery, is also in a subquery on the
+  other view, as described below.
 
 Otherwise, the query fails. If a view includes the dimension through its fact,
-the error is `Can't find join path to join …`; in the other cases, it's `Can't
-detect Cube query`.
+the error is `Can't find join path to join …`. In the other cases, it's `Can't
+detect Cube query` or, if a joined view is in a subquery, `Use __cubeJoinField
+to join Cubes`. An `ON` condition that the join type doesn't support fails with
+`Unsupported expressions in … JOIN` (see [Limitations](#limitations)).
 
 These two views include `customers` and `dates` at root-level join paths:
 
@@ -864,6 +870,7 @@ views:
     cubes:
       - join_path: orders
         includes:
+          - status
           - count
           - total_amount
       - join_path: customers
@@ -892,7 +899,7 @@ views:
 ```javascript title="JavaScript"
 view(`orders_view`, {
   cubes: [
-    { join_path: orders, includes: [`count`, `total_amount`] },
+    { join_path: orders, includes: [`status`, `count`, `total_amount`] },
     { join_path: customers, includes: [`name`, `city`] },
     { join_path: dates, includes: [`date`] }
   ]
@@ -941,12 +948,52 @@ GROUP BY 1
 ```
 
 A query fails if it joins on `DATE_TRUNC('month', …)` and groups by
-`DATE_TRUNC('day', …)`, or joins on the raw time column.
+`DATE_TRUNC('day', …)`, or joins on the raw time column. It also fails if the
+`ON` clause filters a view next to the `DATE_TRUNC` equality, such as `AND
+r.city = 'New York'`. Put that condition in `WHERE` instead.
 
-A `WHERE` condition, and a condition in the `ON` clause next to the join key,
-become filters of the merged query. The rules of [filtering a multi-fact
-query](#filters-and-segments) apply to them, so they can use only common
+A condition in `WHERE`, in an `ON` clause or in a subquery on a view becomes a
+filter of the whole merged query. The rules of [filtering a multi-fact
+query](#filters-and-segments) apply to it, so it can use only common
 dimensions.
+
+An outer join can fill one view's columns with `NULL`: the right view's in a
+`LEFT JOIN`, the left view's in a `RIGHT JOIN`, or either view's in a `FULL
+JOIN`. A condition on such a view, in the `ON` clause or in a subquery without
+`GROUP BY`, fails the query. In the merged query, it would also drop the other
+view's rows. In a join on `DATE_TRUNC`, a condition in a subquery isn't checked
+(see [Limitations](#limitations)).
+
+The query works when a subquery on the other view, without `GROUP BY`, has the
+same condition on a dimension with the same join path. Some conditions never
+count as the same, as listed under [Limitations](#limitations). This query
+filters both views by city:
+
+```sql
+SELECT
+  o.name,
+  MEASURE(r.total_refund)
+FROM (SELECT * FROM orders_view WHERE city = 'New York') o
+LEFT JOIN returns_view r ON r.name = o.name AND r.city = 'New York'
+GROUP BY 1
+```
+
+A `FULL JOIN` takes only the join key in the `ON` clause, so put the condition
+in a subquery on each view:
+
+```sql
+SELECT
+  o.name,
+  MEASURE(o.total_amount),
+  MEASURE(r.total_refund)
+FROM (SELECT * FROM orders_view WHERE city = 'New York') o
+FULL JOIN (SELECT * FROM returns_view WHERE city = 'New York') r ON r.name = o.name
+GROUP BY 1
+```
+
+To filter one view and keep all rows of the other, aggregate each view in its
+own common table expression, as shown in [joins in the SQL
+API][ref-sql-api-cte]. To filter both views, move the condition to `WHERE`.
 
 ## Troubleshooting
 
@@ -968,8 +1015,9 @@ to a member the query uses. Check that the query doesn't use:
 
 A SQL API query that joins views fails with this error when Cube can't merge
 the views into one multi-fact query. Check the conditions in [Join views in the
-SQL API](#joining-views-in-the-sql-api): the join is on dimensions that resolve
-to the same cube member, and the query groups by exactly the join key.
+SQL API](#joining-views-in-the-sql-api) and the SQL API items under
+[Limitations](#limitations). If a joined view is in a subquery, the error can be
+`Use __cubeJoinField to join Cubes` instead, with the same causes.
 
 ## Limitations
 
@@ -1019,9 +1067,44 @@ Multi-fact queries have these limitations:
   every view. To keep only some keys, aggregate each view in its own common
   table expression and join those, as shown in [joins in the SQL
   API][ref-sql-api-cte].
-- In the SQL API, a `LEFT JOIN` of views fails with `Unsupported expressions in
-  Left JOIN` if its `ON` clause has a condition on the left view, such as `AND
-  o.city = 'New York'`. Put the condition in `WHERE` instead.
+- In the SQL API, a join of views fails with `Unsupported expressions in …
+  JOIN` if its `ON` clause has a condition on the view the join keeps, such as
+  `AND o.city = 'New York'` in `orders_view o LEFT JOIN returns_view r`, or any
+  condition besides the join key in a `FULL JOIN`. Put the condition in
+  `WHERE`, or in a subquery (for a `FULL JOIN`, in a subquery on each view, as
+  shown in [Join views in the SQL API](#joining-views-in-the-sql-api)).
+- In the SQL API, an outer join of views fails with `Unsupported expressions in
+  … JOIN` if its key combines a dimension with a `DATE_TRUNC` equality.
+  Aggregate each view in its own common table expression and join those, as
+  shown in [joins in the SQL API][ref-sql-api-cte].
+- In the SQL API, a condition in a subquery on one view doesn't fail an outer
+  join on `DATE_TRUNC`. It filters both views, so rows of the other view are
+  missing from the result. Aggregate each view in its own common table
+  expression and join those, as shown in [joins in the SQL
+  API][ref-sql-api-cte].
+- In the SQL API, a chain of view joins fails with `Can't detect Cube query`
+  when a `RIGHT` or `FULL` join follows a join other than `FULL`. Aggregate each
+  view in its own common table expression and join those, as shown in [joins in
+  the SQL API][ref-sql-api-cte].
+- In the SQL API, a query that joins views directly fails with
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`. Leave the
+  variable at its default to join views.
+- In the SQL API, conditions combined with `OR`, and the values of an `IN`
+  list, count as the same only when both views have them in the same order.
+- In the SQL API, an outer join of views can fail when each view has the same
+  two or more conditions in a subquery, and the subquery on the view the join
+  keeps has another condition after them. Put that condition first.
+- In the SQL API, a segment of one view never counts as the same condition as a
+  segment of another view. Neither does a condition on a `switch` dimension, or
+  on a view dimension declared with `sql` or `shared: true`, or included through
+  a [join alias][ref-join-alias]. So an outer join of two different views fails
+  when such a condition is on a view whose columns the join can fill with
+  `NULL`.
+- In the SQL API, a condition on a view dimension whose `sql` only references a
+  member, such as `sql: "{CUBE.city}"`, can also fail an outer join when it's on
+  the view the join keeps. It fails when the other view has a condition in the
+  `ON` clause or in a subquery. Put the condition on the included member
+  instead.
 
 [ref-segments]: /reference/data-modeling/segments
 [ref-measure-filters]: /reference/data-modeling/measures#filters
