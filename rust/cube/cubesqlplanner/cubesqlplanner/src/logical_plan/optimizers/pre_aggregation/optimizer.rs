@@ -76,7 +76,7 @@ enum SubqueryMatch {
     // Every subquery matched, but the matches span both external types, or external
     // ones are joined to a calendar in the source database. No one query can read
     // them all.
-    ExternalTypesSplit,
+    UnreadableTogether,
 }
 
 // What a matched pre-aggregation is read for: the measures the query consumes
@@ -369,7 +369,7 @@ impl PreAggregationOptimizer {
         match self.match_subqueries(root, compiled_pre_aggregations)? {
             SubqueryMatch::Matched(rewritten) => return Ok(Some(rewritten)),
             SubqueryMatch::UnmatchedSubquery => return Ok(None),
-            SubqueryMatch::ExternalTypesSplit => {}
+            SubqueryMatch::UnreadableTogether => {}
         }
 
         // Retrying within a single external type trades per-subquery precision for
@@ -394,8 +394,8 @@ impl PreAggregationOptimizer {
             // value a usage built from them reports, so only a calendar can split
             // the pass, and only the external one.
             debug_assert!(
-                external || !matches!(outcome, SubqueryMatch::ExternalTypesSplit),
-                "a pass over the source database reported a split"
+                external || !matches!(outcome, SubqueryMatch::UnreadableTogether),
+                "a pass over the source database matched rollups no one query can read"
             );
             if let SubqueryMatch::Matched(rewritten) = outcome {
                 return Ok(Some(rewritten));
@@ -545,7 +545,7 @@ impl PreAggregationOptimizer {
             {
                 self.usages.truncate(saved_usages_len);
                 self.usage_counter = saved_counter;
-                return Ok(SubqueryMatch::ExternalTypesSplit);
+                return Ok(SubqueryMatch::UnreadableTogether);
             }
         }
 
