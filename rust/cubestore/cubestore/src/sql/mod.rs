@@ -1435,12 +1435,13 @@ impl SqlServiceImpl {
                 .await?
                 .into()),
             CubeStoreStatement::Statement(Statement::Query(q)) if iceberg::reads_iceberg(&q) => {
-                app_metrics::DATA_QUERIES_INCOMING.increment();
+                // Not in DATA_QUERIES_INCOMING, which is compared with `command:select` alone.
+                let result = self.iceberg.execute(q, &context.inline_tables).await?;
                 app_metrics::DATA_QUERIES.add_with_tags(
                     1,
                     Some(&vec![metrics::format_tag("command", "select_iceberg")]),
                 );
-                self.iceberg.execute(q, &context.inline_tables).await
+                Ok(result)
             }
             CubeStoreStatement::Statement(Statement::Query(q)) => {
                 app_metrics::DATA_QUERIES_INCOMING.increment();
