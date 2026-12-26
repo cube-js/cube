@@ -38,7 +38,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   type = 'cubestore',
   warehouse = 's3://my-bucket/warehouse',
   "s3.region" = 'us-east-1'
-)
+);
 ```
 
 </Tab>
@@ -208,7 +208,7 @@ metadata file instead of the columns:
 
 ```sql
 CREATE TABLE lake.sales.orders
-WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json')
+WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json');
 ```
 
 Take the address of the file from the catalog that has the table. In AWS Glue,
@@ -233,7 +233,7 @@ dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. 
 find the one that a table uses now, look at the paths of its snapshots:
 
 ```sql
-SELECT manifest_list FROM lake.sales."orders$snapshots"
+SELECT manifest_list FROM lake.sales."orders$snapshots";
 ```
 
 Before you delete a directory, make sure that no table uses it. Sources with the same
