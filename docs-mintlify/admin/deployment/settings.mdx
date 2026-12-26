@@ -219,9 +219,9 @@ section and click the plus button. To change one, click its edit button, change
 the name or the value, and click the check mark. To remove a variable, click its
 delete button and confirm.
 
-Each save redeploys the deployment with the new values.
+Each time you add, change or delete a variable, Cube redeploys the deployment.
 
-To list or set variables from a script:
+To list, set or delete variables from a script:
 
 <Tabs>
 <Tab title="CLI">
@@ -237,6 +237,15 @@ cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.examp
 `GITHUB_PAT`. `variables set` adds or updates the variables you pass and keeps
 the others.
 
+To delete a variable, call the API with [`cube api`][ref-cli-api], because
+`cube variables` has no command for it:
+
+```bash
+cube api DELETE /api/v1/deployments/DEPLOYMENT_ID/env-vars/CUBEJS_DB_HOST
+```
+
+When the variable is deleted, the command prints `null`.
+
 </Tab>
 <Tab title="API">
 
@@ -248,12 +257,26 @@ curl -X PUT \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
 ```
 
-Variables you leave out keep their values. See [Set environment
-variables][ref-api-set-env-vars] and [List environment
+Variables you leave out keep their values. To delete a variable, put its name in
+the URL:
+
+```bash
+curl -X DELETE \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars/CUBEJS_DB_HOST"
+```
+
+When the variable is deleted, the API returns `204` with no body. See [Set
+environment variables][ref-api-set-env-vars] and [List environment
 variables][ref-api-list-env-vars] in the API reference.
 
 </Tab>
 </Tabs>
+
+From a script, you can't delete the credentials that Cube generates:
+`CUBEJS_API_SECRET`, `CUBEJS_SQL_USER`, `CUBEJS_SQL_PASSWORD`,
+`CUBE_CLOUD_MONITORING_METRICS_USER` and
+`CUBE_CLOUD_MONITORING_METRICS_PASSWORD`. Set a new value instead.
 
 ### Keep a value secret
 
@@ -339,6 +362,7 @@ the variable and use the flag.
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
+[ref-cli-api]: /reference/cli#find-and-call-api-endpoints
 [ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
 [ref-continuous-deployment]: /admin/deployment/continuous-deployment
 [ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
