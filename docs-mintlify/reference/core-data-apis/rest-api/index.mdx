@@ -284,7 +284,7 @@ module.exports = {
 | 403    | Authorization header isn't set  | You didn't provide an API token. Send a valid API token in the `Authorization` header.                                                                        |
 | 403    | Invalid token                   | The API token provided is not valid. It may be expired or have invalid signature.                                                                             |
 | 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`. |
-| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. Some invalid or rejected requests get `500` too: see [Limitations](#limitations). |
+| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. Some invalid, rejected or failed requests get `500` too: see [Limitations](#limitations). |
 
 [`/v1/cubesql`][ref-ref-cubesql] streams its response. If the query fails, even
 when its SQL is invalid, the status is `200` and a line of the response has
@@ -375,7 +375,8 @@ gets the same reply, but you don't need to send it again: Cube keeps re-running
 it and sends the result when it's ready.
 
 The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you. Its
-`load()` is slow to retry over WebSocket: see [Limitations](#limitations).
+`load()` is slow to retry over WebSocket, and `/graphql` returns `Continue wait`
+with `500`: see [Limitations](#limitations).
 
 Retrying doesn't start a new database query while the first one runs: Cube
 returns the result of the running one. The `spanId` matters when the
@@ -534,9 +535,14 @@ policies still apply to queries.
   up to 60 seconds. Call `load()` over HTTP instead.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
-  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`, a
-  `/graphql` query without the `data` scope, and, in Cube Core, a request that
-  `check_auth` rejects with an exception.
+  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
+  and, in Cube Core, a request that `check_auth` rejects with an exception.
+- A `/graphql` query that fails while it runs gets `500` instead of `400`, or
+  instead of `403` when the token lacks the `data` scope. The message is in the
+  `errors` array of the response, not in `error`.
+- A `/graphql` query that hits [`Continue wait`](#continue-wait) also gets `500`,
+  instead of `200` ([#6651](https://github.com/cube-js/cube/issues/6651)). When
+  the `message` in `errors` is `Continue wait`, send the same request again.
 - `/v1/convert-query`, and `/v1/sql` with `format=sql`, return `500` instead of
   `400` when `query` is missing, isn't valid SQL, or uses a table or column that
   doesn't exist. `/v1/convert-query` also does so when `input` or `output` is
