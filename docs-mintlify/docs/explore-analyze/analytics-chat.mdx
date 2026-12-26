@@ -263,12 +263,30 @@ on its card.
 </Frame>
 
 You can attach up to 5 images and up to 5 other files to one message. Images
-can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each. If a file
-can't be uploaded, its card says **Upload failed**.
+can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each, and PDFs up
+to 100 pages.
 
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
 instead.
+
+### When a file fails
+
+If a file can't be attached, or can't be uploaded when you send the message, a
+message names the file and the reason. A file that fails to upload also shows
+**Upload failed** on its card. What to do depends on the reason:
+
+| Reason | What to do |
+| --- | --- |
+| The file is larger than 10 MB | Compress or split it, then attach it again. |
+| The file is empty | Attach a file with content. |
+| The file can't be read, such as a folder or a file that's stored only in the cloud | Save the file to your device, then attach it again. |
+| Too many uploads in the last hour | Try again later. |
+| Attachment storage is full | Delete older chats or start a new chat, then try again. |
+| The upload didn't go through | Check your connection and send again. |
+
+A PDF over 100 pages attaches, but the agent replies that it's too long to
+read. Split the PDF or export only the pages you need, then attach that.
 
 ## Queued messages
 
@@ -328,15 +346,20 @@ conversation, so you can continue in the same chat.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-light.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/c6e4a456-681e-4ff5-8925-009ea83d2ee8/-/format/auto/-/quality/smart/context-usage-light.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-dark.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/d371d135-4cd2-4f9f-b1f7-52efe4392337/-/format/auto/-/quality/smart/context-usage-dark.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
 </Frame>
+
+To stay within the model's limit on PDF pages, the agent sees at most 100 PDF
+pages across a chat. When a new PDF brings the total over 100, the agent stops
+seeing the older PDFs and answers about them from what it already read. To ask
+about details in several long PDFs, start a separate chat for each one.
 
 ## Voice input
 
