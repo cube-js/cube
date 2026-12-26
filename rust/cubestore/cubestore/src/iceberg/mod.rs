@@ -13,6 +13,7 @@ mod metastore_catalog;
 mod output;
 mod rest_auth;
 mod rest_catalog;
+mod scan;
 mod schema;
 mod spill_dir;
 mod spilling_join;
