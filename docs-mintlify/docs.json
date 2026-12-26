@@ -276,7 +276,13 @@
                   "docs/pre-aggregations/joining-pre-aggregations"
                 ]
               },
-              "docs/pre-aggregations/matching-pre-aggregations",
+              {
+                "group": "Matching queries with pre-aggregations",
+                "root": "docs/pre-aggregations/matching-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/matching-multi-stage-queries"
+                ]
+              },
               "docs/pre-aggregations/refreshing-pre-aggregations",
               "docs/pre-aggregations/refresh-groups",
               "docs/pre-aggregations/lambda-pre-aggregations",

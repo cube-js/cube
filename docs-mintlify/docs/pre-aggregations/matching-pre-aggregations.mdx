@@ -21,8 +21,8 @@ the first one that [matches](#matching-algorithm). It starts with the cube the
 query's joins start from, e.g., `orders` in a query on `orders` and `users` when
 `orders` joins `users`. Within a cube, it tries the rollups in the order the cube
 defines them. Cube doesn't look for the smallest matching rollup, so define
-smaller rollups first. A query that runs as several subqueries gets the first
-match for each subquery.
+smaller rollups first. A query that runs as [several
+subqueries][ref-matching-subqueries] gets a rollup for each subquery.
 
 A query on a [view][ref-views] uses the members of the cubes the view includes,
 so rollups defined in those cubes serve view queries too. You don't define
@@ -64,40 +64,32 @@ flowchart TB
 
 - **Does the pre-aggregation store every member the query uses?** That covers
   the query's measures, dimensions, segments and time dimension, and every
-  member it filters on. A time dimension can be stored at a finer granularity
-  than the query asks for (see [Matching time
-  dimensions](#matching-time-dimensions)). For a [calculated
-  measure][ref-calculated-measures], such as `{revenue} / {count}`, storing
-  its leaf measures is enough. A [`switch`
-  dimension](#matching-switch-dimensions) doesn't have to be stored. A
-  dimension whose `sql` is an expression over other dimensions, such as
-  `UPPER({status})`, is computed from the stored ones, but then Cube treats
-  the query as not grouping by every dimension (see the next question). The
-  same goes for a segment whose `sql` references only stored dimensions. A
-  dimension whose `sql` is only a reference, such as `{status}`, counts as the
-  dimension it references. A dimension that reads a column, such as
-  `{CUBE}.status`, must be stored itself.
+  member it filters on. For a [calculated measure][ref-calculated-measures],
+  such as `{revenue} / {count}`, storing its leaf measures is enough. Some
+  [dimensions and segments](#matching-dimensions-and-segments), [time
+  dimensions](#matching-time-dimensions) and [`switch`
+  dimensions](#matching-switch-dimensions) don't have to be stored exactly as
+  the query uses them.
 - **Does the query group by every dimension of the pre-aggregation, at its
-  granularity, and apply every segment it stores?** That includes the rollup's
-  time dimension, at the rollup's `granularity`. A rollup stores each of its
-  `segments` as a column, so a query that doesn't apply one of them makes Cube
-  aggregate across it. When the answer is yes, Cube reads the stored rows as
-  they are, so any measure works, including `count_distinct` and `avg`. A
-  filter that sets a dimension to a single value with `equals`, outside an
-  `or` group, counts as grouping by it.
+  granularity, and apply every segment it stores?** Then Cube reads the stored
+  rows as they are, so any measure works, including `count_distinct` and `avg`.
+  The rollup's time dimension counts as one of its dimensions here. An `equals`
+  filter that sets a dimension to a single value counts as grouping by that
+  dimension, unless the filter is in an `or` group. A rollup stores each of its `segments` as a column, so a
+  query that doesn't apply one of them makes Cube aggregate across it.
 - **Are all leaf measures of the query additive?** When the query doesn't
   group by every rollup dimension, Cube has to aggregate the stored values
-  again, e.g., sum the days of a month. That gives
-  the right result only for additive measures: `count`, `sum`, `min`, `max` and
-  `count_distinct_approx`, which stores a HyperLogLog sketch that Cube can
-  merge. Measures of other [types][ref-measure-additivity], such as `avg` and
-  `count_distinct`, aren't additive.
+  again, e.g., sum the days of a month. That gives the right result only for
+  additive measures: `count`, `sum`, `min`, `max` and `count_distinct_approx`,
+  which stores a HyperLogLog sketch that Cube can merge. Measures of other
+  [types][ref-measure-additivity], such as `avg` and `count_distinct`, aren't
+  additive.
 - **Is any measure multiplied by a `one_to_many` join?** A measure is multiplied
-  when the query groups it by a cube on the many side of a [`one_to_many`
-  relationship][ref-schema-joins-rel]. For example, if `users` has many
-  `orders`, `users.count` by `orders.status` counts a user once per status of
-  their orders. Such values can't be aggregated again. This applies to the
-  rollup too: a rollup that stores `users.count` by `orders.status` doesn't
+  when the query groups or filters it by a cube on the many side of a
+  [`one_to_many` relationship][ref-schema-joins-rel]. For example, if `users`
+  has many `orders`, `users.count` by `orders.status` counts a user once per
+  status of their orders. Such values can't be aggregated again. This applies to
+  the rollup too: a rollup that stores `users.count` by `orders.status` doesn't
   serve `users.count` on its own.
 
 For example, take this rollup:
@@ -153,65 +145,114 @@ one. This is how it serves queries:
 
 ### Matching time dimensions
 
-These rules decide whether a rollup's time dimension serves a query:
+A rollup serves a query's time dimension when both the granularity and the date
+range of the query fit the periods that the rollup stores.
 
-- **Granularity.** A rollup serves the query granularities that its own
-  `granularity` divides evenly: a `day` rollup serves `day`, `week`, `month`,
-  `quarter` and `year`, while a `week` rollup serves only `week`, since weeks
-  don't divide months. A granularity overridden with `sql`, as in a [calendar
+#### Granularity
+
+A rollup serves the query granularities that its own `granularity` divides
+evenly. A `day` rollup serves `day`, `week`, `month`, `quarter` and `year`. A
+`week` rollup serves only `week`, since weeks don't divide months.
+
+These granularities have their own rules:
+
+- **A [custom granularity][ref-custom-granularity] with an `interval`** is
+  served by a rollup at the same granularity, or at a standard one that divides
+  the units of its `interval` and `offset`. A fiscal year with a `3 months`
+  offset needs a `month` or finer rollup, not a `quarter` one. A `day` rollup
+  serves a week that starts on Sunday, but a `week` rollup doesn't. An `origin`
+  works like an offset: a fiscal year with `origin: "2024-04-01"` also needs a
+  `month` rollup, and one with `origin: "2024-04-15"` needs a `day` rollup. For
+  weeks with an `origin`, use a `day` rollup.
+- **A granularity defined with `sql`**, as in a [calendar
   cube][ref-calendar-cubes], is served only by a rollup at exactly that
-  granularity: a `day` rollup doesn't serve a fiscal `month` defined with
-  `sql`. A rollup at such a granularity serves no other granularity. Any other
-  [custom granularity][ref-custom-granularity] is served when each of its periods,
-  offset included, starts on a period boundary of the rollup: a `month` rollup
-  serves a fiscal quarter of `3 months` with a `1 month` offset, and a `day`
-  rollup serves a week that starts on Sunday, but a `week` rollup doesn't. When
-  several rollups can serve a
-  granularity, Cube uses the first one defined, even if a later one has exactly
-  the query's custom granularity.
-- **Partitions.** Only `granularity` matters for matching.
-  [`partition_granularity`][ref-partition-granularity] sets how Cube splits the
-  rollup into partitions, so a rollup with `granularity: day` and
-  `partition_granularity: week` serves daily, weekly, monthly, quarterly and
-  yearly queries.
-- **Date range.** A range is aligned with a granularity when it starts at the
-  start of a period and ends at the end of one: `2024-01-01` to `2024-01-31`
-  (or `2024-01-31T23:59:59.999`) is aligned with `month`, while an end of
-  `2024-02-01` is not. With
-  [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] (on by
-  default), the range doesn't have to be aligned: Cube reads the stored periods
-  that start within it. So a `day` rollup answers 10:00 on January 1 to 10:00
-  on January 31 with the whole days from January 2 to January 31. Turn it off
-  when results must match the range exactly. Then the range must be aligned
-  with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
-  31 needs an `hour` rollup. With the option off, a rollup at a granularity
-  defined with `sql` serves only queries without a date range, because Cube
-  can't tell where the periods of that granularity start.
-- **Date range in a filter.** A [date filter][ref-filter-operators] on the
-  time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
-  `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
-  `allow_non_strict_date_range_match`. It matches when its dates fall on
-  period boundaries of the rollup's granularity, e.g., `2024-01-01` to
-  `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
-  time dimension in `dimensions`, which stores a row per distinct timestamp.
-  At a granularity defined with `sql`, only a rollup that lists the time
-  dimension in `dimensions` matches.
-  For an `inDateRange` filter in the REST (JSON) API, you can also pass the
-  range in [`timeDimensions`][ref-time-dimensions-format] instead, where
-  `allow_non_strict_date_range_match` applies.
-- **Raw time dimension values.** A query that groups by the time dimension's
-  raw values, not by a granularity, matches only a rollup that lists it in
-  `dimensions`. A date range in `timeDimensions` without a `granularity` only
-  filters, so the rules above apply to it.
-- **Time zone.** The time zone doesn't decide whether a rollup matches, but
-  period boundaries depend on it. A rollup that converts no values to the
-  query's time zone has one table that serves every time zone. Cube builds a
-  separate copy of a rollup that does, such as one with a time dimension,
-  for each time zone. The refresh worker builds copies for the time zones in
-  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
-  by default. A query in a time zone with no built copy still uses the rollup
-  and doesn't fall back to the data source (see [Common
-  pitfalls](#common-pitfalls)).
+  granularity: a `day` rollup doesn't serve a fiscal `month` defined with `sql`.
+  Define a separate rollup for it: a rollup that lists the time dimension twice
+  in [`time_dimensions`][ref-pre-agg-time-dimensions], by day and by fiscal
+  month, serves neither daily nor monthly queries.
+
+A rollup at either of these granularities serves no other granularity.
+
+[`partition_granularity`][ref-partition-granularity] doesn't affect matching. It
+only sets how Cube splits the rollup into partitions, so a rollup with
+`granularity: day` and `partition_granularity: week` serves daily queries.
+
+#### Date range
+
+By default, the date range doesn't have to line up with the rollup's periods:
+Cube reads the stored periods that start within it. So a `day` rollup answers
+10:00 on January 1 to 10:00 on January 31 with the whole days from January 2 to
+January 31.
+
+When results must match the range exactly, set
+[`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] to
+`false`. The rollup then serves only a range that starts at the start of one of
+its periods and ends at the end of one:
+
+- A `month` rollup serves `2024-01-01` to `2024-01-31`, but not `2024-01-01` to
+  `2024-02-01`.
+- 10:00 on January 1 to 09:59:59.999 on January 31 needs an `hour` or finer
+  rollup.
+- A rollup at a granularity defined with `sql` serves only queries without a
+  date range, because Cube can't tell where its periods start.
+
+Queries by quarter and by week have [exceptions](#limitations).
+
+#### Date filters
+
+`allow_non_strict_date_range_match` doesn't cover a [date
+filter][ref-filter-operators] on the time dimension: `inDateRange`,
+`notInDateRange`, `beforeDate`, `beforeOrOnDate`, `afterDate` or
+`afterOrOnDate`. A rollup serves such a filter in either of these cases:
+
+- The dates of the filter fall on period boundaries of the rollup's granularity,
+  e.g., `2024-01-01` to `2024-01-31` for a `day` or `month` rollup. This doesn't
+  apply to a granularity defined with `sql`.
+- The rollup also lists the time dimension in `dimensions`, so it stores a row
+  per distinct timestamp.
+
+In the REST (JSON) API, you can also pass the range of an `inDateRange` filter
+in [`timeDimensions`][ref-time-dimensions-format] instead, where
+`allow_non_strict_date_range_match` applies.
+
+#### Raw values
+
+A query that groups by the time dimension's raw values, not by a granularity,
+matches only a rollup that lists the time dimension in `dimensions`. A date
+range in `timeDimensions` without a `granularity` only filters, so the rules
+above apply to it.
+
+#### Time zone
+
+The time zone doesn't decide whether a rollup matches, but period boundaries
+depend on it. So Cube builds a separate copy of a rollup with a time dimension
+for each time zone. A rollup that converts no values to the query's time zone
+has one table that serves every time zone.
+
+The refresh worker builds copies for the time zones in
+[`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones], `UTC`
+by default. A query in a time zone with no built copy still matches the rollup.
+See [Common pitfalls](#common-pitfalls) for when it fails and when it runs on
+the data source.
+
+### Matching dimensions and segments
+
+A rollup can serve a dimension or a segment that it doesn't store, depending on
+what the member's `sql` uses:
+
+| The query uses | Example `sql` | The rollup has to store |
+| --- | --- | --- |
+| A dimension that reads a column | `{CUBE}.status` | The dimension itself |
+| A dimension that only references another one | `{status}` | The dimension it references |
+| A dimension computed from other dimensions | `UPPER({status})` | The dimension itself, or these dimensions if the measures are additive |
+| A segment that reads a column | `{CUBE}.status = 'new'` | The segment itself, in `segments` |
+| A segment computed from dimensions | `{status} = 'new'` | The segment itself, or these dimensions if the measures are additive |
+
+Measures have to be additive because a computed dimension can merge several
+stored rows into one group: `UPPER({status})` merges `new` and `New`. So Cube
+treats a query that computes a dimension or a segment as not grouping by every
+dimension of the rollup. To serve `count_distinct` by `UPPER({status})`, add the
+computed dimension to the rollup.
 
 ### Matching ungrouped queries
 
@@ -221,12 +262,13 @@ the query:
 
 - The rollup stores the [primary key][ref-primary-key] of the cube the query's
   joins start from, e.g., `orders` when `orders` joins `users`, and of every
-  cube joined over a `one_to_many` relationship. Cubes joined over
-  `many_to_one` don't need their keys stored, unless the [primary key check for
-  ungrouped queries][ref-env-allow-ungrouped] is on (it is off by default).
-  Then an ungrouped query has to include the primary key of every cube it
-  joins, so the rollup stores all of these keys.
+  cube joined over a `one_to_many` relationship.
 - The rollup has no members of cubes the query doesn't join.
+
+If you turn on the [primary key check for ungrouped
+queries][ref-env-allow-ungrouped], which is off by default, an ungrouped query
+has to include the primary key of every cube it joins. So the rollup has to
+store all of these keys.
 
 ### Matching switch dimensions
 
@@ -280,219 +322,21 @@ once per value.
 
 ## Matching multi-fact and multi-stage queries
 
-Some queries run as several subqueries: a query on a [multi-fact
-view][ref-multi-fact-views] runs one per fact cube, and a query with
-[multi-stage measures][ref-multi-stage] runs one per stage. Cube matches a
-rollup to each subquery on its own, so one query can be served by several
-rollups.
-
-If any subquery has no matching rollup, the whole query runs against the data
-source. A common cause is a rollup keyed on its own cube's time dimension while
-the query groups by another cube's, such as a shared `dates` cube: the two are
-equal by the join condition, but matching considers only the members a rollup
-stores. Key every rollup on the time dimension your queries group by.
+A query on a [multi-fact view][ref-multi-fact-views] or with [multi-stage
+measures][ref-multi-stage] runs as several subqueries, and Cube matches a rollup
+to each of them. See [Matching multi-fact and multi-stage
+queries][ref-matching-multi-stage] for how to design rollups for such queries.
 
 ### Matching rolling-window measures
 
-For a [rolling-window measure][ref-rolling-window], a rollup stores one value
-per period of its `granularity`, and Cube computes the window from these
-periods. So the rollup's granularity must divide each of these evenly:
-
-- the query's granularity;
-- the unit of the window's `trailing` and `leading` intervals, not their
-  length: `7 day` needs a `day` rollup even though it spans a week, while
-  `1 week` works with a `week` rollup;
-- the period of a `to_date` window: a `day` or `month` rollup serves
-  month-to-date and year-to-date measures, while a `quarter` rollup serves only
-  year-to-date ones.
-  A `week` rollup can't serve either, because weeks straddle month and year
-  boundaries.
-
-A rolling-window measure that reads a column, such as `sql: amount`, is served
-only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
-references another measure, such as `sql: "{revenue}"`, is also served by a
-rollup that stores `revenue`. For example, this rollup stores a month-to-date
-measure at `day`:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: orders
-    # ...
-
-    measures:
-      - name: revenue_mtd
-        sql: amount
-        type: sum
-        rolling_window:
-          type: to_date
-          granularity: month
-
-    pre_aggregations:
-      - name: revenue_daily
-        measures:
-          - revenue_mtd
-        time_dimension: created_at
-        granularity: day
-        partition_granularity: week
-```
-
-```javascript title="JavaScript"
-cube(`orders`, {
-  // ...
-
-  measures: {
-    revenue_mtd: {
-      sql: `amount`,
-      type: `sum`,
-      rolling_window: {
-        type: `to_date`,
-        granularity: `month`
-      }
-    }
-  },
-
-  pre_aggregations: {
-    revenue_daily: {
-      measures: [CUBE.revenue_mtd],
-      time_dimension: CUBE.created_at,
-      granularity: `day`,
-      partition_granularity: `week`
-    }
-  }
-});
-```
-
-</CodeGroup>
-
-`revenue_daily` serves `revenue_mtd` by day, week and month.
+A rollup serves a rolling-window measure only when the rollup's granularity fits
+the window. See [Rolling-window measures][ref-matching-rolling-window].
 
 ### Matching time-shift measures
 
-Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
-measure it references and the time dimension, by shifting the stored time
-dimension values. That doesn't work for a time shift on a time dimension of a
-[calendar cube][ref-calendar-cubes], even one defined with `interval`, because
-Cube applies it through the calendar's rows. For such a time shift, add the
-time-shift measure to the rollup's `measures`:
-
-<CodeGroup>
-
-```yaml title="YAML"
-cubes:
-  - name: fiscal_calendar
-    calendar: true
-    # ...
-
-    dimensions:
-      - name: date
-        sql: calendar_date
-        type: time
-        primary_key: true
-        time_shift:
-          - type: prior
-            interval: 1 year
-            sql: "{CUBE}.year_ago"
-
-  - name: orders
-    # ...
-
-    measures:
-      - name: revenue
-        sql: amount
-        type: sum
-
-      - name: revenue_prior_year
-        multi_stage: true
-        sql: "{revenue}"
-        type: number
-        time_shift:
-          - type: prior
-            interval: 1 year
-
-    pre_aggregations:
-      - name: revenue_by_day
-        measures:
-          - revenue
-          - revenue_prior_year
-        dimensions:
-          - status
-        time_dimension: fiscal_calendar.date
-        granularity: day
-```
-
-```javascript title="JavaScript"
-cube(`fiscal_calendar`, {
-  calendar: true,
-  // ...
-
-  dimensions: {
-    date: {
-      sql: `calendar_date`,
-      type: `time`,
-      primary_key: true,
-      time_shift: [
-        { type: `prior`, interval: `1 year`, sql: `${CUBE}.year_ago` }
-      ]
-    }
-  }
-});
-
-cube(`orders`, {
-  // ...
-
-  measures: {
-    revenue: {
-      sql: `amount`,
-      type: `sum`
-    },
-
-    revenue_prior_year: {
-      multi_stage: true,
-      sql: `${revenue}`,
-      type: `number`,
-      time_shift: [
-        { type: `prior`, interval: `1 year` }
-      ]
-    }
-  },
-
-  pre_aggregations: {
-    revenue_by_day: {
-      measures: [CUBE.revenue, CUBE.revenue_prior_year],
-      dimensions: [CUBE.status],
-      time_dimension: fiscal_calendar.date,
-      granularity: `day`
-    }
-  }
-});
-```
-
-</CodeGroup>
-
-Each row of `revenue_by_day` holds the prior fiscal year's revenue for its day
-and status. Cube can also aggregate these values again, e.g., without `status`
-or to a coarser granularity that the rollup [serves](#matching-time-dimensions),
-when the time-shift measure meets all of these conditions:
-
-- Its `sql` references one measure, e.g., `{revenue}`, not an expression such
-  as `{revenue} * 2`.
-- Its type is `number`, `string`, `time`, `boolean`, `sum`, `min`, `max` or
-  `avg`.
-- It has no [`grain`][ref-grain], [`filter`][ref-filter],
-  [`filters`][ref-filters], `case` or `rolling_window` parameter.
-- The measure it references is additive and has no `rolling_window`. It can be
-  another time-shift measure that meets these conditions.
-
-Cube then aggregates the stored values the way the referenced measure
-aggregates, e.g., with `max` when it references a `max` measure. Otherwise, the
-rollup serves the time-shift measure only at its own dimensions and granularity.
-
-Cube reads the stored values of the time-shift measure only when the query
-groups or filters by each rollup time dimension the time shift applies to. A
-time shift with its own `time_dimension` applies to that one, and a time shift
-without one applies to every time dimension of the rollup.
+A rollup serves most time-shift measures when it stores the measure they
+reference. Time shifts on a calendar cube need the time-shift measure itself in
+the rollup. See [Time-shift measures][ref-matching-time-shift].
 
 ## Troubleshooting
 
@@ -507,45 +351,39 @@ History][ref-query-history] and check its **Pre-Aggregation** tab:
 In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
 response lists the pre-aggregations that served the query.
 
-If a query misses a rollup, remove measures, dimensions and filters from it
-until it matches. The last part you removed is what prevents the match: check it
-against the [matching algorithm](#matching-algorithm) and the pitfalls below.
+If a query misses a rollup, remove measures, dimensions and filters from the
+query until it matches. The last part you removed is what prevents the match:
+check it against the [matching algorithm](#matching-algorithm) and the pitfalls
+below.
 
 ### Common pitfalls
 
 - **A rollup is never built.** It holds a rolling-window measure that it can't
-  serve at its own granularity: its granularity doesn't divide the window unit
-  or `to_date` period, or it is a `week` rollup with a `1 week` window and
-  `offset: start` (see [Limitations](#limitations)).
-- **Non-additive measures.** `count_distinct` and `avg` need the query to group
-  by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
-  shows how to make them additive.
-- **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
-  rollup at `day`.
-- **A date range in a filter misses the rollup.** See [Matching time
-  dimensions](#matching-time-dimensions) for when a date filter matches and
-  how to make it match.
+  serve at its own granularity. Queries that match the rollup fail with *No
+  pre-aggregation partitions were built yet* (see [Limitations][ref-matching-limitations]).
+- **A non-additive measure.** [This recipe][ref-non-additive-recipe] shows how to
+  make `count_distinct` and `avg` measures additive.
+- **A date range in a filter.** It has to meet stricter rules than a date range
+  in `timeDimensions` (see [Date filters](#date-filters)).
 - **A time zone with no built copy.** In production, API instances don't build
   pre-aggregations by default
   ([`CUBEJS_PRE_AGGREGATIONS_BUILDER`][ref-env-pre-aggregations-builder]), so
   such a query fails with *No pre-aggregation partitions were built yet*. Add
   the time zone to
-  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
+  [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones]. If
+  the rollup sets [`fallback_to_source_outside_build_range`][ref-fallback-to-source],
+  a query with a date range runs on the data source instead of failing.
 - **A multi-fact or multi-stage query misses all rollups.** One of its
-  subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
+  subqueries has [no matching rollup][ref-matching-multi-stage].
 
 ## Limitations
 
-- The refresh worker builds a rollup only when the rollup can serve its own
-  measures at its own granularity. It skips any other rollup without an error,
-  so the rollup never gets partitions, not even for the measures it could serve.
-  This happens to a rollup with a rolling-window measure whose window unit or
-  `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
-  month-to-date measure. Store such a rollup at a granularity that divides the
-  window unit or `to_date` period, e.g., `day` for a month-to-date measure.
-- A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
-  so a `week` rollup that holds such a measure is never built either. Use a
-  `day` rollup for such a window.
+- With `allow_non_strict_date_range_match` set to `false`, a `quarter` rollup
+  serves a query by quarter only when the date range covers whole years. Use a
+  `month` rollup instead.
+- With `allow_non_strict_date_range_match` set to `false`, a `week` rollup
+  doesn't serve a query by week whose date range starts on the first day of a
+  month or ends on the last one. Use a `day` rollup instead.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
@@ -553,7 +391,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-measure-additivity]: /docs/data-modeling/measures#additivity
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
+[ref-pre-agg-time-dimensions]: /reference/data-modeling/pre-aggregations#time_dimensions
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-fallback-to-source]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-filter-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators
@@ -566,12 +406,12 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-case]: /reference/data-modeling/measures#case
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
 [ref-multi-stage]: /docs/data-modeling/measures#multi-stage-measures
-[ref-rolling-window]: /reference/data-modeling/measures#rolling_window
-[ref-grain]: /reference/data-modeling/measures#grain
-[ref-filter]: /reference/data-modeling/measures#filter
-[ref-filters]: /reference/data-modeling/measures#filters
-[ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
 [ref-rest-load]: /api-reference/data/json-query
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
+[ref-matching-multi-stage]: /docs/pre-aggregations/matching-multi-stage-queries
+[ref-matching-subqueries]: /docs/pre-aggregations/matching-multi-stage-queries#queries-with-several-subqueries
+[ref-matching-rolling-window]: /docs/pre-aggregations/matching-multi-stage-queries#rolling-window-measures
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-multi-stage-queries#time-shift-measures
+[ref-matching-limitations]: /docs/pre-aggregations/matching-multi-stage-queries#limitations
