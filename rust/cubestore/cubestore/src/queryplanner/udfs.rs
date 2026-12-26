@@ -815,6 +815,30 @@ impl Accumulator for HllMergeAccumulator {
     }
 }
 
+impl HllMergeAccumulator {
+    fn merge_sketch(&mut self, s: Hll) -> Result<(), DataFusionError> {
+        if self.acc.is_none() {
+            self.acc = Some(HllUnion::new(s)?);
+            return Ok(());
+        } else if let Some(acc_s) = &mut self.acc {
+            if !acc_s.is_compatible(&s) {
+                return Err(CubeError::internal(
+                    "cannot merge two incompatible HLL sketches".to_string(),
+                )
+                .into());
+            }
+            acc_s.merge_with(s)?;
+        } else {
+            unreachable!("impossible");
+        }
+        return Ok(());
+    }
+}
+
+pub fn read_sketch(data: &[u8]) -> Result<Hll, DataFusionError> {
+    return Hll::read(&data).map_err(|e| DataFusionError::Execution(e.message));
+}
+
 /// approx_set(), creates a HyperLogLog sketch of the values. As in Presto, the sketch is in the
 /// format of Airlift and has 4096 buckets.
 #[derive(Debug, PartialEq, Eq, Hash)]
@@ -934,30 +958,6 @@ impl Accumulator for ApproxSetAccumulator {
     fn supports_cube_ext(&self) -> bool {
         true
     }
-}
-
-impl HllMergeAccumulator {
-    fn merge_sketch(&mut self, s: Hll) -> Result<(), DataFusionError> {
-        if self.acc.is_none() {
-            self.acc = Some(HllUnion::new(s)?);
-            return Ok(());
-        } else if let Some(acc_s) = &mut self.acc {
-            if !acc_s.is_compatible(&s) {
-                return Err(CubeError::internal(
-                    "cannot merge two incompatible HLL sketches".to_string(),
-                )
-                .into());
-            }
-            acc_s.merge_with(s)?;
-        } else {
-            unreachable!("impossible");
-        }
-        return Ok(());
-    }
-}
-
-pub fn read_sketch(data: &[u8]) -> Result<Hll, DataFusionError> {
-    return Hll::read(&data).map_err(|e| DataFusionError::Execution(e.message));
 }
 
 #[derive(Debug, PartialEq, Eq, Hash)]

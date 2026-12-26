@@ -802,7 +802,7 @@ impl DenseHll {
         let mut sum = 0.;
         for i in 0..num_buckets {
             let value = self.get_value(i);
-            sum += 1.0 / (1 << value) as f64;
+            sum += 1.0 / (1u64 << value) as f64;
         }
 
         let estimate = (alpha(self.index_bit_len) * num_buckets as f64 * num_buckets as f64) / sum;
@@ -1808,6 +1808,18 @@ mod tests {
         }
         assert_eq!(hll.cardinality(), 1);
         assert_eq!(hll.ensure_dense().write(), expected.write());
+    }
+
+    #[test]
+    fn test_cardinality_with_a_long_run_of_zeros() {
+        let mut hll = HllInstance::new(4096).unwrap();
+        for i in 0..100_000u64 {
+            hll.insert_hash(murmur3_hash64(&i.to_le_bytes()));
+        }
+        // The value of its bucket is 53.
+        hll.insert_hash(0);
+        let error = hll.cardinality().abs_diff(100_000);
+        assert!(error < 5_000, "{}", error);
     }
 
     #[test]
