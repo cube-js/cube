@@ -2805,7 +2805,8 @@ export class BaseQuery {
         f => f instanceof BaseTimeDimension
       ).map(f => ({
         dimension: f.dimension,
-        dateRange: f.dateRange
+        dateRange: f.dateRange,
+        boundaryDateRange: f.boundaryDateRange
       }));
 
       segments = this.filtersWithoutSubQueries.filter(
