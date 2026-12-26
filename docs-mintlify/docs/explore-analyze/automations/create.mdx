@@ -215,15 +215,17 @@ When a run that uses the owner's data access fails this way, the automation show
 Through the API, set `tools` and `mcpIntegrationIds` when you
 [create](/api-reference/automations/create-an-automation) or
 [update](/api-reference/automations/update-an-automation) an automation. An
-empty `tools` list allows only reading data, and `null` removes the limit.
-`mcpIntegrationIds` needs `mcp` in `tools`. To get the values for both,
+update keeps the saved value of a field you leave out. To get the values for both,
 [get the automation run capabilities](/api-reference/automation-capabilities/get-automation-run-capabilities):
 
 - **For `tools`**, send the `key` of each group in `toolGroups` that you want runs
-  to use. You can use a group only if its `available` is `true`.
-- **For `mcpIntegrationIds`**, send the `id` of each connector in `mcpIntegrations`
-  that you want runs to use. You can use a connector only if its `access` is
-  `ready`.
+  to use. You can use a group only if its `available` is `true`. An empty list
+  allows only reading data. `null`, the default, sets no limit.
+- **For `mcpIntegrationIds`**, include `mcp` in `tools`, then send the `id` of each
+  connector in `mcpIntegrations` that you want runs to use. You can use a
+  connector only if its `access` is `ready`. An empty list allows no connectors.
+  `null`, the default, allows every connector that you and the agent can use,
+  including ones added later.
 
 ## Set up a metric alert
 
