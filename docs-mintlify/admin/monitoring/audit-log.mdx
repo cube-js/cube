@@ -196,7 +196,7 @@ limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 
 | Category | Event type |
 | --- | --- |
-| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Applied bulk user action`<br/>`Added support staff` |
+| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Applied bulk user action`<br/>`Added support staff`<br/>`Transferred user content` |
 | SCIM provisioning | `Created user via SCIM`<br/>`Updated user via SCIM`<br/>`Deleted user via SCIM`<br/>`Created group via SCIM`<br/>`Updated group via SCIM`<br/>`Deleted group via SCIM`<br/>`Added group members via SCIM`<br/>`Removed group members via SCIM`<br/>`Updated group membership via SCIM` |
 | [Custom roles](/admin/users-and-permissions/custom-roles) | `Created role`<br/>`Deleted role`<br/>`Updated role`<br/>`Assigned role to user`<br/>`Assigned roles to user`<br/>`Removed role from user` |
 | Authentication | `Logged in`<br/>`Logged out`<br/>`Redirected to SAML provider for login`<br/>`Logged in via SAML`<br/>`Started impersonation`<br/>`Stopped impersonation` |
@@ -211,6 +211,7 @@ limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 | Branches and [dev mode](/docs/data-modeling/dev-mode) | `Created Git branch`<br/>`Deleted Git branch`<br/>`Entered dev mode`<br/>`Exited dev mode`<br/>`Pulled changes to data model`<br/>`Committed and merged changes to data model`<br/>`Merged changes to data model`<br/>`Reverted changes to data model in branch`<br/>`Updated change request branch` |
 | [Continuous deployment](/admin/deployment/continuous-deployment) | `Requested connection of GitHub account`<br/>`Connected deployment to GitHub repository`<br/>`Generated SSH key for deployment`<br/>`Connected deployment to Git upstream`<br/>`Updated Git upstream credentials`<br/>`Rotated Git upstream webhook secret`<br/>`Generated Git credentials for Cube repository`<br/>`Generated webhook token for Git repository`<br/>`Received a Git hook`<br/>`Started uploading files`<br/>`Finished uploading files`<br/>`Triggered new build` |
 | [Budgets](/admin/account-billing/budgets) | `Created budget`<br/>`Deleted budget`<br/>`Updated budget` |
+| [Workbooks](/docs/explore-analyze/workbooks), dashboards, and folders | `Created workbook`<br/>`Created folder`<br/>`Published dashboard`<br/>`Moved workbook`<br/>`Moved folder`<br/>`Shared workbook`<br/>`Shared folder`<br/>`Changed workbook access`<br/>`Changed folder access`<br/>`Removed workbook access`<br/>`Removed folder access`<br/>`Certified workbook`<br/>`Removed workbook certification`<br/>`Deprecated workbook`<br/>`Removed workbook deprecation`<br/>`Transferred workbook ownership`<br/>`Transferred folder ownership`<br/>`Moved workbook to Trash`<br/>`Moved dashboard to Trash`<br/>`Moved folder to Trash`<br/>`Restored workbook`<br/>`Restored dashboard`<br/>`Restored folder`<br/>`Deleted workbook`<br/>`Deleted dashboard`<br/>`Deleted folder` |
 | [Dashboard comments](/docs/explore-analyze/dashboards/comments) | `Posted a dashboard comment`<br/>`Edited a dashboard comment`<br/>`Deleted a dashboard comment`<br/>`Moved a dashboard comment between threads`<br/>`Resolved or re-opened a dashboard comment thread` |
 
 Changes to the following, made through the [Platform API][ref-platform-api]
@@ -223,6 +224,16 @@ types as changes made in the UI:
 - Git branches and dev mode
 - Data model commits, pulls, and file uploads
 - GitHub connections
+
+Workbook, dashboard, and folder events are recorded the same way from the UI,
+the REST API, and bulk actions such as transferring a user's content. Each
+event names the item, its folder path, and who the event is about: the person
+or group and their access for a sharing change, or the previous and the new
+owner for a transfer. Its `summary` attribute is a sentence, such as
+`jules@example.com made ana@example.com the owner of workbook Q4 pipeline review`.
+Unpublishing a dashboard is recorded as `Moved dashboard to Trash`, or as
+`Deleted dashboard` where the dashboard is deleted instead. Renames and edits
+aren't recorded.
 
 Comments that embed users post, edit, delete, and resolve through the
 [Dashboard Comments API][ref-embed-comments] are recorded under the same event
