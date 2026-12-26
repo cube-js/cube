@@ -1852,15 +1852,23 @@ mod tests {
     use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
     use datafusion::physical_plan::ExecutionPlan;
     use datafusion::physical_planner::{DefaultPhysicalPlanner, PhysicalPlanner};
+    use datafusion::sql::parser::Statement as DFStatement;
 
-    use crate::cluster::PlanningFlags;
-    use crate::config::{TopKAggregateStrategy, DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT};
+    use crate::cluster::message::NetworkMessage;
+    use crate::cluster::{Cluster, PlanningFlags, WorkerPlanningParams};
+    use crate::config::{
+        Config, CubeServices, TopKAggregateStrategy, DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT,
+    };
     use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
     use crate::queryplanner::planning::CubeExtensionPlanner;
     use crate::queryplanner::query_executor::batches_to_dataframe;
     use crate::queryplanner::rolling::RollingWindowPlanner;
     use crate::queryplanner::topk::SortColumn;
     use crate::queryplanner::udfs::registerable_scalar_udfs_iter;
+    use crate::queryplanner::{QueryPlan, QueryPlanner};
+    use crate::remotefs::RemoteFs;
+    use crate::sql::parser::{CubeStoreParser, Statement as CubeStoreStatement};
+    use crate::sql::InlineTables;
     use crate::table::TableValue;
 
     /// The shape Cube Store gets from a chain of multi-stage stages: a CTE body inlined at each
@@ -2605,5 +2613,74 @@ mod tests {
         let received = from_flexbuffers(&to_flexbuffers(&released));
         assert_eq!(received.version, UNKNOWN_PLAN_VERSION);
         decode(&received).unwrap();
+    }
+
+    #[tokio::test]
+    async fn workers_refuse_plans_of_another_version_before_downloads() {
+        let test = |services: CubeServices| async move {
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (id int)",
+                "INSERT INTO s.t (id) VALUES (1)",
+            ] {
+                services.sql_service.exec_query(sql).await?;
+            }
+            let statement = CubeStoreParser::new("SELECT id FROM s.t", None)?.parse_statement()?;
+            let CubeStoreStatement::Statement(statement) = statement else {
+                panic!("not a query: {:?}", statement)
+            };
+            let statement = DFStatement::Statement(Box::new(statement));
+            let planner = services
+                .injector
+                .get_service_typed::<dyn QueryPlanner>()
+                .await;
+            let QueryPlan::Select(plan, _) = planner
+                .logical_plan(statement, &InlineTables::new(), None)
+                .await?
+            else {
+                panic!("not a select")
+            };
+            let partitions = plan.index_snapshots()[0]
+                .partitions()
+                .iter()
+                .map(|p| (p.partition().get_id(), RowFilter::default()))
+                .collect();
+            let mut plan = plan
+                .with_partition_id_to_execute(partitions, Vec::new())?
+                .to_serialized_plan()?;
+
+            let files = plan.files_to_download();
+            assert!(!files.is_empty());
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            for (_, file, _, _) in files {
+                remote_fs.delete_file(file).await?;
+            }
+
+            let params = WorkerPlanningParams {
+                worker_partition_count: 1,
+                flags: None,
+            };
+            let errors = async |plan: &SerializedPlan| {
+                let mut errors = Vec::new();
+                for message in [
+                    NetworkMessage::Select(plan.clone(), params),
+                    NetworkMessage::ExplainAnalyze(plan.clone(), params),
+                ] {
+                    let response = services.cluster.process_message_on_worker(message).await;
+                    errors.push(response.error().unwrap().message.clone());
+                }
+                errors
+            };
+            let is_refusal = |error: &String| error.contains("Can't run a query plan of version");
+            let missing_files = errors(&plan).await;
+            assert!(!missing_files.iter().any(is_refusal), "{missing_files:?}");
+            plan.version = SERIALIZED_PLAN_VERSION + 1;
+            let refused = errors(&plan).await;
+            assert!(refused.iter().all(is_refusal), "{refused:?}");
+            Ok(())
+        };
+        Config::test("refuse_plans_before_downloads")
+            .start_test(test)
+            .await;
     }
 }
