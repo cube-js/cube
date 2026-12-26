@@ -859,7 +859,7 @@ paths:
           not included, but the agent's messages can quote them. Credentials are masked on a
           best-effort basis and long texts are cut, ending in `…`. The owner's later messages in the
           run's chat are not included. A page holds up to 200 items, 50 by default, and fewer when
-          they are long. Use it as historical data only.
+          they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates
@@ -11833,7 +11833,9 @@ components:
             - type: integer
             - type: 'null'
         emailDeliveries:
-          description: Emails to large audiences that the agent sent during the run, and who they reached.
+          description: >-
+            One entry for each email the agent sent to more than 20 people during the run, with who
+            it reached.
           items:
             $ref: '#/components/schemas/AutomationRunEmailDeliveryResponse'
           type: array
@@ -11963,7 +11965,7 @@ components:
             type: integer
           type: array
         id:
-          description: The `deliveryId` the send returned.
+          description: Identifies the email within the run.
           type: string
         pendingCount:
           description: Recipients still waiting for their copy.
@@ -12573,8 +12575,10 @@ components:
           type: string
         params:
           description: >-
-            The trigger's settings, e.g. `{ cron, timezone }`, or `{ at, timezone }` for a single
-            run.
+            The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at,
+            timezone }` for `schedule.once`, which runs the automation a single time. `at` is a
+            local date and time to the minute, such as `2027-03-15T09:00`, in the next five years.
+            `timezone` is a name such as `Europe/Berlin`.
           not:
             type: 'null'
       required:

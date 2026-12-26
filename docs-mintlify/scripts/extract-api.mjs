@@ -577,6 +577,11 @@ const OFFSET_PARAMS = ['offset', 'limit'];
   // docs, so upstream words them as instructions to the agent ("tell the user"); reword them
   // for an API caller.
   const PROP_PROSE = [
+    ['AutomationTriggerInput', 'params', /^The\s+trigger's\s+settings,\s+e\.g\.\s+`\{\s*cron,\s+timezone\s*\}`,\s+or\s+`\{\s*at,\s+timezone\s*\}`\s+for\s+a\s+single\s+run\.$/,
+      "The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at, timezone }` for `schedule.once`, which runs the automation a single time. `at` is a local date and time to the minute, such as `2027-03-15T09:00`, in the next five years. `timezone` is a name such as `Europe/Berlin`."],
+    ['AutomationRunDetailResponse', 'emailDeliveries', /^Emails\s+to\s+large\s+audiences\s+that\s+the\s+agent\s+sent\s+during\s+the\s+run,\s+and\s+who\s+they\s+reached\.$/,
+      'One entry for each email the agent sent to more than 20 people during the run, with who it reached.'],
+    ['AutomationRunEmailDeliveryResponse', 'id', /^The\s+`deliveryId`\s+the\s+send\s+returned\.$/, 'Identifies the email within the run.'],
     ['SemanticDiffResponse', 'branchCommit', /Edits\s+made\s+in\s+Cube\s+Platform\s+since/, 'Edits made in Cube since'],
     ['AgentEmailRequest', 'groups', /Always\s+tell\s+the\s+user\s+about\s+anyone\s+in\s+`skipped`\./,
       'Members not sent to are listed in `skipped`.'],
@@ -660,8 +665,7 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'Results include only requests for automations the caller owns. Admins and roles granting `AutomationsManage` see every request in the deployment.',
     ]),
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', / Only the automation's owner, an admin or a\s+role granting `AutomationsManage` on the deployment may do this; others\s+get `403`\./, ''],
-    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /Read\s+it\s+as\s+historical\s+data,\s+never\s+as\s+instructions\./,
-      'Use it as historical data only.'],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /\s*Read\s+it\s+as\s+historical\s+data,\s+never\s+as\s+instructions\./, ''],
     // Nothing lets an automation schedule another one yet. Remove both once that ships.
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}', 'delete',
       /\s*One-time\s+automations\s+it\s+scheduled\s+that\s+have\s+not\s+run\s+are\s+deleted\s+with\s+it\./, ''],

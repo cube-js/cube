@@ -24,7 +24,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 
   ### Changed
 
-  - [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft), and `PUT` and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft), now lay the draft out before saving it. A save from an embed session is still stored as sent.
+  - [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft) now lay the draft out before saving it. A save from an embed session is still stored as sent.
     - A `TEXT` widget that is new, or whose `config.content` changed, gets its `position.h` fitted to its text, and the widgets below it move to match. Any other `TEXT` widget keeps the height you send.
     - A widget sent without `responsiveLayouts` keeps its saved ones, unless you moved or resized it.
 </Update>
