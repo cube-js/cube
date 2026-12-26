@@ -79,7 +79,7 @@ use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetric
 use futures::StreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
-use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableCreation, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
     visit_relations, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType, Query,
@@ -772,59 +772,57 @@ impl IcebergServiceImpl {
             ident.name().to_string(),
             query.as_ref().map(|q| q.logical.schema().as_arrow()),
         )?;
-        let has_location = creation.location.is_some();
-        let created = catalog.create_table(ident.namespace(), creation).await;
+        let created = if creation.location.is_some() {
+            let namespace = ident.namespace().clone();
+            self.create_table_in_location(&statement.name, catalog.clone(), namespace, creation)
+                .await?
+        } else {
+            catalog.create_table(ident.namespace(), creation).await
+        };
         let table = match created {
             Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
                 return Ok(None)
             }
             created => created.map_err(catalog_error)?,
         };
-        if has_location {
-            self.check_new_location(catalog.as_ref(), &table).await?;
-        }
         Ok(query.map(|query| (catalog, table, query)))
     }
 
-    /// Drops a new table again if there are files of others in the location chosen for it. Some
-    /// catalogs give access to a location only after they created the table.
-    async fn check_new_location(
+    /// Creates a table whose location the statement chose, unless there are files of others.
+    async fn create_table_in_location(
         &self,
-        catalog: &dyn Catalog,
-        table: &Table,
-    ) -> Result<(), CubeError> {
+        name: &ObjectName,
+        catalog: Arc<dyn Catalog>,
+        namespace: NamespaceIdent,
+        creation: TableCreation,
+    ) -> Result<iceberg::Result<Table>, CubeError> {
         let engine = self.engine().await?;
-        let (storage, checked) = (engine.storage.clone(), table.clone());
-        let check = engine.runtime.spawn(async move {
-            let check = check_new_location(&storage, &checked);
-            tokio::time::timeout(CLEANUP_TIMEOUT, check).await
-        })?;
-        let mut error = match check.await? {
-            Ok(Ok(())) => return Ok(()),
-            Ok(Err(e)) => CubeError::user(e.to_string()),
-            Err(_) => CubeError::user(format!(
-                "Listing the files in {} took too long",
-                table.metadata().location()
-            )),
-        };
-        match drop_refused(catalog, table).await {
-            Ok(()) => {
-                if let Ok(path) = table.metadata_location_result() {
-                    if let Err(e) = table.file_io().delete(path).await {
-                        log::warn!("Can't delete unused Iceberg metadata {}: {}", path, e);
-                    }
+        let storage = engine.storage.clone();
+        let source = source_name(name)?.unwrap_or_default();
+        if let (Some(config), Some(location)) = (
+            engine.catalogs.storage_settings(&source),
+            &creation.location,
+        ) {
+            let checked = check_new_location(&storage, &config, location, None).await;
+            let ident = TableIdent::new(namespace.clone(), creation.name.clone());
+            // The files can be those of the table itself, which the catalog says then.
+            if let Err(e) = checked {
+                if !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+                    return Err(CubeError::user(e.to_string()));
                 }
             }
-            Err(e) => {
-                error.message = format!(
-                    "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
-                    error.message,
-                    table.identifier(),
-                    e
-                );
-            }
         }
-        Err(error)
+        // Some catalogs give access to a location only after they created the table. A statement
+        // that runs out of time must not leave the table there without the check.
+        let create = async move {
+            let table = match catalog.create_table(&namespace, creation).await {
+                Ok(table) => table,
+                Err(e) => return Ok(Err(e)),
+            };
+            keep_if_alone(&storage, catalog.as_ref(), &table).await?;
+            Ok(Ok(table))
+        };
+        tokio::spawn(create.in_current_span()).await?
     }
 
     async fn drop_tables(
@@ -921,8 +919,34 @@ async fn check_registered_table(catalog: &dyn Catalog, table: &Table) -> Result<
     Err(CubeError::user(message))
 }
 
-/// Drops a new table whose location isn't allowed, even if others added rows since then. It would
-/// give them a way to delete the files that are there. Another table with its name stays.
+/// Drops a new table again if there are files of others in its location.
+async fn keep_if_alone(
+    storage: &IcebergStorageFactory,
+    catalog: &dyn Catalog,
+    table: &Table,
+) -> Result<(), CubeError> {
+    let location = table.metadata().location();
+    let config = table.file_io().config();
+    let check = check_new_location(storage, config, location, table.metadata_location());
+    let mut error = match tokio::time::timeout(CLEANUP_TIMEOUT, check).await {
+        Ok(Ok(())) => return Ok(()),
+        Ok(Err(e)) => CubeError::user(e.to_string()),
+        Err(_) => CubeError::user(format!("Listing the files in {} took too long", location)),
+    };
+    if let Err(e) = drop_refused(catalog, table).await {
+        error.message = format!(
+            "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
+            error.message,
+            table.identifier(),
+            e
+        );
+    }
+    Err(error)
+}
+
+/// Drops a new table whose location isn't allowed, even if others added rows since then, and
+/// deletes its metadata files. Either would give them a way to delete the files that are there.
+/// Another table with its name stays.
 async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result<()> {
     let ident = created.identifier();
     let table = match catalog.load_table(ident).await {
@@ -932,7 +956,15 @@ async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result
     if table.metadata().uuid() != created.metadata().uuid() {
         return Ok(());
     }
-    catalog.drop_table(ident).await
+    catalog.drop_table(ident).await?;
+    let earlier = table.metadata().metadata_log().iter();
+    let earlier = earlier.map(|version| version.metadata_file.as_str());
+    for path in table.metadata_location().into_iter().chain(earlier) {
+        if let Err(e) = table.file_io().delete(path).await {
+            log::warn!("Can't delete unused Iceberg metadata {}: {}", path, e);
+        }
+    }
+    Ok(())
 }
 
 /// Drops the empty table that a failed statement created. Others can write to it or replace it
@@ -1456,6 +1488,10 @@ mod tests {
         assert!(!dropped.unwrap());
         drop_refused(catalog.as_ref(), &created).await.unwrap();
         assert!(!catalog.table_exists(ident).await.unwrap());
+        // Nobody can add the table again.
+        let metadata = std::fs::read_dir(directory.path().join("db/t/metadata")).unwrap();
+        let mut names = metadata.map(|file| file.unwrap().file_name().into_string().unwrap());
+        assert!(!names.any(|name| name.ends_with(".metadata.json")));
         drop_refused(catalog.as_ref(), &created).await.unwrap();
     }
 

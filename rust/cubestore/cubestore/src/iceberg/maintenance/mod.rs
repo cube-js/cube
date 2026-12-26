@@ -20,7 +20,7 @@ use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use chrono::Utc;
 use futures::TryStreamExt;
-use iceberg::io::FileIO;
+use iceberg::io::{FileIO, StorageConfig};
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
@@ -87,11 +87,18 @@ pub fn metrics_to_dataframe(metrics: Metrics) -> DataFrame {
 }
 
 /// Refuses a new table on top of files of others, as its maintenance would take them for its own.
-pub async fn check_new_location(storage: &IcebergStorageFactory, table: &Table) -> Result<()> {
-    let location = table.metadata().location();
+/// `metadata_file` is that of the table if it exists already.
+pub async fn check_new_location(
+    storage: &IcebergStorageFactory,
+    config: &StorageConfig,
+    location: &str,
+    metadata_file: Option<&str>,
+) -> Result<()> {
     let mut own = FileSet::default();
-    own.insert(table.metadata_location_result()?);
-    let mut files = list_files(storage, table.file_io().config(), location).await?;
+    metadata_file.into_iter().for_each(|path| {
+        own.insert(path);
+    });
+    let mut files = list_files(storage, config, location).await?;
     while let Some(file) = files.try_next().await? {
         if !own.contains(&file.path) {
             return Err(Error::new(
@@ -122,29 +129,38 @@ pub fn check_metadata_directory(metadata: &TableMetadata, path: &str) -> Result<
     ))
 }
 
-/// Whether the file is directly in the directory. Writers name the scheme of a storage differently.
-fn is_in_directory(path: &str, directory: &str) -> bool {
-    fn parts(path: &str) -> (&str, String) {
-        let (scheme, rest) = path
-            .split_once("://")
-            .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
-        let rest = rest.trim_end_matches('/');
-        match scheme {
-            "s3a" | "s3n" => ("s3", rest.to_string()),
-            "gcs" => ("gs", rest.to_string()),
-            "abfs" | "abfss" | "wasb" | "wasbs" => {
-                // Blob storage is another service for the same files.
-                let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
-                (
-                    "abfss",
-                    format!("{}/{}", host.replacen(".blob.", ".dfs.", 1), path),
-                )
-            }
-            scheme => (scheme, rest.to_string()),
+/// The type of the storage and the path with its bucket. Writers spell both in several ways.
+fn place(path: &str) -> (&str, String) {
+    let (scheme, rest) = path
+        .split_once("://")
+        .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
+    let rest = rest.trim_end_matches('/');
+    match scheme {
+        "s3a" | "s3n" => ("s3", rest.to_string()),
+        "gcs" => ("gs", rest.to_string()),
+        "abfs" | "abfss" | "wasb" | "wasbs" => {
+            // Blob storage is another service for the same files.
+            let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+            let host = host.replacen(".blob.", ".dfs.", 1);
+            ("abfss", format!("{}/{}", host, path))
         }
+        scheme => (scheme, rest.to_string()),
     }
+}
+
+/// Whether the file is directly in the directory.
+fn is_in_directory(path: &str, directory: &str) -> bool {
     let parent = path.rsplit_once('/').map(|(parent, _)| parent);
-    parent.is_some_and(|parent| parts(parent) == parts(directory))
+    parent.is_some_and(|parent| place(parent) == place(directory))
+}
+
+/// Whether the file is in the directory or in one below it.
+fn is_below(path: &str, directory: &str) -> bool {
+    let ((storage, path), (expected, directory)) = (place(path), place(directory));
+    let inside = path.strip_prefix(&directory);
+    storage == expected
+        && inside.is_some_and(|inside| inside.starts_with('/'))
+        && !path.split('/').any(|part| part == "..")
 }
 
 /// The time before which files and snapshots are older than `retention`.
@@ -317,6 +333,23 @@ pub mod tests {
         ] {
             let found = is_in_directory(path, directory);
             assert_eq!(found, expected, "{} in {}", path, directory);
+        }
+    }
+
+    #[test]
+    fn files_of_a_location() {
+        for (path, expected) in [
+            ("s3://b/t/data/1.parquet", true),
+            ("s3a://b/t/1.parquet", true),
+            ("s3://b/t2/1.parquet", false),
+            ("s3://b/t", false),
+            ("s3://other/t/1.parquet", false),
+            ("gs://b/t/1.parquet", false),
+            ("s3://b/t/../other/1.parquet", false),
+        ] {
+            for location in ["s3://b/t", "s3://b/t/"] {
+                assert_eq!(is_below(path, location), expected, "{}", path);
+            }
         }
     }
 

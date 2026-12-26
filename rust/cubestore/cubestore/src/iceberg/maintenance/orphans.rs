@@ -83,7 +83,7 @@ async fn add_files(table: &Table, files: &mut FileSet) -> Result<()> {
 
 /// A metadata file can name any location, also one with files of others. Only who can write there
 /// can have put it in the metadata directory of that location.
-fn check_location(table: &Table) -> Result<()> {
+pub fn check_location(table: &Table) -> Result<()> {
     let path = table.metadata_location_result()?;
     let location = table.metadata().location().trim_end_matches('/');
     if is_in_directory(path, &format!("{}/metadata", location)) {

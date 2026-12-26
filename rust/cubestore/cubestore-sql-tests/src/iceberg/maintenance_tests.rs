@@ -35,6 +35,7 @@ fn expired(snapshots: i64, data: i64, manifests: i64, lists: i64) -> Vec<(String
         ("deleted_manifests_count", manifests),
         ("deleted_manifest_lists_count", lists),
         ("deleted_statistics_files_count", 0),
+        ("skipped_files_count", 0),
     ])
 }
 
@@ -422,6 +423,8 @@ pub async fn iceberg_location_with_files(service: Box<dyn SqlClient>) -> TestRes
         directory.display()
     );
     query(service, &sql).await;
+    let message = query_error(service, &sql).await;
+    assert!(message.contains("already exists"), "{}", message);
     let clean = "remove_orphan_files(retention_threshold => '0s')";
     execute(service, "lake.db.t", clean).await;
     assert!(file.exists());

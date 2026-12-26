@@ -1,6 +1,9 @@
 use crate::iceberg::maintenance::files::{metadata_files, unsafe_to_delete, FileSet, Snapshots};
 use crate::iceberg::maintenance::options::ExpireOptions;
-use crate::iceberg::maintenance::{cutoff, delete_files, files_are_left, Maintenance, Metrics};
+use crate::iceberg::maintenance::orphans::check_location;
+use crate::iceberg::maintenance::{
+    cutoff, delete_files, files_are_left, is_below, Maintenance, Metrics,
+};
 use chrono::Utc;
 use iceberg::spec::{SnapshotRef, TableMetadata};
 use iceberg::table::Table;
@@ -11,6 +14,7 @@ impl Maintenance {
     /// Removes old snapshots from the table, then the files that only they needed.
     pub async fn expire_snapshots(&self, options: ExpireOptions) -> Result<Metrics> {
         let before = self.load_table().await?;
+        check_location(&before)?;
         let cutoff = cutoff(options.retention);
         let older_than = replaced_before(before.metadata(), cutoff);
         let has_old = before
@@ -24,6 +28,7 @@ impl Maintenance {
         let candidates = self.list_metadata_files(&before).await?;
         // Listing takes a while. What was committed meanwhile isn't that of others.
         let before = self.load_table().await?;
+        check_location(&before)?;
         let mut others = FileSet::default();
         self.add_files_of_others(&before, candidates, &mut others)
             .await?;
@@ -101,6 +106,8 @@ struct Expired {
     manifests: Vec<String>,
     data_files: Vec<String>,
     statistics: Vec<String>,
+    /// Files elsewhere, which stay. The metadata can name any file, also one of others.
+    skipped: usize,
 }
 
 impl Expired {
@@ -135,10 +142,17 @@ impl Expired {
             snapshots: expired.len(),
             ..Self::default()
         };
+        let location = after.metadata().location();
+        let mut skipped = 0;
         let mut take = |paths: &mut Vec<String>, path: &str| {
             // Also keeps the same file from being taken twice.
-            if !others.contains(path) && needed.insert(path) {
+            if others.contains(path) || !needed.insert(path) {
+                return;
+            }
+            if is_below(path, location) {
                 paths.push(path.to_string());
+            } else {
+                skipped += 1;
             }
         };
         for statistics in before.metadata().statistics_iter() {
@@ -169,6 +183,7 @@ impl Expired {
                 }
             })
             .await?;
+        found.skipped = skipped;
         Ok(found)
     }
 
@@ -179,6 +194,7 @@ impl Expired {
             ("deleted_manifests_count", self.manifests.len()),
             ("deleted_manifest_lists_count", self.manifest_lists.len()),
             ("deleted_statistics_files_count", self.statistics.len()),
+            ("skipped_files_count", self.skipped),
         ]
     }
 
@@ -342,6 +358,26 @@ mod tests {
         assert_eq!(find(Utc::now().timestamp_millis()).await, (1, 1));
         // The second one was committed after the cutoff, and queries may still read the first.
         assert_eq!(find(0).await, (1, 0));
+
+        // The metadata of a table that was added can name files of others.
+        let current = after.metadata().current_snapshot_id();
+        let mut snapshots = before.metadata().snapshots();
+        let old = snapshots
+            .find(|s| Some(s.snapshot_id()) != current)
+            .unwrap();
+        let metadata = serde_json::to_string(before.metadata()).unwrap();
+        let metadata = metadata.replace(old.manifest_list(), "file:///others/1.avro");
+        let before = Table::builder()
+            .metadata(serde_json::from_str::<TableMetadata>(&metadata).unwrap())
+            .identifier(before.identifier().clone())
+            .file_io(before.file_io().clone())
+            .runtime(Runtime::current())
+            .build()
+            .unwrap();
+        let (now, others) = (Utc::now().timestamp_millis(), FileSet::default());
+        let found = Expired::find(&before, &after, &others, now).await.unwrap();
+        assert_eq!((found.snapshots, found.skipped), (1, 1));
+        assert!(found.into_paths().is_empty());
     }
 
     #[tokio::test]

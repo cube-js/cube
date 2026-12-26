@@ -33,7 +33,9 @@ you can't undo it. If two catalogs have the table, read
 ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
 ```
 
-It returns what it did as rows with a `metric_name` and a `metric_value`.
+It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
+files outside of the location of the table. `skipped_files_count` is the number of those that
+the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
@@ -57,10 +59,10 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 Then delete them. You can't undo this, so check two things first:
 
 - If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs).
-- If the location of this table also has Parquet, ORC, Avro or Puffin files that something
-  else needs, don't run the statement. Examples are exports, or the data files of a table that
-  has its metadata elsewhere. The statement can't tell these files from unused ones and
-  deletes them.
+- If the location of this table also has files that something else needs, and their names end
+  in `.parquet`, `.orc`, `.avro`, `.puffin` or `.stats`, don't run the statement. Examples are
+  exports, or the data files of a table that has its metadata elsewhere. The statement can't
+  tell these files from unused ones and deletes them.
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
@@ -71,10 +73,11 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 | `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
 | `dry_run` | `true` to count the files without deleting them |
 
-The statement looks only in the location of the table, and only at Parquet, ORC, Avro,
-Puffin and Iceberg metadata files. If it finds metadata files of another table there, or
+The statement looks only in the location of the table, and only at Iceberg metadata files and
+files whose names end in `.parquet`, `.orc`, `.avro`, `.puffin` or `.stats`. If it finds metadata files of another table there, or
 those of commits that the catalog doesn't know, it keeps them and all files that they need.
-`other_metadata_files_count` is the number of such metadata files.
+`other_metadata_files_count` is the number of such metadata files. For tables that the
+statement can't run on, see [Limitations](#limitations).
 
 ## Tables in two catalogs
 
@@ -162,12 +165,14 @@ behind, and a later insert can write another file with the same number.
 
 If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
 `retention_threshold` keeps, `expire_snapshots` fails without a change. Raise or remove that
-setting with the engine that made the branch.
+setting with the engine that made the branch. Other engines can't change a table in the
+built-in catalog, so if you want to add the table there, change the setting first.
 
 ## Limitations
 
-- `remove_orphan_files` can't run on a table that has its metadata outside of the `metadata`
-  directory in its location, as with the table property `write.metadata.path`.
+- `expire_snapshots` and `remove_orphan_files` can't run on a table that has its metadata
+  outside of the `metadata` directory in its location, as with the table property
+  `write.metadata.path`.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
