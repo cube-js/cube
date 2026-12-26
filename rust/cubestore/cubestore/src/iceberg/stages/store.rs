@@ -112,14 +112,24 @@ async fn forget_gone(
     // Read before the files are listed: a file is uploaded before its entry is added.
     let stages = meta_store.iceberg_stages().await?;
     let files = remote_fs.list(format!("{}/", DIRECTORY)).await?;
-    let runs: HashSet<_> = files.iter().filter_map(|file| run_of_file(file)).collect();
+    let runs = files.iter().filter_map(|file| run_of_file(file));
+    let mut gone: HashSet<_> = stages
+        .iter()
+        .map(|s| s.get_row().run_id().as_str())
+        .collect();
+    runs.for_each(|run| {
+        gone.remove(run);
+    });
+    if gone.is_empty() {
+        return Ok(());
+    }
+    // Entries got new files if queries ran again in the meantime.
+    let stages = meta_store.iceberg_stages().await?;
     let gone = stages
         .iter()
-        .filter(|stage| !runs.contains(stage.get_row().run_id().as_str()));
-    let gone = gone.map(|stage| stage.get_id()).collect::<Vec<_>>();
-    if !gone.is_empty() {
-        meta_store.delete_iceberg_stages(gone).await?;
-    }
+        .filter(|stage| gone.contains(stage.get_row().run_id().as_str()));
+    let gone = gone.map(|stage| stage.get_id()).collect();
+    meta_store.delete_iceberg_stages(gone).await?;
     Ok(())
 }
 
