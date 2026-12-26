@@ -129,7 +129,7 @@ BigQuery:
 ```yaml title="YAML"
 cubes:
   - name: orders
-    sql_table: orders
+    sql_table: ecommerce.orders
 
     measures:
       - name: statuses
@@ -144,7 +144,7 @@ cubes:
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql_table: `orders`,
+  sql_table: `ecommerce.orders`,
 
   measures: {
     statuses: {
@@ -584,8 +584,8 @@ A query for `orders.customer_country` joins `orders`, `customers` and
 `countries`, and one for `orders.warehouse_country` joins `orders`, `warehouses`
 and `countries`.
 
-You can use this form in the `sql` of [measures][ref-calculated-members], too. In
-a [pre-aggregation][ref-preaggs], write the path without curly braces. In a
+You can use a join path in the `sql` of [measures][ref-calculated-members], too.
+In a [pre-aggregation][ref-preaggs], write the path without curly braces. In a
 [view][ref-views], start it with the root cube:
 `join_path: orders.warehouses.countries`.
 
