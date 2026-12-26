@@ -1,6 +1,6 @@
 ---
 title: Budgets
-description: Get an email when your account's spend passes amounts you set, so you notice unexpected usage before the invoice arrives.
+description: Get notified when your account's spend passes amounts you set, so you notice unexpected usage before the invoice arrives.
 ---
 
 <Note>
@@ -9,10 +9,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 
 </Note>
 
-Budgets email you when your account's spend passes amounts you set in a day
-or a month. Use them to notice a deployment that keeps running or a spike in
-AI usage before it shows up on your invoice. Budgets only notify and never stop
-usage: to cap what AI features can cost, use the [AI token
+Budgets notify you in your inbox and by email when your account's spend passes
+amounts you set for a day or a month. Use them to notice a deployment that keeps
+running or a spike in AI usage before it shows up on your invoice. Budgets only
+notify and never stop usage: to cap what AI features can cost, use the [AI token
 budgets][ref-ai-spend-budget] instead.
 
 <video
@@ -59,21 +59,23 @@ its period, its target amount and how much of it is spent.
   <img
     className="block dark:hidden"
     src="https://lgo0ecceic.ucarecd.net/29bb2761-ae9c-48aa-8e49-ba8a90566265/-/format/auto/-/quality/smart/billing-budgets-list-light.png"
-    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend"
+    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend, and the Edit budget and Delete budget icons on each row"
   />
   <img
     className="hidden dark:block"
     src="https://lgo0ecceic.ucarecd.net/62bf051b-3bac-4188-8f7f-742a3c6e5158/-/format/auto/-/quality/smart/billing-budgets-list-dark.png"
-    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend"
+    alt="Budgets tab of the Billing page with the Create budget button and a monthly and a daily budget with their amounts and spend, and the Edit budget and Delete budget icons on each row"
   />
 </Frame>
 
 ## Create a budget
 
-Admins can create, edit and delete budgets. Click **Create budget**. Enter a
-**Name**, choose a **Time range** (**Daily**,
-for a UTC day, or **Monthly**, for a calendar month), and enter the **Target
-amount** in whole US dollars.
+Admins can create, edit and delete budgets. On the [**Budgets**
+tab](#list-all-budgets), click **Create budget**. Enter a **Name** and choose a
+**Time range**: **Daily** or **Monthly**. Days and calendar months start at
+midnight UTC. Enter the **Target amount** in whole US dollars, set the [threshold
+rules](#threshold-rules), choose [who gets notified](#managing-notifications),
+and click **Create**.
 
 <Frame>
   <img
@@ -88,16 +90,15 @@ amount** in whole US dollars.
   />
 </Frame>
 
-If your account pays annually, a monthly target of 1/12 of your annual commit is
-a good first budget.
+If your account has an annual commit, 1/12 of its value in US dollars is a good
+first monthly target.
 
 ### Threshold rules
 
-Threshold rules decide when the budget notifies: each rule is a percentage of
-the target amount, and a budget needs at least one. A new budget starts with one
-rule at 70%. Click **Add rule** for more. For example, with a target amount of
-\$1,000 and rules at 80% and 90%, recipients get a notification when spend
-passes \$800, and another one when it passes \$900.
+A budget needs at least one threshold rule, and a new budget starts with one at
+70%. Change its percentage, or click **Add rule** to notify at more points. For
+example, with a target amount of \$1,000 and rules at 80% and 90%, recipients get
+a notification when spend passes \$800, and another one when it passes \$900.
 
 <Frame>
   <img
@@ -116,12 +117,18 @@ passes \$800, and another one when it passes \$900.
 
 Under **Send notifications to**, pick who receives the budget's notifications:
 
-- **All users on this account** — the default. Every user who has signed in at
-  least once receives them. Use the
-  **Also send to** field to add email addresses of people outside the account.
+- **All users on this account** — the default. Use the **Also send to** field to
+  add email addresses of people outside the account.
 - **Specific users** — use the **Recipients** field to search for users on the
   account, or type any email address. Add at least one recipient, a user or an
   address.
+
+{/* TODO: screenshot — Specific users selected under Send notifications to, with a user and an email address in the Recipients field */}
+
+Users on the account don't get notifications until they sign in to Cube for the
+first time, even if you pick them or type their address under **Recipients**. An
+address under **Also send to** gets the email even if its owner has never signed
+in.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5d663f5a-49b5-4248-95fe-eca313f74797/-/format/auto/-/quality/smart/billing-budget-notifications-light.png" alt="Manage notifications section of the Create budget dialog with the Send notifications to options and the Also send to field" />
@@ -133,11 +140,18 @@ notifications, they still get each one only once.
 
 ## Edit or delete a budget
 
-To change a budget's amount, rules or recipients, click **Edit budget** on its
-row. To remove it, click **Delete budget** and confirm. Deleting a budget can't
-be undone.
+To change a budget, click the pencil icon (**Edit budget**) on its row, make your
+changes, and click **Save**.
 
-{/* TODO: screenshot — Budgets tab with the Edit budget and Delete budget icons on a budget's row */}
+Raising the target amount doesn't reset a rule that has already notified in the
+current day or month. Rules that haven't notified yet use the new amount. To get
+a notification sooner, add a rule with a different percentage, for an amount above
+the current spend. For example, a rule at 80% of \$1,000 has notified, and you
+raise the target amount to \$2,000. A new rule at 60% then notifies when spend
+passes \$1,200.
+
+To remove a budget, click the trash icon (**Delete budget**) and confirm.
+Deleting a budget can't be undone.
 
 ## Turn off budget emails
 
