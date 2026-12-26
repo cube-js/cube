@@ -192,7 +192,10 @@ impl Lake {
         let mut writer = PositionDeleteFileWriterBuilder::new(file_writer(
             &table,
             schema,
-            WriterProperties::default(),
+            // Readers tell from the statistics which file it is about.
+            WriterProperties::builder()
+                .set_statistics_truncate_length(None)
+                .build(),
         ))
         .build(None)
         .await

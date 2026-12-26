@@ -123,7 +123,8 @@ If a namespace has several levels, put it in quotes:
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. The plan lacks
+scans whose results the query [reuses](#reuse-results-between-queries). If
 [workers share the query](#run-queries-on-workers), add up the `files` of all parts
 of the scan. The sum counts a large file once for every worker that reads a part of
 it, so it can be higher than the number of files:
@@ -277,6 +278,43 @@ The query fails if it loses a worker during the second repeat, or after it began
 return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
 
+## Reuse results between queries
+
+When [workers share a query](#run-queries-on-workers), Cube Store can keep intermediate
+results and reuse them in later queries, so a dashboard that repeats its queries gets
+faster. Added or deleted rows never lead to stale results, because Cube Store reuses a
+result only for the same data files and delete files. Queries that the router runs alone don't keep or
+reuse results.
+
+Workers run a query in stages: for example, one that reads and aggregates files, and one
+that joins the results. If a worker's part of a stage took at least a second, Cube Store
+copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
+
+A later query reads that result, on any worker, if its files are divided between workers
+in the same way. Cube Store can divide them differently after you add or remove a worker,
+or when it picks other workers for a query that doesn't need all of them. It then runs
+the affected parts again.
+
+A stage that uses `now()` runs again in every query, and so does each stage that reads
+from it, because the value of `now()` is different every time. To reuse their results,
+filter by a fixed timestamp instead.
+
+Cube Store does this on its own. To limit how much it keeps, set these variables to the
+same values on the router and every worker:
+
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
+  results together, 10 GiB by default. Set it to `0` to turn this off, for example if
+  rows of Iceberg tables must not be copied to the storage of Cube Store.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
+  result stays, one day by default.
+
+To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
+`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`.
+
+If all tasks of a stage reused a result, the plan leaves out the steps that didn't have to
+run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
+plan always has all steps.
+
 ## Speed up joins
 
 When one side of a join is small, such as a dimension table, every node can read all of
@@ -286,7 +324,8 @@ memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by 
 Otherwise, it divides both sides between the nodes.
 
 If a join with a dimension table is slow, run the query with `EXPLAIN ANALYZE` and look
-at the `HashJoinExec` step of the join:
+at the `HashJoinExec` step of the join. The plan lacks joins whose results the query
+[reuses](#reuse-results-between-queries).
 
 - `mode=CollectLeft` means that Cube Store already reads one side whole, so a higher
   value doesn't speed up this join.
@@ -418,5 +457,7 @@ behind, and a later insert can write another file with the same number.
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-stage-cache-size]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_size
+[ref-stage-cache-ttl]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_ttl_secs
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size

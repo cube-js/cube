@@ -4,6 +4,7 @@ use crate::cachestore::{
     QueueResultResponse, QueueRetrieveResponse,
 };
 use crate::metastore::iceberg::{IcebergCatalogResult, IcebergNamespace, IcebergTable};
+use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::multi_index::{MultiIndex, MultiPartition};
 use crate::metastore::replay_handle::{ReplayHandle, SeqPointer};
@@ -794,6 +795,33 @@ impl MetaStore for MetaStoreMock {
         _namespace: Vec<String>,
         _name: String,
     ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn iceberg_stages(&self) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn find_iceberg_stages(
+        &self,
+        _keys: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn put_iceberg_stage(&self, _stage: IcebergStage) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn use_iceberg_stages(
+        &self,
+        _ids: Vec<u64>,
+        _used_at: DateTime<Utc>,
+    ) -> Result<(), CubeError> {
+        panic!("MetaStore mock!")
+    }
+
+    async fn delete_iceberg_stages(&self, _ids: Vec<u64>) -> Result<(), CubeError> {
         panic!("MetaStore mock!")
     }
 

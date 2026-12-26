@@ -1,5 +1,6 @@
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
+use crate::iceberg::stages::StageStore;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::queryplanner::QueryPlannerImpl;
 use crate::CubeError;
@@ -29,11 +30,12 @@ impl WorkerServer {
         runtime_env: Arc<RuntimeEnv>,
         storage: Arc<IcebergStorageFactory>,
         runtime: iceberg::Runtime,
+        stages: Option<Arc<StageStore>>,
         batch_size: usize,
     ) -> Self {
         let channels = Channels::default();
         let worker = Worker::from_session_builder(move |context: WorkerQueryContext| {
-            let codec = IcebergCodec::new(storage.clone(), runtime.clone());
+            let codec = IcebergCodec::new(storage.clone(), runtime.clone(), stages.clone());
             let channels = channels.clone();
             async move {
                 let mut builder = context

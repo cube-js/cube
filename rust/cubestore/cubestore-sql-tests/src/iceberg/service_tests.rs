@@ -2,11 +2,12 @@
 
 use super::lake::Lake;
 use super::tests::{
-    create_orders, long, longs, plan, query, query_error, spilled, string, TestResult,
+    create_orders, keep_stages, long, longs, plan, query, query_error, spilled, stage_tasks,
+    string, TestResult,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
-use cubestore::config::{Config, ConfigObjImpl, CubeServices};
+use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
 use cubestore::sql::{QueryResult, SqlService};
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
@@ -280,10 +281,15 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
         update_router(&mut c);
         c
     });
+    // Nodes of a cluster have the same remote storage.
+    let store_provider = FileStoreProvider::Filesystem {
+        remote_dir: Some(router.remote_dir().clone()),
+    };
     let worker = Config::test(&format!("{}_1", name)).update_config(|mut c| {
         c.server_name = format!("localhost:{}", port + 1);
         c.worker_bind_address = Some(c.server_name.clone());
         c.metastore_remote_address = Some(meta.clone());
+        c.store_provider = store_provider;
         update_worker(&mut c);
         c
     });
@@ -423,7 +429,9 @@ async fn queries_run_again_without_a_lost_worker() {
         assert_eq!(rows, expected);
         Ok(())
     };
-    with_worker("iceberg_rerun", 52441, addresses, |_| {}, |_| {}, test).await;
+    // With kept results, the second run of the join would end too early.
+    let off = |c: &mut ConfigObjImpl| c.iceberg.stage_cache_size = 0;
+    with_worker("iceberg_rerun", 52441, addresses, off, off, test).await;
 }
 
 #[tokio::test]
@@ -519,9 +527,13 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
         create_orders(&lake).await;
         let plan = plan(&service, CITIES).await;
         result.store(plan.contains("DistributedExec"), Ordering::Relaxed);
+        assert!(!plan.contains("MaterializeExec"), "{}", plan);
         Ok(())
     };
-    let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = task_size;
+    let config = |c: &mut ConfigObjImpl| {
+        c.iceberg.task_size = task_size;
+        c.iceberg.stage_cache_size = 0;
+    };
     with_worker(name, port, addresses, config, |_| {}, test).await;
     shared.load(Ordering::Relaxed)
 }
@@ -550,4 +562,46 @@ async fn workers_check_locations_by_their_own_settings() {
     let deny = |c: &mut ConfigObjImpl| c.location_allow_local_fs = false;
     let name = "iceberg_worker_locations";
     with_worker(name, 52451, addresses, |_| {}, deny, test).await;
+}
+
+#[tokio::test]
+async fn queries_run_without_kept_results_that_are_gone() {
+    let addresses = vec!["localhost:52502".to_string(); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        // Each of its stages reads another one that is kept.
+        let nested = "SELECT c, count(*) FROM (SELECT a.city, count(*) c FROM (SELECT city, id FROM lake.db.orders GROUP BY city, id) a JOIN (SELECT city, max(id) m FROM lake.db.orders GROUP BY city) b ON a.city = b.city GROUP BY a.city) t GROUP BY c ORDER BY c";
+        let kept_files = || {
+            let directories = ["-upstream", "-local-store", "_1-local-store"].into_iter();
+            let paths = directories.map(|d| format!("iceberg_missing_stages{}/iceberg-stages", d));
+            let files = paths.flat_map(|path| std::fs::read_dir(path).into_iter().flatten());
+            let files = files.map(|file| file.unwrap().path());
+            files.filter(|file| file.is_file()).collect::<Vec<_>>()
+        };
+        for sql in [CITIES, nested] {
+            let expected = query(&service, sql).await;
+            for is_deleted in [true, false] {
+                keep_stages(&service, sql).await;
+                assert!(stage_tasks(&service, sql).await.1 > 0);
+                assert_eq!(query(&service, sql).await, expected);
+                let files = kept_files();
+                assert!(!files.is_empty());
+                for file in files {
+                    if is_deleted {
+                        std::fs::remove_file(file)?;
+                    } else {
+                        // The size and the index at the end stay as they were.
+                        let mut file = std::fs::File::options().write(true).open(file)?;
+                        std::io::Write::write_all(&mut file, &[0; 64])?;
+                    }
+                }
+                assert_eq!(query(&service, sql).await, expected);
+            }
+        }
+        Ok(())
+    };
+    let name = "iceberg_missing_stages";
+    with_worker(name, 52501, addresses, |_| {}, |_| {}, test).await;
 }

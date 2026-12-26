@@ -14,6 +14,7 @@ mod schema;
 mod spill_dir;
 mod spilling_join;
 mod splits;
+mod stages;
 mod statistics;
 mod storage;
 mod table;
@@ -30,6 +31,7 @@ use crate::iceberg::distributed::{
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
+use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -39,6 +41,7 @@ use crate::metastore::MetaStore;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
 use crate::queryplanner::query_executor::{batches_to_dataframe, InlineTableProvider};
 use crate::queryplanner::QueryPlannerImpl;
+use crate::remotefs::RemoteFs;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
@@ -86,6 +89,7 @@ use std::time::Duration;
 use tokio::net::TcpStream;
 use tokio::sync::{mpsc, OnceCell};
 use tokio::time::Instant;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
@@ -143,6 +147,9 @@ pub trait IcebergService: DIService + Send + Sync {
 
     /// Answers a node that runs a query and needs this worker for a part of it.
     async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError>;
+
+    /// Deletes kept results of stages that are old. Runs until `stop_token` is cancelled.
+    async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
 /// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
@@ -179,6 +186,7 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
 pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
+    stages: Arc<StageStore>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
 }
@@ -198,6 +206,7 @@ struct Engine {
     broadcast_size: usize,
     statistics: Arc<StatisticsCache>,
     admission: Admission,
+    stages: Option<Arc<StageStore>>,
 }
 
 /// Why a query has to run again.
@@ -207,6 +216,8 @@ enum Lost {
     Worker,
     /// All workers answer the router, but a connection between two nodes broke.
     Connection,
+    /// The file with the kept result of a stage isn't there.
+    KeptResult,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -251,7 +262,11 @@ impl Drop for QueryRuntime {
 }
 
 impl Engine {
-    fn new(meta_store: Arc<dyn MetaStore>, config: &dyn ConfigObj) -> Result<Self, CubeError> {
+    fn new(
+        meta_store: Arc<dyn MetaStore>,
+        config: &dyn ConfigObj,
+        stages: Option<Arc<StageStore>>,
+    ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
             Some(dir) => SpillDir::create(dir)?,
@@ -289,6 +304,7 @@ impl Engine {
             broadcast_size: settings.broadcast_size,
             statistics: Default::default(),
             admission: Admission::new(settings.memory_limit),
+            stages,
         })
     }
 
@@ -300,6 +316,7 @@ impl Engine {
                 self.runtime_env.clone(),
                 self.storage.clone(),
                 iceberg::Runtime::new(runtime),
+                self.stages.clone(),
                 BATCH_SIZE,
             )
         }))
@@ -333,7 +350,7 @@ impl Engine {
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins));
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
-            let codec = IcebergCodec::new(self.storage.clone(), runtime);
+            let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
             builder = self
                 .workers
                 .configure(builder, workers, codec, self.task_size);
@@ -368,8 +385,27 @@ impl PlannedQuery {
 }
 
 impl IcebergServiceImpl {
-    pub fn new(meta_store: Arc<dyn MetaStore>, config: Arc<dyn ConfigObj>) -> Arc<Self> {
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        remote_fs: Arc<dyn RemoteFs>,
+        config: Arc<dyn ConfigObj>,
+    ) -> Arc<Self> {
+        let settings = config.iceberg_config();
+        // Without uploads, the metastore would name files that are nowhere.
+        let cache_size = if config.upload_to_remote() {
+            settings.stage_cache_size as u64
+        } else {
+            0
+        };
         Arc::new(Self {
+            stages: StageStore::new(
+                meta_store.clone(),
+                remote_fs,
+                cache_size,
+                settings.stage_cache_ttl,
+                settings.stage_cache_min_time,
+                SpoolSpace::new(settings.max_spill_size as u64 / 2),
+            ),
             meta_store,
             config,
             engine: OnceCell::new(),
@@ -378,11 +414,19 @@ impl IcebergServiceImpl {
 
     async fn engine(&self) -> Result<&Engine, CubeError> {
         self.engine
-            .get_or_try_init(async || Engine::new(self.meta_store.clone(), self.config.as_ref()))
+            .get_or_try_init(async || {
+                let stages = Some(self.stages.clone()).filter(|stages| stages.is_on());
+                Engine::new(self.meta_store.clone(), self.config.as_ref(), stages)
+            })
             .await
     }
 
     async fn open_catalog(&self, name: &str) -> Result<Arc<dyn Catalog>, CubeError> {
+        let settings = self.source_settings(name).await?;
+        self.engine().await?.catalogs.get(name, &settings).await
+    }
+
+    async fn source_settings(&self, name: &str) -> Result<IcebergCatalogSettings, CubeError> {
         let source = self
             .meta_store
             .find_source_by_name(name.to_string())
@@ -393,13 +437,13 @@ impl IcebergServiceImpl {
                     name
                 ))
             })?;
-        let SourceCredentials::Iceberg(settings) = source.get_row().source_type() else {
-            return Err(CubeError::user(format!(
+        match source.get_row().source_type() {
+            SourceCredentials::Iceberg(settings) => Ok(settings.clone()),
+            _ => Err(CubeError::user(format!(
                 "Source '{}' is not an iceberg source",
                 name
-            )));
-        };
-        self.engine().await?.catalogs.get(name, settings).await
+            ))),
+        }
     }
 
     /// Resolves a table that a statement creates or drops.
@@ -454,7 +498,11 @@ impl IcebergServiceImpl {
     ) -> Result<PlannedQuery, CubeError> {
         let catalogs = MemoryCatalogProviderList::new();
         for name in source_names(&statement)? {
-            let catalog = QueryCatalog::new(name.clone(), self.open_catalog(&name).await?);
+            let settings = self.source_settings(&name).await?;
+            let catalog = self.engine().await?.catalogs.get(&name, &settings).await?;
+            // Only the hash goes on, because the settings have secrets.
+            let key = hash(&[name.as_bytes(), &serde_json::to_vec(&settings)?]).into_bytes();
+            let catalog = QueryCatalog::new(name.clone(), key.into(), catalog);
             catalogs.register_catalog(name, Arc::new(catalog));
         }
         catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
@@ -511,13 +559,22 @@ impl IcebergServiceImpl {
     {
         let engine = self.engine().await?;
         let mut attempt = 1;
+        let mut reuse = true;
         loop {
             let planned = query.clone();
             let statistics = engine.statistics.clone();
             let planning = engine.runtime.spawn(async move {
                 create_physical_plan(planned.state, &planned.logical, statistics).await
             })?;
-            let (plan, context) = planning.await?.map_err(query_error)?;
+            let (mut plan, context) = planning.await?.map_err(query_error)?;
+            if let Some(stages) = engine
+                .stages
+                .clone()
+                .filter(|_| plan.is::<DistributedExec>())
+            {
+                let lookup = async move { materialize_stages(plan, &stages, reuse).await };
+                plan = engine.runtime.spawn(lookup)?.await??;
+            }
             let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
             let admitted = engine.admission.admit(&plan, query.is_write).await?;
             let error = match engine.runtime.spawn(start(plan, context))?.await? {
@@ -525,6 +582,7 @@ impl IcebergServiceImpl {
                 Err(error) => error,
             };
             let lost = match workers {
+                Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
                 _ => None,
             };
@@ -532,13 +590,18 @@ impl IcebergServiceImpl {
                 return Err(query_error(error));
             };
             log::warn!(
-                "Running an Iceberg query again, it lost a worker: {}",
+                "Running an Iceberg query again, it lost a worker or a kept result: {}",
                 error
             );
             // Others can run while this one waits.
             drop(admitted);
-            tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
-            attempt += 1;
+            if lost == Lost::KeptResult {
+                // Others may be gone too.
+                reuse = false;
+            } else {
+                tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
+                attempt += 1;
+            }
             // Workers that all answer but lose each other would lose each other again.
             let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None
@@ -1202,6 +1265,10 @@ impl IcebergService for IcebergServiceImpl {
 
     async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError> {
         self.engine().await?.server()?.serve(connection).await
+    }
+
+    async fn clean_up(&self, is_router: bool, stop_token: CancellationToken) {
+        self.stages.clean_up(is_router, stop_token).await;
     }
 }
 

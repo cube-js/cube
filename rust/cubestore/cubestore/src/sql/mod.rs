@@ -2484,7 +2484,11 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
-                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA foo")
@@ -2570,7 +2574,11 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
-                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")
@@ -2691,7 +2699,11 @@ mod tests {
                     None,
                 )),
                 BasicProcessRateLimiter::new(),
-                crate::iceberg::IcebergServiceImpl::new(meta_store.clone(), config.config_obj()),
+                crate::iceberg::IcebergServiceImpl::new(
+                    meta_store.clone(),
+                    remote_fs.clone(),
+                    config.config_obj(),
+                ),
             );
             let i = service
                 .exec_query("CREATE SCHEMA `Foo`")

@@ -440,11 +440,18 @@ impl LocalDirRemoteFs {
         remote_prefix: String,
     ) -> Result<Vec<RemoteFile>, CubeError> {
         let mut result_builder = Vec::new();
+        // Other directories can have many more files.
+        let (dir, mut relative_prefix) = match remote_prefix.rsplit_once('/') {
+            Some((directory, _)) if !directory.is_empty() => {
+                (join_remote_path(&remote_dir, directory)?, directory.into())
+            }
+            _ => (remote_dir, PathBuf::new()),
+        };
         Self::list_recursive_helper(
-            remote_dir,
+            dir,
             remote_prefix,
             &mut result_builder,
-            &mut PathBuf::new(),
+            &mut relative_prefix,
         )
         .await?;
         Ok(result_builder)
@@ -483,10 +490,13 @@ impl LocalDirRemoteFs {
                     )
                     .await?;
                     relative_prefix.pop();
-                } else if let Ok(metadata) = file.metadata().await {
+                } else {
                     let relative_path = relative_prefix.join(file.file_name());
                     let relative_name = relative_path.to_str().unwrap();
-                    if relative_name.starts_with(&remote_prefix) {
+                    if !relative_name.starts_with(&remote_prefix) {
+                        continue;
+                    }
+                    if let Ok(metadata) = file.metadata().await {
                         result_builder.push(RemoteFile {
                             remote_path: relative_name.to_string(),
                             updated: DateTime::from(metadata.modified()?),
@@ -668,6 +678,34 @@ mod tests {
             assert!(!local_dir.join(&filename).is_file());
             assert!(&remote_fs.list(filename.clone()).await.unwrap().is_empty());
         }
+    }
+
+    #[tokio::test]
+    async fn local_dir_lists_files_by_prefix() -> Result<(), CubeError> {
+        let root = tempfile::tempdir()?;
+        for file in ["a.x", "d/a.x", "d/ab.x", "d/b.x", "d/a/c.x", "da/a.x"] {
+            let path = root.path().join(file);
+            std::fs::create_dir_all(path.parent().unwrap())?;
+            std::fs::write(path, file)?;
+        }
+        let remote_fs = LocalDirRemoteFs::new(None, root.path().to_path_buf());
+        for (prefix, expected) in [
+            (
+                "",
+                vec!["a.x", "d/a.x", "d/a/c.x", "d/ab.x", "d/b.x", "da/a.x"],
+            ),
+            ("d", vec!["d/a.x", "d/a/c.x", "d/ab.x", "d/b.x", "da/a.x"]),
+            ("d/", vec!["d/a.x", "d/a/c.x", "d/ab.x", "d/b.x"]),
+            ("d/a", vec!["d/a.x", "d/a/c.x", "d/ab.x"]),
+            ("d/a/", vec!["d/a/c.x"]),
+            ("d/b.x", vec!["d/b.x"]),
+            ("none/a", vec![]),
+        ] {
+            let mut files = remote_fs.list(prefix.to_string()).await?;
+            files.sort();
+            assert_eq!(files, expected, "{}", prefix);
+        }
+        Ok(())
     }
 
     #[tokio::test]

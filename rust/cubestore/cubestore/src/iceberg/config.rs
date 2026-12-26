@@ -1,4 +1,5 @@
 use std::path::PathBuf;
+use std::time::Duration;
 
 /// Settings of the Iceberg query engine.
 #[derive(Debug, Clone)]
@@ -16,6 +17,12 @@ pub struct IcebergConfig {
     pub task_size: usize,
     /// Bytes of the smaller side of a join up to which every node gets a copy of it.
     pub broadcast_size: usize,
+    /// Bytes of results of query stages to keep for later queries. 0 turns it off.
+    pub stage_cache_size: usize,
+    /// How long a result is kept that no query uses.
+    pub stage_cache_ttl: Duration,
+    /// Results that take less time than this to compute are not kept.
+    pub stage_cache_min_time: Duration,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

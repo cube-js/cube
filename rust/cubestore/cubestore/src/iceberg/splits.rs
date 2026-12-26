@@ -33,6 +33,8 @@ pub struct IcebergSplits {
     num_rows: Precision<usize>,
     /// For the planner. Not sent to workers.
     columns: Vec<ColumnStatistics>,
+    /// Tells tables of different sources apart. Not sent to workers either.
+    source: Option<Arc<[u8]>>,
 }
 
 impl IcebergSplits {
@@ -47,8 +49,12 @@ impl IcebergSplits {
         let total_size = files.iter().map(|f| f.length()).sum::<u64>();
         let target_partitions = target_partitions.max(1);
         let all_partitions = (target_partitions * nodes.max(1)) as u64;
-        let split_size = (total_size / (all_partitions * SPLITS_PER_PARTITION))
-            .clamp(MIN_SPLIT_SIZE, MAX_SPLIT_SIZE);
+        let split_size = total_size / (all_partitions * SPLITS_PER_PARTITION);
+        // Few sizes, so that parts of files stay the same when a table grows a little.
+        let split_size = (split_size.max(MIN_SPLIT_SIZE) / MIN_SPLIT_SIZE + 1).next_power_of_two()
+            / 2
+            * MIN_SPLIT_SIZE;
+        let split_size = split_size.min(MAX_SPLIT_SIZE);
         let mut splits = Vec::with_capacity(num_files);
         for file in files {
             split_file(file, split_size, &mut splits)?;
@@ -59,7 +65,22 @@ impl IcebergSplits {
             files: num_files,
             num_rows,
             columns: Vec::new(),
+            source: None,
         })
+    }
+
+    /// Lets results that are made of the splits be kept.
+    pub fn with_source(mut self, source: Option<Arc<[u8]>>) -> Self {
+        self.source = source;
+        self
+    }
+
+    pub fn source(&self) -> Option<&[u8]> {
+        self.source.as_deref()
+    }
+
+    pub fn first(&self) -> Option<&FileScanTask> {
+        self.groups.iter().flatten().next()
     }
 
     /// Adds what is known about the columns that the scan reads.
@@ -82,6 +103,7 @@ impl IcebergSplits {
             files,
             num_rows,
             columns: Vec::new(),
+            source: None,
         }
     }
 
@@ -108,6 +130,7 @@ impl IcebergSplits {
         assign_to_workers(splits, workers)
             .into_iter()
             .map(|splits| Self::from_groups(assign_to_partitions(splits, self.groups.len())))
+            .map(|part| part.with_source(self.source.clone()))
             .collect()
     }
 }
