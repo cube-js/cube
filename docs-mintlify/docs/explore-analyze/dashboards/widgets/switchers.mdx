@@ -229,18 +229,18 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
 </Frame>
 
-**On a [development mode][ref-dev-mode] branch,** the error also names the branch. The fix depends on why the branch doesn't have the member:
+**On a branch other than the deploy branch,** in [development mode][ref-dev-mode] or on a [shared branch](/admin/deployment/environments#staging-environments), the error also names the branch. The fix depends on why the branch doesn't have the member:
 
-- **It was renamed or removed on the branch:** follow the steps below once that change is on the main branch.
-- **The main branch has it, and your branch is behind:** [update your branch](/docs/data-modeling/dev-mode#updating-the-branch), or switch to the main branch.
-- **The main branch doesn't have it either:** switch to the main branch and follow the steps below.
+- **It was renamed or removed on the branch:** follow the steps below once that change is on the deploy branch.
+- **The deploy branch has it, and your branch is behind:** [update your branch](/docs/data-modeling/dev-mode#updating-the-branch), or switch to the deploy branch.
+- **The deploy branch doesn't have it either:** switch to the deploy branch and follow the steps below.
 
-**On the main branch,** the member was renamed or removed. Replace it with its new name or another member:
+**On the deploy branch,** the member was renamed or removed. Replace it with its new name or another member:
 
 1. If charts are built on it, the [Content Validator](/docs/data-modeling/content-validator) lists their reports. Use the new member in each report's query.
 2. In the switcher, add the new member to **Alternatives**, unless the switcher already offers it, and save.
 3. In each preset that sets the missing member, pick the new one and save.
-4. In the switcher, remove the missing member from **Alternatives**. If it's the replaced member, pick the new one in **Dimension to replace** or **Measure to replace**. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member.
+4. If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**, and save. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member. A missing alternative needs no change, because the switcher no longer offers it.
 5. If the dashboard opened on the missing member, pick the new one in the switcher in the dashboard builder, so that it becomes the [default](#field-switcher-default-option). If a [user attribute](#field-switcher-user-attribute-default) names the missing member, change its value to the new member's name.
 6. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
 
