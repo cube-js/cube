@@ -202,6 +202,7 @@ struct State {
     agents: BTreeMap<i64, String>,
     /// Methods whose next call loses the connection, and if it does its work before.
     lost_calls: BTreeMap<String, bool>,
+    repeated_calls: Vec<String>,
 }
 
 #[derive(Clone)]
@@ -249,6 +250,12 @@ impl HiveServer {
     pub fn lose_next(&self, method: &str, is_done: bool) {
         let mut state = self.state.lock().unwrap();
         state.lost_calls.insert(method.to_string(), is_done);
+    }
+
+    /// The next call of a method is made twice, as real ones do after an error of their database.
+    pub fn repeat_next(&self, method: &str) {
+        let mut state = self.state.lock().unwrap();
+        state.repeated_calls.push(method.to_string());
     }
 
     pub fn held_locks(&self) -> usize {
@@ -300,7 +307,22 @@ impl HiveServer {
             if lost == Some(false) {
                 return Ok(());
             }
-            let reply = self.call(&method, &arguments);
+            let mut repeated = {
+                let mut state = self.state.lock().unwrap();
+                let repeated = std::mem::take(&mut state.repeated_calls);
+                repeated
+                    .into_iter()
+                    .partition::<Vec<_>, _>(|m| *m == method)
+            };
+            self.state
+                .lock()
+                .unwrap()
+                .repeated_calls
+                .append(&mut repeated.1);
+            let mut reply = self.call(&method, &arguments);
+            if !repeated.0.is_empty() {
+                reply = self.call(&method, &arguments);
+            }
             if lost == Some(true) {
                 return Ok(());
             }

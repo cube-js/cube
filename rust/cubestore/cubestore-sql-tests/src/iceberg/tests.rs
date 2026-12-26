@@ -1264,6 +1264,10 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         let found = "SELECT count(*) FROM hive.sales.found";
         assert_eq!(query(service, found).await, rows(&[0]));
 
+        server.repeat_next("create_table");
+        query(service, "CREATE TABLE hive.sales.repeated (id bigint)").await;
+        query(service, "SELECT * FROM hive.sales.repeated").await;
+
         // If they are not there, they can still come, so their metadata has to stay.
         let files = metadata_files(warehouse.path());
         server.lose_next(alter, false);
@@ -1288,6 +1292,10 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             futures::future::try_join_all(inserts).await?;
             let count = "SELECT count(*) FROM hive.sales.free";
             assert_eq!(query(service, count).await, rows(&[5]));
+            // It can also refuse a change that it has already made.
+            server.repeat_next("alter_table_req");
+            query(service, insert).await;
+            assert_eq!(query(service, count).await, rows(&[6]));
 
             // A source can turn the locks off, and a table can turn them on again.
             let source = format!(

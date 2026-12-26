@@ -129,8 +129,12 @@ impl HiveCatalog {
             .iter()
             .filter(|(name, _)| !METASTORE_OPTIONS.contains(&name.as_str()))
             .map(|(name, value)| (name.clone(), value.clone()));
+        let file_io = FileIOBuilder::new(storage)
+            .with_props(storage_properties)
+            .build();
         Ok(Self {
             metastore: Metastore {
+                file_io: file_io.clone(),
                 client: client.build().map_err(hive_error)?,
                 user: user.map_or("cubestore", |user| user).to_string(),
                 locks: !is_disabled(properties, LOCK_ENABLED),
@@ -138,9 +142,7 @@ impl HiveCatalog {
             warehouse: properties
                 .get(WAREHOUSE)
                 .map(|w| w.trim_end_matches('/').to_string()),
-            file_io: FileIOBuilder::new(storage)
-                .with_props(storage_properties)
-                .build(),
+            file_io,
             runtime,
             service_runtime: Handle::current(),
         })
@@ -180,18 +182,19 @@ impl HiveCatalog {
         })
     }
 
-    /// Adds a table for metadata that is already written.
+    /// Adds a table for metadata that is already written, by this call if `is_new`.
     async fn add_table(
         &self,
         ident: &TableIdent,
         metadata: &TableMetadata,
         metadata_location: &str,
+        is_new: bool,
     ) -> std::result::Result<(), Refused> {
         let (database, name) = names(ident)?;
         let owner = &self.metastore.user;
         let table = hive_table(database, name, owner, metadata, metadata_location);
         let metastore = self.metastore.clone();
-        self.run(async move { metastore.create(table).await })
+        self.run(async move { metastore.create(table, is_new).await })
             .await
             .map_err(Refused::Unknown)?
     }
@@ -259,14 +262,19 @@ impl From<Refused> for Error {
     }
 }
 
-fn conflict(database: &str, name: &str, reason: &str) -> Refused {
+fn conflict(database: &str, name: &str, reason: &str) -> Error {
     let message = format!("Table {}.{} {}", database, name, reason);
-    Refused::Surely(Error::new(ErrorKind::CatalogCommitConflicts, message).with_retryable(true))
+    Error::new(ErrorKind::CatalogCommitConflicts, message).with_retryable(true)
+}
+
+fn changed_by_another(database: &str, name: &str) -> Error {
+    conflict(database, name, "was changed by another commit")
 }
 
 #[derive(Clone)]
 struct Metastore {
     client: Client,
+    file_io: FileIO,
     user: String,
     locks: bool,
 }
@@ -286,36 +294,67 @@ impl Metastore {
         Ok(table)
     }
 
-    async fn create(&self, table: HiveTable) -> std::result::Result<(), Refused> {
+    async fn create(&self, table: HiveTable, is_new: bool) -> std::result::Result<(), Refused> {
         let Err(error) = self.client.create_table(&table).await else {
             return Ok(());
         };
         let (database, name) = (&table.db_name, &table.table_name);
-        if error.is_already_exists() {
-            return Err(Refused::Surely(Error::new(
+        let is_uncertain = error.is_uncertain();
+        let refused = if error.is_already_exists() {
+            let exists = Error::new(
                 ErrorKind::TableAlreadyExists,
                 format!("Table {}.{} already exists", database, name),
-            )));
-        }
-        if !error.is_uncertain() {
-            return Err(Refused::Surely(hive_error(error)));
-        }
-        self.confirm(database, name, metadata_location(&table), error)
-            .await
+            );
+            if !is_new {
+                return Err(Refused::Surely(exists));
+            }
+            exists
+        } else {
+            hive_error(error)
+        };
+        self.settle(&table, is_uncertain, refused).await
     }
 
-    /// Looks if a change was made whose answer got lost.
-    async fn confirm(
+    /// Looks if a change was made in spite of an error. Its answer can get lost, and metastores
+    /// repeat what failed in their database, so that they refuse what they have already done.
+    async fn settle(
         &self,
-        database: &str,
-        name: &str,
-        expected: Option<&String>,
-        error: hive_metastore::Error,
+        changed: &HiveTable,
+        is_uncertain: bool,
+        refused: Error,
     ) -> std::result::Result<(), Refused> {
-        match self.client.get_table(database, name).await {
-            Ok(table) if metadata_location(&table) == expected => Ok(()),
-            _ => Err(Refused::Unknown(hive_error(error))),
+        match self.has_change(changed).await {
+            Ok(true) => Ok(()),
+            // A request without an answer can still be under way.
+            Ok(false) if !is_uncertain => Err(Refused::Surely(refused)),
+            Ok(false) => Err(Refused::Unknown(refused)),
+            // Not one that can be retried, because the change can be there.
+            Err(e) => {
+                log::warn!("Can't look up a change in the Hive Metastore: {}", e);
+                Err(Refused::Unknown(refused.with_retryable(false)))
+            }
         }
+    }
+
+    /// Whether a table has the metadata of `changed`, or newer one that is based on it.
+    async fn has_change(&self, changed: &HiveTable) -> Result<bool> {
+        let (database, name) = (&changed.db_name, &changed.table_name);
+        let table = match self.client.get_table(database, name).await {
+            Ok(table) => table,
+            Err(e) if e.is_not_found() => return Ok(false),
+            Err(e) => return Err(hive_error(e)),
+        };
+        let (Some(current), Some(new)) = (metadata_location(&table), metadata_location(changed))
+        else {
+            return Ok(false);
+        };
+        let base = changed.parameters.get(PREVIOUS_METADATA_LOCATION);
+        if current == new || Some(current) == base {
+            return Ok(current == new);
+        }
+        let metadata = TableMetadata::read_from(&self.file_io, current).await?;
+        let mut log = metadata.metadata_log().iter();
+        Ok(log.any(|entry| entry.metadata_file == *new))
     }
 
     /// Makes `new` the metadata of a table, if `base` still is.
@@ -370,7 +409,7 @@ impl Metastore {
             return Err(no_metadata_location(database, name).into());
         };
         if base != current {
-            return Err(conflict(database, name, "was changed by another commit"));
+            return Err(changed_by_another(database, name).into());
         }
         change(&mut table);
         let mut context = EnvironmentContext::default();
@@ -406,17 +445,14 @@ impl Metastore {
         let Err(error) = altered else {
             return Ok(());
         };
-        if error.is_uncertain() {
-            let expected = metadata_location(&table);
-            return self
-                .confirm(&table.db_name, &table.table_name, expected, error)
-                .await;
-        }
+        let is_uncertain = error.is_uncertain();
         let message = error.server_error().map_or("", |e| e.message());
-        if message.contains("The table has been modified") {
-            return Err(conflict(database, name, "was changed by another commit"));
-        }
-        Err(Refused::Surely(hive_error(error)))
+        let refused = if message.contains("The table has been modified") {
+            changed_by_another(database, name)
+        } else {
+            hive_error(error)
+        };
+        self.settle(&table, is_uncertain, refused).await
     }
 
     /// Waits for the lock that all engines take to change a table.
@@ -447,12 +483,12 @@ impl Metastore {
                 LockState::WAITING => {}
                 other => {
                     let reason = format!("can't be locked, the lock is {:?}", other);
-                    return Err(conflict(database, name, &reason));
+                    return Err(conflict(database, name, &reason).into());
                 }
             }
             if started.elapsed() >= LOCK_TIMEOUT {
                 self.unlock(lock_id).await;
-                return Err(conflict(database, name, "is locked by another commit"));
+                return Err(conflict(database, name, "is locked by another commit").into());
             }
             tokio::time::sleep(pause).await;
             pause = (pause * 2).min(MAX_LOCK_POLL);
@@ -754,7 +790,7 @@ impl Catalog for HiveCatalog {
             creation.location = Some(new_table_location(&base, &creation.name));
         }
         let (metadata, location) = write_new_metadata(&self.file_io, creation).await?;
-        if let Err(refused) = self.add_table(&ident, &metadata, &location).await {
+        if let Err(refused) = self.add_table(&ident, &metadata, &location, true).await {
             if matches!(refused, Refused::Surely(_)) {
                 discard_metadata(&self.file_io, &location).await;
             }
@@ -811,7 +847,8 @@ impl Catalog for HiveCatalog {
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
         let metadata = TableMetadata::read_from(&self.file_io, &metadata_location).await?;
-        self.add_table(table, &metadata, &metadata_location).await?;
+        self.add_table(table, &metadata, &metadata_location, false)
+            .await?;
         self.table(table.clone(), metadata_location, metadata)
     }
 
