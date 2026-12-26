@@ -472,7 +472,8 @@ The API takes a flat list of policies instead of the builder's cards:
   <Step title="Create a role scoped to it">
     Put the Base role and `SignIn` in the `Global` policy. The API adds neither,
     so a user whose only role this is couldn't [sign in to the
-    console](#console-access).
+    console](#console-access). To show the AI chat in Cube to the role's
+    holders, add `UIChatUse` to the same policy.
 
     <Tabs>
       <Tab title="CLI">
@@ -622,6 +623,7 @@ the role.
 | Sign in to the console | Holds it. |
 | Send email to yourself | Holds it. |
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
+| View Usage Analytics | Doesn't hold it, unless the role grants every global action. |
 
 ## Reference: action catalog
 
