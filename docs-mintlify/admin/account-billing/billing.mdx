@@ -95,11 +95,16 @@ no payment method on file, you add one first.
 
 ## Control AI spend {#credits-and-limits}
 
-**Credits and limits** shows what pays for AI features and how far it can go:
-your plan's AI token allowance; on the on-demand payment plan, the AI token
-balance with **Buy more** and **Automatic top-up**; on a contract, your token
-packages; and the AI token budgets that pause AI usage. See [AI
-tokens][ref-ai-tokens] for each of them.
+On a paid plan, **Credits and limits** shows what pays for AI features and how
+far it can go:
+
+- Your plan's [AI token allowance][ref-ai-allowance]. This view is in preview.
+- On the on-demand payment plan, the AI token balance with **Buy more** and
+  **Automatic top-up**.
+- On a contract, your token packages.
+- The AI token budgets that pause AI usage.
+
+See [AI tokens][ref-ai-tokens] for each of them.
 
 ## See what you spend {#cost-and-usage}
 
@@ -112,7 +117,7 @@ tokens][ref-ai-tokens] for each of them.
 - **Budgets** emails you when spend passes the amounts you set, without
   stopping usage. See [Budgets][ref-budgets].
 
-On a paid plan, a chip above the tabs shows each credit package the account
+On a contract, a chip above the tabs shows each credit package the account
 holds, such as committed CCUs or AI tokens, with its expiry and how much is
 left.
 
@@ -120,9 +125,9 @@ left.
 
 Use **Cost explorer** to find what drives your spend. Choose a **Period** and a
 **Granularity** (**Daily** or **Monthly**), then **Group by** **Deployments**
-or **Services** to split the chart and the table. Narrow it down to some deployments or services
-under **Filters**. If your invoices show usage in CCUs, switch between **USD**
-and **CCU**.
+or **Services** to split the chart and the table. To narrow it down, select items
+in the **Deployments** and **Services** lists. If your invoices show usage in
+CCUs, switch between **USD** and **CCU**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/31197acb-21b1-4c1c-9f20-d4d38ebd98f6/-/format/auto/-/quality/smart/billing-cost-explorer-light.png" alt="Cost explorer tab with spend by service over time and the Period, Granularity and Group by controls" />
@@ -133,9 +138,28 @@ For example, to find a deployment that never suspends, group by deployments
 with a daily granularity: its spend stays the same every day, weekends
 included.
 
+#### See spend since your contract started {#contract-spend}
+
+In the first year of a contract, **Cost explorer** opens on **Current
+contract**: spend since the contract's first day, without usage under an earlier
+contract. Otherwise, it opens on the last 3 months.
+
+If your contract started more than a year ago, the **Period** list doesn't offer
+**Current contract**, because a daily chart that long is hard to read. To see
+spend since the contract started, choose **Custom**, enter the contract's first
+day and today's date, and set **Granularity** to **Monthly**.
+
+#### Match the dates of Cost explorer and AI usage {#match-periods}
+
+**AI usage** and **Cost explorer** share one **Period**: choose it on either
+tab, and it applies to both. Until you choose one, **AI usage** opens on the last
+3 months, even when **Cost explorer** opens on **Current contract**. To see both
+tabs over the same dates, choose **Last 3 months** or **This month** on **Cost
+explorer**, because **AI usage** [keeps only 3 months of data][ref-ai-tracking].
+
 ### Read a monthly statement {#statements}
 
-**Statements** itemizes one month, which you choose under **Select period**.
+**Statements** itemizes one month, which you choose from the list above the table.
 Each row is a resource, such as a deployment or a Cube Store worker, with its
 usage, rate and amount, grouped by deployment and by account-wide resources.
 Click **Expand all** to open every group, or **Export CSV** to work with the
@@ -151,6 +175,7 @@ statement in a spreadsheet.
 [ref-cancellation]: /admin/account-billing/pricing#cancellation
 [ref-support]: /admin/account-billing/support
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-ai-allowance]: /admin/account-billing/ai-tokens#allowance
 [ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
 [ref-budgets]: /admin/account-billing/budgets
 [link-stripe-link]: https://link.com
