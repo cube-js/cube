@@ -35,7 +35,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   warehouse = 'analytics',
   credential = 'client-id:client-secret',
   "s3.region" = 'us-east-1'
-)
+);
 ```
 
 </Tab>
@@ -47,7 +47,7 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   warehouse = 's3://my-bucket/warehouse',
   region_name = 'us-east-1',
   "s3.region" = 'us-east-1'
-)
+);
 ```
 
 </Tab>
@@ -91,7 +91,7 @@ FROM lake.sales.orders AS o
 JOIN lake.sales.customers AS c ON o.customer_id = c.id
 WHERE o.created_at >= '2026-01-01T00:00:00Z'
 GROUP BY 1
-ORDER BY 2 DESC
+ORDER BY 2 DESC;
 ```
 
 If a namespace has several levels, put it in quotes:
@@ -104,14 +104,14 @@ it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
-SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z'
+SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
 
 To find out when a table changed, query its metadata. You can read
 `$snapshots`, `$history` and `$manifests` of any table:
 
 ```sql
-SELECT committed_at, operation FROM lake.sales."orders$snapshots"
+SELECT committed_at, operation FROM lake.sales."orders$snapshots";
 ```
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,

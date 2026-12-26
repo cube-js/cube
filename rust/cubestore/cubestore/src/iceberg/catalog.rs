@@ -114,8 +114,8 @@ pub fn check_endpoints<'a>(
     properties: impl IntoIterator<Item = (&'a String, &'a String)>,
 ) -> Result<(), CubeError> {
     for (name, value) in properties {
-        // An identifier for the token server that is often a URL. Nothing connects to it.
-        if name == "scope" {
+        // Identifiers for the token server that are often URLs. Nothing connects to them.
+        if matches!(name.as_str(), "scope" | "audience" | "resource") {
             continue;
         }
         if name.ends_with("region") || name.ends_with("region_name") {
@@ -444,7 +444,9 @@ mod tests {
         check("s3.endpoint", "https://catalog.example.com/v1").unwrap();
         check("s3.endpoint", "catalog.example.com:9000").unwrap();
         check("warehouse", "main").unwrap();
-        check("scope", "https://storage.azure.com/.default").unwrap();
+        for name in ["scope", "audience", "resource"] {
+            check(name, "https://storage.azure.com/.default").unwrap();
+        }
         check("s3.signer.endpoint", "v1/aws/s3/sign").unwrap();
         check("s3.signer.endpoint", "https://other.example.com/sign").unwrap_err();
         for name in [
