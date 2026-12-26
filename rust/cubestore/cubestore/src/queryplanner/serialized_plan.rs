@@ -492,8 +492,17 @@ pub struct PreSerializedPlan {
     max_query_plan_depth: usize,
 }
 
+/// Bump it when nodes of this version and the previous one can't run each other's plans, or run
+/// them with other results: after an upgrade of DataFusion, or with a field they must not ignore.
+pub const SERIALIZED_PLAN_VERSION: u32 = 1;
+
+/// Version of plans from before [SERIALIZED_PLAN_VERSION] was sent.
+const UNKNOWN_PLAN_VERSION: u32 = 0;
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
+    #[serde(default)]
+    version: u32,
     /// Sent as one byte string when `slim_select_plans()` is on: serialized element by element,
     /// flexbuffers builds a value per byte, which costs tens of times the plan size for every
     /// worker a select fans out to. Read in both encodings.
@@ -1341,6 +1350,7 @@ impl PreSerializedPlan {
                 &CubeExtensionCodec::new(None),
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: self.schema_snapshot.clone(),
             partition_ids_to_execute: self.partition_ids_to_execute.clone(),
@@ -1484,6 +1494,7 @@ impl SerializedPlan {
                 &CubeExtensionCodec::new(None),
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: Arc::new(SchemaSnapshot { index_snapshots }),
             partition_ids_to_execute: Vec::new(),
@@ -1523,6 +1534,8 @@ impl SerializedPlan {
         chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
         parquet_metadata_cache: Arc<dyn ParquetFileReaderFactory>,
     ) -> Result<LogicalPlan, CubeError> {
+        self.check_version()?;
+
         // TODO upgrade DF: We might avoid constructing so many one-time-use SessionContexts.
 
         // We need registered Cube UDFs and UDAFs (and there are no UDWFs) to deserialize the plan,
@@ -1542,6 +1555,18 @@ impl SerializedPlan {
         Ok(cast_arguments_of_older_plans(
             expand_functions_without_execution(logical_plan)?,
         )?)
+    }
+
+    /// Plans of an unknown version are still tried: released nodes don't send one.
+    pub fn check_version(&self) -> Result<(), CubeError> {
+        match self.version {
+            SERIALIZED_PLAN_VERSION | UNKNOWN_PLAN_VERSION => Ok(()),
+            version => Err(CubeError::internal(format!(
+                "Can't run a query plan of version {}: this node runs version {}. Nodes of the \
+                 cluster run different versions of Cube Store.",
+                version, SERIALIZED_PLAN_VERSION
+            ))),
+        }
     }
 
     /// The encoded plan has no schemas of unions, and doesn't tell the version that planned it. So
@@ -1930,8 +1955,10 @@ mod tests {
     use datafusion::logical_expr::{col, lit, JoinType, LogicalPlanBuilder};
     use datafusion::physical_plan::ExecutionPlan;
     use datafusion::physical_planner::{DefaultPhysicalPlanner, PhysicalPlanner};
+    use datafusion::sql::parser::Statement as DFStatement;
 
-    use crate::cluster::PlanningFlags;
+    use crate::cluster::message::NetworkMessage;
+    use crate::cluster::{Cluster, PlanningFlags, WorkerPlanningParams};
     use crate::config::{
         Config, CubeServices, TopKAggregateStrategy, DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT,
     };
@@ -1942,7 +1969,10 @@ mod tests {
     use crate::queryplanner::rolling::RollingWindowPlanner;
     use crate::queryplanner::topk::SortColumn;
     use crate::queryplanner::udfs::registerable_scalar_udfs_iter;
-    use crate::sql::{InlineTable, SqlQueryContext};
+    use crate::queryplanner::{QueryPlan, QueryPlanner};
+    use crate::remotefs::RemoteFs;
+    use crate::sql::parser::{CubeStoreParser, Statement as CubeStoreStatement};
+    use crate::sql::{InlineTable, InlineTables, SqlQueryContext};
     use crate::store::DataFrame;
     use crate::table::TableValue;
 
@@ -2535,6 +2565,7 @@ mod tests {
     /// `SerializedPlan` with the legacy element-by-element encoding of its plan bytes.
     #[derive(Serialize)]
     struct SerializedPlanBefore {
+        version: u32,
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
         partition_ids_to_execute: Vec<(u64, RowFilter)>,
@@ -2549,6 +2580,7 @@ mod tests {
     /// `SerializedPlan` with its plan bytes as a blob whatever the switch says.
     #[derive(Serialize)]
     struct SerializedPlanBlob {
+        version: u32,
         #[serde(serialize_with = "write_blob")]
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
@@ -2574,6 +2606,7 @@ mod tests {
         let values = LogicalPlanBuilder::values(rows).unwrap().build().unwrap();
         let plan = pre_serialized(values).to_serialized_plan().unwrap();
         let before = SerializedPlanBefore {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -2593,6 +2626,7 @@ mod tests {
         );
 
         let encoded_blob = to_flexbuffers(&SerializedPlanBlob {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -2632,6 +2666,127 @@ mod tests {
         assert_eq!(ipc, bincode::serialize(&before).unwrap());
         let read: SerializedPlan = bincode::deserialize(&ipc).unwrap();
         assert_eq!(read.logical_plan, plan.logical_plan);
+    }
+
+    /// `SerializedPlan` as released nodes read and write it.
+    #[derive(Serialize, Deserialize)]
+    struct SerializedPlanWithoutVersion {
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
+    fn decode(plan: &SerializedPlan) -> Result<LogicalPlan, CubeError> {
+        plan.logical_plan(
+            HashMap::new(),
+            HashMap::new(),
+            NoopParquetMetadataCache::new(),
+        )
+    }
+
+    #[test]
+    fn plans_of_another_version_are_refused() {
+        let mut plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        assert_eq!(plan.version, SERIALIZED_PLAN_VERSION);
+        decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap();
+
+        plan.version = SERIALIZED_PLAN_VERSION + 1;
+        let err = decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap_err();
+        let versions = format!(
+            "plan of version {}: this node runs version {}",
+            SERIALIZED_PLAN_VERSION + 1,
+            SERIALIZED_PLAN_VERSION
+        );
+        assert!(err.message.contains(&versions), "{}", err.message);
+    }
+
+    #[test]
+    fn released_nodes_exchange_plans_without_a_version() {
+        let plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        let released: SerializedPlanWithoutVersion = serde::Deserialize::deserialize(
+            flexbuffers::Reader::get_root(to_flexbuffers(&plan).as_slice()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(released.logical_plan, plan.logical_plan);
+
+        let received = from_flexbuffers(&to_flexbuffers(&released));
+        assert_eq!(received.version, UNKNOWN_PLAN_VERSION);
+        decode(&received).unwrap();
+    }
+
+    #[tokio::test]
+    async fn workers_refuse_plans_of_another_version_before_downloads() {
+        let test = |services: CubeServices| async move {
+            for sql in [
+                "CREATE SCHEMA s",
+                "CREATE TABLE s.t (id int)",
+                "INSERT INTO s.t (id) VALUES (1)",
+            ] {
+                services.sql_service.exec_query(sql).await?;
+            }
+            let statement = CubeStoreParser::new("SELECT id FROM s.t", None)?.parse_statement()?;
+            let CubeStoreStatement::Statement(statement) = statement else {
+                panic!("not a query: {:?}", statement)
+            };
+            let statement = DFStatement::Statement(Box::new(statement));
+            let planner = services
+                .injector
+                .get_service_typed::<dyn QueryPlanner>()
+                .await;
+            let QueryPlan::Select(plan, _) = planner
+                .logical_plan(statement, &InlineTables::new(), None)
+                .await?
+            else {
+                panic!("not a select")
+            };
+            let partitions = plan.index_snapshots()[0]
+                .partitions()
+                .iter()
+                .map(|p| (p.partition().get_id(), RowFilter::default()))
+                .collect();
+            let mut plan = plan
+                .with_partition_id_to_execute(partitions, Vec::new())?
+                .to_serialized_plan()?;
+
+            let files = plan.files_to_download();
+            assert!(!files.is_empty());
+            let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            for (_, file, _, _) in files {
+                remote_fs.delete_file(file).await?;
+            }
+
+            let params = WorkerPlanningParams {
+                worker_partition_count: 1,
+                flags: None,
+            };
+            let errors = async |plan: &SerializedPlan| {
+                let mut errors = Vec::new();
+                for message in [
+                    NetworkMessage::Select(plan.clone(), params),
+                    NetworkMessage::ExplainAnalyze(plan.clone(), params),
+                ] {
+                    let response = services.cluster.process_message_on_worker(message).await;
+                    errors.push(response.error().unwrap().message.clone());
+                }
+                errors
+            };
+            let is_refusal = |error: &String| error.contains("Can't run a query plan of version");
+            let missing_files = errors(&plan).await;
+            assert!(!missing_files.iter().any(is_refusal), "{missing_files:?}");
+            plan.version = SERIALIZED_PLAN_VERSION + 1;
+            let refused = errors(&plan).await;
+            assert!(refused.iter().all(is_refusal), "{refused:?}");
+            Ok(())
+        };
+        Config::test("refuse_plans_before_downloads")
+            .start_test(test)
+            .await;
     }
 
     /// Plans that a router on DataFusion 46 sends. See the README next to them.
