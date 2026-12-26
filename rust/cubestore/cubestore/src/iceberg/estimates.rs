@@ -490,10 +490,12 @@ fn range(
     let (min, max) = (column.min_value.get_value()?, column.max_value.get_value()?);
     let value = number(&value.cast_to(&min.data_type()).ok()?)?;
     let (min, max) = (number(min)?, number(max)?);
-    if min.is_nan() || max <= min {
+    // Floats can be infinite.
+    let width = max - min;
+    if !width.is_finite() || width <= 0.0 {
         return None;
     }
-    let at = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    let at = ((value - min) / width).clamp(0.0, 1.0);
     Some(if is_upper {
         (index, 0.0, at)
     } else {
@@ -588,6 +590,25 @@ mod tests {
         ] {
             let kept = Kept::by(&condition, &columns, Some(1000.0)).rows;
             assert!((kept - expected).abs() < 1e-9, "{}: {}", condition, kept);
+        }
+    }
+
+    #[test]
+    fn infinite_bounds_tell_nothing() {
+        let schema = Schema::new(vec![Field::new("f", DataType::Float64, true)]);
+        for (min, max) in [
+            (0.0, f64::INFINITY),
+            (f64::NEG_INFINITY, 0.0),
+            (f64::MIN, f64::MAX),
+        ] {
+            let column = ColumnStatistics::new_unknown()
+                .with_min_value(Precision::Inexact(ScalarValue::from(min)))
+                .with_max_value(Precision::Inexact(ScalarValue::from(max)));
+            for op in [Operator::Lt, Operator::Gt] {
+                let condition = binary(col("f", &schema).unwrap(), op, lit(100.0), &schema);
+                let kept = Kept::by(&condition.unwrap(), &[column.clone()], Some(1000.0));
+                assert_eq!(kept.rows, UNKNOWN_COMPARISON);
+            }
         }
     }
 

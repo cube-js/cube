@@ -4352,11 +4352,21 @@ router.
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
 If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
-estimates from the statistics of the tables. A join can stay after the joins written before
-it if its condition doesn't require equal values, as in `s.price > b.low`, or if the condition
-does more than compare columns, for example if it uses `lower`, `date_trunc`, `LIKE` or a cast
-from text to a number. Write joins that drop many rows before such a join. If a query joins more than 64 tables, the joins after the first 64 tables stay
-in the order of the query. If `false`, all joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
+estimates from the statistics of the tables. Some joins can stay after the joins written
+before them:
+
+- A join without `=` in its condition, as in `s.price > b.low` or
+  `a.id IS NOT DISTINCT FROM b.id`.
+- A join whose condition does more than compare columns, for example if it uses `lower`,
+  `date_trunc`, `LIKE` or a cast from text to a number.
+- A join with a subquery that joins tables itself and computes a column from more than one
+  of them, such as `l.price * o.rate`. The joins in the subquery run first.
+- In a query that joins more than 64 tables, the joins after the first 64 tables.
+
+Write joins that drop many rows before such a join. If it joins a subquery, write them
+inside the subquery.
+
+If `false`, all joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
 Set the variable on the router.
 
 | Possible values | Default |
