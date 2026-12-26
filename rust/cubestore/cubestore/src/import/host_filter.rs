@@ -317,6 +317,12 @@ impl LocationHostFilter {
         })
     }
 
+    /// Whether an entry other than `*` allows the host of `url`.
+    pub(crate) fn lists_host(&self, url: &Url) -> bool {
+        let port = url.port_or_known_default();
+        Self::ip_of(url).map_or(false, |ip| self.ip_is_listed(ip, port)) || self.names_host(url)
+    }
+
     /// IPv4-mapped IPv6 literals (`[::ffff:10.0.0.1]`) count as their IPv4 address.
     fn ip_of(url: &Url) -> Option<IpAddr> {
         match url.host()? {

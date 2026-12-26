@@ -1,4 +1,4 @@
-use crate::iceberg::catalog::{check_endpoints, check_unresolved_host};
+use crate::iceberg::catalog::{check_endpoints, check_token_host};
 use crate::import::host_filter::LocationHostFilter;
 use crate::CubeError;
 use async_trait::async_trait;
@@ -44,11 +44,7 @@ impl IcebergStorageFactory {
         };
         let filter = self.filter()?;
         check_endpoints(&filter, [(&"endpoint".to_string(), &endpoint)]).map_err(denied)?;
-        let is_azure = AZURE_SUFFIXES.iter().any(|s| endpoint.ends_with(s));
-        if !is_azure {
-            check_unresolved_host(&filter, "location", &endpoint).map_err(denied)?;
-        }
-        Ok(())
+        check_token_host(&filter, "location", &endpoint).map_err(denied)
     }
 }
 
@@ -68,13 +64,6 @@ fn check_is_remote(path: &str) -> Result<()> {
     }
     Ok(())
 }
-
-/// Hosts of Azure itself. Only an account there can have a name under them.
-const AZURE_SUFFIXES: &[&str] = &[
-    ".dfs.core.windows.net",
-    ".dfs.core.chinacloudapi.cn",
-    ".dfs.core.usgovcloudapi.net",
-];
 
 /// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
 fn azure_endpoint(path: &str) -> Option<String> {
@@ -248,14 +237,24 @@ mod tests {
         // `localhost` stands for any name that leads to a private address.
         let azure = "abfss://fs@account.dfs.core.windows.net/f";
         open(false, "http://localhost:9000", "s3://bucket/f").unwrap();
-        open(true, "https://1.1.1.1", azure).unwrap();
-        for (endpoint, path) in [
-            ("http://localhost:9000", "s3://bucket/f"),
-            ("https://1.1.1.1", "abfss://fs@account.dfs.example.com/f"),
-            ("https://1.1.1.1", "wasb://fs@account.blob.example.com/f"),
+        open(false, "https://1.1.1.1", azure).unwrap();
+        for (deny, endpoint, path) in [
+            (true, "http://localhost:9000", "s3://bucket/f"),
+            // Could redirect to a private address.
+            (true, "https://1.1.1.1", "s3://bucket/f"),
+            (
+                false,
+                "https://1.1.1.1",
+                "abfss://fs@account.dfs.example.com/f",
+            ),
+            (
+                false,
+                "https://1.1.1.1",
+                "wasb://fs@account.blob.example.com/f",
+            ),
         ] {
-            let err = open(true, endpoint, path).unwrap_err().to_string();
-            assert!(err.contains("listed by its name"), "{}: {}", path, err);
+            let err = open(deny, endpoint, path).unwrap_err().to_string();
+            assert!(err.contains("has to be listed"), "{}: {}", path, err);
         }
         let listed = factory(false);
         listed

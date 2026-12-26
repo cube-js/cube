@@ -3756,7 +3756,9 @@ The hosts that `http://` and `https://` locations in
 [Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
-AWS Glue, Amazon S3 and Google Cloud Storage. An entry can be:
+AWS Glue, Amazon S3 and Google Cloud Storage. `*` doesn't allow other endpoints for
+Google Cloud Storage and Azure, because they get an access token: list their hosts. An
+entry can be:
 
 - `*` on its own allows every host, except those that
   [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
@@ -3810,8 +3812,8 @@ itself, not a host name that resolves to it. With it on, downloads for imports
 don't use HTTP proxies from the environment.
 
 The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
-Cube Store can't check what a host name of an Iceberg storage endpoint or an
-AWS Glue endpoint resolves to. List the host of each such endpoint by name in
+Cube Store can't check what the host of an Iceberg storage endpoint or an
+AWS Glue endpoint resolves or redirects to. List the host of each such endpoint in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
 source sets the endpoint or its catalog sends it: `*` is not enough.
 

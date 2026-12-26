@@ -14,7 +14,7 @@ use sqlparser::ast::{Expr, SqlOption, Value, ValueWithSpan};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use url::{Host, Url};
+use url::Url;
 
 /// Opened catalogs hold access tokens and settings fetched from the catalog service. Both are
 /// refreshed by opening the catalog again after this time.
@@ -25,6 +25,20 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Properties of the clients that read table files.
 const STORAGE_PREFIXES: &[&str] = &["s3.", "gcs.", "adls."];
+/// Those of storage that takes tokens. Any host that gets one can use it, unlike signatures.
+const TOKEN_PREFIXES: &[&str] = &["gcs.", "adls."];
+/// Hosts of the clouds that these tokens are for. Nobody else can have a name under them.
+const TOKEN_HOSTS: &[&str] = &[
+    ".googleapis.com",
+    ".dfs.core.windows.net",
+    ".dfs.core.chinacloudapi.cn",
+    ".dfs.core.usgovcloudapi.net",
+    "login.microsoftonline.com",
+    "login.microsoftonline.us",
+    "login.chinacloudapi.cn",
+    "login.partner.microsoftonline.cn",
+];
+const GOOGLE_CREDENTIALS: &str = "gcs.credentials-json";
 
 const TYPE_PROPERTY: &str = "type";
 
@@ -118,6 +132,10 @@ pub fn check_endpoints<'a>(
         if matches!(name.as_str(), "scope" | "audience" | "resource") {
             continue;
         }
+        if name == GOOGLE_CREDENTIALS {
+            check_google_credentials(value)?;
+            continue;
+        }
         if name.ends_with("region") || name.ends_with("region_name") {
             check_region(name, value)?;
             continue;
@@ -132,11 +150,49 @@ pub fn check_endpoints<'a>(
                 name
             )));
         }
-        if STORAGE_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        let has_prefix = |prefixes: &[&str]| prefixes.iter().any(|p| name.starts_with(p));
+        if has_prefix(TOKEN_PREFIXES) && !PATH_ENDPOINTS.contains(&name.as_str()) {
+            check_token_host(filter, name, &url)?;
+        } else if has_prefix(STORAGE_PREFIXES) {
             check_unresolved_host(filter, name, &url)?;
         }
     }
     Ok(())
+}
+
+/// Other kinds of credentials name files, commands and addresses to get a token from.
+fn check_google_credentials(value: &str) -> Result<(), CubeError> {
+    let json = base64::decode(value).unwrap_or_default();
+    let json = serde_json::from_slice::<serde_json::Value>(&json).unwrap_or_default();
+    if json["type"] == "service_account" {
+        return Ok(());
+    }
+    Err(CubeError::user(format!(
+        "Iceberg property '{}' has to be the key of a service account, encoded as base64",
+        GOOGLE_CREDENTIALS
+    )))
+}
+
+/// The credentials may be those of the node, and whoever names the host may not have them.
+pub fn check_token_host(
+    filter: &LocationHostFilter,
+    name: &str,
+    url: &str,
+) -> Result<(), CubeError> {
+    let is_trusted = Url::parse(url).is_ok_and(|url| {
+        let host = url.host_str().unwrap_or_default();
+        let is_cloud = TOKEN_HOSTS
+            .iter()
+            .any(|known| host == *known || known.starts_with('.') && host.ends_with(known));
+        is_cloud || filter.lists_host(&url)
+    });
+    if is_trusted {
+        return Ok(());
+    }
+    Err(CubeError::user(format!(
+        "Host of iceberg property '{}' has to be listed in CUBESTORE_LOCATION_ALLOW_HOSTS, because it gets the access token of the storage. '*' is not enough.",
+        name
+    )))
 }
 
 /// Checks a URL for the clients of object storage and Glue. They resolve hosts on their own, so
@@ -146,13 +202,11 @@ pub fn check_unresolved_host(
     name: &str,
     url: &str,
 ) -> Result<(), CubeError> {
-    let has_unchecked_name = filter.denies_private_ips()
-        && Url::parse(url).map_or(true, |url| {
-            matches!(url.host(), Some(Host::Domain(_)) | None) && !filter.names_host(&url)
-        });
+    let has_unchecked_name =
+        filter.denies_private_ips() && Url::parse(url).map_or(true, |url| !filter.lists_host(&url));
     if has_unchecked_name {
         return Err(CubeError::user(format!(
-            "Host of iceberg property '{}' has to be listed by its name in CUBESTORE_LOCATION_ALLOW_HOSTS, because CUBESTORE_LOCATION_DENY_PRIVATE_IPS is on.",
+            "Host of iceberg property '{}' has to be listed in CUBESTORE_LOCATION_ALLOW_HOSTS, because CUBESTORE_LOCATION_DENY_PRIVATE_IPS is on. '*' is not enough.",
             name
         )));
     }
@@ -470,6 +524,56 @@ mod tests {
     }
 
     #[test]
+    fn tokens_go_to_known_hosts_only() {
+        let any = LocationHostFilter::new(&["*".to_string()], false).unwrap();
+        let listed = ["gcs.example.com".to_string(), "10.0.0.5".to_string()];
+        let listed = LocationHostFilter::new(&listed, false).unwrap();
+        let check = |filter, name: &str, value: &str| {
+            check_endpoints(filter, [(&name.to_string(), &value.to_string())])
+        };
+        for (name, value) in [
+            ("gcs.service.host", "https://storage.googleapis.com"),
+            ("adls.authority-host", "https://login.microsoftonline.com"),
+            (
+                "gcs.oauth2.refresh-credentials-endpoint",
+                "https://catalog.example.com/v1",
+            ),
+            // The secret of a signature isn't sent.
+            ("s3.endpoint", "http://minio:9000"),
+        ] {
+            check(&any, name, value).unwrap();
+        }
+        for (name, value) in [
+            ("gcs.service.host", "https://gcs.example.com"),
+            ("gcs.service.host", "http://10.0.0.5"),
+            ("gcs.service.host", "https://googleapis.com.example.com"),
+            ("adls.authority-host", "https://gcs.example.com"),
+        ] {
+            let message = check(&any, name, value).unwrap_err().message;
+            assert!(message.contains("gets the access token"), "{}", message);
+        }
+        check(&listed, "gcs.service.host", "https://gcs.example.com").unwrap();
+        check(&listed, "gcs.service.host", "http://10.0.0.5").unwrap();
+    }
+
+    #[test]
+    fn google_credentials_are_keys_of_service_accounts() {
+        let filter = LocationHostFilter::new(&["*".to_string()], false).unwrap();
+        let check =
+            |value: String| check_endpoints(&filter, [(&GOOGLE_CREDENTIALS.to_string(), &value)]);
+        check(base64::encode(r#"{"type": "service_account"}"#)).unwrap();
+        for denied in [
+            base64::encode(r#"{"type": "external_account", "credential_source": {"file": "/f"}}"#),
+            base64::encode(r#"{"type": "authorized_user"}"#),
+            base64::encode("{}"),
+            r#"{"type": "service_account"}"#.to_string(),
+        ] {
+            let message = check(denied).unwrap_err().message;
+            assert!(message.contains("service account"), "{}", message);
+        }
+    }
+
+    #[test]
     fn glue_hosts_have_to_be_listed_by_name() {
         let any = LocationHostFilter::new(&["*".to_string()], true).unwrap();
         let named = LocationHostFilter::new(&["glue.example.com".to_string()], true).unwrap();
@@ -479,7 +583,7 @@ mod tests {
             ))
             .unwrap();
             let message = check_source(&any, &glue).unwrap_err().message;
-            assert!(message.contains("listed by its name"), "{}", message);
+            assert!(message.contains("has to be listed"), "{}", message);
             check_source(&named, &glue).unwrap();
             // The client of REST catalogs checks the addresses that it resolves.
             let rest = parse(&format!("type = 'rest', uri = '{uri}'")).unwrap();

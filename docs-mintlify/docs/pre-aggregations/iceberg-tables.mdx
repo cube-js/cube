@@ -68,8 +68,8 @@ the statement again with all of its options: they replace the previous ones.
 | `rest.auth.type` | `oauth2` or `none`. By default, Cube Store uses OAuth2 if `token`, `credential` or `oauth2-server-uri` is set |
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name`, `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue. Without keys, Cube Store uses the AWS credentials of its environment |
-| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
-| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: a service account key encoded as base64, or an access token. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
 | `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
@@ -81,7 +81,9 @@ Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
-`s3.endpoint`, or that its catalog sends.
+`s3.endpoint`, or that its catalog sends. It has to list the host of an endpoint for
+Google Cloud Storage or Azure that isn't one of Google or Azure itself, even if it has
+`*`, because the host gets an access token.
 
 ## Query tables
 
