@@ -440,11 +440,9 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
     }
 }
 
-// Unquoted identifiers are folded to lower case, as in the SQL API. The rest of Cube Store
-// compares names case-sensitively, so folding the tokens is enough.
-//
-// Statement handlers match on `SingleQuotedString` only. The tokenizer has already resolved the
-// escapes of the other Postgres string literals, so they carry the same kind of value.
+// Names are compared case-sensitively downstream, so unquoted ones are folded here, as in the SQL
+// API. Statement handlers match on `SingleQuotedString` only; the tokenizer has already resolved
+// the escapes of the other literals.
 fn normalize_postgres_tokens(tokens: &mut [Token]) {
     for token in tokens {
         let value = match token {
