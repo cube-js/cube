@@ -206,7 +206,7 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             (None, queried_periods)
         } else if std::iter::once(&time_dimension)
             .chain(queried_periods.iter())
-            .any(|symbol| self.reads_masked_member(symbol))
+            .any(|symbol| self.is_or_reads_masked_member(symbol))
         {
             let source =
                 self.plan_calendar_period_source(&time_dimension, &queried_periods, scope)?;
@@ -305,16 +305,13 @@ impl<'a> TimeSeriesStagePlanner<'a> {
 
     /// Whether `symbol` or anything it reads is masked. Masks are keyed by the
     /// name a member is queried by, which recompiling on the calendar cube loses.
-    fn reads_masked_member(&self, symbol: &Rc<MemberSymbol>) -> bool {
+    fn is_or_reads_masked_member(&self, symbol: &Rc<MemberSymbol>) -> bool {
         let member = match symbol.as_ref() {
             MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol(),
             _ => symbol,
         };
         self.query_tools.is_member_masked(&member.full_name())
-            || symbol
-                .get_dependencies()
-                .iter()
-                .any(|dependency| self.reads_masked_member(dependency))
+            || self.query_tools.reads_masked_member(symbol)
     }
 
     /// A query over the calendar cube pairing every point of the series with

@@ -157,6 +157,17 @@ impl QueryTools {
         self.masked_members.contains(member_path)
     }
 
+    /// Whether anything `symbol` reads, directly or transitively, is masked.
+    pub fn reads_masked_member(&self, symbol: &MemberSymbol) -> bool {
+        symbol.get_dependencies().iter().any(|dependency| {
+            let dependency = match dependency.as_ref() {
+                MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol().clone(),
+                _ => dependency.clone(),
+            };
+            self.is_member_masked(&dependency.full_name()) || self.reads_masked_member(&dependency)
+        })
+    }
+
     /// Whether the query has any masked members at all. `masked_members` is
     /// fixed at `try_new`, so this is a cheap, stable signal used to skip
     /// building the unmasked reference tree for queries with no masking.
