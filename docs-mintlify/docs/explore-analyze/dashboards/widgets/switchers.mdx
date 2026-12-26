@@ -7,7 +7,7 @@ A switcher lets viewers change how charts are built without leaving the dashboar
 
 ## Time granularity switcher
 
-A time granularity switcher lets viewers change the granularity of one time dimension, for example to see a revenue chart by day, week or month. The viewer's pick applies the [granularity][ref-granularities] to every chart that groups by that dimension.
+A time granularity switcher lets viewers change the granularity that charts group a time dimension by, for example to see a revenue chart by day, week or month. The viewer's pick applies the [granularity][ref-granularities] to the switcher's time dimension and to any other time dimension that a chart on the same semantic view groups by a granularity. See [Which charts a control applies to](/docs/explore-analyze/dashboards/widgets/controls-and-charts#which-charts-a-control-applies-to).
 
 {/* TODO: video — custom time granularities on dashboards (GTM-344) */}
 
@@ -173,7 +173,7 @@ Each time alternative is on **Inherit from the chart** until you pick a granular
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/110ddc21-76e9-4e44-b546-87cdb9757ec0/-/format/auto/-/quality/smart/fs-granularity-dark.png" alt="Configure field switcher sidebar replacing Created at with the alternative Shipped At, pinned to Month under Default granularity per option" />
 </Frame>
 
-If the dashboard has a [time granularity switcher](#time-granularity-switcher) on the swapped-in dimension, a granularity the viewer picks there wins over the pinned one. The time granularity switcher's default doesn't.
+A granularity the viewer picks in a [time granularity switcher](#time-granularity-switcher) wins over the pinned one, even if that switcher is on another time dimension of the same semantic view. The time granularity switcher's default doesn't.
 
 ### Open each viewer on their own member {#field-switcher-user-attribute-default}
 
@@ -188,6 +188,8 @@ The swapped-in member takes the replaced member's place in the chart, so the col
 ### When a chart can't take the switch {#when-a-chart-cant-take-the-switch}
 
 A chart that can't take the switch keeps showing the member it was built on, rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
+
+If the selected member isn't in the data model, the chart shows an error instead of data. See [A chart shows "Member not found"](#member-not-found).
 
 A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
 
@@ -218,6 +220,37 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 
 {/* TODO: screenshot — the switcher's settings with Save unavailable and the message naming the preset and its parent control */}
 
+### A chart shows "Member not found" after a switch {#member-not-found}
+
+The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets it, selected a member that the data model doesn't have, or that you don't have access to. The chart names that member and shows no data until you pick another option.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0477085f-1c6f-4995-bba6-a00396cce8ef/-/format/auto/-/quality/smart/member-not-found-light.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+</Frame>
+
+**On a branch other than the deploy branch,** in [development mode][ref-dev-mode] or on a [shared branch](/admin/deployment/environments#staging-environments), the error also names the branch. The fix depends on why the branch doesn't have the member:
+
+- **It was renamed or removed on the branch:** follow the steps below once that change is on the deploy branch.
+- **The deploy branch has it, and your branch is behind:** [update your branch](/docs/data-modeling/dev-mode#updating-the-branch), or switch to the deploy branch.
+- **The deploy branch doesn't have it either:** switch to the deploy branch and fix it there, as described below.
+
+**On the deploy branch,** the member was renamed or removed, or it was added on another branch that isn't published yet. If it's on another branch, [publish that branch](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). Otherwise, replace the member with its new name or another member.
+
+1. If charts are built on it, [replace it](/docs/data-modeling/content-validator#replacing-a-missing-field-or-view) in their reports with the Content Validator.
+2. In the switcher's settings, bring in the new member and save:
+   - If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**. Saving clears the switcher's value in every parent control's preset.
+   - If it's an alternative, add the new member to **Alternatives**, unless the switcher already offers it. The list no longer shows the missing one, but the switcher keeps it, so a preset, the default, a user attribute or a link can still select it.
+3. In each preset that set the missing member or lost its value in step 2, pick a member and save.
+4. If the dashboard opened on the missing member, pick the new one in the switcher in the dashboard builder, so that it becomes the [default](#field-switcher-default-option). If a [user attribute](#field-switcher-user-attribute-default) names the missing member, change its value to the new member's name.
+5. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
+6. Update the values saved outside the dashboard. They still select a missing alternative, and they no longer set the switcher if you changed the member it replaces:
+   - Share new [dashboard links](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+   - Replace each schedule that has a [control value][ref-schedule-control-values] for the switcher with an [automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation).
+   - Ask viewers to pick the new member in [their own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls), which you don't see in the dashboard builder.
+
+**If only some viewers see the error,** an [access policy](/docs/data-modeling/data-access-policies) may hide the member from them. Give them access to it, or offer another member.
+
 ## Limitations
 
 - A switcher whose [default granularity](#default-granularity) the data model [no longer defines](#granularities-no-longer-defined) still opens on it, and its charts show the data source's error instead of data. Uncheck that granularity in the switcher's settings and save, or pick another default granularity.
@@ -225,9 +258,11 @@ A preset on **Reset to default** puts the switcher on the viewer's attribute val
 [ref-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-granularities]: /docs/data-modeling/dimensions
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
