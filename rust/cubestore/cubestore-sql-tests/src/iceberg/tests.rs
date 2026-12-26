@@ -214,6 +214,9 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
         assert!(!before.contains("Distinct=Inexact(1000)"), "{}", before);
         assert!(after.contains("Min=Inexact(Int64(-1))"), "{}", after);
         assert!(after.contains("Distinct=Inexact(1000)"), "{}", after);
+        // Only joins need them, so other queries don't wait for them.
+        let plan = plan(service, "SELECT v.id, v.name FROM lake.db.visits v").await;
+        assert!(!plan.contains("Min="), "{}", plan);
     }
 
     // The small table is copied and the large one stays where it is, wherever the query has them.
