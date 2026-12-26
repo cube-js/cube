@@ -7,8 +7,8 @@ When a query arrives, Cube looks for a rollup pre-aggregation that can answer
 it and reads the result from that rollup instead of the data source. A rollup
 stores measures already aggregated by its dimensions, so Cube uses it only when
 the stored values give the same result as the source would. Knowing the rules
-lets you design rollups that your queries hit, and find out why a query misses
-one.
+lets you design rollups that your queries hit, and
+[find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
 If no rollup matches, Cube queries the data source, or an
 [`original_sql` pre-aggregation](#eligible-pre-aggregations) in place of the
@@ -296,7 +296,8 @@ stores. Key every rollup on the time dimension your queries group by.
 
 For a [rolling-window measure][ref-rolling-window], a rollup stores one value
 per period of its `granularity`, and Cube computes the window from these
-periods. So the rollup's granularity must divide each of these evenly:
+periods. So the rollup's granularity must divide each of these evenly (some
+rollups don't serve a window even then, see [Limitations](#limitations)):
 
 - the query's granularity;
 - the unit of the window's `trailing` and `leading` intervals, not their
@@ -309,10 +310,18 @@ periods. So the rollup's granularity must divide each of these evenly:
   boundaries.
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
-only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
-references another measure, such as `sql: "{revenue}"`, is also served by a
-rollup that stores `revenue`. For example, this rollup stores a month-to-date
-measure at `day`:
+only by a rollup that lists that measure in `measures`. If its type is
+`count_distinct` or `avg`, no rollup serves it in a query that sets a
+granularity, because Cube has to compute each window from the raw rows. Replace
+it with an [additive form][ref-non-additive-recipe] that keeps the
+`rolling_window`: a `count_distinct_approx` measure, or a rolling-window `sum`
+divided by a rolling-window `count`.
+
+A [multi-stage][ref-multi-stage] rolling-window measure of any type that
+references another measure, such as `sql: "{revenue}"`, can also use a rollup
+that stores `revenue`.
+
+For example, this rollup stores a month-to-date measure at `day`:
 
 <CodeGroup>
 
@@ -507,19 +516,67 @@ History][ref-query-history] and check its **Pre-Aggregation** tab:
 In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
 response lists the pre-aggregations that served the query.
 
-If a query misses a rollup, remove measures, dimensions and filters from it
-until it matches. The last part you removed is what prevents the match: check it
-against the [matching algorithm](#matching-algorithm) and the pitfalls below.
+### Finding out why a query misses a rollup
+
+On the Cube cloud platform, ask the agent in [Analytics Chat][ref-analytics-chat]
+why a query, a report or a dashboard misses a pre-aggregation. Ask in your own
+words, or pick **Diagnose a pre-aggregation miss** from the
+[slash menu][ref-slash-menu] and add the query or the name of the report or
+dashboard. You need the **Admin** or **Developer** [role][ref-roles], or a custom
+role with these [permissions][ref-deployment-permissions]: **Access deployment**,
+**Access AI agents**, and either **Edit data model** or **Edit data model on dev
+branches**.
+
+{/* TODO: video — asking the agent why a query misses a pre-aggregation (GTM-440) */}
+
+The agent runs the query and checks whether a pre-aggregation served it. For a
+miss, it names the rule that failed and proposes a change to the query, a change
+to a rollup, or a new rollup. It warns you when the change would alter the
+results, e.g., by making a distinct count approximate.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4d58e183-60b0-48fe-a5df-2769a57e15a9/-/format/auto/-/quality/smart/preagg-diagnose-miss-light.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ee728b43-5ccb-4ae7-b3a0-7a076e383d7a/-/format/auto/-/quality/smart/preagg-diagnose-miss-dark.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+</Frame>
+
+The answer says what the agent confirmed by running the query and what it only
+read from the data model, so you know what to test. The agent changes the data
+model only if you ask it to.
+
+In Cube Core, or without these permissions, compare the query with the rollup by
+hand:
+
+1. Check that the query uses the [cube that defines the
+   rollup](#eligible-pre-aggregations).
+2. List every member the query uses, including the ones it only filters by. Add
+   the members of the filters that Cube adds to the query from an [access
+   policy][ref-access-policies], [`query_rewrite`][ref-query-rewrite] or the
+   view's [`default_filters`][ref-default-filters].
+3. If the query is [ungrouped](#matching-ungrouped-queries), is [multi-fact or
+   multi-stage](#matching-multi-fact-and-multi-stage-queries), or has
+   [rolling-window](#matching-rolling-window-measures) or
+   [time-shift](#matching-time-shift-measures) measures, read those rules first.
+   They change what a rollup has to store. Cube matches each fact and each stage
+   on its own, so do the next step separately for each of them.
+4. Answer the questions of the [matching algorithm](#matching-algorithm) for these
+   members. Check the granularity and the date range against [Matching time
+   dimensions](#matching-time-dimensions). Then check the pitfalls below.
+
+A query can break more than one rule. After you fix one, run the query again to
+see if a rollup serves it. In Cube Core, [Playground][ref-playground-results]
+shows this in its toolbar.
 
 ### Common pitfalls
 
 - **A rollup is never built.** It holds a rolling-window measure that it can't
-  serve at its own granularity: its granularity doesn't divide the window unit
-  or `to_date` period, or it is a `week` rollup with a `1 week` window and
-  `offset: start` (see [Limitations](#limitations)).
+  serve at its own granularity. See [Limitations](#limitations) for the cases
+  and what to do in each.
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
-  by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
-  shows how to make them additive.
+  by every dimension of the rollup, at the rollup's granularity, and to apply
+  every segment the rollup stores. [This recipe][ref-non-additive-recipe]
+  shows how to make them additive. With a `rolling_window`, such a query isn't
+  enough (see [Matching rolling-window
+  measures](#matching-rolling-window-measures)).
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
 - **A date range in a filter misses the rollup.** See [Matching time
@@ -533,19 +590,41 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
+- **A masked member.** When an [access policy][ref-access-policies] masks a
+  member, the rollup must also store the dimensions that the `mask` references
+  and the members in the row filter that decides where the mask applies. No
+  rollup serves a `mask` that reads a column, such as `{CUBE}.secret_code`, or
+  references a measure, such as `ROUND({revenue}, -3)`. No rollup serves an
+  unmasked measure whose `sql` or `filters` reference a masked dimension either,
+  such as a `sum` of `LENGTH({full_name})`. For a dimension, segment or
+  calculated measure computed from a masked member, such as
+  `UPPER({full_name})`, use a rollup that stores the masked member itself, not
+  members computed from it.
 
 ## Limitations
 
 - The refresh worker builds a rollup only when the rollup can serve its own
   measures at its own granularity. It skips any other rollup without an error,
   so the rollup never gets partitions, not even for the measures it could serve.
-  This happens to a rollup with a rolling-window measure whose window unit or
-  `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
-  month-to-date measure. Store such a rollup at a granularity that divides the
-  window unit or `to_date` period, e.g., `day` for a month-to-date measure.
-- A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
-  so a `week` rollup that holds such a measure is never built either. Use a
-  `day` rollup for such a window.
+  This happens to a rollup with one of these rolling-window measures:
+  - A measure whose window unit or `to_date` period the rollup's granularity
+    doesn't divide, e.g., a month-to-date measure in a `week` rollup. Store such
+    a rollup at a granularity that divides the window unit or `to_date` period,
+    e.g., `day` for a month-to-date measure.
+  - A `count_distinct` or `avg` measure that reads a column, such as
+    `sql: user_id`, in a rollup with a `granularity`. [Replace
+    it](#matching-rolling-window-measures) with an additive form, or leave it out
+    of the rollup.
+- Some rollups don't serve a rolling window even when their granularity divides
+  its unit. A rollup that holds such a measure is never built either:
+  - A `week` rollup doesn't serve a window in weeks with `offset: start`, such as
+    `trailing: 1 week`. Use a `day` rollup.
+  - A `quarter` rollup doesn't serve a window in quarters, such as
+    `trailing: 1 quarter`. Use a `month` rollup.
+  - A rollup at a [custom granularity][ref-custom-granularity] defined with
+    `interval`, such as a fiscal quarter, doesn't serve any rolling window. Use a
+    default granularity that divides both the custom one and the window's unit,
+    e.g., `month`.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
@@ -572,6 +651,14 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-filters]: /reference/data-modeling/measures#filters
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-slash-menu]: /docs/explore-analyze/skills#slash-menu
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
 [ref-rest-load]: /api-reference/data/json-query
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-default-filters]: /reference/data-modeling/view#default_filters
+[ref-playground-results]: /docs/explore-analyze/playground#viewing-results
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
