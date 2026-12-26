@@ -12,11 +12,14 @@ mod orphans;
 
 pub use options::Procedure;
 
+use crate::iceberg::maintenance::files::FileSet;
+use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::metastore::{Column, ColumnType};
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use chrono::Utc;
+use futures::TryStreamExt;
 use iceberg::io::FileIO;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
@@ -80,6 +83,26 @@ pub fn metrics_to_dataframe(metrics: Metrics) -> DataFrame {
             .collect(),
         rows.collect(),
     )
+}
+
+/// Refuses a new table on top of files of others, as its maintenance would take them for its own.
+pub async fn check_new_location(storage: &IcebergStorageFactory, table: &Table) -> Result<()> {
+    let location = table.metadata().location();
+    let mut own = FileSet::default();
+    own.insert(table.metadata_location_result()?);
+    let mut files = list_files(storage, table.file_io().config(), location).await?;
+    while let Some(file) = files.try_next().await? {
+        if !own.contains(&file.path) {
+            return Err(Error::new(
+                ErrorKind::PreconditionFailed,
+                format!(
+                    "The location {} has files already, such as {}. Choose an empty one for the new table",
+                    location, file.path
+                ),
+            ));
+        }
+    }
+    Ok(())
 }
 
 /// The time before which files and snapshots are older than `retention`.

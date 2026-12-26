@@ -34,7 +34,9 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
-use crate::iceberg::maintenance::{metrics_to_dataframe, Maintenance, Procedure};
+use crate::iceberg::maintenance::{
+    check_new_location, metrics_to_dataframe, Maintenance, Procedure,
+};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -849,6 +851,7 @@ impl IcebergServiceImpl {
             ident.name().to_string(),
             query.as_ref().map(|q| q.logical.schema().as_arrow()),
         )?;
+        let has_location = creation.location.is_some();
         let created = catalog.create_table(ident.namespace(), creation).await;
         let table = match created {
             Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
@@ -856,7 +859,52 @@ impl IcebergServiceImpl {
             }
             created => created.map_err(catalog_error)?,
         };
+        if has_location {
+            self.check_new_location(catalog.as_ref(), &table).await?;
+        }
         Ok(query.map(|query| (catalog, table, query)))
+    }
+
+    /// Drops a new table again if there are files of others in the location chosen for it. Some
+    /// catalogs give access to a location only after they created the table.
+    async fn check_new_location(
+        &self,
+        catalog: &dyn Catalog,
+        table: &Table,
+    ) -> Result<(), CubeError> {
+        let engine = self.engine().await?;
+        let (storage, checked) = (engine.storage.clone(), table.clone());
+        let check = engine.runtime.spawn(async move {
+            let check = check_new_location(&storage, &checked);
+            tokio::time::timeout(CLEANUP_TIMEOUT, check).await
+        })?;
+        let mut error = match check.await? {
+            Ok(Ok(())) => return Ok(()),
+            Ok(Err(e)) => CubeError::user(e.to_string()),
+            Err(_) => CubeError::user(format!(
+                "Listing the files in {} took too long",
+                table.metadata().location()
+            )),
+        };
+        match drop_if_unused(catalog, table.identifier(), table.metadata()).await {
+            Ok(true) => {
+                if let Ok(path) = table.metadata_location_result() {
+                    if let Err(e) = table.file_io().delete(path).await {
+                        log::warn!("Can't delete unused Iceberg metadata {}: {}", path, e);
+                    }
+                }
+            }
+            Ok(false) => {}
+            Err(e) => {
+                error.message = format!(
+                    "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
+                    error.message,
+                    table.identifier(),
+                    e
+                );
+            }
+        }
+        Err(error)
     }
 
     async fn drop_tables(

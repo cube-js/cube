@@ -15,8 +15,11 @@ Use this page to look after the files of Iceberg tables: delete those that a tab
 needs, find where a table has them, and get back tables that the built-in catalog lost.
 
 To connect a catalog, or to query, create and fill tables, start with
-[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables). Run
-the statements on this page the same way.
+[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
+
+Run the statements on this page against Cube Store, as described in
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
+page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
 ## Delete old snapshots
 
@@ -50,7 +53,11 @@ snapshot has. Count them first, and look at `orphan_files_count` in the result:
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d', dry_run => true);
 ```
 
-Then delete them. You can't undo this:
+Then delete them. You can't undo this, so check two things first:
+
+- If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs).
+- If another table has its data in the location of this table and its metadata elsewhere,
+  don't run the statement. It can't tell these data files from unused ones and deletes them.
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
@@ -65,9 +72,6 @@ The statement looks only in the location of the table, and only at Parquet, ORC,
 Puffin and Iceberg metadata files. If it finds metadata files of another table there, or
 those of commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files.
-
-Don't run it if another table has its data in this location and its metadata elsewhere. The
-statement can't tell these data files from unused ones and deletes them.
 
 ## Tables in two catalogs
 
@@ -147,6 +151,8 @@ The file with the highest number isn't always the right one. An insert that fail
 that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
 behind, and a later insert can write another file with the same number.
 
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-min-retention]: /reference/configuration/environment-variables#cubestore_iceberg_min_retention_secs
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
