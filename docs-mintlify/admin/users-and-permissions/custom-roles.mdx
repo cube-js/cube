@@ -310,8 +310,9 @@ owner doesn't have to be an admin, so a leaked key can do less than an admin's.
 4. Have the owner [create the key][ref-create-api-key] in Cube, with
    **Deployments** and **Endpoints** left on **All**. Only admins can create keys
    from the CLI or the API.
-5. Enter the key in [Okta][ref-okta-connect] or [Microsoft Entra
-   ID][ref-entra-connect].
+5. Follow the [Okta][ref-okta-scim] or [Microsoft Entra ID][ref-entra-scim] guide
+   to turn on SCIM provisioning and connect your identity provider. Use this key
+   instead of creating the one in the guide.
 
 <Warning>
 
@@ -345,8 +346,8 @@ change, usually with `403 Forbidden`, and the error message names the reason.
   someone else signs in with.
 
 With [choosing a role at sign-in][ref-sso-role-selection] on, the key has only the
-access of the role that its owner last picked. Use an owner who doesn't sign in
-through SAML: they don't pick a role, so all of their roles count.
+access of the role that its owner last used. Use an owner who has never signed in
+through SAML, because all of their roles count.
 
 ### Deployment permissions
 
@@ -499,8 +500,8 @@ uses:
 [ref-sso-advanced]: /admin/sso#advanced-settings
 [ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
 [ref-create-api-key]: /admin/account-billing/api-keys#create-an-api-key
-[ref-okta-connect]: /admin/sso/okta/scim#connect-okta-to-cube
-[ref-entra-connect]: /admin/sso/microsoft-entra-id/scim#connect-entra-to-cube
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-private-embedding]: /embedding/iframe/auth/private
 [ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
 [ref-user-groups]: /admin/users-and-permissions/user-groups

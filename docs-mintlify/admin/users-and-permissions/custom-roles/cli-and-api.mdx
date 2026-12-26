@@ -240,9 +240,9 @@ Use these API names for the permissions the role builder shows. The
 the builder doesn't show, and policies on resource types it has no card for,
 such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
 `resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
-lists. The `actions` values there leave out `EvaluationsRead`, `EvaluationsRun`
-and `EvaluationsManage` while [Evals][ref-evals] is in preview, but the API
-accepts them.
+lists. The API accepts every action in the tables below, even one that the
+`actions` values there leave out, such as `EvaluationsRead`, `EvaluationsRun` and
+`EvaluationsManage` while [Evals][ref-evals] is in preview.
 
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-evals]: /admin/ai/evals
