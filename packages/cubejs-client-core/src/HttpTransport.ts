@@ -21,11 +21,11 @@ export type TransportOptions = {
   credentials?: 'omit' | 'same-origin' | 'include';
   method?: 'GET' | 'PUT' | 'POST' | 'PATCH';
   /**
-   * Fetch timeout in milliseconds. Would be passed as AbortSignal.timeout()
+   * Fetch timeout in milliseconds. Applies together with `signal`: whichever fires first cancels the request.
    */
   fetchTimeout?: number;
   /**
-   * AbortSignal to cancel requests
+   * AbortSignal to cancel requests. Applies together with `fetchTimeout` and a request's own signal.
    */
   signal?: AbortSignal;
 };
@@ -64,6 +64,40 @@ export interface ITransport<R> {
     params: ITransportStreamParams<T>
   ): ITransportStreamResponse;
   authorization: TransportOptions['authorization'];
+}
+
+/**
+ * Returns a signal that aborts, with the same reason, as soon as any of the given signals aborts.
+ * A single signal is returned as is.
+ */
+function anySignal(signals: (AbortSignal | undefined)[]): AbortSignal | undefined {
+  const sources = signals.filter((signal): signal is AbortSignal => !!signal);
+  if (sources.length <= 1) {
+    return sources[0];
+  }
+
+  // AbortSignal.any doesn't follow polyfilled or cross-realm signals, so those take the fallback too
+  if (typeof AbortSignal.any === 'function' && sources.every((signal) => signal instanceof AbortSignal)) {
+    return AbortSignal.any(sources);
+  }
+
+  const controller = new AbortController();
+  const alreadyAborted = sources.find((signal) => signal.aborted);
+  if (alreadyAborted) {
+    controller.abort(alreadyAborted.reason);
+    return controller.signal;
+  }
+
+  const listeners = sources.map((source) => {
+    const onAbort = () => {
+      listeners.forEach(([signal, listener]) => signal.removeEventListener('abort', listener));
+      controller.abort(source.reason);
+    };
+    source.addEventListener('abort', onAbort);
+    return [source, onAbort] as const;
+  });
+
+  return controller.signal;
 }
 
 /**
@@ -132,12 +166,11 @@ export class HttpTransport implements ITransport<Response> {
     }
 
     const effectiveFetchTimeout = fetchTimeout ?? this.fetchTimeout;
-    const actualSignal =
-      signal ||
-      this.signal ||
-      (effectiveFetchTimeout
-        ? AbortSignal.timeout(effectiveFetchTimeout)
-        : undefined);
+    const actualSignal = anySignal([
+      signal,
+      this.signal,
+      effectiveFetchTimeout ? AbortSignal.timeout(effectiveFetchTimeout) : undefined,
+    ]);
 
     // Currently, all methods make GET requests. If a method makes a request with a body payload,
     // remember to add {'Content-Type': 'application/json'} to the header.
@@ -211,14 +244,10 @@ export class HttpTransport implements ITransport<Response> {
 
     const effectiveFetchTimeout = fetchTimeout ?? this.fetchTimeout;
 
-    let controller: AbortController | undefined;
-    let actualSignal: AbortSignal | undefined = signal || this.signal;
+    const controller = effectiveFetchTimeout ? new AbortController() : undefined;
+    const timer = controller && setTimeout(() => controller.abort(), effectiveFetchTimeout);
 
-    if (!actualSignal && effectiveFetchTimeout) {
-      controller = new AbortController();
-      actualSignal = controller.signal;
-      setTimeout(() => controller?.abort(), effectiveFetchTimeout);
-    }
+    const actualSignal = anySignal([signal, this.signal, controller?.signal]);
 
     return {
       stream: async () => {
@@ -246,9 +275,8 @@ export class HttpTransport implements ITransport<Response> {
         return responseChunks(response);
       },
       unsubscribe: async () => {
-        if (controller) {
-          controller.abort();
-        }
+        clearTimeout(timer);
+        controller?.abort();
       },
     };
   }
