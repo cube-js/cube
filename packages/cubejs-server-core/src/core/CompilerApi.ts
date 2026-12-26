@@ -473,7 +473,9 @@ export class CompilerApi {
       const { requestId, ...keyOptions } = query;
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { requestId: optionsRequestId, ...keyGetSqlOptions } = options;
-      const key = { query: keyOptions, options: keyGetSqlOptions };
+      // Refresh keys inline the UTC offset as of rendering, so a DST switch renders them again
+      const utcOffsets = compilers.cubeEvaluator.refreshKeyUtcOffsets(query.timezone);
+      const key = { query: keyOptions, options: keyGetSqlOptions, utcOffsets };
       const sql = await compilers.compilerCache.getQueryCache(key).cache(['sql'], getSqlFn);
       // Relative date ranges in the data model resolve to the current time, so
       // SQL reaching a cube with one is reused within the minute only.
