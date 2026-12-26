@@ -282,9 +282,10 @@ mysql -h <CUBESTORE_IP> --user=cubestore -pcubestore --protocol=TCP
 SELECT * FROM information_schema.tables;
 ```
 
-During development, the Cube Store that Cube starts for you listens on port
-`13306`, so add `-P 13306` to the command, and keeps its tables as Parquet
-files in the `.cubestore/` folder of your project.
+During development, the Cube Store that Cube starts for you listens on
+`127.0.0.1:13306`, so run the client on the same host as Cube with
+`-h 127.0.0.1 -P 13306`, or [expose it][ref-dev-cube-store]. It keeps its
+tables as Parquet files in the `.cubestore/` folder of your project.
 
 In Cube, open a [Source SQL tab][ref-source-sql-tabs] instead and pick
 **Cube Store** as the data source.
@@ -555,3 +556,4 @@ lists the fixes in Cube.
 [ref-incremental-refresh-recipe]: /recipes/pre-aggregations/incrementally-building-pre-aggregations-for-a-date-range
 [ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-cubesql-stream-mode]: /reference/configuration/environment-variables#cubesql_stream_mode
+[ref-dev-cube-store]: /reference/configuration/environment-variables#cube-store

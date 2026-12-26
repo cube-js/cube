@@ -14,17 +14,37 @@ interface StartProcessOptions extends CubeStoreHandlerOptions {
   onExit: (code: number | null) => void;
 }
 
-async function startProcess(pathToExecutable: string, config: Readonly<StartProcessOptions>) {
+export function buildCubeStoreEnv(baseEnv: NodeJS.ProcessEnv): Record<string, string> {
   const env: Record<string, string> = {
     // inherit all env variables from node
-    ...process.env,
+    ...baseEnv,
     CUBESTORE_PORT: '13306', // TODO MySQL port. Remove it when it becomes optional.
     CUBESTORE_SELECT_WORKERS: '0',
   };
 
-  if (process.env.CUBEJS_LOG_LEVEL === 'trace') {
+  // Cube Store binds to 0.0.0.0 by default, but only the local Cube process
+  // talks to this instance, so keep it off external interfaces unless the
+  // user asks for a specific address.
+  const loopbackDefaults: Record<string, string> = {
+    CUBESTORE_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_PORT}`,
+    CUBESTORE_HTTP_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_HTTP_PORT || '3030'}`,
+    CUBESTORE_STATUS_BIND_ADDR: `127.0.0.1:${env.CUBESTORE_STATUS_PORT || '3031'}`,
+  };
+  for (const [name, value] of Object.entries(loopbackDefaults)) {
+    if (!env[name]) {
+      env[name] = value;
+    }
+  }
+
+  if (baseEnv.CUBEJS_LOG_LEVEL === 'trace') {
     env.RUST_BACKTRACE = '1';
   }
+
+  return env;
+}
+
+async function startProcess(pathToExecutable: string, config: Readonly<StartProcessOptions>) {
+  const env = buildCubeStoreEnv(process.env);
 
   const cubeStore = spawn(pathToExecutable, {
     env,
