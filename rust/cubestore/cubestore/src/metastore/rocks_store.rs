@@ -25,7 +25,7 @@ use crate::util::metrics;
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use cuberockstore::rocksdb;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime};
 use std::{env, mem, time};
@@ -1080,6 +1080,15 @@ impl SnapshotRetry {
 struct UploadedSnapshot {
     time: SystemTime,
     last_seq: u64,
+    /// Last change in the logs that were uploaded with it.
+    last_log_seq: u64,
+}
+
+/// Changes to upload as one file.
+struct ChangeLog {
+    first_seq: u64,
+    last_seq: u64,
+    changes: WriteBatchContainer,
 }
 
 #[derive(Clone)]
@@ -1101,7 +1110,9 @@ pub struct RocksStore {
     last_upload_seq: Arc<RwLock<u64>>,
     last_check_seq: Arc<RwLock<u64>>,
     snapshot_uploaded: Arc<RwLock<bool>>,
-    snapshots_upload_stopped: Arc<AsyncMutex<bool>>,
+    snapshots_upload_stopped: Arc<AtomicBool>,
+    /// Held while a snapshot is uploaded or another one is made current.
+    snapshot_lock: Arc<AsyncMutex<()>>,
     /// Logs are named after their first change, so two uploads at once could replace each other's.
     upload_lock: Arc<AsyncMutex<()>>,
     pub(crate) rw_loop_default_cf: RocksStoreRWLoop,
@@ -1157,7 +1168,8 @@ impl RocksStore {
             write_completed_notify: Arc::new(Notify::new()),
             last_upload_seq: Arc::new(RwLock::new(db_arc.latest_sequence_number())),
             last_check_seq: Arc::new(RwLock::new(db_arc.latest_sequence_number())),
-            snapshots_upload_stopped: Arc::new(AsyncMutex::new(false)),
+            snapshots_upload_stopped: Arc::new(AtomicBool::new(false)),
+            snapshot_lock: Arc::new(AsyncMutex::new(())),
             upload_lock: Arc::new(AsyncMutex::new(())),
             config,
             rw_loop_default_cf: RocksStoreRWLoop::new(details.get_name(), "default"),
@@ -1396,7 +1408,7 @@ impl RocksStore {
         loop {
             let uploaded = self.last_upload_seq().await;
             if !self.has_changes_between(uploaded, last_seq)? {
-                return Ok(());
+                break;
             }
             self.upload_changes(false).await?;
             if self.last_upload_seq().await == uploaded {
@@ -1406,6 +1418,13 @@ impl RocksStore {
                 )));
             }
         }
+        if self.snapshots_upload_stopped.load(Ordering::Acquire) {
+            return Err(CubeError::internal(format!(
+                "Changes of {} will be lost in the restart that restores the chosen snapshot",
+                self.details.get_name()
+            )));
+        }
+        Ok(())
     }
 
     fn has_changes_between(&self, after: u64, until: u64) -> Result<bool, CubeError> {
@@ -1424,7 +1443,7 @@ impl RocksStore {
 
     /// Without `with_snapshots`, takes only the snapshot that logs can't do without.
     async fn upload_changes(&self, with_snapshots: bool) -> Result<(), CubeError> {
-        let _uploading = self.upload_lock.lock().await;
+        let uploading = self.upload_lock.lock().await;
         let time = SystemTime::now();
         trace!("Persisting {}", self.details.get_name());
 
@@ -1457,38 +1476,15 @@ impl RocksStore {
         }
 
         if self.details.log_enabled() {
-            let last_upload_seq = self.last_upload_seq().await;
-            let (serializer, min, max) = {
-                let updates = self.db.get_updates_since(last_upload_seq)?;
-                let mut serializer = WriteBatchContainer::new();
-
-                let mut seq_numbers = Vec::new();
-                let size_limit = self.config.meta_store_log_upload_size_limit() as usize;
-                for update in updates.into_iter() {
-                    let (n, write_batch) = update?;
-                    seq_numbers.push(n);
-                    write_batch.iterate(&mut serializer);
-                    if serializer.size() > size_limit {
-                        break;
-                    }
-                }
-
-                (
-                    serializer,
-                    seq_numbers.iter().min().map(|v| *v),
-                    seq_numbers.iter().max().map(|v| *v),
-                )
-            };
-            if max.is_some() {
+            // Held until the end, so that no other snapshot becomes current in between.
+            let checkpoint_time = self.last_checkpoint_time.read().await;
+            if let Some(log) = self.changes_since(self.last_upload_seq().await)? {
                 if self.snapshot_uploaded().await {
-                    let checkpoint_time = self.last_checkpoint_time.read().await;
-                    let dir_name = format!("{}-logs", self.get_store_path(&checkpoint_time));
-                    self.metastore_fs
-                        .upload_log(&dir_name, min.unwrap(), serializer)
+                    self.upload_log(&checkpoint_time, log.first_seq, log.changes)
                         .await?;
                 }
                 let mut seq = self.last_upload_seq.write().await;
-                *seq = max.unwrap();
+                *seq = log.last_seq;
                 self.write_completed_notify.notify_waiters();
             }
         } else {
@@ -1497,6 +1493,8 @@ impl RocksStore {
         if !with_snapshots && self.details.log_enabled() {
             return Ok(());
         }
+        // Snapshots take long. Logs go to the current one until the new one takes its place.
+        drop(uploading);
 
         let last_checkpoint_time: SystemTime = self.last_checkpoint_time.read().await.clone();
         let interval_passed = last_checkpoint_time
@@ -1516,6 +1514,40 @@ impl RocksStore {
             time.elapsed()?
         );
 
+        Ok(())
+    }
+
+    /// Changes after the one with the number `seq`, up to the size that a log may have.
+    fn changes_since(&self, seq: u64) -> Result<Option<ChangeLog>, CubeError> {
+        let mut changes = WriteBatchContainer::new();
+        let mut seq_numbers = None;
+        let size_limit = self.config.meta_store_log_upload_size_limit() as usize;
+        for update in self.db.get_updates_since(seq)? {
+            let (n, write_batch) = update?;
+            let (first, _) = seq_numbers.unwrap_or((n, n));
+            seq_numbers = Some((first, n));
+            write_batch.iterate(&mut changes);
+            if changes.size() > size_limit {
+                break;
+            }
+        }
+        Ok(seq_numbers.map(|(first_seq, last_seq)| ChangeLog {
+            first_seq,
+            last_seq,
+            changes,
+        }))
+    }
+
+    async fn upload_log(
+        &self,
+        snapshot_time: &SystemTime,
+        first_seq: u64,
+        changes: WriteBatchContainer,
+    ) -> Result<(), CubeError> {
+        let dir_name = format!("{}-logs", self.get_store_path(snapshot_time));
+        self.metastore_fs
+            .upload_log(&dir_name, first_seq, changes)
+            .await?;
         Ok(())
     }
 
@@ -1605,8 +1637,8 @@ impl RocksStore {
 
     pub async fn upload_check_point(&self) -> Result<(), CubeError> {
         info!("Uploading {} check point", self.details.get_name());
-        let upload_stopped = self.snapshots_upload_stopped.lock().await;
-        if !*upload_stopped {
+        let _snapshot = self.snapshot_lock.lock().await;
+        if !self.snapshots_upload_stopped.load(Ordering::Acquire) {
             // The next snapshot replaces the record of the unconfirmed one.
             self.confirm_snapshot().await?;
 
@@ -1623,9 +1655,6 @@ impl RocksStore {
 
     /// Makes a snapshot, uploads it and makes it current.
     async fn upload_snapshot(&self) -> Result<(), CubeError> {
-        // Held during the upload, so that logs wait for the snapshot they belong to.
-        let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
-
         let time = SystemTime::now();
         let remote_path = self.get_store_path(&time);
         let checkpoint_path = self.db.path().join("..").join(&remote_path);
@@ -1634,9 +1663,8 @@ impl RocksStore {
             .upload_snapshot_from(time, remote_path, checkpoint_path.clone())
             .await;
         match res {
-            Ok(snapshot) => {
-                self.set_snapshot_uploaded(&mut last_checkpoint_time, snapshot)
-                    .await;
+            Ok(()) => {
+                self.metastore_fs.remove_old_snapshots().await;
                 Ok(())
             }
             Err(e) => {
@@ -1657,7 +1685,7 @@ impl RocksStore {
         time: SystemTime,
         remote_path: String,
         checkpoint_path: PathBuf,
-    ) -> Result<UploadedSnapshot, CubeError> {
+    ) -> Result<(), CubeError> {
         self.prepare_checkpoint(checkpoint_path.clone()).await?;
 
         let details = self.details.clone();
@@ -1669,19 +1697,55 @@ impl RocksStore {
         })
         .await??;
 
-        let snapshot = UploadedSnapshot { time, last_seq };
+        self.metastore_fs
+            .upload_checkpoint(remote_path.clone(), checkpoint_path)
+            .await?;
+
+        // Logs wait from here on, because they belong to the snapshot that is current.
+        let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
+        let last_log_seq = if self.details.log_enabled() {
+            self.upload_logs_of_new_snapshot(&time, last_seq).await?
+        } else {
+            last_seq
+        };
+        let snapshot = UploadedSnapshot {
+            time,
+            last_seq,
+            last_log_seq,
+        };
         *self.unconfirmed_snapshot.lock().unwrap() = Some(snapshot);
         self.metastore_fs
-            .upload_checkpoint(remote_path, checkpoint_path)
+            .write_metastore_current(&remote_path)
             .await?;
-        Ok(snapshot)
+        self.set_snapshot_uploaded(&mut last_checkpoint_time, snapshot)
+            .await;
+        Ok(())
+    }
+
+    /// Changes made while a snapshot was uploaded are only in the logs of the previous one, which
+    /// a restart doesn't read once the new one is current. Returns the last change it uploads.
+    async fn upload_logs_of_new_snapshot(
+        &self,
+        time: &SystemTime,
+        last_seq: u64,
+    ) -> Result<u64, CubeError> {
+        let mut uploaded = last_seq;
+        let until = self.db.latest_sequence_number();
+        while uploaded < until {
+            let Some(log) = self.changes_since(uploaded)? else {
+                break;
+            };
+            uploaded = log.last_seq;
+            self.upload_log(time, log.first_seq, log.changes).await?;
+        }
+        Ok(uploaded)
     }
 
     /// Finds out whether a snapshot whose upload reported an error is current. Fails while that
     /// can't be read, and logs must not be uploaded until then: a restart would replay only the logs
     /// of the current snapshot.
     async fn confirm_snapshot(&self) -> Result<(), CubeError> {
-        // Taken first, because an upload that is still running sets the same record.
+        // Taken first, because a snapshot that is about to be current sets the same record.
         let mut last_checkpoint_time = self.last_checkpoint_time.write().await;
         let Some(snapshot) = *self.unconfirmed_snapshot.lock().unwrap() else {
             return Ok(());
@@ -1704,7 +1768,7 @@ impl RocksStore {
         *last_checkpoint_time = snapshot.time;
         *self.snapshot_uploaded.write().await = true;
         *self.last_check_seq.write().await = snapshot.last_seq;
-        *self.last_upload_seq.write().await = snapshot.last_seq;
+        *self.last_upload_seq.write().await = snapshot.last_log_seq;
         *self.snapshot_retry.lock().unwrap() = SnapshotRetry::default();
         *self.unconfirmed_snapshot.lock().unwrap() = None;
         self.write_completed_notify.notify_waiters();
@@ -1898,7 +1962,7 @@ impl RocksStore {
     }
 
     pub async fn set_current_snapshot(&self, snapshot_id: u128) -> Result<(), CubeError> {
-        let mut upload_stopped = self.snapshots_upload_stopped.lock().await;
+        let _snapshot = self.snapshot_lock.lock().await;
 
         let snapshots = self.get_snapshots_list().await?;
         let snapshot = snapshots.iter().find(|info| info.id == snapshot_id);
@@ -1921,7 +1985,7 @@ impl RocksStore {
             .write_metastore_current(&remote_path)
             .await?;
 
-        *upload_stopped = true;
+        self.snapshots_upload_stopped.store(true, Ordering::Release);
         Ok(())
     }
 }
@@ -2398,13 +2462,17 @@ mod tests {
 
         let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
         // What `set_current_snapshot` does, so that the snapshot it picked stays current.
-        *store.snapshots_upload_stopped.lock().await = true;
+        store
+            .snapshots_upload_stopped
+            .store(true, Ordering::Release);
         write_test_data(&store, "discarded".to_string()).await;
         store.run_upload().await?;
 
         assert_eq!(dirs.remote_snapshots(), Vec::<String>::new());
         // `wait_for_current_seq_to_sync` waits for this sequence number.
         assert_eq!(store.last_upload_seq().await, store.last_seq() - 1);
+        let error = store.persist_changes().await.unwrap_err();
+        assert!(error.message.contains("will be lost"), "{}", error);
 
         Ok(())
     }
@@ -2416,6 +2484,8 @@ mod tests {
         Cleanup,
         /// One of the files of a snapshot fails to upload.
         SnapshotFile,
+        /// Files of a snapshot don't get to the storage while it has this fault.
+        SlowSnapshot,
         /// `metastore-current` is written, but the upload reports an error.
         CurrentReported,
         /// The same, and `metastore-current` can't be read either.
@@ -2478,6 +2548,9 @@ mod tests {
             }
             if is_snapshot_file {
                 self.snapshot_attempts.fetch_add(1, Ordering::Relaxed);
+                while self.has_fault(Fault::SlowSnapshot) {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
             }
             let size = self.base.upload_file(from, to).await?;
             if is_snapshot_file && self.has_fault(Fault::SnapshotFile)
@@ -2677,6 +2750,52 @@ mod tests {
         assert_eq!(remote_fs.snapshot_attempts(), 1);
         store.run_upload().await?;
         assert_eq!(remote_fs.snapshot_attempts(), 2);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn changes_are_uploaded_during_a_snapshot() -> Result<(), CubeError> {
+        let config = Config::test("changes_during_snapshot").update_config(|mut c| {
+            c.meta_store_snapshot_interval = 0;
+            c
+        });
+        let dirs = UploadTestDirs::new("changes_during_snapshot");
+        let other_dirs = UploadTestDirs {
+            local: dirs
+                .local
+                .with_file_name("changes_during_snapshot_other-local"),
+            remote: dirs.remote.clone(),
+        };
+        let restore = async || {
+            let store = other_dirs
+                .start_on_new_node(&config, other_dirs.remote_fs())
+                .await;
+            schema_names(&store).await
+        };
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first".to_string()).await;
+        store.persist_changes().await?;
+
+        remote_fs.set_fault(Fault::SlowSnapshot);
+        write_test_data(&store, "second".to_string()).await;
+        let uploading = store.clone();
+        let snapshot = cube_ext::spawn(async move { uploading.run_upload().await });
+        while remote_fs.snapshot_attempts() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        for name in ["third", "fourth"] {
+            write_test_data(&store, name.to_string()).await;
+            tokio::time::timeout(Duration::from_secs(5), store.persist_changes()).await??;
+        }
+        let names = vec!["first", "second", "third", "fourth"];
+        assert_eq!(restore().await, names);
+
+        // The new snapshot was made before the last changes.
+        remote_fs.set_fault(Fault::None);
+        snapshot.await??;
+        assert_eq!(restore().await, names);
+        assert!(!store.has_pending_changes().await?);
         Ok(())
     }
 
