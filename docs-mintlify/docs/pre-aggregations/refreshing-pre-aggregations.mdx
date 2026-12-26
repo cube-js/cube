@@ -5,16 +5,16 @@ description: Run the refresh worker so that pre-aggregations are built before qu
 
 The _refresh worker_ is the Cube instance that builds pre-aggregations and
 rebuilds them when their [`refresh_key`][ref-refresh-strategy] changes, so that
-they're ready before queries need them. Outside development mode and Shared
-deployments, API instances by default only read the pre-aggregations that the
+they're ready before queries need them. Outside development mode and
+Single-instance deployments, API instances by default only read the pre-aggregations that the
 refresh worker has built. Until the refresh worker has built the
 pre-aggregation that a query matches, the query fails with [`No pre-aggregation
 partitions were built yet`][ref-no-partitions-built], unless the instance
 [builds missing pre-aggregations](#build-missing-pre-aggregations-on-api-instances)
 itself.
 
-Dedicated and Multi-cluster [deployments][ref-deployment-types] in Cube run
-their own refresh worker. Shared deployments don't: they build a
+Cluster and Multi-cluster [deployments][ref-deployment-types] in Cube run
+their own refresh worker. Single-instance deployments don't: they build a
 pre-aggregation when a query needs it, so the first such query waits for the
 build.
 When you run Cube Core yourself, you start the refresh worker yourself.

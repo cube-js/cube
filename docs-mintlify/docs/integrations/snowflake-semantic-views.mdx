@@ -45,11 +45,13 @@ run in the IDE, from **Integrations → Snowflake semantic views**, or through t
   [permissions][ref-custom-roles] on the deployment, in the IDE and through the
   API alike.
 - The data source's Snowflake role, set with
-  [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the database and
-  the schema you pull from or push to, and on the warehouse set with
-  [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse].
+  [`CUBEJS_DB_SNOWFLAKE_ROLE`][ref-env-role], has `USAGE` on the schema you
+  pull from or push to, on the database that holds it, and on the warehouse
+  set with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse].
 - For a pull, the role has a privilege on each semantic view you pull, such as
-  `REFERENCES`, so that it can list and describe the view.
+  `REFERENCES`, so that it can list and describe the view. To query the cubes
+  the pull creates, the role also needs `SELECT` on the tables they read, and
+  `USAGE` on the databases and schemas that hold those tables.
 
 A push also needs:
 
@@ -57,9 +59,10 @@ A push also needs:
   under **Settings → Configuration**. Until you turn it on, **Push** is disabled
   in the menu, and a push request through the API returns HTTP `400`.
 - These privileges for the role: `CREATE SEMANTIC VIEW` on the schema you push
-  to, and `SELECT` on the tables the views read. If a pushed view includes a
+  to, `SELECT` on the tables the views read, and `USAGE` on the databases and
+  schemas that hold those tables. If a pushed view includes a
   [cube defined with `sql`](#cubes-defined-with-sql), the role also needs
-  `CREATE VIEW` on the schema.
+  `CREATE VIEW` on the schema you push to.
 
 ## Pull semantic views into Cube
 
@@ -69,7 +72,10 @@ Snowflake schema, and adds them to your development branch.
 1. In the IDE, open **Integrations → Snowflake semantic views → Pull**.
 2. In **Schema**, enter the Snowflake schema that holds the semantic views, as
    Snowflake shows it. It starts as the deployment's
-   [`CUBEJS_DB_SCHEMA`][ref-env-schema], or `PUBLIC`.
+   [`CUBEJS_DB_SCHEMA`][ref-env-schema], or `PUBLIC`. If the semantic views
+   are in a database other than the data source's, enter `DATABASE.SCHEMA`,
+   such as `SEMANTIC.ECOM` (see [Pull from another
+   database](#pull-from-another-database)).
 3. In **Views**, list the semantic views to pull, separated by commas. `*`
    matches any characters, as in `SALES_*`. Leave it empty to pull every
    semantic view in the schema.
@@ -80,8 +86,8 @@ Snowflake schema, and adds them to your development branch.
 5. Click **Start pull**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-light.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/snowflake-semantic-views/pull-dialog-dark.png" alt="Pull from Snowflake semantic views dialog with the Schema, Views, Path, Name prefix and Title prefix fields and the Start pull button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c87e73e0-37b5-4f09-95c8-6dad2512c0d2/-/format/auto/-/quality/smart/snowflake-pull-dialog-light.png" alt="Pull from Snowflake semantic views dialog with SEMANTIC.ECOM in the Schema field, the Views, Path, Name prefix and Title prefix fields, and the Start pull button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1779f46c-253c-4c88-8b60-5487f93da2b4/-/format/auto/-/quality/smart/snowflake-pull-dialog-dark.png" alt="Pull from Snowflake semantic views dialog with SEMANTIC.ECOM in the Schema field, the Views, Path, Name prefix and Title prefix fields, and the Start pull button" />
 </Frame>
 
 The pull runs in the background. Each semantic view becomes one file, named
@@ -91,11 +97,36 @@ semantic view's tables, joined as its relationships say, and a view over them
 titled with the **Title prefix**. Pulling the same semantic view again
 overwrites its file.
 
+Each cube's `sql_table` names its table with the database and schema the table
+is in, such as `raw.ecom.orders`, so Cube queries the table there, whatever the
+data source's database. The role needs `SELECT` on the table (see
+[Prerequisites](#prerequisites)). Add quotes by hand to a name that needs them
+(see [Limitations](#limitations)).
+
 When **Views** is empty, Cube skips any semantic view it can't describe or
 convert, and pulls the rest. To see which ones it skipped, list the pull's runs
 through the API (see [Run history](#run-history)). When you list views or
 patterns, the pull fails if it can't pull one of the views they match, and
 writes nothing.
+
+### Pull from another database
+
+To pull semantic views from a database other than the data source's, enter
+**Schema** as `DATABASE.SCHEMA`, and grant the role `USAGE` on that database and
+on the schema (see [Prerequisites](#prerequisites)). Without a database,
+**Schema** names a schema in the data source's database, set with
+[`CUBEJS_DB_NAME`][ref-env-db-name].
+
+Without quotes, Cube reads the database name in upper case: `semantic.ecom`
+reads the `SEMANTIC` database. Put a database name with lower-case letters or a
+dot in double quotes, such as `"MyDb".ECOM`, and Cube reads it exactly. An
+upper-case name with spaces or hyphens, such as `MY-DB`, works in **Schema**
+without quotes. If the semantic views' tables are in the same database, a
+database name with lower-case letters, dots, spaces or hyphens also needs quotes
+in the pulled cubes' `sql_table` (see [Limitations](#limitations)).
+
+If the data source's database has a schema with a dot in its name, see
+[Limitations](#limitations).
 
 ## Push Cube views to Snowflake
 
@@ -105,9 +136,10 @@ grants on it.
 
 1. In the IDE, open **Integrations → Snowflake semantic views → Push**.
 2. Select the views to push. In **Schema**, enter the Snowflake schema to create
-   the semantic views in. In **Prefix**, set the prefix of their names, `CUBE_`
-   by default. If the deployment has more than one Snowflake data source, choose
-   one under **Data source**.
+   the semantic views in, without its database (see
+   [Limitations](#limitations)). In **Prefix**, set the prefix of their names,
+   `CUBE_` by default. If the deployment has more than one Snowflake data
+   source, choose one under **Data source**.
 
    {/* TODO: screenshot — Push to Snowflake semantic views dialog, first step, with view checkboxes and the Schema and Prefix fields */}
 
@@ -155,9 +187,10 @@ They keep working in Cube: change them, or leave them out of the push.
   `count_distinct`, `count_distinct_approx`, `sum`, `avg`, `min` or `max`. A
   `number`, `string`, `time` or `boolean` measure converts when its `sql`
   aggregates columns or references other measures of the same cube.
-  Multi-stage measures and references to another cube's measures don't
-  convert. A `count` measure without `sql` needs a primary key on a plain
-  column.
+  A `count` measure without `sql` needs a primary key on a plain column. A
+  measure doesn't convert if it has `filters` or a `rolling_window`, is
+  multi-stage, or references another cube's measure. Neither does a measure that
+  references such a measure.
 - **Dimensions that reference a measure.** Only measures can reference
   measures.
 
@@ -227,9 +260,10 @@ converted before a push. Cube converts every view you name before it changes
 anything in Snowflake. If one can't be converted, the run fails with
 `UNSUPPORTED_MODEL` and pushes nothing.
 
-A pull request takes the Snowflake `schema` and the repository-relative
-`outputPath`. Add semantic `viewNames`, `*` patterns included, or leave them out
-to pull the whole schema. `namePrefix` and `titlePrefix` default to `snow_sv_`
+A pull request takes the Snowflake `schema`, as `SCHEMA` or `DATABASE.SCHEMA`
+like **Schema** in the IDE, and the repository-relative `outputPath`. Add
+semantic `viewNames`, `*` patterns included, or leave them out to pull the
+whole schema. `namePrefix` and `titlePrefix` default to `snow_sv_`
 and `(SF) `, as in the IDE:
 
 <Tabs>
@@ -301,9 +335,8 @@ to read the full message. You also get a
 
 {/* TODO: screenshot — Snowflake pull failed error toast with the View details button */}
 
-A push that Snowflake fails partway leaves the semantic views it has already
-created. Fix the cause and push again to replace them (see [Push Cube views to
-Snowflake](#push-cube-views-to-snowflake)).
+To fix a push that Snowflake failed partway, see [Push Cube views to
+Snowflake](#push-cube-views-to-snowflake).
 
 Through the API, a failed run's `error.code` says what went wrong:
 
@@ -311,22 +344,37 @@ Through the API, a failed run's `error.code` says what went wrong:
 | --- | --- | --- |
 | `TIMEOUT` | The run ran out of time. | Retry it, or push or pull fewer views at once. |
 | `UNSUPPORTED_MODEL` | A pushed view uses something a semantic view can't express, a pull can't convert a semantic view you named, or a whole-schema pull can't convert any. | For a push, see [What can be pushed](#what-can-be-pushed). For a pull that names semantic views, the `message` says why one failed but not which, so pull them one at a time to find it, and leave it out. If a whole-schema pull converted none, no semantic view in that schema can be pulled. |
-| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema, or the schema name matches several schemas that differ only in case. | Check the schema name, typed as Snowflake shows it, and that the role can see the semantic views in it. |
+| `NO_SEMANTIC_VIEWS` | A pull found no semantic views in the schema, or the schema name matches several schemas that differ only in case. | Check the schema name, typed as Snowflake shows it, and that the role can see the semantic views in it. If the semantic views are in a database other than the data source's, enter the schema as `DATABASE.SCHEMA` (see [Pull from another database](#pull-from-another-database)). |
 | `VIEW_NOT_MATCHED` | A name or pattern in a pull's `viewNames` matched no semantic view. | Compare it with the semantic views that the `message` lists. |
 | `DESCRIBE_FAILED` | Snowflake couldn't describe a semantic view the pull selected. | Check that the role can describe it, or leave it out of the pull. |
 | `VIEW_NAME_COLLISION` | A pull would write two semantic views to the same file: their names differ only in case or in characters other than letters, digits and underscores. | Rename one of them in Snowflake, or leave one out of the pull. |
-| `NOT_FOUND_OR_UNAUTHORIZED` | The schema doesn't exist, or the role can't use it. | Check the schema name and the role's `USAGE` on it. |
+| `NOT_FOUND_OR_UNAUTHORIZED` | A database, schema or other object the run uses doesn't exist, or the role can't use it. | Find the object in the `message`. Check its name and the role's privileges on it (see [Prerequisites](#prerequisites)). For a pull, check how you typed the database name (see [Pull from another database](#pull-from-another-database)). For a push, enter the schema without its database, and check the names for lower-case letters (see [Limitations](#limitations)). |
 | `INSUFFICIENT_PRIVILEGES` | The role lacks a privilege the run needs. | Grant the privileges in [Prerequisites](#prerequisites). |
 | `AUTH_FAILED` | Snowflake rejected the data source's credentials. | Check the [data source's credentials][ref-snowflake]. |
-| `NO_CURRENT_DATABASE` | Snowflake ran the run's statements with no current database. | Set a database on the data source with [`CUBEJS_DB_NAME`][ref-env-db-name]. |
+| `NO_CURRENT_DATABASE` | Snowflake ran the run's statements with no current database. | Set a database on the data source with [`CUBEJS_DB_NAME`][ref-env-db-name]. For a pull, you can enter the schema as `DATABASE.SCHEMA` instead (see [Pull from another database](#pull-from-another-database)). |
 | `NO_ACTIVE_WAREHOUSE` | Snowflake ran the run's statements with no active warehouse. | Set a warehouse with [`CUBEJS_DB_SNOWFLAKE_WAREHOUSE`][ref-env-warehouse], and check that the role has `USAGE` on it. |
 | `UNKNOWN` | Any other failure. | Read the `message`. |
 
 ## Limitations
 
-- A push doesn't convert a measure's `filters` or `rolling_window`: the
-  semantic view's metric aggregates every row, with no window. Leave such
-  measures out of the views you push.
+- A push creates semantic views only in the data source's database. Its
+  **Schema** doesn't take `DATABASE.SCHEMA`.
+- A push reads **Schema** and each cube's `sql_table` in upper case, even inside
+  double quotes. So it can't push to a schema whose name has lower-case letters,
+  or push a cube over a table when its name, or its database's or schema's, has
+  them.
+- A pull writes each cube's `sql_table` in lower case and without quotes. So a
+  pulled cube can't find a table when its name, or its database's or schema's,
+  needs quotes in Snowflake: it has lower-case letters, or characters such as
+  spaces, hyphens and dots. Put that name in double quotes, spelled as
+  Snowflake shows it, and the whole value in single quotes so that the YAML
+  stays valid: `sql_table: '"MyDb".ecom.orders'`. A pull overwrites the file, so
+  add the quotes again after each pull.
+- A pull first looks for the whole text in **Schema** as a schema in the data
+  source's database. If that database has a schema created as
+  `"semantic.ecom"` with semantic views in it, `semantic.ecom` pulls from it,
+  not from `ECOM` in the `SEMANTIC` database. To pull from `SEMANTIC`, quote
+  the database: `"SEMANTIC".ECOM`.
 
 [ref-snowflake]: /admin/connect-to-data/data-sources/snowflake
 [ref-dev-mode]: /docs/data-modeling/dev-mode

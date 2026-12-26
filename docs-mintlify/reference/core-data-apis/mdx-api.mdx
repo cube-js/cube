@@ -14,7 +14,7 @@ account.
 <Note>
 
 Available on the [Enterprise plan](https://cube.dev/pricing).
-Also requires the Performance M [deployment tier](/admin/account-billing/pricing#deployment-tiers).
+Also requires the Large [deployment size](/admin/account-billing/pricing#deployment-tiers).
 
 </Note>
 
@@ -231,8 +231,10 @@ with:
 | **Use Windows Authentication**, on a deployment set up for [Kerberos][ref-kerberos] | The Cube user that matches your Windows account |
 
 Use your own credentials or Kerberos when analysts should see only the data their
-permissions allow. Signing in with your Cube email and token needs **Enable Cloud Auth
-Integration** in **Settings → Configuration**, which is on by default.
+permissions allow. Signing in with your Cube email and token needs two flags in
+**Settings → Configuration**: **Enable Cloud Auth Integration**, which is on by default
+for new deployments, and [**Accept personal Core Data API
+tokens**][ref-refuse-personal-tokens], which is on by default.
 
 You set up Kerberos on the **Settings → Power BI** page of the deployment. The same
 page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Without
@@ -248,7 +250,8 @@ Windows password. Sign in with your Cube email and token instead.
 The tab hides them when **Token-based authentication in DAX API and MDX API** in
 **Settings → Configuration** is set to anything but **Disabled**. It also hides the
 password when your role doesn't have the [**Manage secrets**][ref-manage-secrets]
-permission on the deployment. In both cases, sign in with your Cube email and your
+permission on the deployment, and any user name or password that's [marked
+**Secret**][ref-secret-variables]. In each case, sign in with your Cube email and your
 personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
 
@@ -265,10 +268,12 @@ authorization](#authentication-and-authorization)).
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
 [ref-ntlm-verify]: /reference/core-data-apis/dax-api/ntlm#verifying-the-credentials
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
+[ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
 [ref-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-manage-secrets]: /admin/users-and-permissions/custom-roles#actions
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
 [ref-hierarchies]: /reference/data-modeling/hierarchies

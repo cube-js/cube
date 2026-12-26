@@ -11,7 +11,7 @@ When the target can't take the drill-through, the chart's points and cells offer
 
 | Tooltip | When |
 |---|---|
-| Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each. An [app][ref-apps] target needs no filters, so it never gets this tooltip. |
+| Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each. An [app][ref-apps] target never gets this tooltip, though an app converted from a dashboard can [ignore the values][ref-app-limitations]. |
 | Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, or it was deleted. |
 
 {/* TODO: screenshot — a chart header with the drill-through icon in the warning color and its tooltip "Drill-through unavailable: the target dashboard has no filter for Status" */}
@@ -62,6 +62,7 @@ When the menu offers the item but it can't open the target, the item is disabled
 [ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-apps]: /docs/explore-analyze/apps
+[ref-app-limitations]: /docs/explore-analyze/apps#preview-limitations
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
 [ref-signed-embedding]: /embedding/iframe/dashboards#embed-with-signed-embedding
 [ref-public-dashboard-id]: /api-reference/embed/generate-an-embed-session

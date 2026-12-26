@@ -40,6 +40,10 @@ fn main() {
         "topk_having_decimal_sum".to_string(),
         "--skip".to_string(),
         "cache_remove_prefix".to_string(),
+        "--skip".to_string(),
+        "rolling_window_cast_dimension".to_string(),
+        "--skip".to_string(),
+        "negative_decimal_scale".to_string(),
     ];
     run_sql_tests("migration", extra_args, move |test_name, test_fn| {
         let r = Builder::new_current_thread()

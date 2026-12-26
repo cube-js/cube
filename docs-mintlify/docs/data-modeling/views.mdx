@@ -1,6 +1,6 @@
 ---
 title: Views
-description: Build views to give people, BI tools and the AI agent a focused set of measures and dimensions from your cubes, with fixed join paths and clear names.
+description: Build views to give people, BI tools and the agent a focused set of measures and dimensions from your cubes, with fixed join paths and clear names.
 ---
 
 A view is a dataset built on top of your [cubes][ref-cubes]. It picks measures,
@@ -23,9 +23,9 @@ The [view reference][ref-view-reference] describes each parameter.
 Cubes model your warehouse: one cube per table or entity, with the joins
 between them. Views are what data consumers query:
 
-- **Workbooks, Explore and the AI agent work with views.** The data pane in
+- **Workbooks, Explore and the agent work with views.** The data pane in
   [workbooks][ref-workbooks] and [Explore][ref-explore] lists views, not cubes,
-  and the [AI agent][ref-ai-context] answers questions from views only. An
+  and the [agent][ref-ai-context] answers questions from views only. An
   analyst picks `product` and `users_city` from an `orders` view without
   knowing which joined cubes they come from.
 - **A view fixes the join path.** When two cubes are reachable through more than
@@ -143,16 +143,16 @@ Design views around how business users think about data, not around how your
 database is structured. Make one view per department or use case, such as
 `sales_overview`, `customer_360` or `product_analytics`, and include only the
 members that its users need. A focused view is easier to scan in the data pane,
-and it gives the AI agent less to choose from when it picks members for a
+and it gives the agent less to choose from when it picks members for a
 question.
 
 ### Describe the view {#curate-with-metadata}
 
-Tell people and the AI agent what a view is for:
+Tell people and the agent what a view is for:
 
 - [`title`][ref-view-title] sets the name shown in the data pane, and
   [`description`][ref-view-description] the text shown under it.
-- [`meta.ai_context`][ref-ai-context] gives the AI agent instructions that
+- [`meta.ai_context`][ref-ai-context] gives the agent instructions that
   people don't see, such as which questions the view answers.
 
 {/* TODO: screenshot — data pane view list with each view's title and the description under it */}
@@ -294,7 +294,7 @@ views][ref-recipe-reuse-view-measures].
 ## Control who sees a view {#control-visibility}
 
 Set [`public: false`][ref-view-public] to hide a view, such as one that is
-still in development. The AI agent doesn't see a hidden view, and the
+still in development. The agent doesn't see a hidden view, and the
 [`/v1/meta`][ref-meta-endpoint] response leaves it out unless
 [`CUBEJS_DEV_MODE`][ref-dev-mode] is on or the request comes from Playground:
 
@@ -325,12 +325,15 @@ view(`internal_diagnostics`, {
 
 </CodeGroup>
 
-To show a view only to some users, compute `public` from their [security
-context][ref-compile-context] with `COMPILE_CONTEXT`. Here users whose security
-context has `is_finance: false` don't see the `arr` view. Set `is_finance` for
-every user: when the key is missing, `public` is unset and the view is visible.
-This works when [`context_to_app_id`][ref-context-to-app-id] gives finance users
-a data model of their own:
+To show a view only to some users, give it an [access
+policy][ref-show-hide-views] that only they match.
+
+If [`context_to_app_id`][ref-context-to-app-id] already gives those users a data
+model of their own, you can compute `public` from their [security
+context][ref-compile-context] with `COMPILE_CONTEXT` instead. Here users see the
+`arr` view when their security context has `is_finance: true`. With a bare
+`is_finance`, users without the key would see it too, so the YAML uses `not not`
+and the JavaScript `!!`:
 
 <CodeGroup>
 
@@ -338,7 +341,7 @@ a data model of their own:
 views:
   - name: arr
     description: Annual Recurring Revenue
-    public: COMPILE_CONTEXT.security_context.is_finance
+    public: not not COMPILE_CONTEXT.security_context.is_finance
 
     cubes:
       - join_path: revenue
@@ -350,7 +353,7 @@ views:
 ```javascript title="JavaScript"
 view(`arr`, {
   description: `Annual Recurring Revenue`,
-  public: COMPILE_CONTEXT.security_context.is_finance,
+  public: !!COMPILE_CONTEXT.security_context.is_finance,
 
   cubes: [
     {
@@ -503,5 +506,6 @@ The data pane in workbooks and Explore shows view groups as folders of views.
 [ref-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
 [ref-cross-data-source]: /recipes/data-modeling/cross-data-source-queries
 [ref-cube-public]: /reference/data-modeling/cube#public
+[ref-show-hide-views]: /docs/data-modeling/access-control/context#show-or-hide-cubes-and-views
 [ref-context-to-app-id]: /docs/data-modeling/access-control/context#using-compile_context
 [ref-env-nested-folders]: /reference/configuration/environment-variables#cubejs_nested_folders_delimiter

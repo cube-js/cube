@@ -6,8 +6,9 @@ description: Edit your data model's YAML and JavaScript files in the browser, fi
 The Semantic Model IDE (the IDE) is where you write the [data model][ref-data-modeling]
 of a deployment as code, in the browser. Use it to edit the YAML and JavaScript files
 of the model, see what fails to compile, try your changes on a Git branch, and review
-them before they reach production. Every data modeling feature is available here. For
-a visual editor of cubes, views and joins, use [Visual Model][ref-visual-model].
+them before they reach production. Every data modeling feature that you write as code
+works here. For a visual editor of cubes, views and joins, use
+[Visual Model][ref-visual-model].
 
 To open the IDE, go to **Model › IDE** in the sidebar.
 
@@ -24,16 +25,21 @@ save, commit and publish your changes.
 The file list on the left shows the files of the data model on the current branch.
 Click a file to open it in a tab of the editor.
 
-{/* TODO: screenshot — IDE in development mode with the file list, the Search files field, the + menu, the file menu of a YAML file open (Jinja preview, Rename, Move, Delete) and two editor tabs */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a1cba44c-6f54-4460-ba98-01906614cf23/-/format/auto/-/quality/smart/ide-files-light.png" alt="IDE in development mode with the search field and the + button above the file list, the menu of a YAML file open with Jinja preview, Rename, Move and Delete, and two editor tabs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/721fdadf-7aab-49e3-a3ec-c0ab143f0a19/-/format/auto/-/quality/smart/ide-files-dark.png" alt="IDE in development mode with the search field and the + button above the file list, the menu of a YAML file open with Jinja preview, Rename, Move and Delete, and two editor tabs" />
+</Frame>
 
-- **Find a file or a line.** Type in **Search files**, or press **⇧⌘F**
-  (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content matches.
+- **Find a file or a line.** Type in the search field above the list, or press
+  **⇧⌘F** (**Ctrl+Shift+F** on Windows and Linux), to find files whose name or content
+  matches.
   Click a match to open the file at it. **⌘F** (**Ctrl+F**) searches the open file.
 - **Make room for the editor.** Click **Hide file list**, or press **⌘B**
   (**Ctrl+B**). Press it again to show the list.
 - **Add, rename, move or delete files.** Click **+** above the list to create a file or
   a folder. To rename, move or delete one, or to create a file inside a folder, open its
-  menu in the list.
+  menu in the list. To start a file with your team's code, use a
+  [template](#file-templates).
 - **Check what a Jinja template renders to.** In the menu of a YAML file with Jinja,
   click **Jinja preview** to see the YAML that Cube compiles. Save the file first. See
   [Jinja][ref-jinja-preview].
@@ -41,43 +47,116 @@ Click a file to open it in a tab of the editor.
   e.g., with **Close other tabs**. Drag a tab to reorder it. A dot on a tab marks unsaved
   changes.
 
+## Start files from a template {#file-templates}
+
+If every new file in your model needs the same code, such as a description, an owner or
+an access policy, keep that code in a template. Your team picks the template when they
+create a file, so nobody has to remember what to add.
+
+{/* TODO: video — starting IDE files from your team's templates (GTM-422) */}
+
+To add a template, create a file in a `templates` folder at the root of the repository,
+or of the [project directory][ref-project-directory] if the deployment has one. You can
+group templates in subfolders. For example, this template starts a view:
+
+```yaml title="templates/view.yml"
+views:
+  - name: {{ file_name }}
+    description: What this view answers, and for whom
+    meta:
+      owner: data-team
+
+    cubes:
+      - join_path: orders
+        includes: "*"
+
+    access_policy:
+      - group: analysts
+        member_level:
+          includes: "*"
+```
+
+In the new file, the file's name without its extension replaces `{{ file_name }}`. With
+this template, name the file as you would [name a view][ref-naming], e.g.,
+`customer_orders`: a name with a hyphen or a space doesn't compile. Any other
+[Jinja][ref-jinja] in the template is copied as is.
+
+Keep templates out of the model folder. Cube compiles every file there, so a template
+in it breaks the data model. If your model folder is the root of the project, see
+[Limitations](#limitations).
+
+Then [commit and merge][ref-dev-mode-pr] the template to the branch your team starts
+from.
+
+To create a file from a template, click **+** above the file list and then **Create
+file**. Enter a name, pick a **Template** and choose the folder. You can leave out the
+extension: the new file gets the template's. If the dialog has no **Template** field,
+the current branch has no templates. If the branch it was created from has them, [update
+your branch][ref-dev-mode-update].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e8632c01-5330-437b-8675-90e3fe50fa10/-/format/auto/-/quality/smart/create-file-from-template-light.png" alt="Create file dialog with a file name, the view.yml template picked in the Template field, and the model/views folder selected" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/62f18a08-27a1-416c-a036-b4deb9cd8e5b/-/format/auto/-/quality/smart/create-file-from-template-dark.png" alt="Create file dialog with a file name, the view.yml template picked in the Template field, and the model/views folder selected" />
+</Frame>
+
+[Visual Model][ref-visual-model] doesn't use templates.
+
 ## Find compile errors and logs
 
-Cube compiles the data model after you save. The panel under the editor shows why it
-doesn't compile, and what your [development environment][ref-dev-mode] logs:
+Cube compiles the data model after you save. To see why it doesn't compile, or what
+your [development environment][ref-dev-mode] logs, use the toggles after
+**Integrations** in the IDE header.
 
-- **Compile errors** lists the errors of the last compilation. The panel opens on this
-  tab when an error appears. Click the copy button to copy the errors, e.g., into an
-  issue or a chat.
-- **Logs** shows the logs of your development environment, in development mode only.
+{/* TODO: video — the Logs and Errors panes in the data model IDE (GTM-406) */}
 
-Use the arrow on the right of the panel to collapse or expand it.
+- **Errors** shows the errors of the last compilation, or **No errors**. It turns red
+  while the model has errors. To copy the errors, e.g., into an issue or a chat, click
+  the copy button at the top right of the pane.
+- **Logs** shows the build and deployment logs of your development environment, so
+  it's there only in development mode.
 
-{/* TODO: screenshot — IDE in development mode with the bottom panel open on the Compile errors tab, showing an error and the copy button */}
+Click a toggle to open or close its pane above the editor. One pane is open at a time.
+To resize it, drag its bottom edge.
 
-## Query and sync the model from the header {#ide-header}
+When a compile error appears, the **Errors** pane opens by itself, unless the **Logs**
+pane is open. The **Errors** pane closes once the model compiles again. After you close
+either pane yourself, **Errors** no longer opens by itself in this deployment, so check
+whether the toggle is red.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8cd1a361-e676-489d-9f2d-988bd317e98a/-/format/auto/-/quality/smart/ide-errors-light.png" alt="IDE in development mode with the Logs toggle and the red Errors toggle in the header, and the Errors pane open above the editor with a compile error and the copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fd150aec-bce8-4e3a-8fad-2b2ef96bf2bf/-/format/auto/-/quality/smart/ide-errors-dark.png" alt="IDE in development mode with the Logs toggle and the red Errors toggle in the header, and the Errors pane open above the editor with a compile error and the copy button" />
+</Frame>
+
+[Visual Model][ref-visual-model] has the same toggles next to its title.
+
+## Sync the model and chat with the agent from the header {#ide-header}
 
 The IDE header has the tools that use the data model you're working on:
 
-- **Explore** opens the [Explore dialog][ref-explore-dialog], so you can query the
-  model as you change it without leaving the IDE.
 - **Integrations** syncs the model with other tools: **dbt** ([**Pull**][ref-dbt-pull]
   and [**Push**][ref-dbt-push]), [**Snowflake semantic views**][ref-snowflake] (**Pull**
   and **Push**), [**Semantic Layer Sync**][ref-sls] and [**Apache Ossie**][ref-ossie]
   (**Import** and **Export**). dbt, Snowflake semantic views and Ossie **Import** work
   only in development mode. Snowflake semantic views appear only when the deployment has
-  a Snowflake data source.
+  a Snowflake data source. Apache Ossie is in preview and appears once it's activated
+  for your account.
+- **Logs** and **Errors** open the panes with your development environment's logs and
+  the compile errors (see [Find compile errors and logs](#find-compile-errors-and-logs)).
 - **Reconcile agent configs (N)** appears when the data model has agent configs that
   haven't been imported yet. Click it to import them on the **Agents** page. See
   [Reconciliation][ref-reconcile].
 - The chat button shows or hides the chat with the Semantic Model Agent. See
   [AI-assisted development][ref-model-agent].
 
-To query as a given end user, apply a [security context][ref-security-context] with the
-padlock in the top bar, the bar with the branch picker. Explore and the agent then run
-their queries under it.
+To have the agent query as a given end user, apply a
+[security context][ref-security-context] from **Security context** in the top bar, the
+bar with the branch picker.
 
-{/* TODO: screenshot — IDE header with the Integrations menu open, the Explore button, the chat button, and the padlock in the top bar */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ad9e5085-79e9-4799-9c1f-22c2afa78e07/-/format/auto/-/quality/smart/ide-header-light.png" alt="IDE header with the Integrations menu open, the Logs and Errors toggles and the chat button, and Security context in the top bar above it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8e64af54-52ec-4237-9608-63d137e7d480/-/format/auto/-/quality/smart/ide-header-dark.png" alt="IDE header with the Integrations menu open, the Logs and Errors toggles and the chat button, and Security context in the top bar above it" />
+</Frame>
 
 ## Review the agent's edits
 
@@ -87,8 +166,8 @@ view](#reviewing-changes). **Accept** keeps the edit, and **Reject** restores th
 before the edit. While the agent is editing, the files are read-only.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/getting-started/develop-in-ide/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/478a7344-8d13-4bab-b635-b9d2f58efac1/-/format/auto/-/quality/smart/ai-agent-panel-light.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9483ed67-2915-4689-9c6c-d80ad7207a71/-/format/auto/-/quality/smart/ai-agent-panel-dark.png" alt="IDE with the AI agent panel showing a request and its answer, and the edited file with the View changes, Reject and Accept buttons" />
 </Frame>
 
 To review several files at once, open **Edited files (N)** above the editor. It lists
@@ -126,10 +205,16 @@ viewed**. Its card shows only the changes since you viewed it. Click **Show all 
 to see the full diff, and **Show only changes since viewed** to switch back. If the
 version you viewed can't be read, e.g., after a squash, the card shows all changes.
 
-To undo the changes to one file, click **Reset changes** on its card. It's there in
-development mode, when you compare with the parent branch. The file goes back to how it
-is on the parent branch: unsaved edits are dropped, and a file the branch added is
-deleted. If the file has unsaved edits, confirm with **Revert**.
+To undo your changes to one file, click **Reset changes** on its card in development
+mode. Unsaved edits have a card of their own, so a file can have two:
+
+- **The card marked Not saved yet.** You lose only the unsaved edits, and the IDE doesn't
+  ask you to confirm. The file goes back to its last saved version.
+- **The other card.** You lose every change to the file that you haven't committed, saved
+  or not. The file goes back to how it is on the branch you're working on, and a file you
+  added is deleted. If the file has unsaved edits, confirm with **Revert**. The button is
+  there only while the menu next to **Changes** is set to **Branch** and you compare with
+  the branch you're working on.
 
 To review changes from another page, click **Changes** in the top bar. It opens the same
 view in a dialog.
@@ -138,22 +223,27 @@ view in a dialog.
 
 Each branch of the deployment's Git repository has its own version of the data model. To
 switch between branches, click the branch name in the top bar and pick one. Picking a
-branch that's only in your Git repository adds it to Cube. Badges in the list mark the
-deploy branch, branches only in your Git repository, branches with a pull request, and
-branches not pushed to the repository yet.
+branch that's only in your Git repository adds it to Cube, if the IDE accepts its name
+(see [Limitations](#limitations)). Badges in the list mark the deploy branch, branches
+only in your Git repository, branches with a pull request, and branches not pushed to the
+repository yet.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-light.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-dark.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
 </Frame>
 
-The branches in the list are shared: everyone with access to the deployment can see and
-edit them. Use them to try changes in Cube without going through your CI/CD process.
-Your personal development branch isn't in the list.
+The branches in the list are shared: everyone whose role can view the data model sees
+them. To edit them, a role also needs a [permission][ref-custom-roles-actions]: **Edit
+data model**, or **Edit data model on dev branches** for any branch except the deploy
+branch. Only roles with one of these permissions see the branches that are only in your
+Git repository. Use shared branches to try changes in Cube without going through your
+CI/CD process. Your personal development branch isn't in the list.
 
-To create a branch from the current one, type a new name in the search field. To start
-from another branch, click **Create branch from…**, enter the **Branch name**, and pick
-the branch under **Create from**.
+To create a branch from the current one, type a new name in the search field and click
+that name in the list. To start from another branch, click **Create branch from…**,
+enter the **Branch name**, and pick the branch under **Create from**. The IDE refuses
+some names that Git allows: see [Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/create-branch-dialog-light.png" alt="Create branch dialog with the Branch name and Create from fields" />
@@ -162,10 +252,10 @@ the branch under **Create from**.
 
 You can also:
 
-- **Delete a branch.** Switch to it, open the branch picker and click **Delete current
-  branch**. The dialog lists the users who have the branch open in development mode. To
-  delete it from GitHub too, turn on **Also delete this branch from GitHub**, then click
-  **Delete branch**.
+- **Delete a branch.** Your role needs **Edit data model**. Switch to the branch, open the
+  branch picker and click **Delete current branch**. The dialog lists the users who have
+  the branch open in development mode. To delete it from GitHub too, turn on **Also delete
+  this branch from GitHub**, then click **Delete branch**.
 
   {/* TODO: screenshot — Delete branch dialog with the list of users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button */}
 - **Share a branch.** Click **Copy link to this branch** next to the branch picker. The
@@ -180,7 +270,14 @@ To open a pull request on GitHub from a shared branch to its parent branch,
 pull request** above the editor. Once the pull request exists, click **View pull
 request** there to open it.
 
-{/* TODO: screenshot — IDE in development mode on a shared branch with committed changes, with Create pull request above the editor */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bea9c00-4169-49cb-a01b-431bec2a2336/-/format/auto/-/quality/smart/create-pull-request-link-light.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d08078b9-8627-4c8c-bbab-42ce72a1c507/-/format/auto/-/quality/smart/create-pull-request-link-dark.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+</Frame>
+
+If the deploy branch takes changes only through a pull request, you don't see this link.
+Open a pull request to the deploy branch with the button at the right instead (see [Open a
+pull request][ref-dev-mode-open-pr]).
 
 If you deploy with the [Cube CLI][ref-cli-deploy], the IDE opens on the files of your
 last CLI deploy, and the branch picker shows **Last CLI deploy**. These files are
@@ -196,8 +293,10 @@ Visual Model is available on [Premium and above plans](https://cube.dev/pricing)
 </Note>
 
 When a push to your Git repository doesn't show up in Cube, exit development mode and
-use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git]. The IDE
-has no such action.
+use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git].
+Without Visual Model, [pull the branch with the Cube CLI or the API][ref-dev-mode-update].
+In development mode on a shared branch, you can also click **Pull from …** above the
+editor when it appears.
 
 ## Generate data model files {#generating-data-model-files}
 
@@ -212,11 +311,12 @@ deployment][ref-creating-deployment].
 Generate cubes from the tables of your data source to start a data model, or to add
 tables to it. You can do it when [creating a new deployment][ref-creating-deployment] or
 later: in [Visual Model][ref-visual-model], click **⋮** at the right of the tab bar
-and select **Generate data model**. On the deploy branch, enter development mode first.
+and select **Generate data model**. Your role needs the **Edit data model** permission. On
+the deploy branch, enter development mode first.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/generate-data-model-menu-dark.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3398f47e-0976-4d2f-8a95-cd7c2849736d/-/format/auto/-/quality/smart/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/de092cc3-26c8-4cf2-8787-44f4af1354a8/-/format/auto/-/quality/smart/generate-data-model-menu-dark.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
 </Frame>
 
 In the **Generate data model** dialog, go through the steps:
@@ -244,17 +344,23 @@ result in the [**Changes** view](#reviewing-changes):
 
 ## Limitations
 
-- The IDE accepts only branch names made of Latin letters, digits, `.`, `-`, `_` and
-  `/` that end with a letter, a digit or `_`. You can't create a branch with another
-  name in the IDE, or switch to one from your Git repository, e.g., `fix-orders-`.
-  Rename the branch in your Git repository. This works whether or not you have a local
-  copy of it:
+- The IDE accepts only branch names made of unaccented Latin letters, digits, `.`, `-`,
+  `_` and `/`. A name can't end with `.` or `/`, or consist only of dashes. Git allows
+  more characters, such as `#`, `%`, `+` and `@`. For example, you can't create a branch
+  named `fix-orders#42` in the IDE, or switch to it from your Git repository. Rename the
+  branch in your Git repository. The commands work whether or not you have a local copy
+  of the branch. On GitHub, the last one closes the branch's open pull requests, so open
+  new ones from the renamed branch:
 
   ```bash
   git fetch origin
-  git push origin origin/fix-orders-:refs/heads/fix-orders
-  git push origin --delete fix-orders-
+  git push origin "origin/fix-orders#42:refs/heads/fix-orders-42"
+  git push origin --delete "fix-orders#42"
   ```
+- You can't use [file templates](#file-templates) if the model folder is the root of the
+  project, because Cube compiles the `templates` folder too. Move the model files to a
+  subfolder and point [`schema_path`][ref-schema-path] or `CUBEJS_SCHEMA_PATH`,
+  whichever you use, to it.
 
 [ref-data-modeling]: /docs/data-modeling/overview
 [ref-visual-model]: /docs/data-modeling/visual-modeler
@@ -262,8 +368,13 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-dev-mode-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request
+[ref-dev-mode-update]: /docs/data-modeling/dev-mode#updating-the-branch
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-project-directory]: /admin/deployment/continuous-deployment#project-directory
+[ref-naming]: /docs/data-modeling/concepts/syntax#naming
+[ref-jinja]: /docs/data-modeling/dynamic/jinja
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
-[ref-explore-dialog]: /docs/explore-analyze/explore#the-explore-dialog
 [ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
 [ref-dbt-push]: /docs/integrations/dbt/push
 [ref-snowflake]: /docs/integrations/snowflake-semantic-views
@@ -275,3 +386,4 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-staging-environments]: /admin/deployment/environments#keep-a-staging-environment-available
 [ref-cli-deploy]: /admin/deployment/continuous-deployment#deploy-with-cli
 [ref-creating-deployment]: /admin/deployment#creating-a-new-deployment
+[ref-schema-path]: /reference/configuration/config#schema_path

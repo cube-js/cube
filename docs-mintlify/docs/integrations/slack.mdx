@@ -71,7 +71,8 @@ Once Slack is connected, these post through the Cube app:
   to the Slack channels and people you pick. A person gets it as a direct
   message.
 - An automation that runs your instructions can post to a Slack channel you
-  link with `@`.
+  link with `@`, or send direct messages to you or other people in your Slack
+  workspace.
 - A failing automation can notify Slack channels, and people by **Slack DM**.
   See [Get notified when it fails](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails).
 - Existing [dashboard deliveries and alerts][ref-dashboard-deliveries] and
@@ -87,9 +88,9 @@ A private channel gets posts only while the app is a member, so invite it: type
 
 ## Ask the agent in Slack {#slack-agent}
 
-Anyone in your Slack workspace whose Slack email belongs to a user in the Cube
-account that answers direct messages can ask the agent about your data (see
-[User matching](#user-matching)):
+Anyone in your Slack workspace can ask the agent about your data if their Slack
+email belongs to a Cube user who can use the agent (see [User
+matching](#user-matching)):
 
 1. Send a direct message to the Cube app.
 2. The agent answers in a thread on your message. When a chart helps, the
@@ -107,12 +108,18 @@ Click **View in Cube** on an answer to open the conversation in
 ### User matching
 
 Cube finds the Cube user by the email in the Slack profile. The agent answers
-only when that email belongs to a user with at least the Viewer role in the
-Cube account that [answers direct messages](#share-a-slack-workspace-with-other-cube-accounts).
-Otherwise, the Cube app replies in the thread with the reason, for example
-that there's no Cube account for that email. To fix it, add the person to that
-Cube account with the email from their Slack profile, or give their user the
-Viewer role.
+only when both are true:
+
+- **The email belongs to a user** in the Cube account that [answers direct
+  messages](#share-a-slack-workspace-with-other-cube-accounts). Otherwise, the
+  Cube app replies in the thread with the reason, for example that there's no
+  Cube account for that email. To fix it, add the person to that Cube account
+  with the email from their Slack profile.
+- **The user can use the agent** on the deployment [picked for
+  Slack](#setup). Every built-in role allows it. A [custom
+  role][ref-custom-roles-deployment-permissions] needs **Access deployment** and
+  **Access AI agents** on that deployment. Otherwise, the Cube app replies that
+  something went wrong.
 
 The agent queries the data with the matched user's data access.
 
@@ -144,3 +151,4 @@ has explicitly asked for them.
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-scheduled-tasks]: /docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks
 [ref-rules]: /admin/ai/rules
+[ref-custom-roles-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions

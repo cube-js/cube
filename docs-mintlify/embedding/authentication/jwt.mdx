@@ -33,8 +33,8 @@ token gets a `403` response.
 ## Sign tokens with the API secret {#generating-json-web-tokens}
 
 Sign tokens yourself when your backend already knows who the user is. Cube verifies
-them with the secret in [`CUBEJS_API_SECRET`][ref-env-api-secret], using the `HS256`
-algorithm.
+them with the secret in [`CUBEJS_API_SECRET`][ref-env-api-secret]. Use an HMAC
+algorithm, such as `HS256`.
 
 Sign tokens on your backend, never in the browser: anyone who has the secret can sign
 a token with any security context. Put the user's claims in the payload, which becomes
@@ -96,8 +96,9 @@ signed with any of them:
 CUBEJS_API_SECRETS=old-secret,new-secret
 ```
 
-Sign new tokens with the new secret. Once the tokens signed with the old one have
-expired, remove it from the list.
+Keep `CUBEJS_API_SECRET` set too: outside development mode, Cube doesn't start without
+it. Sign new tokens with the new secret. Once the tokens signed with the old one have
+expired, set `CUBEJS_API_SECRET` to the new secret and remove `CUBEJS_API_SECRETS`.
 
 ## Accept tokens from an identity provider {#using-json-web-key-sets}
 
@@ -146,7 +147,7 @@ the values for those providers.
 
 To verify tokens against one key instead of a key set, set
 [`CUBEJS_JWT_KEY`][ref-env-jwt-key] to a PEM-encoded public key, or to a shared secret
-for `HS256` tokens.
+for an HMAC algorithm, such as `HS256`.
 
 You can also set all of these options with the [`jwt`][ref-config-jwt] option in the
 configuration file.
@@ -216,6 +217,24 @@ Test your identity provider's tokens with development mode off.
 Cube writes why it rejected the token to its log, for example `jwt audience invalid. expected:
 <AUDIENCE>`, `jwt expired`, or `JWT without kid inside headers`. Compare the claims in
 the token with your settings: decode it with the [jwt.io debugger][link-jwt-io-debug].
+
+`invalid algorithm` means that Cube doesn't accept the algorithm in the token's `alg`
+header. If you set [`CUBEJS_JWT_ALGS`][ref-env-jwt-algs], check that it lists this
+algorithm. Otherwise, sign the tokens with an algorithm that matches the type of the
+key, such as `RS256` for an RSA key.
+
+If you verify tokens against a key set, you may also see these messages:
+
+- `Unable to verify, JWK with kid: "<KID>" is not intended for algorithm: "<ALGORITHM>"`:
+  the key declares another algorithm in its `alg` field. Sign the tokens with that
+  algorithm, or correct `alg` in the key set and restart Cube, so it doesn't use its
+  cached copy. If you set [`CUBEJS_JWT_ALGS`][ref-env-jwt-algs], check that it lists the
+  algorithm you sign with.
+- `Unable to verify, JWK with kid: "<KID>" not found`: the key set has no key with this
+  `kid`, or the key's `use` field is set to something other than `sig`. Check that
+  [`CUBEJS_JWK_URL`][ref-env-jwk-url] is the key set of the provider that issued the
+  token, and look up the `kid` in it. If the key is there with another `use`, such as
+  `enc`, sign the tokens with a key whose `use` is `sig` or isn't set.
 
 ### `403` with `Authorization header isn't set`
 

@@ -5,8 +5,10 @@ description: Let Claude, ChatGPT, Cursor and other AI clients query your data, b
 
 <Note>
 
-The MCP server is available on [all plans](https://cube.dev/pricing). Users need the
-[Viewer][ref-roles] role or higher to use it.
+The MCP server is available on [all plans](https://cube.dev/pricing). Every built-in
+[role][ref-roles] can use it. A [custom role][ref-custom-roles] needs **Access
+deployment** and **Access AI agents** on the deployment, and **Sign in to Cube
+Platform** to approve an AI client.
 
 </Note>
 
@@ -271,8 +273,8 @@ that agent. See
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. One tool can skip it: `commit_data_model_changes` with
-`confirmPublishToDefaultBranch` can publish to production without a prompt. See
+separate step. One tool can skip it: if the deployment allows direct commits to the deploy
+branch, `commit_data_model_changes` can publish to it without a prompt. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting

@@ -1727,10 +1727,9 @@ impl MemberRules {
                         subst.insert(
                             alias_to_cube_var,
                             egraph.add(LogicalPlanLanguage::CubeScanAliasToCube(
-                                CubeScanAliasToCube(vec![(
-                                    table_name.to_string(),
-                                    cube.name.to_string(),
-                                )]),
+                                CubeScanAliasToCube(
+                                    vec![(table_name.to_string(), cube.name.to_string())].into(),
+                                ),
                             )),
                         );
 
@@ -1986,7 +1985,9 @@ impl MemberRules {
                                         Self::replace_alias(&alias_to_cube, &projection_alias);
                                     let new_alias_to_cube =
                                         egraph.add(LogicalPlanLanguage::CubeScanAliasToCube(
-                                            CubeScanAliasToCube(replaced_alias_to_cube.clone()),
+                                            CubeScanAliasToCube(
+                                                replaced_alias_to_cube.clone().into(),
+                                            ),
                                         ));
                                     subst.insert(new_alias_to_cube_var, new_alias_to_cube);
 
@@ -1996,7 +1997,8 @@ impl MemberRules {
                                                 Self::member_replacer_alias_to_cube(
                                                     &alias_to_cube,
                                                     &projection_alias,
-                                                ),
+                                                )
+                                                .into(),
                                             ),
                                         ),
                                     );
@@ -2040,6 +2042,7 @@ impl MemberRules {
         members
             .list
             .iter()
+            .map(Arc::as_ref)
             // Only the members a scan orders or groups by decide which rows it keeps
             .filter(|(name, member, _)| {
                 let Some(order_members) = order_members else {
@@ -2147,17 +2150,21 @@ impl MemberRules {
                 .as_ref()
             {
                 Some(names_to_expr) => {
-                    names_to_expr.list.iter().all(|(_, member, _)| {
-                        // we should allow transform for queries with dimensions only,
-                        // as it doesn't make sense for measures
-                        match member {
-                            Member::Dimension { .. } => true,
-                            Member::TimeDimension { .. } => true,
-                            Member::VirtualField { .. } => true,
-                            Member::LiteralMember { .. } => true,
-                            _ => false,
-                        }
-                    })
+                    names_to_expr
+                        .list
+                        .iter()
+                        .map(Arc::as_ref)
+                        .all(|(_, member, _)| {
+                            // we should allow transform for queries with dimensions only,
+                            // as it doesn't make sense for measures
+                            match member {
+                                Member::Dimension { .. } => true,
+                                Member::TimeDimension { .. } => true,
+                                Member::VirtualField { .. } => true,
+                                Member::LiteralMember { .. } => true,
+                                _ => false,
+                            }
+                        })
                 }
                 None => {
                     // this might be the case of `SELECT DISTINCT *`
@@ -2298,7 +2305,8 @@ impl MemberRules {
                             let member_pushdown_replacer_alias_to_cube =
                                 egraph.add(LogicalPlanLanguage::MemberPushdownReplacerAliasToCube(
                                     MemberPushdownReplacerAliasToCube(
-                                        Self::member_replacer_alias_to_cube(&alias_to_cube, &None),
+                                        Self::member_replacer_alias_to_cube(&alias_to_cube, &None)
+                                            .into(),
                                     ),
                                 ));
 
@@ -2442,7 +2450,7 @@ impl MemberRules {
                 .cloned()
                 {
                     let cube_aliases = alias_to_cube
-                        .into_iter()
+                        .iter()
                         .map(|((_, cube_alias), _)| cube_alias.clone())
                         .unique()
                         .collect::<Vec<_>>();
@@ -2714,12 +2722,12 @@ impl MemberRules {
                         };
                         let mut filtered_alias_to_cube: Vec<_> = if cube_to_filter.is_some() {
                             alias_to_cube
-                                .clone()
-                                .into_iter()
+                                .iter()
                                 .filter(|(_, cube)| cube == cube_to_filter.as_ref().unwrap())
+                                .cloned()
                                 .collect()
                         } else {
-                            alias_to_cube.clone()
+                            alias_to_cube.to_vec()
                         };
                         // A cube joined under several aliases has an entry per alias, and the
                         // column rules take the first one, so keep the alias the column reads
@@ -2742,7 +2750,7 @@ impl MemberRules {
 
                         let filtered_member_pushdown_replacer_alias_to_cube =
                             egraph.add(LogicalPlanLanguage::MemberPushdownReplacerAliasToCube(
-                                MemberPushdownReplacerAliasToCube(filtered_alias_to_cube),
+                                MemberPushdownReplacerAliasToCube(filtered_alias_to_cube.into()),
                             ));
 
                         subst.insert(
@@ -3002,7 +3010,7 @@ impl MemberRules {
         measure_out_var: Var,
         cube_alias: String,
         expr: Id,
-        alias_to_cube: Vec<((String, String), String)>,
+        alias_to_cube: Arc<Vec<((String, String), String)>>,
         disable_strict_agg_type_match: bool,
     ) {
         if call_agg_type.is_some()
@@ -3338,9 +3346,11 @@ impl MemberRules {
                                 egraph.add(LogicalPlanLanguage::CubeScanAliasToCube(
                                     CubeScanAliasToCube(
                                         left_alias_to_cube
-                                            .into_iter()
-                                            .chain(right_alias_to_cube)
-                                            .collect(),
+                                            .iter()
+                                            .chain(right_alias_to_cube.iter())
+                                            .cloned()
+                                            .collect::<Vec<_>>()
+                                            .into(),
                                     ),
                                 )),
                             );
@@ -3418,7 +3428,8 @@ impl MemberRules {
                                     .iter()
                                     .chain(right_alias_to_cube.iter())
                                     .cloned()
-                                    .collect(),
+                                    .collect::<Vec<_>>()
+                                    .into(),
                             );
 
                             let out_join_hints = CubeScanJoinHints(
@@ -3642,7 +3653,8 @@ impl MemberRules {
                                     .iter()
                                     .chain(right_alias_to_cube.iter())
                                     .cloned()
-                                    .collect(),
+                                    .collect::<Vec<_>>()
+                                    .into(),
                             );
 
                             let out_join_hints = CubeScanJoinHints(
@@ -3858,7 +3870,8 @@ impl MemberRules {
                                     .iter()
                                     .chain(right_alias_to_cube.iter())
                                     .cloned()
-                                    .collect(),
+                                    .collect::<Vec<_>>()
+                                    .into(),
                             );
 
                             let out_join_hints = CubeScanJoinHints(
@@ -4237,7 +4250,7 @@ pub fn add_member_error(
     member_error: String,
     priority: usize,
     expr: Id,
-    alias_to_cube: Vec<((String, String), String)>,
+    alias_to_cube: Arc<Vec<((String, String), String)>>,
 ) -> Id {
     let member_error = egraph.add(LogicalPlanLanguage::MemberErrorError(MemberErrorError(
         member_error,

@@ -10,6 +10,7 @@ import {
   formatAnsi,
   formatClickHouse,
   formatCubeStore,
+  formatPostgres,
   formatMySql,
   formatSparkSql,
 } from '../src/sql-escape';
@@ -823,6 +824,25 @@ describe('sql-escape', () => {
       for (const candidate of candidates) {
         expect(decodeAnsiLiteral(escapeStringLiteral(candidate))).toBe(candidate);
       }
+    });
+  });
+
+  describe('formatPostgres', () => {
+    it.each([
+      ["a = E'it\\'s ?' AND b = ?", "a = E'it\\'s ?' AND b = 'v'"],
+      ["a = e'it\\'s' AND b = ?", "a = e'it\\'s' AND b = 'v'"],
+      ["a = E'x''y\\'?' AND b = ?", "a = E'x''y\\'?' AND b = 'v'"],
+      ['a = $$what?$$ AND b = ?', "a = $$what?$$ AND b = 'v'"],
+      ["a = $t$it's$t$ AND b = ?", "a = $t$it's$t$ AND b = 'v'"],
+      ["a = 'C:\\' AND b = ?", "a = 'C:\\' AND b = 'v'"],
+      ["date'C:\\' AND b = ?", "date'C:\\' AND b = 'v'"],
+      ['/* a /* ? */ ? */ b = ?', "/* a /* ? */ ? */ b = 'v'"],
+    ])('substitutes only the placeholder in %s', (sql, expected) => {
+      expect(formatPostgres(sql, ['v'])).toBe(expected);
+    });
+
+    it('doubles quotes and keeps backslashes in values', () => {
+      expect(formatPostgres('a = ?', ["x\\'y"])).toBe("a = 'x\\''y'");
     });
   });
 

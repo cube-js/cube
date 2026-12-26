@@ -32,6 +32,8 @@ export interface SqlDialectEscapeRules {
    * `backslashInQuotedIdentifiers`. MySQL and Spark read it as a string literal.
    */
   readonly doubleQuotedIdentifiers: boolean;
+  /** Postgres `E'...'`: the backslash escapes there, whatever `escapeBackslash` says about `'...'`. */
+  readonly escapeStringConstants?: boolean;
 }
 
 const AnsiSqlDialect: SqlDialectEscapeRules = {
@@ -47,6 +49,13 @@ const AnsiSqlDialect: SqlDialectEscapeRules = {
   backslashContinuesLineComment: false,
   dollarQuotedStrings: false,
   doubleQuotedIdentifiers: true,
+};
+
+const PostgresDialect: SqlDialectEscapeRules = {
+  ...AnsiSqlDialect,
+  nestedBlockComments: true,
+  dollarQuotedStrings: true,
+  escapeStringConstants: true,
 };
 
 const MySqlDialect: SqlDialectEscapeRules = {
@@ -299,6 +308,10 @@ class SqlEscaper {
       return close === -1 ? sql.length : close + opener.length;
     }
 
+    if (opener === '\'' && this.rules.escapeStringConstants && SqlEscaper.hasEscapePrefix(sql, start)) {
+      return SqlEscaper.skipEscapeStringConstant(sql, start);
+    }
+
     const { escapeBackslash, backslashInQuotedIdentifiers, doubleQuotedIdentifiers } = this.rules;
     const isIdentifier = opener === '`' || (opener === '"' && doubleQuotedIdentifiers);
 
@@ -314,6 +327,29 @@ class SqlEscaper {
       }
 
       i += sql[i] === '\\' ? 2 : 1;
+    }
+
+    return sql.length;
+  }
+
+  // The `e` must be a token of its own: in `type'...'` it ends a longer word.
+  protected static hasEscapePrefix(sql: string, quote: number): boolean {
+    return /(?:^|[^\w$\u0080-\uffff])e$/i.test(sql.slice(Math.max(0, quote - 2), quote));
+  }
+
+  protected static skipEscapeStringConstant(sql: string, start: number): number {
+    let i = start + 1;
+    while (i < sql.length) {
+      if (sql[i] === '\\') {
+        i += 2;
+      } else if (sql[i] !== '\'') {
+        i += 1;
+      } else if (sql[i + 1] === '\'') {
+        // A doubled quote must not end the scan: the rest would be read as a plain `'...'`.
+        i += 2;
+      } else {
+        return i + 1;
+      }
     }
 
     return sql.length;
@@ -384,15 +420,17 @@ class SqlEscaper {
 /**
  * Escaping dialect of the target engine:
  *   - `ansi`  — standard SQL: Presto, Trino, Athena, Dremio, ksqlDB, Pinot, ...
+ *   - `postgres` — Postgres: standard SQL plus `E'...'` and `$$...$$` literals
  *   - `mysql` — MySQL / MariaDB: quotes doubled, backslash is an escape char
  *   - `clickhouse` — ClickHouse: quotes doubled, backslash escapes in literals and identifiers
  *   - `spark` — Spark SQL / Hive / Databricks: backslash escapes only
  *   - `cubestore` — Cube Store: MySQL string literals, `"` and `` ` `` identifiers without backslash escapes
  */
-export type EscapeDialect = 'ansi' | 'mysql' | 'clickhouse' | 'spark' | 'cubestore';
+export type EscapeDialect = 'ansi' | 'postgres' | 'mysql' | 'clickhouse' | 'spark' | 'cubestore';
 
 const Dialects: Record<EscapeDialect, SqlDialectEscapeRules> = {
   ansi: AnsiSqlDialect,
+  postgres: PostgresDialect,
   mysql: MySqlDialect,
   clickhouse: ClickHouseDialect,
   spark: SparkSqlDialect,
@@ -413,6 +451,10 @@ export function format(dialect: EscapeDialect, sql: string, values?: unknown): s
  */
 export function formatAnsi(sql: string, values?: unknown): string {
   return format('ansi', sql, values);
+}
+
+export function formatPostgres(sql: string, values?: unknown): string {
+  return format('postgres', sql, values);
 }
 
 /**

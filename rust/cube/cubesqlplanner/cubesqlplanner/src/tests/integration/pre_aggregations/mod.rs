@@ -12,6 +12,7 @@ mod multi_fact_view_stored_shift;
 mod multi_granularity;
 mod multi_stage;
 mod query_join_hints;
+mod refresh_query_join_root;
 mod rolling_non_additive;
 mod rollup_join_keys;
 mod rollup_join_usages;

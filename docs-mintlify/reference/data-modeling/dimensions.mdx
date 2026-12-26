@@ -1583,8 +1583,9 @@ cube(`fiscal_calendar`, {
 
 </CodeGroup>
 
-A pre-aggregation serves an overridden granularity only if it declares that
-granularity.
+A pre-aggregation serves an overridden granularity only if that is the only
+granularity it stores the time dimension at. See [pre-aggregations for overridden
+granularities][ref-calendar-cubes-pre-aggregations].
 
 ### `time_shift`
 
@@ -1773,6 +1774,7 @@ cube(`fiscal_calendar`, {
 [ref-drill-through-apply]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-member-level-security]: /docs/data-modeling/access-control/member-level-security
 [ref-calendar-cubes-granularities]: /docs/data-modeling/concepts/calendar-cubes#overriding-granularities
+[ref-calendar-cubes-pre-aggregations]: /docs/data-modeling/concepts/calendar-cubes#pre-aggregations-for-overridden-granularities
 [ref-calendar-cubes-time-shifts]: /docs/data-modeling/concepts/calendar-cubes#overriding-time-shifts
 [ref-dimensions-guide]: /docs/data-modeling/dimensions
 [ref-view-includes]: /reference/data-modeling/view#includes-and-excludes

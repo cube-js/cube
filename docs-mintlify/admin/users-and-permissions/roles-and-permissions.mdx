@@ -34,12 +34,13 @@ Admins count as Developer seats (see [How are seats counted?][ref-seats]).
 | Edit the data model | ✅ | ✅ | ❌ | ❌ |
 | Run SQL queries against data sources | ✅ | ✅ | ❌ | ❌ |
 | Explore the data model in Cube | ✅ | ✅ | ✅ | ❌ |
-| [Break out a value][ref-break-out] by another dimension, and open a drill-down or break-out in Explore | ✅ | ✅ | ✅ | ❌ |
+| [Break out a value][ref-break-out] by another dimension, chart the result of a drill-down or break-out, edit its Semantic SQL, and open it in Explore | ✅ | ✅ | ✅ | ❌ |
 | Create and edit workbooks | ✅ | ✅ | ✅ | ❌ |
 | View published dashboards | ✅ | ✅ | ✅ | ✅ |
 | Use Analytics Chat | ✅ | ✅ | ✅ | ✅ |
 | Query from BI tools, such as Tableau or Power BI | ✅ | ✅ | ✅ | ✅ |
 | Create automations | ✅ | ✅ | ✅ | ✅ |
+| Start runs of your own automations and [ask follow-up questions about them](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run) | ✅ | ✅ | ✅ | ❌ |
 | Download data as CSV, PNG or PDF | ✅ | ✅ | ✅ | ✅ |
 | Have the agent email you | ✅ | ✅ | ✅ | ✅ |
 
@@ -49,9 +50,9 @@ level][ref-sharing-comments] to the dashboard's workbook.
 ## Restricting data downloads
 
 By default, every role can download query results as CSV files from workbooks,
-Analytics Chat and published dashboards, and PNG or PDF files of dashboards,
-their charts and workbook reports. You can restrict this for everyone or for
-some users.
+Analytics Chat, published dashboards and drill-downs, and PNG or PDF files of
+dashboards, their charts, workbook reports and drill-down results. You can
+restrict this for everyone or for some users.
 
 **For everyone:** go to **Admin → Settings** and turn off **Allow data
 downloads**. Download controls then disappear everywhere, for admins and in
@@ -91,6 +92,10 @@ You can limit the views the agent searches with
 [`accessible_views`][ref-agent-views]. This guides its answers but isn't a security control:
 restrict data with access policies instead.
 
+To hide the AI chat in Cube from users who reach the agent through the MCP server
+or the Chat API, replace their built-in role with a custom role that gives them [AI
+without the chat in Cube][ref-custom-roles-ai-without-chat].
+
 Who the agent can email depends on the user's role. Admins can have it email
 any active workspace member. The other built-in roles can have it email only
 themselves. Custom roles grant this with the [email
@@ -126,10 +131,13 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 </Note>
 
 Roles add up, so giving a user a custom role doesn't take away what their
-built-in role grants. To move many users from Explorer to a custom role with a
-script, assign the custom role first, then remove Explorer. Find the custom
-role's ID with `cube roles list`, and `USER_ID` as described in
-[Users][ref-cli-users]:
+built-in role grants. Before you remove the built-in role, check that the custom
+role has everything else the user needs: see [what the built-in roles
+grant][ref-custom-roles-base-role].
+
+To move many users from Explorer to a custom role with a script, assign the
+custom role first, then remove Explorer. Find the custom role's ID with
+`cube roles list`, and `USER_ID` as described in [Users][ref-cli-users]:
 
 <Tabs>
   <Tab title="CLI">
@@ -189,8 +197,8 @@ but not the custom role yet:
 - Deactivated users are included, so a script reaches them before anyone
   reactivates them.
 
-These calls are admin-only and need an account-wide API key: a key scoped to
-specific deployments gets `403`.
+Only admins can make these calls. With an API key, use an admin's key with **All
+deployments**: a key limited to specific deployments gets `403`.
 
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group
@@ -198,6 +206,8 @@ specific deployments gets `403`.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-assign-custom-role]: /admin/users-and-permissions/custom-roles#assigning-roles-to-users
 [ref-support]: /admin/account-billing/support
+[ref-custom-roles-ai-without-chat]: /admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube
+[ref-custom-roles-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-custom-roles-email]: /admin/users-and-permissions/custom-roles#email-permissions
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments

@@ -1,6 +1,6 @@
 ---
 title: Deployment warm-up
-description: Compile the data model, and on Dedicated deployments build pre-aggregations, before a new build takes requests, so the first queries after a deploy don't wait for the data model to compile, or fail because a pre-aggregation isn't built yet.
+description: Compile the data model, and on Cluster deployments build pre-aggregations, before a new build takes requests, so the first queries after a deploy don't wait for the data model to compile, or fail because a pre-aggregation isn't built yet.
 ---
 
 Deployment warm-up does slow work before a new build takes requests: it builds
@@ -11,7 +11,7 @@ because a pre-aggregation isn't built yet.
 <Note>
 
 Available on [Starter and above plans](https://cube.dev/pricing), on
-[Dedicated][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
+[Cluster][ref-dedicated] and [Multi-cluster][ref-multi-cluster] deployments.
 
 </Note>
 
@@ -20,7 +20,7 @@ Available on [Starter and above plans](https://cube.dev/pricing), on
 | What it does | Builds and refreshes pre-aggregations | Compiles the data model |
 | When it runs | After the new build is ready, before its API instances start | As each new API instance starts |
 | Time limit | 24 hours | 15 minutes |
-| Deployment types | Dedicated | Dedicated, Multi-cluster |
+| Deployment types | Cluster | Cluster, Multi-cluster |
 
 Until the enabled warm-ups finish, the API instances of the previous build keep
 serving requests:

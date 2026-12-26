@@ -88,6 +88,10 @@ yarn dev    # Start the Mintlify dev server
 5. **CubeStore**: Distributed OLAP storage engine (Rust)
 6. **Tesseract**: Native SQL planner (Rust) located in `/rust/cube/cubesqlplanner` - the default planner; set `CUBEJS_TESSERACT_SQL_PLANNER=false` to fall back to the deprecated legacy planner. Tesseract pre-aggregation planning follows this flag and cannot be toggled independently
 
+### Legacy SQL Planner
+The legacy planner is frozen. Only security bugs are filed or fixed there; a fix for any other bug
+doesn't have to cover it.
+
 ### Package Management
 - Uses Yarn workspaces with Lerna for package management
 - TypeScript compilation is coordinated across packages
@@ -170,6 +174,19 @@ not `feat(tesseract): support rolling windows`. This applies to PR titles too.
 PRs are squash-merged. When merging one, use the `merge-pr` skill: always pass `--body` (but not
 `--subject`) to `gh pr merge`, otherwise the raw PR description (template checklist included)
 becomes the squash commit body.
+
+## Code Review
+
+`/cube-review <pr>` runs the review CI runs on a PR. What it checks beyond the general criteria
+in `.claude/agents/cube-review-*.md`:
+
+- `.github/review-rules/`: concrete mistakes, one per rule. `manifest.txt` picks the files by the
+  paths a PR touches; `cross-cutting.md` applies to every PR.
+- `.github/architecture-rules/`: decisions about how the system is built. Each has one owner, and
+  only that owner's comment on the PR accepts an exception.
+
+When a bug fix shows a mistake others will repeat, add a rule in the same PR, following the README
+in either directory. `.github/actions/check-review-rules.py` checks the format.
 
 ## Common File Patterns
 

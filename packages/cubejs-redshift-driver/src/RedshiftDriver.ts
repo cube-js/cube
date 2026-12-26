@@ -23,6 +23,7 @@ import {
 import crypto from 'crypto';
 import { RedshiftCredentialsProvider, RedshiftPlainCredentialsProvider } from './RedshiftCredentialsProvider';
 import { RedshiftIAMCredentialsProvider } from './RedshiftIAMCredentialsProvider';
+import { RedshiftServerlessIAMCredentialsProvider } from './RedshiftServerlessIAMCredentialsProvider';
 
 interface RedshiftDriverExportRequiredAWS {
   bucketType: 's3',
@@ -55,7 +56,7 @@ const IGNORED_SCHEMAS = ['pg_catalog', 'pg_internal', 'information_schema', 'mys
  * Redshift driver class.
  */
 export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> {
-  private readonly credentials: RedshiftCredentialsProvider;
+  protected readonly credentials: RedshiftCredentialsProvider;
 
   /**
    * Returns default concurrency value.
@@ -97,20 +98,31 @@ export class RedshiftDriver extends PostgresDriver<RedshiftDriverConfiguration> 
     const preAggregations = config.preAggregations || false;
 
     const clusterIdentifier = getEnv('redshiftClusterIdentifier', { dataSource, preAggregations });
+    const workgroupName = getEnv('redshiftWorkgroupName', { dataSource, preAggregations });
     const dbPass = getEnv('dbPass', { dataSource, preAggregations });
     const dbUser = getEnv('dbUser', { dataSource, preAggregations });
     const dbName = getEnv('dbName', { dataSource, preAggregations });
 
     let credentialsProvider: RedshiftCredentialsProvider;
 
-    if (clusterIdentifier && !dbPass && !config.password) {
-      credentialsProvider = new RedshiftIAMCredentialsProvider({
+    if ((clusterIdentifier || workgroupName) && !dbPass && !config.password) {
+      if (clusterIdentifier && workgroupName) {
+        throw new Error(
+          'CUBEJS_DB_REDSHIFT_CLUSTER_IDENTIFIER and CUBEJS_DB_REDSHIFT_WORKGROUP_NAME can not be used together: ' +
+          'set the first one for a provisioned cluster or the second one for Redshift Serverless'
+        );
+      }
+
+      const iamOptions = {
         region: getEnv('redshiftAwsRegion', { dataSource, preAggregations }),
         assumeRoleArn: getEnv('redshiftAssumeRoleArn', { dataSource, preAggregations }),
         assumeRoleExternalId: getEnv('redshiftAssumeRoleExternalId', { dataSource, preAggregations }),
-        clusterIdentifier,
         dbName,
-      });
+      };
+
+      credentialsProvider = workgroupName
+        ? new RedshiftServerlessIAMCredentialsProvider({ ...iamOptions, workgroupName })
+        : new RedshiftIAMCredentialsProvider({ ...iamOptions, clusterIdentifier });
     } else {
       credentialsProvider = new RedshiftPlainCredentialsProvider(
         config.user || dbUser,

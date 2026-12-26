@@ -21,8 +21,21 @@ import { LocalQueueDriver } from './LocalQueueDriver';
 import { QueryStream } from './QueryStream';
 import { CacheAndQueryDriverType } from './QueryOrchestrator';
 
-export type CancelHandlerFn = (query: QueryDef) => Promise<void>;
-export type QueryHandlerFn = (query: QueryDef, cancelHandler: CancelHandlerFn) => Promise<unknown>;
+/**
+ * Every place which cancels a query has a reason of its own, so an error names the code it came from.
+ */
+export type CancelReason =
+  | 'cancelled_by_request_id'
+  | 'cancelled_from_pre_aggregations_queue'
+  | 'stalled_or_orphaned'
+  | 'queue_item_removed'
+  | 'execution_timeout'
+  | 'execution_timeout_skip_queue'
+  | 'unknown_custom_send_cancel_message_fn';
+
+export type CancelHandlerFn = (query: QueryDef, reason: CancelReason) => Promise<void>;
+export type SetCancelHandleFn = (cancelHandle: any) => Promise<void>;
+export type QueryHandlerFn = (query: QueryDef, setCancelHandle: SetCancelHandleFn) => Promise<unknown>;
 export type StreamHandlerFn = (query: QueryDef, stream: QueryStream) => Promise<unknown>;
 export type QueryHandlersMap = Record<string, QueryHandlerFn>;
 
@@ -31,7 +44,7 @@ export type SendProcessMessageFn = (
   queueId: QueueId,
   retrieved: RetrieveForProcessingSuccess
 ) => Promise<void> | void;
-export type SendCancelMessageFn = (query: QueryDef, queueId: QueueId | null) => Promise<void> | void;
+export type SendCancelMessageFn = (query: QueryDef, queueId: QueueId | null, reason: CancelReason) => Promise<void> | void;
 
 export type ExecuteInQueueOptions = Omit<AddToQueueOptions, 'queueId'> & {
   spanId?: string
@@ -139,7 +152,9 @@ export class QueryQueue {
     this.sendProcessMessageFn = options.sendProcessMessageFn || (
       (queryKeyHash, queueId, retrieved) => { this.executeQuery(queryKeyHash, queueId, retrieved); }
     );
-    this.sendCancelMessageFn = options.sendCancelMessageFn || ((query, queueId) => { this.processCancel(query, queueId); });
+    this.sendCancelMessageFn = options.sendCancelMessageFn || (
+      (query, queueId, reason) => { this.processCancel(query, queueId, reason); }
+    );
     this.queryHandlers = options.queryHandlers;
     this.streamHandler = options.streamHandler;
     this.cancelHandlers = options.cancelHandlers;
@@ -544,7 +559,7 @@ export class QueryQueue {
     }
   }
 
-  public async cancelQuery(queryKey: QueryKeyHash, queueId: QueueId | null): Promise<boolean> {
+  public async cancelQuery(queryKey: QueryKeyHash, queueId: QueueId | null, reason: CancelReason): Promise<boolean> {
     const queueConnection = await this.queueDriver.createConnection();
 
     try {
@@ -563,7 +578,7 @@ export class QueryQueue {
           addedToQueueTime: query.addedToQueueTime,
         });
 
-        await this.sendCancelMessageFn(query, queueId);
+        await this.sendCancelMessageFn(query, queueId, reason);
       }
 
       return true;
@@ -579,7 +594,7 @@ export class QueryQueue {
 
     for (const query of queries) {
       if (query.requestId && extractRequestUUID(query.requestId) === targetUUID) {
-        await this.cancelQuery(query.queryKey, null);
+        await this.cancelQuery(query.queryKey, null, 'cancelled_by_request_id');
         cancelled.push(query);
       }
     }
@@ -615,7 +630,7 @@ export class QueryQueue {
             addedToQueueTime: queryDef.addedToQueueTime,
           });
 
-          await this.sendCancelMessageFn(queryDef, queueId);
+          await this.sendCancelMessageFn(queryDef, queueId, 'stalled_or_orphaned');
         }
       }));
 
@@ -740,7 +755,7 @@ export class QueryQueue {
       timeInQueue: 0
     });
     let executionResult: QueueExecutionResult;
-    let handler: CancelHandlerFn | undefined;
+    let localCancelHandle: any;
 
     try {
       // TODO handle streams
@@ -748,8 +763,8 @@ export class QueryQueue {
         result: await this.queryTimeout(
           this.queryHandlers[query.queryHandler](
             query.query,
-            async (cancelHandler) => {
-              handler = cancelHandler;
+            async (cancelHandle) => {
+              localCancelHandle = cancelHandle;
             }
           )
         )
@@ -778,14 +793,18 @@ export class QueryQueue {
         error: (e.stack || e).toString()
       });
       if (e instanceof TimeoutError) {
-        if (handler) {
+        if (localCancelHandle) {
           this.logger('Cancelling query due to timeout', {
             queueId,
             queryKey: query.queryKey,
             queuePrefix: this.redisQueuePrefix,
             requestId: query.requestId,
           });
-          await handler(query);
+          await this.processCancel(
+            { ...query, cancelHandler: localCancelHandle },
+            queueId,
+            'execution_timeout_skip_queue'
+          );
         }
       }
     }
@@ -951,7 +970,7 @@ export class QueryQueue {
                   addedToQueueTime: query.addedToQueueTime,
                 });
                 const cancelQuery = { ...query, cancelHandler: localCancelHandler };
-                await this.processCancel(cancelQuery, queueId);
+                await this.processCancel(cancelQuery, queueId, 'queue_item_removed');
               }
             } catch (e: any) {
               this.logger('Error checking for external cancellation', {
@@ -1060,7 +1079,7 @@ export class QueryQueue {
               addedToQueueTime: queryWithCancelHandle.addedToQueueTime,
             });
 
-            await this.sendCancelMessageFn(queryWithCancelHandle, queueId);
+            await this.sendCancelMessageFn(queryWithCancelHandle, queueId, 'execution_timeout');
           }
         }
       } finally {
@@ -1123,7 +1142,7 @@ export class QueryQueue {
   /**
    * Processing cancel query flow.
    */
-  protected async processCancel(query: QueryDef, queueId: QueueId | null) {
+  protected async processCancel(query: QueryDef, queueId: QueueId | null, reason: CancelReason) {
     const { queryHandler } = query;
 
     try {
@@ -1131,7 +1150,8 @@ export class QueryQueue {
         throw new Error(`No cancel handler for ${queryHandler}`);
       }
 
-      await this.cancelHandlers[queryHandler](query);
+      // A sendCancelMessageFn from the config may be written in JS and not pass the reason on
+      await this.cancelHandlers[queryHandler](query, reason || 'unknown_custom_send_cancel_message_fn');
     } catch (e: any) {
       this.logger('Error while cancel', {
         queueId,

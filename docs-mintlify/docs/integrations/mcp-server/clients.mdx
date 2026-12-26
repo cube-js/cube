@@ -210,10 +210,9 @@ before users can connect. An admin gets its details from **Admin → MCP server*
 
 1. On the MCP server page, choose the endpoint for Copilot: turn
    [**Use the centralized endpoint**](/docs/integrations/mcp-server#open-the-mcp-server-page)
-   on for the single endpoint, or off for the region-specific endpoint. Without the switch,
-   **MCP endpoint** shows the region-specific endpoint. Then click
-   **Get OAuth client details**. The values that appear belong to the endpoint that
-   **MCP endpoint** shows.
+   on for the single endpoint, or off for the region-specific endpoint. If the page has no
+   such switch, it uses the region-specific endpoint. Then click
+   **Get OAuth client details**. The details are for the endpoint in **MCP endpoint**.
 
    <Frame>
      <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/mcp-server/copilot-setup-light.png" alt="Microsoft 365 Copilot setup card after Get OAuth client details, with the MCP endpoint, Client ID, masked Client secret, Authorization URL and Token URL" />
@@ -247,13 +246,17 @@ before users can connect. An admin gets its details from **Admin → MCP server*
 Cube allows the Teams callback, `https://teams.microsoft.com/api/platform/v1.0/oAuthRedirect`,
 for this client. The client secret is shared by every Cube account and can't be rotated
 for one account. Access is still granted per user: each user signs in to Cube to
-authorize Copilot. If your deployments are served by
-[more than one endpoint][ref-regions], each endpoint needs its own registration. The
-region-specific endpoint the page shows is the one that serves your
-[default deployment](/docs/integrations/mcp-server#2-configure-deployment-access). To get
-the details for another endpoint, set **Default deployment** to a deployment it serves,
-turn the switch off, and click **Get OAuth client details** again. Then set
-**Default deployment** back, since it decides where every MCP client lands.
+authorize Copilot.
+
+If your deployments are served by [more than one endpoint][ref-regions], each endpoint
+needs its own registration. The region-specific endpoint on the page is the one that
+serves your [default deployment](/docs/integrations/mcp-server#2-configure-deployment-access).
+To register another endpoint:
+
+1. Set **Default deployment** to a deployment that the endpoint serves.
+2. Turn **Use the centralized endpoint** off and click **Get OAuth client details**.
+3. Create a registration with these details in the Teams developer portal, as above.
+4. Set **Default deployment** back. It decides where every MCP client lands.
 
 ## Connect to other MCP clients
 
@@ -292,6 +295,14 @@ whose role has **Manage MCP server and connectors**, to add it under
 The deployment is served by another endpoint than the one this connector signed in on.
 [Add a connector](#connect-to-more-than-one-endpoint) for the endpoint the message names.
 If the connector already uses that endpoint, reconnect it so it signs in there again.
+
+### A ChatGPT Space fails to refresh Cube data
+
+A ChatGPT Space keeps content that refreshes with live data, and it saves the name of each
+Cube tool it calls in lowercase. A Space created while Cube listed its query tool as
+`runQuery` saved the name as `runquery`. Cube doesn't accept that spelling, so the refresh
+fails before the query reaches Cube. Recreate the Space: a new Space saves `run_query`,
+which still matches after ChatGPT lowercases it.
 
 [ref-endpoints]: /docs/integrations/mcp-server#endpoints
 [ref-regions]: /docs/integrations/mcp-server#deployments-in-more-than-one-region

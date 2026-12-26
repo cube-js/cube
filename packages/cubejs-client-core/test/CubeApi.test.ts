@@ -244,6 +244,87 @@ describe('CubeApi Load with a 200 response that is not a load response', () => {
   });
 });
 
+describe('CubeApi with a 200 response whose body cannot be read', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const cubeApi = () => new CubeApi('token', {
+    apiUrl: 'http://localhost:4000/cubejs-api/v1',
+  });
+
+  const calls: [string, () => Promise<any>][] = [
+    ['cubeSql', () => cubeApi().cubeSql('SELECT id FROM orders')],
+    ['load', () => cubeApi().load({ measures: ['Orders.count'] })],
+  ];
+
+  // Chrome's `text()` for a body over its string length limit
+  test.each(calls)('%s reports an empty body as empty or too large', async (_name, call) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 200 }));
+
+    const error = await call().catch((e) => e);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.message).toContain('empty or too large to read');
+    expect(error.status).toBe(200);
+  });
+
+  test.each(calls)('%s reports a body over the string length limit of Node.js the same way', async (_name, call) => {
+    const response = new Response('', { status: 200 });
+    vi.spyOn(response, 'text').mockRejectedValue(
+      Object.assign(new Error('Cannot create a string longer than 0x1fffffe8 characters'), { code: 'ERR_STRING_TOO_LONG' })
+    );
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+
+    const error = await call().catch((e) => e);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.message).toContain('empty or too large to read');
+  });
+
+  test.each(calls)('%s reports why reading the body failed', async (_name, call) => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(
+      new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"schema":[]}\n'));
+          controller.error(new TypeError('network connection lost'));
+        }
+      }),
+      { status: 200 }
+    ));
+
+    const error = await call().catch((e) => e);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.message).toBe('Failed to read the response: network connection lost');
+    expect(error.status).toBe(200);
+  });
+
+  test.each([
+    ['TimeoutError', 'timeout'],
+    ['AbortError', 'aborted'],
+  ])('a %s while the body loads reads as "%s"', async (name, message) => {
+    const response = new Response('', { status: 200 });
+    vi.spyOn(response, 'text').mockRejectedValue(new DOMException('signal fired', name));
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
+
+    const error = await cubeApi().cubeSql('SELECT id FROM orders').catch((e) => e);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.message).toBe(message);
+  });
+
+  test('an empty body with an error status keeps the status', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response('', { status: 500 }));
+
+    const error = await cubeApi().cubeSql('SELECT id FROM orders').catch((e) => e);
+
+    expect(error).toBeInstanceOf(RequestError);
+    expect(error.message).toBe('');
+    expect(error.status).toBe(500);
+  });
+});
+
 describe('CubeApi with Abort Signal', () => {
   afterEach(() => {
     vi.clearAllMocks();

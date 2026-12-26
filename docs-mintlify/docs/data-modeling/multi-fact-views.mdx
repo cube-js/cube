@@ -29,14 +29,22 @@ joins the aggregated results on the common dimensions.
 
 ## Prerequisites
 
+Multi-fact queries need Tesseract, the default SQL planner in Cube v1.7.0 and
+later. So does any query that uses a [shared view
+dimension](#one-fact-in-several-roles). With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, these
+queries fail, with one exception for default filters (see
+[Limitations](#limitations)).
+
 [Count one fact in several roles](#one-fact-in-several-roles) and [Combine
 facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
-shared view dimensions. They need Cube v1.8.39 or later and Tesseract, the
-default SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
-set to `false`, a query that uses a shared view dimension fails. A query that
-uses one only through a [default filter][ref-default-filters] runs without that
-filter instead (see [Limitations](#limitations)). A default filter on a shared
-view dimension needs Cube v1.8.45 or later.
+shared view dimensions, which need Cube v1.8.39 or later. Two uses of them need
+Cube v1.8.45 or later:
+
+- a remap to one member along each fact's own join, such as
+  `orders.customers.name` and `returns.customers.name`;
+- a [default filter](#filter-every-query-by-default) on a shared view
+  dimension.
 
 ## Define the cubes {#how-to-model-it}
 
@@ -206,10 +214,12 @@ join path to every dimension the query groups or filters by.
 
 ## Create the view
 
-The view includes both facts and the common dimension cubes. Include the
-dimension cubes at root-level join paths (`customers`, not `orders.customers`),
-so that their dimensions are common to both facts. Set `prefix` on the facts,
-because both have a `count` measure:
+The view includes both facts and the common dimension cubes. No parameter
+turns multi-fact querying on: Cube runs a query as a multi-fact query whenever
+its measures come from facts that don't join each other. Include the dimension
+cubes at root-level join paths (`customers`, not `orders.customers`), so that
+their dimensions are common to both facts. Set `prefix` on the facts, because
+both have a `count` measure:
 
 <CodeGroup>
 
@@ -263,19 +273,15 @@ view(`customer_overview`, {
 
 </CodeGroup>
 
-Without `prefix`, the view fails to compile. If you include `customers` as
-`orders.customers` instead, its dimensions can only be reached through
-`orders`, and a query that groups returns by `name` fails with `Can't find join
-path to join …`.
+Without `prefix`, the two `count` measures collide and the view fails to
+compile. If you include `customers` as `orders.customers` instead, its
+dimensions can only be reached through `orders`, and a query that groups
+returns by `name` fails with `Can't find join path to join …`.
 
-## How Cube runs a multi-fact query {#what-cube-does-under-the-hood}
+## Query the view {#what-cube-does-under-the-hood}
 
-When a query's measures come from facts that don't join to each other, Cube
-runs it as a multi-fact query. A query with the measures of one fact only, such
-as `orders_count` by `city`, is a regular query.
-
-For example, this query asks for the measures of both facts by customer and
-month, in the [REST (JSON) API][ref-rest-api] or the [SQL API][ref-sql-api]:
+This query asks for orders and returns by customer and month, in the [REST
+(JSON) API][ref-rest-api] or the [SQL API][ref-sql-api]:
 
 <Tabs>
 <Tab title="REST (JSON) API">
@@ -353,8 +359,9 @@ A dimension or [segment][ref-segments] that belongs to one fact, such as
 the REST (JSON) API, as a `WHERE` condition in the SQL API, or as a grouping.
 The other facts have no join path to it, so the query fails with `Can't find
 join path to join …`. The same member works in a query with measures of that
-fact only. To group or filter each fact by a dimension of its own, map a
-[shared view dimension](#facts-with-dimensions-of-their-own) to it.
+fact only. If every fact has its own version of the dimension, such as its own
+`status`, map a [shared view dimension](#facts-with-dimensions-of-their-own) to
+each.
 
 To narrow down one fact in a multi-fact query, add the condition to the
 measure's own [`filters`][ref-measure-filters], and include the measure in the
@@ -392,6 +399,57 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+## Filter every query by default
+
+To show only one year of orders and returns unless a query picks its own dates,
+add a [default filter][ref-default-filters] on `date` to the view, and list
+`date` in its `unless`. It applies to both facts, in each fact's subquery. A
+default filter on a shared view dimension, rather than on a dimension the view
+includes like `date` here, needs Cube v1.8.45 or later.
+
+<CodeGroup>
+
+```yaml title="YAML"
+views:
+  - name: customer_overview
+    # ...
+
+    default_filters:
+      - member: date
+        operator: inDateRange
+        values:
+          - "2025-01-01"
+          - "2025-12-31"
+        unless:
+          - date
+```
+
+```javascript title="JavaScript"
+view(`customer_overview`, {
+  // ...
+
+  default_filters: [
+    {
+      member: `date`,
+      operator: `inDateRange`,
+      values: [`2025-01-01`, `2025-12-31`],
+      unless: [`date`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+A query with a date range or a filter on `date` gets its own dates instead.
+Grouping by `date` doesn't release the default filter.
+
+A default filter on a [shared view dimension](#one-fact-in-several-roles)
+applies to each `cubes` entry through its remap. The
+[limitations](#limitations) of shared view dimensions then apply to every query
+that doesn't release the filter: for example, a `multi_stage` view measure
+fails, even if the query doesn't name the dimension.
 
 ## Combine facts in one measure {#combining-facts-in-one-measure}
 
@@ -464,19 +522,8 @@ view(`customer_overview`, {
 
 </CodeGroup>
 
-Cube aggregates each fact in its own subquery, joins the results, and then
-divides once per row of the joined result. The view measure needs no
-`multi_stage`:
-
-```text
--- one aggregating subquery per fact, at the query's grain
-SUM(returns.refund_amount)  GROUP BY name
-SUM(orders.amount)          GROUP BY name
--- after the two are joined on name
-total_refund / NULLIF(total_amount, 0)
-```
-
-You can query `refund_rate` on its own or next to its parts, grouped by any of
+Cube divides once per row of the joined result, so the view measure needs no
+`multi_stage`. You can query `refund_rate` on its own or next to its parts, grouped by any of
 the common dimensions.
 
 One of the fact cubes can own the measure instead, by referencing the other
@@ -559,9 +606,10 @@ The query by `name` then works. All ad spend is in one row whose `name` is
 
 A fact often has more than one date. For example, a support ticket is opened on
 one day and resolved on another. Two [join aliases][ref-join-alias] to the
-`dates` cube put both dates in the data model, but a view dimension is a single
-member. Grouping by the open date counts the resolved tickets by the day they
-were opened, too.
+`dates` cube put both dates in the data model. A view can include both
+`opened_on.date` and `resolved_on.date`, but a query that groups by the open
+date counts every ticket by the day it was opened. It can't also count the
+tickets resolved on each day.
 
 To count the tickets opened and the tickets resolved per day in one query,
 declare a _shared view dimension_ on the view: a dimension with [`shared:
@@ -677,10 +725,15 @@ view(`support`, {
 
 </CodeGroup>
 
-The view exposes `date`, `opened_count` and `resolved_count`. Each measure reads
-`date` through the remap of its own `cubes` entry: `opened_count` by the open date and
-`resolved_count` by the resolve date. Cube aggregates each role in its own
-subquery and joins the subqueries on `date`:
+The view exposes `date`, `opened_count` and `resolved_count`. The `alias` of a
+`cubes` entry, such as `opened`, isn't the join alias, such as `opened_on`:
+with `prefix`, it names the entry's measures, so `count` becomes
+`opened_count`. The shared view dimension `date` declares no `type`: it takes
+`time` from the dimensions it's remapped to.
+
+Each measure reads `date` through the remap of its own `cubes` entry:
+`opened_count` by the open date and `resolved_count` by the resolve date. Cube
+aggregates each role in its own subquery and joins the subqueries on `date`:
 
 ```mermaid actions={false}
 flowchart LR
@@ -722,20 +775,21 @@ This query counts both by day:
 | 2025-01-03 | 2 | 2 |
 | 2025-01-05 | NULL | 1 |
 
-A filter on `date` applies to each role through its own remap, so `date` equal
-to `2025-01-02` counts the tickets opened that day and the tickets resolved
-that day. A [default filter][ref-default-filters] of the view on `date`, such
-as the year 2025, applies to each role the same way. Every query then counts
-the tickets opened and the tickets resolved in that year, unless the query
-filters on a member that the default filter lists in `unless`.
+The rest of the view works per role too:
 
-A [view measure][ref-view-measures] can combine the roles, such as
-`{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`. Each role can be
-served by its own [pre-aggregation][ref-pre-aggregations]: a rollup of
-`tickets` by `opened_on.date` serves `opened_count`, and a rollup by
-`resolved_on.date` serves `resolved_count`. See
-[Limitations](#limitations) for queries that shared view dimensions don't
-support.
+- **Filters and access policies.** A filter, a [default
+  filter](#filter-every-query-by-default) or a row filter of a view [access
+  policy][ref-access-policies] on `date` applies to each role through its own
+  remap. So `date` equal to `2025-01-02` counts
+  the tickets opened that day and the tickets resolved that day.
+- **View measures.** A [view measure][ref-view-measures] can combine the
+  roles, such as `{CUBE.resolved_count} / NULLIF({CUBE.opened_count}, 0)`.
+- **Pre-aggregations.** Each role can be served by its own
+  [pre-aggregation][ref-pre-aggregations]: a rollup of `tickets` by
+  `opened_on.date` serves `opened_count`, and a rollup by `resolved_on.date`
+  serves `resolved_count`.
+
+Some queries with shared view dimensions fail; see [Limitations](#limitations).
 
 ## Combine facts without a common dimension cube {#facts-with-dimensions-of-their-own}
 
@@ -834,160 +888,61 @@ dimension can't include a dimension cube, such as `customers`, as a `cubes`
 entry of its own. To keep a dimension of such a cube in the view, make it a
 shared view dimension too, and remap it through each fact's join. In the
 `orders` and `returns` model, that's `name: orders.customers.name` in the
-`orders` entry and `name: returns.customers.name` in the `returns` entry.
+`orders` entry and `name: returns.customers.name` in the `returns` entry. Such
+a remap needs Cube v1.8.45 or later.
 
 ## Join views in the SQL API {#joining-views-in-the-sql-api}
 
-In the SQL API, you can get a multi-fact query without a
-multi-fact view: join two or more views on a common dimension, and group
-by it. This is useful when each fact already has its own view.
-
-Cube merges the views into one multi-fact query when:
-
-- each view includes the cube of the common dimension at a root-level join
-  path, such as `customers`, not `orders.customers`;
-- every column in the join condition is a dimension, and both sides of each
-  equality resolve to the same cube member;
-- the query groups by exactly the join key, no more and no fewer dimensions.
-
-Otherwise, the query fails. If a view includes the dimension through its fact,
-the error is `Can't find join path to join …`; in the other cases, it's `Can't
-detect Cube query`.
-
-These two views include `customers` and `dates` at root-level join paths:
-
-<CodeGroup>
-
-```yaml title="YAML"
-views:
-  - name: orders_view
-    cubes:
-      - join_path: orders
-        includes:
-          - count
-          - total_amount
-      - join_path: customers
-        includes:
-          - name
-          - city
-      - join_path: dates
-        includes:
-          - date
-
-  - name: returns_view
-    cubes:
-      - join_path: returns
-        includes:
-          - count
-          - total_refund
-      - join_path: customers
-        includes:
-          - name
-          - city
-      - join_path: dates
-        includes:
-          - date
-```
-
-```javascript title="JavaScript"
-view(`orders_view`, {
-  cubes: [
-    { join_path: orders, includes: [`count`, `total_amount`] },
-    { join_path: customers, includes: [`name`, `city`] },
-    { join_path: dates, includes: [`date`] }
-  ]
-})
-
-view(`returns_view`, {
-  cubes: [
-    { join_path: returns, includes: [`count`, `total_refund`] },
-    { join_path: customers, includes: [`name`, `city`] },
-    { join_path: dates, includes: [`date`] }
-  ]
-})
-```
-
-</CodeGroup>
-
-Joining the views on `name` and grouping by it runs the same multi-fact query
-as a multi-fact view would:
-
-```sql
-SELECT
-  o.name,
-  MEASURE(o.total_amount),
-  MEASURE(r.total_refund)
-FROM orders_view o
-FULL JOIN returns_view r ON r.name = o.name
-GROUP BY 1
-```
-
-To add a third view, chain another join on the same key, such as `FULL JOIN
-payments_view p ON p.name = o.name`. A join key can also have several
-dimensions, such as `ON r.name = o.name AND r.city = o.city` with `GROUP BY` on
-both.
-
-To join on a time dimension, truncate both sides to the granularity you group
-by:
-
-```sql
-SELECT
-  DATE_TRUNC('day', o.date),
-  MEASURE(o.total_amount),
-  MEASURE(r.total_refund)
-FROM orders_view o
-FULL JOIN returns_view r ON DATE_TRUNC('day', r.date) = DATE_TRUNC('day', o.date)
-GROUP BY 1
-```
-
-A query fails if it joins on `DATE_TRUNC('month', …)` and groups by
-`DATE_TRUNC('day', …)`, or joins on the raw time column.
-
-A `WHERE` condition, and a condition in the `ON` clause next to the join key,
-become filters of the merged query. The rules of [filtering a multi-fact
-query](#filters-and-segments) apply to them, so they can use only common
-dimensions.
+In the SQL API, you can get a multi-fact query without a multi-fact view: join
+two or more views on a common dimension and group by it. This is useful when
+each fact already has its own view. For the conditions and examples, see
+[joining views on a common dimension][ref-sql-api-joins].
 
 ## Troubleshooting
 
 ### `Can't find join path to join …`
 
 A multi-fact query fails with this error when one of the facts has no join path
-to a member the query uses. Check that the query doesn't use:
+to a member the query uses. The causes, each with its fix:
 
-- a dimension, filter or segment of one fact (see [Filter a multi-fact
-  query](#filters-and-segments));
-- a dimension whose cube is included under a fact, such as `orders.customers`
-  (see [Create the view](#create-the-view));
-- a dimension whose cube one of the facts doesn't join (see [Group by a
-  dimension that one fact lacks](#facts-that-dont-share-all-dimensions));
-- a fact cube's measure that references another fact without `multi_stage`
-  (see [Combine facts in one measure](#combining-facts-in-one-measure)).
-
-### `Can't detect Cube query`
-
-A SQL API query that joins views fails with this error when Cube can't merge
-the views into one multi-fact query. Check the conditions in [Join views in the
-SQL API](#joining-views-in-the-sql-api): the join is on dimensions that resolve
-to the same cube member, and the query groups by exactly the join key.
+- **A dimension, filter or segment of one fact,** such as `orders.status`. Put
+  the condition in a [measure's `filters`](#filters-and-segments). If every
+  fact has its own version of the dimension, map a [shared view
+  dimension](#facts-with-dimensions-of-their-own) to each.
+- **A dimension whose cube is included under a fact,** such as
+  `orders.customers`. Include the cube at a root-level join path, such as
+  `customers` (see [Create the view](#create-the-view)).
+- **A dimension whose cube one of the facts doesn't join.** Give that fact a
+  join that matches no row (see [Group by a dimension that one fact
+  lacks](#facts-that-dont-share-all-dimensions)).
+- **A fact cube's measure that references another fact.** Mark it
+  `multi_stage`, or define it on the view (see [Combine facts in one
+  measure](#combining-facts-in-one-measure)).
+- **In the SQL API, a join of views where one view includes the common
+  dimension's cube under a fact.** Include the cube at a root-level join path
+  in each view (see [joining views on a common
+  dimension][ref-sql-api-joins]).
+- **Tesseract is off.** Unset
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
 
 ## Limitations
 
 A query uses a shared view dimension when it groups, filters or orders by it,
-or by a view dimension or segment built on it. It also uses it when the
-dimension, or a view dimension built on it, has either of these filters:
+or by a view dimension or segment built on it. It also uses one when either of
+these filters is on the shared view dimension, or on a view dimension built on
+it:
 
-- a default filter of the view that the query doesn't
-  [release](/reference/data-modeling/view#unless); or
+- a default filter that the query doesn't
+  [release][ref-default-filters-unless];
 - a row filter that an access policy of the view applies to the user.
 
 Multi-fact queries have these limitations:
 
 - A `multi_stage` view measure fails in any query that uses a shared view
   dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
-  `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
-  one role, define it on the cube and add it to the `includes` of that role's
-  `cubes` entry.
+  `multi_stage`, for example for `time_shift`, `grain` or the `rank` type, and
+  reads the measures of one `cubes` entry, define it on that entry's cube and
+  add it to the entry's `includes`.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
   fails when its measures come from `cubes` entries with different
   `dimension_remap` values for it, such as `orders.dates.date` and
@@ -995,33 +950,23 @@ Multi-fact queries have these limitations:
 - A query that uses a shared view dimension fails when a remap reaches a
   cube with [access policies][ref-access-policies] and none of them applies to
   the user, or one of them masks members for the user.
-- A query that uses a shared view dimension fails when a policy filters the
-  user's rows on a cube that a remap reaches through a join or join alias,
-  such as `dates` through `opened_on`. A row filter on the entry's own cube
-  works. A row filter of the view's own policy on a shared view dimension also
-  works, and it applies to each entry through its remap.
+- A query that uses a shared view dimension fails when an access policy of a
+  cube that a remap reaches through a join or join alias, such as `dates`
+  through `opened_on`, filters the user's rows. A row filter in a policy of the
+  entry's own cube, or of the view, works.
 - With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`,
-  default filters aren't applied. A query that uses a shared view dimension
-  only through a default filter runs without that filter. It still fails if a
-  remap reaches a cube whose access policies make it fail, as described in the
-  two items above on remaps to cubes with access policies.
-- A query with a shared view dimension and no measure fails unless it groups,
-  filters or orders by a dimension included from a `cubes` entry. A view
-  dimension or segment built on such dimensions counts too. A segment included
-  from a `cubes` entry doesn't. To fix it, add a measure or a dimension
-  included from a `cubes` entry. The query also fails when those dimensions
-  come from entries with different `dimension_remap` values for the shared
-  view dimension, such as `orders.dates.date` and `returns.dates.date`, even
-  though both reach `dates.date`.
-- In the SQL API, the join type of merged views doesn't limit the keys to
-  those of one view. `INNER`, `LEFT` and `RIGHT` joins return the rows of a
-  `FULL JOIN`, except the rows whose join key is `NULL`, which they drop from
-  every view. To keep only some keys, aggregate each view in its own common
-  table expression and join those, as shown in [joins in the SQL
-  API][ref-sql-api-cte].
-- In the SQL API, a `LEFT JOIN` of views fails with `Unsupported expressions in
-  Left JOIN` if its `ON` clause has a condition on the left view, such as `AND
-  o.city = 'New York'`. Put the condition in `WHERE` instead.
+  default filters aren't applied. A query for the measures of one fact that uses
+  a shared view dimension only through a default filter runs without that
+  filter. It still fails in the access-policy cases above.
+- A query with a shared view dimension and no measure needs a dimension
+  included from a `cubes` entry to pick the remap. The query must group, filter
+  or order by that dimension, or by a view dimension or segment built on it. A
+  segment included from a `cubes` entry doesn't pick the remap. Add a measure
+  or such a dimension, and take all such dimensions from entries with the same
+  `dimension_remap` value.
+- A `time` shared view dimension doesn't carry over granularities defined with
+  `sql`, such as those of a [calendar cube][ref-calendar-cubes]. A query by
+  such a granularity, such as `month`, gets the default one, with no error.
 
 [ref-segments]: /reference/data-modeling/segments
 [ref-measure-filters]: /reference/data-modeling/measures#filters
@@ -1031,7 +976,7 @@ Multi-fact queries have these limitations:
 [ref-recipe-reuse-view-measures]: /recipes/data-modeling/reusing-view-measures
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api
-[ref-sql-api-cte]: /reference/core-data-apis/sql-api/joins#multi-fact-queries-across-views
+[ref-sql-api-joins]: /reference/core-data-apis/sql-api/joins#joining-views-on-a-shared-dimension
 [ref-join-alias]: /reference/data-modeling/joins#alias
 [ref-view-shared]: /reference/data-modeling/view#shared
 [ref-view-dimension-remap]: /reference/data-modeling/view#dimension_remap
@@ -1039,4 +984,6 @@ Multi-fact queries have these limitations:
 [ref-ungrouped-query]: /reference/core-data-apis/queries#ungrouped-query
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-default-filters]: /reference/data-modeling/view#default_filters
+[ref-default-filters-unless]: /reference/data-modeling/view#unless
+[ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-env-tesseract]: /reference/configuration/environment-variables#cubejs_tesseract_sql_planner

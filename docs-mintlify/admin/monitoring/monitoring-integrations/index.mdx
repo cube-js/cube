@@ -50,13 +50,13 @@ flowchart LR
 
 ## Prerequisites
 
-- A deployment of the Dedicated or Multi-cluster [type][ref-deployment-types].
-  Monitoring integrations aren't available on Shared deployments; to use them,
+- A deployment of the Cluster or Multi-cluster [type][ref-deployment-types].
+  Monitoring integrations aren't available on Single-instance deployments; to use them,
   [switch the deployment][ref-switch-deployment-type] to another type.
 - On some accounts, monitoring integrations work only on deployments that run on
   [single-tenant infrastructure][ref-infrastructure]. On other deployments, the
   **Monitoring integrations** page shows _This feature is available only for
-  deployments with dedicated infrastructure_; see
+  deployments with single-tenant infrastructure_; see
   [Troubleshooting](#dedicated-infrastructure-only).
 
 ## Guides
@@ -105,10 +105,10 @@ Export**. Turn it on and click **Apply** to strip filter values from exported
 queries. See [Query
 History export](#query-history-export). If chat history export is activated for
 your account, the card also shows **Export chat history**, which sends AI chats
-to your sinks, and then **Redact personal information in exported chats**, which
-keeps personal information out of them. See [Chat history
-export](#chat-history-export) and [Redact personal
-information](#redact-personal-information).
+to your sinks. See [Chat history export](#chat-history-export). To keep personal
+information out of exported chats, turn on redaction in **Settings →
+Configuration**, as [Redact personal information](#redact-personal-information)
+describes.
 
 Vector stops while the deployment is
 [auto-suspended][ref-autosuspend], so nothing is exported during that time.
@@ -159,8 +159,8 @@ whose names start with `CUBE_CLOUD_MONITORING_`. A reference to a variable that
 isn't set resolves to an empty string.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 ### Credentials files
@@ -213,8 +213,8 @@ export sends before you point it at your tool. To read them, open the
 **Resources & logs**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2679c039-3516-4f96-a633-e51a7e2585cd/-/format/auto/-/quality/smart/status-page-light.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/995dbaf7-d055-4fcc-9efd-b4e18163811d/-/format/auto/-/quality/smart/status-page-dark.png" alt="Status page of a deployment with the Integrations, Resources & logs, and Activity log sections" />
 </Frame>
 
 ## Export logs
@@ -379,10 +379,11 @@ Metrics are exported with the following Prometheus labels:
 | `pod_name` | `cube_cpu_usage_ratio`, `cube_memory_usage_ratio` | Name of the pod that the measurement was taken on. |
 | `deployment_id` | `cube_requests_*` | Identifier of the [deployment][ref-deployments]. |
 | `api_type` | `cube_requests_*` | Type of [data API][ref-apis] that served the requests (`rest`, `sql`, etc.), the same values as in [Query History][ref-query-history]. `unknown` if the API type is not known. |
-| `request_source` | `cube_requests_*` | Source of the requests: `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer` (AI features), matching the **Source** filter in [Query History][ref-query-history]. `other` for any other source, `unknown` if the requests carry no source (both are shown as **Other** in Query History). |
+| `request_source` | `cube_requests_*` | Source of the requests: `workbook`, `explore`, `dashboard`, `cube`, `sql-runner`, `playground`, `embedding`, `cube-excel-addin`, `cube-sheets-addon`, or `ai-engineer`. See [what each source covers](/admin/monitoring/query-history#filtering). `other` for any other source, `unknown` if the requests carry no source (the **Source** filter counts both as **Other**). |
 
 Request metrics are reported for each combination of `api_type` and
-`request_source`, so you can break down request counts and latency by data API:
+`request_source`, so you can break down request counts and latency by data API
+and by source:
 
 ```text
 cube_requests_total{deployment_id="12345",api_type="rest",request_source="unknown"} 42
@@ -453,7 +454,9 @@ authentication:
 
 To choose your own user and password, set the
 `CUBE_CLOUD_MONITORING_METRICS_USER` and `CUBE_CLOUD_MONITORING_METRICS_PASSWORD`
-environment variables.
+environment variables. If you [mark either one **Secret**][ref-secret-variables],
+the **Metrics export** card doesn't show its value, so save it for your scraper
+first.
 
 ## Query History export
 
@@ -519,7 +522,7 @@ Records include the following fields:
 | `api_type` | Type of [data API][ref-apis] used: `rest`, `sql`, etc. |
 | `api_query` | Query executed by the API, as a string. |
 | `security_context` | [Security context][ref-security-context] of the request, as a string. |
-| `request_source` | Source of the request, as in the `request_source` [metric label](#labels-on-exported-metrics). |
+| `request_source` | [Source of the request](/admin/monitoring/query-history#filtering), or your own value if your token sets one. Empty if the request carries no source. |
 | `status` | Status of the request: `success` or `error`. |
 | `error_message` | Error message, if any. |
 | `start_time_unix_ms` | Start time of the execution, Unix timestamp in milliseconds. |
@@ -567,6 +570,9 @@ To set up chat history export:
    Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
    export](#query-history-export), turn on **Export chat history**, and click
    **Apply**. Without both settings, no chat records reach any sink.
+
+   {/* TODO: screenshot — Configuration card on the Monitoring integrations page with the Monitoring Integrations Tier set to Medium and Export chat history turned on */}
+
 2. Add the `chat-history` input to a sink. A sink without `inputs` doesn't
    export chat history.
 
@@ -609,7 +615,7 @@ A turn record also includes:
 | --- | --- |
 | `messageId` | Identifier of the user message that opened the turn. |
 | `source` | Where the chat was started: `web`, `api`, `mcp`, `slack`, `scheduled`, or `null` if not known. |
-| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for embedded users), and `externalId` for embedded users. |
+| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for people who chat through embedded Cube or the Chat API without being Cube users), and `externalId` for `external` users. |
 | `agentId` | Identifier of the agent, `null` for the Auto agent. |
 | `startedAt` | When the user sent the prompt, ISO 8601. |
 | `endedAt` | When the agent last wrote to the turn, ISO 8601. |
@@ -658,10 +664,26 @@ other turns and for feedback records.
 ### Redact personal information
 
 Turn on redaction to keep names, email addresses, phone numbers and other
-personal information that users type or the agent returns out of your sinks.
-Cube redacts only the exported copy: the chats in Cube stay unchanged.
+personal information out of:
 
-With **Export chat history** on, turn on **Redact personal information in
+- the chats that Cube exports to your sinks;
+- the chats you read through the [Chat History API][ref-chat-history-api-redaction];
+- the transcripts of automation runs, whether you read them through the [Platform
+  API][ref-api-run-transcript] or the [MCP server][ref-read-a-run], or an agent
+  in Cube reads them for you. Only the transcript is redacted. The run's result,
+  which holds the same final answer, and its details, such as its instructions,
+  aren't redacted.
+
+The chats in Cube stay unchanged.
+
+Redaction is available once [chat history export](#chat-history-export), which
+is in preview, is activated for your account. The plan requirement and the
+[prerequisites](#prerequisites) of monitoring integrations don't apply to it:
+you can use it on any plan, in a deployment of any type, on any infrastructure,
+without Vector or **Export chat history**.
+
+Go to **Settings → Configuration** in your deployment. In the [**Configuration
+flags**][ref-config-flags] section, turn on **Redact personal information in
 exported chats**, choose a **Redaction model**, and click **Apply**. The default
 model is **Claude Haiku 5.5**. You can also choose **GPT-6 Luna**, **Claude
 Sonnet 5.5** or **Claude Opus 5**. Cube hosts all of them. When you turn
@@ -669,10 +691,28 @@ redaction on or off or change the redaction model, a turn that is running when
 you click **Apply** isn't exported, so that no turn goes out under redaction
 settings other than the ones it started with.
 
+<Note>
+
+**Redact personal information in exported chats** and **Redaction model** used to
+be in **Settings → Monitoring integrations**.
+
+</Note>
+
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26e85f8a-5e39-4a3c-a1ab-6a176402ab68/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8db0d09d-bd68-4bde-acb1-0ef31e0eeb91/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration card with Export chat history and Redact personal information in exported chats turned on, and the Redaction model picker set to Claude Haiku 5.5" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/01dea84b-6d99-4a7f-a134-11adedc987e3/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ced3a74e-7116-4773-918e-d800649fcfe7/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
 </Frame>
+
+The rules below describe exported records. The Chat History API and run
+transcripts redact text and SQL the same way. For a turn that Cube can't redact,
+both can return `null` where an exported record has `[REDACTED]`. They also leave
+out more:
+
+- The Chat History API withholds some fields and refuses some filters. See [Read
+  chats with redaction on][ref-chat-history-api-redaction].
+- A run transcript leaves out the agent's messages other than the final answer,
+  and the arguments and errors of tools that don't run queries. See [Read a
+  run][ref-read-a-run].
 
 Redacted records have the same fields as other records, and no field marks them
 as redacted. Cube changes their values as follows, and replaces more in the
@@ -694,7 +734,8 @@ WHERE users.email = 'ann@example.com'
 GROUP BY 1 LIMIT 100
 ```
 
-as follows. Cube adds the quotes around cube names itself:
+as follows. Cube adds the quotes around cube names itself, and removes any
+comments from the query:
 
 ```sql
 SELECT "users".city, MEASURE("orders".count) FROM "orders" WHERE "users".email = '[REDACTED]' GROUP BY '[REDACTED]' LIMIT '[REDACTED]'
@@ -704,8 +745,7 @@ So you can still see which members a query filters on, but not the values. Cube
 can't rewrite the SQL safely, and exports `[REDACTED]` in place of all of it,
 when the agent's SQL:
 
-- quotes a name with `"` or a backtick, as in `"users"."email"`;
-- contains a comment;
+- quotes a name with `"` or a backtick, as in `"users"."email"`, or
 - is anything but a single `SELECT`.
 
 Detection is best effort, and the model can miss personal information. When
@@ -719,8 +759,15 @@ user's turns, including the turns of users who can see its values. If a query
 in the turn or in an earlier turn of its chat reads a masked member or selects
 `*`, every `sql` in the turn is `[REDACTED]`. In the turn's prompt, answer,
 query titles and errors, Cube replaces every value from that query's results
-and every number. A query whose columns Cube can't match to members, for
-example because of an alias, counts as reading a masked member.
+and every number.
+
+Cube looks for the masked member's name, without the cube name and as a whole
+word, in the query's SQL and in its result columns. An alias therefore doesn't
+hide a masked member. `runSql` queries are checked the same way, by the names of
+the columns they use. If `users.email` is masked, a query that selects an `email`
+column from a data source counts as reading it. A query that selects the same
+data from a column named `contact_email` doesn't, and Cube redacts it only by the
+rules for other queries.
 
 **Approved models.** When **Admin → Models** is set to [**Approved
 only**](/admin/ai#restricting-models), the redaction model must be approved
@@ -728,7 +775,10 @@ too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
 and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
 in **Redaction model**, and you can't apply the settings with it. If the model
 you chose loses its approval later, Cube exports every turn as it does when
-detection fails, until you choose an approved one.
+detection fails, until you choose an approved one. The Chat History API returns
+every turn as it does [when Cube can't redact
+it][ref-chat-history-api-redaction]. A run transcript has `[REDACTED]` in place
+of the task and the final answer, and no SQL or errors.
 
 ## Pre-aggregation builds export
 
@@ -808,7 +858,7 @@ Cube checks `vector.toml` during each build and fails the build when the file:
 
 The build log names the problem. Fix the file and commit it again.
 
-### `This feature is available only for deployments with dedicated infrastructure` {#dedicated-infrastructure-only}
+### `This feature is available only for deployments with single-tenant infrastructure` {#dedicated-infrastructure-only}
 
 The **Monitoring integrations** page shows this message when your account can use
 monitoring integrations only on [single-tenant infrastructure][ref-infrastructure].
@@ -872,6 +922,7 @@ Check the following:
 [ref-infrastructure]: /admin/deployment/infrastructure
 [ref-status]: /admin/deployment#deployment-status
 [ref-env-log-level]: /reference/configuration/environment-variables#cubejs_log_level
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
 [ref-env-log-redaction]: /reference/configuration/environment-variables#cubejs_log_redaction
 [ref-preagg-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up
 [ref-query-history]: /admin/monitoring/query-history
@@ -885,6 +936,10 @@ Check the following:
 [ref-limits-export]: /admin/deployment/limits#data-exported-via-monitoring-integrations
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
+[ref-chat-history-api-redaction]: /admin/monitoring/chats-history#read-chats-with-redaction-on
+[ref-api-run-transcript]: /api-reference/automations/read-an-automation-runs-transcript
+[ref-read-a-run]: /docs/integrations/mcp-server/tools#read-a-run
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-evals]: /admin/ai/evals
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs

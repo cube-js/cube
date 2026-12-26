@@ -1,5 +1,5 @@
 use crate::config::processing_loop::ProcessingLoop;
-use crate::sql::{InlineTables, SqlQueryContext, SqlService};
+use crate::sql::{InlineTables, SqlDialect, SqlQueryContext, SqlService};
 use crate::table::TableValue;
 use crate::util::time_span::warn_long;
 use crate::{app_metrics, metastore, CubeError};
@@ -65,6 +65,7 @@ impl<W: io::Write + Send> AsyncMysqlShim<W> for Backend {
                     trace_obj: None,
                     process_id: None,
                     parameters: None,
+                    dialect: SqlDialect::Legacy,
                 },
                 query,
             )

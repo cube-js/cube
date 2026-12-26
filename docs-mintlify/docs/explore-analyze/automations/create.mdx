@@ -1,6 +1,6 @@
 ---
 title: Create an automation
-description: Set up an automation from a template, with the agent, or from your own instructions, and choose when it runs.
+description: Set up an automation from a template, with the agent, or from your own instructions, choose when it runs, and limit what it can do.
 ---
 
 Open **Automations** in your deployment and select **New automation**. When
@@ -21,6 +21,10 @@ Every way ends on the same form. Review it and select **Create automation**.
 Unless you turn off **On after creating**, the automation starts running on
 its trigger right away.
 
+Through the API, [create an automation](/api-reference/automations/create-an-automation),
+from scratch or from one of the
+[templates](/api-reference/automations/list-automation-templates).
+
 ## Start from a template
 
 Templates are grouped in tabs: **Featured**, **Data model**, and **Alerts and
@@ -36,6 +40,11 @@ instructions. **Next required** takes you to the next empty one.
 | **Speed up slow queries** | Every night, proposes pre-aggregations for the past day's slowest queries. |
 | **Fill missing descriptions** | Every week, describes the most-used cubes, views and members that have no description. |
 | **Clean up the data model** | Every week, proposes removing unused cubes, members and dead code. |
+
+By email, **Deliver a dashboard** sends each recipient one message. If you pick
+a PDF and a PNG image, both files are attached to it. The email says whether
+someone started the run, with **Run now** or through the API, or it ran on its
+own, so you can tell a test run from a scheduled one.
 
 Data model templates propose their changes in a
 [change request](/docs/explore-analyze/automations/review-changes), so nothing
@@ -73,7 +82,7 @@ browser's time zone, which you can change.
 
 | Trigger | When to use it |
 | --- | --- |
-| **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). |
+| **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). Viewers can't start runs (see [Access to automations](/docs/explore-analyze/automations#access-to-automations)). |
 | **Schedule** | Run at a recurring time: **Repeat on an interval**, or a **Cron expression**. |
 | **Webhook is received** | Start a run when another system sends an HTTP request to Cube. See [Connect a webhook](#connect-a-webhook). |
 | **When something happens in Cube** | Respond to something that happens in the deployment, from the groups below. |
@@ -96,7 +105,7 @@ limit on how many active schedules one person has in a deployment, with the
 
 | Event group | Event | Details |
 | --- | --- | --- |
-| **Data model** | **Branch pushed** | **On branches** and **On branches owned by**. Leave both empty for any branch, the production one included. A shared branch has no owner, so it matches only when nobody is picked. |
+| **Data model** | **Branch pushed** | **On branches** and **On branches owned by**. Leave both empty for any branch, the deploy branch included. A shared branch has no owner, so it matches only when nobody is picked. |
 | **Data model** | **Build finished** | Whether the production build **succeeded**, **failed**, or either. |
 | **Data model** | **Model sync finished** | Runs whether the sync imported changes or failed. |
 | **Workspace** | **Review requested** | Runs when someone asks for a dashboard review, only for dashboards the automation's owner can open. |
@@ -134,6 +143,89 @@ that carries out the instructions under **Runs on**.
 After you create the automation,
 [select **Run now**](/docs/explore-analyze/automations/monitor-runs) to try it.
 Check the recipients first if it sends a message or delivers a file.
+
+## Choose which tools a run can use
+
+Runs usually start with nobody watching, so let each one use only the tools
+its job needs. For example, you can keep an automation that emails a weekly
+summary from editing your dashboards or data model.
+
+By default, a run can use every tool that you and the agent can, including
+ones added later. To limit it, open **Tools** in the form and select
+**Configure**. Turn off **Use all tools**, then clear the groups that the run
+doesn't need. For the weekly summary, leave only **Email** selected. The run
+can always read data, even with no group selected.
+
+In the table, "you" is the person the run acts as: the owner, or whoever starts
+it with **Run now** or through the API.
+
+| Group | What a run can do with it |
+| --- | --- |
+| **Email** | Send email to you, or also to other people in your account if your [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user) allow it. |
+| **Slack** | Post to Slack channels and send direct messages to you or other people in your Slack workspace. |
+| **Inbox** | Send messages to your [inbox](/docs/inbox). |
+| **Reports and dashboards** | Create, edit, refresh, publish and delete reports, dashboards and folders. |
+| **Data model** | Edit the data model on a branch and propose the changes in a [change request](/docs/explore-analyze/automations/review-changes), sync dbt, and build pre-aggregations. |
+| **SQL on the data source** | Run SQL directly on your database, outside the semantic layer. If **Enable DDL operations in SQL** is on in the [deployment's settings](/admin/deployment/settings#configuration-flags), it can also change or delete data. |
+| **Web** | Search the web and open links. |
+| **Connected MCP tools** | Use your [MCP connectors](/admin/ai/mcp-connectors), which may send messages or change data in other apps. See [Choose MCP connectors](#choose-mcp-connectors). |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c79f74cf-c4d4-4256-a121-9061921da99f/-/format/auto/-/quality/smart/automations-tools-light.png" alt="Tools section of the automation form with Use all tools turned off, Email selected, and the other tool groups cleared" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bb67e628-3e8b-4aaa-898d-e6a7b3ce7b53/-/format/auto/-/quality/smart/automations-tools-dark.png" alt="Tools section of the automation form with Use all tools turned off, Email selected, and the other tool groups cleared" />
+</Frame>
+
+A limited run can't change who has access to content, change settings or edit
+automations, because no group covers these. A group that Cube adds later stays
+off until you select it.
+
+A group you don't have access to is disabled. For example, **Slack** needs an
+admin to [connect Slack](/docs/integrations/slack#setup) first.
+
+The limit applies only to what the agent does in a run. It doesn't apply to
+[failure notices](/docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails),
+which Cube still sends, or to a chat where you
+[ask about a finished run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run).
+
+Keep the groups that a template relies on: **Email** or **Slack** to send a
+[metric alert](#set-up-a-metric-alert), and **Data model** for the data model
+templates. Templates that [run without AI](#start-from-a-template) have no
+**Tools** section until you select **Edit instructions**.
+
+### Choose MCP connectors
+
+With **Connected MCP tools** selected, a run can use every MCP connector that
+you and the agent can. To allow only some, turn off **Use all integrations**
+and clear the others. If a connector is disabled, the line under its name says
+what it needs: [connect your own account](/admin/ai/mcp-connectors#connect-your-own-account),
+or ask an admin to connect it and allow its tools.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2ab5b1b4-f524-49b5-8a2f-f2d5808ac012/-/format/auto/-/quality/smart/automations-mcp-light.png" alt="Connected MCP tools group with Use all integrations turned off, GitHub selected, Linear cleared, and Notion disabled until you sign in" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d6868908-a064-4ea0-aca6-043263482ad8/-/format/auto/-/quality/smart/automations-mcp-dark.png" alt="Connected MCP tools group with Use all integrations turned off, GitHub selected, Linear cleared, and Notion disabled until you sign in" />
+</Frame>
+
+If a connector you chose this way is disconnected or deleted, has no allowed
+tools, or needs a new sign-in, the run fails instead of carrying on without it.
+To fix it, clear the connector here, or see what to do under
+[Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+When a run that uses the owner's data access fails this way, the automation shows
+[**Needs attention**](/docs/explore-analyze/automations#find-an-automation).
+
+Through the API, set `tools` and `mcpIntegrationIds` when you
+[create](/api-reference/automations/create-an-automation) or
+[update](/api-reference/automations/update-an-automation) an automation. An
+update keeps the saved value of a field you leave out. To get the values for both,
+[get the automation run capabilities](/api-reference/automation-capabilities/get-automation-run-capabilities):
+
+- **For `tools`**, send the `key` of each group in `toolGroups` that you want runs
+  to use. You can use a group only if its `available` is `true`. An empty list
+  allows only reading data. `null`, the default, sets no limit.
+- **For `mcpIntegrationIds`**, include `mcp` in `tools`, then send the `id` of each
+  connector in `mcpIntegrations` that you want runs to use. You can use a
+  connector only if its `access` is `ready`. An empty list allows no connectors.
+  `null`, the default, allows every connector that you and the agent can use,
+  including ones added later.
 
 ## Set up a metric alert
 
@@ -179,6 +271,8 @@ row**, or **write to a new tab named after today's date**. These work like the
 delivery. Every run writes as the Google account of the automation's owner. If
 the spreadsheet input shows **Connect**, click it to
 [connect your Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account).
+The template is hidden while an admin has
+[Google connections turned off](/docs/explore-analyze/report-deliveries#turn-off-google-connections-for-everyone).
 
 {/* TODO: screenshot — Deliver a report to Google Sheets template with the report, spreadsheet, tab, start cell and mode inputs */}
 
@@ -216,11 +310,14 @@ handle, see [Create an automation webhook](/api-reference/automations/create-an-
 
 - If your sender retries, send the same `Webhook-Id` header with each retry of
   an event. Cube starts no second run for a repeated `Webhook-Id`.
-- A webhook starts at most one run a minute, with a body of up to 64 KB. It
-  starts at most 50 runs a day, or fewer if you lower **Runs per day** in
+- The body can be up to 64 KB.
+- A webhook starts no run within a minute of the automation's previous run,
+  whatever started that one. It also starts no run once the automation has had
+  50 runs of any kind in 24 hours, or fewer if you lower **Runs per day** in
   [Settings](#set-run-limits).
 - **Generate a new secret** replaces the secret. Senders that use the old one
-  get `401` until you give them the new one.
+  get `401` until you give them the new one. Through the API,
+  [regenerate the secret](/api-reference/automations/regenerate-an-automation-webhooks-secret).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d27d5679-22f1-42c5-b225-f7098d86e832/-/format/auto/-/quality/smart/automations-webhook-light.png" alt="Webhook is received trigger with the URL, the hidden secret with its regenerate button, Show example, and Request format and limits" />
@@ -238,13 +335,19 @@ in the table, but not above it. **Reset to defaults** brings back the defaults.
 | --- | --- | --- |
 | **Run time** | How long one run can take, in minutes. | Your account's limit: 30 minutes, or less if an administrator lowered it. |
 | **AI usage per run** | How much AI usage one run can spend, in dollars. | Your account's limit: $10, or less if an administrator lowered it. |
-| **Open change requests** | How many of its change requests can wait for review at once. Past it, a run updates one of them instead of opening another. | Your account's limit: 5, unless an administrator set it between 1 and 20. |
-| **Fix merge conflicts** | When a change to the production branch conflicts with one of its open change requests, a run merges the production branch into that change request and resolves the conflict. Each fix counts as a run. | On |
-| **Runs per day** | How many runs its event or webhook trigger can start in 24 hours, up to 50. Events and webhook calls past it start no run. | 50 |
+| **Open change requests** | How many of its change requests can wait for review at once. When that many are open, a run updates one of them instead of opening another. Runs that work at the same time can still [exceed the limit](/docs/explore-analyze/automations/review-changes#limitations). | Your account's limit: 5, unless an administrator set it between 1 and 20. |
+| **Fix merge conflicts** | When a change to the deploy branch conflicts with one of its open change requests, a run merges the deploy branch into that change request and [resolves the conflict](/docs/explore-analyze/automations/review-changes#resolve-conflicts). Each fix counts as a run. | On |
+| **Runs per day** | How many runs of any kind the automation can have in 24 hours before events, webhook calls and merge conflicts stop starting new ones, up to 50. Shows only with an event or webhook trigger. | 50 |
 
 Administrators change your account's limits with the
 [automation settings API](/api-reference/automation-settings/update-automation-settings).
-Automations that run without AI have no AI usage or change request limits.
+Automations that run without AI have no AI usage, change request or merge
+conflict settings.
+
+Scheduled and manual automations stop fixing merge conflicts after 50 runs of
+any kind in 24 hours. To lower that number, set `limits.maxRunsPerDay` with
+[Update an automation](/api-reference/automations/update-an-automation) and
+[send the automation's other limits along](/docs/explore-analyze/automations/review-changes#limit-how-many-requests-an-automation-opens).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/edc53423-b611-447d-82bb-9a0680c284ff/-/format/auto/-/quality/smart/automations-limits-light.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
@@ -258,3 +361,7 @@ Cube saves a new automation as a draft while you fill in the form. Select
 only you can see it. Select it to continue. To delete it instead, select
 **Discard draft** in the message that appears when you leave the form. A draft
 never runs.
+
+Through the API, [save a draft](/api-reference/automations/save-an-automation-draft).
+
+{/* TODO: screenshot — message shown when leaving an unfinished automation form, with Discard draft */}

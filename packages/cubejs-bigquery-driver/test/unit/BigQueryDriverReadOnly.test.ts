@@ -58,13 +58,13 @@ describe('BigQueryDriver read-only mode', () => {
     delete process.env.CUBEJS_DB_BQ_READ_ONLY;
   });
 
-  it('is on by default', () => {
-    expect(new BigQueryDriverOpen().readOnly()).toBe(true);
+  it('is off by default', () => {
+    expect(new BigQueryDriverOpen().readOnly()).toBe(false);
   });
 
-  it('turns off with CUBEJS_DB_BQ_READ_ONLY=false', () => {
-    process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
-    expect(new BigQueryDriverOpen().readOnly()).toBe(false);
+  it('turns on with CUBEJS_DB_BQ_READ_ONLY=true', () => {
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(new BigQueryDriverOpen().readOnly()).toBe(true);
   });
 
   it('takes the readOnly option over the environment', () => {

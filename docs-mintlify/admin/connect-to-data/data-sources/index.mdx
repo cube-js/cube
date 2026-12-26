@@ -141,14 +141,16 @@ two places:
 
 Select your data source in the list of data source types, then fill in its
 form. Each data source page above lists the settings its connection takes.
-Cube tests the connection before it saves the form. If the test fails, Cube
-shows the error that the database returned, so you can fix the fields and try
-again.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-light.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/database-picker-dark.png" alt="Set up a database connection step of the deployment wizard with the grid of data source types" />
 </Frame>
+
+Cube tests the connection before it saves the form. If the test fails, Cube
+shows the error, so you can fix the fields and try again. In **Settings → Data
+sources**, you can also [save without testing][ref-save-without-testing], for
+example while your database doesn't accept connections from Cube yet.
 
 Cube saves the form as environment variables, which you can see on the
 deployment's **Settings → Environment variables** page. To connect a data
@@ -156,8 +158,8 @@ source that isn't in the list of types, such as Apache Pinot or Vertica, add
 the environment variables from its page there.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 If your database accepts connections only from allowed IP addresses, add your
@@ -247,9 +249,10 @@ in Cube offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE`
 and the connection variables on **Settings → Environment variables**. In Cube
 Core, run `npm install` in the Cube container.
 
-A third-party driver works only if it brings its own SQL dialect. The community
-packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
-them fail.
+A third-party driver needs a SQL dialect: its own, or one that you set with
+[`dialectFactory`](/reference/configuration/config#dialectfactory) in `cube.js`.
+The community packages for ArangoDB, CosmosDB and SAP HANA on npm don't bring
+one, so queries through them fail unless you set it.
 
 ## Request or contribute a driver {#currently-unsupported-data-sources}
 
@@ -263,6 +266,7 @@ You can also write a new driver or improve an
 
 
 [ref-config-multi-data-src]: /admin/connect-to-data/multiple-data-sources
+[ref-save-without-testing]: /admin/connect-to-data/multiple-data-sources#save-without-testing
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-sources
 [ref-byoc]: /admin/deployment/infrastructure#deployments
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses

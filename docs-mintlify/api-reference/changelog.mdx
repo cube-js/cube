@@ -9,6 +9,90 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-26" description="v0.43.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - [`GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript`](/api-reference/automations/read-an-automation-runs-transcript): reads what an automation run did, or why it failed. It lists the task the run was given, each message the agent wrote and each tool it called, oldest first, with the arguments, SQL, status and error of each call. New schemas: `AutomationRunTranscriptItemsListResponse`, `AutomationRunTranscriptItemResponse`, `AutomationRunTranscriptItemResponseStatus`, `AutomationRunTranscriptItemResponseType`.
+    - The user the run ran as can read it while they own the automation. Anyone else needs access to the automation's runs, as an admin or with `AutomationsManage`, and to the deployment's chat history. Others get `404`.
+    - Query result rows aren't included, only their count in `rowCount`. Credentials are masked on a best-effort basis, and long texts are cut.
+  - `createdAfter` and `createdBefore` on [`GET /api/v1/deployments/{deploymentId}/automation-runs`](/api-reference/automations/list-automation-runs) and [`GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs`](/api-reference/automations/list-an-automations-runs): list only the runs created in a period. Both take an ISO 8601 date or date-time, and a date alone in `createdBefore` includes that whole day in UTC.
+  - `schedule.once` automation trigger: runs an automation a single time. Its `params` are `at`, a local date and time to the minute such as `2027-03-15T09:00`, and `timezone`, such as `Europe/Berlin`. The time must be in the next five years, or the request answers `400`.
+    - After the run starts, the automation's `status` is `done`, a new value of `AutomationResponseStatus` and `GetAutomationsQueryStatus`. Updating, pausing, resuming or running a `done` automation answers `409`.
+    - Resuming a paused one whose time has passed answers `400`.
+  - `emailDeliveries` on `AutomationRunDetailResponse`: for each email the agent sent to more than 20 people during the run, how many copies went out, how many are pending, and which users it failed for, skipped or couldn't confirm. New schemas: `AutomationRunEmailDeliveryResponse`, `AutomationRunEmailDeliveryResponseStatus`.
+  - `UsageAnalyticsRead` role action: lets a role's holders open Usage Analytics and call [`POST /api/v1/usage-analytics/token`](/api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics), which only admins could do before. Their token returns no billing data unless they also have `BillingRead`.
+
+  ### Changed
+
+  - [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft) now lay the draft out before saving it. A save from an embed session is still stored as sent.
+    - A `TEXT` widget that is new, or whose `config.content` changed, gets its `position.h` fitted to its text, and the widgets below it move to match. Any other `TEXT` widget keeps the height you send.
+    - A widget sent without `responsiveLayouts` keeps its saved ones, unless you moved or resized it.
+</Update>
+
+<Update label="2026-12-25" description="v0.42.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - [`GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff`](/api-reference/data-model/compare-a-branchs-compiled-data-model-with-productions): compares a branch's compiled data model with production's. It lists the cubes, views, measures, dimensions and segments the branch adds, modifies and deletes, each with its resolved definition. New schemas: `SemanticDiffResponse`, `SemanticDiffDefinition`, `SemanticDiffDefinitionType`, `SemanticDiffModification`, `SemanticDiffModificationType`.
+    - Pass either `branchName`, or `devMode=true` for the caller's active dev-mode branch.
+    - Only what Cube's metadata reports is compared, so a change to `access_policy`, `data_source` or `sql_table` alone, among others, isn't listed.
+    - It answers `422` when the branch or production doesn't compile or its API didn't come up.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge`](/api-reference/change-requests/cancel-a-change-request-merge): stops a change request merge that waits for the request to compile, or clears one that failed. It answers `409` with `code: "change_request_merging"` when the request is already being merged.
+  - `pendingMerge` on `ChangeRequestDetailResponse`: the merge that waits until the request compiles with the deploy branch in it, or why the last one failed, in `status`, `failureCode` and `failureMessage`. New schemas: `ChangeRequestPendingMergeResponse`, `ChangeRequestPendingMergeResponseFailureCode`, `ChangeRequestPendingMergeResponseStatus`.
+  - `secret` on `EnvVariableItem`: send `secret: true` with a value to [`PUT /api/v1/deployments/{deploymentId}/env-vars`](/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database) to mark a variable as a secret. Its value is then returned as `[ENCRYPTED]`, whatever the variable's name. A secret can't be unmarked, only replaced or deleted. Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and `CUBEJS_DATASOURCES`, can't be secrets and answer `400`.
+  - [`GET /api/v1/dashboard-themes/`](/api-reference/dashboard-themes/list-dashboard-themes): lists the account's saved dashboard themes. An embed session needs Creator Mode, and gets the themes without their names. New schemas: `DashboardThemeResponse`, `DashboardThemesListResponse`.
+  - [`GET /api/v1/chart-palettes/`](/api-reference/chart-palettes/list-chart-palettes): lists the account's chart palettes. An embed session gets them without their names. New schemas: `ChartPaletteResponse`, `ChartPaletteResponsePaletteType`, `ChartPalettesListResponse`.
+  - `needsReconnect` on `UserOAuthToken`: whether the connection no longer works and only the user can restore it by connecting again.
+
+  ### Changed
+
+  - **BREAKING:** [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request) no longer merges a request at once when the deploy branch has changes the request lacks. It answers with the request still `open` and a `pendingMerge`. Cube merges the deploy branch into the request's branch, compiles the result, and merges the request only if it compiles. Read the change request again to follow the merge. Nothing changes for a deploy branch that accepts changes only through a pull request.
+  - `approve-and-merge` answers `400` with `code: "change_request_not_compiling"` when the revision doesn't compile. Before, the error had no `code`.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close`](/api-reference/change-requests/close-a-change-request) cancels a merge that waits for the request to compile, and answers `409` with `code: "change_request_merging"` when the request is already being merged.
+</Update>
+
+<Update label="2026-12-24" description="v0.41.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `showGroupSubtotals` on `PivotItems` / `PivotItemsInput`: in a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. It's ignored with fewer than two `rows`.
+  - `pullRequestUrl` and `pullRequestRequired` on `ChangeRequestDetailResponse`: the GitHub pull request open from the change request's branch into the deploy branch, or the one it was merged through, and whether the deploy branch accepts changes only through a pull request.
+  - `openPullRequest` on `ApproveChangeRequestInput`, sent to [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request): when the deployment's repository accepts changes only through a pull request, opens one on GitHub. The request stays `open` with its `pullRequestUrl` and turns `merged` when the pull request lands. When GitHub refuses the pull request, it answers `400` with `code: "change_request_pull_request_refused"`. Without the field, it still answers `400` with `code: "change_request_pull_request_required"`.
+  - [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now): lists the branches the caller can query now, which are their own dev branch and the active shared branches, without the deploy branch. Each is served at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. It needs permission to edit the data model, on dev branches at least. New schemas: `QueryableBranchResponse`, `QueryableBranchesListResponse`.
+  - `QueryHistoryReadAll` role action, and `ownQueryHistory` on `RoleCreateBody` and `RoleUpdateBody` ([`POST /api/v1/roles`](/api-reference/roles/create-a-custom-role), [`PUT /api/v1/roles/{roleId}`](/api-reference/roles/update-a-custom-role)): limit a role with `APMRead` to its holder's own queries in Query History. Send `ownQueryHistory: true` with `policies` that grant `APMRead` without `QueryHistoryReadAll`.
+    - When a role is created without `ownQueryHistory: true`, `QueryHistoryReadAll` is added to its policies with `APMRead`. An update that omits the field keeps the limit on a role that already has it.
+    - `ownQueryHistory: true` with no policy to limit answers `400`, and so does an update that sends `ownQueryHistory` without `policies`.
+  - `UIChatUse` role action: shows a role's holders the AI chat in the UI. A role without it can still use AI through MCP and the Chat API.
+
+  ### Changed
+
+  - [`POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens`](/api-reference/environments/create-deployment-environment-token) now signs `dev-token` when `scopes` lists it. The Cube runtime requires that scope on its `/cubejs-system/v1` routes, the ones that list and build pre-aggregations included. Getting the scope takes deployment edit access plus permission to edit the data model or manage deployments; where role-based access control is off, only admins get it. A caller without that access gets a token without the scope: check `scopes` in the response. The token also reveals hidden data model members and generated SQL, so request it only when you need it. `tokens-for-meta-sync` never signs it.
+  - **BREAKING:** `POST /api/v1/roles` and `PUT /api/v1/roles/{roleId}` save a role with the AI chat in the UI turned off when the `policies` sent don't grant `UIChatUse` in a `Global` policy. To keep the chat, add `UIChatUse` next to `SignIn`. Roles saved earlier keep the chat, and reading one returns the action.
+  - [`GET /api/v1/deployments/{deploymentId}/query-history/requests`](/api-reference/query-history/list-query-history-requests) and [`GET …/query-history/requests/{id}`](/api-reference/query-history/get-a-query-history-request) return only the caller's own requests when their role has `APMRead` without `QueryHistoryReadAll`. Existing roles with `APMRead` keep access to every request.
+</Update>
+
+<Update label="2026-12-23" description="v0.40.0" tags={["Added","Changed","Deprecated","Fixed"]}>
+  ### Added
+
+  - `rowTotalsSort` on `PivotItems` / `PivotItemsInput`: orders a pivot's rows by one measure's row total, with `measure` and `direction` (`ASC` or `DESC`). With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. It's ignored while `showRowTotals` is off, `columns` or `rows` is empty, or the measure isn't in the pivot. New schemas: `RowTotalsSort`, `RowTotalsSortInput`.
+  - `in_week` and `not_in_week` dashboard filter operators, next to the month, quarter and year ones.
+  - `canDownloadData` on `Deployment`: whether the caller may download data from the deployment. Only [`GET /api/v1/deployments/{deploymentId}`](/api-reference/deployments/get-deployment) returns it, and never to an embed session.
+  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left applying nothing, because the child control no longer allows what the preset sets. The write still succeeds. New schema: `StrandedPreset`.
+
+  ### Changed
+
+  - **BREAKING (TypeScript):** `type` is required on `MetadataSelector` (`POST /api/v1/meta`), and `cube` is its only value. A selector without `type`, or with `d3`, answers `400` instead of an environment with no cubes.
+  - **BREAKING:** `POST /api/v1/meta` rejects selectors it used to ignore or answer with another model:
+    - `404` when the deployment or the branch in `environment` doesn't exist, or when the branch is another user's dev branch;
+    - `400` when `security_context` isn't empty. Omit it: the data model is read without a security context.
+
+  ### Deprecated
+
+  - `EmbedTheme.font`, `EmbedTheme.primaryColor` and `EmbedThemeChat.inputColor`: they have no effect. They're still accepted and returned, so existing clients keep working. Set fonts and colors in the App Theme, and the chat input's colors with `EmbedThemeAnalyticsChat.chatInput`.
+
+  ### Fixed
+
+  - In a Creator Mode session of an embed user, [`GET`](/api-reference/dashboard-embed-access/list-a-dashboards-embed-access) and [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/embed-access`](/api-reference/dashboard-embed-access/update-a-dashboards-embed-access) work for workbooks in the user's own embed tenant, instead of answering `404`. The session shares a workbook with that tenant only: naming another tenant answers `400`. Any other credential still reaches only main workspace workbooks.
+</Update>
+
 <Update label="2026-12-19" description="v0.39.0" tags={["Added","Changed"]}>
   ### Added
 
@@ -131,7 +215,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Added
 
   - `DashboardFilterInput.rankMeasure` (and its echo on `DashboardFilter`): for a `top_n` / `bottom_n` filter in a dashboard export, a scheduled refresh or a notification, the measure to rank by, as a bare name on the member's own view (`"revenue"`). It applies only when the control offers that measure to viewers; omitted, the control ranks by its own measure as before.
-  - `expectedHash` on `WorkbookDashboardInput` ([`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/update-workbook-dashboard)) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that [`GET …/dashboard/file`](/api-reference/workbooks/read-the-dashboard-draft-as-editable-json-text) returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
+  - `expectedHash` on `WorkbookDashboardInput` ([`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft)) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that [`GET …/dashboard/file`](/api-reference/workbooks/read-the-dashboard-draft-as-editable-json-text) returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
 </Update>
 
 <Update label="2026-12-01" description="v0.30.0" tags={["Added","Changed"]}>

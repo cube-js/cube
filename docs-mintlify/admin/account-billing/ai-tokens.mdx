@@ -74,6 +74,8 @@ support team][ref-support] to activate it for your account.
 **AI token allowance** under **Credits and limits** shows how much of this
 month's allowance is left across all seats. Click **Per-seat breakdown** to see
 how much each team member has used, so you can tell who will run out first.
+What is left also shows above the tabs of **Cost and usage**, so you can check it
+next to your daily AI usage on the [**AI usage**](#tracking-usage) tab.
 
 {/* TODO: screenshot — AI token allowance section with the remaining allowance and the Per-seat breakdown button */}
 
@@ -143,7 +145,7 @@ To set either one, click **Edit**, turn on **Enable budget**, enter the
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/53e658ac-82d4-443f-bc34-1409af3b7ea4/-/format/auto/-/quality/smart/billing-spend-budget-dialog-dark.png" alt="AI token spend budget being edited, with the Enable budget switch, the Amount field, the Per day and Per month options and the Save button" />
 </Frame>
 
-To get an email when spend grows instead of stopping it, use
+To get notified when spend grows, without pausing AI usage, use
 [Budgets][ref-budgets].
 
 ## Token packages {#token-packages}
@@ -151,19 +153,24 @@ To get an email when spend grows instead of stopping it, use
 Contract customers can buy token packages from their account team. A package
 adds tokens to a pool that every user in the account draws from.
 
-- A package lasts for the term of the contract, or until it's used up.
-- Several packages can be active at once.
+- A package lasts until its end date, or until it's used up.
+- Several packages can be active at once. Cube uses them in the order they were
+  added to your account.
 - Packages don't renew automatically.
 
-**Credits and limits** lists each package the account holds with how much of it
-is left.
+**Credit packages** under **Credits and limits** lists token packages as **AI
+tokens**, with how much of each is left and [an estimate of when it runs
+out][ref-credit-packages].
 
-{/* TODO: screenshot — Credits and limits section with token packages and how much of each is left */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+</Frame>
 
 ## Track AI usage {#tracking-usage}
 
-Admins, and users with the **View billing** permission, can see what AI features
-cost on two tabs under **Billing → Cost and usage**.
+Admins, and users with the **View billing** permission, can see AI usage at the
+model provider's price on two tabs under **Billing → Cost and usage**.
 
 **AI usage** shows AI spend over a period, as a chart over time and a table of
 tokens and spend. Group it **By user** to find who uses AI the most, or **By
@@ -171,8 +178,8 @@ role**. You can also search the rows and switch the chart between **Daily** and
 **Monthly**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-v2-light.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/account-billing/ai-tokens/ai-usage-v2-dark.png" alt="AI usage tab with spend over time, tokens and spend by user, and the Group by, Period and Granularity controls" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/69b64c30-4114-4dd6-990b-f1934e8edd93/-/format/auto/-/quality/smart/billing-ai-usage-light.png" alt="AI usage tab with spend over time, tokens and spend by role, and the Group by, Period and Granularity controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08c74b28-b3a0-4fe0-8af5-a0282707e247/-/format/auto/-/quality/smart/billing-ai-usage-dark.png" alt="AI usage tab with spend over time, tokens and spend by role, and the Group by, Period and Granularity controls" />
 </Frame>
 
 **AI requests** lists individual AI requests over a recent window, such as the
@@ -181,11 +188,17 @@ to find the requests behind a spike. It updates live and shows the 1,000 most
 recent requests, so narrow the window to see all requests in it.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8a5c4683-d02c-4a89-a629-ee1914e16aa1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and a request with its user, role, model, agent and deployment" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0168084e-60dc-4d82-96e1-4310774aa8a5/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and a request with its user, role, model, agent and deployment" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/848a0c8d-0556-4c2c-93e6-910e8f785d27/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and requests with their user, role, model, agent and deployment" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c7def56-e0fd-42ab-bd4d-f4e18fe7e9e9/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and requests with their user, role, model, agent and deployment" />
 </Frame>
 
-Both tabs include requests served by your [own model][ref-byom], recorded at
+The amounts on both tabs include usage that your seats' AI token allowance
+covers. [**Cost explorer**][ref-billing-cost-explorer] and the [AI token
+budgets](#cap-ai-spend) leave that usage out, so their amounts can be lower. They
+do count prepaid usage, such as usage paid from the AI token balance, and usage
+billed on an invoice.
+
+Both tabs also include requests served by your [own model][ref-byom], recorded at
 zero cost. These requests are also in the **AI Calls & Cost** view in [Usage
 Analytics][ref-usage-analytics], with their token counts and no cost.
 
@@ -193,13 +206,18 @@ Analytics][ref-usage-analytics], with their token counts and no cost.
 
 ### `Token limit exceeded` {#token-limit-exceeded}
 
-Seat users see **Token limit exceeded** when everything that pays for their AI
-usage is used up: on the on-demand payment plan, the allowance and the AI token
-balance; on a contract, the order form's allowance and your token packages; on
-the Free plan, the account's monthly allowance. On the on-demand payment plan,
-admins see a **Buy tokens** button, and other users are asked to contact an
-admin. When the account runs out of AI tokens, admins also get a notification
-in their [inbox][ref-inbox].
+Seat users see **Token limit exceeded** when nothing is left to pay for their AI
+usage:
+
+- **On the on-demand payment plan,** the allowance and the AI token balance are
+  used up. Admins see a **Buy tokens** button, and other users are asked to
+  contact an admin.
+- **On a contract,** the order form's allowance is used up, and each token
+  package is used up or has ended.
+- **On the Free plan,** the account's monthly allowance is used up.
+
+When the account runs out of AI tokens, admins also get a notification in their
+[inbox][ref-inbox].
 
 On the on-demand payment plan, an admin [buys AI tokens](#buy-ai-tokens) to fix
 it. To keep it from happening again, turn on [automatic top-up](#automatic-top-up) with an amount
@@ -219,6 +237,8 @@ limits**.
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
 [ref-billing]: /admin/account-billing/billing
+[ref-billing-cost-explorer]: /admin/account-billing/billing#cost-explorer
+[ref-credit-packages]: /admin/account-billing/billing#credit-packages
 [ref-billing-invoices]: /admin/account-billing/billing#invoices
 [ref-billing-upgrade]: /admin/account-billing/billing#upgrade
 [ref-byom]: /admin/ai/bring-your-own-model

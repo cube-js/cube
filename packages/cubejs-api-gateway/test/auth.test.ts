@@ -2,6 +2,9 @@
 import express, { Application as ExpressApplication, RequestHandler } from 'express';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import request from 'supertest';
+import crypto from 'crypto';
+import http from 'http';
+import { AddressInfo } from 'net';
 import jwt from 'jsonwebtoken';
 import { pausePromise } from '@cubejs-backend/shared';
 import { resetLogger } from '@cubejs-backend/native';
@@ -1047,5 +1050,160 @@ describe('test authorization', () => {
       tenantId: 'tenant_123',
       customField: 'from_check_auth',
     });
+  });
+});
+
+describe('test authorization with JWKs', () => {
+  let server: http.Server;
+  let jwkUrl: string;
+
+  const rsa = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const rsaWithoutAlg = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const rsaEnc = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+
+  beforeAll(async () => {
+    const jwks = {
+      keys: [
+        { ...rsa.publicKey.export({ format: 'jwk' }), kid: 'rsa-kid', alg: 'RS256', use: 'sig' },
+        { ...ec.publicKey.export({ format: 'jwk' }), kid: 'ec-kid', alg: 'ES256', use: 'sig' },
+        { ...rsaWithoutAlg.publicKey.export({ format: 'jwk' }), kid: 'rsa-no-alg-kid' },
+        { ...rsaEnc.publicKey.export({ format: 'jwk' }), kid: 'rsa-enc-kid', alg: 'RSA-OAEP', use: 'enc' },
+      ],
+    };
+
+    server = http.createServer((_req, res) => {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify(jwks));
+    });
+
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    jwkUrl = `http://127.0.0.1:${(<AddressInfo>server.address()).port}/.well-known/jwks.json`;
+  });
+
+  afterAll(async () => {
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  const createJwksApiGateway = () => {
+    const loggerMock = jest.fn(() => {
+      //
+    });
+    const handlerMock = jest.fn((req, res) => {
+      res.status(200).json(req.context.securityContext);
+    });
+
+    return {
+      ...createApiGateway(handlerMock, loggerMock, {
+        jwt: {
+          jwkUrl,
+          algorithms: ['RS256', 'PS256', 'ES256'],
+        },
+      }),
+      handlerMock,
+      loggerMock,
+    };
+  };
+
+  // The response only says "Invalid token", the reason goes to the log
+  const loggedErrorTypes = (loggerMock: jest.Mock) => loggerMock.mock.calls.map((call: any[]) => call[0]);
+
+  test.each([
+    ['RSA', 'rsa-kid', 'RS256', rsa.privateKey],
+    ['EC', 'ec-kid', 'ES256', ec.privateKey],
+    ['RSA without alg', 'rsa-no-alg-kid', 'RS256', rsaWithoutAlg.privateKey],
+    ['RSA without alg (PS256)', 'rsa-no-alg-kid', 'PS256', rsaWithoutAlg.privateKey],
+  ] as const)('accepts a token signed with the %s key from JWKs', async (_name, kid, algorithm, privateKey) => {
+    const { app, apiGateway, handlerMock } = createJwksApiGateway();
+
+    try {
+      const token = jwt.sign({ uid: 5 }, privateKey, { algorithm, keyid: kid, expiresIn: '1h' });
+
+      const res = await request(app)
+        .get('/test-auth-fake')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(200);
+
+      expect(res.body.uid).toEqual(5);
+      expect(handlerMock.mock.calls.length).toEqual(1);
+    } finally {
+      apiGateway.release();
+    }
+  });
+
+  test('rejects a token whose kid points to a different key', async () => {
+    const { app, apiGateway, handlerMock } = createJwksApiGateway();
+
+    try {
+      const token = jwt.sign({ uid: 5 }, ec.privateKey, { algorithm: 'ES256', keyid: 'rsa-kid', expiresIn: '1h' });
+
+      await request(app)
+        .get('/test-auth-fake')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(handlerMock.mock.calls.length).toEqual(0);
+    } finally {
+      apiGateway.release();
+    }
+  });
+
+  test('rejects a token whose algorithm differs from the one declared by the JWK', async () => {
+    const { app, apiGateway, handlerMock, loggerMock } = createJwksApiGateway();
+
+    try {
+      const token = jwt.sign({ uid: 5 }, rsa.privateKey, { algorithm: 'PS256', keyid: 'rsa-kid', expiresIn: '1h' });
+
+      const res = await request(app)
+        .get('/test-auth-fake')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(res.body.error).toEqual('Invalid token');
+      expect(loggedErrorTypes(loggerMock)).toContain(
+        'Unable to verify, JWK with kid: "rsa-kid" is not intended for algorithm: "PS256"'
+      );
+      expect(handlerMock.mock.calls.length).toEqual(0);
+    } finally {
+      apiGateway.release();
+    }
+  });
+
+  test('rejects a token signed with a key that is not declared for signatures', async () => {
+    const { app, apiGateway, handlerMock, loggerMock } = createJwksApiGateway();
+
+    try {
+      const token = jwt.sign({ uid: 5 }, rsaEnc.privateKey, { algorithm: 'RS256', keyid: 'rsa-enc-kid', expiresIn: '1h' });
+
+      const res = await request(app)
+        .get('/test-auth-fake')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(res.body.error).toEqual('Invalid token');
+      expect(loggedErrorTypes(loggerMock)).toContain(
+        'Unable to verify, JWK with kid: "rsa-enc-kid" not found'
+      );
+      expect(handlerMock.mock.calls.length).toEqual(0);
+    } finally {
+      apiGateway.release();
+    }
+  });
+
+  test('rejects a token with an unknown kid', async () => {
+    const { app, apiGateway, handlerMock } = createJwksApiGateway();
+
+    try {
+      const token = jwt.sign({ uid: 5 }, rsa.privateKey, { algorithm: 'RS256', keyid: 'unknown-kid', expiresIn: '1h' });
+
+      await request(app)
+        .get('/test-auth-fake')
+        .set('Authorization', `Bearer ${token}`)
+        .expect(403);
+
+      expect(handlerMock.mock.calls.length).toEqual(0);
+    } finally {
+      apiGateway.release();
+    }
   });
 });

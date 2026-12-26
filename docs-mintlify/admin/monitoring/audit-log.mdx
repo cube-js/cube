@@ -48,6 +48,7 @@ settings][ref-api-tenant-settings] in the API reference.
 <Note>
 
 The **Enable Audit Log** switch under **Team & Security** has been removed.
+Use the `auditLogEnabled` setting instead.
 
 </Note>
 
@@ -67,8 +68,7 @@ role][ref-custom-roles] has the **Manage audit log** permission. Those users
 click **Account** in the sidebar, then **Audit log**.
 
 Events arrive in the audit log with a delay of up to a few hours, and are kept
-for 365 days. For how many you can export at once, see
-[Limitations](#limitations).
+for 365 days.
 
 ## Find events {#viewing-events}
 
@@ -102,12 +102,12 @@ To narrow the list down:
   <img
     className="block dark:hidden"
     src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-light.png"
-    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+    alt="Audit log toolbar with the CSV button, the search field, and the time range picker, and the User email, Event name, and Deployment name filters in the right sidebar"
   />
   <img
     className="hidden dark:block"
     src="https://static.cube.dev/docs/admin/monitoring/audit-log/filters-dark.png"
-    alt="Audit log toolbar with the CSV button, the search field, and the date range filter, and the User email, Event name, and Deployment name filters in the right sidebar"
+    alt="Audit log toolbar with the CSV button, the search field, and the time range picker, and the User email, Event name, and Deployment name filters in the right sidebar"
   />
 </Frame>
 
@@ -158,14 +158,22 @@ secret it replaced, such as `[MASKED] (jwt)` or `[MASKED] (opaque-token)`.
 ## Download events {#downloading-events}
 
 To keep a copy of events for a compliance review, click **CSV** at the top of
-the page. It downloads the events of the selected time range as a CSV file,
-filtered by **User email** if you picked one.
+the page. It downloads the events the table shows as a CSV file: those of the
+selected time range that match the search text and the **User email**,
+**Event name** and **Deployment name** filters. For how many events one file
+can hold, see [Limitations](#limitations).
+
+A preset time range, such as **Last 24 hours**, is live: it always ends at the
+current moment. Clicking **CSV** pauses it at the moment you click, so the
+table and the file cover the same period. To make the range live again, pick
+the preset again, or click **Play live mode** (the play icon) to return to
+**Last 24 hours**.
 
 ### Export events through the API {#exporting-events-via-api}
 
-To feed events into a log aggregation or SIEM tool, or to download only some
-events, export them as CSV with the [Export the audit log][ref-api-export]
-endpoint. Filter them with `eventName`, `userEmail`, or `search`.
+To feed events into a log aggregation or SIEM tool, export them as CSV with
+the [Export the audit log][ref-api-export] endpoint. Filter them with
+`eventName`, `userEmail`, or `search`.
 
 Set `eventName` to a name from [Event types](#event-types), URL-encoded. The
 name must match the one the audit log shows exactly. For example, this request
@@ -224,14 +232,11 @@ belongs to.
 
 ## Limitations
 
-- **CSV** ignores the search text and the **Event name** and **Deployment
-  name** filters. To download events filtered by search or event name, use the
-  [Export the audit log][ref-api-export] endpoint with `search` or `eventName`.
-- Neither **CSV** nor the endpoint can export the events of a single
-  deployment.
-- **CSV** and the endpoint return at most the 10,000 newest events in the date
+- The endpoint can't export the events of a single deployment. To download
+  them, pick the deployment under **Deployment name** and click **CSV**.
+- **CSV** and the endpoint return at most the 10,000 newest events in the time
   range. To export more, split the range into shorter ones, or narrow the
-  export with the endpoint's `eventName` or `userEmail` filter.
+  export down with the search or a filter.
 
 [ref-api-tenant-settings]: /api-reference/tenant-settings/update-tenant-settings
 [ref-cli]: /reference/cli

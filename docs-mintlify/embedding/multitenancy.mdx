@@ -221,8 +221,8 @@ module.exports = {
 <Warning>
 
 Without `context_to_orchestrator_id`, all tenants share one query orchestrator. It
-calls `driver_factory` only for the first tenant that sends a request, so every tenant
-then queries that tenant's database and sees its data.
+connects with what `driver_factory` returns for the first tenant that sends a request,
+so every tenant then queries that tenant's database and sees its data.
 
 </Warning>
 

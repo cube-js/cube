@@ -3,6 +3,28 @@
 All notable changes to this project will be documented in this file.
 See [Conventional Commits](https://conventionalcommits.org) for commit guidelines.
 
+## [1.8.47](https://github.com/cube-js/cube/compare/v1.8.46...v1.8.47) (2026-12-23)
+
+### Bug Fixes
+
+- **api-gateway:** Respect use and alg declared by JWKs ([#14280](https://github.com/cube-js/cube/issues/14280)) ([189175a](https://github.com/cube-js/cube/commit/189175a634ba10f853fc827b5f12b85e5a0f130f))
+- **cubesql:** Return an error when a query stream closes before its end ([#14413](https://github.com/cube-js/cube/issues/14413)) ([a8f0af3](https://github.com/cube-js/cube/commit/a8f0af38a588be960c83b44f49b903fb25700935)), closes [#13931](https://github.com/cube-js/cube/issues/13931)
+- **cubesql:** Return an error when a SQL API query over HTTP panics ([#14339](https://github.com/cube-js/cube/issues/14339)) ([00a41db](https://github.com/cube-js/cube/commit/00a41dba8676b54836f392aa6353b1bc42405c8d))
+- **query-orchestrator:** Destroy idle query streams with an error, make the idle time configurable ([#13931](https://github.com/cube-js/cube/issues/13931)) ([b679deb](https://github.com/cube-js/cube/commit/b679debc023fed6087762a2c0257c36836d0894f)), closes [#13923](https://github.com/cube-js/cube/issues/13923)
+- **redshift-driver:** Report the actual error when the connection test fails ([#14342](https://github.com/cube-js/cube/issues/14342)) ([0e87681](https://github.com/cube-js/cube/commit/0e87681ca5c6dd80ccd880ee345ea26c94f038f6)), closes [postgres#default](https://github.com/postgres/issues/default) [#8847](https://github.com/cube-js/cube/issues/8847)
+- **schema-compiler:** Apply access policies to members read in sub-query join conditions ([#14336](https://github.com/cube-js/cube/issues/14336)) ([05562cc](https://github.com/cube-js/cube/commit/05562cce44e4eaad89e27d98709b40eacbefafde))
+- **tesseract:** Drop an unreachable else of a case that switches on a calc group through a reference ([#14337](https://github.com/cube-js/cube/issues/14337)) ([4e6b18a](https://github.com/cube-js/cube/commit/4e6b18a612dbf5eb6fb52ac7c62ec3b048ca0868))
+- **tesseract:** Fix SQL granularity matching, multiplied counts with sql and case switches on a reference ([#14331](https://github.com/cube-js/cube/issues/14331)) ([bf592bd](https://github.com/cube-js/cube/commit/bf592bdb19d47a2232dcd47cfb22df01b68383b2))
+
+### Features
+
+- **redshift-driver:** Support IAM auth for Redshift Serverless ([#14416](https://github.com/cube-js/cube/issues/14416)) ([3fcb9f2](https://github.com/cube-js/cube/commit/3fcb9f2ca381bc8752913e497b0f598aad148186))
+- **schema-compiler:** Fall back to the data source outside a rollup's build range ([#13981](https://github.com/cube-js/cube/issues/13981)) ([dce0881](https://github.com/cube-js/cube/commit/dce088177ef393fd4ec6094466103947d6118898))
+
+### Performance Improvements
+
+- **cubesql:** Cut rewrite e-graph memory and allocations ([#14028](https://github.com/cube-js/cube/issues/14028)) ([b3daf4a](https://github.com/cube-js/cube/commit/b3daf4a7ec77147bd3e7a1426aaa36aaebc75457))
+
 ## [1.8.46](https://github.com/cube-js/cube/compare/v1.8.45...v1.8.46) (2026-12-21)
 
 ### Bug Fixes

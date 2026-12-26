@@ -44,7 +44,7 @@ table, the configuration panel has three tabs:
   allowFullScreen
 />
 
-Values show in the number format set with **Format** in the **Results** table; see
+Values show in the number format set with **Format** in a column's menu in the **Results** table; see
 [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting).
 
 ## Showing and hiding columns
@@ -93,12 +93,12 @@ become columns. Set up the pivot in the **Pivot** section of the **Fields** tab:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pivot-light.png"
+    src="https://lgo0ecceic.ucarecd.net/918bf835-8161-44e2-8cc4-981a42348bf7/-/format/auto/-/quality/smart/pivot-light.png"
     alt="Table with order status values as column headers, beside the Fields tab's Pivot section with Status and Measures in Columns, State in Rows and Count in Values"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pivot-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/dd7d3066-2103-4f8c-abe9-0a7edcf34d10/-/format/auto/-/quality/smart/pivot-dark.png"
     alt="Table with order status values as column headers, beside the Fields tab's Pivot section with Status and Measures in Columns, State in Rows and Count in Values"
   />
 </Frame>
@@ -157,12 +157,12 @@ The rest of the section applies while grouping is on:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/row-grouping-light.png"
+    src="https://lgo0ecceic.ucarecd.net/7bb345f8-ca4f-4656-b0c0-12bb00228eb6/-/format/auto/-/quality/smart/row-grouping-light.png"
     alt="Table with rows grouped by state, one group expanded and the rest collapsed with subtotals, beside the Style tab's Row grouping section"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/row-grouping-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/370b24fd-2d57-4ebc-b4d2-c4a021a07921/-/format/auto/-/quality/smart/row-grouping-dark.png"
     alt="Table with rows grouped by state, one group expanded and the rest collapsed with subtotals, beside the Style tab's Row grouping section"
   />
 </Frame>
@@ -247,16 +247,16 @@ details and limitations.
 ## Pagination
 
 To page through a long table instead of scrolling it, turn on the **Pagination** toggle
-in the **Style** tab. It's off by default. With it on, the table shows 50 rows per page and
-a footer with the row count, a page size picker (**20**, **50** or **100** rows per page)
+in the **Style** tab. It's off by default. With it on, the table shows 50 rows per page under
+a bar with the row count, a page size picker (**20**, **50** or **100** rows per page)
 and a page picker, such as **Page 3 of 49**. A page size you pick isn't saved, so the table
 goes back to 50 rows per page when it reloads. Touch screens show no page size picker.
 
 {/* TODO: video — paging past the row limit in table charts (GTM-370) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-light.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/pagination-footer-dark.png" alt="Last rows of a paged table chart with the totals row pinned under them and the footer showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/69d8d07c-eace-493b-a91d-35f84250f8c8/-/format/auto/-/quality/smart/pagination-bar-light.png" alt="Paged table chart with the bar above its rows showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4bdd8909-ce09-47f4-9cca-e47b117ac3da/-/format/auto/-/quality/smart/pagination-bar-dark.png" alt="Paged table chart with the bar above its rows showing 2,421 rows, 50 / page and Page 3 of 49, beside the Pagination toggle in the Style tab" />
 </Frame>
 
 To see rows past the query's row limit, press **Next** on the last page. The table fetches
@@ -267,11 +267,11 @@ rows fetched so far, and the page picker shows no total, such as **Page 20**. So
 stop at the row limit; see [Limitations](#limitations).
 
 A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
-[pivot](#pivots), has a simpler pager instead: a **Page Size** picker, the rows on the
+[pivot](#pivots), has a simpler pager under its rows instead: a **Page Size** picker, the rows on the
 page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, the count
 includes the group headers. The [Vertical records](#pivot-presets) layout puts the
 dimensions in **Columns**, so it has the simpler pager too. A table with **Measures** in
-**Rows** and no dimension in **Columns** keeps the full footer.
+**Rows** and no dimension in **Columns** keeps the full bar.
 
 {/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
 

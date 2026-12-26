@@ -22,19 +22,20 @@ A custom role has three parts:
 
 1. **Base role:** Viewer, Explorer or Developer. It sets the role's license tier,
    the kind of work the role licenses its holders for.
-2. **Global permissions:** account-wide capabilities, such as signing in to the
-   console, billing, customization and integrations.
+2. **Global permissions:** account-wide capabilities, such as signing in to
+   Cube, billing, customization and integrations.
 3. **Deployment permissions:** one or more policies, each granting actions on
    all deployments or on the ones you pick.
 
 A user can hold several roles and gets every permission that any of them grants.
 So a custom role adds to what a user's other roles grant and never takes it away.
 
-The exception is [SSO role selection][ref-sso-role-selection], a preview
-feature. When it's on, users who sign in through SAML pick one of their roles at
-sign-in. They then work with only that role.
+The exception is [choosing a role at sign-in][ref-sso-role-selection], a preview
+feature. When it's on, users who sign in through SAML pick one of the roles they
+are offered. They then work with only that role, until they switch to another one
+from the user menu.
 
-[ref-sso-role-selection]: /admin/sso/index#choose-a-role-at-sign-in
+[ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 
 ## Browsing and deleting roles
 
@@ -55,28 +56,36 @@ create one.
   />
 </Frame>
 
+To find roles in a long list, use **Search roles**, or pick one or more prefixes
+in the **Prefix** filter. A prefix is the part of a role's name before the first
+`_`, `-`, `.`, `:` or `/`, so **finance** finds `finance_viewer` and
+`finance_editor`.
+
+The filter appears when your roles have at least two shared prefixes, such as
+`finance` and `sales`. A prefix is shared when two or more roles have it. All
+other roles are under **Other**.
+
 To delete a role, point to its row, open the **More actions** menu, click
 **Delete**, and confirm. Before you confirm, you can see how many users still hold the
 role. Deleting it takes it away from every user and group that holds it, so
 they lose what it granted.
+
+{/* TODO: screenshot — confirmation for deleting a custom role, with the number of users who still hold it */}
 
 ## Creating a role
 
 Click **Create role**. Set the role's name, description and Base role on the
 left, and grant permissions on the cards on the right. Then click **Create**.
 
-When you edit a role, **Update** and **Discard** appear once you change
-something.
-
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/d5e70b09-51f2-4b3b-98b9-1937be22e973/-/format/auto/-/quality/smart/create-role-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/d82ba57b-525d-4f21-a430-986a23d98f5f/-/format/auto/-/quality/smart/create-role-light.png"
     alt="Create role page with the Role card and the Create button on the left, and the Global permissions card on the right"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/312aee29-f90e-477f-8baf-62436e4ded40/-/format/auto/-/quality/smart/create-role-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/f4b42dd3-f469-4648-bf0c-77a876e9c33a/-/format/auto/-/quality/smart/create-role-dark.png"
     alt="Create role page with the Role card and the Create button on the left, and the Global permissions card on the right"
   />
 </Frame>
@@ -101,11 +110,17 @@ role's license tier. A user's tier is the highest Base role among all of their r
 | Developer | Explorer's work, plus developer features, such as editing agents.     |
 
 The tier gates features, such as creating a workbook (Explorer) or editing an
-agent (Developer). It doesn't gate deployment actions, such as **Edit data
-model**: an action a policy grants works at any tier. The role builder keeps
-the two in line by [raising the Base role to
-Developer](#auto-bump-to-developer) when you grant an action outside the eleven
-it allows at any tier.
+agent (Developer). It doesn't gate most deployment actions, such as **Edit data
+model**: they work at any tier once a policy grants them. Starting an
+automation run yourself or [asking a follow-up question about
+one](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run) is
+different: it also needs the Explorer or Developer tier, even with **Manage
+all automations**.
+
+The role builder [raises the Base role to Developer](#auto-bump-to-developer)
+when you grant an action outside the fourteen it allows at any tier. The
+automation actions are among those fourteen, so if the role's users should
+start runs, set the Base role to at least **Explorer** yourself.
 
 <Frame>
   <img
@@ -128,12 +143,15 @@ built-in roles of the same names grant, for comparison:
   **Download data** and **Create automations** on every deployment.
 - **Developer:** every deployment action except **Access chat history** and the
   **View all** and **Manage all** actions for scheduled tasks and automations.
-  Its global permissions include **Manage deployments (account-wide)**.
+  Its global permissions include **Manage deployments (account-wide)** and
+  **Issue OAuth tokens**.
+- **All three roles:** the global permissions **Sign in to Cube Platform**,
+  **Use AI chat in the UI** and **Send email to yourself**.
 
 #### Auto-bump to Developer
 
 In the role builder, every deployment action requires the Developer Base role
-except these eleven, which you can grant at any tier:
+except these fourteen, which you can grant at any tier:
 
 - **Access deployment**, **Access AI agents** and **Download data**
 - **Access chat history** and **View pre-aggregations**
@@ -141,6 +159,7 @@ except these eleven, which you can grant at any tier:
   scheduled tasks**
 - **Create automations**, **View all automations** and **Manage all
   automations**
+- **View evaluations**, **Run evaluations** and **Manage evaluations**
 
 When you check any other action, such as **Edit deployment** or **Edit data
 model**, the role builder sets the Base role to **Developer** and locks Viewer
@@ -161,32 +180,73 @@ and Explorer. Uncheck that action to unlock them.
 
 ### Global permissions
 
+On the **Global permissions** card, check the account-wide capabilities the
+role grants:
+
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/custom-roles/global-permissions-email-light.png"
-    alt="Global permissions card of the role builder with Send email to yourself checked in the AI group"
+    src="https://lgo0ecceic.ucarecd.net/d4da8681-eee4-460c-b7d4-b922030c9c39/-/format/auto/-/quality/smart/global-permissions-light.png"
+    alt="Global permissions card of the role builder with Use AI chat in the UI and Send email to yourself checked in the AI group"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/custom-roles/global-permissions-email-dark.png"
-    alt="Global permissions card of the role builder with Send email to yourself checked in the AI group"
+    src="https://lgo0ecceic.ucarecd.net/088a454c-140d-4c16-bc69-542f03ce5ff4/-/format/auto/-/quality/smart/global-permissions-dark.png"
+    alt="Global permissions card of the role builder with Use AI chat in the UI and Send email to yourself checked in the AI group"
   />
 </Frame>
 
 | Group                                | Permission                          | What it grants                                            |
 | ------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
-| Console access                       | Sign in to the console              | Sign in to Cube in a browser. See [Console access](#console-access). |
+| Cube Platform access                 | Sign in to Cube Platform            | Sign in to Cube in a browser. See [Cube Platform access](#console-access). |
+| Cube Platform access                 | Provision users with SCIM           | Without being an admin, own the API key that your identity provider uses for SCIM. See [SCIM without an admin's API key](#scim-provisioning). |
 | Audit & billing                      | Manage audit log                    | Access and configure the audit log.                       |
 | Audit & billing                      | View billing                        | View invoices and usage.                                  |
+| Audit & billing                      | View Usage Analytics                | Open [Usage Analytics](/admin/monitoring/usage-analytics), build and publish dashboards there, and export its data. Billing data also needs **View billing**. |
 | Customization                        | Manage chart palettes               | Create and edit account-wide chart palettes.              |
 | Customization                        | Manage dashboard themes             | Create and edit account-wide dashboard themes.            |
 | Integrations and network             | Manage OAuth integrations           | Configure OAuth integrations and clients.                 |
 | Integrations and network             | Issue OAuth tokens                  | Issue OAuth tokens for integrations.                      |
 | Integrations and network             | Manage MCP server and connectors    | Open the [MCP server][ref-mcp-server] page and edit its OAuth redirect URIs, and manage [MCP Connectors][ref-mcp-connectors]. Only admins can choose which deployments MCP clients can reach and which tools are disabled. |
-| Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account, and change, suspend and delete any of them, including their environment variables. |
+| Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account, and change, suspend and delete any of them, including their environment variables. Also gives access to the agent: see [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
+| AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Checked on a new role. Using the chat also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
+
+#### AI without the chat in Cube
+
+If your team asks its data questions in an MCP client or in your own app, you can
+hide the AI chat in Cube and keep AI available through the [MCP
+server][ref-mcp-server] and the [Chat API][ref-chat-api].
+
+{/* TODO: video — giving a role AI through MCP and the Chat API without the AI chat in Cube (GTM-421) */}
+
+1. Under **Global permissions**, uncheck **Use AI chat in the UI**. Keep **Sign
+   in to Cube Platform** checked, so that users can approve an MCP client.
+2. In the [deployment policy](#deployment-permissions), check **Access
+   deployment** and **Access AI agents**.
+3. Give the role everything else its users need, because it replaces their
+   built-in role. For example, set the Base role to **Explorer** for users who
+   edit workbooks, and check **Download data** for users who export query results.
+   See [what the built-in roles grant](#base-role).
+4. [Assign the role](#assigning-roles-to-users), then [remove the user's built-in
+   role][ref-replace-built-in-role]. The built-in roles show the chat, and a user
+   sees it if any of their roles does. Admins always see it.
+
+The chat is then hidden everywhere in Cube, such as on the home page, in the
+sidebar and in Explore, workbooks, dashboards and the IDE. A link to an existing
+chat opens it read-only.
+
+Nothing changes in [embedded dashboards and chats][ref-embedding] or in the Excel
+and Google Sheets add-ins. The agent also keeps [answering in
+Slack][ref-slack-agent], where **View in Cube** opens the chat read-only.
+
+This permission only hides the chat and isn't a security control. To stop the
+role's users from reaching the agent at all, uncheck **Access AI agents**, **Full
+access** and **Manage deployments (account-wide)**: any one of them gives access
+to the agent. Remove the role's policies on agents too, if you granted any
+through the [CLI or API][ref-cli-and-api]. Check the users' other roles as well,
+because the built-in roles also grant it.
 
 #### Email permissions
 
@@ -210,9 +270,9 @@ team][ref-support].
   `skipped` field of the API response, tells you who was skipped. If you aren't
   among the recipients, nothing is sent.
 
-#### Console access
+#### Cube Platform access {#console-access}
 
-**Sign in to the console** is checked on a new role. Uncheck it for users who
+**Sign in to Cube Platform** is checked on a new role. Uncheck it for users who
 should reach Cube only programmatically, such as service accounts.
 
 It controls signing in to Cube in a browser: with a password, through SSO or a
@@ -223,7 +283,70 @@ embedding][ref-signed-embedding] don't.
 
 Admins can always sign in, and the built-in Developer, Explorer and Viewer roles
 grant this permission. A user who holds roles but none that grants it is refused
-at sign-in.
+at sign-in. With [choosing a role at sign-in][ref-sso-role-selection] on, only the
+role in use counts.
+
+#### SCIM without an admin's API key {#scim-provisioning}
+
+To provision users over SCIM, your identity provider uses a Cube API key, which
+acts with its owner's permissions. With **Provision users with SCIM**, the
+owner doesn't have to be an admin, so a leaked key can do less than an admin's.
+
+{/* TODO: video — provisioning users over SCIM with an API key that isn't an admin's (GTM-443) */}
+
+1. [Create a role](#creating-a-role) with **Provision users with SCIM** checked.
+   Keep **Sign in to Cube Platform** checked, so that the key's owner can create
+   the key in Cube.
+2. [Assign the role](#assigning-roles-to-users) to the user who will own the key.
+   Also give them the same roles that the key will hand out: the **Default role**
+   of new users, the roles of the groups you sync, and the roles from **Map roles
+   by group**. The default role and the mapping are in the [Advanced
+   settings][ref-sso-advanced] of the SAML section. A higher built-in role covers
+   the lower ones, but a custom role with similar permissions may not cover a
+   built-in one. If content is shared with those groups, share it with the owner
+   too. If [choosing a role at sign-in][ref-sso-role-selection] is on, pick an
+   owner who has never signed in through SAML. Otherwise, only the role they last
+   used counts.
+3. In **Admin → Settings**, turn on [**Allow all users to create API
+   keys**][ref-personal-api-keys]. The key works only while this is on.
+4. Have the owner [create the key][ref-create-api-key] in Cube, with
+   **Deployments** and **Endpoints** left on **All**. Only admins can create keys
+   from the CLI or the API.
+5. Follow the [Okta][ref-okta-scim] or [Microsoft Entra ID][ref-entra-scim] guide
+   to turn on SCIM provisioning and connect your identity provider. Use this key
+   instead of creating the one in the guide.
+
+<Warning>
+
+The key can still give people access to data that its owner can't see. It can add
+people to groups and set their user attributes, and your data model decides what
+data those open.
+
+</Warning>
+
+The key can read every user and group in the account. It can also create, update,
+deactivate and delete them, within the limits below. Cube refuses any other
+change, usually with `403 Forbidden`, and the error message names the reason.
+
+- **Granting access:** the key can't create users if the default role grants
+  something the owner lacks, or add people to a group that does. Give the owner
+  the missing access.
+- **Admins and the key's owner:** the key can't update, deactivate or delete
+  them. When an admin leaves, deactivate them on **Admin → Users**.
+- **Group membership of admins and the key's owner:** the key can't add an admin
+  or the owner to a group, or remove them from one. If a request names one of them
+  to add or remove, Cube refuses all of it, so nobody else is added or removed
+  either. Leave admins and the owner out of the groups you sync, or add them to
+  those groups in Cube first: Cube keeps them there when a sync replaces the
+  group's member list.
+- **Changing groups:** the key can't change a group that grants Admin, delete a
+  group that includes an admin or the owner, or rename a group that includes the
+  owner.
+- **Users with access that the owner lacks:** the key can deactivate or delete
+  them, but it can't reactivate them or change their email, username or alternate
+  username. Content shared with a user counts as access too.
+- **Emails and usernames:** the key can't give a user an email or username that
+  someone else signs in with.
 
 ### Deployment permissions
 
@@ -269,22 +392,22 @@ adds later, or check the actions you need:
 | Data model  | View data model                     | Read data model files and dev branches, and see the data model's access policies in the [Access Policies viewer][ref-access-policies-viewer] and in [Visual Model][ref-visual-model]. **Edit data model** and **Edit data model on dev branches** also show access policies in both places. |
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
-| Data model  | Query data sources with SQL         | Query data sources directly with SQL: source SQL in Explore, Source SQL tabs in workbooks and the dashboard widgets based on them, the agent's SQL queries against data sources, [`run_source_query`][ref-mcp-server-run-source-query] on the MCP server, and the SQL Runner. Also shows the **Generated SQL** tab when [inspecting queries][ref-inspecting-queries] in Explore, workbooks and chat and in [dashboard charts][ref-inspecting-chart-queries], and the source tables and data sources on the [**Lineage** tab][ref-chart-lineage]. Also needed to start a [Snowflake semantic view][ref-snowflake-semantic-views] push or pull, together with **Edit data model**, and to render Jinja templates when exporting to [Apache Ossie][ref-apache-ossie] or building [Databricks Metric Views][ref-databricks-metric-views]. |
-| AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards.                                                                                                       |
+| Data model  | Query data sources with SQL         | Query data sources directly with SQL, and see the SQL Cube generates for a query and the source tables behind it. See [Querying data sources with SQL](#querying-data-sources-with-sql). |
+| AI          | Access AI agents                    | Use the agent in Cube, in [Slack][ref-slack-agent], and through the [MCP server][ref-mcp-server] and the [Chat API][ref-chat-api]. Also needed for an [automation run][ref-automation-runs] that uses the agent with your data access, and to ask about a run. Chatting with the agent in Cube also needs [**Use AI chat in the UI**](#ai-without-the-chat-in-cube). |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause and delete existing scheduled tasks across the deployment. Also run, pause and delete [report deliveries][ref-report-deliveries-manage]. Each runs with its owner's access. |
-| AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. |
-| AI          | View all automations                | See every automation in the deployment and the list of its runs. To open another owner's runs, download their files or see their change requests, use **Manage all automations**. |
-| AI          | Manage all automations              | See every automation in the deployment, and run, pause, resume, delete and take over any of them and manage its webhook. Only the owner can edit an automation. Runs started by a schedule, an event in Cube or a webhook use the owner's data access. A run started with **Run now** or the Platform API uses the access of the person who started it. |
+| AI          | Create automations                  | Create automations, from a template or from scratch. Without it, a user still sees and manages the automations they own. Starting a run takes more: see [Automation runs](#automation-runs). |
+| AI          | View all automations                | See every automation in the deployment and the list of its runs. See [Automation runs](#automation-runs). |
+| AI          | Manage all automations              | See every automation in the deployment. Run, pause, resume, delete and take over any of them, stop their runs, and manage their webhooks. Only the owner can edit an automation. Starting a run takes more: see [Automation runs](#automation-runs). |
+| Evaluations | View evaluations                    | See [eval runs][ref-evals], their status, scores and results. In Cube, opening **Evals** also needs **View data model**, **Edit data model** or **Edit data model on dev branches**. |
+| Evaluations | Run evaluations                     | **View evaluations**, plus start eval runs. |
+| Evaluations | Manage evaluations                  | **Run evaluations**, plus delete eval runs. |
+| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat, published dashboards and drill-downs; PNG or PDF files of dashboards, their charts, workbook reports and drill-down results; and the files that [automation runs][ref-automation-runs] produce. For another owner's runs, see [Automation runs](#automation-runs). See also [Data download controls][ref-data-download-controls]. |
 | Monitoring  | Access query history                | View the deployment's query history, performance and traces.                                                                                                             |
-| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also shows what the agent answered in a run of your own [automation][ref-automation-runs] that someone else started with **Run now** or the Platform API. In Cube, **View all automations** and **Manage all automations** show that answer too. On the [MCP server][ref-mcp-server-automation-runs], `read_automation_run` returns the answer of a run that used someone else's access only with **Access chat history**. **View all automations** and **Manage all automations** don't count there. |
-| Data export | Download data                       | Download query results as CSV from workbooks, Analytics Chat and published dashboards; PNG or PDF files of dashboards, their charts and workbook reports; and the files that [automation runs][ref-automation-runs] produce. Another owner's run files also need **Manage all automations**. See [Data download controls][ref-data-download-controls]. |
+| Monitoring  | Access chat history                 | View other users' conversations in the deployment, from Analytics Chat and the Excel and Google Sheets add-ins, on **Monitoring → Chat history**. Also lets you read the agent's answer and transcript in an automation run that used someone else's access: see [Automation runs](#automation-runs). |
 | Pre-aggregations | View pre-aggregations          | Open the [Pre-Aggregations][ref-pre-aggregations-page] page to view partitions, build history and build errors, without starting or cancelling builds.                    |
 | Pre-aggregations | Build pre-aggregations         | Open the Pre-Aggregations page, start builds (**Build all**, **Build N selected**) and cancel queued or running builds, and build with `build_pre_aggregation` on the [MCP server][ref-mcp-server-pre-aggregations]. **Edit deployment** and **Manage deployments (account-wide)** also allow this. |
-
-Full access grants more than the built-in Developer role, which lacks some of
-these actions (see [Base role](#base-role)).
 
 <Frame>
   <img
@@ -299,18 +422,86 @@ these actions (see [Base role](#base-role)).
   />
 </Frame>
 
+#### Querying data sources with SQL
+
+**Query data sources with SQL** covers:
+
+- Running SQL:
+  - Source SQL in Explore, **Source SQL** tabs in workbooks and the dashboard
+    widgets based on them.
+  - [SQL Runner][ref-sql-runner]. This also needs **View data model**.
+  - The agent's SQL queries against data sources, and
+    [`run_source_query`][ref-mcp-server-run-source-query] on the MCP server.
+    Both also need **Edit data model** or **Edit data model on dev branches**.
+- Seeing the generated SQL and its sources: the **Generated SQL** tab when [inspecting
+  queries][ref-inspecting-queries] in Explore, workbooks, drill-downs and chat
+  and in [dashboard charts][ref-inspecting-chart-queries], and the source tables
+  and data sources on the [**Lineage** tab][ref-chart-lineage].
+- Integrations:
+  - Starting a [Snowflake semantic view][ref-snowflake-semantic-views] push or
+    pull. This also needs **Edit data model**.
+  - Seeing the button that [sets up Metric View sync for a data source that
+    `driver_factory` serves][ref-databricks-metric-views-driver-factory]. This
+    also needs **Edit data model** and access to **Settings → Data sources**.
+  - Rendering Jinja templates when exporting to [Apache Ossie][ref-apache-ossie]
+    or building [Databricks Metric Views][ref-databricks-metric-views].
+
+#### Automation runs
+
+Who can start [automation runs][ref-automation-runs], open them and read what
+the agent answered depends on who owns the automation and whose access the run
+uses:
+
+- **Starting a run or asking about one:** the user must own the automation or
+  have **Manage all automations**, and needs the Explorer or Developer [Base
+  role](#base-role). They also need **Access AI agents** to ask about a run, or
+  to start one if the automation runs an agent. Asking about a run in Cube also
+  needs **Use AI chat in the UI**.
+- **Whose access a run uses:** a run started by a schedule, an event in Cube or
+  a webhook uses the owner's data access. A run started with **Run now** or the
+  Platform API uses the access of the person who started it.
+- **Another owner's runs:** **View all automations** lists them. To open them,
+  grant **Manage all automations**. Downloading their files also needs
+  **Download data**, and reviewing their [change
+  requests][ref-automation-change-requests] also needs **View data model**.
+- **The agent's conversation in a run that used someone else's access:** to read
+  it, the user needs **Access chat history**, unless that person [shares the
+  chat][ref-sharing-chats] with them. This includes a run of the user's own
+  automation that someone else started. **View all automations** and **Manage
+  all automations** aren't enough. The same rule applies to a run's result from
+  [`read_automation_run`][ref-mcp-server-automation-runs] on the MCP server and
+  to the API endpoint for its [final answer][ref-api-run-answer].
+- **What sharing the chat doesn't cover:** asking about such a run, or reading
+  its transcript on the [MCP server][ref-mcp-server-automation-runs] or through
+  the [Platform API][ref-api-run-transcript], always needs **Access chat
+  history**.
+
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries
 [ref-access-policies-viewer]: /docs/data-modeling/access-policies-viewer
 [ref-visual-model]: /docs/data-modeling/visual-modeler
 [ref-automation-runs]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
+[ref-sharing-chats]: /docs/explore-analyze/analytics-chat#sharing
+[ref-automation-change-requests]: /docs/explore-analyze/automations/review-changes#prerequisites
 [ref-report-deliveries-manage]: /docs/explore-analyze/report-deliveries#manage-deliveries
 [ref-pre-aggregations-page]: /admin/monitoring/pre-aggregations
 [ref-mcp-server-automation-runs]: /docs/integrations/mcp-server/tools#automation-runs
+[ref-api-run-answer]: /api-reference/automations/read-an-automation-runs-final-answer
+[ref-api-run-transcript]: /api-reference/automations/read-an-automation-runs-transcript
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server/tools#pre-aggregations
 [ref-mcp-server]: /docs/integrations/mcp-server
+[ref-evals]: /admin/ai/evals
+[ref-chat-api]: /reference/embed-apis/chat-api
+[ref-embedding]: /embedding
+[ref-slack-agent]: /docs/integrations/slack#slack-agent
+[ref-replace-built-in-role]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed
+[ref-sso-advanced]: /admin/sso#advanced-settings
+[ref-personal-api-keys]: /admin/account-billing/api-keys#personal-api-keys
+[ref-create-api-key]: /admin/account-billing/api-keys#create-an-api-key
+[ref-okta-scim]: /admin/sso/okta/scim
+[ref-entra-scim]: /admin/sso/microsoft-entra-id/scim
 [ref-private-embedding]: /embedding/iframe/auth/private
 [ref-email-api]: /api-reference/email/send-email-to-yourself-workspace-members-or-user-groups
 [ref-user-groups]: /admin/users-and-permissions/user-groups
@@ -318,19 +509,21 @@ these actions (see [Base role](#base-role)).
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-inspecting-chart-queries]: /docs/explore-analyze/dashboards/widgets/charts#inspecting-a-charts-query
 [ref-chart-lineage]: /docs/explore-analyze/dashboards/widgets/charts#tracing-a-charts-lineage
+[ref-sql-runner]: /docs/data-modeling/sql-runner
 [ref-mcp-server-run-source-query]: /docs/integrations/mcp-server/tools#data-model-editing
 [ref-snowflake-semantic-views]: /docs/integrations/snowflake-semantic-views
 [ref-apache-ossie]: /docs/integrations/apache-ossie#jinja-templates
 [ref-databricks-metric-views]: /docs/integrations/databricks-metric-views
+[ref-databricks-metric-views-driver-factory]: /docs/integrations/databricks-metric-views/connections#data-sources-served-by-driver_factory
 
 ### Policies the role builder can't edit
 
 A role can also hold policies on resources the role builder has no card for,
 such as workbooks, reports and agents. You grant these through the [CLI or
-API](#managing-roles-through-the-api). When a role holds such policies, the
+API][ref-cli-and-api]. When a role holds such policies, the
 role builder shows a notice above the deployment policies and keeps those
 policies when you save the role. To change them, [update the
-role](#managing-roles-through-the-api) through the CLI or API with all of its
+role][ref-cli-and-api-update] through the CLI or API with all of its
 policies, or click **Open in the legacy builder** in the notice.
 
 <Frame>
@@ -345,6 +538,8 @@ policies, or click **Open in the legacy builder** in the notice.
     alt="Deployment permissions of the role builder with the notice about one legacy policy and its Open in the legacy builder link, above an All deployments policy card"
   />
 </Frame>
+
+[ref-cli-and-api-update]: /admin/users-and-permissions/custom-roles/cli-and-api#reading-changing-and-removing-roles
 
 ## Examples
 
@@ -364,7 +559,9 @@ For someone who consumes dashboards and chats but never edits anything.
     Check **Access deployment** and **Download data**. To let the user chat with
     the agent and set up automations, also check **Access AI agents** and
     **Create automations**. The role builder [allows all four at any
-    tier](#auto-bump-to-developer), so the role stays a Viewer.
+    tier](#auto-bump-to-developer), so the role stays a Viewer. A Viewer can't
+    start an automation run or ask about one. For that, set the Base role to
+    **Explorer** instead.
   </Step>
   <Step title="Save">
     Click **Create**.
@@ -373,8 +570,7 @@ For someone who consumes dashboards and chats but never edits anything.
 
 With all four actions checked, `Org Viewer` has the built-in Viewer's deployment
 access. To match its email access too, check **Send email to yourself** under
-**Global permissions**. From here, tailor the role: narrow **Scope** to specific
-deployments, or add global permissions the built-in Viewer doesn't have.
+**Global permissions**.
 
 ### An Explorer for one deployment
 
@@ -412,8 +608,7 @@ For a data engineer who edits the data model of one deployment and nothing else.
   <Step title="Add the deployment policy">
     Add a deployment policy, set **Scope** to **Specific deployments**, and pick
     the deployment. Check **Access deployment**, **View data model** and **Edit
-    data model**. The builder sets the Base role to **Developer**, as it does
-    for any action outside the eleven it allows at any tier. To let the
+    data model**. The builder sets the Base role to **Developer**. To let the
     engineer own the deployment end to end, check **Full access** instead.
   </Step>
   <Step title="Save">
@@ -438,176 +633,11 @@ See [Manage users][ref-manage-users] for the user's other settings.
 
 ## Managing roles from the CLI or API {#managing-roles-through-the-api}
 
-Provision roles from a script or CI with the [Cube CLI][ref-cli-roles] or the
-[Platform API][ref-api-roles]. For example, a pipeline that creates a deployment
-can grant a team access to it in the same run. Only admins can use either.
-Authenticate with an admin's [account-wide API key][ref-api-auth]: a key scoped
-to specific deployments answers `403`.
+To provision roles and assign them from a script or CI, such as a pipeline that
+creates a deployment and grants a team access to it, use the Cube CLI or the
+Platform API. See [Managing custom roles from the CLI or API][ref-cli-and-api].
 
-The API takes a flat list of policies instead of the builder's cards:
-
-- One `Global` policy, with `"resources": ["All"]`, carries the Base role and
-  the [global permissions](#global-permissions), by their [API
-  names](#reference-action-catalog).
-- Each deployment policy card is one `Deployment` policy. Its `resources` hold
-  deployment ids as strings, or `"All"` for every deployment. `"actions": ["All"]`
-  is **Full access**.
-
-<Steps>
-  <Step title="Create the deployment">
-    <Tabs>
-      <Tab title="CLI">
-        ```bash
-        DEPLOYMENT_ID=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /build/api/v1/deployments`][ref-api-create-deployment]
-      </Tab>
-    </Tabs>
-
-    You get the new deployment with its numeric `id`.
-  </Step>
-  <Step title="Create a role scoped to it">
-    Put the Base role and `SignIn` in the `Global` policy. The API adds neither,
-    so a user whose only role this is couldn't [sign in to the
-    console](#console-access).
-
-    <Tabs>
-      <Tab title="CLI">
-        ```bash
-        ROLE_ID=$(cube roles create \
-          --name team-analytics \
-          --data '{"policies": [{"resourceType": "Global", "actions": ["AIBIDevelop", "SignIn"], "resources": ["All"]}]}' \
-          --deployment "$DEPLOYMENT_ID" \
-          --action DeploymentRead \
-          --action SchemaRead | jq -r '.id')
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /api/v1/roles`][ref-api-create-role] with:
-
-        ```json
-        {
-          "name": "team-analytics",
-          "policies": [
-            {
-              "resourceType": "Global",
-              "actions": ["AIBIDevelop", "SignIn"],
-              "resources": ["All"]
-            },
-            {
-              "resourceType": "Deployment",
-              "actions": ["DeploymentRead", "SchemaRead"],
-              "resources": ["1734"]
-            }
-          ]
-        }
-        ```
-      </Tab>
-    </Tabs>
-
-    You get the new role with its `id`.
-  </Step>
-  <Step title="Assign it">
-    Find the user's ID, then assign the role.
-
-    <Tabs>
-      <Tab title="CLI">
-        Take the user's ID from the `ID` column of `cube users list`:
-
-        ```bash
-        cube users list
-        ```
-
-        ```text
-        ID  EMAIL              NAME
-        42  alice@example.com  Alice
-        ```
-
-        Then assign the role:
-
-        ```bash
-        USER_ID=42
-        cube roles assign "$ROLE_ID" "$USER_ID"
-        ```
-      </Tab>
-      <Tab title="API">
-        [`POST /api/v1/users`][ref-api-create-user] returns the user's `id`
-        when your script creates the user. For an existing user, take the ID
-        from the end of their page URL in Cube, such as `42` in
-        `/admin/users/42`. Pass it to
-        [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
-      </Tab>
-    </Tabs>
-  </Step>
-</Steps>
-
-The API checks the request, not the role builder's rules:
-
-- **Base role:** not required. A role with no Base role is valid beside another
-  role that carries one. A user whose only role has none has no license tier and
-  can't sign in.
-- **Tier:** not checked against the actions when you save the role. A lower
-  tier gates features but not the actions a policy grants (see [Base
-  role](#base-role)). Send `AIBIDevelop` when the role grants any deployment
-  action outside the [eleven the role builder allows at any
-  tier](#auto-bump-to-developer), so the tier matches what the builder would
-  save. Otherwise, send the tier its holders need. The role builder shows the
-  tier you sent. If you then grant a Developer-only action in the builder, it
-  raises the tier to Developer.
-- **Policies:** a policy with no actions or no resources answers `400`. An
-  empty `policies` list is valid: the role grants nothing yet.
-- **Deployment ids:** a slug or a name answers `400`.
-- **Names:** the API reserves `Admin`, `Developer`, `Guest`, `AIBIDeveloper`,
-  `AIBIUser`, `AIBIViewer`, `D3User` and `EmbedUser`. `None` and `All` aren't
-  reserved. A name another role holds answers `409`.
-
-To read, change or remove roles and their assignments:
-
-| Task | CLI | API |
-| --- | --- | --- |
-| List your custom roles | `cube roles list` | [`GET /api/v1/roles`][ref-api-roles] |
-| Read a role | `cube roles get "$ROLE_ID"` | [`GET /api/v1/roles/{roleId}`][ref-api-get-role] |
-| List the users holding a role | — | [`GET /api/v1/roles/{roleId}/users`][ref-api-role-holders] |
-| List a user's roles | — | [`GET /api/v1/users/{userId}/roles`][ref-api-user-roles] |
-| Update a role | `cube roles update "$ROLE_ID" --data '…'` | [`PUT /api/v1/roles/{roleId}`][ref-api-update-role] |
-| Delete a role | `cube roles delete "$ROLE_ID"` | [`DELETE /api/v1/roles/{roleId}`][ref-api-delete-role] |
-| Take a role away from a user | `cube roles unassign "$ROLE_ID" "$USER_ID"` | [`DELETE /api/v1/roles/{roleId}/users/{userId}`][ref-api-unassign-role] |
-
-- **Updating** changes only the fields you send. Sending policies replaces all
-  of the role's policies, the Base role included, so read the role first and
-  send the full set. With the CLI, `--tier`, `--deployment` and policies in
-  `--data` each send policies.
-- **Assigning** and taking a role away are idempotent, so a script can re-run
-  them after a failure.
-- **Taking a role away** removes only a direct assignment. A user who holds the
-  role through a [user group][ref-user-groups] keeps it until you remove the
-  role from that group. `GET /api/v1/roles/{roleId}/users` and
-  `GET /api/v1/users/{userId}/roles` mark each role a user holds with `direct`
-  and `groupIds`, so you can tell the two apart ([example
-  response][ref-role-holders-example]).
-- Reading, updating and deleting a role work on your custom roles only: a
-  built-in role's id answers `404`. Listing a role's holders, assigning a role
-  and taking one away also work with built-in roles, by their [fixed
-  ids][ref-built-in-role-ids]. Admin is the exception: its id answers `404` when
-  you list its holders, and it can't be assigned this way.
-
-[ref-cli-roles]: /reference/cli/users-and-access#roles
-[ref-api-roles]: /api-reference/roles/list-custom-roles
-[ref-api-auth]: /api-reference/authentication
-[ref-api-create-role]: /api-reference/roles/create-a-custom-role
-[ref-api-get-role]: /api-reference/roles/get-a-custom-role
-[ref-api-update-role]: /api-reference/roles/update-a-custom-role
-[ref-api-delete-role]: /api-reference/roles/delete-a-custom-role
-[ref-api-role-holders]: /api-reference/roles/list-the-users-holding-a-role
-[ref-api-user-roles]: /api-reference/users-admin/list-a-users-roles
-[ref-role-holders-example]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
-[ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user
-[ref-api-unassign-role]: /api-reference/roles/remove-a-role-from-a-user
-[ref-api-create-user]: /api-reference/users-admin/create-user
-[ref-built-in-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
-[ref-api-create-deployment]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build
+[ref-cli-and-api]: /admin/users-and-permissions/custom-roles/cli-and-api
 
 ## Roles saved before a permission was added
 
@@ -618,77 +648,17 @@ the role.
 
 | Permission | A role saved before it existed |
 | --- | --- |
-| Sign in to the console | Holds it. |
+| Sign in to Cube Platform | Holds it. |
+| Provision users with SCIM | Doesn't hold it, even if the role grants every global action. |
+| Use AI chat in the UI | Holds it. |
 | Send email to yourself | Holds it. |
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
+| View Usage Analytics | Doesn't hold it, unless the role grants every global action. |
+| View evaluations, Run evaluations, Manage evaluations | On each deployment where it has **Edit data model**, holds **Manage evaluations**. Where it has only **View data model** or **Edit data model on dev branches**, holds **View evaluations**, so its holders can see eval runs but not start or delete them. Elsewhere, holds none of them. |
 
 ## Reference: action catalog
 
-These are the actions the role builder shows, with the API names that the API
-accepts and the [audit log][ref-audit-log] shows. The API accepts more: actions
-the builder doesn't show, and policies on resource types it has no card for,
-such as `Report`, `Workbook`, `Agent` and `ChatThread`. See the `actions` and
-`resourceType` values of [`POST /api/v1/roles`][ref-api-create-role] for both
-full lists.
+The API name of each permission, which the CLI and the API take and the audit
+log shows, is in the [action catalog][ref-action-catalog].
 
-[ref-audit-log]: /admin/monitoring/audit-log
-
-### Base role actions (Global)
-
-See [Base role](#base-role) for what each tier licenses.
-
-| API name        | Label     |
-| --------------- | --------- |
-| `AIBIView`      | Viewer    |
-| `AIBIExplore`   | Explorer  |
-| `AIBIDevelop`   | Developer |
-
-### Global actions
-
-| API name                       | Label                             |
-| ------------------------------ | --------------------------------- |
-| `SignIn`                       | Sign in to the console            |
-| `AuditLogManage`               | Manage audit log                  |
-| `BillingRead`                  | View billing                      |
-| `ChartPalettesManage`          | Manage chart palettes             |
-| `DashboardThemesManage`        | Manage dashboard themes           |
-| `OAuthIntegrationsManage`      | Manage OAuth integrations         |
-| `OAuthIntegrationsIssueTokens` | Issue OAuth tokens                |
-| `McpToolsManage`               | Manage MCP server and connectors  |
-| `DeploymentsManage`            | Manage deployments (account-wide) |
-| `SendEmailToSelf`              | Send email to yourself            |
-| `SendEmailToWorkspaceMembers`  | Send email to workspace members   |
-
-### Deployment-scoped actions
-
-| API name                  | Label                                                       |
-| ------------------------- | ----------------------------------------------------------- |
-| `All`                     | Full access (every current and future deployment action)    |
-| `DeploymentRead`          | Access deployment                                           |
-| `DeploymentUpdate`        | Edit deployment                                             |
-| `DeploymentDelete`        | Delete deployment                                           |
-| `SecretsManage`           | Manage secrets                                              |
-| `SchemaRead`              | View data model                                             |
-| `SchemaUpdate`            | Edit data model                                             |
-| `SchemaUpdateDevBranches` | Edit data model on dev branches                             |
-| `SqlRunnerRead`           | Query data sources with SQL                                 |
-| `DeploymentAgentRead`     | Access AI agents                                            |
-| `ScheduledTasksCreate`    | Create scheduled tasks                                      |
-| `ScheduledTasksRead`      | View all scheduled tasks                                    |
-| `ScheduledTasksManage`    | Manage all scheduled tasks                                  |
-| `AutomationsCreate`       | Create automations                                          |
-| `AutomationsRead`         | View all automations                                        |
-| `AutomationsManage`       | Manage all automations                                      |
-| `APMRead`                 | Access query history                                        |
-| `ChatHistoryRead`         | Access chat history                                         |
-| `DownloadData`            | Download data                                               |
-| `PreAggregationRead`      | View pre-aggregations                                       |
-| `PreAggregationBuild`     | Build pre-aggregations                                      |
-
-## Limitations
-
-- The API has no lookup by name. To find a role's id, for example after `POST
-  /api/v1/roles` answers `409` because the role exists, page through `GET
-  /api/v1/roles` and match on `name`.
-- A deployment policy can keep the id of a deployment that has since been
-  deleted. The API accepts such an id, and it grants nothing.
+[ref-action-catalog]: /admin/users-and-permissions/custom-roles/cli-and-api#action-catalog

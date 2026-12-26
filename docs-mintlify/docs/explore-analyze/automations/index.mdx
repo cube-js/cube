@@ -26,10 +26,17 @@ automations…** to search by name or description.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f9ece250-af4d-435c-a5c7-daf882fe725d/-/format/auto/-/quality/smart/automations-list-dark.png" alt="Automations list with the search field, the All and My automations switch, and the Next run, Last run and Trigger columns" />
 </Frame>
 
-Each row tells you whether the automation needs attention:
+Check each row for the automation's next run, its last result, and changes
+waiting for your review:
 
 - **Next run** shows when a scheduled automation runs next, or a **Paused** or
-  **Draft** tag.
+  **Draft** tag. **Needs attention** means that the last run with the owner's
+  data access failed because it couldn't use one of the
+  [MCP connectors chosen for it](/docs/explore-analyze/automations/create#choose-mcp-connectors).
+  Hover over the tag to see why. To clear it,
+  [fix the cause](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+  Some fixes need an admin. The owner then selects **Run now**, or waits for the
+  next automatic run.
 - **Last run** shows how long ago it ran. It turns red when that run failed.
 - **Change requests** shows **To review** when the automation has a
   [change request](/docs/explore-analyze/automations/review-changes) waiting.
@@ -54,6 +61,8 @@ see **Take over** instead:
 [take it over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
 to edit it.
 
+Through the API, [update an automation](/api-reference/automations/update-an-automation).
+
 ## Pause, resume or delete automations
 
 Use the ⋯ menu on a row to **Pause**, **Resume** or **Delete** an
@@ -67,24 +76,59 @@ Deleting an automation stops it and removes it from the list. Its past runs
 are kept. A draft is deleted at once, without asking. When you have more than
 one draft, **Clear drafts** deletes all of yours.
 
+Through the API, [pause](/api-reference/automations/pause-an-automation),
+[resume](/api-reference/automations/resume-an-automation) or
+[delete](/api-reference/automations/delete-an-automation) an automation.
+
 ## Access to automations
 
 You need **Create automations** on the deployment to set up an automation.
 **View all automations** lists automations owned by other people.
 **Manage all automations** lets you run, pause, resume, delete and
 [take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
-anyone's automation, and open the details of their runs. With only **View all
-automations**, you see the list of runs of someone else's automation but can't
-open them. Administrators grant these permissions in
+anyone's automation, stop its runs, and open the details of those runs. With
+only **View all automations**, you see the list of runs of someone else's
+automation but can't open them. Administrators grant these permissions in
 [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
 
 Runs started by a schedule, an event in Cube, or a webhook use the owner's
 data access. Runs you start with **Run now** or the Platform API use your
-access.
+access. The owner can
+[limit which tools a run can use](/docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use).
+A limit only takes tools away: a run never gets more access than the person it
+runs as.
+
+To start a run either way, or to ask about a run, you also need the built-in
+Explorer, Developer or Admin role, or a custom role with a
+[Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+or Developer.
+
+If the automation runs an agent, the person whose data access a run uses needs
+**Access AI agents**. For scheduled, event and webhook runs, that's the owner.
+You also need **Access AI agents** to ask about a run. To ask in Cube rather than
+through the API, you also need
+[**Use AI chat in the UI**](/admin/users-and-permissions/custom-roles#global-permissions).
+
+The agent's conversation in a run that used someone else's access belongs to
+that person. To read it, you need **Access chat history**, or that person has
+to [share the chat](/docs/explore-analyze/analytics-chat#sharing) with you.
+**Manage all automations** isn't enough.
+[Asking about such a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run),
+or reading its transcript through the API or the MCP server, takes **Access chat
+history** even if the chat is shared with you.
 
 ## Manage automations from code
 
 Use the [Platform API](/api-reference/automations/list-automations) to
-create and manage automations from code. You can also
-[run an automation](/api-reference/automations/run-an-automation-now) and
-[read its result](/api-reference/automations/read-an-automation-runs-final-answer).
+manage automations from code. For example, you can
+[create](/api-reference/automations/create-an-automation),
+[update](/api-reference/automations/update-an-automation),
+[pause](/api-reference/automations/pause-an-automation),
+[resume](/api-reference/automations/resume-an-automation),
+[delete](/api-reference/automations/delete-an-automation) or
+[take over](/api-reference/automations/take-over-an-automation) an automation.
+You can also
+[run an automation](/api-reference/automations/run-an-automation-now),
+[read its result](/api-reference/automations/read-an-automation-runs-final-answer),
+and [read its transcript](/api-reference/automations/read-an-automation-runs-transcript)
+to see each step the agent took.

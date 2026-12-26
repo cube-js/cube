@@ -2,7 +2,7 @@
   "name": "@cubejs-backend/redshift-driver",
   "description": "Cube Redshift database driver",
   "author": "Cube Dev, Inc.",
-  "version": "1.8.46",
+  "version": "1.8.47",
   "repository": {
     "type": "git",
     "url": "https://github.com/cube-js/cube.git",
@@ -34,14 +34,15 @@
   },
   "dependencies": {
     "@aws-sdk/client-redshift": "^3.22.0",
+    "@aws-sdk/client-redshift-serverless": "^3.1038.0",
     "@aws-sdk/credential-providers": "^3.22.0",
-    "@cubejs-backend/base-driver": "1.8.46",
-    "@cubejs-backend/postgres-driver": "1.8.46",
-    "@cubejs-backend/shared": "1.8.46"
+    "@cubejs-backend/base-driver": "1.8.47",
+    "@cubejs-backend/postgres-driver": "1.8.47",
+    "@cubejs-backend/shared": "1.8.47"
   },
   "license": "Apache-2.0",
   "devDependencies": {
-    "@cubejs-backend/linter": "1.8.46",
+    "@cubejs-backend/linter": "1.8.47",
     "@types/jest": "^29",
     "@types/node": "^22",
     "jest": "^29",

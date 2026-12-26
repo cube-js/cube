@@ -1,0 +1,80 @@
+# `payments` and `accounts` join each other, so either can be the join root. The
+# rollup lists its members starting from `payments`, while by name `accounts` goes first.
+cubes:
+    - name: payments
+      sql: "SELECT * FROM payments"
+      joins:
+          - name: accounts
+            relationship: many_to_one
+            sql: "{CUBE}.account_id = {accounts.id}"
+          - name: stores
+            relationship: many_to_one
+            sql: "{CUBE}.store_id = {stores.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: service
+            type: string
+            sql: service
+          - name: created_at
+            type: time
+            sql: created_at
+      measures:
+          - name: amount
+            type: sum
+            sql: amount
+      pre_aggregations:
+          - name: by_day
+            type: rollup
+            external: false
+            measures:
+                - amount
+            dimensions:
+                - created_at
+                - service
+                - accounts.name
+            time_dimension: created_at
+            granularity: day
+          # Nothing but dimensions, so the SQL that builds it starts from `accounts`
+          - name: names_by_service
+            type: rollup
+            external: false
+            dimensions:
+                - service
+                - accounts.name
+          # The explicit path goes ahead of `accounts.id`, so it is built from `payments`
+          - name: names_by_explicit_path
+            type: rollup
+            external: false
+            dimensions:
+                - service
+                - accounts.id
+                - payments.stores.city
+
+    - name: accounts
+      sql: "SELECT * FROM accounts"
+      joins:
+          - name: payments
+            relationship: one_to_many
+            sql: "{CUBE.id} = {payments}.account_id"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: name
+            type: string
+            sql: name
+
+    - name: stores
+      sql: "SELECT * FROM stores"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: city
+            type: string
+            sql: city

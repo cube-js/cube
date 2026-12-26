@@ -5,12 +5,13 @@ description: Reference for view parameters — which cubes and members a view ex
 
 A view picks members from one or more [cubes][ref-ref-cubes], joins those cubes
 along the paths you choose, and exposes the members under the names you choose.
-Workbooks, Explore and the AI agent work with views, not cubes. See
+Workbooks, Explore and the agent work with views, not cubes. See
 [Views][ref-views-concept] for when and how to build them.
 
 A view needs a [`name`](#name) and [`cubes`](#cubes). It has no `sql` or
-`sql_table`, joins or pre-aggregations of its own: queries against it use those of its cubes, so
-rollups defined in the cubes [serve view queries][ref-matching-preaggs] too.
+`sql_table`, joins or pre-aggregations of its own: queries against it use
+those of its cubes, so rollups defined in the cubes [serve view
+queries][ref-matching-preaggs] too.
 
 ## Parameters
 
@@ -156,13 +157,17 @@ view(`orders_with_customer_details`, {
 
 ### `public`
 
-Whether the view is listed in [`/v1/meta`][ref-meta], so that tools show it.
-Defaults to `true`. With `public: false`, the REST (JSON) API rejects a query
-that selects members of the view, though [`/v1/sql`][ref-sql-endpoint] still
-returns its SQL, and the SQL API doesn't show the view. When
-[`CUBEJS_DEV_MODE`][ref-core-dev-mode] is `true`, and in Playground, the view
-stays listed and queryable, so you can test it. To deny access to some members
-or rows of a view, use [access policies][ref-ref-dap].
+Whether tools can see and query the view. Defaults to `true`. With
+`public: false`, tools don't list the view, and a REST (JSON) API query that
+selects its members fails with `You requested hidden member`. To test a hidden
+view, use [Playground][ref-playground] or set
+[`CUBEJS_DEV_MODE`][ref-core-dev-mode] to `true`: both list the view and run
+its queries.
+
+A hidden view isn't listed in [`/v1/meta`][ref-meta], and the SQL API doesn't
+show it. [`/v1/sql`][ref-sql-endpoint] still returns the SQL of a query to it.
+To hide a view from some users within one data model, or deny them some of its
+members or rows, use [access policies][ref-ref-dap].
 
 <CodeGroup>
 
@@ -181,13 +186,11 @@ view(`orders`, {
 </CodeGroup>
 
 To compute `public` from the security context, use `COMPILE_CONTEXT` together
-with [`context_to_app_id`][ref-context-to-app-id]; see [Using
-COMPILE_CONTEXT][ref-compile-context].
+with [`context_to_app_id`][ref-context-to-app-id]; see [Read claims in the data
+model][ref-compile-context].
 Without `context_to_app_id`, the data model fails to compile. If it returns the
 same ID for users who should see different views, they share one data model, and
 all of them get the visibility of the user whose request compiled it first.
-An expression that evaluates to `null` or `undefined`, such as a key missing from
-the security context, leaves `public` unset, so the view is visible.
 
 <CodeGroup>
 
@@ -195,7 +198,7 @@ the security context, leaves `public` unset, so the view is visible.
 views:
   - name: arr
     description: Annual Recurring Revenue
-    public: COMPILE_CONTEXT.security_context.is_finance
+    public: not not COMPILE_CONTEXT.security_context.is_finance
 
     cubes:
       - join_path: revenue
@@ -211,7 +214,7 @@ views:
 ```javascript title="JavaScript"
 view(`arr`, {
   description: `Annual Recurring Revenue`,
-  public: COMPILE_CONTEXT.security_context.is_finance,
+  public: !!COMPILE_CONTEXT.security_context.is_finance,
 
   cubes: [
     {
@@ -231,15 +234,20 @@ view(`arr`, {
 
 </CodeGroup>
 
+Above, users see the `arr` view when their security context sets `is_finance` to
+`true`, or to any value other than `false`, `null`, `0` or an empty string. The
+string `"false"` shows the view too. Without `not not` or `!!`, a user whose
+security context lacks `is_finance` would see the view, because an undefined
+value leaves `public` unset. Any other value that isn't `true` or `false`, such
+as `null`, would make the data model fail to compile.
+
 ### `meta`
 
 Custom metadata that [`/v1/meta`][ref-meta] returns with the view, for your own
 tools to read.
 
-Some keys change how Cube treats the view: `ai_context` gives the
-[AI agent][ref-ai-context] context that the user interface doesn't show, and
-[`auto_run`](#auto_run) and [`default_ui_filters`](#default_ui_filters) are
-described below.
+The `ai_context` key gives the [agent][ref-ai-context] context that the
+user interface doesn't show.
 
 <CodeGroup>
 
@@ -272,12 +280,12 @@ whether [workbook][ref-workbook-running] queries against the view run
 automatically. Set `auto_run: false` for a view backed by heavy or expensive
 queries, where running on every change would be wasteful.
 
-By default, a workbook runs the query every time a data
-consumer changes it — adds a member, edits a filter, and so on — unless the
-deployment's [**Auto-run queries**][ref-configuration-auto-run] switch is off.
-`auto_run` overrides that switch for the view: with `auto_run: false`, the query
-runs only when the user clicks **Run**; with `auto_run: true`, it runs on every
-change. A user's auto-run toggle in a tab overrides both.
+By default, a workbook runs the query every time a data consumer changes it —
+adds a member, edits a filter, and so on — unless the deployment's
+[**Auto-run queries**][ref-configuration-auto-run] switch is off. `auto_run`
+overrides that switch for the view: with `auto_run: false`, the query runs only
+when the data consumer clicks **Run**; with `auto_run: true`, it runs on every
+change. A data consumer's auto-run toggle in a tab overrides both.
 
 <CodeGroup>
 
@@ -314,7 +322,7 @@ view(`orders_view`, {
 
 In the Cube cloud platform, you can use the `default_ui_filters` key in a
 view's `meta` to define default filters for [workbooks][ref-workbook-filtering],
-views embedded via the React Embed SDK, [Cube for Sheets][ref-sheets] and
+[SDK embedding][ref-sdk-embedding], [Cube for Sheets][ref-sheets] and
 [Cube for Excel][ref-excel].
 When the view is selected, these filters are added as regular filters that
 data consumers can change or remove.
@@ -411,8 +419,8 @@ whitespace-tolerant.
   as `is` · `2026`. A week runs from Monday to Sunday.
 
 On a date or time member, `is` with a relative value is an equality at that
-value's grain, not a range — `is yesterday` matches yesterday only (e.g.
-`DATE_TRUNC('day', created_at) = CURRENT_DATE - INTERVAL '1 day'`), and
+value's grain, not a range — `is yesterday` matches yesterday only, as in
+`DATE_TRUNC('day', created_at) = CURRENT_DATE - INTERVAL '1 day'`, and
 `is this month` matches the current month. For a rolling window, use `between`
 with two bounds.
 
@@ -426,11 +434,11 @@ Each bound is one of:
   - `today`, `yesterday`.
   - `this week|month|quarter|year` — as a range bound, the start of the
     current period.
-  - `N days|weeks|months|quarters|years ago` (e.g. `7 days ago`) or
-    `N ... from now` (e.g. `2 weeks from now`). The offset can combine units,
+  - `N days|weeks|months|quarters|years ago`, such as `7 days ago`, or
+    `N ... from now`, such as `2 weeks from now`. The offset can combine units,
     such as `1 year 30 days ago`, to shift a range.
   - `start of N days|weeks|months|quarters|years ago|from now` — the start of
-    that period, for whole-period ranges (e.g. `start of 1 month ago`).
+    that period, for whole-period ranges, such as `start of 1 month ago`.
 - **A fixed ISO date**: `"2026-01-15"`, meaning that whole day.
 - **A number**, for numeric members.
 
@@ -440,8 +448,8 @@ for example, `after` with `value: 7 days ago`. An equality with `now` or
 `is 7 days ago` matches the day a week ago.
 
 Relative bounds resolve when a query runs, not when the filter is seeded:
-`["7 days ago", "today"]` produces SQL based on the current date (e.g.
-`BETWEEN CURRENT_DATE - INTERVAL '7 days' AND CURRENT_DATE`), so the window
+`["7 days ago", "today"]` produces SQL based on the current date, such as
+`BETWEEN CURRENT_DATE - INTERVAL '7 days' AND CURRENT_DATE`, so the window
 rolls forward day over day.
 
 Both bounds are inclusive, so `["7 days ago", "today"]` covers 8 calendar days.
@@ -465,8 +473,8 @@ Common ranges:
 
 ##### Invalid entries
 
-An invalid entry is dropped with a warning in the browser console, and the other entries still apply. An entry is
-invalid when:
+An invalid entry is dropped with a warning in the browser console, and the
+other entries still apply. An entry is invalid when:
 
 - its operator or value isn't recognized;
 - a `between` entry doesn't have exactly two bounds;
@@ -570,7 +578,7 @@ path, such as `orders.products.owner` (see [Limitations](#limitations)).
 
 Set `prefix: true` to prefix the members of a cube with its name: the users'
 `city` becomes `users_city`. The name is the last part of `join_path`. To use
-another prefix, set `alias` on the `cubes` entry: with `prefix: true` and
+another prefix, set the entry's `alias`: with `prefix: true` and
 `alias: customer`, `city` becomes `customer_city`. Prefixes keep members apart
 when two entries share names, such as two entries with the same `join_path` in
 the [`dimension_remap`](#dimension_remap) example.
@@ -600,14 +608,12 @@ A view defines its own surface, so included members don't inherit the
 `public: false` on the cube is listed in [`/v1/meta`][ref-meta] and can be
 queried through the view. Use `excludes` to keep such members out of the view.
 
-A view's own `hierarchies` parameter is ignored.
-
 #### `alias`
 
 A key of an `includes` item: the name the member gets in the view, in place of
 its [name][ref-dim-name] in the cube. The [`prefix`](#prefix) still applies:
 with `prefix: true`, the users' `city` with `alias: town` becomes `users_town`.
-To change the prefix itself, set `alias` on the `cubes` entry instead.
+To change the prefix itself, set the entry's `alias` instead.
 
 #### `drill_queries`
 
@@ -616,35 +622,6 @@ included measure, or replaces the ones it inherits from the cube: a drill query
 with the name of an inherited one replaces it. Of the included members, only
 measures take this key. A view's own [measures](#measures) take
 `drill_queries` too.
-
-A view offers the drill queries of the measures it includes. Each member maps
-to the view member included through the same join path. Members the view
-doesn't include are dropped, as they are from a measure's
-[`drill_members`](/reference/data-modeling/measures#drill_members). The view doesn't offer an
-inherited drill query in these cases:
-
-- a member in its `filters` is missing;
-- a member in its `order` is missing, and the drill query has a `limit`;
-- none of its members remain.
-
-When a view includes a measure from another view, it inherits the drill queries
-the measure has in that view. Members those drill queries name as
-`<other view or cube>.<member>` are dropped, and the rules above decide whether
-the drill query is still offered.
-
-In a view's drill query, a member name can be:
-
-- a member or member set of the view;
-- `<view or cube>.<member or member set>`;
-- a join path through a join alias, such as `orders.customer.city`.
-
-Member sets are accepted in `members` only. The members of a view drill query
-must be joinable with the measure.
-
-A view can't name a cube member set whose members go through a join without an
-alias, such as a set of `orders` with the members
-`[order_details, users.city]`. Name those members instead:
-`[orders.order_details, users.city]`.
 
 <CodeGroup>
 
@@ -709,6 +686,31 @@ view(`orders_overview`, {
 ```
 
 </CodeGroup>
+
+The view offers the drill queries it inherits with each member mapped to the
+view member included through the same join path:
+
+- Members the view doesn't include are dropped, as from a measure's
+  [`drill_members`][ref-drill-members].
+- The view drops an inherited drill query when:
+  - a member in its `filters` is missing;
+  - a member in its `order` is missing, and the drill query has a `limit`;
+  - none of its members remain.
+- A measure included from another view brings the drill queries it has there.
+  Their members that don't belong to that view, such as `users.city` or
+  `orders.customer.city`, are dropped.
+
+In a drill query that the view defines:
+
+- A name is a member or member set of the view,
+  `<view or cube>.<member or member set>`, or a join path through a join
+  alias, such as `orders.customer.city`.
+- Member sets go in `members` only.
+- The members must be joinable with the measure.
+- A cube member set can't reach members through a join without an alias. With
+  the `orders` [member sets][ref-cube-member-sets] `order_details` and
+  `with_customer: [order_details, users.city]`, naming `orders.with_customer`
+  fails to compile. Name its parts instead: `[orders.order_details, users.city]`.
 
 #### `dimension_remap`
 
@@ -836,10 +838,13 @@ view(`orders_overview`, {
 
 </CodeGroup>
 
-A view measure that owns its SQL — anything that reads a column rather than a
-member — is rejected at compile time with `View 'orders_overview' defines own
-member 'orders_overview.average_line_value'`. Move that definition to a cube and
-include it instead.
+A view measure that reads a table column fails to compile with
+`View '<view>' defines own member …`. Define it on a cube and include it
+instead.
+
+A view measure can't reference a [shared view dimension](#shared), directly or
+through a view dimension or segment built on one: only included members have a
+remap for it.
 
 Cube aggregates each referenced measure on its own first and then evaluates the
 expression, so a view measure needs no [`multi_stage`][ref-ref-multi-stage].
@@ -848,9 +853,10 @@ This also holds for cubes that don't join to each other at all; see
 
 ### `dimensions`
 
-The `dimensions` parameter defines dimensions on the view itself. Their `sql`
-may only reference members of the view: members it includes, its [shared view
-dimensions](#shared) and other dimensions it defines.
+The `dimensions` parameter defines dimensions on the view itself. Use it to
+combine members of the view into one dimension. Their `sql` may only reference
+members of the view: members it includes, its [shared view dimensions](#shared)
+and other dimensions it defines.
 
 <CodeGroup>
 
@@ -895,11 +901,11 @@ A dimension with `shared: true` has no `sql` of its own. In each `cubes` entry
 of the view, it stands for the dimension the entry sets in its
 [`dimension_remap`](#dimension_remap). Entries can remap it to different
 dimensions, or to one dimension along their own joins, such as
-`orders.dates.date` and `returns.dates.date`. Use it when one fact plays several roles
-in a view, such as tickets opened and tickets resolved per day, or when facts
-with their own date or branch columns are put side by side. See [one fact in
-several roles][ref-multi-fact-roles] and [facts without a common dimension
-cube][ref-multi-fact-own-dims].
+`orders.dates.date` and `returns.dates.date`. Use it when one fact plays
+several roles in a view, such as tickets opened and tickets resolved per day,
+or when facts with their own date or branch columns are put side by side. See
+[one fact in several roles][ref-multi-fact-roles] and [facts without a common
+dimension cube][ref-multi-fact-own-dims].
 
 A shared view dimension takes its type from the dimensions it's remapped to,
 which must all be of the same type: `string`, `number`, `boolean` or `time`. A
@@ -911,28 +917,23 @@ type; nothing is cast. Display parameters, such as `title`, `description` and
 `format`, apply as for any view dimension.
 
 `shared: true` on a cube's dimension doesn't compile; only a view can declare
-it. A query that uses a shared view dimension reads it
-through the remap of each measure's `cubes` entry. A query without measures
-takes the remap from the members of `cubes` entries that it groups, filters or
-orders by, directly or through a dimension or segment that the view declares on
-them. A segment included from a `cubes` entry doesn't pick the remap. All of those members must come from entries with the same
-`dimension_remap` value for the shared view dimension. A view measure can't reference a shared view
-dimension, directly or through a view dimension or segment built on one: only
-included members have a remap for it.
+it. A query reads a shared view dimension through the remap of each measure's
+`cubes` entry. Some queries can't use one; see [Limitations](#limitations).
 
 Shared view dimensions need Cube v1.8.39 or later and Tesseract, the default
-SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to
-`false`, a query that uses a shared view dimension fails. A query that uses
-one only through a [default filter](#default_filters) runs without that filter
-instead, unless an access policy rejects it; see the [multi-fact views
-limitations](/docs/data-modeling/multi-fact-views#limitations).
+SQL planner. Remaps to one dimension along the entries' own joins, such as
+`orders.dates.date` and `returns.dates.date`, need v1.8.45 or later. With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, a query
+fails when it groups, filters or orders by a shared view dimension, or by a
+view dimension or segment built on one.
 
 ### `segments`
 
 The `segments` parameter defines [segments][ref-ref-segments] on the view
 itself. Their `sql` may only reference members the view includes, its own
-[shared view dimensions](#shared) and the dimensions it defines. Use it for a filter that data consumers
-apply by name, such as completed orders, when the cube doesn't define it.
+[shared view dimensions](#shared) and the dimensions it defines. Use it for a
+filter that data consumers apply by name, such as completed orders, when the
+cube doesn't define it.
 
 <CodeGroup>
 
@@ -975,15 +976,8 @@ The `folders` parameter groups the members of a view into named folders, so
 data consumers find them by topic in long views. A member can be in several
 folders.
 
-<Info>
-
 The data pane in [workbooks][ref-workbooks] and [Explore][ref-explore] shows
-folders, including nested ones. Some tools, such as [Cube for Excel][ref-excel]
-and [Cube for Sheets][ref-sheets], read only flat folders; see
-[Nesting](#nesting). You can also preview folders in
-[Playground][ref-playground].
-
-</Info>
+folders, and you can preview them in [Playground][ref-playground].
 
 Each folder has a `name`, unique among the view's top-level folders, and lists
 its members in `includes`. `includes: "*"` puts every member of the view in the
@@ -1309,20 +1303,17 @@ The dimension to filter on: one the view includes or, in Cube v1.8.45 or later,
 one it declares itself, such as a [shared view dimension](#shared). A default
 filter on a shared view dimension, or on a view dimension built on one, applies
 to each measure through the remap of its `cubes` entry, like the same filter in
-a query. Every query that doesn't
-release the filter with [`unless`](#unless) counts as using the shared view
-dimension, even if it doesn't name it. So the [limitations of shared view
-dimensions](/docs/data-modeling/multi-fact-views#limitations) apply to every
-such query: for example, a `multi_stage` view measure fails in all of them.
+a query. Every query that doesn't release the filter with [`unless`](#unless)
+counts as using the shared view dimension, so its
+[limitations][ref-multi-fact-limitations] apply.
 
 #### `operator`
 
 The filter operator, one of the [REST (JSON) API filter
 operators][ref-rest-query-ops]: `equals`, `notEquals`, `contains`,
-`notContains`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `in`,
-`notIn`, `gt`, `gte`, `lt`, `lte`, `set`, `notSet`, `inDateRange`,
-`notInDateRange`, `onTheDate`, `beforeDate`, `beforeOrOnDate`, `afterDate`,
-`afterOrOnDate`.
+`notContains`, `startsWith`, `notStartsWith`, `endsWith`, `notEndsWith`, `gt`,
+`gte`, `lt`, `lte`, `set`, `notSet`, `inDateRange`, `notInDateRange`,
+`beforeDate`, `beforeOrOnDate`, `afterDate`, `afterOrOnDate`.
 
 #### `values`
 
@@ -1332,11 +1323,13 @@ A list of values for the filter operator. Required for all operators except
 
 #### `unless`
 
-Members that release the default filter: a query that filters on one of them
-gets its own filter instead of the default one. A date range on a listed member
-counts as a filter on it. So does a row filter on a listed member that an
+Optional. The dimensions that release the default filter, from those that
+[`member`](#member) accepts. A query that filters on one of them gets its own
+filter instead of the default one. A date range on a listed member counts
+as a filter on it. So does a row filter on a listed member that an
 [access policy](#access_policy) of the view applies to the user. Grouping by a
-listed member doesn't release the filter.
+listed member doesn't release the filter. Without `unless`, the default filter
+always applies.
 
 <CodeGroup>
 
@@ -1435,17 +1428,18 @@ roles and groups can see which members and rows of the view.
 - A view can reach one cube by two join paths from the same root, such as
   `orders.users` and `orders.products.users`, and the data model compiles. A
   query that uses members from both paths reads the cube along one path only,
-  so its results are wrong. See [`join_path`](#join_path).
+  so its results are wrong. Give the join on one path an alias and use it in
+  that path, as [`join_path`](#join_path) shows.
 - A `time` [shared view dimension](#shared) doesn't carry over granularities
   defined with `sql`, such as those of a [calendar cube][ref-calendar-cubes]. A
   query by such a granularity, such as `month`, gets the default one, with no
   error.
-- A `multi_stage` view measure fails in any query that uses a
-  [shared view dimension](#shared).
-  If the measure doesn't need `multi_stage`, remove it. If it needs
-  `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
-  the measures of one `cubes` entry, define it on that entry's cube and add it
-  to the entry's `includes`.
+- Shared view dimensions don't work in some queries, such as a query with a
+  `multi_stage` view measure, or a query without measures that uses only
+  shared view dimensions. See the [multi-fact views
+  limitations][ref-multi-fact-limitations] for each case and its workaround.
+- A view's own `hierarchies` parameter is ignored. Define the hierarchy on the
+  cube and include it.
 
 [ref-ai-context]: /docs/data-modeling/ai-context
 [ref-views-concept]: /docs/data-modeling/views
@@ -1463,6 +1457,7 @@ roles and groups can see which members and rows of the view.
 [ref-rest-number-values]: /reference/core-data-apis/rest-api/query-format#number-values
 [ref-excel]: /docs/integrations/microsoft-excel
 [ref-sheets]: /docs/integrations/google-sheets
+[ref-sdk-embedding]: /embedding/react-embed-sdk
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-explore]: /docs/explore-analyze/explore
 [ref-playground]: /docs/explore-analyze/playground#viewing-the-data-model
@@ -1491,3 +1486,6 @@ roles and groups can see which members and rows of the view.
 [ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
 [ref-ref-segments]: /reference/data-modeling/segments
 [ref-env-nested-folders]: /reference/configuration/environment-variables#cubejs_nested_folders_delimiter
+[ref-multi-fact-limitations]: /docs/data-modeling/multi-fact-views#limitations
+[ref-drill-members]: /reference/data-modeling/measures#drill_members
+[ref-cube-member-sets]: /reference/data-modeling/cube#member_sets

@@ -382,6 +382,10 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       ...(labels ? { labels } : {}),
     });
 
+    // Default builds without an export bucket read their BigQuery table back here. The hint
+    // changes the error in place, and this listener runs before pipeline() forwards it.
+    stream.on('error', (e) => this.withResultTooLargeHint(e));
+
     const rowStream = new HydrationStream();
 
     // Not pipe(): it doesn't forward source errors, so a mid-stream
@@ -409,7 +413,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
       try {
         return await super.downloadQueryResults(query, values, options);
       } catch (e) {
-        throw this.withReadOnlyResultHint(e);
+        throw this.withResultTooLargeHint(e);
       }
     }
 
@@ -429,7 +433,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     try {
       await this.waitForJobResult(job, options, false);
     } catch (e) {
-      throw this.withReadOnlyResultHint(e);
+      throw this.withResultTooLargeHint(e);
     }
 
     const rowStream = new HydrationStream();
@@ -445,7 +449,7 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
    * Without a destination table, BigQuery caps a query result at 10 GB compressed
    * and fails larger ones with `responseTooLarge`. Only the export bucket avoids the cap.
    */
-  protected withReadOnlyResultHint<T>(e: T): T {
+  protected withResultTooLargeHint<T>(e: T): T {
     const err = e as { message?: string, errors?: { reason?: string }[] } | null;
     const tooLarge = err?.errors?.some((item) => item?.reason === 'responseTooLarge') ||
       /response too large/i.test(err?.message ?? '');
@@ -454,9 +458,9 @@ export class BigQueryDriver extends BaseDriver implements DriverInterface {
     }
 
     const original = e.message;
-    e.message = `${original} Without an export bucket, Cube reads the pre-aggregation's result without a ` +
-      'destination table, which BigQuery caps at 10 GB compressed. Configure an export bucket for this data ' +
-      'source to build it. See "Response too large to return" in the Google BigQuery data source docs.';
+    e.message = `${original} Cube reads this result without a destination table, which BigQuery caps at ` +
+      '10 GB compressed. Configure an export bucket for this data source if the query builds a ' +
+      'pre-aggregation. See "Response too large to return" in the Google BigQuery data source docs.';
     // If something read the stack already, it keeps the old message, and the loader logs the stack.
     if (typeof e.stack === 'string' && e.stack.includes(original)) {
       e.stack = e.stack.replace(original, () => e.message);

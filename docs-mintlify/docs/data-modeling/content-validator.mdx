@@ -79,26 +79,41 @@ A broken reference is one of these:
 To narrow the list, search by report, workbook, task, field or error, or pick
 **Draft**, **Published** or **Scheduled tasks** next to **All**.
 
-If the scheduled tasks fail to load, a warning says they weren't checked. If
-some workbooks fail to load, their reports aren't checked. When the page has
-findings, the line above the table counts the workbooks that failed.
+If every reference resolves, the page shows *No broken references found*.
 
-If every reference resolves, the page shows *No broken references found*. Some
-content can still be unchecked: see [Limitations](#limitations).
+Some content can still go unchecked. The page tells you about most of it (see
+[Limitations](#limitations)):
+
+- **Workbooks that fail to load:** a warning above the result says how many,
+  and their reports aren't checked. Reload the page to validate again.
+- **Reports that couldn't be checked:** mostly reports with
+  [advanced semantic queries][ref-advanced-queries]. The line above the table
+  counts them. With no findings, a warning above *No broken references found*
+  gives the count.
+- **Scheduled tasks that fail to load:** a warning says they weren't checked.
+  Reload the page to validate again.
 
 ## Finding broken dashboard links
 
 A dimension's [`dashboard` link][ref-dimension-links] points to a dashboard by
 its [slug][ref-dashboard-slug]. When no published dashboard in the deployment
 has the slug, the link opens a not-found page. The Content Validator lists
-such links in a warning above the table, each as the dimension and the slug it
-points to.
+such links in a warning above the result, each as the dimension and the slug
+it points to.
+
+A link isn't listed if any published dashboard in the deployment has its slug,
+even one you can't open. Viewers who can't open that dashboard still get the
+not-found page. A link to a dashboard in the Trash is listed. If the check
+fails, a warning says the links couldn't be checked. Reload the page to
+validate again.
 
 {/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
 
 To fix one, open the target dashboard in the builder, fill **Slug** in the
 options sidebar and publish it, or change the link's `dashboard` value in the
-data model.
+data model. If the dashboard that has the link's slug is in the Trash,
+[restore it](/docs/organize-content/trash#restoring-items) instead: it keeps the
+slug.
 
 ## Comparing a branch with production {#comparing-with-production-in-dev-mode}
 
@@ -174,19 +189,15 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields.
-- A report the parser can't fully read, and that has no missing view, is
-  neither flagged nor counted, so the page doesn't say it wasn't checked. Open
-  such reports yourself after a change that removes or renames members.
-- If some workbooks fail to load and the rest have no broken references, the
-  page shows *No broken references found* without saying that those workbooks
-  weren't checked. Reload the page to validate again.
-- Slugs are checked only against the dashboards you can access. A link to a
-  dashboard in a workbook that isn't shared with you is listed as broken too.
-  Before you change such a link, ask an admin to check whether a dashboard has
-  the slug.
-- If AI isn't turned on for your account, or you can't use the agent, the page
-  checks reports only and doesn't say that scheduled tasks were skipped.
+  view. It doesn't check their fields. Such a report is counted as not checked,
+  unless it's flagged for a missing view.
+- The page counts the reports it couldn't check but doesn't say which ones they
+  are. A report isn't counted if its draft or its published chart could be
+  checked. After a change that removes or renames members, check your advanced
+  semantic queries yourself: open the reports in their workbooks, and their
+  charts on the published dashboards.
+- If AI isn't turned on for your account, or you can't use the agent, scheduled
+  tasks aren't checked, and the page doesn't say so.
 
 
 [ref-workbooks]: /docs/explore-analyze/workbooks

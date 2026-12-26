@@ -12,10 +12,10 @@ every other setting.
 
 In development mode, the [REST (JSON)](/reference/core-data-apis/rest-api) and
 [GraphQL](/reference/core-data-apis/graphql-api) APIs accept requests with a missing or invalid
-token. A custom [`check_auth`](/reference/configuration/config#check_auth) still runs and can
-reject them. Playground's endpoints have no authentication at all. Anyone who can reach the instance
-gets a ready-to-use API token and can mint others with any security context. They can also read
-your data model files and overwrite your data model and your `.env`.
+token. Don't count on a custom [`check_auth`](/reference/configuration/config#check_auth)
+function to reject them. Playground's endpoints have no authentication at all. Anyone who can
+reach the instance gets a ready-to-use API token and can mint others with any security context.
+They can also read your data model files and overwrite your data model and your `.env`.
 
 If development mode is on and `CUBEJS_DEV_MODE=true` is set, the SQL API accepts any user name
 and password. Anyone who can reach it can then query your cubes and views with an empty

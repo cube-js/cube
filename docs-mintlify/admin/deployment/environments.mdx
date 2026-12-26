@@ -40,10 +40,10 @@ Cube version they run:
 | | Production | Staging | Development |
 | --- | --- | --- | --- |
 | Available | Always, unless the deployment is [suspended][ref-suspend] | While someone has the branch selected, or always if you [enable it](#keep-a-staging-environment-available) | While its user is in development mode |
-| Runs on | The [deployment type][ref-deployment-types]: Shared, Dedicated or Multi-cluster | One Cube instance on shared compute | One Cube instance on shared compute |
-| Costs | The deployment type's [rate][ref-pricing-tiers] | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests | The Shared deployment rate of the deployment's tier, only while running: it suspends after 10 minutes without requests |
+| Runs on | The [deployment type][ref-deployment-types]: Single-instance, Cluster or Multi-cluster | One Cube instance on pooled compute | One Cube instance on pooled compute |
+| Costs | The deployment type's [rate][ref-pricing-tiers] | The Single-instance deployment rate of the deployment's size, only while running: it suspends after 10 minutes without requests | The Single-instance deployment rate of the deployment's size, only while running: it suspends after 10 minutes without requests |
 | Cube version | The version set for the deployment, which you can pin unless its [version controls are disabled][ref-managed-versions] | The newest version in the deployment's update channel | The newest version in the deployment's update channel |
-| Scheduled refresh of pre-aggregations | On Dedicated and Multi-cluster deployments | No | No |
+| Scheduled refresh of pre-aggregations | On Cluster and Multi-cluster deployments | No | No |
 | [Rollup-only mode][ref-rollup-only] | Follows the deployment's setting | Follows the deployment's setting | Off, so a query that no pre-aggregation matches still reaches the data source |
 
 ## Production environment
@@ -54,16 +54,16 @@ with **Deploy with Git**, or the project last uploaded with `cube deploy` with
 [**Settings → Build & deploy**][ref-continuous-deployment]. Your apps, BI tools
 and embedded content query it unless you point them at a branch.
 
-A Shared deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
+A Single-instance deployment [auto-suspends][ref-suspend] after 10 or 30 minutes
 without activity, depending on the account. On some accounts, it doesn't
-suspend. A Dedicated one auto-suspends only if you turn on
+suspend. A Cluster one auto-suspends only if you turn on
 auto-suspension, after the threshold you set. Either resumes on the next
 request. You can also [suspend][ref-suspend-deployment] a deployment yourself
-under **Settings → General**: a Shared one that has the **Suspend deployment**
-row, or a Dedicated one with auto-suspension on. To pin
+under **Settings → General**: a Single-instance one that has the **Suspend deployment**
+row, or a Cluster one with auto-suspension on. To pin
 the Cube version, turn off [Auto-upgrade][ref-pin-version]. On some accounts,
-Cube keeps a Shared deployment on the newest version, and you can't pin it (see
-[Shared][ref-deployment-types-shared]).
+Cube keeps a Single-instance deployment on the newest version, and you can't pin it (see
+[Single-instance][ref-deployment-types-shared]).
 
 ## Staging environments
 
@@ -174,8 +174,8 @@ so tables built from different branches coexist in the shared schema:
 
 Building pre-aggregations from a staging or development environment also runs
 the regular cleanup of unused tables in the shared schema. It can remove older
-production tables that are no longer in use. A Dedicated or Multi-cluster
-deployment rebuilds them on its next scheduled refresh, and a Shared deployment
+production tables that are no longer in use. A Cluster or Multi-cluster
+deployment rebuilds them on its next scheduled refresh, and a Single-instance deployment
 when a query next needs them. Until then, queries served by those
 pre-aggregations can return incomplete results or fail. Avoid building large
 partitioned pre-aggregations from a branch. To test pre-aggregation builds
@@ -189,7 +189,8 @@ Each environment has its own REST (JSON) API, GraphQL API, DAX API and MDX API
 endpoints, and its own SQL API database name. The SQL API host, user and
 password are the same for all environments of a deployment. Only users who can
 [manage the deployment's secrets][ref-custom-roles] see the password; others ask
-an admin for it. The Chat API endpoint belongs to the deployment and doesn't
+an admin for it. Nobody sees a user name or password that's [marked
+**Secret**][ref-secret-variables]. The Chat API endpoint belongs to the deployment and doesn't
 change with the environment.
 
 ### Find an environment's endpoints {#find-an-environments-endpoints}
@@ -283,7 +284,7 @@ tokens][ref-api-list-tokens] in the API reference.
 <Note>
 
 The DAX API and MDX API are available on the [Enterprise plan](https://cube.dev/pricing)
-with the Performance M [deployment tier][ref-pricing-tiers], and the Chat API on
+with the Large [deployment size][ref-pricing-tiers], and the Chat API on
 [Premium and above plans](https://cube.dev/pricing). On other plans, you see an
 upgrade offer on their tabs instead.
 
@@ -297,7 +298,7 @@ upgrade offer on their tabs instead.
 - **SQL API**: what a BI tool needs to connect over the Postgres protocol:
   **Host**, **Port**, **Database**, **User** and **Password**, and a **Psql
   connection string** to test it from the terminal. If the tab shows no
-  credentials, see [Troubleshooting](#the-sql-api-tab-shows-no-credentials).
+  credentials, or only some of them, see [Troubleshooting](#troubleshooting).
   See the [SQL API][ref-sql-api].
 
   <Frame>
@@ -308,17 +309,18 @@ upgrade offer on their tabs instead.
   **Username** and **Password**. If **Token-based authentication in DAX API and
   MDX API** is set to **Expire tokens after 24 hours** or **Expire tokens after 7
   days**, the endpoint carries a short-lived token instead; see
-  [Authentication][ref-dax-auth]. If the tab shows no endpoint, see
-  [Troubleshooting](#the-dax-api-or-mdx-api-tab-shows-no-endpoint). With
-  personal credentials activated for your account, the tab also has a **Connect
-  Power BI Desktop** panel;
-  see [Power BI Desktop with personal credentials][ref-dax-personal]. See the
-  [DAX API][ref-dax-api].
+  [Authentication][ref-dax-auth]. If the tab shows no endpoint, user name or
+  password, see [Troubleshooting](#troubleshooting). With personal credentials
+  activated for your account, the tab also has a **Connect Power BI Desktop**
+  panel; see [Power BI Desktop with personal credentials][ref-dax-personal]. See
+  the [DAX API][ref-dax-api].
 
   {/* TODO: screenshot — Settings → API credentials, DAX API tab with the XMLA endpoint, Username, the masked Password and the Connect Power BI Desktop panel */}
 - **MDX API**: the **XMLA endpoint** for Microsoft Excel, with the same
   credentials and configuration flags as the DAX API. It shows only once
-  the MDX API is activated for your account. See the [MDX API][ref-mdx-api].
+  the MDX API is activated for your account. If the tab shows no endpoint, user
+  name or password, see [Troubleshooting](#troubleshooting). See the [MDX
+  API][ref-mdx-api].
 - **Chat API**: the deployment's Chat API **Endpoint**, and a `curl` command
   that sends it a question. It works only with **Use Cube authentication for Chat
   and embedding APIs** turned on in [configuration flags][ref-config-flags], so turn it
@@ -349,9 +351,36 @@ on **Enable SQL API** in [configuration flags][ref-config-flags]. If the tab sti
 no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [`CUBEJS_SQL_PASSWORD`][ref-sql-password] [environment variables][ref-env-vars].
 
+### An API tab doesn't show the user name or password
+
+If the tab says that the user name or password is marked as a secret, its
+variable is [marked **Secret**][ref-secret-variables], and nobody can see the
+value in Cube. Use the value you saved elsewhere. If you don't have it, you can
+connect to the SQL API or the MDX API with your Cube email and your [personal
+Core Data API token][ref-personal-token] instead.
+
+To replace a lost value, set a new one for the variable in [**Settings →
+Environment variables**][ref-env-vars], then update it in every tool that
+connects with the old one. The variable depends on the tab:
+
+- **SQL API** tab: `CUBEJS_SQL_USER` or `CUBEJS_SQL_PASSWORD`.
+- **DAX API** and **MDX API** tabs: `CUBE_XMLA_API_USER` or
+  `CUBE_XMLA_API_PASSWORD`. If the deployment doesn't set the variable, the tabs
+  show the SQL API's user name or password, so replace that one.
+
+If the tab says that only some users see the password, ask an admin for it.
+
+The **DAX API** and **MDX API** tabs also hide both the user name and the
+password when **Token-based authentication in DAX API and MDX API** is set to
+anything but **Disabled** in [configuration flags][ref-config-flags]. To connect
+without them, see [Authentication][ref-dax-auth] for the DAX API, or [The MDX API
+tab shows no user name or password][ref-mdx-no-credentials].
+
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-scheduled-refresh]: /docs/data-modeling/dev-mode#scheduled-refresh
 [ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-pin-version]: /admin/deployment/cube-version#auto-upgrade
 [ref-managed-versions]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-status]: /admin/deployment#deployment-status
@@ -383,6 +412,7 @@ no credentials, set the [`CUBEJS_SQL_USER`][ref-sql-user] and
 [ref-dax-auth]: /reference/core-data-apis/dax-api#authentication
 [ref-dax-personal]: /reference/core-data-apis/dax-api#power-bi-desktop-with-personal-credentials
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
+[ref-mdx-no-credentials]: /reference/core-data-apis/mdx-api#the-mdx-api-tab-shows-no-user-name-or-password
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-sql-user]: /reference/configuration/environment-variables#cubejs_sql_user
 [ref-sql-password]: /reference/configuration/environment-variables#cubejs_sql_password

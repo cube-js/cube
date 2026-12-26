@@ -1011,6 +1011,16 @@ const variables: Record<string, (...args: any) => any> = {
     .asInt(),
 
   /**
+   * Max time a streamed query result may go without a row, in seconds.
+   */
+  dbQueryStreamIdleTimeout: (): number => {
+    const value = get('CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT').asString();
+    return value
+      ? convertTimeStrToSeconds(value, 'CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT')
+      : variables.dbQueryTimeout();
+  },
+
+  /**
    * Max number of elements
    */
   usedPreAggregationCacheMaxCount: (): number => get('CUBEJS_USED_PRE_AGG_CACHE_MAX_COUNT')
@@ -1540,15 +1550,16 @@ const variables: Record<string, (...args: any) => any> = {
   ),
 
   /**
-   * BigQuery read-only flag. In read-only mode Cube creates no datasets or
-   * tables to build pre-aggregations stored in Cube Store.
+   * BigQuery read-only flag. Off by default: with an export bucket, read-only
+   * builds use `EXPORT DATA`, which can split a small result into hundreds of
+   * files, each a separate Cube Store import job.
    */
   bigqueryReadOnly: ({
     dataSource,
     preAggregations,
   }: DataSourceOpts) => (
     get(keyByDataSource('CUBEJS_DB_BQ_READ_ONLY', dataSource, preAggregations))
-      .default('true')
+      .default('false')
       .asBool()
   ),
 

@@ -182,8 +182,9 @@ return `404` while OIDC token issuance is off:
   </Step>
   <Step title="Set the deployment identity">
     Tell each deployment which identity to use on your cloud, in its
-    [environment variables][ref-env-vars]. The Athena, Redshift and BigQuery
-    data source forms set these for you:
+    [environment variables][ref-env-vars]. The Athena and BigQuery data source
+    forms set these for you, and so does the
+    [Redshift form][ref-oidc-aws-redshift] for a provisioned cluster:
 
     | Cloud | Environment variables                                       |
     | ----- | ----------------------------------------------------------- |
@@ -198,8 +199,8 @@ return `404` while OIDC token issuance is off:
     variables**:
 
     <Frame>
-      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
     </Frame>
 
     <Tabs>
@@ -386,7 +387,7 @@ cloud:
 | Athena      | Nothing more: it writes with the role that runs its queries, the deployment's role or the one in `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` (see below). |
 | ClickHouse  | An S3 bucket, the only export bucket type ClickHouse supports. Cube passes it short-lived credentials for the deployment's role. |
 | BigQuery    | Nothing more: it writes with the deployment's identity. |
-| Redshift    | An IAM role on the cluster in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
+| Redshift    | An IAM role on the cluster or the workgroup's namespace in [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`][ref-redshift-arn]. |
 | Snowflake   | A [storage integration][ref-export-integration]. |
 | Databricks  | Its own access to the bucket. |
 | Presto, Trino | Its own access: the catalog's storage credentials. |
@@ -608,6 +609,7 @@ format.
 [ref-gcs-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-athena-env]: /admin/connect-to-data/data-sources/aws-athena#environment-variables
 [ref-redshift-env]: /admin/connect-to-data/data-sources/aws-redshift#environment-variables
+[ref-oidc-aws-redshift]: /admin/deployment/oidc/aws#redshift
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-redshift-arn]: /reference/configuration/environment-variables#cubejs_db_export_bucket_redshift_arn
 [ref-export-integration]: /reference/configuration/environment-variables#cubejs_db_export_integration

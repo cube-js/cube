@@ -156,8 +156,9 @@ A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analyti
 has no controls. It ignores `tg_`, `ms_`, `dc_` and `tab_`, and applies each
 `f_` to every report that it reads. A report on a view without the `f_`
 dimension fails to load, even with an empty value, so to remove a filter from an
-app, leave its `f_` out. See [Filters from the embedding
-page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
+app, leave its `f_` out. An app converted from a dashboard can
+[ignore an `f_`](/docs/explore-analyze/apps#preview-limitations). See [Filters
+from the embedding page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
 
 ## Allow chart and dashboard export {#allow-csv-export}
 
@@ -176,8 +177,9 @@ including the [print version](/docs/explore-analyze/dashboards/downloads#print-v
 On a published-dashboard embed, the dashboard's **Download** button sits in its
 own row above the dashboard. In [Creator Mode](/embedding/iframe/creator-mode),
 it sits in the header. `allowExport` grants every format at once: you can't
-allow one format and block another. It also adds **Download** to the Creator
-Mode report builder.
+allow one format and block another. It also adds **Download** to the
+[drill-down dialog](/docs/explore-analyze/charts/drilling-down#working-with-the-result) and to
+the Creator Mode report builder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d4b56633-d145-4c09-887f-f978e23e2700/-/format/auto/-/quality/smart/embed-dashboard-download-light.png" alt="Embedded published dashboard with the dashboard's Download button above it and a chart's Download settings dialog" />

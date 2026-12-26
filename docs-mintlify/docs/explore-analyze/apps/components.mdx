@@ -281,10 +281,13 @@ has no tooltip.
 ## Filters from the embedding page
 
 In an [embed][ref-embedded], Cube applies the page's filters to every report
-the app reads, so the app needs no code to follow them. To show the active
-filters in the app, call `useHostFilters()`. It returns one object per filter:
-the JSON from the filter parameter, with the member added and the filter type
-filled in. For example, `f_orders.status={"value":"completed"}` becomes
+the app reads, so the app needs no code to follow them. An app converted from a
+dashboard can [ignore them][ref-app-limitations].
+
+To show the active filters in the app, call `useHostFilters()`. It returns one
+object per filter: the JSON from the filter parameter, with the member added and
+the filter type filled in. For example,
+`f_orders.status={"value":"completed"}` becomes
 `{ member: "orders.status", type: "equals", value: "completed" }`. The array is
 empty when the page sets no filters, and a component that calls it re-renders
 when the page sends new filters.
@@ -297,6 +300,7 @@ valid JSON, its name isn't in the `view.dimension` form, its `type` is unknown,
 or it has no `value` where its `type` needs one.
 
 [ref-apps]: /docs/explore-analyze/apps
+[ref-app-limitations]: /docs/explore-analyze/apps#preview-limitations
 [ref-code]: /docs/explore-analyze/apps/code
 [ref-add-in-chat]: /docs/explore-analyze/apps#add-unused-reports
 [ref-problems]: /docs/explore-analyze/apps/code#find-and-fix-problems

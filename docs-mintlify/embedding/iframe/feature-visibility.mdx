@@ -92,7 +92,7 @@ as `sessionSettings.settings`. With an API key, it acts only on `allowAi` and
 | --- | --- | --- |
 | `allowAi` | Every AI surface in the embed. `false` turns off a surface even when its own key below is `true`, and `true` overrides the account setting. Enforced on the server: with `false`, the session can't get AI credentials, so it can't spend AI tokens. Viewers can still download a chart's CSV, but not PNG or PDF (see [Dashboards](/embedding/iframe/dashboards#limitations)). | Account setting, then allowed |
 | `showDashboardChat` | The AI chat on embedded published dashboards: the agent panel and the launcher bubble. | Account setting, then shown |
-| `showWorkbookChat` | The AI entry points of the [Creator Mode](/embedding/iframe/creator-mode) workbook: the chat side panel and its toggle, **Ask Cube Agent** on the launchpad, and **Fix in chat** on a failed report. | Account setting, then shown |
+| `showWorkbookChat` | The AI entry points of the [Creator Mode](/embedding/iframe/creator-mode) workbook: the chat side panel and its toggle, **Ask Cube agent** on the launchpad, and **Fix in chat** on a failed report. | Account setting, then shown |
 | `showAiWidgets` | Running and refreshing [Analysis](/docs/explore-analyze/dashboards/widgets/analysis) widgets: **Analysis** in the dashboard builder's **Other** menu, a widget's prompt box and **Run** button, and **Refresh** on it. An analysis that already ran still shows, so `false` never blanks a published dashboard. | Account setting, then enabled |
 | `allowChatWorkspaceAuthoring` | Whether the agent in the embedded AI chats may save content to the workspace. With `false`, it still analyzes data and shows tables and charts in the chat, but can't save explorations or reports, create or change workbooks, or create or publish dashboards. `true` grants nothing the user's role doesn't allow. The [Chat API](/reference/embed-apis/chat-api) agent never saves content. | Allowed. For an `externalId` session, only with `creatorMode: true` |
 
@@ -125,7 +125,7 @@ dashboard. They work only on `/embed/*` URLs.
 
 | Parameter | Effect | Surface |
 | --- | --- | --- |
-| `allowExport=true` | Allows downloads: each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, and **Download** in the Creator Mode report builder. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. | Dashboards, Creator Mode |
+| `allowExport=true` | Allows downloads: each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, and **Download** in the drill-down dialog and the Creator Mode report builder. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. | Dashboards, Creator Mode |
 | `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button: in the Creator Mode dashboard header and dashboard builder, and in the row above a published-dashboard embed. Chart widgets keep their own **Download** buttons. It only hides: without `allowExport=true` there is nothing to download. | Dashboards, Creator Mode |
 | `showDashboardHeader=false` | Hides the whole dashboard header. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the back button of the dashboard header. | Creator Mode |

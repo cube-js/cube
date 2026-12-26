@@ -78,8 +78,8 @@ the AI chat and the rest. You can hide most of it in three layers:
   `showWorkbookBackButton=false`.
 - **For every embed in your account**, under **Admin → Embed → Settings**.
 
-Export works the other way: chart, dashboard, and report downloads stay hidden
-until you pass `allowExport=true` in the iframe URL. AI chat answers can be
+Export works the other way: chart, dashboard, report, and drill-down downloads stay
+hidden until you pass `allowExport=true` in the iframe URL. AI chat answers can be
 downloaded without it, while **Allow data downloads** is on. [Show and hide features](/embedding/iframe/feature-visibility)
 lists every switch in each layer and explains which layer to use.
 
@@ -93,7 +93,7 @@ button and **Share** in the header, and the chat side panel.
 
 ## Control AI in the workspace {#ai}
 
-Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's **Ask Cube Agent** button, **Fix in chat** on a failed report, and Analysis widgets — unless you turn them off.
+Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's **Ask Cube agent** button, **Fix in chat** on a failed report, and Analysis widgets — unless you turn them off.
 
 Three account-wide switches in the **AI chat** section under **Admin → Embed → Settings** control this, each overridable per session via [Generate Session][ref-generate-session-api]:
 
@@ -116,7 +116,7 @@ To let users [dictate messages](/docs/explore-analyze/analytics-chat#voice-input
 
 ## Set the workspace title and SQL visibility {#workspace-appearance-and-sql-visibility}
 
-Four account-wide settings under **Admin → Embed → Settings**, in the **Creator Mode** section, control the embedded workspace's header and how much of the underlying query embed users can see.
+Four settings under **Admin → Embed → Settings**, in the **Creator Mode** section, control the embedded workspace's header and how much of the underlying query embed users can see.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/creator-mode/embed-settings-creator-mode-light.png" alt="Creator Mode section under Admin → Embed → Settings with Show workspace title, Workspace title with Edit titles, Show Semantic SQL and Show generated SQL" />
@@ -125,8 +125,8 @@ Four account-wide settings under **Admin → Embed → Settings**, in the **Crea
 
 - **Show workspace title** (on by default) — whether the header row at the embedded workspace root shows at all.
 - **Workspace title** (default `Workspace`) — the header's text; breadcrumbs reuse it as the root label. A blank title shows `Workspace`. **Edit titles** sets a different title for any of [Cube's supported languages][ref-localization-supported-languages].
-- **Show Semantic SQL** (on by default) — lets embed users view the semantic (Cube) query behind reports and chat results.
-- **Show generated SQL** (off by default) — lets embed users view the generated SQL, the query Cube runs on your data source. It's off by default because generated SQL shows the table and schema names in your data source.
+- **Show Semantic SQL** (on by default) — lets embed users view the semantic (Cube) query behind reports, chat results and drill-downs, including drill-downs on an embedded dashboard.
+- **Show generated SQL** (off by default) — lets embed users view the generated SQL, the query Cube runs on your data source, in the same places. It's off by default because generated SQL shows the table and schema names in your data source.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/70331a16-4898-4172-bee2-1de38b11058f/-/format/auto/-/quality/smart/workspace-title-by-language-light.png" alt="Workspace title by language dialog with titles for English (US), Deutsch (Deutschland) and Español (España)" />
@@ -220,7 +220,7 @@ To set up starter dashboards:
 </Frame>
 
 <Info>
-  **All embed users** can't be renamed or deleted. You can find it in **Admin → User Groups**.
+  **All embed users** can't be renamed or deleted. You can find it in **Admin → Groups**.
 </Info>
 
 What embed users see:
@@ -258,8 +258,8 @@ Embed users in Creator Mode can share the workbooks, explorations, dashboards, a
 
 Embed users work in Creator Mode much as in the full Cube app, with the same
 permissions. The actions each user sees depend on their access to an item:
-**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash:
-deleting a workbook, from its row or from its actions menu, can't be undone.
+**Can view**, **Can edit** or **Full access**. Creator Mode has no Trash, so
+a deleted workbook, exploration, or folder can't be restored.
 
 The workspace home lists the user's workbooks and folders, and the items shared
 with them. Users can find an item with **Search**, start a workbook with
@@ -282,8 +282,10 @@ Each workbook row offers:
 Each folder row offers:
 
 - **Rename**, with **Can edit** or **Full access**.
-- **Share** and **Delete**, with **Full access**. Deleting a folder moves
-  everything in it to the workspace root.
+- **Share** and **Delete**, with **Full access**. Deleting a folder deletes
+  only the folder, after a confirmation, and its contents move to the
+  workspace root. A folder that holds subfolders can't be deleted until the
+  user deletes those subfolders.
 
 Folders shared from your main workspace offer none of these.
 
@@ -302,11 +304,41 @@ Click the workbook's name, or the chevron next to it, to open its actions menu:
 - **Unpublish dashboard**, with **Full access**, takes the published dashboard
   down: its link stops working, and its comments, reviews and schedules are
   deleted. The workbook and its draft stay, so it can be published again.
-- **Delete workbook**, with **Full access**. It can't be undone.
+- **Delete workbook**, with **Full access**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/eb257506-7cc5-43d3-a84e-792adb01b169/-/format/auto/-/quality/smart/creator-mode-workbook-menu-light.png" alt="Workbook actions menu in Creator Mode with Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5a5ae21a-3e33-41ce-8682-ae49fec1830d/-/format/auto/-/quality/smart/creator-mode-workbook-menu-dark.png" alt="Workbook actions menu in Creator Mode with Rename, Duplicate, View all, Create workbook, Unpublish dashboard and Delete workbook" />
+</Frame>
+
+### Set a slug or add a drill-through {#slugs-and-drill-throughs}
+
+The dashboard builder has no controls to set a dashboard's
+[slug](/docs/explore-analyze/dashboards#dashboard-slug), or to add or edit a
+[drill-through](/docs/explore-analyze/dashboards/drill-through). Embed users can ask
+the agent in the chat to do both, unless you [turned the chat or its authoring off](#ai).
+Before the agent adds a drill-through, the target dashboard needs:
+
+- **A slug.** If the target has none, they first ask the agent to set one, in the
+  same chat and by the target's name: *"set the slug of the Order details dashboard
+  to order-details"*.
+- **A published [filter](/docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values)
+  for each of the chart's dimensions.** When the target's published version lacks one,
+  the agent offers to add it and publish the target. It can't do this for a target
+  that was never published or has unpublished changes. In that case, embed users
+  publish the target first and ask again.
+
+Setting the slug, adding a filter and publishing each take **Can edit** or **Full
+access** on the target. The agent can't find a [starter dashboard](#default-dashboards),
+so embed users duplicate it and drill through to their copy. The agent saves the
+drill-through in the draft. Viewers get it after **Publish changes**.
+
+To delete a drill-through, embed users select **Remove drill-through** in the chart's
+menu.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2af8399a-21ec-4fd2-874d-d254bd1e9943/-/format/auto/-/quality/smart/creator-mode-remove-drill-through-light.png" alt="Chart menu in the Creator Mode dashboard builder with Edit in workbook, Remove drill-through, Agent, Hide title and Remove chart" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08c39413-2bca-47e5-be7a-75ac1a2617c8/-/format/auto/-/quality/smart/creator-mode-remove-drill-through-dark.png" alt="Chart menu in the Creator Mode dashboard builder with Edit in workbook, Remove drill-through, Agent, Hide title and Remove chart" />
 </Frame>
 
 ## Embed in a sandboxed iframe {#sandboxed-iframes}
@@ -333,8 +365,8 @@ on your page, must include these permissions for Creator Mode to work:
   the user clicks **Save** or **Rename**, nothing is sent, and the dialog stays
   open with no error. The browser console logs `Blocked form submission …
   'allow-forms' permission is not set`.
-- `allow-downloads` is required for every download: chart, dashboard, and
-  report downloads with `allowExport=true`, and AI chat answers, which need no
+- `allow-downloads` is required for every download: chart, dashboard, report, and
+  drill-down downloads with `allowExport=true`, and AI chat answers, which need no
   `allowExport`. See
   [Downloads in a sandboxed
   iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads).

@@ -710,6 +710,19 @@ macro_rules! variant_field_struct {
         }
     };
 
+    // Replacers carry these down to every node they pass, so the lists are shared
+    ($variant:ident, $var_field:ident, Vec<(String, String)>) => {
+        $crate::variant_field_struct!($variant, $var_field, std::sync::Arc<Vec<(String, String)>>);
+    };
+
+    ($variant:ident, $var_field:ident, Vec<((String, String), String)>) => {
+        $crate::variant_field_struct!(
+            $variant,
+            $var_field,
+            std::sync::Arc<Vec<((String, String), String)>>
+        );
+    };
+
     ($variant:ident, $var_field:ident, $var_field_type:ty) => {
         paste::item! {
             #[derive(Debug, PartialOrd, Clone)]
