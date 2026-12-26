@@ -69,8 +69,6 @@ describe('Cube Store dialect', () => {
     for (const templates of [query({}).sqlTemplates(), query({}).externalQuery().sqlTemplates()]) {
       expect(templates.functions).not.toHaveProperty('TO_CHAR');
       expect(templates.functions).not.toHaveProperty('WIDTH_BUCKET');
-      expect(templates.expressions).not.toHaveProperty('rollup');
-      expect(templates.expressions).not.toHaveProperty('cube');
     }
   });
 });

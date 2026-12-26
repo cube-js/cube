@@ -78,8 +78,9 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
     templates.functions.LEAST = 'LEAST({{ args_concat }})';
     templates.functions.GREATEST = 'GREATEST({{ args_concat }})';
-    templates.functions.NOW = 'NOW()';
-    templates.functions.UTCTIMESTAMP = 'NOW()';
+    // Cube Store v1.8 fails to combine a timestamp with a time zone with a column without one
+    templates.functions.NOW = 'CAST(NOW() AS TIMESTAMP)';
+    templates.functions.UTCTIMESTAMP = templates.functions.NOW;
     // DATEADD is being rewritten to DATE_ADD, which has no quarters
     templates.functions.DATE_ADD = '({{ args[0] }} + INTERVAL \'{{ interval }} {{ date_part }}\')';
     // Boundaries crossed, as in Redshift and Snowflake. Subtracting timestamps gives a duration

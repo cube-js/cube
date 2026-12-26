@@ -1438,17 +1438,17 @@ Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
 Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if you
 need another data source.
 
-An `interval` of one unit, such as `1 week`, works with all of them. These data sources
-don't accept every other `interval`:
+An `interval` with a quantity of 1 and a single unit, such as `1 week`, works with all
+of them. These data sources limit other intervals:
 
 | Data source | Limits of `interval` |
 |---|---|
-| Amazon Athena, Presto, QuestDB, Trino | Only one unit: `1 year 6 months` fails. |
+| Amazon Athena, Presto, QuestDB, Trino | Only a single unit, with any quantity, such as `15 minutes` or `6 months`: `1 year 6 months` fails. |
 | Amazon Redshift, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
 | Cube Store | See its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations). |
 | Databricks | A number of years, months or days, years with months, or units next to each other from days to seconds, such as `1 day 12 hours`. Others, such as `15 minutes`, fail. Instead of `2 weeks`, use `14 days`, and instead of `2 quarters`, `6 months`. |
-| Google BigQuery | One unit, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
-| MySQL | One unit, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
+| Google BigQuery | A single unit with any quantity, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
+| MySQL | A single unit with any quantity, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
 
 This example works with all of them except Databricks, which doesn't accept the
 interval of `quarter_hour`:

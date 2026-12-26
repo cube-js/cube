@@ -315,10 +315,11 @@ describe('Cube Store data source', () => {
         created_at + INTERVAL '1 month' AS next_month,
         EXTRACT(year FROM created_at) AS year,
         SIGN(amount_value) AS sign,
-        GREATEST(amount_value, 50) AS at_least
+        GREATEST(amount_value, 50) AS at_least,
+        COALESCE(created_at, NOW()) AS created_or_now
       FROM orders WHERE LOWER(status) = 'cancelled'
     `)).toEqual([[
-      expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
+      expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50', expect.stringContaining('2024-07-01T06:30:00'),
     ]]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);

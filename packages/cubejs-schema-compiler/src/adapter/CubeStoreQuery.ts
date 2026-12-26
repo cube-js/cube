@@ -383,8 +383,6 @@ export class CubeStoreQuery extends BaseQuery {
     delete templates.functions.TO_CHAR;
     delete templates.functions.DATEDIFF;
     delete templates.functions.WIDTH_BUCKET;
-    delete templates.expressions.rollup;
-    delete templates.expressions.cube;
     // Multi-stage results are combined as UNION ALL + GROUP BY instead of a keys
     // grid LEFT JOINed to every measure subquery: CTEs are inlined, so the grid
     // would read each of them twice. A bare NULL unifies with any column type.
