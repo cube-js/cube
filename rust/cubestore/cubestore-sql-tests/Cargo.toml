@@ -10,9 +10,6 @@ homepage = "https://cube.dev"
 repository = "https://github.com/cube-js/cube.js"
 resolver = "2"
 
-[lib]
-test = false
-
 [[test]]
 name = "in-process"
 path = "tests/in_process.rs"
