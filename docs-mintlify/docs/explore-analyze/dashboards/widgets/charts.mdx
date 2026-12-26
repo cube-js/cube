@@ -87,7 +87,10 @@ The numbers can still differ when:
 
 - A filter [isn't carried](#limitations).
 - A [time granularity switcher or field switcher][ref-switchers] changed the chart. Switchers aren't carried, so the tab keeps its own time granularity and fields.
+- The table is [sorted on the dashboard](#sorting-a-table). The sort isn't carried, so a table at its row limit can show other rows in the tab.
+- The chart [highlights a cross-filter][ref-highlighting]. Its data labels and totals keep the full numbers, while the tab shows only the filtered data.
 - A cross-filter on separate periods of a date [becomes one range][ref-cross-filters-carried].
+- The chart comes from a [Python report](#limitations).
 - The tab was edited after the dashboard was last published.
 
 The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
@@ -217,6 +220,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-highlighting]: /docs/explore-analyze/dashboards/cross-filtering#highlighting
 [ref-cross-filters-carried]: /docs/explore-analyze/dashboards/cross-filtering#sharing-and-the-other-dashboard-features
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
