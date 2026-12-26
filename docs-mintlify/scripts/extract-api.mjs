@@ -610,6 +610,9 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       '`false` when the request is not open, or when only **Allow merging to this branch** is off.'],
     ['RoleUpdateBody', 'ownQueryHistory', /Omitted,\s+a\s+role\s+that\s+already\s+limits\s+Query\s+History\s+this\s+way\s+keeps\s+the\s+policies\s+as\s+sent,\s+and\s+any\s+other\s+role\s+gets\s+`QueryHistoryReadAll`\.$/,
       'When you omit it, a role that already limits Query History this way keeps the policies as sent. For any other role, `QueryHistoryReadAll` is added to each policy with `APMRead`.'],
+    // Creator Mode has no slug field, and the panel also has cross-filtering and live refresh.
+    ['EmbedSessionSettings', 'showDashboardSettings', /That\s+panel\s+is\s+the\s+ONLY\s+place[\s\S]*withdraws\s+all\s+of\s+them\s+together\./,
+      "The panel sets the dashboard's time zone, agent, cross-filtering, live refresh and theme, and the builder's grid behavior, so `false` hides all of these."],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),

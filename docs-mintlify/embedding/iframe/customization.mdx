@@ -58,6 +58,18 @@ the embed shows it the same way Cube does. See
 To give many dashboards the same look, save one dashboard's styling as a
 [dashboard theme](/admin/customization/dashboard-themes) and apply it to the others.
 
+In [Creator Mode](/embedding/iframe/creator-mode), embed users can apply your
+account's custom dashboard themes to the dashboards they build, and its custom
+[chart palettes](/admin/customization/chart-palettes) to their charts. They see
+each one as `#` and its ID, such as `#144`, because its name could identify
+another of your customers. Built-in themes and palettes keep their names.
+
+To tell which ID is which, call `GET /api/v1/dashboard-themes/` and
+`GET /api/v1/chart-palettes/` with an
+[API key](/admin/account-billing/api-keys). They return each ID with its name.
+
+{/* TODO: screenshot — theme picker on the Theme tab in Creator Mode, listing a custom theme as #144 and the built-in Cube theme by name */}
+
 ## Set AI chat colors for a user {#app-customization}
 
 With [signed embedding](/embedding/iframe/auth/signed), pass `embedTheme` to the

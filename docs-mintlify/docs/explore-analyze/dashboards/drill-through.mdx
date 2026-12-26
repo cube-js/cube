@@ -17,7 +17,7 @@ A drill-through links a chart to another dashboard in the same deployment. A vie
 
 ## Adding a drill-through
 
-In the dashboard builder, open the chart's **⋮** menu and choose **Add drill-through**. A chart inside a stack, a grid or a tab gets the same item. The dialog lists every dashboard in the deployment that you can see, except the one you are editing, from A to Z by name. A chart never drills through to its own dashboard, whether it sits on the dashboard itself or in a tab, and adding such a drill-through through the Workbook Agent or the API is refused. A dashboard with a [slug][ref-slug] is shown as its slug in brackets followed by its name, such as `[order-details] · Order details`, and a dashboard without one by its name alone. Type in the search field to narrow the list by name or slug.
+In the dashboard builder, open the chart's **⋮** menu and choose **Add drill-through**. A chart inside a stack, a grid or a tab gets the same item. The dialog lists every dashboard in the deployment that you can see, except the one you are editing, from A to Z by name. A chart never drills through to its own dashboard, whether it sits on the dashboard itself or in a tab, and adding such a drill-through through the Workbook Agent or the API is refused. A dashboard with a [slug][ref-slug] is shown as its slug in brackets followed by its name, such as `[order-details] · Order details`, and a dashboard without one by its name alone. Type in the search field to narrow the list by name or slug. In [Creator Mode][ref-creator-mode], the chart's **⋮** menu can only remove a drill-through.
 
 Picking a dashboard shows, below the list, what it needs for this chart: its **Slug**, which the drill-through stores, and an **Enable a filter for** box for each of the chart's dimensions that the target can't [take](#how-the-target-applies-the-values) yet through a placed [filter][ref-filter] or its [Dynamic controls][ref-dynamic-controls] widget. An [app][ref-apps] target gets no boxes, and **Save** writes nothing to it but its slug. An app you converted back into a dashboard in its draft is the exception, described below **Save**'s steps. An app converted from a dashboard can [ignore the values][ref-app-limitations]. What you can do there depends on your access to the target:
 
@@ -157,6 +157,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-url-params]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-embedding]: /embedding/iframe/dashboards
+[ref-creator-mode]: /embedding/iframe/creator-mode#folders-and-workbook-actions
 [ref-filter]: /docs/explore-analyze/dashboards/widgets/filters
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
