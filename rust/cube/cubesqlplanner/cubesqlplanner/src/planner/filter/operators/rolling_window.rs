@@ -71,12 +71,26 @@ impl RollingWindowOffsetOp {
 }
 
 impl RollingWindowOffsetOp {
+    /// Whether the window is anchored at the start of the date range. Its lower
+    /// bound is then inclusive and its upper one exclusive; anchored at the
+    /// end, it is the other way round.
+    pub fn is_anchored_at_start(&self) -> bool {
+        self.offset == "start"
+    }
+
     /// The `[from, to]` band the window reads: the anchor moved by the frame.
     /// `None` where either side has no bound to state — an `unbounded` side,
     /// or an anchor the date range does not carry.
     pub fn band(&self, tz: Tz) -> Result<Option<(String, String)>, CubeError> {
+        let (lower, upper) = self.bounds(tz)?;
+        Ok(lower.zip(upper))
+    }
+
+    /// The anchor moved by each side of the frame, `None` for a side with no
+    /// bound to state.
+    pub fn bounds(&self, tz: Tz) -> Result<(Option<String>, Option<String>), CubeError> {
         let precision = QueryTimeSeries::MILLISECOND_PRECISION;
-        let anchor = if self.offset == "start" {
+        let anchor = if self.is_anchored_at_start() {
             self.from
                 .as_deref()
                 .map(|v| QueryDateTimeHelper::format_from_date(v, precision))
@@ -86,10 +100,11 @@ impl RollingWindowOffsetOp {
                 .map(|v| QueryDateTimeHelper::format_to_date(v, precision))
         };
         let Some(anchor) = anchor.transpose()? else {
-            return Ok(None);
+            return Ok((None, None));
         };
-        let lower = shift_bound_wall_clock(tz, &anchor, &self.trailing, true)?;
-        let upper = shift_bound_wall_clock(tz, &anchor, &self.leading, false)?;
-        Ok(lower.zip(upper))
+        Ok((
+            shift_bound_wall_clock(tz, &anchor, &self.trailing, true)?,
+            shift_bound_wall_clock(tz, &anchor, &self.leading, false)?,
+        ))
     }
 }

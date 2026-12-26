@@ -21,7 +21,7 @@ use crate::planner::filter::{
 use crate::planner::join_hints::JoinHints;
 use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::time_dimension::SeriesSpan;
-use crate::planner::{DimensionTimeShift, MeasureTimeShifts, MemberId};
+use crate::planner::{DimensionTimeShift, Granularity, MeasureTimeShifts, MemberId};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
 use std::collections::HashSet;
@@ -715,13 +715,15 @@ impl QueryProperties {
     /// rendered by `RollingWindowOffsetOp`; here we only carry the inputs
     /// (`from`, `to`, `trailing`, `leading`, `offset`). No rolling interval on
     /// either side (e.g. running total, to_date) keeps the filter as-is; both
-    /// sides `unbounded` drops it entirely.
+    /// sides `unbounded` drops it entirely. `unit` is the unit of the window's
+    /// intervals.
     pub fn replace_date_range_for_rolling_window_without_granularity(
         &mut self,
         member_name: &MemberId,
         trailing: &Option<String>,
         leading: &Option<String>,
         offset: &str,
+        unit: Option<Granularity>,
     ) -> Result<(), CubeError> {
         if trailing.is_none() && leading.is_none() {
             return Ok(());
@@ -753,6 +755,7 @@ impl QueryProperties {
             None,
             &additional_values,
             &None,
+            unit,
         )?;
         Ok(())
     }
@@ -783,6 +786,7 @@ impl QueryProperties {
             None,
             &values,
             &None,
+            None,
         )?;
         Ok(())
     }
@@ -811,6 +815,7 @@ impl QueryProperties {
             None,
             &values,
             &None,
+            None,
         )?;
         Ok(())
     }
@@ -830,28 +835,32 @@ impl QueryProperties {
             None,
             &vec![],
             &Some(replacement_values),
+            None,
         )?;
         Ok(())
     }
 
-    /// Rewrites the bounds of one top-level `InDateRange` filter, leaving any
-    /// other date range on the same member as it is.
+    /// Turns one top-level `InDateRange` filter into the range a `to_date`
+    /// window reads, leaving any other date range on the same member as it is.
     pub fn replace_bounds_of_date_filter(
         &mut self,
         filter: &Rc<BaseFilter>,
         new_from: String,
         new_to: String,
+        unit: Option<Granularity>,
     ) -> Result<(), CubeError> {
         for item in self.time_dimensions_filters.iter_mut() {
             if let FilterItem::Item(itm) = item {
                 if Rc::ptr_eq(itm, filter) {
-                    *itm = itm.change_operator(
-                        FilterOperator::InDateRange,
-                        vec![FilterValue::Str(new_from), FilterValue::Str(new_to)],
-                        itm.use_raw_values(),
-                        self.query_tools.query_tools().clone(),
-                        None,
-                    )?;
+                    *itm = itm
+                        .change_operator(
+                            FilterOperator::InDateRange,
+                            vec![FilterValue::Str(new_from), FilterValue::Str(new_to)],
+                            itm.use_raw_values(),
+                            self.query_tools.query_tools().clone(),
+                            None,
+                        )?
+                        .with_window_unit(unit);
                     break;
                 }
             }
@@ -876,6 +885,7 @@ impl QueryProperties {
             Some(true),
             &vec![],
             &Some(replacement_values),
+            None,
         )?;
         Ok(())
     }
@@ -888,6 +898,7 @@ impl QueryProperties {
         use_raw_values: Option<bool>,
         additional_values: &Vec<FilterValue>,
         replacement_values: &Option<Vec<FilterValue>>,
+        window_unit: Option<Granularity>,
     ) -> Result<Vec<FilterItem>, CubeError> {
         let mut result = Vec::new();
         for item in filters.iter() {
@@ -902,6 +913,7 @@ impl QueryProperties {
                             use_raw_values,
                             additional_values,
                             replacement_values,
+                            window_unit.clone(),
                         )?,
                     )));
                     result.push(new_group);
@@ -926,6 +938,7 @@ impl QueryProperties {
                             // to_date rolling-window granularity here.
                             Some(&mut self.query_tools.compiler().borrow_mut()),
                         )?
+                        .with_window_unit(window_unit.clone())
                     } else {
                         itm.clone()
                     };
@@ -960,11 +973,22 @@ impl QueryProperties {
             && self.ungrouped == other.ungrouped
     }
 
+    // Windows of different units can read the same rows but not the same rollups.
+    fn window_unit(item: &FilterItem) -> Option<&String> {
+        match item {
+            FilterItem::Item(filter) => {
+                let unit = filter.typed_filter().window_unit().as_ref();
+                unit.map(|unit| unit.granularity())
+            }
+            _ => None,
+        }
+    }
+
     fn filters_equivalent(a: &[FilterItem], b: &[FilterItem]) -> bool {
         a.len() == b.len()
-            && a.iter()
-                .zip(b.iter())
-                .all(|(a, b)| tree_ops::eq_with_member(a, b))
+            && a.iter().zip(b.iter()).all(|(a, b)| {
+                tree_ops::eq_with_member(a, b) && Self::window_unit(a) == Self::window_unit(b)
+            })
     }
 }
 

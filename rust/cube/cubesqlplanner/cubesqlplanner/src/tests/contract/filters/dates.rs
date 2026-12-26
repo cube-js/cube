@@ -194,6 +194,7 @@ fn rewrite(ctx: &TestContext, query: &str, rewrite: Rewrite) -> QueryProperties 
             &opt(trailing),
             &opt(leading),
             offset,
+            None,
         ),
         Rewrite::Regular {
             trailing,
@@ -221,7 +222,7 @@ fn rewrite(ctx: &TestContext, query: &str, rewrite: Rewrite) -> QueryProperties 
                 Target::RequestFilter => props.dimensions_filters(),
             };
             let filter = first_item(filters);
-            props.replace_bounds_of_date_filter(&filter, from.to_string(), to.to_string())
+            props.replace_bounds_of_date_filter(&filter, from.to_string(), to.to_string(), None)
         }
         Rewrite::RangeToSubquery { from, to } => props.replace_range_to_subquery_in_date_filter(
             &member,

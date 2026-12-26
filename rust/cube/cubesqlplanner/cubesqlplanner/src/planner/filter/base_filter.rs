@@ -2,6 +2,7 @@ use super::filter_operator::FilterOperator;
 use super::typed_filter::{resolve_base_symbol, TypedFilter};
 use crate::cube_bridge::base_query_options::FilterValue;
 use crate::planner::Compiler;
+use crate::planner::Granularity;
 use crate::planner::{MemberId, MemberSymbol};
 use cubenativeutils::CubeError;
 use itertools::Itertools;
@@ -97,9 +98,18 @@ impl BaseFilter {
             .operator(filter_operator)
             .values(Some(values))
             .use_raw_values(use_raw_values)
+            .window_unit(None)
             .build(compiler)?;
 
         Ok(Rc::new(Self { typed_filter }))
+    }
+
+    /// The same filter bounding a single rolling window measured in `unit`,
+    /// see [`TypedFilter::window_unit`].
+    pub fn with_window_unit(&self, unit: Option<Granularity>) -> Rc<Self> {
+        Rc::new(Self {
+            typed_filter: self.typed_filter.with_window_unit(unit),
+        })
     }
 
     /// Member this filter applies to, with `TimeDimension` wrappers
