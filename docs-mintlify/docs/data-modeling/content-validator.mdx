@@ -100,9 +100,10 @@ has the slug, the link opens a not-found page. The Content Validator lists
 such links in a warning above the result, each as the dimension and the slug
 it points to.
 
-Dashboards in workbooks you can't open are checked too, so a link to one of them
-isn't listed as broken. A link to a dashboard in the Trash is listed. If the
-check fails, a warning says the links couldn't be checked.
+A link isn't listed if any published dashboard in the deployment has its slug,
+even one you can't open. Viewers who can't open that dashboard still get the
+not-found page. A link to a dashboard in the Trash is listed. If the check
+fails, a warning says the links couldn't be checked.
 
 {/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
 
