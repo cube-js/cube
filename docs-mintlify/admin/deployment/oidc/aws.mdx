@@ -889,7 +889,10 @@ any AWS error, and saves nothing if the test fails. For a CSPS bucket, click
 The data source test doesn't run a query. For Athena, it reads only the
 workgroup, so it can pass without the query, Glue or S3 permissions. For
 Redshift, it only connects, so it can pass without the database grants. To check
-those, query one of your tables.
+that Cube can read your data, query one of your tables. In Redshift, that query
+doesn't check the grants for the pre-aggregations schema. If they're missing,
+the first pre-aggregation build fails with
+[`permission denied`](#troubleshooting).
 
 The other connections have no such check. If their role or its permissions are
 wrong, you find out when Cube first uses the role:
