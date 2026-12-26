@@ -75,11 +75,30 @@ impl Workers {
         self.urls.is_empty()
     }
 
-    /// Picks the workers for a query. `None` if it has to run on this node alone.
-    pub async fn for_query(&self, query: &str) -> Option<Arc<QueryWorkers>> {
+    /// Picks the workers for a query. `None` if it has to run on this node alone. A query that lost
+    /// some of its `previous` workers is divided as before, or it could not use the results of the
+    /// tasks that were done.
+    pub async fn for_query(
+        &self,
+        query: &str,
+        previous: Option<&QueryWorkers>,
+    ) -> Option<Arc<QueryWorkers>> {
         let mut urls = self.available().await;
         if urls.is_empty() {
             return None;
+        }
+        if let Some(previous) = previous {
+            let is_lost = |url: &&Url| !urls.contains(url);
+            let lost = previous.urls.iter().filter(is_lost).cloned();
+            let lost = lost.collect::<HashSet<_>>();
+            if previous.urls.iter().any(|url| !lost.contains(url)) {
+                return Some(Arc::new(QueryWorkers {
+                    urls: previous.urls.clone(),
+                    lost,
+                    used: Default::default(),
+                    running: self.running.clone(),
+                }));
+            }
         }
         // Stages of fewer tasks than workers go to the first ones: the least busy, and the same
         // for the same query.
@@ -92,6 +111,7 @@ impl Workers {
         });
         Some(Arc::new(QueryWorkers {
             urls,
+            lost: Default::default(),
             used: Default::default(),
             running: self.running.clone(),
         }))
@@ -203,6 +223,8 @@ fn record_check(
 /// Workers of one query, the preferred ones first.
 pub struct QueryWorkers {
     urls: Vec<Url>,
+    /// Other workers take the tasks of these ones.
+    lost: HashSet<Url>,
     used: Mutex<HashSet<Url>>,
     running: Arc<Mutex<HashMap<Url, usize>>>,
 }
@@ -221,7 +243,8 @@ impl QueryWorkers {
     ) -> Option<Result<T>> {
         let mut result = None;
         let urls = workers_of_tasks(&self.urls, task_count);
-        for url in urls.iter().cycle().skip(task).take(urls.len()) {
+        let urls = urls.iter().cycle().skip(task).take(urls.len());
+        for url in urls.filter(|url| !self.lost.contains(*url)) {
             match start_on(url.clone()).await {
                 Ok(started) => {
                     self.count_use(url);
@@ -366,8 +389,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed = listener.local_addr().unwrap().to_string();
         drop(listener);
-        assert!(Workers::new(&[closed]).for_query("q").await.is_none());
-        assert!(Workers::new(&[]).for_query("q").await.is_none());
+        assert!(Workers::new(&[closed]).for_query("q", None).await.is_none());
+        assert!(Workers::new(&[]).for_query("q", None).await.is_none());
     }
 
     #[tokio::test]
@@ -380,7 +403,7 @@ mod tests {
             let server = Server::builder().add_service(worker.into_worker_server());
             tokio::spawn(server.serve_with_incoming(TcpListenerStream::new(listener)));
         }
-        let query = Workers::new(&addresses).for_query("q").await.unwrap();
+        let query = Workers::new(&addresses).for_query("q", None).await.unwrap();
         let expected = Url::parse(&format!("http://{}", addresses[0])).unwrap();
         assert_eq!(query.urls(), [expected]);
     }
@@ -391,11 +414,11 @@ mod tests {
         for url in &workers.urls {
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
-        let first = workers.for_query("q").await.unwrap();
-        let again = workers.for_query("q").await.unwrap();
+        let first = workers.for_query("q", None).await.unwrap();
+        let again = workers.for_query("q", None).await.unwrap();
         assert_eq!(first.urls(), again.urls());
         first.count_use(&first.urls()[0]);
-        let other = workers.for_query("q").await.unwrap();
+        let other = workers.for_query("q", None).await.unwrap();
         assert_eq!(other.urls()[0], first.urls()[1]);
     }
 
@@ -417,7 +440,7 @@ mod tests {
         for url in &workers.urls {
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
-        let query = workers.for_query("q").await.unwrap();
+        let query = workers.for_query("q", None).await.unwrap();
         let [lost, next, _] = query.urls() else {
             panic!("Expected three workers")
         };
@@ -431,6 +454,16 @@ mod tests {
         assert_eq!(started, *next);
         assert_eq!(*lock(&workers.running), HashMap::from([(next.clone(), 1)]));
 
+        let error = Err("lost".to_string());
+        record_check(&mut *workers.checks.lock().await, lost, error);
+        let again = async |previous: &QueryWorkers| {
+            let again = workers.for_query("other", Some(previous)).await.unwrap();
+            assert_eq!(again.urls(), query.urls());
+            let start_on = |url: Url| async { Ok(url) };
+            again.start_task(0, 1, start_on).await.unwrap().unwrap()
+        };
+        assert_eq!(again(&query).await, *next);
+
         let refuse = |_| async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) };
         assert!(query.start_task(0, 1, refuse).await.unwrap().is_err());
     }
@@ -440,13 +473,13 @@ mod tests {
         // Accepts connections and never answers.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let workers = Workers::new(&[listener.local_addr().unwrap().to_string()]);
-        assert!(workers.for_query("q").await.is_none());
+        assert!(workers.for_query("q", None).await.is_none());
         let long_ago = Instant::now() - 2 * CHECK_INTERVAL;
         for check in workers.checks.lock().await.values_mut() {
             check.at = long_ago;
         }
         let start = Instant::now();
-        assert!(workers.for_query("q").await.is_none());
+        assert!(workers.for_query("q", None).await.is_none());
         assert!(start.elapsed() < CHECK_TIMEOUT / 2);
     }
 
@@ -456,6 +489,7 @@ mod tests {
         let running = Arc::new(Mutex::new(HashMap::new()));
         let query = QueryWorkers {
             urls: vec![url.clone()],
+            lost: Default::default(),
             used: Default::default(),
             running: running.clone(),
         };

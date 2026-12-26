@@ -269,10 +269,11 @@ row, for the router, in either case. If workers took part, the plan in that row 
 `DistributedExec`.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
-times. It uses the workers that are still available, or runs the query itself if fewer
-than two are. If the first repeat fails because workers answer the router but can't reach
-each other, the router runs the second repeat itself. An insert that runs again still
-adds its rows once.
+times. The workers that are still available take over that part, or the router runs the
+query itself if none is. If Cube Store [keeps intermediate results](#reuse-results-between-queries),
+only the parts that weren't finished run again. If the first repeat fails because workers
+answer the router but can't reach each other, the router runs the second repeat itself. An
+insert that runs again still adds its rows once.
 
 The query fails if it loses a worker during the second repeat, or after it began to
 return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt

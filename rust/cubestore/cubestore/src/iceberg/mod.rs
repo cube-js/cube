@@ -513,7 +513,7 @@ impl IcebergServiceImpl {
         let workers = if reads_metadata_tables(&statement) {
             None
         } else {
-            self.query_workers(&text).await?
+            self.query_workers(&text, None).await?
         };
         let state = engine.session(Arc::new(catalogs), workers)?;
         let task = engine.runtime.spawn(async move {
@@ -532,6 +532,7 @@ impl IcebergServiceImpl {
     async fn query_workers(
         &self,
         query: &Arc<str>,
+        previous: Option<Arc<QueryWorkers>>,
     ) -> Result<Option<Arc<QueryWorkers>>, CubeError> {
         let engine = self.engine().await?;
         if engine.workers.is_empty() {
@@ -542,7 +543,7 @@ impl IcebergServiceImpl {
         // Connections belong to the threads that open them.
         let task = engine
             .runtime
-            .spawn(async move { service.for_query(&query).await })?;
+            .spawn(async move { service.for_query(&query, previous.as_deref()).await })?;
         Ok(task.await?)
     }
 
@@ -606,9 +607,12 @@ impl IcebergServiceImpl {
             let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None
             } else {
-                self.query_workers(&query.text).await?
+                self.query_workers(&query.text, query.workers()).await?
             };
+            let started_at = query.state.execution_props().query_execution_start_time;
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
+            // NOW() is a part of what identifies the results of the tasks that were done.
+            query.state.execution_props_mut().query_execution_start_time = started_at;
         }
     }
 
