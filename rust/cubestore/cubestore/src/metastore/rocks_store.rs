@@ -1477,7 +1477,15 @@ impl RocksStore {
 
         if self.details.log_enabled() {
             // Held until the end, so that no other snapshot becomes current in between.
-            let checkpoint_time = self.last_checkpoint_time.read().await;
+            let checkpoint_time = loop {
+                let checkpoint_time = self.last_checkpoint_time.read().await;
+                // A snapshot that was uploaded while this waited may be current despite an error.
+                if self.unconfirmed_snapshot.lock().unwrap().is_none() {
+                    break checkpoint_time;
+                }
+                drop(checkpoint_time);
+                self.confirm_snapshot().await?;
+            };
             if let Some(log) = self.changes_since(self.last_upload_seq().await)? {
                 if self.snapshot_uploaded().await {
                     self.upload_log(&checkpoint_time, log.first_seq, log.changes)
@@ -2488,6 +2496,8 @@ mod tests {
         SlowSnapshot,
         /// `metastore-current` is written, but the upload reports an error.
         CurrentReported,
+        /// The same, but it takes until the test has another fault.
+        SlowCurrentReported,
         /// The same, and `metastore-current` can't be read either.
         CurrentUnknown,
     }
@@ -2551,6 +2561,10 @@ mod tests {
                 while self.has_fault(Fault::SlowSnapshot) {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
+            }
+            let is_slow_current = is_current && self.has_fault(Fault::SlowCurrentReported);
+            while is_slow_current && self.has_fault(Fault::SlowCurrentReported) {
+                tokio::time::sleep(Duration::from_millis(10)).await;
             }
             let size = self.base.upload_file(from, to).await?;
             if is_snapshot_file && self.has_fault(Fault::SnapshotFile)
@@ -2869,6 +2883,46 @@ mod tests {
             vec!["first_snapshot", "second_snapshot", "log"]
         );
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn changes_that_wait_for_a_snapshot_follow_it() -> Result<(), CubeError> {
+        let config = Config::test("changes_wait_for_snapshot");
+        let dirs = UploadTestDirs::new("changes_wait_for_snapshot");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        write_test_data(&store, "first".to_string()).await;
+        store.persist_changes().await?;
+
+        remote_fs.set_fault(Fault::SlowSnapshot);
+        let uploading = store.clone();
+        let snapshot = cube_ext::spawn(async move { uploading.upload_check_point().await });
+        while remote_fs.snapshot_attempts() < 2 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        write_test_data(&store, "second".to_string()).await;
+        // The lock goes to those who wait in the order in which they came. So the snapshot gets it
+        // when the change has checked the last snapshot, and before it uploads its log.
+        let lock = store.last_checkpoint_time.write().await;
+        let changed = store.clone();
+        let persisted = cube_ext::spawn(async move { changed.persist_changes().await });
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        remote_fs.set_fault(Fault::SlowCurrentReported);
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        drop(lock);
+        while store.unconfirmed_snapshot.lock().unwrap().is_none() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        write_test_data(&store, "third".to_string()).await;
+        remote_fs.set_fault(Fault::CurrentReported);
+        assert!(snapshot.await?.is_err());
+        persisted.await??;
+        store.persist_changes().await?;
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        assert_eq!(schema_names(&store).await, vec!["first", "second", "third"]);
         Ok(())
     }
 
