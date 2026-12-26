@@ -20,10 +20,11 @@ ask the agent to change the data model.
   need **View data model** on the deployment.
 - You see the change requests of the automations you own. Admins, and roles
   with **Manage all automations**, see every automation's change requests.
-- To merge, close or reopen a change request, you need **Edit data model**.
-  Without it, the request has no **Merge** button or status menu.
+- To merge, close or reopen a change request, or to open a pull request for
+  it, you need **Edit data model**. Without it, the change request has none of
+  these buttons and no status menu.
 - To use **Ask about these changes** or **Resolve conflicts**, you need
-  **Access AI agents**.
+  **Access AI agents**. **Resolve conflicts** also needs **Edit data model**.
 - To change an automation's **Fix merge conflicts** or **Open change
   requests** setting, you need to own the automation.
 
@@ -50,8 +51,18 @@ once, select their rows and use **Close** above the list.
 
 You can also open a change request from the
 [run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run) that
-proposed it. It opens on **Files changed**, with **Show changes from** set to
-that run's commit.
+proposed it. Select it under **Artifacts** to see its diff in the side panel:
+the run's own commit, or all commits once the request has a newer one. To see
+the whole request, select **Open page**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6dbeed84-cac4-4459-ab1f-ae21ee4f878e/-/format/auto/-/quality/smart/change-request-run-panel-light.png" alt="Automation run with its change request open in the side panel, with the Open status menu, Open page, Merge and the diff" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d70b9aec-d904-4192-be6b-d3634e4a88bb/-/format/auto/-/quality/smart/change-request-run-panel-dark.png" alt="Automation run with its change request open in the side panel, with the Open status menu, Open page, Merge and the diff" />
+</Frame>
+
+When a run sends an email or a Slack message after it changed the data
+model, the message links to the change request too. The link works only for
+people who [can see the change request](#prerequisites).
 
 ## Review the changes
 
@@ -62,26 +73,26 @@ branch in the IDE or in your Git repository.
 
 {/* TODO: screenshot — Overview tab with the summary card, the compile check, the No conflicts row, and the files changed row with Review changes */}
 
-The request has three tabs.
-
-**Overview** starts with the latest commit's message, leaving out the merges
-that runs make to [resolve conflicts](#resolve-conflicts). When the agent
-made that commit, the message is its summary of the changes. Below it, see
+**Overview** starts with the latest commit's message, leaving out merges of the
+deploy branch, such as the ones that runs make to
+[resolve conflicts](#resolve-conflicts). When the agent made that commit, the
+message is its summary of the changes. Below it, see
 whether the latest commit compiles, with its first error if it doesn't, and
 whether the request conflicts with the deploy branch. If a later commit
 fixed an earlier error, **Show error** displays that error. Use **Review
 changes** to go to the changed files.
 
-**Commits** lists every commit, made by a run of the automation or by a
-person, with its compile check. Use **View changes** on a commit to see only
-what that commit changed. On a merge that a run made to resolve conflicts, it
-shows [how the run resolved them](#resolve-conflicts) instead.
+**Commits** lists what each run of the automation and each person committed,
+with its compile check. Several commits of one run show as one. Use **View
+changes** on a commit to see only what it changed. On a merge that a run made
+to resolve conflicts, it shows
+[how the run resolved them](#resolve-conflicts) instead.
 
 {/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
 
-**Files changed** shows the diff. Use **Show changes from** above it to pick
-**All commits**, which is everything since the deploy branch, or a single
-commit under **Commits**. The diff works like the
+**Files changed** shows the diff. In the menu above it, pick **All commits**,
+which is everything since the deploy branch, or a single commit under
+**Commits**. The diff works like the
 [Changes view in the IDE](/docs/data-modeling/data-model-ide#reviewing-changes).
 
 <Frame>
@@ -93,6 +104,8 @@ To ask the agent about a change, or to have it change the proposal, use
 **Ask about these changes**. It opens a chat about a run that committed to
 the request: the one you last followed up on, otherwise the latest.
 
+{/* TODO: screenshot — Ask about these changes chat open over a change request */}
+
 To change the proposal yourself, use **Open in IDE**. It opens the request's
 branch in the [IDE](/docs/data-modeling/data-model-ide#development-mode).
 Each commit you make on the branch becomes a commit of the request, and Cube
@@ -100,33 +113,107 @@ compiles the data model again.
 
 ## Merge a change request
 
-Select **Merge** to merge the request into the deploy branch. Cube squashes
-its commits into one and deletes the request's branch.
+Select **Merge** to merge the change request into the deploy branch. Cube
+squashes its commits into one and removes its branch from Cube. The branch
+stays in your connected Git repository. If the deploy branch takes changes
+only through a pull request, [merge through a pull
+request](#merge-through-a-pull-request) instead.
 
-When **Merge** is unavailable, hover over it to see why. These are the
-usual reasons:
+However you merge, in [**Deploy with Git**
+mode](/admin/deployment/continuous-deployment#deploy-with-git) production
+switches to the merged data model once its build finishes. In
+[**Deploy with CLI**
+mode](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments),
+merging doesn't change production. Pull the merged changes into the project you
+deploy from, then run `cube deploy`.
+
+Two changes that each compile can break the data model together. So if the
+deploy branch has newer changes, Cube first adds them to the change request's
+branch, and merges only if the result compiles. This can take a few minutes. To
+stop it, select **Cancel merge**. If the change request doesn't merge, its
+**Overview** tab says why.
+
+{/* TODO: screenshot — Overview tab of a change request that waits to merge, with the "Merges once it compiles with" row and Cancel merge */}
+
+When **Merge** or **Open pull request** is unavailable, hover over it to see
+why. These are the usual reasons:
 
 - The latest commit doesn't compile. Fix the data model on the branch with
   **Open in IDE**, or ask the agent to fix it with **Ask about these
   changes**.
-- The request conflicts with the deploy branch. See
-  [Resolve conflicts](#resolve-conflicts).
-- **Files changed** shows a single commit that isn't the latest. **Merge**
-  merges the branch as of its latest commit, so switch **Show changes from**
-  to **All commits** and review the full diff first.
+- The change request conflicts with the deploy branch.
+  [Resolve the conflicts](#resolve-conflicts) first. If you opened it from a
+  run, select **Open page** to do that.
+- The diff shows a single commit that isn't the latest. Merging takes the
+  branch as of its latest commit, so pick **All commits** in the menu above the
+  diff and review the full diff first.
 
-Other reasons show only after you select **Merge**: Cube refuses the merge
-and says why.
+Cube can also refuse the merge after you select **Merge**:
 
-- A new commit landed on the branch while you reviewed, or the deploy branch
-  changed after the conflict check. Review the request again, then merge.
-- The deploy branch takes changes only [through a pull
-  request](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). Use
-  **Copy branch name**, then open a pull request from that branch to the
-  deploy branch in your Git repository.
+- **Someone changed a branch.** A new commit landed on the change request's
+  branch while you reviewed, or the deploy branch changed while Cube merged.
+  Review the change request again, then merge.
+- **"Couldn't merge the change request"** can mean that [**Allow merging to this
+  branch**](/admin/deployment/continuous-deployment#production-branch-settings)
+  is off for the deploy branch, or that a repository connected over SSH or HTTP
+  requires a pull request.
+  [Open the pull request yourself](#open-the-pull-request-yourself).
 
-If someone merges the request's branch into the deploy branch from the IDE,
-the request shows as **Merged** as well.
+### Merge through a pull request
+
+When the deploy branch takes changes only through a pull request, open one from
+the change request's branch. Cube opens it for you on a [connected GitHub
+repository](/admin/deployment/continuous-deployment#deploy-with-github). On
+GitLab, Bitbucket and other repositories connected over SSH or HTTP,
+[open it yourself](#open-the-pull-request-yourself).
+
+Before a pull request merges, Cube doesn't check that the data model compiles
+with newer changes in the deploy branch. If there are any, first [pull them into
+the branch](/docs/data-modeling/dev-mode#updating-the-branch) in the IDE.
+
+#### Open the pull request from Cube
+
+When a GitHub branch protection rule or ruleset [requires a pull request or
+status checks](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request) for
+the deploy branch:
+
+1. Select **Open pull request**, which you see in place of **Merge**. Cube
+   opens a pull request from the change request's branch to the deploy branch.
+2. Select **View pull request**, then review and merge it on GitHub as usual.
+
+The change request stays **Open** until GitHub merges the pull request, then
+shows as **Merged**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dc931705-3719-47cc-baba-faeaabdcf12b/-/format/auto/-/quality/smart/change-request-pull-request-light.png" alt="Overview tab of an open change request, with View pull request in the header and the Pull request on GitHub row" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/91ebd1ce-4bbb-4a0e-a19e-974ff1c29f1d/-/format/auto/-/quality/smart/change-request-pull-request-dark.png" alt="Overview tab of an open change request, with View pull request in the header and the Pull request on GitHub row" />
+</Frame>
+
+If you see **Merge** although a rule applies, Cube's GitHub access may be able to
+bypass the rule. Selecting **Merge** then merges the change request without a
+pull request. If GitHub refuses the merge, Cube opens a pull request instead.
+
+If GitHub refuses to open the pull request, Cube shows GitHub's reason. Fix
+the cause, then select **Open pull request** again.
+
+#### Open the pull request yourself
+
+On a repository [connected over SSH or
+HTTP](/admin/deployment/continuous-deployment#connect-another-git-repository),
+such as GitLab or Bitbucket:
+
+1. Use **Copy branch name** next to the source branch.
+2. On your Git host, open a pull request, or a merge request in GitLab, from
+   that branch to the deploy branch.
+3. Merge it with a merge commit, not a squash or rebase merge (see
+   [Limitations](#limitations)). Cube learns about the merge from the
+   [webhook](/admin/deployment/continuous-deployment#set-up-the-webhook) on your
+   repository, and the change request shows as **Merged**.
+
+On a [connected GitHub
+repository](/admin/deployment/continuous-deployment#deploy-with-github), also
+open the pull request yourself when you see **Merge** but **Allow merging to this
+branch** is off. There, you can merge it with any method.
 
 ## Resolve conflicts
 
@@ -143,7 +230,7 @@ automation and shows in its **Runs** as **Merge conflict in** and the
 request's number.
 
 To check how a run resolved the conflicts, open **Files changed** and pick
-the merge under **Show changes from** › **Commits**. The merge is a commit
+the merge under **Commits** in the menu above the diff. The merge is a commit
 of its own, named after the two branches: with `main` as the deploy branch,
 it's **Merge main into** followed by the request's branch. Its diff shows
 only the files that conflicted, compared with the deploy branch, so you see
@@ -174,20 +261,23 @@ then [edit the conflicting files and commit the result](/docs/data-modeling/dev-
 
 ## Close or reopen a change request
 
-To decline a proposal, open the **Open** status menu next to **Merge** and
-select **Close change request**. In **Why? (optional)**, tell the automation
-what was wrong, so that its later runs can avoid it. Each run reads the
-notes of the automation's three most recently closed requests. The note also
-shows on the request's **Overview** tab. Closing keeps the branch.
+To decline a proposal, open the **Open** status menu at the top of the change
+request and select **Close change request**. In **Why? (optional)**, tell the
+automation what was wrong, so that its later runs can avoid it. Each run reads
+the notes of the automation's three most recently closed requests. The note
+also shows on the request's **Overview** tab. Closing keeps the
+branch. It also leaves a pull request from that branch open, so close the
+pull request on your Git host too.
 
-{/* TODO: screenshot — status menu next to Merge with Close change request, and the close dialog with the Why? (optional) field */}
+{/* TODO: screenshot — status menu at the top of the change request with Close change request, and the close dialog with the Why? (optional) field */}
 
 To put a closed request back into review, select **Reopen change request**
-in the **Closed** status menu. You can't reopen a request whose branch was
-deleted, or one whose branch already has another open request.
+in the **Closed** status menu. You can't reopen a change request whose
+branch was deleted, or one whose branch already has another open change request.
 
-Cube also closes a request for you when its branch is deleted, and when a
-run finishes and leaves the request with no changes.
+Cube also closes a request for you when its branch is deleted in Cube or in a
+connected GitHub repository, and when a run finishes and leaves the request
+with no changes.
 
 ## Limit how many requests an automation opens
 
@@ -221,12 +311,42 @@ to [list](/api-reference/change-requests/list-change-requests),
 [count](/api-reference/change-requests/count-change-requests) and
 [get](/api-reference/change-requests/get-a-change-request) change requests,
 and to [close](/api-reference/change-requests/close-a-change-request) or
-[reopen](/api-reference/change-requests/reopen-a-change-request) them. To
-merge one, use
-[Approve and merge a change request](/api-reference/change-request-merging/approve-and-merge-a-change-request).
-A successful response can leave the request `open`: that page explains what it
-waits for and how to follow it. To stop a merge that still waits,
-[cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
+[reopen](/api-reference/change-requests/reopen-a-change-request) them.
+
+To merge one, send
+`POST /build/api/v1/deployments/DEPLOYMENT_ID/change-requests/CHANGE_REQUEST_UUID/approve-and-merge`
+([Approve and merge a change request](/api-reference/change-request-merging/approve-and-merge-a-change-request)):
+
+```json
+{ "headHash": "LATEST_HEAD_HASH", "openPullRequest": true }
+```
+
+`DEPLOYMENT_ID` is the number after `/d/` in the deployment's URL, and
+`CHANGE_REQUEST_UUID` is the `uuid` from
+[List change requests](/api-reference/change-requests/list-change-requests). Take
+`headHash` from the last item of `revisions` in
+[Get a change request](/api-reference/change-requests/get-a-change-request) when
+you review the change request. If someone commits to the branch after that, Cube
+answers `409` instead of merging a commit you haven't reviewed.
+
+With `openPullRequest`, Cube
+[opens a pull request](#merge-through-a-pull-request) when GitHub requires one,
+instead of answering with an error.
+
+A successful response can leave the change request `open`: the API reference
+explains what it waits for and how to follow it. To stop a merge that still
+waits, [cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
+
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
 with the deploy branch and your resolutions.
+
+## Limitations
+
+- On a repository connected over SSH or HTTP, a squash or rebase merge of the
+  pull request leaves the change request **Open**. Close it in Cube yourself.
+- If you merge a change request's branch from the IDE with **Delete … after
+  merging** selected, which is the default, the change request shows as
+  **Closed**, although its changes are merged. So does a merge with
+  [`cube data-model merge --delete-branch`](/reference/cli/data-model#data-model-merge).
+  Keep the branch to see the change request as **Merged**.

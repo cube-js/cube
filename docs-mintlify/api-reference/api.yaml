@@ -10065,7 +10065,8 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges the change request's branch into the deploy branch and deletes the branch.
+          Squash-merges the change request's branch into the deploy branch and removes the branch from
+          Cube. The branch stays in the connected Git repository.
 
 
           When the deploy branch has changes the change request lacks, they don't conflict, and
