@@ -1,0 +1,7 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/time_member_join.rs
+expression: result
+---
+carts__count
+------------
+3
