@@ -235,15 +235,16 @@ another within the query's time budget, and a comparison left with no time isn't
 
 ## Timeouts
 
-Set your MCP client's request timeout to match how long Cube's tools can run. A query
-that runs past its limit fails with a timeout error.
+Make sure your MCP client waits as long as Cube's tools can run, with progress notifications
+or a longer request timeout. A query that runs past its limit fails with a timeout error.
 
 | Tool | How long it can run | How to change it |
 | --- | --- | --- |
 | `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
 | `run_source_query` | 2 minutes by default | Set the agent's query timeout, up to 10 minutes |
 | `load_query_results` | 5 minutes, as it runs the query again for each page | — |
-| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below. The single endpoint cuts it at [10 minutes](#limitations) |
+| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below. Without them, the single endpoint cuts it at [10 minutes](#limitations) |
+| `visualize` | Same as `chat`, as it runs an agent's turn | Same as `chat` |
 
 `run_query` and `run_source_query` use the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
@@ -260,7 +261,16 @@ progress keeps waiting for the result. The TypeScript SDK does that with `onprog
 `resetTimeoutOnProgress`, as [this example][ref-progress-example] shows.
 
 `load_query_results` sends no progress notifications, so raise the client's request timeout
-for it.
+for it to more than 5 minutes. In the TypeScript SDK, pass `{ timeout: 6 * 60 * 1000 }` as the
+third argument of `callTool`. Node.js also drops a request that gets no response for 5
+minutes. To raise that limit, set a longer `headersTimeout` with the
+[`undici`](https://www.npmjs.com/package/undici) package:
+
+```typescript
+import { Agent, setGlobalDispatcher } from "undici";
+
+setGlobalDispatcher(new Agent({ headersTimeout: 6 * 60 * 1000 }));
+```
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -699,8 +709,9 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
   limit][ref-row-limit], which can cut the earlier period the same way.
   `periodComparisonErrors` then names that limit. Narrow the query with filters for a
   complete comparison.
-- On the single endpoint, `https://cubecloud.dev/mcp`, a `chat` turn longer than 10 minutes
-  fails with a `502` error, whatever the client's request timeout is.
+- On the single endpoint, `https://cubecloud.dev/mcp`, a `chat` or `visualize` call
+  that runs longer than 10 minutes without [progress notifications](#timeouts) fails with a
+  `502` error, whatever the client's request timeout is.
 - `merge_to_default_branch` deletes the merged branch from Cube even when the call sets
   `removeBranchAfterMerge: false` to keep it. To keep a branch that was created from the
   deploy branch, merge it with
