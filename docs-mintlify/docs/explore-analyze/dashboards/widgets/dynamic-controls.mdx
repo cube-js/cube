@@ -3,119 +3,163 @@ title: Dynamic controls
 description: Let dashboard viewers add their own filters, switchers and parent controls on the published dashboard, and publish them for all viewers.
 ---
 
-A Dynamic controls widget lets viewers add their own controls on the published dashboard. You choose which control types they can add, and on which fields; each viewer then adds the filters, time granularity switchers and field switchers they need, for their own view only. A dashboard holds at most one Dynamic controls widget.
+A Dynamic controls widget lets viewers add their own controls on the published dashboard. Use it when viewers need to filter or break down the charts by fields you didn't place a control for. You choose the types of controls they can add, and the fields they can use.
 
-{/* TODO: video — dynamic controls: adding controls on a published dashboard and promoting them (GTM-347) */}
+Viewers can add filters, time granularity switchers, field switchers and [personal parent controls](#adding-a-personal-parent-control). Only the viewer who adds a control sees it, though they can share added filters and switchers [in a link](#where-added-controls-apply). A viewer who can also edit the dashboard can [publish theirs for all viewers](#promoting-added-controls).
+
+{/* TODO: video — dynamic controls: adding controls and personal parent controls on a published dashboard, and publishing them for all viewers (GTM-347) */}
 
 ## Setting up the widget {#setting-up-dynamic-controls}
 
-In the [dashboard builder][ref-workbooks], open the **Controls** menu in the toolbar and click **Dynamic controls**, the last item in the menu. The widget is added across the full width of the dashboard, below the controls at its top and above the first other widget, and its settings sidebar opens. Like the other items in the menu, you can also drag it onto the canvas: it lands across the full width of the dashboard at the row you drop it on, and its settings sidebar opens. While the dashboard has one, the menu item is greyed out with the reason *This dashboard already has a Dynamic controls widget*. You can also click an [empty spot of the canvas](/docs/explore-analyze/dashboards/widgets#adding-a-widget-at-a-spot-on-the-canvas) and pick **Dynamic controls** in the menu that opens, after **Parent**: the widget lands across the full width of the dashboard, covering the clicked row, and its settings sidebar opens. That menu greys it out with the same reason while the dashboard has one, and in an empty cell of a [grid](/docs/explore-analyze/dashboards/widgets/layout#grid) with the reason *Dynamic controls can't be placed inside a container.*
+Add the widget in the [dashboard builder][ref-workbooks], and choose what viewers can add and which fields they can use:
 
-The sidebar lists the three types viewers can add — **Filter**, **Time granularity** and **Field switcher** — all unchecked. Check a type to allow it. A fields dropdown appears under it, listing every field the type can take — every dimension for a filter, every time dimension for a time granularity switcher, and every dimension and measure for a field switcher — grouped by semantic view, with an **All fields** option at the top. Every field starts checked, and the dropdown reads *All fields*; uncheck the fields viewers shouldn't get, and it names the fields left checked instead. **Save** stores the selection in the dashboard draft, and viewers get it once you [publish][ref-publishing]; **Cancel** closes the sidebar without changing anything.
+1. Open the **Controls** menu and click **Dynamic controls**. The widget lands at the top of the dashboard, and its settings open. To place it elsewhere, drag it from the menu to the row you want.
+2. Check each type viewers can add: **Filter**, **Time granularity** or **Field switcher**.
+3. To limit the fields, open the dropdown under the type and uncheck the fields viewers shouldn't get. Every field starts checked.
+4. Click **Save**, and [publish][ref-publishing] the dashboard.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-v2-light.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-settings-v2-dark.png" alt="Configure dynamic controls sidebar with Filter and Time granularity checked on All fields and Field switcher unchecked, next to the Dynamic controls widget on the dashboard" />
 </Frame>
 
-<Info>
-While every field of a type is checked — through **All fields** or one by one — the widget reads the semantic views each time the dashboard opens, so a field added to the data model later can be added by viewers without republishing the dashboard. To keep viewers to a fixed set of fields, leave at least one field unchecked.
-</Info>
+Each type takes its own kind of field:
 
-A chart's [drill-through](/docs/explore-analyze/dashboards/drill-through#adding-a-drill-through) dialog can also allow filters on the dashboard the chart opens: it adds the fields it needs to the filters the widget allows, adds the widget at the top of that dashboard when it has none, and publishes that change at once.
+| Type | Fields viewers can use |
+|---|---|
+| **Filter** | Dimensions |
+| **Time granularity** | Time dimensions |
+| **Field switcher** | Dimensions and measures |
 
-Until at least one type allows a field — no type is checked, or every checked type has no field checked in its dropdown, which then reads *Select fields* — the widget is unconfigured. The builder shows it as it shows any unconfigured control, with a **Configure dynamic controls** button that reopens the sidebar, and the published dashboard shows nothing in its place but the viewer's [own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear), followed by [**Publish for all viewers**](#promoting-added-controls) for a viewer who can edit the dashboard. Once configured, the builder shows **Dynamic controls** and a line naming what viewers can add, such as `Viewers can add: Filter (all fields) · Field switcher (2 fields)`, beside an **Add control** button that is greyed out there, since viewers add controls on the published dashboard. Where only one type allows a field, the builder names the button after it — **Add filter**, **Add time granularity** or **Add field switcher**. On the published dashboard it keeps that name only where its menu offers no [**Personal Parent control**](#adding-a-personal-parent-control), as on an [embedded](/embedding/iframe/dashboards) dashboard. The widget's settings menu offers **Edit control** and **Delete control**.
+While every field of a type is checked, viewers can also use fields you add to the data model later, without a new publish. To keep them to a fixed set, leave at least one field unchecked.
 
-The widget is 12 columns wide and 2 rows tall, and can't be resized. You can drag it to another spot on the dashboard, but it stays on the dashboard itself: a stack, grid or tab doesn't take it. Released over one, whether dragged from the toolbar or moved from its spot, the widget is [added to the dashboard below instead](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget), with the warning *Dynamic controls can't be placed inside a container.*, and it stays the dashboard's only Dynamic controls widget.
+Viewers can't add controls until you allow at least one field. To reopen the settings, click **Configure dynamic controls**. Once you've allowed a field, use **Edit control** in the widget's ⚙ menu instead.
+
+A dashboard holds one Dynamic controls widget. You can move it, but it always spans the full width of the dashboard, and it [can't go inside a container](/docs/explore-analyze/dashboards/widgets/layout#when-a-container-refuses-a-widget).
+
+Saving a chart's [drill-through](/docs/explore-analyze/dashboards/drill-through#adding-a-drill-through) can change these settings on the dashboard it opens. Cube allows the filters the drill-through needs there, adding the widget if it's missing. That change is published right away.
 
 ## Adding a control on the published dashboard {#adding-a-dynamic-control}
 
-On the published dashboard, the widget shows **Add control**. Click it for a menu of the control types you allowed, followed by [**Personal Parent control**](#adding-a-personal-parent-control), then pick one. Where you allowed only one type and the menu offers no **Personal Parent control**, as on an [embedded](/embedding/iframe/dashboards) dashboard, the button is named after that type, such as **Add filter**, and adds that control straight away, with no menu. Picking a control type, from the menu or with the named button, adds an unconfigured control to the widget and opens the sidebar that configures that type in the builder, without its **Visibility** and **Default value** settings or a filter's [faceted](/docs/explore-analyze/dashboards/widgets/filters#faceted-filters) sources. Its pickers offer only the fields you allowed for that type, less any field that already has a control of that type — one you placed, whatever its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility), or one the viewer added. A field the viewer's [member-level security][ref-member-level-security] hides from them is not offered either. **Save** adds the control, and **Cancel** on a control never saved removes it.
+Viewers add a control to see the charts their own way, for example to filter by a field that has no filter on the dashboard:
+
+1. Click **Add control**, and pick a type.
+2. Pick a semantic view and a field. The list has the fields you allowed, except those that already have a control of that type, even a hidden one.
+3. Click **Save**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-light.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/dynamic-controls-add-filter-dark.png" alt="Published dashboard with a new unconfigured filter in the Dynamic controls widget, its Configure filter sidebar open on Semantic view and Dimension, and the Add control button greyed out" />
 </Frame>
 
-An added control works like the placed control of its type, so a filter narrows every chart on its semantic view, a time granularity switcher changes their granularity, and a field switcher swaps their member. Hover an added control to reveal its ⚙ menu, with **Edit control** and **Delete control**. **Delete control** removes the control and its value, and the charts go back to what they showed without it. Editing a control onto a different field, or a filter onto a different condition, drops the value it held.
+An added control works like [one you place](/docs/explore-analyze/dashboards/widgets/controls). It has fewer settings, though: viewers pick its field and title, whether a filter takes several values, and which granularities or fields a switcher offers. Settings such as **Visibility** and **Default value** are only for controls you place.
 
-Each added control takes a quarter of the widget's width, but no less than 200 pixels, and the widget's whole width where two such cells don't fit on one line, as on a phone. The add button follows the last one, and [**Publish for all viewers**](#promoting-added-controls), where it shows, follows the add button. When they no longer fit on one line they wrap, and the widget grows by 2 rows for each new line, moving the widgets below it down by as much; removing controls shrinks it back. Adding or removing a control leaves the values of the other controls on the dashboard as they were.
+To change or remove an added control, hover over it and use **Edit control** or **Delete control** in its ⚙ menu. Changing its field clears its value.
 
-The add button is greyed out, with its reason as a tooltip, when there is nothing to add:
+[Member-level security][ref-member-level-security] applies: viewers aren't offered fields they can't access.
 
-| Reason | When |
+### When Add control is greyed out {#add-control-greyed-out}
+
+**Add control** is greyed out while the settings of a new control are open. Save or cancel them to add another. If a type is greyed out in its menu, every field you allowed for that type already has a control.
+
+If no settings are open, hover over the button to see the reason:
+
+| Reason | What it means |
 |---|---|
-| **Loading fields…** | The viewer's fields are still loading. An added control's **Edit control** is greyed out with the same reason meanwhile; **Delete control** still works. |
-| **No fields to add** | None of the fields you allowed is available to the viewer. |
-| **Every allowed field already has a control** | Every allowed field of every type you allowed already has a control of that type. While only some types are in that state, those types are greyed out in the menu with the same reason. |
+| **Loading fields…** | The fields are still loading. |
+| **Couldn't load the fields** | The fields failed to load on an [embedded](/embedding/iframe/dashboards) dashboard. Reload the page to try again. |
+| **No fields to add** | The viewer can't access any of the fields you allowed. |
+| **Every allowed field already has a control** | For each type you allowed, every field already has a control. |
 
-Where the menu offers **Personal Parent control**, the last two reasons don't grey out the button, since a parent control of the viewer's own needs no field: the menu opens with the types greyed out, or with **Personal Parent control** alone when none of the fields is available. In those two states, the button is greyed out, with that entry's reason, while **Personal Parent control** is greyed out too.
+The last two grey out the button only on embedded dashboards. Elsewhere, viewers can still add a [personal parent control](#adding-a-personal-parent-control) when no field is left. If their presets can't be used either, the button shows [that reason](#adding-a-personal-parent-control) instead.
 
-### Adding a parent control of their own {#adding-a-personal-parent-control}
+### Adding a personal parent control {#adding-a-personal-parent-control}
 
-The menu's last entry, **Personal Parent control**, adds a [parent control of the viewer's own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls), one only they see. A selected **Configure parent** cell appears in the widget where the parent control will land, after the viewer's other parent controls and before the controls they added, and the settings sidebar that [**Edit control**](/docs/explore-analyze/dashboards/widgets/parent-controls#using-viewer-parent-controls) opens for a viewer's parent control opens on the new one, titled **Parent**, with one preset, **Default**. **Add control** is greyed out while the sidebar is open. **Save** stores the parent control for that viewer, and its cell takes the place of **Configure parent**. **Cancel** stores nothing and removes the cell. If the save fails, the toast *Couldn't save your preset* appears, and the settings stay open with the changes in them.
+A [personal parent control](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls) sets several controls at once. Viewers save the values they often use together as presets, and switch between them in one dropdown. Only they see it.
+
+To start one, click **Add control** and pick **Personal Parent control**:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4dbb1e72-cfb2-41c0-a301-1db36165ab2b/-/format/auto/-/quality/smart/dynamic-controls-personal-parent-add-menu-light.png" alt="Dynamic controls widget on a published dashboard with the Add control menu open on Filter, Time granularity and Personal Parent control, beside the viewer's My preset parent control and Publish for all viewers" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/edef4832-6d5f-4f8b-b21f-c8098d4eaa6d/-/format/auto/-/quality/smart/dynamic-controls-personal-parent-add-menu-dark.png" alt="Dynamic controls widget on a published dashboard with the Add control menu open on Filter, Time granularity and Personal Parent control, beside the viewer's My preset parent control and Publish for all viewers" />
 </Frame>
 
-{/* TODO: screenshot — the selected Configure parent cell with the settings sidebar open on the new parent control */}
+The settings open with one preset, **Default**. Add a preset with **+**, choose what it does to each control, and click **Save**. See [Children](/docs/explore-analyze/dashboards/widgets/parent-controls#children) for the choices.
 
-**Personal Parent control** is greyed out, with its reason under it, while it can't be used:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a69e3c19-0d45-40e0-b1df-38d1a4c17aa8/-/format/auto/-/quality/smart/personal-parent-configure-light.png" alt="Published dashboard with the selected Configure parent cell in the Dynamic controls widget, Add control greyed out, and the Configure parent sidebar open on the Default preset with a row for each control" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0f0f254e-e316-44a2-baf6-dbb973b28870/-/format/auto/-/quality/smart/personal-parent-configure-dark.png" alt="Published dashboard with the selected Configure parent cell in the Dynamic controls widget, Add control greyed out, and the Configure parent sidebar open on the Default preset with a row for each control" />
+</Frame>
 
-| Reason | When |
+**Personal Parent control** is greyed out in the menu when it can't be used, with the reason under it:
+
+| Reason | What it means |
 |---|---|
-| **Loading fields…** | The viewer's fields are still loading, as for the control types. |
-| **Loading your presets…** | The viewer's parent controls are still loading. |
-| **Couldn't load your presets** | The viewer's parent controls couldn't be loaded. |
-| **Saving your preset…** | A preset is being saved from the [dashboard header](/docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets). It is available again once the save ends. |
+| **Loading your presets…** | The viewer's personal parent controls are still loading. |
+| **Couldn't load your presets** | The viewer's personal parent controls failed to load. Reload the page to try again. |
+| **Saving your preset…** | A preset is being saved from the [dashboard header](/docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets). |
 
-The widget offers it only on a published dashboard, never on an embedded one, and only in a widget that lets viewers add at least one control type. On a dashboard without a Dynamic controls widget, or one whose widget lets viewers add no control type, there is no **Add control**: a viewer makes their first parent control there with **Save as personal preset** in the dashboard header, which goes away once they have one.
+On a dashboard where viewers can't add controls, they make their first personal parent control with [**Save as personal preset**](/docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets) in the dashboard header. Embedded dashboards don't offer personal parent controls.
 
 ## Publishing added controls and presets for all viewers {#promoting-added-controls}
 
-A viewer who can edit the dashboard's [workbook][ref-workbooks] — one the dashboard header shows **Edit** to — also sees **Publish for all viewers** after the add button, once they have added at least one control or have a [parent control of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls). It turns the controls they tried out on the published dashboard, and their own presets, into controls of the dashboard itself. It shows after their parent controls in a widget that lets viewers add no control type too, and in the strip a dashboard without a Dynamic controls widget shows [at its top](/docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear), with no add button. A viewer who can only view the dashboard never sees it, and neither does a download, a print, or a dashboard delivery or alert.
+When the controls or presets you tried on the published dashboard would help everyone, make them part of the dashboard. **Publish for all viewers** only changes the draft, so other viewers see no change until you publish it:
+
+1. On the published dashboard, click **Publish for all viewers**. The dashboard builder opens, with your controls added to the draft.
+2. Check the draft. If it has a new parent control, open that control's settings in the builder and [save them](#limitations).
+3. [Publish][ref-publishing] the draft.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2f71c9d1-216e-4a8d-99fd-dd6f4e4223dd/-/format/auto/-/quality/smart/dynamic-controls-publish-for-all-viewers-light.png" alt="Dynamic controls widget on a published dashboard with the viewer's My preset parent control, followed by Add control and Publish for all viewers" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8c60b65e-0977-4294-9d61-70ff0aa601b3/-/format/auto/-/quality/smart/dynamic-controls-publish-for-all-viewers-dark.png" alt="Dynamic controls widget on a published dashboard with the viewer's My preset parent control, followed by Add control and Publish for all viewers" />
 </Frame>
 
-Pressing it places every control the viewer added, and each of their parent controls, into the dashboard's draft, and opens the dashboard builder on that draft:
+You see the button if you can edit the dashboard's [workbook][ref-workbooks], and you've added a control or have a [personal parent control](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls). The button also shows on a dashboard with no Dynamic controls widget, [next to your personal parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear).
 
-- **Their values become defaults.** Each added control becomes a placed control of the same type. A filter keeps its condition and value as its [default value](/docs/explore-analyze/dashboards/widgets/filters#default-values), along with its title and selection mode; a filter the viewer cleared, or never gave a value, has no default. A time granularity switcher keeps the granularities it offered, and opens on the one the viewer picked, as its [default granularity](/docs/explore-analyze/dashboards/widgets/switchers#default-granularity). A field switcher keeps the options it offered, and opens on the one the viewer picked, as its [default option](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option); one left on the field it replaces has no default.
-- **Their presets become a parent control of the dashboard.** Each of the viewer's parent controls becomes a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) with its title, its presets in their order, and its [default preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option). It takes the rows the viewer's parent control has stored, each **Reset to default** and **Keep as-is** row included, and drives what those rows drive ([except a control added later](#limitations)). A preset that sets a control the viewer added places that control too, with the settings the preset saved, even when the viewer has since removed it from the widget, and the parent control drives the placed one. A preset's row for a control the draft no longer has is left out.
-- **They land under the Dynamic controls widget.** They go into the row right below the widget, the parent controls first and then the added controls, left to right in the order the widget shows them, beside any control already in that row, or into the next row of controls when that one is full. A widget in their way moves down, so nothing overlaps. A draft with no Dynamic controls widget gets them among the controls at the top of the dashboard, where **Filter** in the **Controls** menu adds one, and no Dynamic controls widget is added.
-- **The draft keeps what it has.** Changes already in the draft and not yet published stay as they are, and a workbook with no draft yet starts one from the published dashboard. A field that already has a control of that type in the draft keeps the draft's control, no second one is added, and a parent control's rows for that field drive the draft's control. A parent control already in the draft with the same title and the same presets, such as one an earlier press placed, is kept as it is too. As the builder opens, a toast reads *Added to the dashboard draft. Publish to show it to all viewers.*, and goes on to name each one kept this way by its title, or **Parent** for a parent control with none: *Already on the draft, kept as it is: Status*. When everything is kept, the draft doesn't change, and the builder still opens.
-- **The viewer keeps their own.** The viewer's parent controls stay theirs, on the published dashboard, as they were. [Cross-filters][ref-cross-filtering] don't go into the draft, and going back to the published dashboard shows them as they were.
+The values you picked become the defaults:
 
-<Info>
-**Publish for all viewers** publishes nothing by itself. The published dashboard, and what every other viewer sees, stay as they are until you [publish][ref-publishing] the draft from the builder.
-</Info>
+| What you have | What the draft gets |
+|---|---|
+| A filter | A filter with your condition and value as its [default value](/docs/explore-analyze/dashboards/widgets/filters#default-values) |
+| A time granularity switcher | A switcher with your granularity as its [default](/docs/explore-analyze/dashboards/widgets/switchers#default-granularity) |
+| A field switcher | A switcher with your field as its [default](/docs/explore-analyze/dashboards/widgets/switchers#field-switcher-default-option) |
+| A personal parent control | A [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) with the same title, presets and [default preset](/docs/explore-analyze/dashboards/widgets/parent-controls#default-option) |
 
-While the viewer's parent controls are loading, and while the draft is being saved, the button shows a spinner and can't be pressed. If their parent controls can't be loaded, pressing it places the added controls only. If the draft changes during the save, for example in the builder in another tab, Cube reads the draft again and adds the controls to the new version. If the save still fails, or takes longer than 30 seconds, the toast *Couldn't add to the dashboard draft. Please try again.* appears, the published dashboard stays open, and the button can be pressed again.
+The new controls go right below the Dynamic controls widget, or to the top of a dashboard without one. Once you publish the draft, they replace the ones you added. Your personal parent controls stay, so delete yours if you don't need both. [Cross-filters][ref-cross-filtering] aren't published.
 
-The [Dashboard Agent][ref-dashboard-agent] does the same when you ask it to, for example *"Publish my preset for all viewers"* or *"Publish the controls I added for all viewers"*. It can only where the button shows.
+You can also ask the [Dashboard Agent][ref-dashboard-agent], for example *"Publish my preset for all viewers"*.
 
-## Where added controls apply {#where-added-controls-apply}
+### What the draft keeps
 
-<Info>
-An added control is kept in the page URL only, and saved to the dashboard only when an editor puts it into the draft with [**Publish for all viewers**](#promoting-added-controls) and publishes the draft, or on a copy when you [duplicate the dashboard][ref-duplicate-added-controls] with the controls you added placed. Reloading the page or sharing its link keeps it — see [Control values in links](/docs/explore-analyze/dashboards/widgets/control-values-in-links). Opening the dashboard's own link, without those parameters, shows the widget with no added controls: only the viewer's [own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#where-viewer-parent-controls-appear), if they have any, the add button, and [**Publish for all viewers**](#promoting-added-controls) where it shows.
-</Info>
+**Publish for all viewers** adds to the draft and replaces nothing in it:
 
-Elsewhere, an added control counts as follows:
+| Already in the draft | Result |
+|---|---|
+| Changes you haven't published | They stay, and go live with your controls when you publish. |
+| A control of the same type on the same field | It stays, and yours isn't added. Your presets set the draft's control instead. |
+| Your parent control, added by an earlier **Publish for all viewers** | It stays, and yours isn't added again, even if you've since renamed its presets or changed what they set. To replace it, delete it from the draft first. If you've since renamed the parent control or added a preset, yours is added as another parent control. |
 
-- **Downloads.** A PNG or PDF download with **Control values** on **Current** (the default) shows the added controls with their values, without the add button, **Publish for all viewers** or the ⚙ menu. **Default** leaves them out, and **Custom** lists each one as a row, left out while it is on **Use default**. The [print version][ref-print-version] leaves the widget out as it leaves out every control, and states an added control's value on its summary line as it states a placed one's.
-- **Edit in workbook.** A chart's [**Edit in workbook**](/docs/explore-analyze/dashboards/widgets/charts) carries an added filter into the workbook like a placed one.
-- **Dashboard deliveries.** An existing [dashboard delivery or alert][ref-schedule-added-controls] applies its saved added controls on each run. A schedule runs without an added control once a published version of the dashboard no longer allows it.
-- **Dashboard Agent.** Asked to filter, change the granularity of, or switch a field that has no control, the [Dashboard Agent][ref-dashboard-agent] adds a control for it to the widget, provided the widget allows that type on that field; otherwise it tells you it couldn't add one.
-- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. In [Creator Mode](/embedding/iframe/creator-mode), **Publish for all viewers** shows to a viewer who can edit the dashboard's workbook and has added a control, unless the dashboard is shared from the main workspace or the embed sets `showDashboardEditButton=false`, and opens the Creator Mode dashboard builder. It places the added controls only, since embedded dashboards have no viewers' own parent controls. A dashboard embedded on its own never shows it.
-- **Duplicates.** [Duplicating][ref-duplicate-added-controls] the dashboard from its published page can keep the controls you added: the copy holds them as controls of its own, right below its Dynamic controls widget, with the settings you gave them.
+A preset can also set a control that has since been removed. If you removed it from the Dynamic controls widget, it's still added to the draft. If it was removed from the draft, the preset skips it.
+
+## Sharing and keeping added controls {#where-added-controls-apply}
+
+Added controls are stored in the page URL, so they're still there after a reload. To share them, click [**Copy link**](/docs/explore-analyze/dashboards/widgets/control-values-in-links) in the dashboard header. The dashboard's own link opens without them.
+
+To come back to added controls later, bookmark the page, or [save their values as a personal preset](/docs/explore-analyze/dashboards/widgets/parent-controls#saving-viewer-presets). To make them part of a dashboard, [publish them for all viewers](#promoting-added-controls), or [duplicate the dashboard][ref-duplicate-added-controls] with them.
+
+### Added controls in other features
+
+- **Downloads.** A PNG or PDF shows them with their current values. To leave them out, set [**Control values**](/docs/explore-analyze/dashboards/downloads#control-values-in-a-download) to **Default**. The [print version][ref-print-version] of a PDF lists their values as text instead.
+- **Edit in workbook.** A chart's [**Edit in workbook**](/docs/explore-analyze/dashboards/widgets/charts#filters-carried-into-the-workbook) carries an added filter into the workbook.
+- **Dashboard deliveries.** A [delivery or alert][ref-schedule-added-controls] applies the added controls saved with it, as long as the published dashboard still allows them.
+- **Dashboard Agent.** When you ask the [Dashboard Agent][ref-dashboard-agent] to filter by a field that has no control, it adds one if the widget allows that field. The same goes for changing the granularity and switching a field.
+- **Embedded dashboards.** Viewers of an [embedded](/embedding/iframe/dashboards) dashboard add controls the same way. If you allow only one type, the button is named after it, such as **Add filter**, and adds that control right away. Outside Creator Mode, embedded dashboards don't show **Publish for all viewers**.
+- **Creator Mode.** In [Creator Mode](/embedding/iframe/creator-mode), **Publish for all viewers** opens the Creator Mode dashboard builder. It isn't shown on a dashboard shared from the main workspace, or when the embed sets [`showDashboardEditButton=false`](/embedding/iframe/dashboards#show-or-hide-header-controls).
 
 ## Limitations
 
-- A parent control that **Publish for all viewers** places drives only the controls its viewer's parent control has stored rows for. A control with no row, such as one placed on the dashboard after the viewer last saved that parent control, is reset by the viewer's **Default** on the published dashboard but left as it is by the placed copy's **Default**. To have the copy reset it too, open the copy's settings in the builder that opens, set that control's row on its **Default** tab to **Reset to default**, and press **Save**.
+- After **Publish for all viewers**, picking **Default** in the new parent control may leave some controls as they are instead of resetting them. Before you publish the draft, open the parent control's settings in the dashboard builder. On the **Default** tab, check that each control it should reset is on **Reset to default**, and click **Save**.
+- If your personal parent controls fail to load, **Publish for all viewers** adds only the controls you added in the widget. Reload the page until your personal parent controls show, and then click the button.
 
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
