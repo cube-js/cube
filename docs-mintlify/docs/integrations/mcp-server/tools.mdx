@@ -243,7 +243,7 @@ that runs past its limit fails with a timeout error.
 | `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
 | `run_source_query` | 2 minutes by default | Set the agent's query timeout, up to 10 minutes |
 | `load_query_results` | 5 minutes, as it runs the query again for each page | — |
-| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Raise your client's request timeout to cover the whole turn. The single endpoint cuts it at [10 minutes](#limitations) |
+| `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Keep the call alive with progress notifications, below. The single endpoint cuts it at [10 minutes](#limitations) |
 
 `run_query` and `run_source_query` use the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
@@ -251,14 +251,16 @@ default agent or Auto. The deployment's
 [query timeout](/docs/data-modeling/configuration#query-timeout), 10 minutes by default,
 also limits each query to the data source, so the lower of the two applies.
 
-A query can run longer than a client's default request timeout, which is 60 seconds in the
-MCP TypeScript SDK. A client can keep a `run_query` or `run_source_query` call alive with
-progress notifications instead of a longer timeout. When the client sends a `progressToken`
-with the call, Cube sends a `notifications/progress` notification every 15 seconds until
-the query ends. A client that resets its timeout on progress, such as the TypeScript SDK
-with `onprogress` and `resetTimeoutOnProgress`, keeps waiting for the result. `chat` and
-`load_query_results` send no progress notifications, so raise the client's request timeout
-for them, as [this Node.js example][ref-node-timeout] does.
+A query or an agent's turn can run longer than a client's default request timeout, which is
+60 seconds in the MCP TypeScript SDK. A client can keep a `chat`, `visualize`, `run_query` or
+`run_source_query` call alive with progress notifications instead of a longer timeout. When
+the client sends a `progressToken` with the call, Cube sends a `notifications/progress`
+notification every 15 seconds until the call ends. A client that resets its timeout on
+progress keeps waiting for the result. The TypeScript SDK does that with `onprogress` and
+`resetTimeoutOnProgress`, as [this example][ref-progress-example] shows.
+
+`load_query_results` sends no progress notifications, so raise the client's request timeout
+for it.
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -706,7 +708,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 - A **CSV** downloaded from an interactive view heads each column with the member title,
   even if you renamed the column in Cube.
 
-[ref-node-timeout]: /docs/integrations/mcp-server/api-keys#call-the-mcp-server
+[ref-progress-example]: /docs/integrations/mcp-server/api-keys#call-the-mcp-server
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
