@@ -309,7 +309,9 @@ periods. So the rollup's granularity must divide each of these evenly:
   month-to-date and year-to-date measures, while a `quarter` rollup serves only
   year-to-date ones.
   A `week` rollup can't serve either, because weeks straddle month and year
-  boundaries. For a period defined with `sql`, see [Limitations](#limitations).
+  boundaries. If `sql` defines the period, such as a retail month, a `day` rollup
+  serves the measure by day, and a `month` rollup serves it by that month. Store
+  the rollup in the data source (see [Limitations](#limitations)).
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
 only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
@@ -540,9 +542,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 
 ## Limitations
 
-- The refresh worker builds a rollup only when the rollup can serve its own
-  measures at its own granularity. It skips any other rollup without an error,
-  so the rollup never gets partitions, not even for the measures it could serve.
+- The refresh worker builds a rollup only when the rollup's granularity lets it
+  serve its own measures. It skips any other rollup without an error, so the
+  rollup never gets partitions, not even for the measures it could serve.
   This happens to a rollup with a rolling-window measure whose window unit or
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
   month-to-date measure. Store such a rollup at a granularity that divides the
@@ -554,7 +556,8 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   query's time dimension defines with `sql`, such as a retail month in a [calendar
   cube][ref-calendar-cubes]. Cube reads the start of each period from that time
   dimension's cube, in the data source. Store such a rollup in the data source
-  with [`external: false`][ref-external].
+  with [`external: false`][ref-external]. In Cube Store, the rollup is still built
+  and serves its other measures.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
