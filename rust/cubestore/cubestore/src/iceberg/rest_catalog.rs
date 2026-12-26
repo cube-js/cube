@@ -1,0 +1,496 @@
+use crate::iceberg::catalog::{check_token_host, http_client, REQUEST_TIMEOUT};
+use crate::iceberg::rest_auth::{read_configuration, AuthType, CheckedAuth, ResolvedCatalog};
+use crate::iceberg::vended::{table_storage, StorageCredentials};
+use crate::import::host_filter::LocationHostFilter;
+use async_trait::async_trait;
+use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
+use iceberg::table::Table;
+use iceberg::{
+    Catalog, CatalogBuilder, Error, ErrorKind, Namespace, NamespaceIdent, Result, Runtime,
+    TableCommit, TableCreation, TableIdent,
+};
+use iceberg_catalog_rest::{
+    HttpRequest, LoadTableResult, RestCatalog, RestCatalogBuilder, StorageCredential,
+    REST_CATALOG_PROP_TABLE_CACHE_EXPIRE_AFTER_WRITE_MS, REST_CATALOG_PROP_TABLE_CACHE_MAX_ENTRIES,
+    REST_CATALOG_PROP_URI,
+};
+use moka::future::Cache;
+use reqwest_iceberg::header::{HeaderMap, HeaderName, HeaderValue, ETAG, IF_NONE_MATCH};
+use reqwest_iceberg::{Client, StatusCode, Url};
+use serde::de::DeserializeOwned;
+use serde_derive::Deserialize;
+use std::collections::{BTreeMap, HashMap};
+use std::str::FromStr;
+use std::sync::{Arc, OnceLock};
+use std::time::Duration;
+
+const HEADER_PREFIX: &str = "header.";
+/// Asks the catalog for credentials that open the files of a table.
+const DELEGATION_HEADER: &str = "x-iceberg-access-delegation";
+const VENDED_CREDENTIALS: &str = "vended-credentials";
+
+const CACHED_TABLES: u64 = 100;
+const CACHED_TABLE_AGE: Duration = Duration::from_secs(300);
+
+/// Adds the header that asks for storage credentials, unless the source has its own ones or says
+/// what to ask for.
+pub fn ask_for_credentials(properties: &mut BTreeMap<String, String>) {
+    let is_set = properties.keys().any(|name| {
+        name.strip_prefix(HEADER_PREFIX)
+            .is_some_and(|name| name.eq_ignore_ascii_case(DELEGATION_HEADER))
+    });
+    if !is_set && !StorageCredentials::has_any(properties) {
+        properties.insert(
+            format!("{}{}", HEADER_PREFIX, DELEGATION_HEADER),
+            VENDED_CREDENTIALS.to_string(),
+        );
+    }
+}
+
+/// A REST catalog and the way to send it requests that the library's client has no methods for.
+#[derive(Debug)]
+pub struct RestConnection {
+    catalog: RestCatalog,
+    client: Client,
+    auth_type: AuthType,
+    resolved: Arc<OnceLock<ResolvedCatalog>>,
+}
+
+impl RestConnection {
+    /// `properties` are those of the source. `storage` can be left out by those who only need
+    /// credentials.
+    pub async fn open(
+        name: &str,
+        properties: &BTreeMap<String, String>,
+        filter: &LocationHostFilter,
+        storage: Option<Arc<dyn StorageFactory>>,
+        runtime: Runtime,
+    ) -> Result<Self> {
+        let refused = |e: crate::CubeError| Error::new(ErrorKind::FeatureUnsupported, e.message);
+        let resolved = Arc::new(OnceLock::new());
+        let auth =
+            CheckedAuth::new(filter.clone(), properties, resolved.clone()).map_err(refused)?;
+        // A redirect would repeat the signature, which is only good for the first address.
+        let auth_type = AuthType::of(properties).map_err(refused)?;
+        let client = http_client(filter, auth_type != AuthType::SigV4).map_err(refused)?;
+        let mut builder = RestCatalogBuilder::default()
+            .with_auth_manager(auth)
+            .with_client(client.clone())
+            .with_runtime(runtime);
+        if let Some(storage) = storage {
+            builder = builder.with_storage_factory(storage);
+        }
+        let catalog = builder
+            .load(name, properties.clone().into_iter().collect())
+            .await?;
+        Ok(Self {
+            catalog,
+            client,
+            auth_type,
+            resolved,
+        })
+    }
+
+    /// The configuration of the catalog.
+    async fn resolved(&self) -> Result<&ResolvedCatalog> {
+        if self.resolved.get().is_none() {
+            let read = read_configuration(self.catalog.list_namespaces(None)).await;
+            if self.resolved.get().is_none() {
+                read?;
+            }
+        }
+        self.resolved.get().ok_or_else(|| {
+            Error::new(
+                ErrorKind::Unexpected,
+                "Iceberg REST catalog has no configuration",
+            )
+        })
+    }
+
+    async fn get(
+        &self,
+        resolved: &ResolvedCatalog,
+        url: &str,
+        etag: Option<&str>,
+    ) -> Result<(StatusCode, HeaderMap, Vec<u8>)> {
+        let failed = |e: reqwest_iceberg::Error| {
+            Error::new(
+                ErrorKind::Unexpected,
+                "Request to the Iceberg REST catalog failed",
+            )
+            .with_source(e.without_url())
+        };
+        let headers = extra_headers(&resolved.properties)?;
+        let mut request = self
+            .client
+            .get(url)
+            .timeout(REQUEST_TIMEOUT)
+            .headers(headers.clone());
+        if let Some(etag) = etag {
+            request = request.header(IF_NONE_MATCH, etag);
+        }
+        let mut request = request.build().map_err(failed)?;
+        // Only the library can take a request out of its type, so what was signed is copied.
+        let mut signed = HttpRequest::new(request.try_clone().ok_or_else(|| {
+            Error::new(
+                ErrorKind::Unexpected,
+                "Request to the catalog can't be signed",
+            )
+        })?);
+        resolved.session.authenticate(&mut signed).await?;
+        *request.url_mut() = Url::parse(signed.url_str())?;
+        *request.headers_mut() = signed.headers().clone();
+        // As in the library's client, headers of the source win over those of the sign-in.
+        request.headers_mut().extend(headers);
+
+        let response = self.client.execute(request).await.map_err(failed)?;
+        let status = response.status();
+        let headers = response.headers().clone();
+        let body = response.bytes().await.map_err(failed)?.to_vec();
+        Ok((status, headers, body))
+    }
+
+    /// Loads a table. Returns nothing if it is still the one that `etag` stands for.
+    async fn load(
+        &self,
+        table: &TableIdent,
+        etag: Option<&str>,
+    ) -> Result<Option<(LoadTableResult, Option<String>)>> {
+        let resolved = self.resolved().await?;
+        let property = |name: &str| resolved.properties.get(name);
+        let uri = property(REST_CATALOG_PROP_URI).map_or("", |uri| uri.trim_end_matches('/'));
+        let prefix = property("prefix").map_or(String::new(), |prefix| format!("/{}", prefix));
+        let url = format!(
+            "{}/v1{}/namespaces/{}/tables/{}",
+            uri,
+            prefix,
+            table.namespace().to_url_string(),
+            table.name()
+        );
+        let (status, headers, body) = self.get(resolved, &url, etag).await?;
+        match status {
+            StatusCode::OK => {
+                let etag = headers.get(ETAG).and_then(|etag| etag.to_str().ok());
+                Ok(Some((parse(&body)?, etag.map(str::to_string))))
+            }
+            StatusCode::NOT_MODIFIED if etag.is_some() => Ok(None),
+            StatusCode::NOT_FOUND => Err(Error::new(
+                ErrorKind::TableNotFound,
+                format!("Table {} does not exist", table),
+            )),
+            status => Err(response_error(status, &body)),
+        }
+    }
+
+    /// New credentials for the files of a table, with the properties that go with them.
+    /// `endpoint` is what the catalog named for this, as a URL or as a path on the catalog.
+    pub async fn refresh(
+        &self,
+        table: &TableIdent,
+        endpoint: Option<&str>,
+        filter: &LocationHostFilter,
+    ) -> Result<StorageCredentials> {
+        let Some(endpoint) = endpoint else {
+            let loaded = self.load(table, None).await?;
+            let (loaded, _) = loaded.ok_or_else(|| {
+                Error::new(ErrorKind::Unexpected, "The catalog sent no credentials")
+            })?;
+            return Ok(StorageCredentials::from_response(
+                &loaded.config,
+                loaded.storage_credentials,
+            ));
+        };
+        let resolved = self.resolved().await?;
+        let uri = resolved
+            .properties
+            .get(REST_CATALOG_PROP_URI)
+            .map_or("", |uri| uri);
+        let url = refresh_url(uri, endpoint);
+        let refused = |e: crate::CubeError| Error::new(ErrorKind::FeatureUnsupported, e.message);
+        filter.check(&url).map_err(refused)?;
+        if self.auth_type == AuthType::Google {
+            check_token_host(filter, "refresh-credentials-endpoint", &url).map_err(refused)?;
+        }
+        let (status, _, body) = self.get(resolved, &url, None).await?;
+        if status != StatusCode::OK {
+            return Err(response_error(status, &body));
+        }
+        #[derive(Deserialize)]
+        #[serde(rename_all = "kebab-case")]
+        struct LoadCredentialsResult {
+            storage_credentials: Vec<StorageCredential>,
+        }
+        let loaded: LoadCredentialsResult = parse(&body)?;
+        Ok(StorageCredentials::from_response(
+            &HashMap::new(),
+            Some(loaded.storage_credentials),
+        ))
+    }
+}
+
+fn refresh_url(uri: &str, endpoint: &str) -> String {
+    if Url::parse(endpoint).is_ok_and(|url| url.has_host()) {
+        return endpoint.to_string();
+    }
+    format!(
+        "{}/{}",
+        uri.trim_end_matches('/'),
+        endpoint.trim_start_matches('/')
+    )
+}
+
+/// Headers that the options of the source or the catalog itself set.
+fn extra_headers(properties: &HashMap<String, String>) -> Result<HeaderMap> {
+    let mut headers = HeaderMap::new();
+    for (name, value) in properties {
+        let Some(name) = name.strip_prefix(HEADER_PREFIX) else {
+            continue;
+        };
+        // The value may be a secret.
+        let invalid = || {
+            Error::new(
+                ErrorKind::DataInvalid,
+                format!("Invalid header '{}' for the Iceberg REST catalog", name),
+            )
+        };
+        headers.insert(
+            HeaderName::from_str(name).map_err(|_| invalid())?,
+            HeaderValue::from_str(value).map_err(|_| invalid())?,
+        );
+    }
+    Ok(headers)
+}
+
+fn parse<T: DeserializeOwned>(body: &[u8]) -> Result<T> {
+    // The body is not in the message, because it can have credentials.
+    serde_json::from_slice(body).map_err(|e| {
+        Error::new(
+            ErrorKind::Unexpected,
+            "Failed to parse the response of the Iceberg REST catalog",
+        )
+        .with_source(e)
+    })
+}
+
+fn response_error(status: StatusCode, body: &[u8]) -> Error {
+    let error = Error::new(
+        ErrorKind::Unexpected,
+        "Received response with unexpected status code",
+    )
+    .with_context("status", status.to_string());
+    if body.is_empty() {
+        return error;
+    }
+    error.with_context("json", String::from_utf8_lossy(body))
+}
+
+/// Loads tables with the storage credentials that the catalog sends for them, and leaves the rest
+/// to the library's client, which passes most of these credentials over.
+#[derive(Debug)]
+pub struct CubeRestCatalog {
+    connection: RestConnection,
+    properties: BTreeMap<String, String>,
+    storage: Arc<dyn StorageFactory>,
+    runtime: Runtime,
+    drop_needs_purge: bool,
+    /// Tables that the catalog can confirm to be current, with the tags for that.
+    tables: Cache<TableIdent, (String, Table)>,
+    /// Access to the files of loaded tables.
+    file_ios: Cache<TableIdent, FileIO>,
+}
+
+impl CubeRestCatalog {
+    pub async fn open(
+        name: &str,
+        properties: BTreeMap<String, String>,
+        filter: &LocationHostFilter,
+        storage: Arc<dyn StorageFactory>,
+        runtime: Runtime,
+        drop_needs_purge: bool,
+    ) -> Result<Self> {
+        let connection = RestConnection::open(
+            name,
+            &properties,
+            filter,
+            Some(storage.clone()),
+            runtime.clone(),
+        )
+        .await?;
+        let number = |name: &str| properties.get(name).and_then(|v| v.parse::<u64>().ok());
+        let max_tables = number(REST_CATALOG_PROP_TABLE_CACHE_MAX_ENTRIES);
+        let max_age = number(REST_CATALOG_PROP_TABLE_CACHE_EXPIRE_AFTER_WRITE_MS)
+            .map_or(CACHED_TABLE_AGE, Duration::from_millis);
+        Ok(Self {
+            connection,
+            properties,
+            storage,
+            runtime,
+            drop_needs_purge,
+            tables: Cache::builder()
+                .max_capacity(max_tables.unwrap_or(CACHED_TABLES))
+                // More than any opened catalog is kept for, and less than the library accepts.
+                .time_to_live(max_age.min(Duration::from_secs(24 * 3600)))
+                .build(),
+            file_ios: Cache::new(CACHED_TABLES),
+        })
+    }
+
+    fn table(
+        &self,
+        ident: &TableIdent,
+        file_io: FileIO,
+        metadata: iceberg::spec::TableMetadataRef,
+        metadata_location: Option<String>,
+    ) -> Result<Table> {
+        let mut table = Table::builder()
+            .identifier(ident.clone())
+            .file_io(file_io)
+            .metadata(metadata)
+            .runtime(self.runtime.clone());
+        if let Some(location) = metadata_location {
+            table = table.metadata_location(location);
+        }
+        table.build()
+    }
+
+    async fn file_io(
+        &self,
+        table: &TableIdent,
+        loaded: &LoadTableResult,
+    ) -> Result<(FileIO, bool)> {
+        let resolved = self.connection.resolved().await?;
+        let (properties, has_credentials) =
+            table_storage(&self.properties, &resolved.properties, table, loaded)?;
+        let file_io = FileIOBuilder::new(self.storage.clone())
+            .with_props(properties)
+            .build();
+        Ok((file_io, has_credentials))
+    }
+
+    /// The same table with access to its files, which the library's client leaves without the
+    /// credentials of the catalog.
+    async fn with_access(&self, table: Table) -> Result<Table> {
+        let ident = table.identifier();
+        let Some(file_io) = self.file_ios.get(ident) else {
+            return self.load_table(ident).await;
+        };
+        let location = table.metadata_location().map(|l| l.to_string());
+        self.table(ident, file_io, table.metadata_ref(), location)
+    }
+}
+
+#[async_trait]
+impl Catalog for CubeRestCatalog {
+    async fn list_namespaces(
+        &self,
+        parent: Option<&NamespaceIdent>,
+    ) -> Result<Vec<NamespaceIdent>> {
+        self.connection.catalog.list_namespaces(parent).await
+    }
+
+    async fn create_namespace(
+        &self,
+        namespace: &NamespaceIdent,
+        properties: HashMap<String, String>,
+    ) -> Result<Namespace> {
+        let catalog = &self.connection.catalog;
+        catalog.create_namespace(namespace, properties).await
+    }
+
+    async fn get_namespace(&self, namespace: &NamespaceIdent) -> Result<Namespace> {
+        self.connection.catalog.get_namespace(namespace).await
+    }
+
+    async fn namespace_exists(&self, namespace: &NamespaceIdent) -> Result<bool> {
+        self.connection.catalog.namespace_exists(namespace).await
+    }
+
+    async fn update_namespace(
+        &self,
+        namespace: &NamespaceIdent,
+        properties: HashMap<String, String>,
+    ) -> Result<()> {
+        let catalog = &self.connection.catalog;
+        catalog.update_namespace(namespace, properties).await
+    }
+
+    async fn drop_namespace(&self, namespace: &NamespaceIdent) -> Result<()> {
+        self.connection.catalog.drop_namespace(namespace).await
+    }
+
+    async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+        self.connection.catalog.list_tables(namespace).await
+    }
+
+    async fn create_table(
+        &self,
+        namespace: &NamespaceIdent,
+        creation: TableCreation,
+    ) -> Result<Table> {
+        let catalog = &self.connection.catalog;
+        let created = catalog.create_table(namespace, creation).await?;
+        self.load_table(created.identifier()).await
+    }
+
+    async fn load_table(&self, table: &TableIdent) -> Result<Table> {
+        let cached = self.tables.get(table);
+        let etag = cached.as_ref().map(|(etag, _)| etag.as_str());
+        let (loaded, etag) = match (self.connection.load(table, etag).await?, cached) {
+            (Some(loaded), _) => loaded,
+            (None, Some((_, table))) => return Ok(table),
+            (None, None) => {
+                return Err(Error::new(
+                    ErrorKind::Unexpected,
+                    "The catalog did not send the table",
+                ))
+            }
+        };
+        let (file_io, has_credentials) = self.file_io(table, &loaded).await?;
+        self.file_ios.insert(table.clone(), file_io.clone()).await;
+        let result = self.table(
+            table,
+            file_io,
+            Arc::new(loaded.metadata),
+            loaded.metadata_location,
+        )?;
+        // A confirmation would come without new credentials.
+        if let Some(etag) = etag.filter(|_| !has_credentials) {
+            let cached = (etag, result.clone());
+            self.tables.insert(table.clone(), cached).await;
+        }
+        Ok(result)
+    }
+
+    async fn drop_table(&self, table: &TableIdent) -> Result<()> {
+        if self.drop_needs_purge {
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                "S3 Tables deletes the files of a table with it. Add PURGE to drop both.",
+            ));
+        }
+        self.connection.catalog.drop_table(table).await
+    }
+
+    async fn purge_table(&self, table: &TableIdent) -> Result<()> {
+        self.connection.catalog.purge_table(table).await
+    }
+
+    async fn table_exists(&self, table: &TableIdent) -> Result<bool> {
+        self.connection.catalog.table_exists(table).await
+    }
+
+    async fn rename_table(&self, src: &TableIdent, dest: &TableIdent) -> Result<()> {
+        self.connection.catalog.rename_table(src, dest).await
+    }
+
+    async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
+        let catalog = &self.connection.catalog;
+        catalog.register_table(table, metadata_location).await?;
+        self.load_table(table).await
+    }
+
+    async fn update_table(&self, commit: TableCommit) -> Result<Table> {
+        let updated = self.connection.catalog.update_table(commit).await?;
+        self.with_access(updated).await
+    }
+}

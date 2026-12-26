@@ -1,0 +1,115 @@
+use iceberg::io::FileIO;
+use iceberg::spec::{TableMetadata, TableMetadataRef};
+use iceberg::table::Table;
+use iceberg::{delete_removed_metadata_files, MetadataLocation, Result, Runtime, TableCommit};
+use std::str::FromStr;
+use uuid::Uuid;
+
+/// A change of a table whose new metadata file is written and which the catalog doesn't know yet.
+pub struct StagedCommit {
+    /// The metadata file that the change is based on, as the catalog knows it.
+    base_location: String,
+    base_metadata: TableMetadataRef,
+    /// A copy of the base under a name that the library can count on from.
+    renamed: Option<String>,
+    table: Table,
+}
+
+impl StagedCommit {
+    /// `current` is the table as the catalog has it now.
+    pub async fn write(commit: TableCommit, mut current: Table, runtime: Runtime) -> Result<Self> {
+        let base_location = current.metadata_location_result()?.to_string();
+        let mut renamed = None;
+        if MetadataLocation::from_str(&base_location).is_err() {
+            let location = rename_metadata(&current, &base_location).await?;
+            current = Table::builder()
+                .file_io(current.file_io().clone())
+                .metadata_location(location.clone())
+                .metadata(current.metadata_ref())
+                .identifier(current.identifier().clone())
+                .runtime(runtime)
+                .build()?;
+            renamed = Some(location);
+        }
+        let base_metadata = current.metadata_ref();
+        let table = commit.apply(current)?;
+        let location = MetadataLocation::from_str(table.metadata_location_result()?)?;
+        table
+            .metadata()
+            .write_to(table.file_io(), &location)
+            .await?;
+        Ok(Self {
+            base_location,
+            base_metadata,
+            renamed,
+            table,
+        })
+    }
+
+    pub fn base_location(&self) -> &str {
+        &self.base_location
+    }
+
+    pub fn location(&self) -> Result<&str> {
+        self.table.metadata_location_result()
+    }
+
+    pub fn metadata(&self) -> &TableMetadata {
+        self.table.metadata()
+    }
+
+    /// For a change that the catalog did not take.
+    pub async fn discard(self) {
+        let location = self.table.metadata_location().map(str::to_string);
+        for location in location.iter().chain(&self.renamed) {
+            discard_metadata(self.table.file_io(), location).await;
+        }
+    }
+
+    /// For a change that the catalog took.
+    pub async fn finish(self) -> Table {
+        let table = self.table;
+        delete_removed_metadata_files(table.file_io(), &self.base_metadata, table.metadata()).await;
+        table
+    }
+}
+
+/// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.
+/// The library takes the name of the next file from this one, which needs a number and an id.
+async fn rename_metadata(table: &Table, location: &str) -> Result<String> {
+    let name = location.rsplit('/').next().unwrap_or_default();
+    let version = name.trim_start_matches('v');
+    let version = version.split(|c: char| !c.is_ascii_digit()).next();
+    let version = version.and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+    let new = MetadataLocation::try_new_with_metadata(table.metadata())?.to_string();
+    let new = new.replacen("/00000-", &format!("/{:0>5}-", version), 1);
+    let file = MetadataLocation::from_str(&new)?;
+    table.metadata().write_to(table.file_io(), &file).await?;
+    Ok(new)
+}
+
+/// Removes a metadata file that no table refers to.
+pub async fn discard_metadata(file_io: &FileIO, location: &str) {
+    if let Err(e) = file_io.delete(location).await {
+        log::warn!("Can't delete unused Iceberg metadata {}: {}", location, e);
+    }
+}
+
+/// A directory that no table had before: files of a dropped or renamed table with the same name
+/// may still be there.
+pub fn new_table_location(namespace_location: &str, table: &str) -> String {
+    format!(
+        "{}/{}-{}",
+        namespace_location.trim_end_matches('/'),
+        path_part(table),
+        Uuid::new_v4().to_simple()
+    )
+}
+
+/// Names may have characters that object stores and URLs treat in their own ways.
+pub fn path_part(name: &str) -> String {
+    name.replace(
+        |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_',
+        "_",
+    )
+}

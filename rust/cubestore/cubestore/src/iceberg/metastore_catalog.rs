@@ -1,3 +1,6 @@
+use crate::iceberg::staged_commit::{
+    discard_metadata, new_table_location, path_part, StagedCommit,
+};
 use crate::metastore::iceberg::{IcebergCatalogError, IcebergCatalogResult};
 use crate::metastore::MetaStore;
 use crate::CubeError;
@@ -6,15 +9,13 @@ use iceberg::io::FileIO;
 use iceberg::spec::{TableMetadata, TableMetadataBuilder};
 use iceberg::table::Table;
 use iceberg::{
-    delete_removed_metadata_files, drop_table_data, Catalog, Error, ErrorKind, MetadataLocation,
-    Namespace, NamespaceIdent, Result, Runtime, TableCommit, TableCreation, TableIdent,
+    drop_table_data, Catalog, Error, ErrorKind, MetadataLocation, Namespace, NamespaceIdent,
+    Result, Runtime, TableCommit, TableCreation, TableIdent,
 };
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
-use std::str::FromStr;
 use std::sync::Arc;
 use tokio::runtime::Handle;
-use uuid::Uuid;
 
 /// Namespace property with the directory of its tables, which other catalogs use too.
 const LOCATION_PROPERTY: &str = "location";
@@ -73,11 +74,9 @@ impl MetastoreCatalog {
             .build()
     }
 
-    /// A directory that no table had before: files of a dropped or renamed table with the same
-    /// name may still be there.
     fn new_table_location(&self, namespace: &Namespace, table: &str) -> String {
         let base = match namespace.properties().get(LOCATION_PROPERTY) {
-            Some(location) => location.trim_end_matches('/').to_string(),
+            Some(location) => location.clone(),
             None => {
                 let levels = namespace.name().iter().map(|level| path_part(level));
                 std::iter::once(self.warehouse.clone())
@@ -86,46 +85,8 @@ impl MetastoreCatalog {
                     .join("/")
             }
         };
-        format!(
-            "{}/{}-{}",
-            base,
-            path_part(table),
-            Uuid::new_v4().to_simple()
-        )
+        new_table_location(&base, table)
     }
-
-    /// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.
-    /// The library takes the name of the next file from this one, which needs a number and an id.
-    async fn rename_metadata(&self, table: &Table, location: &str) -> Result<String> {
-        let name = location.rsplit('/').next().unwrap_or_default();
-        let version = name.trim_start_matches('v');
-        let version = version.split(|c: char| !c.is_ascii_digit()).next();
-        let version = version.and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
-        let new = MetadataLocation::try_new_with_metadata(table.metadata())?.to_string();
-        let new = new.replacen("/00000-", &format!("/{:0>5}-", version), 1);
-        let file = MetadataLocation::from_str(&new)?;
-        table.metadata().write_to(&self.file_io, &file).await?;
-        Ok(new)
-    }
-
-    /// Removes a metadata file that no table refers to.
-    async fn discard(&self, metadata_location: &str) {
-        if let Err(e) = self.file_io.delete(metadata_location).await {
-            log::warn!(
-                "Can't delete unused Iceberg metadata {}: {}",
-                metadata_location,
-                e
-            );
-        }
-    }
-}
-
-/// Names may have characters that object stores and URLs treat in their own ways.
-fn path_part(name: &str) -> String {
-    name.replace(
-        |c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_',
-        "_",
-    )
 }
 
 fn metastore_error(error: CubeError) -> Error {
@@ -278,7 +239,7 @@ impl Catalog for MetastoreCatalog {
             )
             .await;
         if let Ok(Err(_)) = &created {
-            self.discard(&metadata_location).await;
+            discard_metadata(&self.file_io, &metadata_location).await;
         }
         checked(created, &ident)?;
         self.table(ident, metadata_location, metadata)
@@ -376,27 +337,15 @@ impl Catalog for MetastoreCatalog {
 
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {
         let ident = commit.identifier().clone();
-        let mut current = self.load_table(&ident).await?;
-        let base_location = current.metadata_location_result()?.to_string();
-        let mut renamed = None;
-        if MetadataLocation::from_str(&base_location).is_err() {
-            let location = self.rename_metadata(&current, &base_location).await?;
-            current = self.table(ident.clone(), location.clone(), current.metadata().clone())?;
-            renamed = Some(location);
-        }
-        let base_metadata = current.metadata_ref();
-
-        let staged = commit.apply(current)?;
-        let location = staged.metadata_location_result()?.to_string();
-        staged
-            .metadata()
-            .write_to(staged.file_io(), &MetadataLocation::from_str(&location)?)
-            .await?;
+        let current = self.load_table(&ident).await?;
+        let staged = StagedCommit::write(commit, current, self.runtime.clone()).await?;
+        let base_location = staged.base_location().to_string();
+        let location = staged.location()?.to_string();
 
         // The last step of a query. On its threads, others could stop the upload of the change
         // halfway, and it holds the lock that all uploads of the metastore need.
         let meta_store = self.meta_store.clone();
-        let (catalog, table, new_location) = (self.name.clone(), ident.clone(), location.clone());
+        let (catalog, table, new_location) = (self.name.clone(), ident.clone(), location);
         let commit = async move {
             let TableIdent { namespace, name } = table;
             let namespace = namespace.inner();
@@ -409,14 +358,13 @@ impl Catalog for MetastoreCatalog {
             Err(e) => Err(e.into()),
         };
         // After any other error the commit may have been made.
-        if let Ok(Err(_)) = &committed {
-            self.discard(&location).await;
-            if let Some(renamed) = renamed {
-                self.discard(&renamed).await;
+        let is_refused = matches!(&committed, Ok(Err(_)));
+        if let Err(e) = checked(committed, &ident) {
+            if is_refused {
+                staged.discard().await;
             }
+            return Err(e);
         }
-        checked(committed, &ident)?;
-        delete_removed_metadata_files(staged.file_io(), &base_metadata, staged.metadata()).await;
-        Ok(staged)
+        Ok(staged.finish().await)
     }
 }

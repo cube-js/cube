@@ -8,16 +8,21 @@ pub mod config;
 mod cooperative_joins;
 mod ddl;
 mod distributed;
+mod hive_catalog;
 mod metastore_catalog;
 mod output;
+mod rest_auth;
+mod rest_catalog;
 mod schema;
 mod spill_dir;
 mod spilling_join;
 mod splits;
+mod staged_commit;
 mod stages;
 mod statistics;
 mod storage;
 mod table;
+mod vended;
 mod write;
 
 use crate::config::injection::DIService;
@@ -856,7 +861,11 @@ async fn drop_if_unused(
     if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
         return Ok(false);
     }
-    catalog.drop_table(ident).await?;
+    match catalog.drop_table(ident).await {
+        // Some catalogs always delete the files of a table with it.
+        Err(e) if e.kind() == ErrorKind::FeatureUnsupported => catalog.purge_table(ident).await?,
+        dropped => dropped?,
+    }
     Ok(true)
 }
 

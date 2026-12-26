@@ -1,9 +1,11 @@
 use crate::iceberg::catalog::{check_endpoints, check_token_host};
+use crate::iceberg::vended::{VendedStorage, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
 use crate::CubeError;
 use async_trait::async_trait;
 use bytes::Bytes;
 use futures::stream::BoxStream;
+use futures::StreamExt;
 use iceberg::io::{
     FileMetadata, FileRead, FileWrite, InputFile, OutputFile, Storage, StorageConfig,
     StorageFactory,
@@ -11,6 +13,7 @@ use iceberg::io::{
 use iceberg::{Error, ErrorKind, Result};
 use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
 use serde_derive::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Builds object storage clients by the scheme of each path. Locations and storage endpoints
@@ -31,7 +34,7 @@ impl IcebergStorageFactory {
         }
     }
 
-    fn filter(&self) -> Result<LocationHostFilter> {
+    pub fn filter(&self) -> Result<LocationHostFilter> {
         LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }
 
@@ -86,27 +89,49 @@ fn denied(error: CubeError) -> Error {
     Error::new(ErrorKind::FeatureUnsupported, error.message)
 }
 
+/// Opens storage whose endpoints the node allows. Paths are left to the caller to check.
+pub fn open_storage(
+    factory: &IcebergStorageFactory,
+    properties: HashMap<String, String>,
+) -> Result<Arc<dyn Storage>> {
+    check_endpoints(&factory.filter()?, &properties).map_err(denied)?;
+    OpenDalResolvingStorageFactory::new().build(&StorageConfig::from_props(properties))
+}
+
 #[typetag::serde(name = "CubeStoreIcebergStorageFactory")]
 impl StorageFactory for IcebergStorageFactory {
     fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
-        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        let properties = config.props().clone();
+        let inner = match config.get(VENDED_ACCESS) {
+            Some(access) => Inner::Vended(VendedStorage::new(self.clone(), properties, access)?),
+            None => Inner::Fixed(open_storage(self, properties)?),
+        };
         Ok(Arc::new(CheckedStorage {
-            inner: OpenDalResolvingStorageFactory::new().build(config)?,
+            inner,
             allowed: self.clone(),
         }))
     }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+enum Inner {
+    Fixed(Arc<dyn Storage>),
+    Vended(VendedStorage),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 struct CheckedStorage {
-    inner: Arc<dyn Storage>,
+    inner: Inner,
     allowed: IcebergStorageFactory,
 }
 
 impl CheckedStorage {
-    fn for_path(&self, path: &str) -> Result<&Arc<dyn Storage>> {
+    async fn for_path(&self, path: &str) -> Result<Arc<dyn Storage>> {
         self.allowed.check_path(path)?;
-        Ok(&self.inner)
+        match &self.inner {
+            Inner::Fixed(storage) => Ok(storage.clone()),
+            Inner::Vended(storage) => storage.for_path(path).await,
+        }
     }
 }
 
@@ -114,55 +139,74 @@ impl CheckedStorage {
 #[typetag::serde(name = "CubeStoreCheckedStorage")]
 impl Storage for CheckedStorage {
     async fn exists(&self, path: &str) -> Result<bool> {
-        self.for_path(path)?.exists(path).await
+        self.for_path(path).await?.exists(path).await
     }
 
     async fn metadata(&self, path: &str) -> Result<FileMetadata> {
-        self.for_path(path)?.metadata(path).await
+        self.for_path(path).await?.metadata(path).await
     }
 
     async fn read(&self, path: &str) -> Result<Bytes> {
-        self.for_path(path)?.read(path).await
+        self.for_path(path).await?.read(path).await
     }
 
     async fn reader(&self, path: &str) -> Result<Box<dyn FileRead>> {
-        self.for_path(path)?.reader(path).await
+        if let Inner::Vended(storage) = &self.inner {
+            self.allowed.check_path(path)?;
+            return storage.reader(path).await;
+        }
+        self.for_path(path).await?.reader(path).await
     }
 
     async fn write(&self, path: &str, bs: Bytes) -> Result<()> {
-        self.for_path(path)?.write(path, bs).await
+        self.for_path(path).await?.write(path, bs).await
     }
 
     async fn writer(&self, path: &str) -> Result<Box<dyn FileWrite>> {
-        self.for_path(path)?.writer(path).await
+        self.for_path(path).await?.writer(path).await
     }
 
     async fn delete(&self, path: &str) -> Result<()> {
-        self.for_path(path)?.delete(path).await
+        self.for_path(path).await?.delete(path).await
     }
 
     async fn delete_prefix(&self, path: &str) -> Result<()> {
-        self.for_path(path)?.delete_prefix(path).await
+        self.for_path(path).await?.delete_prefix(path).await
     }
 
-    async fn delete_stream(&self, paths: BoxStream<'static, String>) -> Result<()> {
-        use futures::StreamExt;
-        let paths = paths.collect::<Vec<_>>().await;
-        for path in &paths {
-            self.allowed.check_path(path)?;
+    async fn delete_stream(&self, mut paths: BoxStream<'static, String>) -> Result<()> {
+        // Files of a table can need different credentials.
+        let mut groups: Vec<(Arc<dyn Storage>, Vec<String>)> = Vec::new();
+        while let Some(path) = paths.next().await {
+            let storage = self.for_path(&path).await?;
+            match groups.iter_mut().find(|(s, _)| Arc::ptr_eq(s, &storage)) {
+                Some((_, paths)) => paths.push(path),
+                None => groups.push((storage, vec![path])),
+            }
         }
-        self.inner
-            .delete_stream(futures::stream::iter(paths).boxed())
-            .await
+        for (storage, paths) in groups {
+            let paths = futures::stream::iter(paths).boxed();
+            storage.delete_stream(paths).await?;
+        }
+        Ok(())
     }
 
-    // The files returned here keep `inner`: their path was checked and never changes.
+    // The files returned here keep `inner` if it never changes: their path was checked and doesn't
+    // either.
     fn new_input(&self, path: &str) -> Result<InputFile> {
-        self.for_path(path)?.new_input(path)
+        self.allowed.check_path(path)?;
+        match &self.inner {
+            Inner::Fixed(storage) => storage.new_input(path),
+            Inner::Vended(_) => Ok(InputFile::new(Arc::new(self.clone()), path.to_string())),
+        }
     }
 
     fn new_output(&self, path: &str) -> Result<OutputFile> {
-        self.for_path(path)?.new_output(path)
+        self.allowed.check_path(path)?;
+        match &self.inner {
+            Inner::Fixed(storage) => storage.new_output(path),
+            Inner::Vended(_) => Ok(OutputFile::new(Arc::new(self.clone()), path.to_string())),
+        }
     }
 }
 
