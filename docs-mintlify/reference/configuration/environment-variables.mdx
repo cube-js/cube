@@ -4330,7 +4330,8 @@ tables][ref-cubestore-iceberg], and how much memory and disk they can use. To ma
 queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
-[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size) and
+[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
+[`CUBESTORE_ICEBERG_JOIN_REORDERING`](#cubestore_iceberg_join_reordering) and
 [`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the router uses.
 
 ### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
@@ -4347,6 +4348,30 @@ router.
 | Possible values                   | Default |
 | --------------------------------- | ------- |
 | A size in bytes, or like `128MiB` | `32MiB` |
+
+### `CUBESTORE_ICEBERG_JOIN_REORDERING`
+
+If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
+estimates from the statistics of the tables. Some joins can stay after the joins written
+before them:
+
+- A join without `=` in its condition, as in `s.price > b.low` or
+  `a.id IS NOT DISTINCT FROM b.id`.
+- A join whose condition does more than compare columns, for example if it uses `lower`,
+  `date_trunc`, `LIKE` or a cast from text to a number.
+- A join with a subquery that joins tables itself and computes a column, such as
+  `l.price * o.rate` or `lower(p.name)`. The joins in the subquery can run first.
+- In a query that joins more than 64 tables, the joins after the first 64 tables.
+
+Write joins that drop many rows before such a join. If it joins a subquery, write them
+inside the subquery.
+
+If `false`, all joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
+Set the variable on the router.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
