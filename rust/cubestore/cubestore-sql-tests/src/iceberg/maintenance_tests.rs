@@ -354,3 +354,45 @@ pub async fn iceberg_shared_files(service: Box<dyn SqlClient>) -> TestResult {
     check().await;
     Ok(())
 }
+
+pub async fn iceberg_shared_files_without_new_rows(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "ours", warehouse.path()).await;
+    create_source(service, "theirs", warehouse.path()).await;
+    let directory = warehouse.path().join("shared");
+    let sql = format!(
+        "CREATE TABLE ours.db.t WITH (location = 'file://{}') AS SELECT 1 AS n",
+        directory.display()
+    );
+    query(service, &sql).await;
+    query(service, "INSERT INTO ours.db.t VALUES (2)").await;
+    let is_metadata = |path: &PathBuf| path.to_str().unwrap().ends_with(".metadata.json");
+    let metadata = files(&directory).into_iter().filter(is_metadata).max();
+    let sql = format!(
+        "CREATE TABLE theirs.db.t WITH (metadata_location = 'file://{}')",
+        metadata.unwrap().display()
+    );
+    query(service, &sql).await;
+
+    // Each catalog has a new metadata file then, with the same current snapshot.
+    let expire = "expire_snapshots(retention_threshold => '0s')";
+    for table in ["ours.db.t", "theirs.db.t"] {
+        let result = execute(service, table, expire).await;
+        assert_eq!(result[0], ("expired_snapshots_count".to_string(), 1));
+    }
+    let sql = "SELECT n FROM theirs.db.t ORDER BY n";
+    let clean = "remove_orphan_files(retention_threshold => '0s')";
+    let result = execute(service, "ours.db.t", clean).await;
+    assert_eq!(result[2], ("other_metadata_files_count".to_string(), 1));
+    assert_eq!(query(service, sql).await, rows(&[1, 2]));
+
+    // The first catalog doesn't need that snapshot anymore, but the other one does.
+    query(service, "INSERT INTO ours.db.t VALUES (3)").await;
+    execute(service, "ours.db.t", expire).await;
+    execute(service, "ours.db.t", clean).await;
+    assert_eq!(query(service, sql).await, rows(&[1, 2]));
+    let sql = "SELECT n FROM ours.db.t ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3]));
+    Ok(())
+}

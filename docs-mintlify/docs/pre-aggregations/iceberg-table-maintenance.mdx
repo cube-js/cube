@@ -1,0 +1,152 @@
+---
+title: Maintain Iceberg tables in Cube Store
+description: Delete old snapshots and unused files of Iceberg tables, find the files of a table, and get lost tables of the built-in catalog back.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account.
+
+</Warning>
+
+Use this page to look after the files of Iceberg tables: delete those that a table no longer
+needs, find where a table has them, and get back tables that the built-in catalog lost.
+
+To connect a catalog, or to query, create and fill tables, start with
+[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables). Run
+the statements on this page the same way.
+
+## Delete old snapshots
+
+Every insert adds a snapshot, and storage keeps the files of all snapshots until you
+delete them. Expire old snapshots regularly to use less storage and to keep the metadata
+of the table small. The statement also deletes the files that only these snapshots used:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
+```
+
+It returns what it did as rows with a `metric_name` and a `metric_value`. You can't undo it.
+If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs) first.
+
+| Argument | Description |
+| --- | --- |
+| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retain_last` | How many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+
+The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
+default. If it fails or runs out of time, it can leave files of snapshots that it already
+removed. Running it again doesn't delete these files, so
+[run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
+
+## Delete files that no snapshot has
+
+Writes that failed, or that ran again after they lost a worker, can leave files that no
+snapshot has. Count them first, and look at `orphan_files_count` in the result:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d', dry_run => true);
+```
+
+Then delete them. You can't undo this:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
+```
+
+| Argument | Description |
+| --- | --- |
+| `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
+| `dry_run` | `true` to count the files without deleting them |
+
+The statement looks only in the location of the table, and only at Parquet, ORC, Avro,
+Puffin and Iceberg metadata files. If it finds metadata files of another table there, or
+those of commits that the catalog doesn't know, it keeps them and all files that they need.
+`other_metadata_files_count` is the number of such metadata files.
+
+Don't run it if another table has its data in this location and its metadata elsewhere. The
+statement can't tell these data files from unused ones and deletes them.
+
+## Tables in two catalogs
+
+If two catalogs have the same table and one of them only reads it, `expire_snapshots` and
+`remove_orphan_files` in the other can delete files that the reading catalog still needs. Its
+queries to the table then fail. Before you run either statement, drop the table from one of
+the catalogs without `PURGE`.
+
+If both catalogs have to keep the table, make Cube Store refuse the statements: set the table
+property `"gc.enabled"` to `false` before you add the table to the second catalog. Set it in
+the `WITH` of the `CREATE TABLE` that first creates the table, or with the engine that manages
+the table. You can't set it together with `metadata_location`, and Cube Store can't change the
+properties of an existing table.
+
+## Find the files of a table
+
+The built-in catalog puts the files of a new table in
+`<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
+the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
+in these names. A table created with `location` has its files in that location
+instead, and a table added by its metadata file keeps them where they were.
+
+Several directories can start with the name of the same table, because a table
+dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
+find the one that a table uses now, look at the paths of its snapshots:
+
+```sql
+SELECT manifest_list FROM lake.sales."orders$snapshots";
+```
+
+Before you delete a directory, make sure that no table uses it. Sources with the same
+`warehouse` put their tables next to each other, so run the query for the tables of
+each source. Cube Store has no statement that lists these tables, so keep every
+directory whose table you can't identify. A table that has never had rows returns no
+paths. While there is one, keep all directories that start with its name.
+
+## Troubleshooting
+
+### Tables of the built-in catalog are gone
+
+`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
+built-in catalog. They are also gone if Cube Store starts without its local data
+directory and can't restore the metastore from
+[persistent storage](/cube-core/running-in-production#persistent-storage), for example
+because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+created after the state it restores. Older tables stay, but lack the rows inserted
+after that state. Neither statement deletes the files of the tables.
+
+`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
+state. If their files were deleted, for example by `PURGE`, queries to these
+tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
+`remove_orphan_files` deleted files that the restored version of a table needs.
+
+If a table is still there but lacks rows, or needs files that `expire_snapshots` or
+`remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
+step 4. To get a table back:
+
+1. [Create the source](/docs/pre-aggregations/iceberg-tables#connect-a-catalog) again with the same `warehouse`.
+2. Create the namespace, for example
+   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
+3. Find the [directory of the table](#find-the-files-of-a-table) in storage. If
+   several start with its name, compare the dates and the columns in their metadata
+   files.
+4. In the `metadata` directory of the table, find the files that end with
+   `.metadata.json`. Take the one whose name has the highest number, and add the table:
+
+   ```sql
+   CREATE TABLE lake.sales.orders
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
+   ```
+
+5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
+   it without `PURGE` and add it from another file. Try the other files with the same
+   number first, then those with the next lower number.
+
+The file with the highest number isn't always the right one. An insert that failed, or
+that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
+behind, and a later insert can write another file with the same number.
+
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
+[ref-min-retention]: /reference/configuration/environment-variables#cubestore_iceberg_min_retention_secs

@@ -429,6 +429,10 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
         t("iceberg_remove_leftovers", iceberg_remove_leftovers),
         t("iceberg_shared_files", iceberg_shared_files),
+        t(
+            "iceberg_shared_files_without_new_rows",
+            iceberg_shared_files_without_new_rows,
+        ),
     ];
 
     let test_list = if prefix == "migration" {
@@ -485,6 +489,7 @@ lazy_static::lazy_static! {
         "iceberg_select",
         "iceberg_remove_leftovers",
         "iceberg_shared_files",
+        "iceberg_shared_files_without_new_rows",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",

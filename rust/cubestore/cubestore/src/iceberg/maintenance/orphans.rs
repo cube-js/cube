@@ -5,8 +5,9 @@ use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::options::OrphanOptions;
 use crate::iceberg::maintenance::{cutoff, delete_files, Maintenance, Metrics};
 use futures::TryStreamExt;
+use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
-use iceberg::Result;
+use iceberg::{Result, TableIdent};
 
 /// What names of files that Iceberg writers create end with. Others are not theirs.
 const FILE_TYPES: &[&str] = &[".parquet", ".avro", ".orc", ".puffin", ".stats"];
@@ -43,14 +44,7 @@ impl Maintenance {
         // Has what was committed until the files were listed. What is committed later has newer
         // files only.
         let after = self.load_table().await?;
-        if after.metadata().uuid() != before.metadata().uuid()
-            || after.metadata().location() != location
-        {
-            return Err(unsafe_to_delete(format!(
-                "Table {} was replaced while its files were listed. Run the statement again",
-                self.ident
-            )));
-        }
+        check_not_replaced(before.metadata(), after.metadata(), &self.ident)?;
         if path_inside(location, &after.metadata().metadata_location()?).is_none() {
             metadata.extend(self.list_metadata_files(&after).await?);
         }
@@ -86,6 +80,20 @@ async fn add_files(table: &Table, files: &mut FileSet) -> Result<()> {
     Snapshots::new(table)
         .add_files(table.metadata().snapshots().cloned().collect(), files)
         .await
+}
+
+fn check_not_replaced(
+    before: &TableMetadata,
+    after: &TableMetadata,
+    ident: &TableIdent,
+) -> Result<()> {
+    if before.uuid() == after.uuid() && before.location() == after.location() {
+        return Ok(());
+    }
+    Err(unsafe_to_delete(format!(
+        "Table {} was replaced while its files were listed. Run the statement again",
+        ident
+    )))
 }
 
 /// Makes sure that the names of listed files are those that the table uses. Otherwise, all files
@@ -151,6 +159,26 @@ mod tests {
         check_listing(&now, &later, &found, false).unwrap();
         found.insert("s3://bucket/t/metadata/2.avro");
         check_listing(&now, &now, &found, false).unwrap();
+    }
+
+    #[tokio::test]
+    async fn the_table_was_replaced() {
+        let before = table(&[1], &[(1, 1)]);
+        let (ident, before) = (before.identifier(), before.metadata());
+        let later = table(&[1, 2], &[(1, 1), (2, 2)]);
+        check_not_replaced(before, later.metadata(), ident).unwrap();
+        let changed = |from: &str, to: &str| {
+            let metadata = serde_json::to_string(before).unwrap();
+            assert!(metadata.contains(from));
+            serde_json::from_str::<TableMetadata>(&metadata.replace(from, to)).unwrap()
+        };
+        for after in [
+            changed("9c12d441-03fe", "00000000-03fe"),
+            changed("s3://bucket/t", "s3://bucket/t2"),
+        ] {
+            let error = check_not_replaced(before, &after, ident).unwrap_err();
+            assert!(error.to_string().contains("was replaced"), "{}", error);
+        }
     }
 
     #[test]

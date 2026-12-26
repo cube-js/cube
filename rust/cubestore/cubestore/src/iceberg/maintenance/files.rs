@@ -166,18 +166,14 @@ struct Version {
     path: String,
     /// The files of the versions before it, as far as it lists them.
     previous: Vec<u128>,
-    /// Whether its current snapshot is not one of the table.
-    is_unknown: bool,
 }
 
 impl Version {
-    fn new(path: String, metadata: &TableMetadata, table: &TableMetadata) -> Self {
+    fn new(path: String, metadata: &TableMetadata) -> Self {
         let log = metadata.metadata_log().iter();
-        let current = metadata.current_snapshot_id();
         Self {
             path,
             previous: log.map(|log| FileSet::key(&log.metadata_file)).collect(),
-            is_unknown: current.is_some_and(|id| table.snapshot_by_id(id).is_none()),
         }
     }
 }
@@ -231,7 +227,7 @@ impl Maintenance {
                 continue;
             };
             if metadata.uuid() == table.metadata().uuid() {
-                versions.push(Version::new(path, &metadata, table.metadata()));
+                versions.push(Version::new(path, &metadata));
             } else {
                 self.add_other(table, &path, metadata, files).await?;
                 count += 1;
@@ -239,19 +235,21 @@ impl Maintenance {
         }
 
         // Snapshots of earlier versions were expired, but this may have stopped before their files
-        // were deleted. The others have commits that this catalog doesn't know.
+        // were deleted. The others were committed elsewhere, maybe without a new snapshot.
         add_previous(&versions, &mut own);
         for version in versions {
-            if !version.is_unknown || own.contains(&version.path) {
+            if own.contains(&version.path) {
                 continue;
             }
             let Some(metadata) = read_metadata(table, &version.path).await? else {
                 continue;
             };
-            let Some(current) = metadata.current_snapshot() else {
-                continue;
+            // A failed commit deletes the files of its snapshot, and nobody can read such a version.
+            let is_readable = match metadata.current_snapshot() {
+                Some(current) => table.file_io().exists(current.manifest_list()).await?,
+                None => true,
             };
-            if table.file_io().exists(current.manifest_list()).await? {
+            if is_readable {
                 self.add_other(table, &version.path, metadata, files)
                     .await?;
                 count += 1;
@@ -347,7 +345,6 @@ mod tests {
         let version = |path: &str, previous: &[&str]| Version {
             path: path.to_string(),
             previous: previous.iter().map(|path| FileSet::key(path)).collect(),
-            is_unknown: true,
         };
         let versions = [
             version("/t/1", &[]),
