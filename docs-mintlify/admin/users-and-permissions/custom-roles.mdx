@@ -55,10 +55,21 @@ create one.
   />
 </Frame>
 
+To find roles in a long list, use **Search roles**, or pick one or more prefixes
+in the **Prefix** filter. A prefix is the part of a role's name before the first
+`_`, `-`, `.`, `:` or `/`, so **finance** finds `finance_viewer` and
+`finance_editor`.
+
+The filter appears when your roles have at least two shared prefixes, such as
+`finance` and `sales`. A prefix is shared when two or more roles have it. All
+other roles are under **Other**.
+
 To delete a role, point to its row, open the **More actions** menu, click
 **Delete**, and confirm. Before you confirm, you can see how many users still hold the
 role. Deleting it takes it away from every user and group that holds it, so
 they lose what it granted.
+
+{/* TODO: screenshot — confirmation for deleting a custom role, with the number of users who still hold it */}
 
 ## Creating a role
 
