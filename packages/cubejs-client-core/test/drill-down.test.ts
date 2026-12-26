@@ -714,3 +714,55 @@ describe('drill down with a named drill query', () => {
     )).toThrow("Measure 'Orders.count' has no drill query 'nope'");
   });
 });
+
+describe('drill down with two time dimensions', () => {
+  const created = {
+    dimension: 'Orders.createdAt',
+    dateRange: ['2020-01-01T00:00:00.000', '2020-06-30T23:59:59.999'],
+  };
+  const closed = {
+    dimension: 'Orders.closedAt',
+    granularity: 'month',
+    dateRange: ['2020-05-01T00:00:00.000', '2020-08-20T23:59:59.999'],
+  };
+  const drillTimeDimensions = (query: Record<string, any>, ...args: Parameters<ResultSet['drillDown']>) => (
+    new ResultSet(loadResponse(query) as any).drillDown(...args)?.timeDimensions
+  );
+
+  it('cuts the clicked date to its own date range and keeps the other one', () => {
+    const clicked = { dimension: 'Orders.closedAt', dateRange: ['2020-08-01T00:00:00.000', '2020-08-20T23:59:59.999'] };
+    const locator = { xValues: ['2020-08-01T00:00:00.000'] };
+
+    expect(drillTimeDimensions({ timeDimensions: [created, closed] }, locator)).toEqual([clicked, created]);
+    expect(drillTimeDimensions({ timeDimensions: [closed, created] }, locator)).toEqual([clicked, created]);
+  });
+
+  it('does not cut the clicked date when only the other one has a date range', () => {
+    expect(drillTimeDimensions(
+      { timeDimensions: [created, { dimension: 'Orders.closedAt', granularity: 'month' }] },
+      { xValues: ['2020-08-01T00:00:00.000'] }
+    )).toEqual([
+      { dimension: 'Orders.closedAt', dateRange: ['2020-08-01T00:00:00.000', '2020-08-31T23:59:59.999'] },
+      created,
+    ]);
+  });
+
+  it('cuts each clicked date to its own date range', () => {
+    expect(drillTimeDimensions(
+      { timeDimensions: [{ ...created, granularity: 'quarter' }, closed] },
+      { xValues: ['2020-04-01T00:00:00.000', '2020-08-01T00:00:00.000'] }
+    )).toEqual([
+      { dimension: 'Orders.createdAt', dateRange: ['2020-04-01T00:00:00.000', '2020-06-30T23:59:59.999'] },
+      { dimension: 'Orders.closedAt', dateRange: ['2020-08-01T00:00:00.000', '2020-08-20T23:59:59.999'] },
+    ]);
+  });
+
+  it('keeps every date range when a dimension is clicked', () => {
+    const closedRange = { dimension: 'Orders.closedAt', dateRange: closed.dateRange };
+
+    expect(drillTimeDimensions(
+      { dimensions: ['Users.country'], timeDimensions: [created, closedRange] },
+      { xValues: ['US'] }
+    )).toEqual([created, closedRange]);
+  });
+});

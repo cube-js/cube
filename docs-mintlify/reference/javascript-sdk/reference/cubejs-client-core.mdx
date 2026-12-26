@@ -442,8 +442,10 @@ The query has the dimensions and measures listed in the measure's
 [`drill_members`][ref-drill-members], and filters for the measure, the original
 query's filters and the clicked values. It keeps the original query's segments. A clicked time value becomes
 the `dateRange` of its time dimension, such as February for a `month`, cut to
-fit the date range of the original query's first time dimension. Without a drill query, the query is `null` when the measure has no
-drill members.
+fit the date range that the original query has for that time dimension. The
+original query's time dimensions without a `granularity` keep their date range.
+Without a drill query, the query is `null` when the measure has no drill
+members.
 
 ```javascript
 const resultSet = await cubeApi.load({
