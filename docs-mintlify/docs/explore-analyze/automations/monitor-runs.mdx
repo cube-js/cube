@@ -8,7 +8,7 @@ why a run failed. Open an automation from **Automations** to see its runs. To
 try it, select **Run now**. While a run is queued or running, the button changes to
 [**Stop run**](#stop-a-run). A run you start sends notifications and delivers
 files like any other run, so check the recipients first. To test a webhook,
-[send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
+[send it a request](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 You can start a run if you own the automation or have **Manage all
 automations**. You also need:
@@ -249,6 +249,10 @@ A run doesn't start when:
   After an admin turns them on, runs start again, but each one fails until the
   owner [connects a Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account).
 
+An automation set to [**Run once**](/docs/explore-analyze/automations/create#run-once)
+doesn't get another scheduled run after a skipped one: it's
+[**Done**](/docs/explore-analyze/automations#find-an-automation).
+
 ## Stop a run
 
 Stop a run that's doing the wrong thing, or one you started by mistake,
@@ -369,6 +373,22 @@ has less work to do. If the automation's **Run time** or **AI usage per run** in
 [Settings](/docs/explore-analyze/automations/create#set-run-limits) is below
 what your account allows, you can raise it there instead. Then select **Run
 now** to check the fix.
+
+An automation set to [**Run once**](/docs/explore-analyze/automations/create#run-once)
+is different. Once its scheduled run starts, the automation is
+[**Done**](/docs/explore-analyze/automations#find-an-automation). It doesn't try
+again if that run fails or stops at a limit, and you can't edit it. How you
+repeat the job depends on the fix:
+
+- **Nothing in the automation has to change**, for example because the owner
+  reconnected a Google account: select **Run now**.
+- **The automation itself has to change**, such as its instructions, tab or
+  **Run time**: [create a new automation](/docs/explore-analyze/automations/create)
+  with the fix. **Run now** would fail in the same way.
+
+**Run now** in Cube is the only way to repeat that run: the
+[Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` once the automation is **Done**.
 
 If the message doesn't explain why an agent run failed, or a run finished with
 the wrong answer, ask the agent in
