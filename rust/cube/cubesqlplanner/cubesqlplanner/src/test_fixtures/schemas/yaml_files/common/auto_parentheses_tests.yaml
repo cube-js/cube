@@ -105,6 +105,20 @@ cubes:
             type: time
             sql: "{ts_at_utc_commented}\n+ INTERVAL '1 day'"
 
+          # Atomic, ending in a line comment.
+          - name: atomic_commented
+            type: number
+            sql: "{CUBE}.col -- raw"
+
+          # Consumer 14: the cast must stay outside of the comment → should WRAP.
+          - name: cast_op_over_commented_atomic
+            type: number
+            sql: "{atomic_commented}::int"
+
+          - name: ts_commented
+            type: time
+            sql: "{CUBE}.ts -- raw"
+
           - name: raw_ts
             type: time
             sql: "{CUBE}.ts"

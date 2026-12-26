@@ -7,7 +7,7 @@ use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_call::CubeRef;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::MemberSymbol;
-use crate::utils::sql_expression_scanner::{is_top_level_compound, parenthesize};
+use crate::utils::sql_expression_scanner::as_operand;
 use cubenativeutils::CubeError;
 use std::rc::Rc;
 
@@ -121,11 +121,11 @@ impl SqlEvaluatorVisitor {
         self.arg_needs_paren_safe
     }
 
-    /// Parenthesizes a compound `sql` when the caller expects a result that is
+    /// Returns `sql` as a single operand when the caller expects a result that is
     /// safe next to operators, see [`Self::arg_needs_paren_safe`].
     pub fn paren_safe(&self, sql: String) -> String {
-        if self.arg_needs_paren_safe && is_top_level_compound(&sql) {
-            parenthesize(&sql)
+        if self.arg_needs_paren_safe {
+            as_operand(sql)
         } else {
             sql
         }

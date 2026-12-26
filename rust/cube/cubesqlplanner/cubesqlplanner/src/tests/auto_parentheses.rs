@@ -162,6 +162,23 @@ fn wrap_closes_outside_of_a_trailing_line_comment() {
 }
 
 #[test]
+fn atomic_dep_with_a_trailing_line_comment_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_commented_atomic");
+    assert_eq!(sql, "(\"expr_cube\".col -- raw\n)::int");
+}
+
+#[test]
+fn trailing_line_comment_under_timezone_conversion_is_wrapped() {
+    let ctx = ctx();
+    let sql = dimension_sql(&ctx, "expr_cube.ts_commented.day");
+    assert_eq!(
+        sql,
+        "date_trunc('day', ((\"expr_cube\".ts -- raw\n)::timestamptz AT TIME ZONE 'UTC'))"
+    );
+}
+
+#[test]
 fn aggregate_wrap_resets_flag_for_inner_compound() {
     let ctx = ctx();
     // `SUM(…)` already provides a safe context, so the compound expression

@@ -631,13 +631,18 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     tokenizer.open_line_comment
 }
 
-/// Wraps `sql` in parentheses. The closing one goes on its own line when `sql`
-/// ends inside a line comment, which would otherwise swallow it.
-pub fn parenthesize(sql: &str) -> String {
-    if ends_in_line_comment(sql) {
+/// Returns `sql` as a single operand, safe to put next to an operator of any
+/// precedence: wrapped in parentheses unless it is atomic. An expression ending
+/// in a line comment would swallow whatever follows it on that line, so it is
+/// wrapped however atomic it otherwise is, with the closing parenthesis on its
+/// own line.
+pub fn as_operand(sql: String) -> String {
+    if ends_in_line_comment(&sql) {
         format!("({sql}\n)")
-    } else {
+    } else if is_top_level_compound(&sql) {
         format!("({sql})")
+    } else {
+        sql
     }
 }
 
@@ -1222,10 +1227,17 @@ mod tests {
     }
 
     #[test]
-    fn parenthesize_closes_outside_of_a_line_comment() {
-        assert_eq!(parenthesize("a + b"), "(a + b)");
-        assert_eq!(parenthesize("a + b -- note"), "(a + b -- note\n)");
-        assert_eq!(parenthesize("a -- note\n + b"), "(a -- note\n + b)");
+    fn operand_is_wrapped_unless_atomic() {
+        let operand = |sql: &str| as_operand(sql.to_string());
+        assert_eq!(operand("a"), "a");
+        assert_eq!(operand("sum(a)"), "sum(a)");
+        assert_eq!(operand(""), "");
+        assert_eq!(operand("sum(a) IS NOT NULL"), "(sum(a) IS NOT NULL)");
+        assert_eq!(operand("a + b"), "(a + b)");
+        assert_eq!(operand("a -- note"), "(a -- note\n)");
+        assert_eq!(operand("a + b -- note"), "(a + b -- note\n)");
+        assert_eq!(operand("a -- note\n"), "a -- note\n");
+        assert_eq!(operand("a -- note\n + b"), "(a -- note\n + b)");
     }
 
     #[test]
