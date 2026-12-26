@@ -405,7 +405,9 @@ drill-through dialog, which offers a slug for a dashboard you can edit.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/slug-field-dark.png" alt="Editing tab of the dashboard options sidebar with the Slug field set to dashboard-examples" />
 </Frame>
 
-To set the slug from a script, update the dashboard's workbook:
+To set the slug from a script, update the dashboard's workbook. To find the
+deployment and workbook IDs and sign in to the CLI, see [Publish from a
+pipeline](#publish-from-a-pipeline).
 
 <Tabs>
 <Tab title="CLI">
@@ -435,8 +437,8 @@ curl --request PUT \
 You can set up the data model and the dashboard in either order. A link to a
 slug that no dashboard has yet opens a not-found page, until a dashboard in the
 deployment takes that slug. If you clear or change a slug that links or
-drill-throughs use, the dashboard's options warn you and list them. The slug
-doesn't change the dashboard's own link.
+drill-throughs use, the dashboard's options warn you and list them. The CLI and
+the API don't warn you. The slug doesn't change the dashboard's own link.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-widgets]: /docs/explore-analyze/dashboards/widgets
