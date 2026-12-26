@@ -466,6 +466,7 @@ mod tests {
     use datafusion::execution::runtime_env::RuntimeEnvBuilder;
     use datafusion::logical_expr::Operator;
     use datafusion::physical_expr::expressions::{BinaryExpr, Column};
+    use datafusion::physical_expr::{LexOrdering, PhysicalSortExpr};
     use datafusion::physical_plan::joins::utils::JoinFilter;
     use datafusion::prelude::SessionConfig;
 
@@ -641,5 +642,36 @@ mod tests {
         let join = plan.downcast_ref::<HashJoinExec>().unwrap().builder();
         let collected = join.with_partition_mode(PartitionMode::CollectLeft).build();
         assert!(!SpillingJoinExec::supports(&collected.unwrap()));
+    }
+
+    #[test]
+    fn joins_that_keep_an_order_are_not_divided() {
+        let schema = Arc::new(Schema::new(vec![Field::new("k", DataType::Int64, true)]));
+        let key = Arc::new(Column::new("k", 0)) as Arc<dyn PhysicalExpr>;
+        let supports = |is_ordered: bool, join_type, null_aware| {
+            let order = PhysicalSortExpr::new_default(key.clone());
+            let order = is_ordered.then(|| LexOrdering::from([order]));
+            let side = |order: Option<LexOrdering>| {
+                let plan =
+                    StreamingTableExec::try_new(schema.clone(), vec![], None, order, false, None);
+                Arc::new(plan.unwrap()) as Arc<dyn ExecutionPlan>
+            };
+            let join = HashJoinExec::try_new(
+                side(None),
+                side(order),
+                vec![(key.clone(), key.clone())],
+                None,
+                &join_type,
+                None,
+                PartitionMode::Partitioned,
+                NullEquality::NullEqualsNothing,
+                null_aware,
+            );
+            SpillingJoinExec::supports(&join.unwrap())
+        };
+        assert!(supports(false, JoinType::Inner, false));
+        assert!(!supports(true, JoinType::Inner, false));
+        assert!(supports(false, JoinType::LeftAnti, false));
+        assert!(!supports(false, JoinType::LeftAnti, true));
     }
 }

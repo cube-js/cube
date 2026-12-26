@@ -3782,7 +3782,8 @@ access token. To use any other host, add it to the list. An entry can be:
   [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
   is on.
 
-An empty value allows no host. Redirects are checked against the same list.
+An empty value allows no host. Redirects are checked against the same list, except those
+of [Iceberg storage and AWS Glue endpoints](#cubestore_location_deny_private_ips).
 Set it on the router and every worker: the node that runs an import checks
 it again.
 
@@ -4390,9 +4391,8 @@ Writes together take at most half of the limit. The time spent waiting counts to
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
 The directory for the data that Iceberg queries move to disk. Use a fast local
-disk. Cube Store creates a subdirectory there each time it starts. When it runs the
-first Iceberg query after a restart, it removes the subdirectories of processes that no
-longer run.
+disk. When Cube Store runs its first Iceberg query after a start, it creates a
+subdirectory there and removes the subdirectories of processes that no longer run.
 
 | Possible values | Default                                      |
 | --------------- | -------------------------------------------- |

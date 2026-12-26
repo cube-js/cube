@@ -1,5 +1,5 @@
 use crate::CubeError;
-use std::fs::File;
+use std::fs::{File, TryLockError};
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
@@ -19,13 +19,20 @@ impl SpillDir {
         if let Err(e) = Self::remove_abandoned(parent) {
             log::warn!("Can't clear {}: {}", parent.display(), e);
         }
-        let path = parent.join(format!("{}{}", Self::PREFIX, uuid::Uuid::new_v4()));
-        let lock = File::create(path.with_extension(Self::LOCK))?;
-        if let Err(e) = lock.try_lock() {
-            log::warn!("{} will stay after a crash: {}", path.display(), e);
+        loop {
+            let path = parent.join(format!("{}{}", Self::PREFIX, uuid::Uuid::new_v4()));
+            let lock_path = path.with_extension(Self::LOCK);
+            let lock = File::create(&lock_path)?;
+            match lock.try_lock() {
+                // Another process took it for abandoned before it was locked.
+                Ok(()) if !lock_path.exists() => continue,
+                Err(TryLockError::WouldBlock) => continue,
+                Ok(()) => {}
+                Err(e) => log::warn!("{} will stay after a crash: {}", path.display(), e),
+            }
+            std::fs::create_dir(&path)?;
+            return Ok(Self { path, _lock: lock });
         }
-        std::fs::create_dir(&path)?;
-        Ok(Self { path, _lock: lock })
     }
 
     /// Removes what processes that crashed or stopped left there.
@@ -48,8 +55,9 @@ impl SpillDir {
                 Err(e) if e.kind() != ErrorKind::NotFound => return Err(e),
                 _ => {}
             }
-            drop(file);
+            // Still locked, so that its owner can't take it for its own.
             std::fs::remove_file(&lock)?;
+            drop(file);
         }
         Ok(())
     }
@@ -58,6 +66,22 @@ impl SpillDir {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn processes_can_start_together() {
+        let parent = tempfile::tempdir().unwrap();
+        let start = || {
+            let dirs = (0..50).map(|_| SpillDir::create(parent.path()).unwrap());
+            dirs.collect::<Vec<_>>()
+        };
+        std::thread::scope(|scope| {
+            let started = [(); 4].map(|_| scope.spawn(start));
+            for dir in started.map(|dirs| dirs.join().unwrap()).iter().flatten() {
+                assert!(dir.path.exists());
+                assert!(dir.path.with_extension(SpillDir::LOCK).exists());
+            }
+        });
+    }
 
     #[test]
     fn only_abandoned_directories_are_removed() {

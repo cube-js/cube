@@ -295,8 +295,9 @@ at the `HashJoinExec` step of the join:
 The estimates are better if the tables have the number of distinct values of the columns
 you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
 [`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
-changed a lot. You can't add the number to tables of the built-in catalog, because other
-engines can't connect to that catalog.
+changed a lot. Other engines can't connect to the built-in catalog, so they can't add the
+number to its tables. If you [add an existing table](#add-a-table-that-already-exists) to
+that catalog, add the number with the other engine first.
 
 ## Set memory, disk and time limits
 
@@ -329,9 +330,9 @@ same limit applies to queries over pre-aggregations. Inserts have
 
 `SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
 built-in catalog. They are also gone if Cube Store starts without its local data
-directory and with different
-[persistent storage](/cube-core/running-in-production#persistent-storage), such as
-another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+directory and can't restore the metastore from
+[persistent storage](/cube-core/running-in-production#persistent-storage), for example
+because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
 created after the state it restores. Older tables stay, but lack the rows inserted
 after that state. Neither statement deletes the files of the tables.
 
@@ -368,7 +369,8 @@ behind, and a later insert can write another file with the same number.
 
 - You can add rows, but not update, delete or merge them.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
-  router [runs it again](#run-queries-on-workers). If the table is in a REST or
+  router [runs it again](#run-queries-on-workers). A `CREATE TABLE ... AS` that runs
+  again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
   Glue catalog, remove them with the orphan file cleanup of another engine, such as
   Spark. There is no such cleanup for tables of the built-in catalog, so leave the
   files there.
