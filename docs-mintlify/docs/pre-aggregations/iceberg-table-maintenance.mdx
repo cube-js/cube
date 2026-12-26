@@ -35,7 +35,8 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
 files outside of the location of the table. `skipped_files_count` is the number of those that
-the table doesn't need anymore.
+the table doesn't need anymore. The statement also removes branches and tags that are older
+than their own `max-ref-age-ms`, or than the table property `history.expire.max-ref-age-ms`.
 
 | Argument | Description |
 | --- | --- |
@@ -73,9 +74,9 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 | `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
 | `dry_run` | `true` to count the files without deleting them |
 
-The statement looks only in the location of the table, and only at Iceberg metadata files and
-files whose names end in `.parquet`, `.orc`, `.avro`, `.puffin` or `.stats`. If it finds metadata files of another table there, or
-those of commits that the catalog doesn't know, it keeps them and all files that they need.
+The statement looks only in the location of the table, and also deletes Iceberg metadata files
+that aren't needed anymore. If it finds metadata files of another table there, or those of
+commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
 statement can't run on, see [Limitations](#limitations).
 
@@ -86,8 +87,9 @@ If two catalogs have the same table and one of them only reads it, `expire_snaps
 queries to the table then fail. Before you run either statement, drop the table from one of
 the catalogs without `PURGE`.
 
-If both catalogs have to keep the table, make Cube Store refuse the statements: set the table
-property `"gc.enabled"` to `false` before you add the table to the second catalog. Set it in
+If both catalogs have to keep the table, make Cube Store refuse the statements. It refuses both
+for every table that has the table property `"gc.enabled"` set to `false`, whoever set it. Set
+the property before you add the table to the second catalog. Set it in
 the `WITH` of the `CREATE TABLE` that first creates the table, or with the engine that manages
 the table. You can't set it together with `metadata_location`, and Cube Store can't change the
 properties of an existing table.
@@ -165,14 +167,24 @@ behind, and a later insert can write another file with the same number.
 
 If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
 `retention_threshold` keeps, `expire_snapshots` fails without a change. Raise or remove that
-setting with the engine that made the branch. Other engines can't change a table in the
-built-in catalog, so if you want to add the table there, change the setting first.
+setting with the engine that made the branch. For a table that is already in the built-in
+catalog, see [Limitations](#limitations).
 
 ## Limitations
 
-- `expire_snapshots` and `remove_orphan_files` can't run on a table that has its metadata
-  outside of the `metadata` directory in its location, as with the table property
-  `write.metadata.path`.
+- `expire_snapshots` and `remove_orphan_files` can't run on these tables:
+  - Tables with the table property `gc.enabled` set to `false`. See
+    [Tables in two catalogs](#tables-in-two-catalogs).
+  - Tables that have their metadata outside of the `metadata` directory in their location, as
+    with the table property `write.metadata.path`.
+- Both statements stop without deleting files if they can't read a metadata file that they find
+  and that isn't an earlier version of the table, because it may need some of the files.
+  `expire_snapshots` looks for such files in the `metadata` directory, `remove_orphan_files` in
+  the whole location of the table.
+- `remove_orphan_files` can't run on a table whose location is the root of a bucket.
+- Nothing can change the settings of a branch while its table is in the built-in catalog. If the
+  `max-snapshot-age-ms` of a branch is shorter than `retention_threshold`, `expire_snapshots` can
+  fail there every time. Change the setting before you add the table to the built-in catalog.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

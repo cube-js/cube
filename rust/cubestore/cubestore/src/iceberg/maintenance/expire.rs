@@ -9,6 +9,7 @@ use iceberg::spec::{SnapshotRef, TableMetadata};
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
 use iceberg::Result;
+use std::collections::HashSet;
 
 impl Maintenance {
     /// Removes old snapshots from the table, then the files that only they needed.
@@ -33,7 +34,7 @@ impl Maintenance {
         self.add_files_of_others(&before, candidates, &mut others)
             .await?;
         let older_than = replaced_before(before.metadata(), cutoff);
-        check_branch_ages(before.metadata(), older_than)?;
+        check_branch_ages(before.metadata(), cutoff, options.retain_last)?;
 
         let transaction = Transaction::new(&before);
         let mut action = transaction
@@ -55,10 +56,16 @@ impl Maintenance {
     }
 }
 
-/// The time from which on snapshots are needed to read the table as of `cutoff` or later. Those
-/// that were the current one since then can be much older, also because the table was rolled back,
-/// but queries that started then may still read them.
+/// The time from which on snapshots are needed to read the table as of `cutoff` or later.
 fn replaced_before(metadata: &TableMetadata, cutoff: i64) -> i64 {
+    current_since(metadata, cutoff)
+        .map(|snapshot| snapshot.timestamp_ms())
+        .fold(cutoff, i64::min)
+}
+
+/// The snapshots that were the current one at `cutoff` or later. They can be much older, also
+/// because the table was rolled back, but queries that started then may still read them.
+fn current_since(metadata: &TableMetadata, cutoff: i64) -> impl Iterator<Item = &SnapshotRef> {
     let history = metadata.history().iter();
     let (before, since): (Vec<_>, Vec<_>) =
         history.partition(|entry| entry.timestamp_ms() <= cutoff);
@@ -66,10 +73,9 @@ fn replaced_before(metadata: &TableMetadata, cutoff: i64) -> i64 {
     since
         .into_iter()
         .chain(at_cutoff)
-        .filter_map(|entry| metadata.snapshot_by_id(entry.snapshot_id))
-        .chain(replaced_on_branches(metadata, cutoff).filter_map(|id| metadata.snapshot_by_id(id)))
-        .map(|snapshot| snapshot.timestamp_ms())
-        .fold(cutoff, i64::min)
+        .map(|entry| entry.snapshot_id)
+        .chain(replaced_on_branches(metadata, cutoff))
+        .filter_map(|id| metadata.snapshot_by_id(id))
 }
 
 /// Other branches than the main one have no history, but a snapshot was the current one of its
@@ -82,20 +88,55 @@ fn replaced_on_branches(metadata: &TableMetadata, cutoff: i64) -> impl Iterator<
 }
 
 /// Branches can have an age of their own for snapshots to expire, which the library uses instead of
-/// `older_than`.
-fn check_branch_ages(metadata: &TableMetadata, older_than: i64) -> Result<()> {
-    let metadata = serde_json::to_value(metadata)?;
+/// the time it's given. Fails if that expires a snapshot that was the current one since `cutoff`.
+fn check_branch_ages(
+    metadata: &TableMetadata,
+    cutoff: i64,
+    retain_last: Option<usize>,
+) -> Result<()> {
+    let older_than = replaced_before(metadata, cutoff);
+    let retain_last = match retain_last {
+        Some(retain_last) => retain_last,
+        None => metadata.table_properties().min_snapshots_to_keep()?,
+    };
     let now = Utc::now().timestamp_millis();
-    for (name, branch) in metadata["refs"].as_object().into_iter().flatten() {
+    let json = serde_json::to_value(metadata)?;
+    let refs = || json["refs"].as_object().into_iter().flatten();
+    let mut retained: HashSet<i64> = refs()
+        .filter_map(|(_, r)| r["snapshot-id"].as_i64())
+        .collect();
+    let mut expired = Vec::new();
+    for (name, branch) in refs().filter(|(_, r)| r["type"] == "branch") {
         let age = branch["max-snapshot-age-ms"].as_i64();
-        if age.is_some_and(|age| now.saturating_sub(age) > older_than) {
-            return Err(unsafe_to_delete(format!(
-                "Branch {} has a max-snapshot-age-ms that expires snapshots which the retention keeps. Remove or raise it",
-                name
-            )));
+        let older_than = age.map_or(older_than, |age| now.saturating_sub(age));
+        let count = branch["min-snapshots-to-keep"].as_u64();
+        let count = count.map_or(retain_last, |count| count as usize);
+        let mut next = branch["snapshot-id"].as_i64();
+        let snapshots = std::iter::from_fn(|| {
+            let snapshot = metadata.snapshot_by_id(next?)?;
+            next = snapshot.parent_snapshot_id();
+            Some(snapshot)
+        });
+        for (i, snapshot) in snapshots.enumerate() {
+            if i < count || snapshot.timestamp_ms() >= older_than {
+                retained.insert(snapshot.snapshot_id());
+            } else {
+                expired.push((name, snapshot.snapshot_id()));
+            }
         }
     }
-    Ok(())
+    // Another branch or a tag can still keep them.
+    expired.retain(|(_, id)| !retained.contains(id));
+    let needed: HashSet<i64> = current_since(metadata, cutoff)
+        .map(|snapshot| snapshot.snapshot_id())
+        .collect();
+    match expired.iter().find(|(_, id)| needed.contains(id)) {
+        Some((name, id)) => Err(unsafe_to_delete(format!(
+            "The max-snapshot-age-ms of branch {} expires snapshot {}, which the retention keeps. Raise or remove it",
+            name, id
+        ))),
+        None => Ok(()),
+    }
 }
 
 /// Files that no snapshot needs anymore.
@@ -129,13 +170,17 @@ impl Expired {
         metadata_files(after.metadata()).for_each(|path| {
             needed.insert(path);
         });
-        // Those that another commit on a branch replaced just before this one.
-        let replaced = expired.iter().filter(|snapshot| {
-            replaced_on_branches(after.metadata(), cutoff)
-                .any(|replaced| replaced == snapshot.snapshot_id())
-        });
+        // Those that another commit on a branch replaced just before this one, or that reached the
+        // age of their branch just now.
+        let read_since: HashSet<i64> = current_since(before.metadata(), cutoff)
+            .map(|snapshot| snapshot.snapshot_id())
+            .chain(replaced_on_branches(after.metadata(), cutoff))
+            .collect();
+        let read = expired
+            .iter()
+            .filter(|snapshot| read_since.contains(&snapshot.snapshot_id()));
         Snapshots::that_may_lack_files(before)
-            .add_files(replaced.cloned().collect(), &mut needed)
+            .add_files(read.cloned().collect(), &mut needed)
             .await?;
 
         let mut found = Self {
@@ -428,18 +473,46 @@ mod tests {
 
     #[tokio::test]
     async fn branches_with_an_own_age() {
+        const DAY: i64 = 24 * 60 * 60 * 1000;
         let now = Utc::now().timestamp_millis();
-        let check = |age: Option<i64>, older_than: i64| {
-            let branch = json!({
-                "snapshot-id": 9,
-                "type": "branch",
-                "max-snapshot-age-ms": age
-            });
-            check_branch_ages(&with_branch(branch), older_than)
+        // The main branch got its snapshots 50 and 40 days ago. `audit` started from the first one,
+        // and got others the given numbers of days ago.
+        let check = |audit: &[i64], settings: serde_json::Value, retain_last| {
+            let mut ids = vec![now - 50 * DAY, now - 40 * DAY];
+            ids.extend(audit.iter().map(|days| now - days * DAY));
+            let table = table(&ids, &[(ids[0], ids[0]), (ids[1], ids[1])]);
+            let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+            for snapshot in metadata["snapshots"].as_array_mut().unwrap() {
+                let id = snapshot["snapshot-id"].as_i64().unwrap();
+                let i = ids.iter().position(|other| *other == id).unwrap();
+                match i {
+                    0 => continue,
+                    1 | 2 => snapshot["parent-snapshot-id"] = json!(ids[0]),
+                    _ => snapshot["parent-snapshot-id"] = json!(ids[i - 1]),
+                }
+            }
+            metadata["refs"]["audit"] = json!({ "snapshot-id": ids.last(), "type": "branch" });
+            let branch = metadata["refs"]["audit"].as_object_mut().unwrap();
+            branch.extend(settings.as_object().unwrap().clone());
+            let metadata = serde_json::from_value(metadata).unwrap();
+            check_branch_ages(&metadata, now - 7 * DAY, retain_last)
         };
-        check(None, now - 100_000).unwrap();
-        check(Some(200_000), now - 100_000).unwrap();
-        let error = check(Some(50_000), now - 100_000).unwrap_err();
-        assert!(error.to_string().contains("Branch audit"), "{}", error);
+        let age = |days: i64| json!({ "max-snapshot-age-ms": days * DAY });
+
+        // The one of 35 days ago was replaced 3 days ago.
+        check(&[35, 3], json!({}), None).unwrap();
+        check(&[35, 3], age(36), None).unwrap();
+        let error = check(&[35, 3], age(30), None).unwrap_err();
+        assert!(error.to_string().contains("branch audit"), "{}", error);
+        // It stays because of the number of snapshots to keep.
+        check(&[35, 3], age(30), Some(2)).unwrap();
+        let mut settings = age(30);
+        settings["min-snapshots-to-keep"] = json!(2);
+        check(&[35, 3], settings, None).unwrap();
+
+        // It was replaced before the retention, however old the current one of the main branch is.
+        check(&[35, 10], age(30), None).unwrap();
+        check(&[35, 10], age(7), None).unwrap();
+        check(&[35, 10], age(1), None).unwrap();
     }
 }
