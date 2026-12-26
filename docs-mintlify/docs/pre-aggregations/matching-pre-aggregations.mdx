@@ -534,22 +534,28 @@ The answer says what the agent confirmed by running the query and what it only
 read from the data model, so you know what to test. The agent changes the data
 model only if you ask it to.
 
-In Cube Core, or without these permissions, find the cause by hand:
+In Cube Core, or without these permissions, find the cause by hand. Start with a
+query that the rollup serves, and turn it into yours one change at a time. After
+each change, check whether a rollup still serves the query. The first change after
+which none does is the cause.
 
-1. Replace the query's measures with one [additive][ref-measure-additivity]
-   measure that the rollup stores, such as `count`, and remove filters on
-   measures.
-2. If the query now matches, the cause is one of the measures or a filter on a
-   measure. Add them back one at a time until the query misses again. The last
-   part you added is the cause.
-3. If it still misses, remove the time dimension, dimensions, segments and
-   remaining filters one at a time until it matches. The last part you removed is
-   the cause. For the time dimension, the cause can also be its granularity or
-   date range. If the query never matches, the cause is the measure you kept.
+1. Query every dimension and segment that the rollup stores, its time dimension at
+   the rollup's granularity, and the measures that both the rollup and your query
+   have. If no rollup serves even this query, check that it uses the [cube that
+   defines the rollup](#eligible-pre-aggregations). Also check that no [access
+   policy][ref-access-policies] or [`query_rewrite`][ref-query-rewrite] adds a
+   filter by a member that the rollup doesn't store.
+2. Add what only your query has: measures, dimensions, time dimensions, segments
+   and filters. If your query is [ungrouped](#matching-ungrouped-queries), make
+   this one ungrouped too.
+3. Set the time dimension to your query's granularity, then to its date range.
+   Remove the dimensions, segments and time dimension that your query doesn't use.
+   If the query misses after a removal or at a coarser granularity, one of its
+   measures usually isn't [additive][ref-measure-additivity].
 
 Check the cause against the [matching algorithm](#matching-algorithm) and the
 pitfalls below. A query can break more than one rule, so once you fix the cause,
-try the full query again.
+go on with the remaining changes.
 
 ### Common pitfalls
 
@@ -573,6 +579,7 @@ try the full query again.
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
+  For a multi-fact query, look for the cause separately for each fact's measures.
 
 ## Limitations
 
@@ -618,4 +625,6 @@ try the full query again.
 [ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
 [ref-rest-load]: /api-reference/data/json-query
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
