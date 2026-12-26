@@ -37,7 +37,8 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
   deployment is [Single-instance][ref-single-instance]: it has one API instance
   and no refresh worker, and builds a pre-aggregation when a query needs it.
   For production, [switch it][ref-switch-type] to [Cluster][ref-cluster], which
-  runs a refresh worker and is available on Starter and above plans.
+  runs a refresh worker and is available on [Starter and above
+  plans](https://cube.dev/pricing).
 
 ## Create a deployment
 
@@ -173,19 +174,22 @@ created, enter the credentials in **Settings → Data sources**.
 
 Cube starts the first build when you connect the repository, and starts your
 deployment when you finish the wizard. This can take several minutes. If the
-build fails, click **Check logs** on the wizard's last screen to see why.
+build or the deployment fails, click **Check logs** on the wizard's last screen
+to see why. The deployment can fail to start if your configuration file reads a
+variable that you haven't added yet.
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
-If a variable is missing, add it in **Settings → Environment variables**. Then
-start a new build: on **Settings → General**, find **Trigger build & deploy** in
-the **Danger zone** section and click **Build & deploy** (see [Rebuild a
-deployment][ref-rebuild]).
+If a variable is missing, add it in **Settings → Environment variables**. Each
+time you save a variable, Cube redeploys the deployment with the new value. If
+the build failed, also start a new one: on **Settings → General**, find
+**Trigger build & deploy** in the **Danger zone** section and click **Build &
+deploy** (see [Rebuild a deployment][ref-rebuild]).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
 
-Once the first build succeeds, Cube opens the deployment. Follow its later
-builds on the deployment's **Status** page:
+Once the deployment is running, Cube opens it. Follow its later builds on the
+deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c183a485-4416-4faf-8cad-45d1f0112f3c/-/format/auto/-/quality/smart/new-deployment-status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
