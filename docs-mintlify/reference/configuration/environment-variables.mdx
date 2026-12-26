@@ -4325,11 +4325,13 @@ Set the same value on the router and every worker.
 
 ## Cube Store: Iceberg tables
 
-These variables configure [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. In a
-cluster, set them on the router and every worker, except
+These variables set how Cube Store runs [queries and inserts on Iceberg
+tables][ref-cubestore-iceberg], and how much memory and disk they can use. To make slow
+queries faster, see
+[Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
+the variables on the router and every worker, except
 [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size) and
-[`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the
-router uses.
+[`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the router uses.
 
 ### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
 
@@ -4337,7 +4339,7 @@ The largest size, in memory, that the smaller side of a join can have for every 
 read all of it. Cube Store compares this value with its estimate of the smaller side. If
 the estimate is larger, it divides both sides between the nodes. To find out whether a
 higher value can help, see
-[Speed up joins](/docs/pre-aggregations/iceberg-tables#speed-up-joins). The copy on each
+[Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins). The copy on each
 node can't move to disk, so with a value that is too high, joins can
 [fail at the memory limit](#cubestore_iceberg_memory_limit). Set the variable on the
 router.
@@ -4765,7 +4767,8 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
-[ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-tables#reuse-results-between-queries
+[ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
+[ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution
