@@ -3,11 +3,13 @@ title: Review change requests
 description: Review the data model changes that automations propose, then merge them into production or close them.
 ---
 
-An automation never edits your production data model directly. When its run
-changes the data model, it commits the changes to a branch of its own and
-opens a change request to merge that branch into the deploy branch. You
-review the changes, check that the data model compiles, and decide whether
-they go into production.
+An automation never edits your production data model directly. When a run
+changes the data model, it commits the changes to the branch of a change
+request, which proposes merging that branch into the deploy branch. By
+default, each run opens its own request, so one automation can have several
+open at once, up to [its limit](#limit-how-many-requests-an-automation-opens).
+You review the changes, check that the data model compiles, and decide
+whether they go into production.
 
 The **Speed up slow queries**, **Fill missing descriptions** and **Clean up
 the data model** templates propose changes this way. So does any automation
@@ -24,8 +26,8 @@ ask the agent to change the data model.
   Without it, the request has no **Merge** button or status menu.
 - To use **Ask about these changes** or **Resolve conflicts**, you need
   **Access AI agents**.
-- To change an automation's **Fix merge conflicts** or **Open change
-  requests** setting, you need to own the automation.
+- To change an automation's instructions, or its **Fix merge conflicts** or
+  **Open change requests** setting, you need to own the automation.
 
 Administrators grant these permissions in
 [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
@@ -52,6 +54,10 @@ You can also open a change request from the
 [run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run) that
 proposed it. It opens on **Files changed**, with **Show changes from** set to
 that run's commit.
+
+A run can also finish without opening a request. Before a run changes the data
+model, it reads the automation's open requests. If one of them already makes
+the change, the run commits nothing, and its answer names that request.
 
 ## Review the changes
 
@@ -189,16 +195,44 @@ deleted, or one whose branch already has another open request.
 Cube also closes a request for you when its branch is deleted, and when a
 run finishes and leaves the request with no changes.
 
+## Keep one change request up to date
+
+By default, a run opens a new request even when an open one changes the same
+part of the data model. To have runs add their commits to one open request
+instead, say so in the automation's
+[instructions](/docs/explore-analyze/automations/create#write-instructions-for-an-agent-run),
+for example:
+
+> Keep one change request up to date. If one is open, add your changes to it
+> instead of opening another.
+
+If the automation uses a
+[template](/docs/explore-analyze/automations/create#start-from-a-template),
+select **Edit instructions** in its form first.
+
+{/* TODO: screenshot — automation form with a data model template and Edit instructions */}
+
+To hold the automation to one request even when its instructions don't say
+so, set **Open change requests** to 1 in its
+[Settings](#limit-how-many-requests-an-automation-opens). Runs that work at
+the same time can still [exceed that limit](#limitations).
+
+No run can commit to a merged or closed request, not even the run that opened
+it. To have runs continue a closed request,
+[reopen it](#close-or-reopen-a-change-request).
+
 ## Limit how many requests an automation opens
 
-When an automation reaches its limit of open change requests, its runs
-can't open new requests. They add commits to the open ones instead. Close or
-merge requests to let the automation open new ones.
+When an automation reaches its limit of open change requests, its runs add
+commits to the open ones instead of opening new ones. Close or merge requests
+to let the automation open new ones. Runs that work at the same time can
+still [exceed the limit](#limitations).
 
-**Open change requests** in an automation's
-[**Settings**](/docs/explore-analyze/automations/create#set-run-limits) sets
-that limit. By default, it's your account's limit, which is 5 unless an
-admin changed it. You can set a lower number for one automation.
+**Open change requests** sets that limit. To change it, edit the automation,
+open **Settings** in the form and select **Configure** (see
+[Set run limits](/docs/explore-analyze/automations/create#set-run-limits)).
+By default, it's your account's limit, which is 5 unless an admin changed
+it. You can set a lower number for one automation.
 
 To set it from code, send `limits.maxOpenChangeRequests` with
 [Update an automation](/api-reference/automations/update-an-automation).
@@ -230,3 +264,9 @@ waits for and how to follow it. To stop a merge that still waits,
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
 with the deploy branch and your resolutions.
+
+## Limitations
+
+- Cube checks the limit of open change requests when a run commits. Runs
+  that work at the same time can each open a request and leave the
+  automation over its limit. Close the requests you don't need.
