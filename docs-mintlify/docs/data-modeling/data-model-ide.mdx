@@ -155,7 +155,8 @@ mode. Unsaved edits have a card of their own, so a file can have two:
 - **The other card.** You lose every change to the file that you haven't committed, saved
   or not. The file goes back to how it is on the branch you're working on, and a file you
   added is deleted. If the file has unsaved edits, confirm with **Revert**. The button is
-  there only while you compare with the branch you're working on.
+  there only while the menu next to **Changes** is set to **Branch** and you compare with
+  the branch you're working on.
 
 To review changes from another page, click **Changes** in the top bar. It opens the same
 view in a dialog.
@@ -174,9 +175,12 @@ repository yet.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/data-model-ide/branch-picker-dark.png" alt="Branch picker with the list of branches and the Create branch from, Delete current branch and View all branches items" />
 </Frame>
 
-The branches in the list are shared: everyone with access to the deployment can see and
-edit them. Use them to try changes in Cube without going through your CI/CD process.
-Your personal development branch isn't in the list.
+The branches in the list are shared: everyone whose role can view the data model sees
+them. To edit them, a role also needs a [permission][ref-custom-roles-actions]: **Edit
+data model**, or **Edit data model on dev branches** for any branch except the deploy
+branch. Only roles with one of these permissions see the branches that are only in your
+Git repository. Use shared branches to try changes in Cube without going through your
+CI/CD process. Your personal development branch isn't in the list.
 
 To create a branch from the current one, type a new name in the search field and click
 that name in the list. To start from another branch, click **Create branch from…**,
@@ -190,10 +194,10 @@ some names that Git allows: see [Limitations](#limitations).
 
 You can also:
 
-- **Delete a branch.** Switch to it, open the branch picker and click **Delete current
-  branch**. The dialog lists the users who have the branch open in development mode. To
-  delete it from GitHub too, turn on **Also delete this branch from GitHub**, then click
-  **Delete branch**.
+- **Delete a branch.** Your role needs **Edit data model**. Switch to the branch, open the
+  branch picker and click **Delete current branch**. The dialog lists the users who have
+  the branch open in development mode. To delete it from GitHub too, turn on **Also delete
+  this branch from GitHub**, then click **Delete branch**.
 
   {/* TODO: screenshot — Delete branch dialog with the list of users who have the branch open in development mode, the Also delete this branch from GitHub switch and the Delete branch button */}
 - **Share a branch.** Click **Copy link to this branch** next to the branch picker. The
@@ -231,8 +235,10 @@ Visual Model is available on [Premium and above plans](https://cube.dev/pricing)
 </Note>
 
 When a push to your Git repository doesn't show up in Cube, exit development mode and
-use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git]. The IDE
-has no such action.
+use **Force sync …** in the ⋮ menu of [Visual Model][ref-visual-model-git].
+Without Visual Model, [pull the branch with the Cube CLI or the API][ref-dev-mode-update].
+In development mode on a shared branch, you can also click **Pull from …** above the
+editor when it appears.
 
 ## Generate data model files {#generating-data-model-files}
 
@@ -247,7 +253,8 @@ deployment][ref-creating-deployment].
 Generate cubes from the tables of your data source to start a data model, or to add
 tables to it. You can do it when [creating a new deployment][ref-creating-deployment] or
 later: in [Visual Model][ref-visual-model], click **⋮** at the right of the tab bar
-and select **Generate data model**. On the deploy branch, enter development mode first.
+and select **Generate data model**. Your role needs the **Edit data model** permission. On
+the deploy branch, enter development mode first.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3398f47e-0976-4d2f-8a95-cd7c2849736d/-/format/auto/-/quality/smart/generate-data-model-menu-light.png" alt="More actions menu next to Save all in Visual Model, with the Generate data model item" />
@@ -300,6 +307,8 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
 [ref-dev-mode-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request
+[ref-dev-mode-update]: /docs/data-modeling/dev-mode#updating-the-branch
+[ref-custom-roles-actions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
 [ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
 [ref-dbt-push]: /docs/integrations/dbt/push
