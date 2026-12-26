@@ -229,9 +229,11 @@ impl PlanSqlTemplates {
         )
     }
 
+    /// `alias` is the quoted output column at `index`, if the select projects one.
     pub fn order_by(
         &self,
         expr: &str,
+        alias: Option<&str>,
         index: Option<usize>,
         asc: bool,
     ) -> Result<String, CubeError> {
@@ -239,6 +241,7 @@ impl PlanSqlTemplates {
             "expressions/order_by",
             context! {
                 expr => expr,
+                alias => alias,
                 index => index,
                 asc => asc
             },

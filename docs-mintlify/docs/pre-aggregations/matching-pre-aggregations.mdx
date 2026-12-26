@@ -375,7 +375,8 @@ measure it references and the time dimension, by shifting the stored time
 dimension values. The time shift must be a whole number of the rollup's periods.
 For example, a `quarter` rollup serves a shift of `3 months` or `1 year`, but not
 `1 month`. A `week` rollup serves a shift of `52 weeks`, but not `1 year`. If the
-rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`.
+rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`. Rollups
+at a custom granularity have further [limitations](#limitations).
 
 A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
 even if the time shift is defined with `interval`, because Cube applies it through
@@ -551,6 +552,15 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
+- A rollup at a [custom granularity][ref-custom-granularity] of whole months,
+  quarters or years doesn't serve time-shift measures if its periods start after
+  midnight on the 28th of a month, or on a later day. Months have different
+  lengths, so such a day can move when it is shifted. Use a `day` rollup instead,
+  or an `hour` rollup if the periods don't start at midnight.
+- A rollup at a custom `1 day` granularity that doesn't start at midnight, e.g.,
+  one with `offset: 6 hours`, doesn't serve a time shift in months, quarters or
+  years. Use a rollup at a finer granularity that the start time falls on, e.g.,
+  `hour`.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views

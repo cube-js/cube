@@ -306,7 +306,8 @@ export class QuestQuery extends BaseQuery {
 
     // QuestDB does not support the `NULLS FIRST/LAST` ordering keywords.
     templates.expressions.sort = '{{ expr }} {% if asc %}ASC{% else %}DESC{% endif %}';
-    templates.expressions.order_by = '{% if index %}{{ index }}{% else %}{{ expr }}{% endif %} {% if asc %}ASC{% else %}DESC{% endif %}';
+    // QuestDB can reject an index in the ORDER BY of a CTE that the query reads more than once.
+    templates.expressions.order_by = '{% if alias %}{{ alias }}{% else %}{{ expr }}{% endif %} {% if asc %}ASC{% else %}DESC{% endif %}';
 
     templates.statements.time_series_select = 'SELECT cast(dates.f as timestamp) date_from, cast(dates.t as timestamp) date_to \n' +
       'FROM (\n' +
