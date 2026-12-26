@@ -1,37 +1,33 @@
 /* eslint-disable */
-import librarySlugify from '@sindresorhus/slugify';
-
-// Mirrors `slugify` from @mintlify/common, which the Mintlify CLI bundles and no longer exposes.
-// It drops apostrophes and percent-encodes non-ASCII, which a hand-rolled kebab-case gets wrong,
-// emitting 404 links. Keep @sindresorhus/slugify on 2.x, the major version Mintlify uses.
-function mintSlugify(title) {
-  const encoded = encodeURIComponent(title.toLowerCase().trim().replace(/\s+/g, '-'));
-  if (/%[0-9A-F]{2}/.test(encoded)) {
-    return librarySlugify(encoded, {
-      decamelize: false,
-      preserveCharacters: ['%', '_'],
-      lowercase: false,
-    });
-  }
-  return librarySlugify(encoded, { decamelize: false, preserveCharacters: ['_'] });
-}
 
 // Upstream summaries arrive with typographic punctuation, which Mintlify would
-// percent-encode into the page slug (`branch’s` -> `branch%E2%80%99s`). Fold it
-// to ASCII so titles read the same and slugs stay legible.
+// keep in the page route (`branch’s`), so links to it need percent-encoding. Fold
+// it to ASCII so titles read the same and routes stay legible.
 export function normalizeTypography(s) {
   return s.replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, '-');
 }
 
-// Mintlify's route slug for a tag group or operation page. The slugifier
-// percent-encodes a comma (`%2C`), but the routes Mintlify serves drop it, so
-// strip commas first.
-function kebab(s) {
-  return mintSlugify(normalizeTypography(String(s).trim()).replace(/,/g, ''));
+// Mirrors `prepareStringToBeValidFilename` from @mintlify/common, which names the
+// pages Mintlify generates from an OpenAPI spec. The Mintlify CLI bundles it and
+// doesn't export it. Don't use Mintlify's `slugify` here: it makes heading anchors,
+// and its result differs from the page route for some punctuation, such as `'s`.
+function routeSegment(s) {
+  return s
+    .replaceAll(' ', '-')
+    .replace(/\{.*?\}/g, '-')
+    .replace(/^-/, '')
+    .replace(/-$/, '')
+    .replace(/[{}(),.'\n\/]/g, '')
+    .replaceAll('--', '-')
+    .toLowerCase();
 }
 
-// An operation page's route. Mintlify drops `/` and `.` from the summary before
-// slugifying it: "Latest build/compile status" -> `latest-buildcompile-status`.
+// Percent-encodes what is left, such as a `?`, which would otherwise end the path.
+function encodedSegment(s) {
+  return encodeURIComponent(routeSegment(normalizeTypography(String(s).trim())));
+}
+
+// The link to an operation's page.
 export function operationHref(tag, summary) {
-  return `/api-reference/${kebab(tag)}/${kebab(String(summary).replace(/[/.]/g, ''))}`;
+  return `/api-reference/${encodedSegment(tag)}/${encodedSegment(summary)}`;
 }
