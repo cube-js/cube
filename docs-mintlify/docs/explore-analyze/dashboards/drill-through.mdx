@@ -128,7 +128,7 @@ To make a dashboard a good target, place a filter, or allow a dynamic filter, on
 
 The same applies to every link that opens a published dashboard with filter parameters, such as a `dashboard:` [link on a dimension][ref-dimension-links] or a link you write by hand. A link you write by hand can be ignored for more reasons, listed in [Why a link value is ignored](/docs/explore-analyze/dashboards/widgets/control-values-in-links#why-a-link-value-is-ignored). The target decides once, when it opens. [Downloads][ref-downloads], the print version, [dashboard deliveries][ref-dashboard-deliveries] and [alerts][ref-alerts] render the URL as it is, without these steps: a value that no control on the dashboard takes is left out, without a message. A download of a target you opened through a drill-through keeps the filters the drill-through added.
 
-An [app][ref-apps] target doesn't go through the steps above and shows no "Unable to filter by" message. It opens with the values as filter parameters, and Cube applies each value to every report the app reads, as it applies an [embedding page's filters][ref-app-host-filters]: a report that can't take one fails to load instead of showing unfiltered numbers.
+An [app][ref-apps] target doesn't go through the steps above and shows no "Unable to filter by" message. It opens with the values as filter parameters, and Cube applies each value to every report the app reads, as it applies an [embedding page's filters][ref-app-host-filters]: a report that can't take one fails to load instead of showing unfiltered numbers. A [download of the app][ref-app-download] can leave these filters out.
 
 ## Changing the target slug
 
@@ -170,6 +170,7 @@ When you take over a slug another dashboard holds, the dialog says that the char
 [ref-troubleshooting]: /docs/explore-analyze/dashboards/drill-through/troubleshooting
 [ref-certification]: /docs/organize-content/certification
 [ref-apps]: /docs/explore-analyze/apps
+[ref-app-download]: /docs/explore-analyze/apps#download-and-schedule-the-app
 [ref-app-host-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
 [ref-downloads]: /docs/explore-analyze/dashboards/downloads#download-as-png-or-pdf
 [ref-dashboard-deliveries]: /docs/explore-analyze/dashboard-deliveries

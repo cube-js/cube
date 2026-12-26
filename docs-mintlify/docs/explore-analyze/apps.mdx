@@ -296,7 +296,7 @@ agent to add it.
 When the app's workbook is [certified][ref-certification], the app shows
 **Certified** next to its title in [presentation mode][ref-presentation], which
 hides the dashboard header, and in downloaded and delivered files, except files
-for embed users. If it shows none, ask the agent to add the
+for embed users. If presentation mode doesn't show it, ask the agent to add the
 certification marker, or [place it yourself][ref-certified-marker].
 
 {/* TODO: screenshot — app in presentation mode with the Certified marker next to its title */}
@@ -354,8 +354,12 @@ existing schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliver
 Download a published app as a PNG or PDF file from **Download**, the same way
 you [download a dashboard][ref-download]. The file shows the whole app, not only
 the part on the screen, and can show more, such as every tab's content (see
-[Downloads and deliveries][ref-capture]). You need the **Download data** permission, and
-the button is hidden when an admin turns off **Allow data downloads** (see
+[Downloads and deliveries][ref-capture]). It leaves out the filters you picked in
+the app, and can leave out filters from a [drill-through][ref-drill-through] or
+[the embedding page][ref-host-filters], so check the data before you share it.
+
+You need the **Download data** permission, and the button is hidden when an admin
+turns off **Allow data downloads** (see
 [data download controls][ref-data-downloads]). The app editor's **Download**
 downloads the app's draft the same way, once you run or discard your code edits.
 
@@ -372,9 +376,15 @@ downloads the app's draft the same way, once you run or discard your code edits.
   />
 </Frame>
 
-Apps have no print version, so **Download settings** has no **Layout** row. In
-a PDF, **Classic**, **Side filters** and **Story** apps are one tall page, and a
-slide deck has one page per slide, without the buttons under it. A PNG shows
+Apps have no print version, so **Download settings** has no **Layout** row. The
+**Control values** row shows only for an app converted from a dashboard with
+[controls][ref-controls]. In a published app's file, **Current** applies that
+dashboard's filters to every report, though the app on the screen ignores them,
+and a report that can't take one fails to load. To leave them out, pick
+**Default**.
+
+In a PDF, **Classic**, **Side filters** and **Story** apps are one tall page, and
+a slide deck has one page per slide, without the buttons under it. A PNG shows
 the slides one under another. Both formats have a
 [height limit](#preview-limitations).
 
@@ -465,7 +475,9 @@ to set it up.
 
 ### A PDF of a slide deck shows only the first slide
 
-The app's slide deck component is out of date. Ask the agent to update it.
+The app's slide deck component is out of date. In the app editor, ask the agent
+to update it, then [publish](#publish-the-app) the app. If you can't edit the
+app, ask its author to do this.
 
 ## Limitations {#preview-limitations}
 
