@@ -664,9 +664,17 @@ other turns and for feedback records.
 ### Redact personal information
 
 Turn on redaction to keep names, email addresses, phone numbers and other
-personal information that users type or the agent returns out of your sinks and
-out of the [Chat History API][ref-chat-history-api-redaction]. Cube redacts
-only what it exports and what the API returns: the chats in Cube stay unchanged.
+personal information out of:
+
+- the chats that Cube exports to your sinks;
+- the chats you read through the [Chat History API][ref-chat-history-api-redaction];
+- the transcripts of automation runs, whether you read them through the [Platform
+  API][ref-api-run-transcript] or the [MCP server][ref-read-a-run], or an agent
+  in Cube reads them for you. Only the transcript is redacted. The run's result,
+  which holds the same final answer, and its details, such as its instructions,
+  aren't redacted.
+
+The chats in Cube stay unchanged.
 
 Redaction is available once [chat history export](#chat-history-export), which
 is in preview, is activated for your account. The plan requirement and the
@@ -695,11 +703,16 @@ be in **Settings → Monitoring integrations**.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ced3a74e-7116-4773-918e-d800649fcfe7/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
 </Frame>
 
-The rules below describe exported records. The API redacts text and SQL the same
-way, but it also withholds some fields and refuses some filters. For a turn that
-Cube can't redact, the API can return `null` where an exported record has
-`[REDACTED]`. See [Read chats with redaction
-on][ref-chat-history-api-redaction].
+The rules below describe exported records. The Chat History API and run
+transcripts redact text and SQL the same way. For a turn that Cube can't redact,
+both can return `null` where an exported record has `[REDACTED]`. They also leave
+out more:
+
+- The Chat History API withholds some fields and refuses some filters. See [Read
+  chats with redaction on][ref-chat-history-api-redaction].
+- A run transcript leaves out the agent's messages other than the final answer,
+  and the arguments and errors of tools that don't run queries. See [Read a
+  run][ref-read-a-run].
 
 Redacted records have the same fields as other records, and no field marks them
 as redacted. Cube changes their values as follows, and replaces more in the
@@ -721,7 +734,8 @@ WHERE users.email = 'ann@example.com'
 GROUP BY 1 LIMIT 100
 ```
 
-as follows. Cube adds the quotes around cube names itself:
+as follows. Cube adds the quotes around cube names itself, and removes any
+comments from the query:
 
 ```sql
 SELECT "users".city, MEASURE("orders".count) FROM "orders" WHERE "users".email = '[REDACTED]' GROUP BY '[REDACTED]' LIMIT '[REDACTED]'
@@ -731,8 +745,7 @@ So you can still see which members a query filters on, but not the values. Cube
 can't rewrite the SQL safely, and exports `[REDACTED]` in place of all of it,
 when the agent's SQL:
 
-- quotes a name with `"` or a backtick, as in `"users"."email"`;
-- contains a comment;
+- quotes a name with `"` or a backtick, as in `"users"."email"`, or
 - is anything but a single `SELECT`.
 
 Detection is best effort, and the model can miss personal information. When
@@ -746,8 +759,15 @@ user's turns, including the turns of users who can see its values. If a query
 in the turn or in an earlier turn of its chat reads a masked member or selects
 `*`, every `sql` in the turn is `[REDACTED]`. In the turn's prompt, answer,
 query titles and errors, Cube replaces every value from that query's results
-and every number. A query whose columns Cube can't match to members, for
-example because of an alias, counts as reading a masked member.
+and every number.
+
+Cube looks for the masked member's name, without the cube name and as a whole
+word, in the query's SQL and in its result columns. An alias therefore doesn't
+hide a masked member. `runSql` queries are checked the same way, by the names of
+the columns they use. If `users.email` is masked, a query that selects an `email`
+column from a data source counts as reading it. A query that selects the same
+data from a column named `contact_email` doesn't, and Cube redacts it only by the
+rules for other queries.
 
 **Approved models.** When **Admin → Models** is set to [**Approved
 only**](/admin/ai#restricting-models), the redaction model must be approved
@@ -755,8 +775,10 @@ too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
 and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
 in **Redaction model**, and you can't apply the settings with it. If the model
 you chose loses its approval later, Cube exports every turn as it does when
-detection fails, until you choose an approved one. The API returns every turn as
-it does [when Cube can't redact it][ref-chat-history-api-redaction].
+detection fails, until you choose an approved one. The Chat History API returns
+every turn as it does [when Cube can't redact
+it][ref-chat-history-api-redaction]. A run transcript has `[REDACTED]` in place
+of the task and the final answer, and no SQL or errors.
 
 ## Pre-aggregation builds export
 
@@ -915,6 +937,8 @@ Check the following:
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-chat-history-api-redaction]: /admin/monitoring/chats-history#read-chats-with-redaction-on
+[ref-api-run-transcript]: /api-reference/automations/read-an-automation-runs-transcript
+[ref-read-a-run]: /docs/integrations/mcp-server/tools#read-a-run
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-evals]: /admin/ai/evals
 [ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking

@@ -162,8 +162,8 @@ your company has cleared for its data, or to stop a development branch from
 switching an agent to a model nobody reviewed. The restriction covers every
 deployment, branch, chat, eval and automation in your account, and the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export and the Chat History API. You can restrict models on
-every plan.
+of chat history export, the Chat History API and automation run transcripts. You
+can restrict models on every plan.
 
 {/* TODO: video — restrict agents to approved models in Admin → Models (GTM-316) */}
 
@@ -272,16 +272,14 @@ calls on your provider too, set `embedding_llm` to one of your own embedding
 models.
 
 Approval does cover the
-[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export and the Chat History API, and every redaction model is
-one Cube hosts. If you turn on **Redact personal information in exported
-chats** and remove approval from the redaction model, chat history export still
-sends every turn, with its prompt, answer, SQL, query titles and errors replaced
-by `[REDACTED]`. For what the Chat History API returns in this case, see [Read
-chats with redaction
-on](/admin/monitoring/chats-history#read-chats-with-redaction-on). Keeping the
-redaction model approved keeps the redaction working, and also lets agents use
-it.
+[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information),
+and every redaction model is one Cube hosts. If you turn on **Redact personal
+information in exported chats**, keep the redaction model approved. Without
+approval, Cube withholds the text of exported chats, Chat History API responses
+and automation run transcripts instead of redacting it: see **Approved models**
+in [Redact personal
+information](/admin/monitoring/monitoring-integrations#redact-personal-information).
+Approving the redaction model also lets agents use it.
 
 ### Set the list from the CLI or API
 
