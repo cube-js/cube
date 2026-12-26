@@ -4340,10 +4340,10 @@ out of memory. A query that needs more fails.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins and results. Queries that reach it continue on disk. A
-query fails if a step can't use the disk, if its result doesn't fit in the
-memory that running Iceberg queries leave free, or if it needs more disk space
-than
+aggregations, joins and results. Sorts and aggregations that reach it continue on
+disk. A query fails if a step that can't use the disk, such as a join, needs more
+memory than is left. It also fails if its result doesn't fit in the memory that running
+Iceberg queries leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 
