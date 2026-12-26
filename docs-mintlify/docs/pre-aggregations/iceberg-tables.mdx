@@ -261,10 +261,13 @@ gets slower instead of running the node out of memory. Some queries can still
 ### Tables of the built-in catalog are gone
 
 `SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
-built-in catalog. The files of the tables stay in storage. To get a table back:
+built-in catalog. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+created after the state it restores. In both cases, the files of the tables stay in
+storage. To get a table back:
 
 1. [Create the source](#connect-a-catalog) again with the same `warehouse`.
-2. Create the namespace, for example `CREATE SCHEMA lake.sales`.
+2. Create the namespace, for example
+   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
 3. Find the [directory of the table](#files-of-the-built-in-catalog) in storage. If
    several start with its name, compare the dates and the columns in their metadata
    files.
@@ -273,7 +276,7 @@ built-in catalog. The files of the tables stay in storage. To get a table back:
 
    ```sql
    CREATE TABLE lake.sales.orders
-   WITH (metadata_location = 's3://my-bucket/lake/sales/orders-<random id>/metadata/<file>.metadata.json')
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json')
    ```
 
 5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
@@ -305,7 +308,9 @@ behind, and a later insert can write another file with the same number.
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
-  the engine that manages the table. Cube Store sets it for the tables it creates.
+  the engine that manages the table. If you add the table to the built-in catalog, set
+  the property first, because other engines can't change the table there. Cube Store
+  sets it for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
 - The router runs the whole query. Workers don't take part, so adding workers
