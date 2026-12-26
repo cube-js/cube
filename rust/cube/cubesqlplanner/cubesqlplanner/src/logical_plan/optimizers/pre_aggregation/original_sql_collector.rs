@@ -15,11 +15,11 @@ impl OriginalSqlCollector {
     }
 
     /// An `originalSql` stored in Cube Store is read only when the whole query runs there:
-    /// every cube has one and `disable_external_pre_aggregations` is off
+    /// every cube has one and nothing else keeps the query in the data source
     pub fn collect(
         &mut self,
         plan: &Rc<RootQuery>,
-        disable_external_pre_aggregations: bool,
+        runs_in_data_source: bool,
     ) -> Result<HashMap<CubeId, String>, CubeError> {
         let cube_names = collect_cube_names_from_node(&plan)?;
         let mut found = Vec::new();
@@ -34,7 +34,7 @@ impl OriginalSqlCollector {
                 .find(|p| p.static_data().pre_aggregation_type == "originalSql");
             found.push((cube_name, pre_aggregation));
         }
-        let runs_in_cube_store = !disable_external_pre_aggregations
+        let runs_in_cube_store = !runs_in_data_source
             && found.iter().all(|(_, p)| {
                 p.as_ref()
                     .is_some_and(|p| p.static_data().external == Some(true))

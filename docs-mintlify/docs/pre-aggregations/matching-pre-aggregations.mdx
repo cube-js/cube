@@ -21,8 +21,9 @@ the first one that [matches](#matching-algorithm). It starts with the cube the
 query's joins start from, e.g., `orders` in a query on `orders` and `users` when
 `orders` joins `users`. Within a cube, it tries the rollups in the order the cube
 defines them. Cube doesn't look for the smallest matching rollup, so define
-smaller rollups first. A query that runs as several subqueries gets the first
-match for each subquery.
+smaller rollups first. When a query runs as several subqueries, Cube looks for a
+rollup for each subquery (see [Matching multi-fact and multi-stage
+queries](#matching-multi-fact-and-multi-stage-queries)).
 
 A query on a [view][ref-views] uses the members of the cubes the view includes,
 so rollups defined in those cubes serve view queries too. You don't define
@@ -286,11 +287,13 @@ view][ref-multi-fact-views] runs one per fact cube, and a query with
 rollup to each subquery on its own, so one query can be served by several
 rollups.
 
-If any subquery has no matching rollup, the whole query runs against the data
-source. A common cause is a rollup keyed on its own cube's time dimension while
-the query groups by another cube's, such as a shared `dates` cube: the two are
-equal by the join condition, but matching considers only the members a rollup
-stores. Key every rollup on the time dimension your queries group by.
+The rollups that serve one query are either all in Cube Store or all in the data
+source (see [`external`][ref-external]). If neither has a matching rollup for
+every subquery, the whole query runs against the data source. A common cause is
+a rollup keyed on its own cube's time dimension while the query groups by another
+cube's, such as a shared `dates` cube: the two are equal by the join condition,
+but matching considers only the members a rollup stores. Key every rollup on the
+time dimension your queries group by.
 
 ### Matching rolling-window measures
 
@@ -306,7 +309,9 @@ periods. So the rollup's granularity must divide each of these evenly:
   month-to-date and year-to-date measures, while a `quarter` rollup serves only
   year-to-date ones.
   A `week` rollup can't serve either, because weeks straddle month and year
-  boundaries.
+  boundaries. If `sql` defines the period, such as a retail month, a `day` rollup
+  serves the measure by day, and a `month` rollup serves it by that month. Store
+  the rollup in the data source (see [Limitations](#limitations)).
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
 only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
@@ -531,14 +536,15 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   such a query fails with *No pre-aggregation partitions were built yet*. Add
   the time zone to
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
-- **A multi-fact or multi-stage query misses all rollups.** One of its
-  subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
+- **A multi-fact or multi-stage query misses all rollups.** Neither Cube Store
+  nor the data source has a matching rollup for every one of its subqueries (see
+  [above](#matching-multi-fact-and-multi-stage-queries)).
 
 ## Limitations
 
-- The refresh worker builds a rollup only when the rollup can serve its own
-  measures at its own granularity. It skips any other rollup without an error,
-  so the rollup never gets partitions, not even for the measures it could serve.
+- The refresh worker builds a rollup only when the rollup's granularity lets it
+  serve its own measures. It skips any other rollup without an error, so the
+  rollup never gets partitions, not even for the measures it could serve.
   This happens to a rollup with a rolling-window measure whose window unit or
   `to_date` period its granularity doesn't divide, e.g., a `week` rollup with a
   month-to-date measure. Store such a rollup at a granularity that divides the
@@ -546,6 +552,12 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
+- A rollup in Cube Store doesn't serve a `to_date` measure over a period that the
+  query's time dimension defines with `sql`, such as a retail month in a [calendar
+  cube][ref-calendar-cubes]. Cube reads the start of each period from that time
+  dimension's cube, in the data source. Store such a rollup in the data source
+  with [`external: false`][ref-external]. In Cube Store, the rollup is still built
+  and serves its other measures.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
@@ -554,6 +566,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-schema-joins-rel]: /reference/data-modeling/joins#relationship
 [ref-custom-granularity]: /reference/data-modeling/dimensions#granularities
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-external]: /reference/data-modeling/pre-aggregations#external
 [ref-non-strict-date-range-match]: /reference/data-modeling/pre-aggregations#allow_non_strict_date_range_match
 [ref-time-dimensions-format]: /reference/core-data-apis/rest-api/query-format#time-dimensions-format
 [ref-filter-operators]: /reference/core-data-apis/rest-api/query-format#filters-operators

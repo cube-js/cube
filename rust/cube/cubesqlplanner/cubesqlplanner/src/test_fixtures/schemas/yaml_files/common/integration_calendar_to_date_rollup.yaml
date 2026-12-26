@@ -1,0 +1,76 @@
+# A to_date measure over a `sql` month of a calendar cube, with the same `day`
+# rollup in each external type.
+cubes:
+  - name: ctd_calendar
+    calendar: true
+    sql: "SELECT * FROM ctd_days"
+
+    dimensions:
+      - name: date_val
+        sql: "{CUBE}.date_val"
+        type: time
+        primary_key: true
+
+        granularities:
+          - name: month
+            sql: "{CUBE}.retail_month_begin"
+
+    pre_aggregations:
+      - name: calendar_external
+        type: originalSql
+        external: true
+
+  - name: ctd_orders
+    sql: "SELECT * FROM ctd_orders"
+
+    joins:
+      - name: ctd_calendar
+        sql: "{CUBE}.created_at = {ctd_calendar.date_val}"
+        relationship: many_to_one
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+    measures:
+      - name: total
+        type: sum
+        sql: amount
+
+      - name: total_month_to_date
+        type: sum
+        sql: amount
+        rolling_window:
+          type: to_date
+          granularity: month
+
+      # The calendar leaves `year` to the default calendar.
+      - name: total_year_to_date
+        type: sum
+        sql: amount
+        rolling_window:
+          type: to_date
+          granularity: year
+
+    pre_aggregations:
+      - name: by_day_external
+        type: rollup
+        external: true
+        measures:
+          - total
+          - total_month_to_date
+          - total_year_to_date
+        time_dimension: ctd_calendar.date_val
+        granularity: day
+
+      - name: by_day_source
+        type: rollup
+        external: false
+        measures:
+          - total
+          - total_month_to_date
+          - total_year_to_date
+        time_dimension: ctd_calendar.date_val
+        granularity: day

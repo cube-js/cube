@@ -73,9 +73,10 @@ enum SubqueryMatch {
     // A subquery matched no candidate, so no subset of the candidates covers it
     // either.
     UnmatchedSubquery,
-    // Every subquery matched, but the matches span both external types, so no one
-    // query can read them all.
-    ExternalTypesSplit,
+    // Every subquery matched, but the matches span both external types, or external
+    // ones are joined to a calendar in the source database. No one query can read
+    // them all.
+    UnreadableTogether,
 }
 
 // What a matched pre-aggregation is read for: the measures the query consumes
@@ -368,7 +369,7 @@ impl PreAggregationOptimizer {
         match self.match_subqueries(root, compiled_pre_aggregations)? {
             SubqueryMatch::Matched(rewritten) => return Ok(Some(rewritten)),
             SubqueryMatch::UnmatchedSubquery => return Ok(None),
-            SubqueryMatch::ExternalTypesSplit => {}
+            SubqueryMatch::UnreadableTogether => {}
         }
 
         // Retrying within a single external type trades per-subquery precision for
@@ -390,10 +391,11 @@ impl PreAggregationOptimizer {
                 .collect();
             let outcome = self.match_subqueries(root, &candidates)?;
             // These candidates share one external type, and that is the same
-            // value a usage built from them reports, so the pass cannot split.
+            // value a usage built from them reports, so only a calendar can split
+            // the pass, and only the external one.
             debug_assert!(
-                !matches!(outcome, SubqueryMatch::ExternalTypesSplit),
-                "a pass over one external type reported a split"
+                external || !matches!(outcome, SubqueryMatch::UnreadableTogether),
+                "a pass over the source database matched rollups no one query can read"
             );
             if let SubqueryMatch::Matched(rewritten) = outcome {
                 return Ok(Some(rewritten));
@@ -519,7 +521,7 @@ impl PreAggregationOptimizer {
             collect_subquery_refs(&rewritten.as_plan_node(), &mut needed);
             kept_subqueries_rev.push(rewritten);
         }
-        let kept_subqueries = kept_subqueries_rev.into_iter().rev().collect();
+        let kept_subqueries: Vec<_> = kept_subqueries_rev.into_iter().rev().collect();
 
         if has_unrewritten_leaf {
             // Rollback usages added during failed attempt
@@ -533,10 +535,17 @@ impl PreAggregationOptimizer {
         let new_usages = &self.usages[saved_usages_len..];
         if !new_usages.is_empty() {
             let first_external = new_usages[0].external();
-            if new_usages.iter().any(|u| u.external() != first_external) {
+            if new_usages.iter().any(|u| u.external() != first_external)
+                || (first_external
+                    && Self::reads_calendar(&kept_subqueries)
+                    && !self
+                        .query_tools
+                        .request_options()
+                        .matches_pre_aggregation_to_build())
+            {
                 self.usages.truncate(saved_usages_len);
                 self.usage_counter = saved_counter;
-                return Ok(SubqueryMatch::ExternalTypesSplit);
+                return Ok(SubqueryMatch::UnreadableTogether);
             }
         }
 
@@ -546,6 +555,17 @@ impl PreAggregationOptimizer {
                 .query(query.clone())
                 .build(),
         )))
+    }
+
+    // A time series bounded by a calendar's own periods reads them from the
+    // calendar cube, not from a rollup.
+    fn reads_calendar(subqueries: &[Rc<Subquery>]) -> bool {
+        subqueries.iter().any(|subquery| {
+            matches!(
+                &subquery.body,
+                SubqueryBody::MultiStageTimeSeries(series) if series.calendar_source().is_some()
+            )
+        })
     }
 
     fn make_pre_aggregation_source(
