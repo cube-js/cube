@@ -508,8 +508,9 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
     let test = |service: Arc<dyn SqlService>| async move {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
-        create_wide(&lake, 4).await;
-        let limit = 5 << 20;
+        create_wide(&lake, 8).await;
+        // More than the router gathers before it returns the first rows.
+        let limit = 20 << 20;
         let _first = breaking_proxy(PROXIES[0], "localhost:52472", limit).await;
         let _second = breaking_proxy(PROXIES[1], "localhost:52472", limit).await;
         // Starts before it loses the workers, so it can't run again.
@@ -642,6 +643,23 @@ async fn queries_run_without_kept_results_that_are_gone() {
                 }
                 assert_eq!(query(&service, sql).await, expected);
             }
+        }
+
+        // One task returns its rows while the file of another one is broken.
+        let sql = "SELECT id, count(*) FROM lake.db.orders GROUP BY id";
+        let sorted = async || {
+            let rows = query(&service, sql).await;
+            let mut rows = rows.iter().map(|r| format!("{:?}", r)).collect::<Vec<_>>();
+            rows.sort();
+            rows
+        };
+        let expected = sorted().await;
+        keep_stages(&service, sql).await;
+        for file in kept_files() {
+            let mut file = std::fs::File::options().write(true).open(file)?;
+            std::io::Write::write_all(&mut file, &[0; 64])?;
+            assert_eq!(sorted().await, expected);
+            keep_stages(&service, sql).await;
         }
         Ok(())
     };

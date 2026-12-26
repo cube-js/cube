@@ -269,13 +269,14 @@ row, for the router, in either case. If workers took part, the plan in that row 
 `DistributedExec`.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
-times. The workers that are still available take over that part, or the router runs the
-query itself if none is. The repeated query can reuse the finished parts whose results
-Cube Store [kept](#reuse-results-between-queries) instead of running them again. An insert
-that runs again still adds its rows once.
+times. The workers that are still available take over that part. If none is available, or
+if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
+the router runs the query itself. A repeat on workers can reuse the finished parts whose
+results Cube Store [kept](#reuse-results-between-queries). An insert that runs again still
+adds its rows once.
 
-The query fails if it loses a worker during the second repeat, or after it began to
-return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
+The query fails if it loses a worker during the second repeat, or after workers returned
+more than 16 MiB of its result. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
 
 ## Reuse results between queries
@@ -294,9 +295,10 @@ in the same way. Cube Store can divide them differently after you add or remove 
 or when it picks other workers for a query that doesn't need all of them. It then runs
 the affected parts again.
 
-A stage that uses `now()` runs again in every query, and so does each stage that reads
-from it, because the value of `now()` is different every time. To reuse their results,
-filter by a fixed timestamp instead.
+A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
+neither can a stage that reads from it, because that value is different in each query. To
+reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
+stays the same for a day.
 
 Cube Store does this on its own. To limit how much it keeps, set these variables to the
 same values on the router and every worker:

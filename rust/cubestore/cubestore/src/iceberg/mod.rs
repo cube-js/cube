@@ -100,6 +100,8 @@ const DEFAULT_SCHEMA: &str = "inline";
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
+/// Rows of workers to gather before anyone sees them, because until then a query can run again.
+const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
@@ -1001,7 +1003,9 @@ fn query_error(error: DataFusionError) -> CubeError {
 /// A query whose first rows are there.
 struct StartedQuery {
     context: Arc<TaskContext>,
-    first: Option<RecordBatch>,
+    first: Vec<RecordBatch>,
+    /// Memory of the first batches.
+    held: MemoryReservation,
     batches: SendableRecordBatchStream,
 }
 
@@ -1010,16 +1014,28 @@ impl StartedQuery {
         plan: Arc<dyn ExecutionPlan>,
         context: Arc<TaskContext>,
     ) -> datafusion::error::Result<Self> {
-        let mut batches = execute_stream(plan, context.clone())?;
-        let first = loop {
-            match batches.next().await.transpose()? {
-                Some(batch) if batch.num_rows() == 0 => {}
-                first => break first,
-            }
+        let limit = if plan.is::<DistributedExec>() {
+            GATHERED_SIZE
+        } else {
+            0
         };
+        let mut batches = execute_stream(plan, context.clone())?;
+        let held = MemoryConsumer::new("first rows of a result").register(context.memory_pool());
+        let mut first = Vec::new();
+        while let Some(batch) = batches.next().await.transpose()? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+            let is_held = held.try_grow(batch_size(&batch)).is_ok();
+            first.push(batch);
+            if !is_held || held.size() >= limit {
+                break;
+            }
+        }
         Ok(Self {
             context,
             first,
+            held,
             batches,
         })
     }
@@ -1110,7 +1126,9 @@ impl IcebergService for IcebergServiceImpl {
         let task = self.engine().await?.runtime.spawn(async move {
             let _admitted = admitted;
             let run = async {
-                let first = futures::stream::iter(started.first.map(Ok));
+                // Counted again below.
+                drop(started.held);
+                let first = futures::stream::iter(started.first.into_iter().map(Ok));
                 let mut batches = first.chain(started.batches);
                 while let Some(batch) = batches.next().await {
                     let batch = output.convert(&batch.map_err(query_error)?)?;
