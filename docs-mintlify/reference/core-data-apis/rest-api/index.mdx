@@ -298,6 +298,12 @@ of a [WebSocket](#websocket-transport) message. Cube rejects an HTTP request
 with an invalid request ID with the `400` status code. For a WebSocket message
 with an invalid request ID, Cube sends an error reply with `status` set to `400`.
 
+A request ID must be 1 to 128 characters long and may contain only letters,
+digits, and the characters `+ / = . _ : @ ~ -`. Requests with an invalid
+`x-request-id` are rejected with a `400` status code. If `x-request-id` is not
+provided, the [W3C `traceparent`](https://www.w3.org/TR/trace-context/) header
+is used as the request ID, subject to the same rules.
+
 ## Cache control
 
 Set the `cache` parameter of [`/v1/load`][ref-ref-load] or
