@@ -32,6 +32,8 @@ struct State {
     keep_tables: bool,
     /// How long a commit waits before it starts.
     commit_delay: Duration,
+    /// How many commits have waited.
+    delayed_commits: usize,
     /// Tables dropped with a request to delete their files, which stay here.
     purged: Vec<TableKey>,
 }
@@ -124,11 +126,16 @@ impl CatalogServer {
         self.state.lock().unwrap().commit_delay = delay;
     }
 
+    pub fn delayed_commits(&self) -> usize {
+        self.state.lock().unwrap().delayed_commits
+    }
+
     /// Before the server takes a request, so that others go on in the meantime.
     async fn wait(&self, method: &Method, path: &str) {
         let is_commit = method == Method::POST && path.contains("/tables/");
         let delay = self.state.lock().unwrap().commit_delay;
         if is_commit && !delay.is_zero() {
+            self.state.lock().unwrap().delayed_commits += 1;
             tokio::time::sleep(delay).await;
         }
     }

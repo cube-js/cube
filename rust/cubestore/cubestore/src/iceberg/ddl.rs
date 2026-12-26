@@ -118,10 +118,14 @@ fn column_type(data_type: &DataType) -> Option<PrimitiveType> {
         | DataType::Integer(_)
         | DataType::Int32 => PrimitiveType::Int,
         DataType::BigInt(_) | DataType::Int64 => PrimitiveType::Long,
-        DataType::Float(_) | DataType::Real | DataType::Float32 => PrimitiveType::Float,
-        DataType::Double(_) | DataType::DoublePrecision | DataType::Float64 => {
-            PrimitiveType::Double
-        }
+        DataType::Real | DataType::Float4 | DataType::Float32 => PrimitiveType::Float,
+        // As in Postgres, the precision is in bits, and FLOAT on its own is a double.
+        DataType::Float(ExactNumberInfo::Precision(1..=24)) => PrimitiveType::Float,
+        DataType::Float(ExactNumberInfo::None | ExactNumberInfo::Precision(25..=53))
+        | DataType::Double(_)
+        | DataType::DoublePrecision
+        | DataType::Float8
+        | DataType::Float64 => PrimitiveType::Double,
         DataType::Decimal(info) | DataType::Numeric(info) => {
             let (precision, scale) = match info {
                 ExactNumberInfo::None => DEFAULT_DECIMAL,
@@ -382,8 +386,22 @@ mod tests {
             ]
         );
         assert!(fields[0].required && !fields[1].required);
+        for (name, expected) in [
+            ("real", "float"),
+            ("float4", "float"),
+            ("float(24)", "float"),
+            ("float", "double"),
+            ("float(25)", "double"),
+            ("float(53)", "double"),
+            ("float8", "double"),
+        ] {
+            let table = create(&format!("CREATE TABLE lake.db.t (a {})", name)).unwrap();
+            let field = &table.schema.as_struct().fields()[0];
+            assert_eq!(field.field_type.to_string(), expected, "{}", name);
+        }
         for (columns, error) in [
             ("a json", "Unsupported type"),
+            ("a float(54)", "Unsupported type"),
             ("a decimal(50, 2)", "Unsupported type"),
             ("a int primary key", "Unsupported option"),
         ] {

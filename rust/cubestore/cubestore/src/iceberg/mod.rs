@@ -51,6 +51,7 @@ use datafusion::physical_plan::{execute_stream, ExecutionPlan};
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use futures::StreamExt;
+use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use sqlparser::ast::{
@@ -415,6 +416,7 @@ impl IcebergServiceImpl {
             return Ok(DataFrame::empty());
         };
         let ident = table.identifier().clone();
+        let created = table.metadata_ref();
         let inserted = self
             .write_until(deadline, async {
                 let planned = insert_into_new_table(query, catalog.clone(), table)?;
@@ -424,10 +426,17 @@ impl IcebergServiceImpl {
         let Err(mut error) = inserted else {
             return inserted;
         };
-        // The table was made by this statement, so nothing else is lost with it.
-        let dropped = tokio::time::timeout(CLEANUP_TIMEOUT, catalog.drop_table(&ident)).await;
-        let drop_error = match dropped {
-            Ok(Ok(())) => return Err(error),
+        let dropped = drop_if_unused(catalog.as_ref(), &ident, &created);
+        let drop_error = match tokio::time::timeout(CLEANUP_TIMEOUT, dropped).await {
+            Ok(Ok(true)) => return Err(error),
+            Ok(Ok(false)) => {
+                error.message = format!(
+                    "{}. The iceberg table '{}' was kept, because it has rows or another statement created it. Check it before you repeat the statement.",
+                    error.message.trim_end_matches('.'),
+                    ident
+                );
+                return Err(error);
+            }
             Ok(Err(e)) => e.to_string(),
             Err(e) => e.to_string(),
         };
@@ -546,6 +555,25 @@ pub fn batch_size(batch: &RecordBatch) -> usize {
             size.unwrap_or_else(|_| column.get_array_memory_size())
         })
         .sum()
+}
+
+/// Drops the empty table that a failed statement created. Others can write to it or replace it
+/// while the statement runs, and then it stays and this returns false.
+async fn drop_if_unused(
+    catalog: &dyn Catalog,
+    ident: &TableIdent,
+    created: &TableMetadata,
+) -> iceberg::Result<bool> {
+    let table = match catalog.load_table(ident).await {
+        Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(true),
+        table => table?,
+    };
+    let metadata = table.metadata();
+    if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
+        return Ok(false);
+    }
+    catalog.drop_table(ident).await?;
+    Ok(true)
 }
 
 /// Plans to store the results of `query` in a table created for them.

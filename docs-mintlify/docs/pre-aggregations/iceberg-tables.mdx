@@ -141,8 +141,8 @@ PARTITION BY (country, month(created_at))
 
 Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
 `DECIMAL(precision, scale)` with a precision of up to 38, `VARCHAR`, `DATE`,
-`TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `DECIMAL` on its
-own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
+`TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
+same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
 
 `WITH` sets [table properties][link-properties]. Use `location` there to choose
 where the files of the table go. To partition by more than plain columns, use
@@ -204,10 +204,11 @@ gets slower instead of running the node out of memory. Some queries can still
   the files yourself before you repeat the statement. To know where they are, set
   `location` in the `WITH` of the statement.
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
-  attempt then says that the table already exists. Check the table before you drop
-  it. If it's empty, drop it and repeat the statement. If it has rows, keep it:
-  either the earlier attempt added its whole result, or another statement created
-  the table.
+  attempt then says that the table already exists. With `IF NOT EXISTS`, the next
+  attempt succeeds but adds no rows. Check the table before you drop it. If it's
+  empty, drop it and repeat the statement. If it has rows, keep it: either the
+  earlier attempt added its whole result, or another statement created the table or
+  added rows to it.
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
