@@ -22,6 +22,13 @@ export function hasGCSCredentials(credentials: any): boolean {
 }
 
 /**
+ * With an `external_account` config, the Google SDK looks up the project through
+ * the Cloud Resource Manager API and fails without access to it. Any ID skips the
+ * lookup and isn't sent to Google.
+ */
+const PLACEHOLDER_PROJECT_ID = 'cube';
+
+/**
  * Returns an array of signed GCS URLs of the unloaded csv files.
  */
 export async function extractFilesFromGCS(
@@ -32,7 +39,7 @@ export async function extractFilesFromGCS(
   const storage = new Storage(
     hasGCSCredentials(gcsConfig.credentials)
       ? { credentials: gcsConfig.credentials, projectId: gcsConfig.credentials.project_id }
-      : undefined
+      : { projectId: PLACEHOLDER_PROJECT_ID }
   );
 
   const bucket = storage.bucket(bucketName);

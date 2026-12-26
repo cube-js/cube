@@ -83,7 +83,7 @@
           "CUBEJS_DB_EXPORT_BUCKET_TYPE": "gcs",
           "CUBEJS_DB_EXPORT_BUCKET": "snowflake-drivers-tests-preaggs/testing_prefix/for_export_buckets",
           "CUBEJS_DB_EXPORT_INTEGRATION": "drivers_tests_preaggs_gcs",
-          "CUBEJS_DB_EXPORT_GCS_CREDENTIALS": "${DRIVERS_TESTS_CUBEJS_DB_EXPORT_GCS_CREDENTIALS}"
+          "GOOGLE_APPLICATION_CREDENTIALS": "/cube/conf/gcp-credentials.json"
         }
       }
     }
