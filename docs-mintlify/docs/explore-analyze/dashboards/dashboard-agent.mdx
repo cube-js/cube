@@ -195,8 +195,8 @@ The agent picks only values a viewer could pick by hand:
 - A time filter takes only its [allowed operators][ref-allowed-operators].
   When your request needs another one, such as `between` for a range, the agent
   leaves the filter as it is and tells you which operators it allows.
-- A field switcher takes only one of its
-  [**Alternatives**][ref-field-switcher].
+- A field switcher takes only a field it offers: one of its
+  [**Alternatives**][ref-field-switcher] or the field it replaces.
 - A parent control takes only one of its presets. The agent can add presets only
   to [your own](#your-own-presets) parent controls.
 
@@ -210,8 +210,7 @@ you can still ask it to set a required filter to another value.
 ### Cross-filters
 
 On a dashboard with [cross-filtering][ref-cross-filtering] on, the agent can set
-a chart's cross-filter, remove one, or remove them all. Removing one chart's
-cross-filter leaves the other cross-filters and the controls as they are.
+a chart's cross-filter, remove one, or remove them all.
 
 A cross-filter set from a chart in a [tab][ref-cross-filter-tabs] filters only
 that tab's charts, as one you set by hand does. A chart alone in its tab has no
@@ -285,7 +284,7 @@ access to the dashboard's [workbook][ref-workbooks]:
   its own controls, placed as [Duplicate][ref-duplicate-added-controls] places
   them.
 - **You can do neither.** The agent answers questions and changes your view of
-  the controls. It tells you it can't change the dashboard.
+  the controls.
 
 In the first two cases, the agent can also create reports in the workbook. If
 your role lets you [edit the data model][ref-roles], the agent can change the
@@ -320,8 +319,9 @@ for the keyboard shortcut and the limits on size and number.
 
 ## Limitations
 
-- The agent can't run Python analysis. Use the [Workbook
-  Agent][ref-workbook-agent] instead.
+- The agent can't run Python analysis. Ask for it in [Analytics
+  Chat][ref-analytics-chat] instead, or ask the [Workbook
+  Agent][ref-workbook-agent] if you can edit the workbook.
 - The agent can't send email, set up scheduled tasks, or search the web.
 - When the agent searches for existing reports, it finds only published ones.
 
@@ -349,6 +349,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-chat-history]: /docs/explore-analyze/analytics-chat#history
 [ref-attaching-files]: /docs/explore-analyze/analytics-chat#attaching-files
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
