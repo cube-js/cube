@@ -1097,6 +1097,35 @@ Object {
             "additionalProperties": false,
             "allOf": Array [
               Object {
+                "$ref": "#/definitions/dimension_local_time_type_time",
+              },
+              Object {
+                "if": Object {
+                  "not": Object {
+                    "not": Object {
+                      "properties": Object {
+                        "type": false,
+                      },
+                    },
+                    "properties": Object {
+                      "type": Object {
+                        "enum": Array [
+                          "time",
+                        ],
+                      },
+                    },
+                  },
+                },
+                "then": Object {
+                  "patternProperties": Object {
+                    "^localTime$": false,
+                  },
+                  "properties": Object {
+                    "local_time": false,
+                  },
+                },
+              },
+              Object {
                 "$ref": "#/definitions/dimension_format_type_time",
               },
               Object {
@@ -1253,6 +1282,14 @@ Object {
               "^key_reference$": Object {
                 "type": "string",
               },
+              "^localTime$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/dimension_local_time",
+                  },
+                ],
+                "deprecated": true,
+              },
               "^primaryKey$": Object {
                 "allOf": Array [
                   Object {
@@ -1325,6 +1362,9 @@ Object {
               },
               "links": Object {
                 "$ref": "#/definitions/dimension_links",
+              },
+              "local_time": Object {
+                "$ref": "#/definitions/dimension_local_time",
               },
               "mask": Object {
                 "$ref": "#/definitions/dimension_mask",
@@ -1411,6 +1451,35 @@ Object {
             "additionalProperties": false,
             "allOf": Array [
               Object {
+                "$ref": "#/definitions/dimension_local_time_type_time",
+              },
+              Object {
+                "if": Object {
+                  "not": Object {
+                    "not": Object {
+                      "properties": Object {
+                        "type": false,
+                      },
+                    },
+                    "properties": Object {
+                      "type": Object {
+                        "enum": Array [
+                          "time",
+                        ],
+                      },
+                    },
+                  },
+                },
+                "then": Object {
+                  "patternProperties": Object {
+                    "^localTime$": false,
+                  },
+                  "properties": Object {
+                    "local_time": false,
+                  },
+                },
+              },
+              Object {
                 "$ref": "#/definitions/dimension_format_type_time",
               },
               Object {
@@ -1566,6 +1635,14 @@ Object {
               },
               "^key_reference$": Object {
                 "type": "string",
+              },
+              "^localTime$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/dimension_local_time",
+                  },
+                ],
+                "deprecated": true,
               },
               "^multiStage$": Object {
                 "allOf": Array [
@@ -1642,6 +1719,9 @@ Object {
               "links": Object {
                 "$ref": "#/definitions/dimension_links",
               },
+              "local_time": Object {
+                "$ref": "#/definitions/dimension_local_time",
+              },
               "mask": Object {
                 "$ref": "#/definitions/dimension_mask",
               },
@@ -1705,6 +1785,35 @@ Object {
           Object {
             "additionalProperties": false,
             "allOf": Array [
+              Object {
+                "$ref": "#/definitions/dimension_local_time_type_time",
+              },
+              Object {
+                "if": Object {
+                  "not": Object {
+                    "not": Object {
+                      "properties": Object {
+                        "type": false,
+                      },
+                    },
+                    "properties": Object {
+                      "type": Object {
+                        "enum": Array [
+                          "time",
+                        ],
+                      },
+                    },
+                  },
+                },
+                "then": Object {
+                  "patternProperties": Object {
+                    "^localTime$": false,
+                  },
+                  "properties": Object {
+                    "local_time": false,
+                  },
+                },
+              },
               Object {
                 "$ref": "#/definitions/dimension_format_type_time",
               },
@@ -1861,6 +1970,14 @@ Object {
               },
               "^key_reference$": Object {
                 "type": "string",
+              },
+              "^localTime$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/dimension_local_time",
+                  },
+                ],
+                "deprecated": true,
               },
               "^primaryKey$": Object {
                 "allOf": Array [
@@ -1943,6 +2060,9 @@ Object {
               },
               "links": Object {
                 "$ref": "#/definitions/dimension_links",
+              },
+              "local_time": Object {
+                "$ref": "#/definitions/dimension_local_time",
               },
               "longitude": Object {
                 "additionalProperties": false,
@@ -2031,6 +2151,35 @@ Object {
           Object {
             "additionalProperties": false,
             "allOf": Array [
+              Object {
+                "$ref": "#/definitions/dimension_local_time_type_time",
+              },
+              Object {
+                "if": Object {
+                  "not": Object {
+                    "not": Object {
+                      "properties": Object {
+                        "type": false,
+                      },
+                    },
+                    "properties": Object {
+                      "type": Object {
+                        "enum": Array [
+                          "time",
+                        ],
+                      },
+                    },
+                  },
+                },
+                "then": Object {
+                  "patternProperties": Object {
+                    "^localTime$": false,
+                  },
+                  "properties": Object {
+                    "local_time": false,
+                  },
+                },
+              },
               Object {
                 "$ref": "#/definitions/dimension_format_type_time",
               },
@@ -2209,6 +2358,14 @@ Object {
               },
               "^key_reference$": Object {
                 "type": "string",
+              },
+              "^localTime$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/dimension_local_time",
+                  },
+                ],
+                "deprecated": true,
               },
               "^multiStage$": Object {
                 "allOf": Array [
@@ -2424,6 +2581,9 @@ Object {
               "links": Object {
                 "$ref": "#/definitions/dimension_links",
               },
+              "local_time": Object {
+                "$ref": "#/definitions/dimension_local_time",
+              },
               "mask": Object {
                 "$ref": "#/definitions/dimension_mask",
               },
@@ -2522,6 +2682,35 @@ Object {
           Object {
             "additionalProperties": false,
             "allOf": Array [
+              Object {
+                "$ref": "#/definitions/dimension_local_time_type_time",
+              },
+              Object {
+                "if": Object {
+                  "not": Object {
+                    "not": Object {
+                      "properties": Object {
+                        "type": false,
+                      },
+                    },
+                    "properties": Object {
+                      "type": Object {
+                        "enum": Array [
+                          "time",
+                        ],
+                      },
+                    },
+                  },
+                },
+                "then": Object {
+                  "patternProperties": Object {
+                    "^localTime$": false,
+                  },
+                  "properties": Object {
+                    "local_time": false,
+                  },
+                },
+              },
               Object {
                 "$ref": "#/definitions/dimension_format_type_time",
               },
@@ -2679,6 +2868,14 @@ Object {
               "^key_reference$": Object {
                 "type": "string",
               },
+              "^localTime$": Object {
+                "allOf": Array [
+                  Object {
+                    "$ref": "#/definitions/dimension_local_time",
+                  },
+                ],
+                "deprecated": true,
+              },
               "^primaryKey$": Object {
                 "allOf": Array [
                   Object {
@@ -2741,6 +2938,9 @@ Object {
               },
               "links": Object {
                 "$ref": "#/definitions/dimension_links",
+              },
+              "local_time": Object {
+                "$ref": "#/definitions/dimension_local_time",
               },
               "mask": Object {
                 "$ref": "#/definitions/dimension_mask",
@@ -3245,6 +3445,42 @@ Object {
         "type": "object",
       },
       "type": "array",
+    },
+    "dimension_local_time": Object {
+      "description": "Whether the column holds wall-clock local time, which Cube reads as is instead of converting it to the query time zone. See https://docs.cube.dev/reference/data-modeling/dimensions#local_time",
+    },
+    "dimension_local_time_type_time": Object {
+      "if": Object {
+        "not": Object {
+          "properties": Object {
+            "type": false,
+          },
+        },
+        "properties": Object {
+          "type": Object {
+            "enum": Array [
+              "time",
+            ],
+          },
+        },
+      },
+      "then": Object {
+        "patternProperties": Object {
+          "^localTime$": Object {
+            "allOf": Array [
+              Object {
+                "type": "boolean",
+              },
+            ],
+            "deprecated": true,
+          },
+        },
+        "properties": Object {
+          "local_time": Object {
+            "type": "boolean",
+          },
+        },
+      },
     },
     "dimension_mask": Object {
       "anyOf": Array [

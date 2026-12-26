@@ -34,6 +34,8 @@ pub struct MockDimensionDefinition {
     primary_key: Option<bool>,
     #[builder(default)]
     field_type: Option<String>,
+    #[builder(default)]
+    local_time: Option<bool>,
 
     #[builder(default, setter(strip_option(fallback = sql_opt)))]
     sql: Option<String>,
@@ -69,6 +71,7 @@ impl_static_data!(
     values,
     primary_key,
     field_type,
+    local_time,
     included,
     shared,
     dimension_remap

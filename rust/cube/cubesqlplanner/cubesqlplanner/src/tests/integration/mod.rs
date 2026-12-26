@@ -15,6 +15,7 @@ mod filtered_measures;
 mod filters_segments;
 mod join_aliases;
 mod joins;
+mod local_time;
 mod member_expressions;
 mod modifiers;
 mod multi_fact;

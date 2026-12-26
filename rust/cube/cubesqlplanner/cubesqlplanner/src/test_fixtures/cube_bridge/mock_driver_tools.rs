@@ -183,6 +183,11 @@ impl DriverTools for MockDriverTools {
         Ok(format!("{}::timestamp", field))
     }
 
+    // Matches the mock's `in_db_time_zone` under UTC, which renders no zone designator.
+    fn format_timestamp(&self, date: String) -> Result<String, CubeError> {
+        Ok(date)
+    }
+
     fn in_db_time_zone(&self, date: String) -> Result<String, CubeError> {
         if self.timezone == "UTC" {
             return Ok(date);

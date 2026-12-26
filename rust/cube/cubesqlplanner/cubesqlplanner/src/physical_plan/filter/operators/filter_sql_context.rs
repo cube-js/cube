@@ -26,6 +26,7 @@ pub struct FilterSqlContext<'a> {
     pub plan_templates: &'a PlanSqlTemplates,
     pub use_db_time_zone: bool,
     pub use_raw_values: bool,
+    member_is_local_time: bool,
 }
 
 impl<'a> FilterSqlContext<'a> {
@@ -42,7 +43,15 @@ impl<'a> FilterSqlContext<'a> {
             plan_templates,
             use_db_time_zone,
             use_raw_values,
+            member_is_local_time: false,
         }
+    }
+
+    /// Marks the member as holding local time: it is compared as stored, never
+    /// converted into the query's timezone.
+    pub fn with_member_local_time(mut self, member_is_local_time: bool) -> Self {
+        self.member_is_local_time = member_is_local_time;
+        self
     }
 
     /// The member's SQL as a single operand: safe to place next to an operator
@@ -176,6 +185,12 @@ impl<'a> FilterSqlContext<'a> {
             return Ok(value.to_string());
         }
         if QueryDateTimeHelper::is_partition_range(value) {
+            // The orchestrator binds partition bounds in UTC, while a local-time
+            // column holds the query timezone's wall clock.
+            if self.member_is_local_time {
+                let bound = self.allocate_timestamp_param(value)?;
+                return self.plan_templates.convert_tz(bound);
+            }
             return allocate(value);
         }
         let precision = self.plan_templates.timestamp_precision()?;
@@ -194,12 +209,17 @@ impl<'a> FilterSqlContext<'a> {
     fn apply_db_time_zone(&self, value: String) -> Result<String, CubeError> {
         if self.use_db_time_zone {
             self.plan_templates.in_db_time_zone(value)
+        } else if self.member_is_local_time {
+            self.plan_templates.format_timestamp(value)
         } else {
             Ok(value)
         }
     }
 
     pub fn convert_tz(&self, field: &str) -> Result<String, CubeError> {
+        if self.member_is_local_time {
+            return Ok(field.to_string());
+        }
         self.plan_templates.convert_tz(field.to_string())
     }
 
