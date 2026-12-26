@@ -1330,10 +1330,9 @@ export class RefreshScheduler {
       preAggregations.forEach(preAggregation => {
         preAggregation.partitionsWithDependencies.forEach(pd => {
           pd.partitions = pd.partitions.filter(inDateRange);
-          // A build needs every dependency: a partition in the range is built whole, also from dates outside of it
-          if (dryRun) {
-            pd.dependencies = pd.dependencies.filter(inDateRange);
-          }
+          // A partition in the range is built whole, so it needs its `original_sql` from dates outside of it too.
+          // The legacy planner can also list the requested rollup here, before the rollup of its sub-query.
+          pd.dependencies = pd.dependencies.filter(d => inDateRange(d) || (!dryRun && d.type === 'originalSql'));
         });
         preAggregation.partitions = preAggregation.partitionsWithDependencies.flatMap(pd => pd.partitions);
       });

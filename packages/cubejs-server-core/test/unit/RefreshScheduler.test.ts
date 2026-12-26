@@ -155,6 +155,68 @@ cubes:
   ]),
 };
 
+const repositoryWithSubQueryRollups: SchemaFileRepository = {
+  localPath: () => __dirname,
+  dataSchemaFiles: () => Promise.resolve([
+    { fileName: 'main.yml', content: `
+cubes:
+  - name: Foo
+    sql_table: foo
+    joins:
+      - name: Bar
+        relationship: one_to_many
+        sql: "{Foo}.id = {Bar}.foo_id"
+    measures:
+      - name: count
+        type: count
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: time
+        sql: timestamp
+        type: time
+      - name: total
+        sql: "{Bar.total}"
+        type: number
+        sub_query: true
+    pre_aggregations:
+      - name: by_total
+        measures:
+          - count
+        dimensions:
+          - total
+        time_dimension: time
+        granularity: day
+        partition_granularity: day
+  - name: Bar
+    sql_table: bar
+    measures:
+      - name: total
+        sql: amount
+        type: sum
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: time
+        sql: timestamp
+        type: time
+    pre_aggregations:
+      - name: per_foo
+        measures:
+          - total
+        dimensions:
+          - Foo.id
+        time_dimension: time
+        granularity: day
+        partition_granularity: day
+` },
+  ]),
+};
+
 const repositoryWithRollupJoin: SchemaFileRepository = {
   localPath: () => __dirname,
   dataSchemaFiles: () => Promise.resolve([
@@ -2582,6 +2644,47 @@ cubes:
 
       expectBuiltFromEverySourcePartition(mockDriver);
     });
+  });
+
+  test('A job with a date range builds no other partition of a rollup with a sub-query dimension', async () => {
+    process.env.CUBEJS_EXTERNAL_DEFAULT = 'false';
+    process.env.CUBEJS_SCHEDULED_REFRESH_DEFAULT = 'true';
+    const planner = process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+    // Only the legacy planner lists the rollup of the sub-query too, after the requested one
+    process.env.CUBEJS_TESSERACT_SQL_PLANNER = 'false';
+
+    try {
+      const { refreshScheduler, mockDriver } = setupScheduler({ repository: repositoryWithSubQueryRollups, skipAssertSecurityContext: true });
+      const built = () => mockDriver.tables.map(t => t.match(/^stb_pre_aggregations\.foo_by_total(\d+)_/)?.[1]).filter(Boolean);
+
+      for (let i = 0; i < 100 && !built().length; i++) {
+        try {
+          await refreshScheduler.postBuildJobs(
+            { authInfo: {}, securityContext: {}, requestId: 'sub-query' },
+            {
+              timezones: ['UTC'],
+              preAggregations: [{ id: 'Foo.by_total' }],
+              throwErrors: true,
+              dateRange: ['2020-12-29T00:00:00.000', '2020-12-29T23:59:59.999'],
+            }
+          );
+        } catch (e: any) {
+          // A job doesn't wait for the pre-aggregations it depends on
+          if (!/^Continue wait$|Pre-aggregation table is not found/.test(e.error)) {
+            throw e;
+          }
+        }
+        await pausePromise(50);
+      }
+
+      expect(built()).toEqual(['20201229']);
+    } finally {
+      if (planner === undefined) {
+        delete process.env.CUBEJS_TESSERACT_SQL_PLANNER;
+      } else {
+        process.env.CUBEJS_TESSERACT_SQL_PLANNER = planner;
+      }
+    }
   });
 
   test('Iterator waits before advance', async () => {
