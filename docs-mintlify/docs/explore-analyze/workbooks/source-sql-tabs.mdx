@@ -159,7 +159,8 @@ the deployment's **Settings → Configuration**.
 With **Enable DDL operations in SQL** on, everyone with the **Query data
 sources with SQL** permission, and the agent working for them, can change and
 drop tables in your data sources, as far as the data source credentials allow. In Cube Store, they can
-drop the tables of built pre-aggregations and run the
+drop the tables of built pre-aggregations, and add rows to and drop
+[Iceberg tables](/docs/pre-aggregations/iceberg-tables) in your data lake. They can also run the
 [cache and queue][ref-cubestore-cache-queue] and
 [store maintenance and recovery][ref-cubestore-maintenance] commands, such as
 `SYS METASTORE TRUNCATE`, which can't be undone.

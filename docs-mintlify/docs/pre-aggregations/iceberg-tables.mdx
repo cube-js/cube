@@ -160,6 +160,11 @@ CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
 SELECT country, sum(amount) AS revenue FROM lake.sales.orders GROUP BY country
 ```
 
+Other queries can find the new table before its rows are there. If the statement
+fails, Cube Store drops the table again. When the statement says that the table
+already exists after an earlier attempt, that attempt couldn't clean up: drop the
+table and repeat the statement.
+
 Other queries see all rows of an insert at once, or none if it fails. Inserts and
 `CREATE TABLE ... AS` stop after
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. When
@@ -190,7 +195,9 @@ gets slower instead of running the node out of memory. Some queries can still
 
 - You can add rows, but not update, delete or merge them.
 - Files that a failed insert wrote stay in storage. Remove them with the orphan
-  file cleanup of another engine, such as Spark.
+  file cleanup of another engine, such as Spark. After a failed
+  `CREATE TABLE ... AS` there is no table to run it on, so delete the files in the
+  location of the table yourself.
 - A query can't use Cube Store tables and Iceberg tables together.
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.

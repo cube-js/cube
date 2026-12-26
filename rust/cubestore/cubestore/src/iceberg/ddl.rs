@@ -46,7 +46,12 @@ pub fn table_creation(
         .map(|expr| partition_spec(expr, &schema))
         .transpose()?;
     let mut properties = table_properties(&statement.table_options)?;
-    let location = properties.remove(LOCATION_OPTION);
+    // An option of the statement and not a table property, whose names are case-sensitive.
+    let location_key = properties
+        .keys()
+        .find(|k| k.eq_ignore_ascii_case(LOCATION_OPTION))
+        .cloned();
+    let location = location_key.and_then(|k| properties.remove(&k));
     if partition_spec.is_some() {
         // Otherwise a write keeps a file open for every partition it meets, all in memory.
         // Sorting by partition first can spill to disk.
@@ -426,7 +431,18 @@ mod tests {
         let both = "CREATE TABLE lake.db.t (id int) WITH (a = 'b') TBLPROPERTIES (c = 'd')";
         create(both).unwrap_err();
         let properties = create("CREATE TABLE lake.db.t (id int) TBLPROPERTIES (c = 'd')");
-        assert_eq!(properties.unwrap().properties["c"], "d");
+        let properties = properties.unwrap().properties;
+        assert_eq!(properties["c"], "d");
+        let fanout = TableProperties::PROPERTY_DATAFUSION_WRITE_FANOUT_ENABLED;
+        assert!(!properties.contains_key(fanout));
+        let sql = format!(
+            "CREATE TABLE lake.db.t (id int) WITH (LOCATION = 's3://b/u', \"{}\" = true) PARTITION BY (id)",
+            fanout
+        );
+        let table = create(&sql).unwrap();
+        assert_eq!(table.properties[fanout], "true");
+        assert_eq!(table.location.as_deref(), Some("s3://b/u"));
+        assert_eq!(table.properties.len(), 1);
 
         let table = create(
             "CREATE TABLE lake.db.t (id bigint, city text, at timestamp) WITH (location = 's3://b/t', \"write.parquet.compression-codec\" = 'zstd') PARTITION BY (city, day(at), bucket(16, id), truncate(2, city))",
@@ -435,6 +451,7 @@ mod tests {
         assert_eq!(table.location.as_deref(), Some("s3://b/t"));
         assert_eq!(table.properties["write.parquet.compression-codec"], "zstd");
         assert!(!table.properties.contains_key("location"));
+        assert_eq!(table.properties[fanout], "false");
         let spec = table.partition_spec.unwrap();
         let fields = spec.fields().iter();
         assert_eq!(
