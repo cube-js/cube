@@ -41,13 +41,8 @@ impl ToDateRollingWindowOp {
     }
 }
 
-/// `CalendarToDate` filter operation: a "since the start of <period>" window
-/// over a single date range, where the period's boundaries are rows of a
-/// calendar. The range has no granularity, so there are no points to walk: the
-/// window runs from the start of the period the range opens in to its end.
-///
-/// `period_series` supplies that start. It gives the calendar's last period a
-/// nominal length; a range past that finds its period in `day_series`.
+/// `period_series` supplies the start of the window. It gives the calendar's last
+/// period a nominal length; a range past that finds its period in `day_series`.
 #[derive(Clone, Debug)]
 pub struct CalendarToDateOp {
     pub(crate) to: String,

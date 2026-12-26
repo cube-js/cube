@@ -363,10 +363,9 @@ impl<'a> RollingWindowStagePlanner<'a> {
     }
 
     /// Adjust date range filters for rolling window when there's no granularity.
-    /// Without granularity there's no time_series subquery, so the InDateRange filter
+    /// Without granularity no time_series walks the range, so the InDateRange filter
     /// is rewritten into the rolling-window bounds (anchored by the window offset)
-    /// applied directly to the base measure. Only a `to_date` period whose
-    /// boundaries are rows of a calendar plans a series, to read its start from.
+    /// applied directly to the base measure.
     fn replace_date_range_for_rolling_window(
         &self,
         rolling_window: &RollingWindow,

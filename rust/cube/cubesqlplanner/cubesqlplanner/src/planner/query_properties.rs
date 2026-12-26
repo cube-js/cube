@@ -849,10 +849,7 @@ impl QueryProperties {
         )
     }
 
-    /// Rewrites one top-level `InDateRange` filter into a window from the start
-    /// of the calendar `period` the range opens in, read off a series of the
-    /// periods, else of the days. The filter carries
-    /// `[from, to, period, period_series, day_series]`.
+    /// The new filter's values are `[from, to, period, period_series, day_series]`.
     pub fn replace_calendar_to_date_filter(
         &mut self,
         filter: &Rc<BaseFilter>,
