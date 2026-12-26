@@ -3112,6 +3112,15 @@ class ApiGateway {
 
       const resultHash = result ? this.subscriptionResultHash(result) : undefined;
       const state = await subscriptionState();
+
+      // The query is still running, so the client keeps the result it has. Without the hash, the next result would be
+      // sent even if it is the same. `Continue wait` isn't sent, as a client that shows progress on it would wait for
+      // a result that may never come.
+      if (state?.resultHash && error?.message.error === 'Continue wait') {
+        await subscribe({ resultHash: state.resultHash });
+        return;
+      }
+
       if (result && (!state || state.resultHash !== resultHash)) {
         // We prepare the full final JSON result on the native side
         await res(result.message, result.opts);

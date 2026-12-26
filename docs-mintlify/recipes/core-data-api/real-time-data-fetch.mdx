@@ -18,8 +18,8 @@ the user reloading the page.
 
 By default, a subscription returns new data only when the query's cache is
 invalidated, and the cube's [`refresh_key`][ref-refresh-key] decides when that
-happens. Set it to a check that changes when new rows arrive, and set `every` to how often
-Cube runs the check:
+happens. Set it to a check that changes when new rows arrive, and set `every` to
+how often Cube runs the check:
 
 <CodeGroup>
 
@@ -194,9 +194,9 @@ While the query fails, your callback gets the error on every run.
 By default, the query goes through the regular cache, so an update can lag a
 data change by the refresh key's `every` plus the subscription interval. To skip
 the in-memory cache on every run, pass [`cache: 'no-cache'`][ref-load-options] in
-the options of `subscribe()`. Each run then queries your database, unless a
-pre-aggregation serves the query. If the subscribed queries take longer than the
-interval to run, Cube skips the next run until they finish.
+the options of `subscribe()` or `useCubeQuery`. Each run then queries your
+database, unless a pre-aggregation serves the query. If the subscribed queries
+take longer than the interval to run, Cube skips the next run until they finish.
 
 [ref-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-pre-aggregations]: /docs/pre-aggregations
