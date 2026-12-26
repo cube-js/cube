@@ -351,7 +351,8 @@ models a 4-5-4 retail calendar in full.
 [Rolling windows][ref-rolling-window] of type `to_date` follow the overrides, too. By
 `fiscal_calendar.date`, a measure with a `to_date` window over `month` accumulates
 from the first day of the fiscal month. See `count_month_to_date` in the [custom
-calendar recipe][ref-recipe-to-date].
+calendar recipe][ref-recipe-to-date]. Windows over a granularity defined with `sql`
+on a fact cube have a [limitation](#limitations).
 
 ### Pre-aggregations for overridden granularities
 
@@ -522,6 +523,10 @@ references a name the calendar doesn't define fails with `Time shift with name
 - Granularities defined with `sql`, such as the fiscal `month` above, don't carry
   over to a [shared view dimension][ref-view-shared]: a query that groups it by
   `month` gets Gregorian months, with no error.
+- A `to_date` rolling window returns no row for a period without facts, such as a day
+  with no orders, when its `granularity` is defined with `sql` on the fact cube's own
+  time dimension, e.g., `orders.created_at`. Define the granularity on a calendar cube
+  and group by its date instead.
 
 
 [ref-time-shift]: /docs/data-modeling/measures#time-shift
