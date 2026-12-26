@@ -2,6 +2,7 @@
 //! only new files.
 
 use crate::config::jittered;
+use async_trait::async_trait;
 use futures::{StreamExt, TryStreamExt};
 use iceberg::expr::Predicate;
 use iceberg::metadata_columns::RESERVED_FIELD_ID_DELETE_FILE_PATH;
@@ -82,7 +83,7 @@ impl From<Error> for CommitError {
     }
 }
 
-type Result<T> = std::result::Result<T, CommitError>;
+pub type Result<T> = std::result::Result<T, CommitError>;
 
 fn conflict<T>(reason: impl Into<String>) -> Result<T> {
     Err(CommitError::Conflict(reason.into()))
@@ -152,7 +153,6 @@ impl TableChange {
 
     /// Gives added data files the sequence number of the snapshot whose rows they have. Equality
     /// deletes that others commit in the meantime apply to them then.
-    #[allow(dead_code)] // For compaction, which keeps the age of the rows.
     pub fn with_data_sequence_number(mut self, sequence_number: i64) -> Self {
         self.data_sequence_number = Some(sequence_number);
         self
@@ -195,97 +195,31 @@ impl TableChange {
                 "Rows of encrypted tables can't be changed",
             )));
         }
-        let retries = Retries::new(self.base.metadata())?;
-        let mut writer = SnapshotWriter::new(&self.base);
-        let mut rewritten = RewrittenManifests::default();
-        let mut attempt = 0;
-        loop {
-            // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
-            let table = catalog.load_table(self.base.identifier()).await;
-            let committed = match table {
-                Ok(table) if writer.is_committed(&table) => return Ok(table),
-                Ok(table) => {
-                    let commit = self.try_commit(catalog, &table, &mut writer, &mut rewritten);
-                    commit.await
-                }
-                Err(e) => Err(e.into()),
-            };
-            let error = match committed {
-                Ok((table, kept)) => {
-                    writer.discard_except(&table, &kept).await;
-                    return Ok(table);
-                }
-                Err(CommitError::Unknown(e)) => {
-                    return match catalog.load_table(self.base.identifier()).await {
-                        Ok(table) if writer.is_committed(&table) => Ok(table),
-                        _ => Err(CommitError::Unknown(e)),
-                    }
-                }
-                Err(e) => e,
-            };
-            let is_retryable = matches!(&error, CommitError::Failed(e) if e.retryable());
-            if is_retryable {
-                if let Some(delay) = retries.delay(attempt) {
-                    attempt += 1;
-                    tokio::time::sleep(delay).await;
-                    continue;
-                }
-            }
-            if writer.is_sent {
-                // A conflict can come from a repeated request after the first one was committed.
-                match catalog.load_table(self.base.identifier()).await {
-                    Ok(table) if writer.is_committed(&table) => return Ok(table),
-                    Ok(_) => {}
-                    Err(e) => return Err(CommitError::Unknown(e)),
-                }
-            }
-            writer.discard_except(&self.base, &HashSet::new()).await;
-            return match error {
-                CommitError::Failed(e) if e.kind() == ErrorKind::CatalogCommitConflicts => {
-                    conflict("too many other commits")
-                }
-                e => Err(e),
-            };
-        }
+        let base = self.base.clone();
+        let change = RowChange {
+            change: self,
+            rewritten: RewrittenManifests::default(),
+        };
+        commit(catalog, &base, change).await
     }
 
-    async fn try_commit(
+    async fn apply(
         &self,
-        catalog: &dyn Catalog,
         table: &Table,
         writer: &mut SnapshotWriter,
         rewritten: &mut RewrittenManifests,
-    ) -> Result<(Table, HashSet<String>)> {
+    ) -> Result<NewSnapshot> {
         let manifests = current_manifests(table).await?;
         self.check(table, &manifests).await?;
         let (mut manifests, removed) = self
             .remove_files(table, manifests, writer, rewritten)
             .await?;
         manifests.extend(self.added_manifests(table, writer, rewritten).await?);
-
-        let kept = manifests
-            .iter()
-            .map(|m| m.manifest_path.clone())
-            .collect::<HashSet<_>>();
-        let summary = self.summary(table.metadata(), &removed)?;
-        let update = writer
-            .write_snapshot(table, self.operation.clone(), summary, manifests)
-            .await?;
-        let commit = TableCommit::builder()
-            .ident(table.identifier().clone())
-            .updates(update.updates)
-            .requirements(update.requirements)
-            .build();
-        writer.is_sent = true;
-        let committed = catalog.update_table(commit).await.map_err(|e| {
-            if e.retryable() || e.kind() == ErrorKind::CatalogCommitConflicts {
-                CommitError::Failed(e)
-            } else {
-                CommitError::Unknown(e)
-            }
-        })?;
-        let kept = kept.into_iter().chain([update.manifest_list]).collect();
-        Ok((committed, kept))
+        Ok(NewSnapshot {
+            operation: self.operation.clone(),
+            changes: self.summary(table.metadata(), &removed)?,
+            manifests,
+        })
     }
 
     /// Finds changes of others since the base that this one would undo or miss.
@@ -552,6 +486,120 @@ impl TableChange {
         }
         Ok(summary.build())
     }
+}
+
+/// The manifests that a new snapshot has, and what its summary tells about the change.
+pub struct NewSnapshot {
+    pub operation: Operation,
+    pub changes: HashMap<String, String>,
+    pub manifests: Vec<ManifestFile>,
+}
+
+/// Makes a new snapshot from the table as it is at each attempt to commit.
+#[async_trait]
+pub trait SnapshotChange: Send {
+    async fn apply(&mut self, table: &Table, writer: &mut SnapshotWriter) -> Result<NewSnapshot>;
+}
+
+struct RowChange {
+    change: TableChange,
+    rewritten: RewrittenManifests,
+}
+
+#[async_trait]
+impl SnapshotChange for RowChange {
+    async fn apply(&mut self, table: &Table, writer: &mut SnapshotWriter) -> Result<NewSnapshot> {
+        self.change.apply(table, writer, &mut self.rewritten).await
+    }
+}
+
+/// Commits a change to the main branch, again if others commit at the same time. Files that were
+/// written for it and aren't needed are deleted.
+pub async fn commit(
+    catalog: &dyn Catalog,
+    base: &Table,
+    mut change: impl SnapshotChange,
+) -> Result<Table> {
+    let retries = Retries::new(base.metadata())?;
+    let mut writer = SnapshotWriter::new(base);
+    let mut attempt = 0;
+    loop {
+        // The answer to an earlier attempt may be lost, or be wrong after a retry on the way.
+        let committed = match catalog.load_table(base.identifier()).await {
+            Ok(table) if writer.is_committed(&table) => return Ok(table),
+            Ok(table) => try_commit(catalog, &table, &mut change, &mut writer).await,
+            Err(e) => Err(e.into()),
+        };
+        let error = match committed {
+            Ok((table, kept)) => {
+                writer.discard_except(&table, &kept).await;
+                return Ok(table);
+            }
+            Err(CommitError::Unknown(e)) => {
+                return match catalog.load_table(base.identifier()).await {
+                    Ok(table) if writer.is_committed(&table) => Ok(table),
+                    _ => Err(CommitError::Unknown(e)),
+                }
+            }
+            Err(e) => e,
+        };
+        let is_retryable = matches!(&error, CommitError::Failed(e) if e.retryable());
+        if is_retryable {
+            if let Some(delay) = retries.delay(attempt) {
+                attempt += 1;
+                tokio::time::sleep(delay).await;
+                continue;
+            }
+        }
+        if writer.is_sent {
+            // A conflict can come from a repeated request after the first one was committed.
+            match catalog.load_table(base.identifier()).await {
+                Ok(table) if writer.is_committed(&table) => return Ok(table),
+                Ok(_) => {}
+                Err(e) => return Err(CommitError::Unknown(e)),
+            }
+        }
+        writer.discard_except(base, &HashSet::new()).await;
+        return match error {
+            CommitError::Failed(e) if e.kind() == ErrorKind::CatalogCommitConflicts => {
+                conflict("too many other commits")
+            }
+            e => Err(e),
+        };
+    }
+}
+
+async fn try_commit(
+    catalog: &dyn Catalog,
+    table: &Table,
+    change: &mut impl SnapshotChange,
+    writer: &mut SnapshotWriter,
+) -> Result<(Table, HashSet<String>)> {
+    let NewSnapshot {
+        operation,
+        changes,
+        manifests,
+    } = change.apply(table, writer).await?;
+    let paths = manifests.iter().map(|m| m.manifest_path.clone());
+    let mut kept = paths.collect::<HashSet<_>>();
+    let update = writer
+        .write_snapshot(table, operation, changes, manifests)
+        .await?;
+    kept.insert(update.manifest_list);
+    let commit = TableCommit::builder()
+        .ident(table.identifier().clone())
+        .updates(update.updates)
+        .requirements(update.requirements)
+        .build();
+    writer.is_sent = true;
+    let committed = catalog.update_table(commit).await.map_err(|e| {
+        if e.retryable() || e.kind() == ErrorKind::CatalogCommitConflicts {
+            CommitError::Failed(e)
+        } else {
+            CommitError::Unknown(e)
+        }
+    })?;
+    Ok((committed, kept))
 }
 
 /// What one commit wrote for the manifests of the table, by their paths. The files that others

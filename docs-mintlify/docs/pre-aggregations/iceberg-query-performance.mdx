@@ -12,8 +12,9 @@ to activate them for your account.
 </Warning>
 
 Use this page to make queries over Iceberg tables faster: let workers share them, reuse
-their results and speed up their joins. You can also set how much memory, disk and time
-queries and writes can use.
+their results and speed up their joins. If a table has many small files,
+[merge them](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files) first. You can
+also set how much memory, disk and time queries and writes can use.
 
 To connect a catalog, or to query, create, fill and change tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -212,7 +213,7 @@ same limit applies to queries over pre-aggregations.
 
 Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert, a change of
 rows, a `CREATE TABLE ... AS`, or a statement that
-[deletes old files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
+[merges or deletes files](/docs/pre-aggregations/iceberg-table-maintenance) needs more than 10 minutes,
 the default. The same limit applies to jobs such as imports and compactions. Before you repeat an
 [insert](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows) or a
 [change of rows](/docs/pre-aggregations/iceberg-tables#when-others-write-to-the-table) that timed

@@ -462,6 +462,16 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
             "iceberg_changes_after_repartitioning",
             iceberg_changes_after_repartitioning,
         ),
+        t("iceberg_optimize", iceberg_optimize),
+        t("iceberg_optimize_manifests", iceberg_optimize_manifests),
+        t(
+            "iceberg_optimize_deleted_rows",
+            iceberg_optimize_deleted_rows,
+        ),
+        t(
+            "iceberg_optimize_changed_table",
+            iceberg_optimize_changed_table,
+        ),
     ];
 
     let test_list = if prefix == "migration" {
@@ -533,6 +543,10 @@ lazy_static::lazy_static! {
         "iceberg_table_without_catalog",
         "iceberg_shared_files",
         "iceberg_shared_files_without_new_rows",
+        "iceberg_optimize",
+        "iceberg_optimize_manifests",
+        "iceberg_optimize_deleted_rows",
+        "iceberg_optimize_changed_table",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",

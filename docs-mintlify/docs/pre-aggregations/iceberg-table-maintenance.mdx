@@ -1,6 +1,6 @@
 ---
 title: Maintain Iceberg tables in Cube Store
-description: Delete old snapshots and unused files of Iceberg tables, find the files of a table, and get lost tables of the built-in catalog back.
+description: Merge small files of Iceberg tables, delete old snapshots and unused files, find the files of a table, and get lost tables of the built-in catalog back.
 ---
 
 <Warning>
@@ -11,7 +11,7 @@ to activate them for your account.
 
 </Warning>
 
-Use this page to look after the files of Iceberg tables: delete those that a table no longer
+Use this page to look after the files of Iceberg tables: merge small ones, delete those that a table no longer
 needs, find where a table has them, and get back tables that the built-in catalog lost.
 
 To connect a catalog, or to query, create and fill tables, start with
@@ -21,12 +21,45 @@ Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
 page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
-Amazon S3 Tables deletes old snapshots and unused files itself, so don't run
-`expire_snapshots` or `remove_orphan_files` on its tables.
+Amazon S3 Tables merges small files, and deletes old snapshots and unused files itself. You can't
+run `expire_snapshots` or `remove_orphan_files` on its tables.
 
 `expire_snapshots` and `remove_orphan_files` list the files of a table and delete some of them.
 The credentials that Cube Store uses for these files have to allow both. On S3, that takes
 `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files of the table.
+
+## Merge small files
+
+Every insert adds at least one data file, and `UPDATE`, `DELETE` and `MERGE` add delete files
+that queries have to read too. Many small files make queries slow. Merge them after many
+small writes:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize;
+```
+
+The statement merges data files that are smaller than 100 MB with others of their partition.
+New files get the size in the table property `write.target-file-size-bytes`, 512 MB by
+default. It also rewrites data files that have deleted rows without these rows, whatever
+their size, and removes the delete files. To merge only smaller files, set a limit:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize(file_size_threshold => '10MB');
+```
+
+Queries and writes can go on meanwhile. The statement commits its work in steps, so if it
+fails or runs out of time, the table keeps the files merged so far. Run it again to go on.
+
+Tables also have manifests, files that list their data files. Every write adds one, and
+planning a query takes longer with many of them. Merge small manifests after many writes, or
+after `optimize`:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
+```
+
+The old files stay in storage until you [delete the snapshots](#delete-old-snapshots) that
+have them, so both statements need more storage at first.
 
 ## Delete old snapshots
 
@@ -34,8 +67,8 @@ Every insert and every change of rows adds a snapshot, and storage keeps the fil
 delete them. Expire old snapshots regularly to keep the metadata of the table small. The
 statement also deletes the files that only these snapshots used. Inserts only add data files,
 so on a table that only gets inserts, these are metadata files. If data files or
-delete files were replaced or removed, for example because another engine compacted the table,
-expiring the old snapshots frees their storage too.
+delete files were replaced or removed, for example because you merged small files or another
+engine compacted the table, expiring the old snapshots frees their storage too.
 
 You can't undo the statement, and queries that read an older version than it keeps can fail
 while it runs. If two catalogs have the table, read
@@ -223,6 +256,11 @@ catalog, see [Limitations](#limitations).
 
 ## Limitations
 
+- `optimize` and `optimize_manifests` don't work on tables with format version 3 and on
+  encrypted tables.
+- `optimize` merges only Parquet files.
+- Files that were written before the partitioning of the table changed get the partitioning
+  that it has now, if `optimize` merges them.
 - `expire_snapshots` and `remove_orphan_files` can't run on these tables:
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).
@@ -231,7 +269,7 @@ catalog, see [Limitations](#limitations).
     another engine, such as Spark. If the table is in the built-in catalog,
     [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
-- Both statements stop without deleting files if they can't read a metadata file that may need
+- These two statements stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
   for metadata files in the `metadata` directory, `remove_orphan_files` in the whole location of

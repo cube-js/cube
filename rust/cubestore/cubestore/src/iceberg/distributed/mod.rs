@@ -301,7 +301,7 @@ fn desired_tasks(
 ) -> Option<Result<DesiredTaskCountEventResponse>> {
     let (_, splits) = iceberg_scan(event.plan.as_ref())?;
     let tasks = splits.total_size() as f64 / task_size.max(1) as f64;
-    let tasks = tasks.min(splits.len() as f64);
+    let tasks = tasks.min(splits.max_workers() as f64);
     Some(Ok(DesiredTaskCountEventResponse::soft(tasks)))
 }
 

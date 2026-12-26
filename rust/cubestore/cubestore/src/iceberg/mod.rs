@@ -1352,6 +1352,7 @@ impl StartedQuery {
 
 /// Data files of an insert that no snapshot has yet.
 struct WrittenFiles {
+    files: Vec<RecordBatch>,
     context: Arc<TaskContext>,
     commit: Arc<dyn ExecutionPlan>,
 }
@@ -1383,10 +1384,11 @@ impl WrittenFiles {
             write
         };
         let files = collect(write, context.clone()).await?;
-        let files = MemorySourceConfig::try_new_exec(&[files], schema, None)?;
+        let input = MemorySourceConfig::try_new_exec(&[files.clone()], schema, None)?;
         Ok(Self {
+            files,
             context,
-            commit: with_new_children_if_necessary(commit, vec![files])?,
+            commit: with_new_children_if_necessary(commit, vec![input])?,
         })
     }
 
@@ -1579,15 +1581,29 @@ impl IcebergService for IcebergServiceImpl {
             let (catalog, ident) = self.open_table_name(table).await?;
             let engine = self.engine().await?;
             let maintenance = Maintenance {
-                catalog,
-                ident,
+                catalog: catalog.clone(),
+                ident: ident.clone(),
                 storage: engine.storage.clone(),
                 runtime: iceberg::Runtime::new(engine.runtime.get()?),
             };
-            let task = engine
-                .runtime
-                .spawn(async move { maintenance.run(procedure).await })?;
-            let metrics = task.await?.map_err(maintenance_error)?;
+            let metrics = match procedure {
+                Procedure::Optimize(options) => self.optimize(catalog, ident, options).await?,
+                Procedure::OptimizeManifests => {
+                    let run = async move { maintenance.optimize_manifests().await };
+                    let result = engine.runtime.spawn(run)?.await?;
+                    result.map_err(|e| CubeError::user(e.to_string()))?
+                }
+                Procedure::ExpireSnapshots(options) => {
+                    let run = async move { maintenance.expire_snapshots(options).await };
+                    let result = engine.runtime.spawn(run)?.await?;
+                    result.map_err(maintenance_error)?
+                }
+                Procedure::RemoveOrphanFiles(options) => {
+                    let run = async move { maintenance.remove_orphan_files(options).await };
+                    let result = engine.runtime.spawn(run)?.await?;
+                    result.map_err(maintenance_error)?
+                }
+            };
             Ok(metrics_to_dataframe(metrics))
         })
         .await

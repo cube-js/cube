@@ -18,7 +18,8 @@ Cube Store first, and to store results in a catalog where those engines can read
 them.
 
 If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
-[Speed up Iceberg queries in Cube Store][ref-performance].
+[Speed up Iceberg queries in Cube Store][ref-performance]. To merge small files or delete old ones, see
+[Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Connect a catalog
 
@@ -427,16 +428,18 @@ Cube Store never rewrites a data file to change some of its rows. It adds a dele
 lists the old rows, or a deletion vector in tables of format version 3, and writes the new
 versions of the rows to new data files. This makes changes fast, also in large files, but
 queries have to read the delete files too. If queries get slower after many changes to a table,
-compact it with another engine, such as Spark. S3 Tables compacts its tables itself. Other
-engines can't compact tables of the built-in catalog. Instead, [copy the table](#copy-a-table).
+[merge its files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). S3 Tables
+does this itself. Cube Store can't merge the files of tables with format version 3. Compact such a
+table with another engine, such as Spark. Other engines can't compact tables of the built-in
+catalog, so [copy the table](#copy-a-table) there.
 
 Cube Store ignores the table properties `write.delete.mode`, `write.update.mode` and
 `write.merge.mode`.
 
 ### Copy a table
 
-Copy a table of the built-in catalog to get rid of its delete files, to change its properties,
-or, if it has format version 1, to get a table whose rows you can change:
+Copy a table of the built-in catalog to change its properties, to get a table whose rows you can
+change if it has format version 1, or to get rid of its delete files if it has format version 3:
 
 1. Stop all writes to the table, inserts included. The copy lacks rows that are written after
    it starts.
