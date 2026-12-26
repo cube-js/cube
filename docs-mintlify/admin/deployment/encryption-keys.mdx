@@ -1,6 +1,6 @@
 ---
 title: Encryption keys
-description: Encrypt a deployment's pre-aggregation data in Cube Store with keys you provide, then rotate or drop them.
+description: Encrypt a deployment's pre-aggregation data in Cube Store with keys you provide, then rotate or delete them.
 ---
 
 Cube Store keeps pre-aggregation data in Parquet files in object storage, which
@@ -35,7 +35,9 @@ after you add it.
 - The Large or a larger
   [Cube Store Worker size](/admin/account-billing/pricing#cube-store-worker-tiers).
   To switch from Standard, change **Cube Store Worker Size** in the
-  deployment's **Settings → Configuration**.
+  deployment's **Settings → Configuration**. Keep the Large or a larger size
+  for as long as you use keys: on Standard, Cube Store builds new partitions
+  unencrypted and can't read the encrypted ones.
 
   <Frame>
     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12ab45c3-bdfd-4010-8be5-0d26e2362173/-/format/auto/-/quality/smart/cube-store-worker-size-light.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
@@ -44,20 +46,27 @@ after you add it.
 
 ## How Cube Store uses the keys
 
-- **Once a deployment has a key, Cube Store treats its data as encrypted.** It
-  stops reading pre-aggregation partitions that were built without a key, and
-  queries that need them fail until they're rebuilt.
-- **New partitions use the most recently added key.** When the refresh worker
-  builds or rebuilds a partition under the pre-aggregation's
-  [refresh strategy][ref-pre-aggs-refresh-strategy], or you
-  [build it manually][ref-pre-aggs-build-manually], Cube Store encrypts it with
-  that key.
+- **Once a deployment has a key, Cube Store reads only encrypted
+  pre-aggregation partitions.** Partitions that were built without a key need a
+  rebuild.
+- **New partitions use the most recently added key.** Cube Store encrypts a
+  partition with that key each time it's built, whether the pre-aggregation's
+  [refresh strategy][ref-pre-aggs-refresh-strategy] starts the build or you
+  [start it manually][ref-pre-aggs-build-manually].
 - **A partition keeps its key until it's rebuilt.** Cube Store decrypts it
-  with any key you haven't dropped.
+  with any key you haven't deleted.
 
 Changes to the keys take a few minutes to take effect.
 
 ## Add a key
+
+<Warning>
+
+After you add the first key, queries that need existing partitions fail until
+you rebuild those partitions. Add it when you have time to
+[rebuild all of them](#rebuild-partitions).
+
+</Warning>
 
 Generate a key: 32 random bytes, encoded in [standard Base64][link-base64]. For
 example, with OpenSSL:
@@ -66,29 +75,22 @@ example, with OpenSSL:
 openssl rand -base64 32
 ```
 
-Keep a copy of the key in your key management system.
-
-<Warning>
-
-After you add the first key, wait a few minutes for it to take effect, then
-[rebuild all partitions](#rebuild-partitions). Until then, queries that need
-existing partitions fail.
-
-</Warning>
-
-Then add the key:
+Keep a copy of the key in your key management system, then add the key:
 
 1. Click **Create encryption key**.
 2. Enter a **Name** that is unique in this deployment, and paste the key into
    **Value**.
 3. Click **Create**.
 
-<Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/create-encryption-key-light.png" alt="Create encryption key dialog with the Name and Value fields" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/encryption-keys/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
-</Frame>
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/93294631-abac-4f36-8cfd-b10518b6b3c1/-/format/auto/-/quality/smart/create-encryption-key-light.png" alt="Create encryption key dialog with the Name and Value fields" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0fb88b74-0241-4ff2-81dc-b3bfaf56ae11/-/format/auto/-/quality/smart/create-encryption-key-dark.png" alt="Create encryption key dialog with the Name and Value fields" />
+   </Frame>
 
-Each key you add or drop is recorded in [Audit Log][ref-audit-log], without
+4. Wait a few minutes for the key to take effect, then
+   [rebuild all partitions](#rebuild-partitions).
+
+Each key you add or delete is recorded in [Audit Log][ref-audit-log], without
 its value.
 
 ## Rebuild partitions
@@ -109,9 +111,10 @@ pre-aggregations for several security contexts or time zones, click
 
 ## Rotate a key
 
-To rotate a key, [add a new key](#add-a-key), wait a few minutes for it to take
-effect, then [rebuild the partitions](#rebuild-partitions) so Cube Store
-encrypts them with it. Keep the old key until no partition uses it.
+To rotate a key, [add a new key](#add-a-key) and rebuild all partitions, so
+Cube Store encrypts them with the new key. Then
+[check that no partition uses the old key](#check-which-key-a-partition-uses),
+and [delete it](#drop-a-key).
 
 ### Check which key a partition uses
 
@@ -135,20 +138,28 @@ FROM system.tables
 WHERE extension LIKE '%"key_id":"8"%';
 ```
 
-No rows means that no partition uses the key, and you can drop it.
+No rows means that no partition uses the key, and you can delete it. After you
+rebuild a partition, Cube keeps the version it replaced for one day by default
+(see [`CUBEJS_TOUCH_PRE_AGG_TIMEOUT`][ref-env-touch-timeout]), and the query
+lists it until then. If you still see rows, run the query again after that.
 
-## Drop a key
+## Delete a key {#drop-a-key}
 
-Before you drop a key, [check](#check-which-key-a-partition-uses) that no
-partition uses it. Then click the delete button in the key's row.
+Before you delete a key you rotated out,
+[check that no partition uses it](#check-which-key-a-partition-uses). Then
+click the delete button in the key's row.
 
 <Warning>
 
 Cube deletes the key at once, without asking you to confirm, and keeps no copy.
-Queries that need partitions encrypted with it fail until those partitions are
-rebuilt.
+Queries that need partitions encrypted with it fail. To fix them,
+[rebuild those partitions](#rebuild-partitions).
 
 </Warning>
+
+To stop using encryption, delete all keys, wait a few minutes, then
+[rebuild all partitions](#rebuild-partitions). Cube Store builds them without a
+key. Until then, queries that need the encrypted partitions fail.
 
 ## Troubleshooting
 
@@ -158,15 +169,15 @@ rebuilt.
 Invalid Parquet file in encrypted mode.  File (or at least the Parquet footer) is not encrypted
 ```
 
-The query needs a partition that was built before the deployment had a key.
+The query needs a partition that was built before the deployment had a key, or
+while its Cube Store Worker size was Standard.
 [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
 
 ### Create fails with "The value must be 32 bytes in size and encoded in Base64"
 
 The key isn't 32 bytes, or isn't in canonical standard Base64: for example, it
-uses the URL-safe alphabet (`-` and `_`), lacks the trailing `=`, or contains
-line breaks. Generate it again with `openssl rand -base64 32` and paste the
-output as is.
+uses the URL-safe alphabet (`-` and `_`) or lacks the trailing `=`. Generate it
+again with `openssl rand -base64 32` and paste the output as is.
 
 ### Queries fail with "Parquet file has an encrypted footer"
 
@@ -174,14 +185,33 @@ output as is.
 Parquet file has an encrypted footer but decryption properties were not provided
 ```
 
-You dropped all keys, but the query needs a partition that was encrypted with
-one. [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+The query needs a partition that was encrypted with a key, but Cube Store no
+longer gets any keys. What to do depends on the cause:
 
+- **You deleted all keys.**
+  [Rebuild the pre-aggregation's partitions](#rebuild-partitions).
+- **You switched the Cube Store Worker size to Standard.** To keep the data
+  encrypted, switch back to Large or a larger size, then
+  [rebuild](#rebuild-partitions) the partitions that were built on Standard:
+  they [have no key](#check-which-key-a-partition-uses). To stay on Standard,
+  rebuild the encrypted partitions, which leaves them unencrypted.
+
+### Queries fail with "Parquet file is encrypted with an unknown or out-of-rotation key"
+
+```text
+Parquet file is encrypted with an unknown or out-of-rotation key
+```
+
+You deleted a key while a partition still used it, and the deployment has other
+keys. [Rebuild the pre-aggregation's partitions](#rebuild-partitions). Before
+you delete the next key,
+[check that no partition uses it](#check-which-key-a-partition-uses).
 
 [link-base64]: https://datatracker.ietf.org/doc/html/rfc4648#section-4
 [ref-pre-aggs-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-pre-aggs-build-manually]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-env-touch-timeout]: /reference/configuration/environment-variables#cubejs_touch_pre_agg_timeout
 [ref-dedicated]: /admin/deployment/deployment-types#dedicated
 [ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
