@@ -217,6 +217,15 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
         assert!(!before.contains("Distinct=Inexact(1000)"), "{}", before);
         assert!(after.contains("Min=Inexact(Int64(-1))"), "{}", after);
         assert!(after.contains("Distinct=Inexact(1000)"), "{}", after);
+        let table = lake.table("visits").await;
+        let latest = table.metadata().current_snapshot().unwrap();
+        let version = format!(
+            "lake.db.visits FOR VERSION AS OF {}",
+            latest.parent_snapshot_id().unwrap()
+        );
+        let earlier = plan(service, &scan.replace("lake.db.visits", &version)).await;
+        assert!(earlier.contains("Min=Inexact(Int64(0))"), "{}", earlier);
+        assert!(!earlier.contains("Min=Inexact(Int64(-1))"), "{}", earlier);
         // Only joins need them, so other queries don't wait for them.
         let plan = plan(service, "SELECT v.id, v.name FROM lake.db.visits v").await;
         assert!(!plan.contains("Min="), "{}", plan);
@@ -847,6 +856,34 @@ pub async fn iceberg_metadata_tables(service: Box<dyn SqlClient>) -> TestResult 
     assert_eq!(query(service, &sql).await, vec![old, new]);
     let sql = "SELECT data['id']['min'], data['id']['max'] FROM lake.db.\"numbers$partitions\"";
     assert_eq!(query(service, sql).await, rows(&[(7, 5_000_000_000)]));
+
+    let date = Type::Primitive(PrimitiveType::Date);
+    lake.create_table("days", vec![("day", date)], None).await;
+    lake.append("days", vec![Arc::new(Date32Array::from(vec![19000]))])
+        .await;
+    let timestamp = Type::Primitive(PrimitiveType::Timestamp);
+    lake.change_columns("days", vec![(1, "day", timestamp)])
+        .await;
+    let later = TimestampMicrosecondArray::from(vec![19001 * 86_400_000_000 + 1_000_000]);
+    lake.append("days", vec![Arc::new(later)]).await;
+    let sql = "SELECT CAST(data['day']['min'] AS VARCHAR), CAST(data['day']['max'] AS VARCHAR) FROM lake.db.\"days$partitions\"";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("2022-01-08T00:00:00", "2022-01-09T00:00:01")])
+    );
+
+    // A version keeps the partitions by a column that was dropped after it.
+    let table = lake.table("events").await;
+    let latest = table.metadata().current_snapshot().unwrap();
+    let first = latest.parent_snapshot_id().unwrap();
+    lake.change_columns("events", vec![(2, "kind", string())])
+        .await;
+    let sql = "SELECT \"partition\" FROM lake.db.\"events$partitions\" ORDER BY 1";
+    let now = r#"{"kind_start":null}"#;
+    assert_eq!(query(service, sql).await.len(), 2);
+    assert!(query(service, sql).await.contains(&rows(&[now]).remove(0)));
+    let sql = format!("SELECT \"partition\"['id_part'] FROM lake.db.\"events$partitions\" FOR VERSION AS OF {first}");
+    assert_eq!(query(service, &sql).await, rows(&[7]));
     Ok(())
 }
 

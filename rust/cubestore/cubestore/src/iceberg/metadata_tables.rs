@@ -402,15 +402,22 @@ impl TypedField {
 
     /// Files keep values in the type that the column had when they were written.
     fn value(&self, value: &PrimitiveLiteral) -> Option<ScalarValue> {
-        to_scalar(value, &self.from)?.cast_to(&self.to).ok()
+        let from = match (value, &self.from) {
+            // Days, from when the column was a date.
+            (PrimitiveLiteral::Int(_), PrimitiveType::Timestamp | PrimitiveType::TimestampNs) => {
+                &PrimitiveType::Date
+            }
+            (_, from) => from,
+        };
+        to_scalar(value, from)?.cast_to(&self.to).ok()
     }
 }
 
 impl Layout {
     fn try_new(metadata: &TableMetadata, schema: &IcebergSchema) -> Result<Self> {
-        // Has the columns of old specs too, unless they were dropped.
+        // Has the columns of old specs too, unless `schema` lacks them.
         let partition = metadata
-            .unified_partition_type(metadata.current_schema())
+            .unified_partition_type(schema)
             .map_err(to_datafusion_error)?;
         let fields = |fields: &[NestedFieldRef]| {
             let fields = fields.iter().filter_map(TypedField::of);

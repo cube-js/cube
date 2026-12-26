@@ -127,15 +127,17 @@ A query reads the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If the query
-reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
-[workers share the query][ref-workers], add up the `files` of all parts of the scan. The sum counts a large file once for every worker that reads a part of
-it, so it can be higher than the number of files:
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
 SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
+
+If the query reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
+[workers share the query][ref-workers], add up the `files` of all parts of the scan. The
+sum can be higher than the number of files, because it counts a large file once for every
+worker that reads a part of it.
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
@@ -212,11 +214,16 @@ removed the file, and `0` if it only listed the file again.
 
 In `$partitions`, the `data` column has the range of values of each column, except nested
 columns and columns that the table is partitioned by without a function such as `month`.
-The values of partition columns are in `partition`, which a table without partitions doesn't
-have. `record_count` and the ranges don't take delete files into account. The ranges come
-from the statistics of the data files. They can be wider than the actual values, because
-some engines shorten long strings there. `min` and `max` are `null` if a data file has no
-statistics for the column.
+
+`record_count` and the ranges don't take delete files into account. The ranges come from
+the statistics of the data files. They can be wider than the actual values, because some
+engines shorten long strings there. `min` and `max` are `null` if the data files have
+only `NULL` values in the column, or if one of them has no range for it in its
+statistics.
+
+The `partition` column has the values that the table is partitioned by. For a function,
+that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
+`672` is January 2026. A table without partitions doesn't have this column.
 
 To find partitions with many small files, which make queries slower, compare the number of
 files with their average size:

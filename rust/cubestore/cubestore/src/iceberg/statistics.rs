@@ -588,5 +588,10 @@ mod tests {
             distinct_counts(&metadata, metadata.current_snapshot().unwrap()),
             expected
         );
+        // An earlier version knows nothing of later ones.
+        assert_eq!(
+            distinct_counts(&metadata, metadata.snapshot_by_id(1).unwrap()),
+            HashMap::from([(1, 10), (2, 20)])
+        );
     }
 }
