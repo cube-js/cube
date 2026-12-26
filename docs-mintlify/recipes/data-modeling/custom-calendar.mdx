@@ -292,7 +292,8 @@ monthly queries by the calendar's `date`. This rollup serves them, but only by
 includes `count_prior_year`, because a rollup serves a calendar time shift only if it
 has the time-shift measure itself (see [matching time-shift
 measures][ref-matching-time-shift]). Add a separate rollup for each retail period and
-each alias you query by:
+each alias you query by. Leave `count_month_to_date` out of these rollups (see the
+[limitations of matching multi-stage queries][ref-matching-limitations]):
 
 <CodeGroup>
 
@@ -409,7 +410,8 @@ month:
 [ref-calendar-cubes-naming]: /docs/data-modeling/concepts/calendar-cubes#naming-a-granularity-defined-with-sql
 [ref-calendar-cubes-joins]: /docs/data-modeling/concepts/calendar-cubes#joins
 [ref-calendar-cubes-several-dates]: /docs/data-modeling/concepts/calendar-cubes#joining-on-several-date-columns
-[ref-matching-time-shift]: /docs/pre-aggregations/matching-pre-aggregations#matching-time-shift-measures
+[ref-matching-time-shift]: /docs/pre-aggregations/matching-multi-stage-queries#time-shift-measures
+[ref-matching-limitations]: /docs/pre-aggregations/matching-multi-stage-queries#limitations
 [ref-cubes-calendar]: /reference/data-modeling/cube#calendar
 [ref-primary-key]: /reference/data-modeling/dimensions#primary_key
 [ref-public]: /reference/data-modeling/dimensions#public
