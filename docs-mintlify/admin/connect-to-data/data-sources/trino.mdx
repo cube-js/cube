@@ -169,8 +169,8 @@ query with its tenant. That makes it a multitenant setup, so also set these
 options:
 
 - [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
-  calls `driver_factory` once per data source for each orchestrator ID, and all
-  tenants share one ID by default.
+  creates one driver per data source for each orchestrator ID, and all tenants
+  share one ID by default.
 - [`pre_aggregations_schema`][ref-preaggs-schema]: return a schema per tenant,
   or the tenants' pre-aggregation tables clash.
 - [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the

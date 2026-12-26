@@ -48,11 +48,11 @@ module.exports = {
 `cube.js` can also be an ES module that loads packages with `import` and exports
 the configuration with `export default`.
 
-A function option can be synchronous or asynchronous: Cube awaits it. The
-exception is [`dialectFactory`](#dialectfactory), which must return the class
-synchronously. Keep the
-functions that run on each request fast: compute what you can outside them, and
-cache the rest.
+A function option can be synchronous or asynchronous: Cube awaits it. In
+`cube.js`, there are two exceptions, which must return synchronously:
+[`dialectFactory`](#dialectfactory) and
+[`repositoryFactory`][self-repofactory]. Keep the functions that run on each
+request fast: compute what you can outside them, and cache the rest.
 
 Some options exist only in `cube.js`. Their headings use the JavaScript name.
 
@@ -92,11 +92,11 @@ A function that returns the data model files for a request context. You can use
 it to give each tenant its own data model, or to load data model files from an
 API or a remote storage. See [multitenancy][ref-multitenancy].
 
-By default, Cube reads the files from [`schema_path`](#schema_path). Cube calls
-the function once per [app id][self-opts-ctx-to-appid], when it compiles that
-app's data model. So a per-tenant factory, like the one below, requires
-[`context_to_app_id`][self-opts-ctx-to-appid]. Without it, all tenants get the
-data model of the tenant whose request compiled it first.
+By default, Cube reads the files from [`schema_path`](#schema_path). Cube keeps
+one data model per [app id][self-opts-ctx-to-appid], built from the context of
+the request that first used it. So a per-tenant factory, like the one below,
+requires [`context_to_app_id`][self-opts-ctx-to-appid]. Without it, all tenants
+get the data model of the tenant whose request compiled it first.
 
 The `file_repository` helper in Python and the `FileRepository` class in
 JavaScript read the files from a folder:
@@ -133,7 +133,19 @@ module.exports = {
 
 You can also return the files' contents directly. In Python, return a list of
 files. In JavaScript, return an object whose `dataSchemaFiles` function returns
-them. Each file has a `fileName` and a `content`:
+them. Each file has a `fileName` and a `content`. To load the files
+asynchronously, such as from an API, use an `async` function: `repository_factory`
+in Python, `dataSchemaFiles` in JavaScript. Cube calls that function each time it
+compiles the data model.
+
+In [development mode][ref-development-mode], or with
+[`CUBEJS_FAST_RELOAD_ENABLED`](/reference/configuration/environment-variables#cubejs_fast_reload_enabled)
+set to `true`, Cube also calls it on each request and recompiles when the files
+change. Otherwise, return a new value from [`schema_version`](#schema_version)
+when the files change, so that Cube loads them again. If you cache the files,
+fetch them again at the same time.
+
+For example, return one data model file:
 
 <CodeGroup>
 
@@ -221,7 +233,8 @@ that the refresh worker builds the pre-aggregations of each tenant.
 A function that returns the version of the data model for a request context.
 When the returned string changes for an app id, Cube recompiles that app's data
 model. Use it when the data model depends on something outside its files, such
-as a list of tables that you read from a database or an API.
+as a list of tables that you read from a database or an API, or when
+[`repository_factory`][self-repofactory] loads files that can change.
 
 Cube calls it on each request. The [app id][self-opts-ctx-to-appid] decides
 which compiled data model the version belongs to. A function that returns a new
@@ -389,12 +402,13 @@ configure [multiple data sources][ref-multiple-data-sources] with
 and a set of `CUBEJS_DS_<NAME>_*` environment variables for each data source
 instead.
 
-Cube calls it once per [`data_source`][ref-schema-ref-datasource] for each
-[orchestrator id][self-orchestrator-id]. The context has the `securityContext`
-and the `dataSource`. So a per-tenant factory, like the one below, requires
-[`context_to_orchestrator_id`][self-orchestrator-id]. Without it, all tenants
-share one orchestrator and connect to the data source of the tenant whose
-request came first. Also give each tenant its own
+The context has the `securityContext` and the `dataSource`. For each
+[orchestrator id][self-orchestrator-id], Cube creates one driver per
+[`data_source`][ref-schema-ref-datasource] from what the function returns, and
+reuses it for later queries. So a per-tenant factory, like the one below,
+requires [`context_to_orchestrator_id`][self-orchestrator-id].
+Without it, all tenants share one orchestrator and connect to the data source of
+the tenant whose request came first. Also give each tenant its own
 [`pre_aggregations_schema`][self-pre-aggregations-schema], which needs
 [`context_to_app_id`][self-opts-ctx-to-appid]. Otherwise, the tenants'
 pre-aggregation tables overwrite each other.
@@ -446,7 +460,32 @@ module.exports = {
 
 </CodeGroup>
 
-In JavaScript, you can also return a driver instance, such as a custom driver:
+When the function returns an object, Cube also calls it to read the `type`: when
+it compiles the data model, and when it generates SQL for a new query. So keep
+the function fast, and cache anything it fetches. These calls don't change the
+options of a driver that already exists. To connect with new credentials, return
+a new orchestrator id.
+
+The calls for the `type` get the context of the request that first used the [app
+id][self-opts-ctx-to-appid], not of the current one:
+
+- If tenants' data sources have different types, return a different app id for
+  each type from [`context_to_app_id`][self-opts-ctx-to-appid]. Otherwise, every
+  tenant gets the SQL dialect of the first one.
+- To reject a user, raise an exception in [`query_rewrite`](#query_rewrite). Cube
+  can call `driver_factory` before `query_rewrite`, so return an object with a
+  `type` for that user too: an exception here can fail the queries of every user
+  with the same app id. Raise one here only to reject everyone with that app id,
+  such as an unknown tenant when each tenant has its own app id.
+
+In JavaScript, you can also return a driver instance, such as a custom driver.
+Then also set
+[`CUBEJS_DB_TYPE`](/reference/configuration/environment-variables#cubejs_db_type),
+for example to `postgres` for a Postgres-compatible database. Cube takes the
+default concurrency from the driver of that type, and the SQL dialect too unless
+you set [`dialectFactory`](#dialectfactory). Return an instance for every data
+source and tenant: Cube fails if the function returns an instance in one call and
+an object in another.
 
 ```javascript
 const MyCustomDriver = require('my-custom-driver')
@@ -475,16 +514,32 @@ don't set `driver_factory`.
 ### `dialectFactory`
 
 Only in `cube.js`. A function that returns the SQL dialect class for a data
-source, such as `PostgresQuery`. Use it with a custom driver whose class doesn't
-provide a dialect: for example, a driver for a Postgres-compatible database can
-use the Postgres dialect. By default, Cube uses the dialect of the data source's
-driver.
+source, such as `PostgresQuery`. Use it when the driver for the data source's
+type has no dialect, or when your driver instances need another dialect than
+that of `CUBEJS_DB_TYPE`.
 
-Cube calls it with the request context, the `dataSource` and its `dbType`. It
-must return the class synchronously: Cube doesn't await it.
+By default, Cube uses the dialect of the driver for the data source's type. With
+[`driver_factory`](#driver_factory), that's the `type` it returns, or
+`CUBEJS_DB_TYPE` if it returns a driver instance. Without `driver_factory`, it's
+`CUBEJS_DB_TYPE`, or `CUBEJS_DS_<NAME>_DB_TYPE` for a named data source.
+
+Cube calls it with the `dataSource`, its `dbType` and the context of the request
+that first used the [app id][self-opts-ctx-to-appid]. So if tenants need
+different dialects, return a different app id for each dialect from
+[`context_to_app_id`][self-opts-ctx-to-appid]. The function must return the class
+synchronously: Cube doesn't await it.
+
+The function replaces the default for every data source. For a driver package
+with its own dialect, return the class from the driver, such as
+`DuckDBDriver.dialectClass()` from `@cubejs-backend/duckdb-driver`. For a
+`dbType` whose dialect is built into Cube, such as `postgres`, `snowflake` or
+`bigquery`, you can return nothing: Cube then uses the built-in dialect.
+
+In this example, one custom driver connects to a Postgres-compatible and a
+MySQL-compatible data source. It also needs `CUBEJS_DB_TYPE`, as any driver instance does:
 
 ```javascript
-const { PostgresQuery } = require('@cubejs-backend/schema-compiler')
+const { MysqlQuery, PostgresQuery } = require('@cubejs-backend/schema-compiler')
 const MyCustomDriver = require('my-custom-driver')
 
 module.exports = {
@@ -494,8 +549,8 @@ module.exports = {
     })
   },
 
-  dialectFactory: ({ dataSource, dbType }) => {
-    return PostgresQuery
+  dialectFactory: ({ dataSource }) => {
+    return dataSource === 'analytics' ? PostgresQuery : MysqlQuery
   }
 }
 ```
@@ -577,22 +632,24 @@ the same names and overwrite each other.
 
 ### `context_to_cube_store_router_id`
 
-A function that returns the Cube Store router id for a request context. Requests
-with the same id go to the same Cube Store router, and different ids go to
-different routers. Use it when [tenants][ref-multitenancy] are spread across
-several Cube Store routers to isolate their pre-aggregation storage and query
-load. When it's unset, the router id is the
-[`context_to_orchestrator_id`][self-orchestrator-id] result.
+A function that returns the Cube Store router id for a request context. Use it on
+the Cube cloud platform to spread [tenants][ref-multitenancy] across several
+Cube Store routers, which isolates their pre-aggregation storage and query load.
+Requests with the same id go to the same router. When it's unset, the router id
+is the [`context_to_orchestrator_id`][self-orchestrator-id] result.
 
-It requires `context_to_orchestrator_id`: Cube calls the function when an
-orchestrator connects to Cube Store, so it picks one router per orchestrator id.
-On the Cube cloud platform, Cube fails to start if this function is set without
-`context_to_orchestrator_id`.
+In Cube Core, the id doesn't choose a router. Cube Core uses it only with
+[`CUBEJS_PRE_AGGREGATIONS_ORCHESTRATOR_ID_FROM_ROUTER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_orchestrator_id_from_router).
+
+The option requires `context_to_orchestrator_id`, because Cube picks one router
+per orchestrator id. On the Cube cloud platform, Cube fails to start if this
+function is set without `context_to_orchestrator_id`.
 
 To get several routers, turn on [Multi-router Cube
-Store][ref-multi-router-cube-store] on a Multi-cluster deployment. It has as
-many routers as the deployment's **Number of clusters**, so return at most that
-many distinct ids.
+Store][ref-multi-router-cube-store] on a Multi-cluster deployment. Each router id
+then gets its own router, up to the deployment's **Number of clusters**. Return
+at most that many distinct ids: with more, API instances [send all requests to one
+shared router](/admin/deployment/deployment-types#limitations).
 
 This example maps tenants onto three router ids. As with any per-tenant
 orchestrator id, also give each tenant its own
@@ -724,12 +781,26 @@ Takes an object, or a function that returns one for a request context.
 | `continueWaitTimeout` | Seconds a request waits for a query's result before the API answers `Continue wait` and the client asks again. From `1` to `90`: `0` counts as `10`. | `10` |
 | `rollupOnlyMode` | If `true`, a query that no pre-aggregation can serve fails instead of querying the data source. A query to a rollup with [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range) can still run on the data source; see [rollup-only mode](/docs/pre-aggregations/using-pre-aggregations#rollup-only-mode). Can't be `true` on an API instance with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`: Cube rejects the combination, and every query fails with an error. | `CUBEJS_ROLLUP_ONLY`, `false` |
 | `testConnectionTimeout` | Milliseconds Cube waits for a connection test of a data source, as on the [`/readyz`](/api-reference/data/readiness-check) probe. Values below `45000` count as `45000`. Cube passes it only to the drivers it creates from environment variables or from a `driver_factory` result that has only a `type`. | The driver's own timeout, at least `45000` |
-| `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [cube's][ref-schema-cube-ref-refresh-key] or a [pre-aggregation's][ref-pre-aggregations-refresh-key] `refresh_key` query, a [refresh group's][ref-schema-cube-ref-refresh-groups] `watermark` query, or a pre-aggregation's [build range][ref-pre-aggregations-build-range] queries before it runs the query again. `0` counts as unset. For refresh keys that [`CUBEJS_REFRESH_KEY_LOCAL_TIME`](/reference/configuration/environment-variables#cubejs_refresh_key_local_time) computes from Cube's own clock, see that variable. | For build range queries: `86400`. For a `refresh_key` or `watermark` with `sql` and `every`: the `every` interval. For a `refresh_key` with `every` only: a tenth of it, at most `300`; for an [`incremental`](/reference/data-modeling/pre-aggregations#incremental) one, on a partition outside [`update_window`](/reference/data-modeling/pre-aggregations#update_window), the time since the partition left the window, at most `86400`. Otherwise `10`, or `120` for Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto, Snowflake and Trino |
+| `queryCacheOptions.refreshKeyRenewalThreshold` | Seconds Cube reuses the result of a [cube's][ref-schema-cube-ref-refresh-key] or a [pre-aggregation's][ref-pre-aggregations-refresh-key] `refresh_key` query, a [refresh group's][ref-schema-cube-ref-refresh-groups] `watermark` query, or a pre-aggregation's [build range][ref-pre-aggregations-build-range] queries before it runs the query again. `0` counts as unset. For refresh keys that [`CUBEJS_REFRESH_KEY_LOCAL_TIME`](/reference/configuration/environment-variables#cubejs_refresh_key_local_time) computes from Cube's own clock, see that variable. | Depends on the query, see below |
 | `queryCacheOptions.backgroundRenew` | If `true`, every query uses the `stale-while-revalidate` [cache mode][ref-cache-control]: Cube returns the cached result and refreshes it in the background. | `false` |
 | `queryCacheOptions.queueOptions` | The queue that runs queries against the data source. See the queue options below. | |
 | `preAggregationsOptions.queueOptions` | The queue that runs pre-aggregation builds against the data source. See the queue options below. | |
 | `preAggregationsOptions.externalRefresh` | If `true`, the instance doesn't check or build pre-aggregations while it serves a query: it reads only the tables that a refresh worker built. | `false` in development mode, on a refresh worker, and with `CUBEJS_PRE_AGGREGATIONS_BUILDER=true`; otherwise `true` |
 | `preAggregationsOptions.maxPartitions` | The maximum number of partitions each pre-aggregation can have. | `CUBEJS_MAX_PARTITIONS_PER_CUBE`, `10000` |
+
+The default of `queryCacheOptions.refreshKeyRenewalThreshold` depends on the
+query:
+
+- Build range queries: `86400`.
+- A `refresh_key` or `watermark` with `sql` and `every`: the `every` interval.
+- A `refresh_key` with `every` only: a tenth of the interval, at most `300`. For
+  an [`incremental`](/reference/data-modeling/pre-aggregations#incremental) one,
+  on a partition outside
+  [`update_window`](/reference/data-modeling/pre-aggregations#update_window): the
+  time since the partition left the window, at most `86400`.
+- Other `refresh_key` and `watermark` queries, and the default refresh key that
+  Cube uses without a `refresh_key`: `120` for Athena, BigQuery, Databricks,
+  Firebolt, Hive, Pinot, Presto, Snowflake and Trino, `10` for other data sources.
 
 Each queue takes these options. Times are in seconds:
 
@@ -2146,6 +2217,12 @@ environment variable. The option takes precedence.
 
 ## Limitations
 
+- When [`driver_factory`](#driver_factory) returns driver instances, every data
+  source gets the SQL dialect of `CUBEJS_DB_TYPE`, even if you set
+  `CUBEJS_DS_<NAME>_DB_TYPE`. If your data sources need different dialects,
+  return an object with a `type` for every one of them instead, or set
+  [`dialectFactory`](#dialectfactory)
+  ([#10315](https://github.com/cube-js/cube/issues/10315)).
 - [`allowUngroupedWithoutPrimaryKey`](#allow_ungrouped_without_primary_key) has
   no `cube.py` form: Cube ignores it there. Set
   `CUBEJS_ALLOW_UNGROUPED_WITHOUT_PRIMARY_KEY` to `true` instead. This turns
