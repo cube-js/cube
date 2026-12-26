@@ -314,16 +314,11 @@ pub async fn iceberg_shared_files(service: Box<dyn SqlClient>) -> TestResult {
         ),
     )
     .await;
-    let mut metadata: Vec<_> = files(&directory)
-        .into_iter()
-        .filter(|path| path.to_str().unwrap().ends_with(".metadata.json"))
-        .collect();
-    metadata.sort();
     query(
         service,
         &format!(
             "CREATE TABLE theirs.db.t WITH (metadata_location = 'file://{}')",
-            metadata.last().unwrap().display()
+            latest_metadata(&directory).display()
         ),
     )
     .await;
@@ -367,11 +362,9 @@ pub async fn iceberg_shared_files_without_new_rows(service: Box<dyn SqlClient>) 
     );
     query(service, &sql).await;
     query(service, "INSERT INTO ours.db.t VALUES (2)").await;
-    let is_metadata = |path: &PathBuf| path.to_str().unwrap().ends_with(".metadata.json");
-    let metadata = files(&directory).into_iter().filter(is_metadata).max();
     let sql = format!(
         "CREATE TABLE theirs.db.t WITH (metadata_location = 'file://{}')",
-        metadata.unwrap().display()
+        latest_metadata(&directory).display()
     );
     query(service, &sql).await;
 

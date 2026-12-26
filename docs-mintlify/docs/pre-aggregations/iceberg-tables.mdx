@@ -18,8 +18,7 @@ Cube Store first, and to store results in a catalog where those engines can read
 them.
 
 If queries or inserts on Iceberg tables are slow, fail at the memory limit or time out, see
-[Speed up Iceberg queries in Cube Store][ref-performance]. To delete old files, see
-[Maintain Iceberg tables in Cube Store][ref-maintenance].
+[Speed up Iceberg queries in Cube Store][ref-performance].
 
 ## Connect a catalog
 
@@ -247,13 +246,17 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
   attempt succeeds but adds no rows. Check the table before you drop it. If it's
-  empty, drop it, delete the files in its location, and repeat the statement. If it has rows, keep it: either the
+  empty, drop it, delete the files that the failed attempt left in its `location` if you
+  set one, and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
 - A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
-  gone. If the table isn't in the catalog, delete the files in its location before you
-  repeat the statement. To know where they are, set `location` in the `WITH` of the
-  statement. In the built-in catalog, you can also look for the
+  gone. To know where they go, set `location` in the `WITH` of the statement. The next
+  attempt with the same `location` fails while the files are there, so delete them first
+  if the table isn't in the catalog. If the error says that the location has files already,
+  the statement didn't write those files. Delete them only if they are from an earlier
+  attempt, and choose another location otherwise. Without `location`, the built-in catalog
+  uses a new directory for each attempt. To delete an old one, look for the
   [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid

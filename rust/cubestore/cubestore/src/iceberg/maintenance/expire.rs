@@ -22,12 +22,11 @@ impl Maintenance {
         }
         // Before the commit, because the table shouldn't change if this fails.
         let candidates = self.list_metadata_files(&before).await?;
+        // Listing takes a while. What was committed meanwhile isn't that of others.
+        let before = self.load_table().await?;
         let mut others = FileSet::default();
         self.add_files_of_others(&before, candidates, &mut others)
             .await?;
-
-        // Listing takes a while, and branches may have new snapshots since then.
-        let before = self.load_table().await?;
         let older_than = replaced_before(before.metadata(), cutoff);
         check_branch_ages(before.metadata(), older_than)?;
 
@@ -42,7 +41,7 @@ impl Maintenance {
             .apply(transaction)?
             .commit(self.catalog.as_ref())
             .await?;
-        let expired = Expired::find(&before, &after, &others)
+        let expired = Expired::find(&before, &after, &others, cutoff)
             .await
             .map_err(files_are_left)?;
         let metrics = expired.metrics();
@@ -63,21 +62,18 @@ fn replaced_before(metadata: &TableMetadata, cutoff: i64) -> i64 {
         .into_iter()
         .chain(at_cutoff)
         .filter_map(|entry| metadata.snapshot_by_id(entry.snapshot_id))
-        .chain(replaced_on_branches(metadata, cutoff))
+        .chain(replaced_on_branches(metadata, cutoff).filter_map(|id| metadata.snapshot_by_id(id)))
         .map(|snapshot| snapshot.timestamp_ms())
         .fold(cutoff, i64::min)
 }
 
 /// Other branches than the main one have no history, but a snapshot was the current one of its
-/// branch at least until the next one was committed.
-fn replaced_on_branches(
-    metadata: &TableMetadata,
-    cutoff: i64,
-) -> impl Iterator<Item = &SnapshotRef> {
+/// branch at least until the next one was committed. Returns the ids of those replaced since then.
+fn replaced_on_branches(metadata: &TableMetadata, cutoff: i64) -> impl Iterator<Item = i64> + '_ {
     metadata
         .snapshots()
         .filter(move |snapshot| snapshot.timestamp_ms() > cutoff)
-        .filter_map(|snapshot| metadata.snapshot_by_id(snapshot.parent_snapshot_id()?))
+        .filter_map(|snapshot| snapshot.parent_snapshot_id())
 }
 
 /// Branches can have an age of their own for snapshots to expire, which the library uses instead of
@@ -109,7 +105,7 @@ struct Expired {
 
 impl Expired {
     /// Compares the table with what it was, except for files that `others` need.
-    async fn find(before: &Table, after: &Table, others: &FileSet) -> Result<Self> {
+    async fn find(before: &Table, after: &Table, others: &FileSet, cutoff: i64) -> Result<Self> {
         let expired: Vec<SnapshotRef> = before
             .metadata()
             .snapshots()
@@ -126,6 +122,14 @@ impl Expired {
         metadata_files(after.metadata()).for_each(|path| {
             needed.insert(path);
         });
+        // Those that another commit on a branch replaced just before this one.
+        let replaced = expired.iter().filter(|snapshot| {
+            replaced_on_branches(after.metadata(), cutoff)
+                .any(|replaced| replaced == snapshot.snapshot_id())
+        });
+        Snapshots::that_may_lack_files(before)
+            .add_files(replaced.cloned().collect(), &mut needed)
+            .await?;
 
         let mut found = Self {
             snapshots: expired.len(),
@@ -192,8 +196,153 @@ impl Expired {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::iceberg::maintenance::tests::table;
+    use crate::iceberg::maintenance::tests::{append, new_table, table};
+    use crate::iceberg::storage::IcebergStorageFactory;
+    use async_trait::async_trait;
+    use iceberg::{
+        Catalog, Namespace, NamespaceIdent, Runtime, TableCommit, TableCreation, TableIdent,
+    };
     use serde_json::json;
+    use std::collections::HashMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    /// Commits to a table right after it was loaded for the first time.
+    #[derive(Debug)]
+    struct BusyCatalog {
+        inner: Arc<dyn Catalog>,
+        is_loaded: AtomicBool,
+    }
+
+    #[async_trait]
+    impl Catalog for BusyCatalog {
+        async fn load_table(&self, table: &TableIdent) -> Result<Table> {
+            let loaded = self.inner.load_table(table).await;
+            if !self.is_loaded.swap(true, Ordering::Relaxed) {
+                append(self.inner.as_ref(), table, "meanwhile").await;
+            }
+            loaded
+        }
+
+        async fn update_table(&self, commit: TableCommit) -> Result<Table> {
+            self.inner.update_table(commit).await
+        }
+
+        async fn list_namespaces(&self, _: Option<&NamespaceIdent>) -> Result<Vec<NamespaceIdent>> {
+            unimplemented!()
+        }
+
+        async fn create_namespace(
+            &self,
+            _: &NamespaceIdent,
+            _: HashMap<String, String>,
+        ) -> Result<Namespace> {
+            unimplemented!()
+        }
+
+        async fn get_namespace(&self, _: &NamespaceIdent) -> Result<Namespace> {
+            unimplemented!()
+        }
+
+        async fn namespace_exists(&self, _: &NamespaceIdent) -> Result<bool> {
+            unimplemented!()
+        }
+
+        async fn update_namespace(
+            &self,
+            _: &NamespaceIdent,
+            _: HashMap<String, String>,
+        ) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn drop_namespace(&self, _: &NamespaceIdent) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn list_tables(&self, _: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+            unimplemented!()
+        }
+
+        async fn create_table(&self, _: &NamespaceIdent, _: TableCreation) -> Result<Table> {
+            unimplemented!()
+        }
+
+        async fn drop_table(&self, _: &TableIdent) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn purge_table(&self, _: &TableIdent) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn table_exists(&self, _: &TableIdent) -> Result<bool> {
+            unimplemented!()
+        }
+
+        async fn rename_table(&self, _: &TableIdent, _: &TableIdent) -> Result<()> {
+            unimplemented!()
+        }
+
+        async fn register_table(&self, _: &TableIdent, _: String) -> Result<Table> {
+            unimplemented!()
+        }
+    }
+
+    #[tokio::test]
+    async fn commits_while_files_are_listed() {
+        let directory = tempfile::tempdir().unwrap();
+        let (inner, table) = new_table(directory.path()).await;
+        for name in ["1", "2"] {
+            append(inner.as_ref(), table.identifier(), name).await;
+        }
+        let catalog = BusyCatalog {
+            inner,
+            is_loaded: AtomicBool::new(false),
+        };
+        let maintenance = Maintenance {
+            catalog: Arc::new(catalog),
+            ident: table.identifier().clone(),
+            storage: Arc::new(IcebergStorageFactory::new(true, Vec::new(), false)),
+            runtime: Runtime::current(),
+        };
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let options = ExpireOptions {
+            retention: Duration::ZERO,
+            retain_last: None,
+        };
+        let metrics = maintenance.expire_snapshots(options).await.unwrap();
+        // The version of the new commit is not one of another catalog, which would need the files.
+        assert_eq!(metrics[0], ("expired_snapshots_count", 2));
+        assert_eq!(metrics[3], ("deleted_manifest_lists_count", 2));
+    }
+
+    #[tokio::test]
+    async fn snapshots_replaced_during_the_commit() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, table) = new_table(directory.path()).await;
+        for name in ["1", "2"] {
+            append(catalog.as_ref(), table.identifier(), name).await;
+        }
+        let before = catalog.load_table(table.identifier()).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        let transaction = Transaction::new(&before);
+        let action = transaction
+            .expire_snapshots()
+            .expire_older_than_ms(Utc::now().timestamp_millis());
+        let transaction = action.apply(transaction).unwrap();
+        let after = transaction.commit(catalog.as_ref()).await.unwrap();
+        let find = async |cutoff| {
+            let others = FileSet::default();
+            let found = Expired::find(&before, &after, &others, cutoff).await;
+            let found = found.unwrap();
+            (found.snapshots, found.manifest_lists.len())
+        };
+        assert_eq!(find(Utc::now().timestamp_millis()).await, (1, 1));
+        // The second one was committed after the cutoff, and queries may still read the first.
+        assert_eq!(find(0).await, (1, 0));
+    }
 
     #[tokio::test]
     async fn age_counts_from_when_a_snapshot_was_replaced() {

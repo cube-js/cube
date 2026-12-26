@@ -807,15 +807,14 @@ impl IcebergServiceImpl {
                 table.metadata().location()
             )),
         };
-        match drop_if_unused(catalog, table.identifier(), table.metadata()).await {
-            Ok(true) => {
+        match drop_refused(catalog, table).await {
+            Ok(()) => {
                 if let Ok(path) = table.metadata_location_result() {
                     if let Err(e) = table.file_io().delete(path).await {
                         log::warn!("Can't delete unused Iceberg metadata {}: {}", path, e);
                     }
                 }
             }
-            Ok(false) => {}
             Err(e) => {
                 error.message = format!(
                     "{}. The new iceberg table '{}' could not be removed. Drop it without PURGE: {}",
@@ -920,6 +919,20 @@ async fn check_registered_table(catalog: &dyn Catalog, table: &Table) -> Result<
         );
     }
     Err(CubeError::user(message))
+}
+
+/// Drops a new table whose location isn't allowed, even if others added rows since then. It would
+/// give them a way to delete the files that are there. Another table with its name stays.
+async fn drop_refused(catalog: &dyn Catalog, created: &Table) -> iceberg::Result<()> {
+    let ident = created.identifier();
+    let table = match catalog.load_table(ident).await {
+        Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(()),
+        table => table?,
+    };
+    if table.metadata().uuid() != created.metadata().uuid() {
+        return Ok(());
+    }
+    catalog.drop_table(ident).await
 }
 
 /// Drops the empty table that a failed statement created. Others can write to it or replace it
@@ -1428,7 +1441,23 @@ impl IcebergService for IcebergServiceImpl {
 
 #[cfg(test)]
 mod tests {
+    use super::*;
     use crate::config::Config;
+    use crate::iceberg::maintenance::tests::{append, new_table};
+
+    #[tokio::test]
+    async fn refused_tables_are_dropped_with_their_rows() {
+        let directory = tempfile::tempdir().unwrap();
+        let (catalog, created) = new_table(directory.path()).await;
+        append(catalog.as_ref(), created.identifier(), "1").await;
+        // Tables whose query failed stay if they have rows.
+        let (ident, metadata) = (created.identifier(), created.metadata());
+        let dropped = drop_if_unused(catalog.as_ref(), ident, metadata).await;
+        assert!(!dropped.unwrap());
+        drop_refused(catalog.as_ref(), &created).await.unwrap();
+        assert!(!catalog.table_exists(ident).await.unwrap());
+        drop_refused(catalog.as_ref(), &created).await.unwrap();
+    }
 
     #[tokio::test]
     async fn create_table_as_leaves_nothing_after_a_timeout() {

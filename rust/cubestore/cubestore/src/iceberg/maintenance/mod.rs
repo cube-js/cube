@@ -124,17 +124,24 @@ pub fn check_metadata_directory(metadata: &TableMetadata, path: &str) -> Result<
 
 /// Whether the file is directly in the directory. Writers name the scheme of a storage differently.
 fn is_in_directory(path: &str, directory: &str) -> bool {
-    fn parts(path: &str) -> (&str, &str) {
+    fn parts(path: &str) -> (&str, String) {
         let (scheme, rest) = path
             .split_once("://")
             .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
-        let scheme = match scheme {
-            "s3a" | "s3n" => "s3",
-            "gcs" => "gs",
-            "abfs" | "wasb" | "wasbs" => "abfss",
-            scheme => scheme,
-        };
-        (scheme, rest.trim_end_matches('/'))
+        let rest = rest.trim_end_matches('/');
+        match scheme {
+            "s3a" | "s3n" => ("s3", rest.to_string()),
+            "gcs" => ("gs", rest.to_string()),
+            "abfs" | "abfss" | "wasb" | "wasbs" => {
+                // Blob storage is another service for the same files.
+                let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+                (
+                    "abfss",
+                    format!("{}/{}", host.replacen(".blob.", ".dfs.", 1), path),
+                )
+            }
+            scheme => (scheme, rest.to_string()),
+        }
     }
     let parent = path.rsplit_once('/').map(|(parent, _)| parent);
     parent.is_some_and(|parent| parts(parent) == parts(directory))
@@ -174,8 +181,63 @@ fn files_are_left(error: Error) -> Error {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
+    use iceberg::io::LocalFsStorageFactory;
+    use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
+    use iceberg::spec::{
+        DataContentType, DataFileBuilder, DataFileFormat, NestedField, PrimitiveType, Schema, Type,
+    };
+    use iceberg::transaction::{ApplyTransactionAction, Transaction};
+    use iceberg::{CatalogBuilder, NamespaceIdent, TableCreation};
+    use std::collections::HashMap;
+    use std::path::Path;
+
+    /// An empty table in a catalog that has its files in `directory`.
+    pub async fn new_table(directory: &Path) -> (Arc<dyn Catalog>, Table) {
+        let warehouse = format!("file://{}", directory.display());
+        let warehouse = HashMap::from([(MEMORY_CATALOG_WAREHOUSE.to_string(), warehouse)]);
+        let catalog = MemoryCatalogBuilder::default()
+            .with_storage_factory(Arc::new(LocalFsStorageFactory))
+            .load("lake", warehouse)
+            .await
+            .unwrap();
+        let namespace = NamespaceIdent::new("db".to_string());
+        let created = catalog.create_namespace(&namespace, HashMap::new()).await;
+        created.unwrap();
+        let long = Type::Primitive(PrimitiveType::Long);
+        let schema = Schema::builder()
+            .with_fields([Arc::new(NestedField::optional(1, "a", long))])
+            .build();
+        let creation = TableCreation::builder()
+            .name("t".to_string())
+            .schema(schema.unwrap())
+            .build();
+        let table = catalog.create_table(&namespace, creation).await.unwrap();
+        (Arc::new(catalog), table)
+    }
+
+    /// Commits a data file, which doesn't exist.
+    pub async fn append(catalog: &dyn Catalog, ident: &TableIdent, name: &str) {
+        let table = catalog.load_table(ident).await.unwrap();
+        let file = DataFileBuilder::default()
+            .content(DataContentType::Data)
+            .file_path(format!(
+                "{}/data/{}.parquet",
+                table.metadata().location(),
+                name
+            ))
+            .file_format(DataFileFormat::Parquet)
+            .file_size_in_bytes(1)
+            .record_count(1)
+            .build()
+            .unwrap();
+        let transaction = Transaction::new(&table);
+        let action = transaction.fast_append().add_data_files([file]);
+        let transaction = action.apply(transaction).unwrap();
+        transaction.commit(catalog).await.unwrap();
+    }
+
     use serde_json::json;
 
     /// A table with snapshots that were committed at the given times, which are their ids too.
@@ -230,6 +292,21 @@ mod tests {
         for (path, directory, expected) in [
             ("s3://b/t/metadata/1.json", "s3://b/t/metadata", true),
             ("s3a://b/t/metadata/1.json", "s3://b/t/metadata/", true),
+            (
+                "abfss://fs@a.dfs.core.windows.net/t/metadata/1.json",
+                "wasbs://fs@a.blob.core.windows.net/t/metadata",
+                true,
+            ),
+            (
+                "abfss://fs@a.dfs.core.windows.net/t.dfs.x/1.json",
+                "abfss://fs@a.dfs.core.windows.net/t.blob.x",
+                false,
+            ),
+            (
+                "abfss://other@a.dfs.core.windows.net/t/metadata/1.json",
+                "abfss://fs@a.dfs.core.windows.net/t/metadata",
+                false,
+            ),
             ("file:/t/metadata/1.json", "file:///t/metadata", true),
             ("/t/metadata/1.json", "file:///t/metadata", true),
             ("s3://b/t/metadata/a/1.json", "s3://b/t/metadata", false),

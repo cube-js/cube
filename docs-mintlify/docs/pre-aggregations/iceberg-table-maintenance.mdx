@@ -25,23 +25,20 @@ page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
 Every insert adds a snapshot, and storage keeps the files of all snapshots until you
 delete them. Expire old snapshots regularly to use less storage and to keep the metadata
-of the table small. The statement also deletes the files that only these snapshots used:
+of the table small. The statement also deletes the files that only these snapshots used, and
+you can't undo it. If two catalogs have the table, read
+[Tables in two catalogs](#tables-in-two-catalogs) before you run it:
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
 ```
 
-It returns what it did as rows with a `metric_name` and a `metric_value`. You can't undo it.
-If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs) first.
+It returns what it did as rows with a `metric_name` and a `metric_value`.
 
 | Argument | Description |
 | --- | --- |
 | `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
-
-If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
-these arguments keep, the statement fails without a change. Raise or remove that setting with
-the engine that made the branch.
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
 default. If it fails or runs out of time, it can leave files of snapshots that it already
@@ -79,9 +76,6 @@ Puffin and Iceberg metadata files. If it finds metadata files of another table t
 those of commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files.
 
-Tables that have their metadata outside of the `metadata` directory in their location, as with
-the table property `write.metadata.path`, can't use this statement.
-
 ## Tables in two catalogs
 
 If two catalogs have the same table and one of them only reads it, `expire_snapshots` and
@@ -96,6 +90,10 @@ the table. You can't set it together with `metadata_location`, and Cube Store ca
 properties of an existing table.
 
 ## Find the files of a table
+
+Find the directory of a table to delete what a dropped table or a failed
+`CREATE TABLE ... AS` left in the warehouse of the built-in catalog, or to
+[get a lost table back](#tables-of-the-built-in-catalog-are-gone).
 
 The built-in catalog puts the files of a new table in
 `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
@@ -159,6 +157,17 @@ step 4. To get a table back:
 The file with the highest number isn't always the right one. An insert that failed, or
 that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
 behind, and a later insert can write another file with the same number.
+
+### `expire_snapshots` fails because of a branch
+
+If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
+`retention_threshold` keeps, `expire_snapshots` fails without a change. Raise or remove that
+setting with the engine that made the branch.
+
+## Limitations
+
+- `remove_orphan_files` can't run on a table that has its metadata outside of the `metadata`
+  directory in its location, as with the table property `write.metadata.path`.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
