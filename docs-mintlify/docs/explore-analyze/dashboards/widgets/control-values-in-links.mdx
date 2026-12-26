@@ -10,18 +10,34 @@ a link that opens a dashboard in a set state, such as on last month's orders.
 
 On a published dashboard, the address bar always holds the values you picked.
 To share them, copy the address, or click **Copy link** in the dashboard header.
+The link also carries the [cross-filters][ref-cross-filtering] you set and the
+[tabs][ref-tabs] you switched to. It leaves out defaults and user attribute
+values: see [What a link carries](#what-a-link-carries).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc6cb4c8-03e6-487e-a60b-de1bdb18a819/-/format/auto/-/quality/smart/dashboard-copy-link-light.png" alt="Published dashboard header with the Copy link button next to Share, above Status filters set to completed" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/787a26d6-3b0a-49c5-9c1f-779ba7ba4099/-/format/auto/-/quality/smart/dashboard-copy-link-dark.png" alt="Published dashboard header with the Copy link button next to Share, above Status filters set to completed" />
 </Frame>
 
-To write a link yourself, add the parameters below to the dashboard's URL, and
-percent-encode each value. The examples on this page are unencoded for
-readability. An unencoded space can end a link early where it's pasted, such
-as in a chat message, and the dashboard then
-[ignores](#why-a-link-value-is-ignored) the cut-off `f_` with no message.
-[Embedded dashboards][ref-embed-url-filters] take the same parameters.
+To write a link yourself, add the parameters below to the published
+dashboard's URL, after `?` and separated by `&`. This link opens a dashboard on
+shipped orders, by week:
+
+```text
+/d/<deployment_id>/dashboard/<dashboard_id>?f_orders.status={"value":"shipped"}&tg_orders.created_at=week
+```
+
+The examples on this page are unencoded for readability. In a link you share,
+percent-encode each value. The `f_` above becomes:
+
+```text
+f_orders.status=%7B%22value%22%3A%22shipped%22%7D
+```
+
+An unencoded space can end a link early where it's pasted, such as in a chat
+message, and the dashboard then [ignores](#why-a-link-value-is-ignored) the
+cut-off `f_` with no message. [Embedded dashboards][ref-embed-url-filters]
+take the same parameters.
 
 ## Parameters
 
@@ -34,6 +50,9 @@ Each control type has its own parameter:
 | [Time granularity switcher](#time-granularity-switchers) | `tg_<semantic_view>.<dimension>=<granularity>` | `tg_orders.created_at=week` |
 | [Field switcher](#field-switchers) | `ms_<semantic_view>.<replaced_member>=<selected_member>` | `ms_orders.status=users_city` |
 | [Control added by a viewer](#added-controls) | `dc_<key>=<JSON>` | `dc_h87irx={"type":"FILTER","config":{"dimension":"orders.status"}}` |
+
+A link also carries a `tab_` parameter for each tabs container you switched,
+described in [Tabs][ref-tabs].
 
 Write semantic views and members by their names in the data model, not by the
 titles the pickers show. For example, a view titled `Orders` is usually
@@ -50,7 +69,7 @@ dimension. Its value is a JSON object:
 | `type` | The condition, from the [table below](#conditions). |
 | `startInclusive`, `endInclusive` | For `between`. `false` excludes that bound. Both default to `true`, except the end of a [whole-period range](#ranges). |
 | `caseSensitive` | For substring conditions. `true` matches case. Defaults to `false`. |
-| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. On a filter set to `top` or `bottom`, a measure checked in its [**Viewers can rank by**][ref-top-n] applies. On that filter, any other measure is ignored, and so is a missing `rankMeasure`: the filter keeps the measure it's set to rank by. On a filter set to any other condition, any measure of the view applies. Without `rankMeasure`, that filter ranks by the view's first measure. |
+| `rankMeasure` | For `top_n` and `bottom_n`. The measure to rank by, without the view prefix, such as `count`. See [Ranking](#ranking). |
 
 Without `type`, each filter keeps its own condition.
 `f_orders.status={"value":"shipped"}` gives `is shipped` on a filter set to
@@ -67,7 +86,7 @@ type][ref-operators]:
 | `greater than`, `greater than or equal`; on a time dimension, `after`, `after or on` | `greater_than`, `greater_than_or_equal` |
 | `less than`, `less than or equal`; on a time dimension, `before`, `before or on` | `less_than`, `less_than_or_equal` |
 | `between` | `between` |
-| `is`, `is not` on a [whole week, month, quarter or year][ref-whole-periods] | `in_week`, `in_month`, `in_quarter`, `in_year`, `not_in_week`, `not_in_month`, `not_in_quarter`, `not_in_year`. The `value` is any date in the period. |
+| `is`, `is not` a [week, month, quarter or year][ref-whole-periods] picked as one period | `in_week`, `in_month`, `in_quarter`, `in_year`, `not_in_week`, `not_in_month`, `not_in_quarter`, `not_in_year`. The `value` is any date in the period. |
 | `contains`, `starts with`, `ends with` and their `not` forms | `contains`, `starts_with`, `ends_with`, `not_contains`, `not_starts_with`, `not_ends_with` |
 | `is null`, `is not null`, `is empty`, `is not empty` | `is_null`, `is_not_null`, `is_empty`, `is_not_empty`. These take no `value`. |
 | [`top`, `bottom`][ref-top-n] | `top_n`, `bottom_n`. The `value` is the number of values to keep, such as `10`. |
@@ -78,6 +97,22 @@ other `type`.
 On a **Boolean** dimension, `is true` and `is false` are both `equals`, with
 `value` set to the string `"true"` or `"false"`:
 `f_orders.is_paid={"value":"true"}`.
+
+### Ranking
+
+A `top_n` or `bottom_n` value ranks by its `rankMeasure`:
+
+```text
+f_orders.city={"type":"top_n","value":10,"rankMeasure":"count"}
+```
+
+Which measures apply depends on the filter the value lands on:
+
+- **A filter set to `top` or `bottom`** takes only a measure checked in its
+  [**Viewers can rank by**][ref-top-n]. With any other measure, or without
+  `rankMeasure`, the filter keeps the measure it's set to rank by.
+- **A filter set to any other condition** takes any measure of the view.
+  Without `rankMeasure`, it ranks by the view's first measure.
 
 ### Relative dates
 
@@ -115,8 +150,8 @@ that gives one of those types a list of two or more is
 [ignored](#why-a-link-value-is-ignored), with no message. A list with one value
 counts as that value.
 
-On `equals` and `not_equals`, the list holds alternatives, on any type of dimension.
-This link shows the orders that are shipped or processing:
+On `equals`, the list matches any of its values, and on `not_equals`, none of
+them, on any type of dimension. This link shows the orders that are shipped or processing:
 
 ```text
 f_orders.status={"type":"equals","value":["shipped","processing"]}
@@ -192,7 +227,7 @@ the replaced member itself.
 
 When a viewer [adds a control][ref-adding-dynamic-control] with the Dynamic
 controls widget, the link carries the control as a `dc_` parameter, and its
-value in the parameter of its type. The recipient gets the same control, on
+value in a separate `f_`, `tg_` or `ms_`. The recipient gets the same control, on
 the same value.
 
 The key after `dc_` is a short id that the dashboard picks for the control,
@@ -240,6 +275,9 @@ leaves the `contains` one as it is. A condition that takes no value applies as u
 Either way, a [required filter][ref-required-filters] that would be left with
 no value opens on its default instead.
 
+A filter that fills a SQL parameter can't open cleared. An empty `p_` opens it
+on the parameter's default, as [SQL parameters](#sql-parameters) describes.
+
 The empty form is what [clearing a control][ref-clearing] writes to the link.
 On a field with [several filters](#several-filters-on-one-field), clearing one
 can record its condition or [leave the field out](#limitations) instead.
@@ -254,25 +292,24 @@ everyone:
 - **Defaults stay out.** A static default, a [default
   granularity][ref-default-granularity] or a default [resolved from the
   data][ref-defaults-from-data] isn't in the link. Everyone gets these from the
-  dashboard, and the link stays right after the defaults change. Switching
-  tabs is the exception: it can put a tab filter's default in the link, as
+  dashboard, and the link stays right after the defaults change. There are two
+  exceptions. Switching tabs can put a tab filter's default in the link, as
   [Filters on one field in different tabs](#filters-on-one-field-in-different-tabs)
-  describes.
+  describes. Resetting a filter that fills a SQL parameter and has a published
+  value writes an empty `p_`, as [SQL parameters](#sql-parameters) describes.
 - **User attribute values stay out.** A value from a [user
   attribute][ref-user-attribute-default] isn't in the link, whether it set a
   filter or a switcher directly or through a [parent
   control][ref-parent-controls]. The recipient sees their own attribute
-  values. Switching tabs is the exception here too. When it puts a tab filter's
-  default from a user attribute in the link, the link carries your value of the
-  attribute, and the recipient sees it instead of their own.
+  values. Switching tabs can break this, as [Limitations](#limitations)
+  describes.
 - **Every pick goes in.** Picks in several controls all go into the link,
-  including the values a parent control's preset sets.
+  including what a preset a viewer picks does to its children, as described
+  below.
 - **Clearing goes in, resetting doesn't.** [Clearing][ref-clearing] a control
   writes the [empty form](#clearing-a-control) to the link. Resetting it
-  removes its parameter, so the control opens as if nobody had changed it. A
-  filter that fills a SQL parameter is the exception: resetting one that has a
-  published value writes an empty `p_`, as [SQL parameters](#sql-parameters)
-  describes.
+  removes its parameter, so the control opens as if nobody had changed it,
+  except for a filter that fills a SQL parameter, as the first item says.
 
 A parent control has no parameter of its own. When a viewer picks a preset, the
 link carries what the preset does to its [children][ref-parent-children]:
@@ -300,7 +337,7 @@ In the dashboard builder, changing a control doesn't rewrite the URL.
 
 A link value wins over a parent control's preset. When the parent opens on its
 own preset, the controls the link sets keep the link's values. Every other
-child takes what the parent's preset for the recipient maps for it. When the
+child takes the value the parent's preset maps to it for the recipient. When the
 parent opens on no preset, those children open on their own defaults. When the
 recipient picks a preset afterwards, it applies as usual.
 
@@ -309,11 +346,12 @@ recipient picks a preset afterwards, it applies as usual.
 When an `f_` names a field that has no filter, a published dashboard places the
 value the way a [drill-through][ref-drill-through-landing] does:
 
-1. On a filter on the same cube dimension in another semantic view, when that
-   view includes the dimension once.
-2. Otherwise, on a new filter that the Dynamic controls widget allows on that
-   field or, failing that, on the same cube dimension in another semantic view.
-   The dashboard adds a `dc_` parameter for it.
+1. On a filter on the same dimension of the underlying cube in another
+   semantic view, when that view includes the dimension once.
+2. Otherwise, on a new filter in the Dynamic controls widget, when the widget
+   allows filters on that field or, failing that, on the same dimension of the
+   underlying cube in another semantic view. The dashboard adds a `dc_`
+   parameter for it.
 
 Downloads, the print version, dashboard deliveries and alerts don't place it.
 
@@ -338,18 +376,12 @@ field's title, when:
 
 The dashboard ignores these parameters with no message:
 
-- an `f_` whose JSON it can't read, such as one with an unknown `type`, a
+- an `f_` it can't apply, such as one with an unknown `type`, a
   `between` value that isn't two bounds, or a list with a `type` that takes
   [one value](#several-values);
 - a `tg_` with a granularity the switcher doesn't allow, or an `ms_` with a
   member it doesn't offer;
 - a `tg_` or `ms_` on a field with no switcher.
-
-A filter whose [**Allowed operators**][ref-allowed-operators] leave out the
-link's `type` doesn't take the value, and opens on its default. The value goes
-to another filter on the field that allows the `type`, as [described
-below](#several-filters-on-one-field). For this check, the `in_…` types count as `is`, and the
-`not_in_…` types as `is not`.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
 link: the value lands on the enabled filter. A time granularity switcher or
@@ -359,7 +391,8 @@ field switcher set to **Disabled** still takes its value.
 
 A dashboard can have several filters on one field, such as two `Status` filters
 set to `is` and a third set to `contains`. They share one `f_` parameter, so on
-a published dashboard the ones on screen change together. Filters in different
+a published dashboard a change in one reaches the others on screen, as
+described below. Filters in different
 tabs keep their own values, as [described
 below](#filters-on-one-field-in-different-tabs).
 
@@ -383,12 +416,13 @@ When a link arrives, its value lands on these filters:
   more lands only on the filters [that take a list](#several-values).
 - **A link with a `type`** lands on the enabled filters with that condition.
   When no enabled filter has it, the value lands on the first enabled filter on
-  the field.
+  the field, and that filter switches to the link's condition.
 - **When those filters keep none of a typed link's value,** for example
   because their [**Allowed values**][ref-allowed-values] leave it out or their
   [**Allowed operators**][ref-allowed-operators] leave out its `type`, the
   value also lands on the first other enabled filter on the field that keeps
-  it. That filter switches to the link's condition. With two `is` filters limited to `completed` and an
+  it. That filter switches to the link's condition. For **Allowed operators**,
+  the `in_…` types count as `is`, and the `not_in_…` types as `is not`. With two `is` filters limited to `completed` and an
   `is not` filter, `{"type":"equals","value":"processing"}` gives
   `is processing` on the third filter.
 
@@ -427,17 +461,15 @@ value in one leaves the other tab as it is.
 
 With filters in tabs:
 
-- **Switching tabs rewrites the link.** Once you've changed a field, showing
-  another tab with a filter on that field puts that filter's value in the link.
-  A filter on the dashboard itself on that field takes that value too. When the
-  shown filter is on its default:
-  - with a filter on the dashboard itself on that field, the link gets the
-    default;
-  - with none, the link loses the field.
-
-  When the shown filter has no value, a filter on the dashboard itself on that
-  field is cleared, or goes back to its default when it is a [required
-  filter][ref-required-filters].
+- **Switching tabs rewrites the link.** A link carries one value per field, so
+  it follows the filter you see. Once you've changed a field, showing another
+  tab with a filter on that field puts that filter's value in the link. A
+  filter on the dashboard itself on that field takes that value too. A tab
+  filter on its default puts the default in the link when the dashboard itself
+  has a filter on that field. Without such a filter, the link loses the field.
+  A tab filter with no value clears the filter on the dashboard itself. A
+  [required filter][ref-required-filters] on the dashboard itself goes back to
+  its default instead.
 - **A field you haven't changed** stays out of the link, so each filter keeps
   its own default.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
@@ -455,6 +487,12 @@ With filters in tabs:
   form, so the link leaves the field out. A reload then opens every filter on
   the field on the value it opens on for that viewer, so a value picked in the
   other filter is lost too.
+- **After switching tabs, a link can carry your user attribute value.** When
+  the shown tab's filter opens on a default from a [user
+  attribute][ref-user-attribute-default], switching to that tab can put your
+  value of the attribute in the link. The recipient then sees your value
+  instead of their own. The recipient can reset that filter to see their own
+  value.
 
 [ref-action-set-filter]: /embedding/iframe/events#cube-action-set-filter
 [ref-adding-dynamic-control]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control
@@ -463,6 +501,7 @@ With filters in tabs:
 [ref-allowed-values]: /docs/explore-analyze/dashboards/widgets/filters#allowed-values
 [ref-calculated-dimensions]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
 [ref-clearing]: /docs/explore-analyze/dashboards/widgets/controls#clearing-and-resetting
+[ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-dashboard-agent]: /docs/explore-analyze/dashboards/dashboard-agent
 [ref-default-granularity]: /docs/explore-analyze/dashboards/widgets/switchers#default-granularity
@@ -480,6 +519,7 @@ With filters in tabs:
 [ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
 [ref-sql-parameter-types]: /docs/explore-analyze/workbooks/sql-parameters#types
 [ref-tg-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
+[ref-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-top-n]: /docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n
 [ref-user-attribute-default]: /docs/explore-analyze/dashboards/widgets/filters#user-attribute-default
 [ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
