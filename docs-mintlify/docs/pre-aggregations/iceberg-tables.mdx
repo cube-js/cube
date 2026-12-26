@@ -1,6 +1,6 @@
 ---
 title: Query Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog, query its tables with SQL, and set how much memory and disk the queries can use.
+description: Connect Cube Store to an Apache Iceberg catalog, query its tables with SQL, and set how much memory, disk and time the queries can use.
 ---
 
 <Warning>
@@ -119,7 +119,7 @@ SELECT committed_at, operation FROM lake.sales."orders$snapshots";
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
 
-## Set memory and disk limits
+## Set memory, disk and time limits
 
 Queries over Iceberg tables share a memory limit. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
@@ -131,6 +131,9 @@ gets slower instead of running the node out of memory. Some queries can still
 - Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
   local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
   space that queries can take there.
+- Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries
+  need more than 120 seconds, the default. Cube Store stops a query that runs
+  longer. The same limit applies to queries over pre-aggregations.
 
 ## Limitations
 
@@ -149,5 +152,6 @@ gets slower instead of running the node out of memory. Some queries can still
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
+[ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size
