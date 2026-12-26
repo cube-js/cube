@@ -187,9 +187,9 @@ cases:
 - **No run started.** Only a change to the deploy branch starts a fix, so a
   conflict that comes from a commit to the request's branch stays until the
   deploy branch changes again. No fix starts while the automation is paused,
-  or after the scheduled run of an automation set to **Run once**. The same
-  happens once the automation has had 50 runs in 24 hours, or fewer if you
-  lowered its [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
+  or after its scheduled run if you scheduled it for a single date and time.
+  The same happens once the automation has had 50 runs in 24 hours, or fewer
+  if you lowered its [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
 - **The two sides want incompatible things.** When the run can't keep both
   changes or tell which one should win, it commits nothing. Its answer names
   the file and the reason. To find the run, open the automation's
