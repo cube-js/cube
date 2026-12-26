@@ -2,16 +2,24 @@ use datafusion::arrow::array::{Array, RecordBatch, RecordBatchOptions};
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::common::Statistics;
+use datafusion::config::ConfigOptions;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
 use datafusion::physical_expr::expressions::Column;
-use datafusion::physical_expr::{EquivalenceProperties, PhysicalExpr};
+use datafusion::physical_expr::{
+    EquivalenceProperties, LexOrdering, PhysicalExpr, PhysicalSortExpr,
+};
+use datafusion::physical_optimizer::PhysicalOptimizerRule;
 use datafusion::physical_plan::projection::ProjectionExec;
+use datafusion::physical_plan::sorts::sort::SortExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
-use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties};
+use datafusion::physical_plan::{
+    DisplayAs, DisplayFormatType, ExecutionPlan, ExecutionPlanProperties, PlanProperties,
+};
 use futures::StreamExt;
 use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
-use iceberg_datafusion::write::PartitionExpr;
+use iceberg_datafusion::to_datafusion_error;
+use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
 use std::fmt::Formatter;
 use std::sync::Arc;
 
@@ -117,6 +125,54 @@ impl ExecutionPlan for PartitionValuesExec {
 
     fn partition_statistics(&self, partition: Option<usize>) -> Result<Arc<Statistics>> {
         self.projection.partition_statistics(partition)
+    }
+}
+
+/// Sorts the input of writes that have one file open at a time. `IcebergWriteExec` doesn't tell the
+/// optimizer that it needs this, so the sort that a write is planned with is lost.
+#[derive(Debug)]
+pub struct SortPartitionedWrites;
+
+impl PhysicalOptimizerRule for SortPartitionedWrites {
+    fn name(&self) -> &str {
+        "SortPartitionedWrites"
+    }
+
+    fn optimize(
+        &self,
+        plan: Arc<dyn ExecutionPlan>,
+        _config: &ConfigOptions,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        plan.transform_up(|plan| {
+            let Some(write) = plan.downcast_ref::<IcebergWriteExec>() else {
+                return Ok(Transformed::no(plan));
+            };
+            let metadata = write.table().metadata();
+            let properties = metadata.table_properties();
+            let keeps_files_open = properties
+                .write_datafusion_fanout_enabled()
+                .map_err(to_datafusion_error)?;
+            let input = write.children()[0].clone();
+            if metadata.default_partition_spec().is_unpartitioned() || keeps_files_open {
+                return Ok(Transformed::no(plan));
+            }
+            let partition =
+                Column::new_with_schema(PROJECTED_PARTITION_VALUE_COLUMN, &input.schema())?;
+            let order = LexOrdering::from([PhysicalSortExpr::new_default(Arc::new(partition))]);
+            if input
+                .equivalence_properties()
+                .ordering_satisfy(order.clone())?
+            {
+                return Ok(Transformed::no(plan));
+            }
+            let input = Arc::new(SortExec::new(order, input).with_preserve_partitioning(true));
+            Ok(Transformed::yes(plan.with_new_children(vec![input])?))
+        })
+        .data()
+    }
+
+    fn schema_check(&self) -> bool {
+        true
     }
 }
 

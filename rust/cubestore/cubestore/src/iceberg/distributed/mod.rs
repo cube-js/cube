@@ -318,11 +318,9 @@ fn divide_scan(
         let parts = splits
             .for_workers(&workers.collect::<Vec<_>>())
             .into_iter()
-            .map(|part| {
-                let part = source.with_file_scan_task_provider(Arc::new(part))?;
-                Ok(DataSourceExec::from_data_source(part) as Arc<dyn ExecutionPlan>)
-            })
-            .collect::<Result<Vec<_>>>()?;
+            .map(|part| source.with_splits(Arc::new(part)))
+            .map(|part| DataSourceExec::from_data_source(part) as Arc<dyn ExecutionPlan>)
+            .collect::<Vec<_>>();
         let plan = DistributedLeafExec::try_new(event.plan.clone(), parts)?;
         Ok(ScaleUpLeafNodeEventResponse::new(Arc::new(plan)))
     };

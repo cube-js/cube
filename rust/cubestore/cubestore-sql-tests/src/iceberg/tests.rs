@@ -1042,6 +1042,48 @@ pub(super) fn spilled(plan: &str) -> bool {
         .any(|s| !s.starts_with('0'))
 }
 
+/// Rows of a partition can come at any time, in any number of batches.
+pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("visits", vec![("id", long()), ("city", string())], None)
+        .await;
+    for file in 0..20 {
+        let ids = (0..10).map(|i| file * 10 + i).collect::<Vec<_>>();
+        let cities = ids
+            .iter()
+            .map(|id| ["Oslo", "Rome", "Bern"][*id as usize % 3]);
+        let cities = cities.collect::<Vec<_>>();
+        lake.append("visits", vec![longs(ids), strings(&cities)])
+            .await;
+    }
+    let read = |table: &str| format!("SELECT id, city FROM lake.db.{} ORDER BY id", table);
+    let expected = query(service, &read("visits")).await;
+    assert_eq!(expected.len(), 200);
+
+    query(
+        service,
+        "CREATE TABLE lake.db.by_city PARTITION BY (city) AS SELECT * FROM lake.db.visits",
+    )
+    .await;
+    assert_eq!(query(service, &read("by_city")).await, expected);
+    query(
+        service,
+        "CREATE TABLE lake.db.by_id (id bigint, city text) PARTITION BY (truncate(25, id))",
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "INSERT INTO lake.db.by_id SELECT * FROM lake.db.visits"
+        )
+        .await,
+        rows(&[200])
+    );
+    assert_eq!(query(service, &read("by_id")).await, expected);
+    Ok(())
+}
+
 pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
     let service = service.as_ref();
     let lake = Lake::connect(service).await;
