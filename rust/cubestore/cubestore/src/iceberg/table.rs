@@ -4,7 +4,7 @@ use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
 use async_trait::async_trait;
-use datafusion::arrow::datatypes::{Schema, SchemaRef};
+use datafusion::arrow::datatypes::{DataType, Field, Schema, SchemaRef};
 use datafusion::catalog::Session;
 use datafusion::common::plan_err;
 use datafusion::common::utils::project_schema;
@@ -13,24 +13,33 @@ use datafusion::datasource::{TableProvider, TableType};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown};
+use datafusion::physical_expr::expressions::{cast, Column};
+use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::ExecutionPlan;
 use futures::TryStreamExt;
-use iceberg::arrow::schema_to_arrow_schema;
+use iceberg::arrow::{datum_to_arrow_type_with_ree, schema_to_arrow_schema};
+use iceberg::expr::Predicate;
+use iceberg::metadata_columns::{
+    get_metadata_field_id, is_metadata_column_name, RESERVED_COL_NAME_FILE, RESERVED_COL_NAME_POS,
+};
 use iceberg::scan::FileScanTask;
-use iceberg::spec::{PrimitiveType, Type};
+use iceberg::spec::{Datum, PrimitiveType, Type};
 use iceberg::table::Table;
 use iceberg::Catalog;
 use iceberg_datafusion::read::{convert_filters_to_predicate, IcebergDataSource};
 use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
+use parking_lot::Mutex;
 use std::sync::Arc;
 
 /// One snapshot of an Iceberg table. The table's metadata is not loaded again, so every scan of
 /// a query sees the same snapshot.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
+    /// The condition of all rows that scans read, for tables that tell where the rows are.
+    scanned: Option<Arc<Mutex<Option<Predicate>>>>,
     /// Tells kept results of this source from those of others.
     source: Option<Arc<[u8]>>,
 }
@@ -70,8 +79,55 @@ impl IcebergTable {
             catalog,
             table,
             schema: Arc::new(schema),
+            scanned: None,
             source: None,
         })
+    }
+
+    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted.
+    pub fn with_positions(mut self) -> Result<Self> {
+        let reserved = [
+            Field::new(RESERVED_COL_NAME_FILE, DataType::Utf8View, false),
+            Field::new(RESERVED_COL_NAME_POS, DataType::Int64, false),
+        ];
+        for field in &reserved {
+            if self.schema.index_of(field.name()).is_ok() {
+                return plan_err!(
+                    "Rows of iceberg table {} can't be changed, because it has a column with the reserved name '{}'",
+                    self.table.identifier(),
+                    field.name()
+                );
+            }
+        }
+        let fields = self.schema.fields().iter().map(|f| f.as_ref().clone());
+        let fields = fields.chain(reserved).collect::<Vec<_>>();
+        let metadata = self.schema.metadata().clone();
+        self.schema = Arc::new(Schema::new_with_metadata(fields, metadata));
+        self.scanned = Some(Default::default());
+        Ok(self)
+    }
+
+    pub fn table(&self) -> &Table {
+        &self.table
+    }
+
+    pub fn catalog(&self) -> &Arc<dyn Catalog> {
+        &self.catalog
+    }
+
+    /// The columns of the table itself.
+    pub fn table_schema(&self) -> SchemaRef {
+        if self.scanned.is_none() {
+            return self.schema.clone();
+        }
+        let fields = self.schema.fields();
+        let fields = fields.iter().take(fields.len() - 2).cloned();
+        Arc::new(Schema::new(fields.collect::<Vec<_>>()))
+    }
+
+    /// The condition of all rows that were read. `None` if there was no scan.
+    pub fn scanned_rows(&self) -> Option<Predicate> {
+        self.scanned.as_ref()?.lock().clone()
     }
 
     pub fn with_source(mut self, source: Arc<[u8]>) -> Self {
@@ -82,6 +138,9 @@ impl IcebergTable {
     fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
         let schema = self.table.metadata().current_schema();
         let ids = projected.fields().iter().map(|field| {
+            if self.scanned.is_some() && is_metadata_column_name(field.name()) {
+                return get_metadata_field_id(field.name()).map_err(to_datafusion_error);
+            }
             schema.field_id_by_name(field.name()).ok_or_else(|| {
                 DataFusionError::Internal(format!("Iceberg table lacks column {}", field.name()))
             })
@@ -106,6 +165,19 @@ impl IcebergTable {
     }
 }
 
+/// The columns as the reader returns them. The path of the file is the same in all rows of a batch,
+/// in a form that not all steps of a plan can work with.
+fn read_schema(schema: &Schema) -> Schema {
+    let fields = schema.fields().iter().map(|field| {
+        if field.name() == RESERVED_COL_NAME_FILE && field.data_type() == &DataType::Utf8View {
+            let read_type = datum_to_arrow_type_with_ree(&Datum::string(""));
+            return Arc::new(field.as_ref().clone().with_data_type(read_type));
+        }
+        field.clone()
+    });
+    Schema::new_with_metadata(fields.collect::<Vec<_>>(), schema.metadata().clone())
+}
+
 #[async_trait]
 impl TableProvider for IcebergTable {
     fn schema(&self) -> SchemaRef {
@@ -124,6 +196,15 @@ impl TableProvider for IcebergTable {
         limit: Option<usize>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         let schema = project_schema(&self.schema, projection)?;
+        if let Some(scanned) = &self.scanned {
+            let read = convert_filters_to_predicate(filters).unwrap_or(Predicate::AlwaysTrue);
+            let mut scanned = scanned.lock();
+            *scanned = match scanned.take() {
+                // The same again if the statement is planned again for other workers.
+                Some(before) if before != read => Some(before.or(read)),
+                _ => Some(read),
+            };
+        }
         let config = state.config();
         let cache = config.get_extension::<StatisticsCache>();
         let statistics = async {
@@ -144,14 +225,24 @@ impl TableProvider for IcebergTable {
             .with_source(self.source.clone());
         let source = IcebergDataSource::builder(
             config,
-            schema,
+            Arc::new(read_schema(&schema)),
             self.table.file_io().clone(),
             self.table.reader_builder(),
             Arc::new(splits),
         )
         .with_fetch(limit)
         .build()?;
-        Ok(DataSourceExec::from_data_source(source))
+        let scan = DataSourceExec::from_data_source(source);
+        if scan.schema() == schema {
+            return Ok(scan);
+        }
+        let columns = schema.fields().iter().enumerate().map(|(i, field)| {
+            let column = Arc::new(Column::new(field.name(), i));
+            let column = cast(column, &scan.schema(), field.data_type().clone())?;
+            Ok((column, field.name().clone()))
+        });
+        let columns = columns.collect::<Result<Vec<_>>>()?;
+        Ok(Arc::new(ProjectionExec::try_new(columns, scan)?))
     }
 
     fn supports_filters_pushdown(

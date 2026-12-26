@@ -2185,6 +2185,7 @@ dependencies = [
  "cloud-storage",
  "comfy-table",
  "confluent-kafka",
+ "crc32fast",
  "criterion",
  "csv",
  "ctor 0.1.20",
@@ -2250,6 +2251,7 @@ dependencies = [
  "reqwest 0.12.5",
  "reqwest 0.13.5",
  "rmp-serde",
+ "roaring",
  "rust-s3",
  "scopeguard",
  "serde",
@@ -4361,7 +4363,7 @@ dependencies = [
 [[package]]
 name = "iceberg"
 version = "0.10.1"
-source = "git+https://github.com/apache/iceberg-rust?rev=b879b9626754501f025516ce0f0e9535fa6fd414#b879b9626754501f025516ce0f0e9535fa6fd414"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
 dependencies = [
  "aes-gcm",
  "anyhow",
@@ -4421,7 +4423,7 @@ dependencies = [
 [[package]]
 name = "iceberg-catalog-glue"
 version = "0.10.1"
-source = "git+https://github.com/apache/iceberg-rust?rev=b879b9626754501f025516ce0f0e9535fa6fd414#b879b9626754501f025516ce0f0e9535fa6fd414"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -4437,7 +4439,7 @@ dependencies = [
 [[package]]
 name = "iceberg-catalog-rest"
 version = "0.10.1"
-source = "git+https://github.com/apache/iceberg-rust?rev=b879b9626754501f025516ce0f0e9535fa6fd414#b879b9626754501f025516ce0f0e9535fa6fd414"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
 dependencies = [
  "async-trait",
  "chrono",
@@ -4474,7 +4476,7 @@ dependencies = [
 [[package]]
 name = "iceberg-property-macro"
 version = "0.10.1"
-source = "git+https://github.com/apache/iceberg-rust?rev=b879b9626754501f025516ce0f0e9535fa6fd414#b879b9626754501f025516ce0f0e9535fa6fd414"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4484,7 +4486,7 @@ dependencies = [
 [[package]]
 name = "iceberg-storage-opendal"
 version = "0.10.1"
-source = "git+https://github.com/apache/iceberg-rust?rev=b879b9626754501f025516ce0f0e9535fa6fd414#b879b9626754501f025516ce0f0e9535fa6fd414"
+source = "git+https://github.com/cube-js/iceberg-rust.git?branch=cube-0.10.1#a30ee1c6fbe7bcc00ed07fc393aba668b5053f6b"
 dependencies = [
  "anyhow",
  "async-trait",

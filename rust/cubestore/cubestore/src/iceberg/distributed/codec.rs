@@ -1,3 +1,4 @@
+use crate::iceberg::changes::ChangeWriteExec;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{share_schema, IcebergSplits};
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
@@ -62,6 +63,7 @@ enum Step {
     Write(WriteStep),
     PartitionValues(PartitionStep),
     WriteInput(WriteInputStep),
+    WriteChanges(ChangeStep),
     SpillingJoin,
     Materialize(Vec<StageTask>),
 }
@@ -82,6 +84,12 @@ struct WriteStep {
     metadata: String,
     metadata_location: Option<String>,
     storage: HashMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct ChangeStep {
+    write: WriteStep,
+    writes_rows: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -120,8 +128,7 @@ fn encode_scan(source: &IcebergDataSource, splits: &IcebergSplits) -> Result<Sca
     })
 }
 
-fn encode_write(write: &IcebergWriteExec) -> Result<WriteStep> {
-    let table = write.table();
+fn encode_write(table: &Table) -> Result<WriteStep> {
     Ok(WriteStep {
         table: table.identifier().clone(),
         metadata: serde_json::to_string(table.metadata()).map_err(encode_error)?,
@@ -161,11 +168,7 @@ impl IcebergCodec {
         Ok(DataSourceExec::from_data_source(source))
     }
 
-    fn decode_write(
-        &self,
-        step: WriteStep,
-        input: Arc<dyn ExecutionPlan>,
-    ) -> Result<Arc<dyn ExecutionPlan>> {
+    fn decode_table(&self, step: WriteStep) -> Result<Table> {
         let metadata: TableMetadata = serde_json::from_str(&step.metadata).map_err(encode_error)?;
         let mut table = Table::builder()
             .identifier(step.table)
@@ -175,8 +178,7 @@ impl IcebergCodec {
         if let Some(location) = step.metadata_location {
             table = table.metadata_location(location);
         }
-        let table = table.build().map_err(to_datafusion_error)?;
-        Ok(Arc::new(IcebergWriteExec::new(table, input)))
+        table.build().map_err(to_datafusion_error)
     }
 }
 
@@ -241,7 +243,16 @@ impl PhysicalExtensionCodec for IcebergCodec {
     ) -> Result<Arc<dyn ExecutionPlan>> {
         match decode(buf)? {
             Step::Scan(step) => self.decode_scan(step, ctx),
-            Step::Write(step) => self.decode_write(step, only_input(inputs)?),
+            Step::Write(step) => {
+                let table = self.decode_table(step)?;
+                Ok(Arc::new(IcebergWriteExec::new(table, only_input(inputs)?)))
+            }
+            Step::WriteChanges(step) => {
+                let table = self.decode_table(step.write)?;
+                let input = only_input(inputs)?;
+                let write = ChangeWriteExec::new(table, input, step.writes_rows);
+                Ok(Arc::new(write))
+            }
             Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
             Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
             Step::Materialize(tasks) => {
@@ -262,7 +273,12 @@ impl PhysicalExtensionCodec for IcebergCodec {
         let step = if let Some((source, splits)) = iceberg_scan(node.as_ref()) {
             Step::Scan(encode_scan(source, splits)?)
         } else if let Some(write) = node.downcast_ref::<IcebergWriteExec>() {
-            Step::Write(encode_write(write)?)
+            Step::Write(encode_write(write.table())?)
+        } else if let Some(write) = node.downcast_ref::<ChangeWriteExec>() {
+            Step::WriteChanges(ChangeStep {
+                write: encode_write(write.table())?,
+                writes_rows: write.writes_rows(),
+            })
         } else if let Some(values) = node.downcast_ref::<PartitionValuesExec>() {
             Step::PartitionValues(encode_partition_values(values)?)
         } else if let Some(input) = node.downcast_ref::<WriteInputExec>() {

@@ -208,7 +208,68 @@ so check the table before you repeat it.
 its files in storage. Add `PURGE` to have the catalog delete them too.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
-### Add a table that already exists
+## Change and delete rows
+
+Correct or remove single rows without writing the table again. Each statement returns
+the number of rows it changed:
+
+```sql
+UPDATE lake.reports.orders
+SET amount = amount * 1.2, country = 'DE'
+WHERE country = 'Germany';
+```
+
+```sql
+DELETE FROM lake.reports.orders
+WHERE id IN (SELECT order_id FROM lake.sales.cancellations);
+```
+
+To apply a batch of changes, such as the latest rows of a source system, use `MERGE`. It
+finds the rows of the table that match the batch, and changes, deletes or adds rows in one
+step:
+
+```sql
+MERGE INTO lake.reports.orders AS o
+USING lake.sales.order_changes AS c
+ON o.id = c.id
+WHEN MATCHED AND c.is_deleted THEN DELETE
+WHEN MATCHED THEN UPDATE SET amount = c.amount, country = c.country
+WHEN NOT MATCHED AND NOT c.is_deleted THEN
+  INSERT (id, country, amount, created_at)
+  VALUES (c.id, c.country, c.amount, c.created_at);
+```
+
+The first `WHEN` whose condition is true applies. To change or delete rows that the batch
+lacks, use `WHEN NOT MATCHED BY SOURCE`. If a statement would change a row of the table
+twice, because several rows of the batch match it, it fails and changes nothing. Leave one
+row per key in the batch, for example with `row_number()` in a subquery after `USING`.
+
+`UPDATE ... FROM` and `DELETE ... USING` aren't available. Use `MERGE` or a subquery
+instead.
+
+### When others write to the table
+
+You can change a table while other statements or engines write to it. If one of them changed
+the same rows first, or added rows that the statement would have to change too, Cube Store
+runs the statement again on the latest rows, up to five times. After that, it returns an
+error and changes nothing, so you can repeat the statement. Like inserts, changes stop after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout].
+
+If many other writers add rows that don't matter for the statement, let it ignore them: set the
+[table property][link-properties] `write.delete.isolation-level`,
+`write.update.isolation-level` or `write.merge.isolation-level` to `snapshot`. For a new table,
+you can do this in the `WITH` of `CREATE TABLE`.
+
+### How changes are stored
+
+Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
+lists the old rows, or a deletion vector in tables of format version 3, and writes the new
+versions of the rows to new data files. This makes changes fast, also in large files, but
+queries have to read the delete files too. Cube Store ignores the table properties
+`write.delete.mode`, `write.update.mode` and `write.merge.mode`. A data file that has no
+rows left is removed from the table.
+
+## Add a table that already exists
 
 To add a table that already exists in storage to a catalog, give its current
 metadata file instead of the columns:
@@ -236,8 +297,9 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
 
 ## Limitations
 
-- You can add rows, but not update, delete or merge them.
-- Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
+- You can't change rows of tables with format version 1. Upgrade such a table to version
+  2 with the engine that manages it.
+- Files that an insert or a change of rows wrote can stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. To delete them, use
   [`remove_orphan_files`](/docs/pre-aggregations/iceberg-table-maintenance#delete-files-that-no-snapshot-has).
@@ -252,7 +314,7 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](/docs/pre-aggregations/iceberg-table-maintenance#find-the-files-of-a-table).
-- An insert into a partitioned table that Cube Store didn't create takes more
+- A statement that adds rows to a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
   the engine that manages the table. If you add the table to the built-in catalog, set

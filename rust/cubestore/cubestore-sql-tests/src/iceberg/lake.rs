@@ -9,7 +9,7 @@ use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
 use iceberg::spec::{
-    BlobMetadata, DataContentType, DataFile, DataFileFormat, ManifestListWriter,
+    BlobMetadata, DataContentType, DataFile, DataFileFormat, FormatVersion, ManifestListWriter,
     ManifestWriterBuilder, NestedField, Operation, PartitionKey, Schema, SchemaRef, Snapshot,
     SnapshotReference, SnapshotRetention, StatisticsFile, Summary, Transform, Type,
     UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
@@ -32,6 +32,7 @@ use iceberg::writer::{IcebergWriter, IcebergWriterBuilder};
 use iceberg::{Catalog, CatalogBuilder, NamespaceIdent, TableCreation, TableIdent, TableUpdate};
 use iceberg_catalog_rest::{RestCatalog, RestCatalogBuilder};
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tempfile::TempDir;
@@ -42,7 +43,7 @@ pub struct Lake {
     pub url: String,
     pub server: CatalogServer,
     catalog: RestCatalog,
-    _warehouse: TempDir,
+    warehouse: TempDir,
 }
 
 impl Lake {
@@ -58,7 +59,7 @@ impl Lake {
             url,
             server,
             catalog,
-            _warehouse: warehouse,
+            warehouse,
         };
         lake.create_namespace(&[NAMESPACE]).await;
         lake
@@ -365,6 +366,49 @@ impl Lake {
             reference: SnapshotReference::new(first, SnapshotRetention::branch(None, None, None)),
         }];
         self.commit(table.identifier(), updates).await;
+    }
+
+    pub async fn upgrade(&self, name: &str, format_version: FormatVersion) {
+        let updates = vec![TableUpdate::UpgradeFormatVersion { format_version }];
+        self.commit(&ident(name), updates).await;
+    }
+
+    pub async fn snapshot(&self, name: &str) -> Option<i64> {
+        let table = self.table(name).await;
+        table.metadata().current_snapshot_id()
+    }
+
+    /// The data and delete files of the current snapshot.
+    pub async fn files(&self, name: &str) -> Vec<DataFile> {
+        let table = self.table(name).await;
+        let Some(snapshot) = table.metadata().current_snapshot() else {
+            return Vec::new();
+        };
+        let manifests = table.manifest_list_reader(snapshot).load().await.unwrap();
+        let mut files = Vec::new();
+        for manifest in manifests.entries() {
+            let manifest = table.manifest_reader().read(manifest).await.unwrap();
+            let entries = manifest.entries().iter().filter(|e| e.is_alive());
+            files.extend(entries.map(|e| e.data_file().clone()));
+        }
+        files
+    }
+
+    /// All files with rows or deletes that are in the storage, also those of no snapshot.
+    pub fn stored_files(&self, name: &str) -> usize {
+        fn count(path: &Path) -> usize {
+            let entries = std::fs::read_dir(path).unwrap();
+            let paths = entries.map(|entry| entry.unwrap().path());
+            paths.map(|p| if p.is_dir() { count(&p) } else { 1 }).sum()
+        }
+        count(
+            &self
+                .warehouse
+                .path()
+                .join(NAMESPACE)
+                .join(name)
+                .join("data"),
+        )
     }
 
     async fn commit(&self, table: &TableIdent, updates: Vec<TableUpdate>) {
