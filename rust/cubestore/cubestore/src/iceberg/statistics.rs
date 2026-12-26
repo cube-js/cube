@@ -334,7 +334,7 @@ async fn columns_in(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use datafusion::arrow::datatypes::Field;
+    use datafusion::arrow::datatypes::{Field, TimeUnit};
 
     fn column(rows: u64, bytes: u64, bounds: Option<Bounds>) -> Column {
         Column {
@@ -417,6 +417,48 @@ mod tests {
         let schema = ArrowSchema::new(vec![Field::new("n", DataType::Int64, true)]);
         let columns = statistics.columns(&schema, &[1], Some(10));
         assert_eq!(columns[0].byte_size, Precision::Inexact(80));
+    }
+
+    #[test]
+    fn values_get_the_type_of_the_column() {
+        for (value, data_type, expected) in [
+            (
+                Datum::date(3),
+                DataType::Date32,
+                ScalarValue::Date32(Some(3)),
+            ),
+            (
+                Datum::timestamp_micros(5),
+                DataType::Timestamp(TimeUnit::Microsecond, None),
+                ScalarValue::TimestampMicrosecond(Some(5), None),
+            ),
+            (
+                Datum::decimal_from_str("12.50").unwrap(),
+                DataType::Decimal128(10, 2),
+                ScalarValue::Decimal128(Some(1250), 10, 2),
+            ),
+            (
+                Datum::string("Oslo"),
+                DataType::Utf8,
+                ScalarValue::Utf8(Some("Oslo".to_string())),
+            ),
+            // The column was changed from int to long after the file was written.
+            (Datum::int(7), DataType::Int64, ScalarValue::Int64(Some(7))),
+        ] {
+            let columns = Columns::from([(1, column(100, 10, between(value.clone(), value)))]);
+            let statistics = TableStatistics {
+                columns: Arc::new(columns),
+                distinct: HashMap::from([(1, 40)]),
+            };
+            let column = statistics.column(&data_type, 1, Some(500));
+            assert_eq!(column.min_value, Precision::Inexact(expected.clone()));
+            assert_eq!(column.max_value, Precision::Inexact(expected));
+            // One row in a hundred is null.
+            assert_eq!(column.null_count, Precision::Inexact(5));
+            assert_eq!(column.distinct_count, Precision::Inexact(40));
+            let column = statistics.column(&data_type, 1, Some(10));
+            assert_eq!(column.distinct_count, Precision::Inexact(10));
+        }
     }
 
     #[test]

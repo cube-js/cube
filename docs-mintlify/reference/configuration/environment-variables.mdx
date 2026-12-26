@@ -4334,10 +4334,9 @@ router uses.
 How large the smaller side of a join can be, in memory, for every node to read all of
 it. The larger side then stays where it is. Cube Store divides both sides between the
 nodes when the smaller one is larger than this. Raise the value if joins with
-dimension tables are slow and nodes have memory to spare. The copy can't move to disk,
-so the query fails if it doesn't fit in
-[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) on a node. Set the
-variable on the router.
+dimension tables are slow and nodes have memory to spare. If they
+don't, the join can [fail at the memory limit](#cubestore_iceberg_memory_limit), because
+the copy can't move to disk. Set the variable on the router.
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
@@ -4356,14 +4355,18 @@ out of memory. A query that needs more fails.
 
 The memory that all Iceberg queries on a node can use together for sorts,
 aggregations, joins and results. Sorts, aggregations and most joins that reach it
-continue on disk. A query fails if a step that can't use the disk, such as a join
-without equal values, needs more memory than is left. It also fails if its result
-doesn't fit in the memory that running Iceberg queries leave free, or if it needs more
-disk space than
+continue on disk. A query fails if a step needs more memory than is left and can't use
+the disk. Such steps include:
+
+- A join on something other than equal values.
+- A join that reads its smaller side whole on every node. If it fails, lower
+  [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size).
+- A join in which the rows of a single key don't fit in memory.
+
+A query also fails if its result doesn't fit in the memory that running Iceberg queries
+leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
-A join can't use the disk for a side that
-[every node reads whole](#cubestore_iceberg_broadcast_size), or when too many rows of one
-side have the same join key. Raise the limit that the query reached, or make the query read or return less.
+Raise the limit that the query reached, or make the query read or return less.
 
 | Possible values                 | Default                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |

@@ -173,7 +173,8 @@ impl PartsJoin {
     ) -> BoxFuture<'static, Result<SendableRecordBatchStream>> {
         async move {
             let reservation = MemoryConsumer::new(format!("HashJoinInput[{}]", self.partition))
-                .with_can_spill(true)
+                // The last level can use all that is free, not only a share of it.
+                .with_can_spill(level < MAX_LEVEL)
                 .register(self.context.memory_pool());
             let mut batches = Vec::new();
             let mut counter = RecordBatchMemoryCounter::new();
@@ -426,7 +427,7 @@ mod tests {
     use datafusion::arrow::array::{ArrayRef, Int64Array, StringArray};
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::common::JoinType;
-    use datafusion::execution::memory_pool::FairSpillPool;
+    use datafusion::execution::memory_pool::{FairSpillPool, MemoryPool};
     use datafusion::execution::runtime_env::RuntimeEnvBuilder;
     use datafusion::physical_expr::expressions::Column;
     use datafusion::prelude::SessionConfig;
@@ -545,6 +546,19 @@ mod tests {
         let error = run(&plan, 1 << 20).await.unwrap_err();
         assert!(matches!(error, DataFusionError::ResourcesExhausted(_)));
         assert!(error.to_string().contains("same key"), "{}", error);
+    }
+
+    #[tokio::test]
+    async fn one_key_can_use_all_free_memory() {
+        let pool = Arc::new(FairSpillPool::new(16 << 20)) as Arc<dyn MemoryPool>;
+        let idle = (0..15).map(|n| MemoryConsumer::new(format!("idle {}", n)).with_can_spill(true));
+        let _idle = idle.map(|c| c.register(&pool)).collect::<Vec<_>>();
+        let runtime = RuntimeEnvBuilder::new().with_memory_pool(pool).build_arc();
+        let context = TaskContext::default().with_runtime(runtime.unwrap());
+        let plan = SpillingJoinExec::try_new(join(JoinType::LeftSemi, 1, None)).unwrap();
+        let joined = plan.execute(0, Arc::new(context)).unwrap();
+        joined.try_collect::<Vec<_>>().await.unwrap();
+        assert!(spilled_files(&plan) > 0);
     }
 
     #[test]
