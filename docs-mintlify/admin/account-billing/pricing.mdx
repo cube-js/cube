@@ -20,8 +20,11 @@ per hour by the hours it runs and by your price per CCU.
 
 The price of a CCU is determined by the [plan](#product-tiers) you're subscribed to.
 On the commit payment plan, find it in your contract. On the on-demand payment
-plan, see [pricing][cube-pricing], which lists prices per hour for deployments,
-API instances, and Cube Store workers.
+plan, it equals the price per hour of an additional API instance, because a Standard
+API instance consumes 1 CCU per hour. You can find that price for each plan in
+[pricing][cube-pricing]. For example, the Small [Query History
+tier](#query-history-tiers) consumes 2 CCUs per hour, so it costs twice that price
+per hour.
 
 ## Payment plans
 
@@ -52,9 +55,9 @@ You can review its [support terms][ref-free-tier-support] and [limits][ref-cloud
 
 **The Starter plan targets low-scale production that is not business-critical.**
 
-It offers a [Cluster deployment][ref-cloud-deployment-prod-cluster], the ability
-to use third-party packages from the npm registry, AWS, GCP, and Azure support in
-select regions, up to 150 GB of [pre-aggregation storage per Cube Store
+It offers [Cluster deployments][ref-cloud-deployment-prod-cluster], third-party
+packages from the npm registry, deployments on AWS, GCP, and Azure in select
+regions, up to 150 GB of [pre-aggregation storage per Cube Store
 worker][ref-preagg-storage], and [auto-suspension][ref-auto-suspension] controls.
 
 You can review its [pricing][cube-pricing], [support
@@ -64,10 +67,10 @@ terms][ref-starter-tier-support], and [limits][ref-cloud-limits].
 
 **The Premium plan is designed for basic small-scale production deployments.**
 
-It offers everything in the [Starter plan](#starter) as well as enabling
-the use of [Multi-cluster deployments][ref-cloud-deployment-prod-multicluster],
-support for [custom domains][ref-cloud-custom-domains], AWS, GCP, and Azure
-support in all regions. Cube provides a 99.95% uptime SLA for this plan.
+It offers everything in the [Starter plan](#starter), plus [Multi-cluster
+deployments][ref-cloud-deployment-prod-multicluster], [custom
+domains][ref-cloud-custom-domains], and deployments on AWS, GCP, and Azure in all
+regions. Cube provides a 99.95% uptime SLA for this plan.
 
 You can review its [pricing][cube-pricing], [support
 terms][ref-premium-tier-support], and [limits][ref-cloud-limits].
@@ -314,8 +317,9 @@ Configuration** of your deployment.
 or Multi-cluster deployment consume. Run fewer or smaller workers to spend less, at
 the cost of slower builds and queries. Fewer workers also store less pre-aggregated
 data, and builds fail when a worker exceeds its [storage cap][ref-preagg-storage].
-Keep at least 4 workers. Set both in **Settings → Configuration**. See [Cube Store
-Worker sizes](#cube-store-worker-tiers).
+You can go down to 2 workers, but 4 is the recommended minimum. Set the number and
+the size in **Settings → Configuration**. See [Cube Store Worker
+sizes](#cube-store-worker-tiers).
 * **AI token budgets** pause AI usage at an amount you set: the AI token spend
 budget for the whole account, and the per-user AI token budget for each user.
 See [Cap AI spend][ref-ai-spend-budget].
