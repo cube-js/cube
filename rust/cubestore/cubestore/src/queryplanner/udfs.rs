@@ -132,22 +132,6 @@ impl ScalarUDFImpl for Now {
             None,
         )))
     }
-
-    /// One time for the whole query, whichever nodes and batches it takes.
-    fn simplify(
-        &self,
-        args: Vec<Expr>,
-        info: &SimplifyContext,
-    ) -> datafusion::common::Result<ExprSimplifyResult> {
-        let start_time = info.query_execution_start_time();
-        let Some(nanos) = start_time.and_then(|t| t.timestamp_nanos_opt()) else {
-            return Ok(ExprSimplifyResult::Original(args));
-        };
-        Ok(ExprSimplifyResult::Simplified(Expr::Literal(
-            ScalarValue::TimestampNanosecond(Some(nanos), None),
-            None,
-        )))
-    }
 }
 
 #[derive(Debug, PartialEq, Eq, Hash)]

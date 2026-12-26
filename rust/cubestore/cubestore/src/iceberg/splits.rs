@@ -246,7 +246,9 @@ fn assign_to_workers(mut splits: Vec<FileScanTask>, workers: &[Url]) -> Vec<Vec<
 
 fn affinity(split: &FileScanTask, worker: &Url) -> u64 {
     let mut hasher = DefaultHasher::new();
-    (split.data_file_path(), split.start(), worker.as_str()).hash(&mut hasher);
+    // Not the start itself: the size of splits depends on the query and the number of workers.
+    let part = split.start() / MAX_SPLIT_SIZE;
+    (split.data_file_path(), part, worker.as_str()).hash(&mut hasher);
     hasher.finish()
 }
 
@@ -431,5 +433,34 @@ mod tests {
         let after = owners(&["d", "e", "a", "c", "b"]);
         let moved = before.iter().filter(|(f, w)| after[*f] != **w).count();
         assert!(moved < 90, "{} of 200 files moved", moved);
+    }
+
+    #[test]
+    fn parts_of_large_files_stay_when_a_worker_is_added() {
+        const BLOCK: u64 = 16 * MB;
+        let files = (0..40).map(|i| file(&format!("f{}", i), 512 * MB, Some(1)));
+        let files = files.collect::<Vec<_>>();
+        let owners = |files: &[FileScanTask], names: &[&str]| {
+            let workers = workers(names);
+            let splits = IcebergSplits::try_new(files.to_vec(), 40, workers.len()).unwrap();
+            let mut owners = std::collections::HashMap::new();
+            for (worker, part) in splits.for_workers(&workers).iter().enumerate() {
+                for split in part.groups.iter().flatten() {
+                    // Splits start anywhere, so blocks are compared by where they begin.
+                    let end = split.start() + split.length();
+                    for block in split.start().div_ceil(BLOCK)..end.div_ceil(BLOCK) {
+                        let key = (split.data_file_path().to_string(), block);
+                        owners.insert(key, workers[worker].clone());
+                    }
+                }
+            }
+            (splits.len(), owners)
+        };
+        let (splits, before) = owners(&files, &["a", "b", "c", "d"]);
+        let (more_splits, after) = owners(&files, &["a", "b", "c", "d", "e"]);
+        assert_ne!(splits, more_splits);
+        assert_eq!(before.len(), 40 * 32);
+        let moved = before.iter().filter(|(b, w)| after[*b] != **w).count();
+        assert!(moved * 100 < before.len() * 45, "{} blocks moved", moved);
     }
 }

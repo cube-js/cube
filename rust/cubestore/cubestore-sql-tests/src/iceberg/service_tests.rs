@@ -1,9 +1,9 @@
 //! Tests that need settings of their own.
 
 use super::lake::Lake;
-use super::tests::{create_orders, query, query_error, string, TestResult};
+use super::tests::{create_orders, plan, query, query_error, string, TestResult};
 use crate::{BasicSqlClient, SqlClient};
-use cubestore::config::{Config, ConfigObjImpl};
+use cubestore::config::{Config, ConfigObjImpl, CubeServices};
 use cubestore::sql::SqlService;
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
@@ -13,6 +13,8 @@ use std::fmt::Write;
 use std::future::Future;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
 
 async fn with_service<T: Future<Output = TestResult> + Send>(
     name: &str,
@@ -182,4 +184,65 @@ async fn queries_of_cube_store_tables_fail_at_the_limit() {
         })
         .await;
     }
+}
+
+/// Passes connections on to `target` until it is dropped.
+async fn proxy(address: &str, target: &'static str) -> JoinSet<()> {
+    let listener = TcpListener::bind(address).await.unwrap();
+    let mut tasks = JoinSet::new();
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
+        while let Ok((mut from, _)) = listener.accept().await {
+            connections.spawn(async move {
+                if let Ok(mut to) = TcpStream::connect(target).await {
+                    let _ = tokio::io::copy_bidirectional(&mut from, &mut to).await;
+                }
+            });
+        }
+    });
+    tasks
+}
+
+#[tokio::test]
+async fn a_lost_worker_is_replaced() {
+    const META: &str = "localhost:52411";
+    const WORKER: &str = "localhost:52412";
+    const PROXIES: [&str; 2] = ["localhost:52413", "localhost:52414"];
+    let router = Config::test("iceberg_lost_worker").update_config(|mut c| {
+        c.server_name = META.to_string();
+        c.metastore_bind_address = Some(META.to_string());
+        c.select_workers = PROXIES.map(|p| p.to_string()).to_vec();
+        c
+    });
+    let worker = Config::test("iceberg_lost_worker_1").update_config(|mut c| {
+        c.server_name = WORKER.to_string();
+        c.worker_bind_address = Some(WORKER.to_string());
+        c.metastore_remote_address = Some(META.to_string());
+        c
+    });
+    let test = |services: CubeServices| async move {
+        worker
+            .start_test_worker(|_| async move {
+                let service = client(&services.sql_service);
+                let lake = Lake::connect(&service).await;
+                create_orders(&lake).await;
+                let _first = proxy(PROXIES[0], WORKER).await;
+                let second = proxy(PROXIES[1], WORKER).await;
+
+                let sql = "SELECT city, count(*) FROM lake.db.orders GROUP BY city";
+                let expected = query(&service, sql).await.len();
+                let shared = plan(&service, sql).await;
+                assert!(shared.contains("DistributedExec"), "{}", shared);
+
+                // The router still takes it for available.
+                drop(second);
+                assert_eq!(query(&service, sql).await.len(), expected);
+                let shared = plan(&service, sql).await;
+                assert!(shared.contains("DistributedExec"), "{}", shared);
+                Ok(())
+            })
+            .await;
+        Ok(())
+    };
+    router.start_test(test).await;
 }

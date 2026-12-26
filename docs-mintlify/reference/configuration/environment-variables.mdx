@@ -4323,8 +4323,10 @@ Set the same value on the router and every worker.
 
 ## Cube Store: Iceberg tables
 
-These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. Set
-them on the router, which runs them.
+These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. In a
+cluster, set them on the router and every worker, except
+[`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the
+router uses.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
@@ -4373,8 +4375,9 @@ the router.
 
 ### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
 
-The number of parts a node processes in parallel for one Iceberg query. It's
-also the number of threads that all Iceberg queries on the node share.
+The number of parts a node processes in parallel for one Iceberg query. The
+router's value applies to the whole query. It's also the number of threads that
+all Iceberg queries on a node share, and there each node uses its own value.
 
 | Possible values    | Default             |
 | ------------------ | ------------------- |

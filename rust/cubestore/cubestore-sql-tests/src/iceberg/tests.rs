@@ -52,7 +52,7 @@ pub(super) async fn query_error(service: &dyn SqlClient, sql: &str) -> String {
     }
 }
 
-async fn plan(service: &dyn SqlClient, sql: &str) -> String {
+pub(super) async fn plan(service: &dyn SqlClient, sql: &str) -> String {
     let rows = query(service, &format!("EXPLAIN ANALYZE {}", sql)).await;
     match rows[0].last() {
         Some(TableValue::String(plan)) => plan.clone(),
@@ -1092,6 +1092,11 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
         query(service, sql).await,
         rows(&[(2 * clients, 2 * clients)])
     );
+
+    // The time is the same for all rows, wherever they are read.
+    let sql =
+        "SELECT count(DISTINCT t) FROM (SELECT id, NOW() t FROM lake.db.sales) x WHERE id >= 0";
+    assert_eq!(query(service, sql).await, rows(&[1]));
 
     // Errors of workers reach the client.
     service

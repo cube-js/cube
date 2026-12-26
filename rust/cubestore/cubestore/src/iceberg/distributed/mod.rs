@@ -100,27 +100,25 @@ impl Workers {
     async fn available(&self) -> Vec<Url> {
         // Held during the checks, so that queries which come together wait for the same ones.
         let mut checks = self.checks.lock().await;
-        let is_old = |url: &&Url| match checks.get(*url) {
-            Some(check) => check.at.elapsed() > CHECK_INTERVAL,
-            None => true,
-        };
-        let old = self.urls.iter().filter(is_old).collect::<Vec<_>>();
-        let results = join_all(old.iter().map(|url| self.check(url))).await;
-        for (url, result) in old.into_iter().zip(results) {
-            let check = Check {
-                at: Instant::now(),
-                is_available: result.is_ok(),
-            };
-            let previous = checks.insert(url.clone(), check);
-            match result {
-                Err(e) if previous.is_none_or(|p| p.is_available) => {
-                    log::warn!("Iceberg queries will not use worker {}: {}", url, e)
+        let mut to_wait_for = Vec::new();
+        for url in &self.urls {
+            match checks.get_mut(url) {
+                Some(check) if check.at.elapsed() <= CHECK_INTERVAL => {}
+                // Only the first query after a worker is lost waits for its answer.
+                Some(check) if !check.is_available => {
+                    check.at = Instant::now();
+                    let (this, url) = (self.clone(), url.clone());
+                    tokio::spawn(async move {
+                        let result = this.check(&url).await;
+                        record_check(&mut *this.checks.lock().await, &url, result);
+                    });
                 }
-                Ok(()) if previous.is_some_and(|p| !p.is_available) => {
-                    log::info!("Iceberg queries use worker {} again", url)
-                }
-                _ => {}
+                _ => to_wait_for.push(url),
             }
+        }
+        let results = join_all(to_wait_for.iter().map(|url| self.check(url))).await;
+        for (url, result) in to_wait_for.into_iter().zip(results) {
+            record_check(&mut checks, url, result);
         }
         let is_available = |url: &&Url| checks.get(*url).is_some_and(|c| c.is_available);
         self.urls.iter().filter(is_available).cloned().collect()
@@ -165,6 +163,27 @@ impl Workers {
             .get_or_insert_default()
             .set_extension(workers);
         builder
+    }
+}
+
+fn record_check(
+    checks: &mut HashMap<Url, Check>,
+    url: &Url,
+    result: std::result::Result<(), String>,
+) {
+    let check = Check {
+        at: Instant::now(),
+        is_available: result.is_ok(),
+    };
+    let previous = checks.insert(url.clone(), check);
+    match result {
+        Err(e) if previous.is_none_or(|p| p.is_available) => {
+            log::warn!("Iceberg queries will not use worker {}: {}", url, e)
+        }
+        Ok(()) if previous.is_some_and(|p| !p.is_available) => {
+            log::info!("Iceberg queries use worker {} again", url)
+        }
+        _ => {}
     }
 }
 
@@ -274,14 +293,48 @@ impl RouteTaskHandler for TaskPlacement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion_distributed::Worker;
+    use tokio::net::TcpListener;
+    use tokio_stream::wrappers::TcpListenerStream;
+    use tonic::transport::Server;
 
     #[tokio::test]
     async fn no_worker_answers() {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed = listener.local_addr().unwrap().to_string();
         drop(listener);
         assert!(Workers::new(&[closed]).for_query("q").await.is_none());
         assert!(Workers::new(&[]).for_query("q").await.is_none());
+    }
+
+    #[tokio::test]
+    async fn only_workers_of_this_version_are_used() {
+        let mut addresses = Vec::new();
+        for version in [crate::VERSION, "0.0.1"] {
+            let worker = Worker::default().with_version(version);
+            let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+            addresses.push(listener.local_addr().unwrap().to_string());
+            let server = Server::builder().add_service(worker.into_worker_server());
+            tokio::spawn(server.serve_with_incoming(TcpListenerStream::new(listener)));
+        }
+        let query = Workers::new(&addresses).for_query("q").await.unwrap();
+        let expected = Url::parse(&format!("http://{}", addresses[0])).unwrap();
+        assert_eq!(query.urls(), [expected]);
+    }
+
+    #[tokio::test]
+    async fn queries_do_not_wait_for_a_lost_worker() {
+        // Accepts connections and never answers.
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let workers = Workers::new(&[listener.local_addr().unwrap().to_string()]);
+        assert!(workers.for_query("q").await.is_none());
+        let long_ago = Instant::now() - 2 * CHECK_INTERVAL;
+        for check in workers.checks.lock().await.values_mut() {
+            check.at = long_ago;
+        }
+        let start = Instant::now();
+        assert!(workers.for_query("q").await.is_none());
+        assert!(start.elapsed() < CHECK_TIMEOUT / 2);
     }
 
     #[test]

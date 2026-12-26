@@ -123,7 +123,9 @@ If a namespace has several levels, put it in quotes:
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If
+[workers share the query](#run-queries-on-workers), add up the `files` of all parts
+of the scan:
 
 ```sql
 EXPLAIN ANALYZE
@@ -248,9 +250,13 @@ In a [cluster][ref-cluster], workers share the work of a query that reads more t
 [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files, 64 MiB by default. The
 router runs smaller queries itself. Workers read and write the files directly, so:
 
-- Give each worker the same access to storage as the router. This includes the
-  credentials in its environment, if your sources don't set any, and
-  `CUBESTORE_LOCATION_ALLOW_HOSTS`.
+- Give each worker the same access to storage as the router. Set the same values of
+  [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts],
+  [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] and
+  [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] on all nodes. If Cube Store
+  takes storage credentials from its environment, provide them on every worker too.
+  Tables on the local filesystem have to be in a directory that all nodes share under
+  the same path.
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
 
@@ -264,6 +270,8 @@ Queries and inserts on Iceberg tables share a memory limit on each node. When a 
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those with very large results.
+
+In a cluster, set these variables on the router and every worker:
 
 - Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
   disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
@@ -351,6 +359,7 @@ behind, and a later insert can write another file with the same number.
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
+[ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
