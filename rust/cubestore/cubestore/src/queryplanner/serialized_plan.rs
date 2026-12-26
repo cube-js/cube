@@ -437,8 +437,20 @@ pub struct PreSerializedPlan {
     max_query_plan_depth: usize,
 }
 
+/// Version of the plans that nodes of a cluster send each other.
+///
+/// Bump it with every change after which a node can't run plans of the previous version, or runs
+/// them with other results: an upgrade of DataFusion, or a new field that older nodes must not
+/// ignore. While a cluster is being upgraded, plans then only run on nodes of the same version.
+pub const SERIALIZED_PLAN_VERSION: u32 = 1;
+
+/// Version of plans from before [SERIALIZED_PLAN_VERSION] was sent.
+const UNKNOWN_PLAN_VERSION: u32 = 0;
+
 #[derive(Clone, Serialize, Deserialize, Debug)]
 pub struct SerializedPlan {
+    #[serde(default)]
+    version: u32,
     /// Sent as one byte string when `slim_select_plans()` is on: serialized element by element,
     /// flexbuffers builds a value per byte, which costs tens of times the plan size for every
     /// worker a select fans out to. Read in both encodings.
@@ -1283,6 +1295,7 @@ impl PreSerializedPlan {
                 },
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: self.schema_snapshot.clone(),
             partition_ids_to_execute: self.partition_ids_to_execute.clone(),
@@ -1428,6 +1441,7 @@ impl SerializedPlan {
                 },
             )?;
         Ok(SerializedPlan {
+            version: SERIALIZED_PLAN_VERSION,
             logical_plan: Arc::new(serialized_logical_plan.to_vec()),
             schema_snapshot: Arc::new(SchemaSnapshot { index_snapshots }),
             partition_ids_to_execute: Vec::new(),
@@ -1467,6 +1481,8 @@ impl SerializedPlan {
         chunk_id_to_record_batches: HashMap<u64, Vec<RecordBatch>>,
         parquet_metadata_cache: Arc<dyn ParquetFileReaderFactory>,
     ) -> Result<LogicalPlan, CubeError> {
+        self.check_version()?;
+
         // TODO upgrade DF: We might avoid constructing so many one-time-use SessionContexts.
 
         // We need registered Cube UDFs and UDAFs (and there are no UDWFs) to deserialize the plan,
@@ -1491,6 +1507,18 @@ impl SerializedPlan {
         Ok(cast_arguments_of_older_plans(
             expand_functions_without_execution(logical_plan)?,
         )?)
+    }
+
+    /// Plans of an unknown version are still tried: released nodes don't send one.
+    fn check_version(&self) -> Result<(), CubeError> {
+        match self.version {
+            SERIALIZED_PLAN_VERSION | UNKNOWN_PLAN_VERSION => Ok(()),
+            version => Err(CubeError::internal(format!(
+                "Can't run a query plan of version {}: this node runs version {}. Nodes of the \
+                 cluster run different versions of Cube Store.",
+                version, SERIALIZED_PLAN_VERSION
+            ))),
+        }
     }
 
     pub fn trace_obj(&self) -> Option<String> {
@@ -2427,6 +2455,7 @@ mod tests {
     /// `SerializedPlan` with the legacy element-by-element encoding of its plan bytes.
     #[derive(Serialize)]
     struct SerializedPlanBefore {
+        version: u32,
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
         partition_ids_to_execute: Vec<(u64, RowFilter)>,
@@ -2441,6 +2470,7 @@ mod tests {
     /// `SerializedPlan` with its plan bytes as a blob whatever the switch says.
     #[derive(Serialize)]
     struct SerializedPlanBlob {
+        version: u32,
         #[serde(serialize_with = "write_blob")]
         logical_plan: Arc<Vec<u8>>,
         schema_snapshot: Arc<SchemaSnapshot>,
@@ -2466,6 +2496,7 @@ mod tests {
         let values = LogicalPlanBuilder::values(rows).unwrap().build().unwrap();
         let plan = pre_serialized(values).to_serialized_plan().unwrap();
         let before = SerializedPlanBefore {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -2485,6 +2516,7 @@ mod tests {
         );
 
         let encoded_blob = to_flexbuffers(&SerializedPlanBlob {
+            version: plan.version,
             logical_plan: plan.logical_plan.clone(),
             schema_snapshot: plan.schema_snapshot.clone(),
             partition_ids_to_execute: plan.partition_ids_to_execute.clone(),
@@ -2524,5 +2556,57 @@ mod tests {
         assert_eq!(ipc, bincode::serialize(&before).unwrap());
         let read: SerializedPlan = bincode::deserialize(&ipc).unwrap();
         assert_eq!(read.logical_plan, plan.logical_plan);
+    }
+
+    /// `SerializedPlan` as released nodes read and write it.
+    #[derive(Serialize, Deserialize)]
+    struct SerializedPlanWithoutVersion {
+        logical_plan: Arc<Vec<u8>>,
+        schema_snapshot: Arc<SchemaSnapshot>,
+        partition_ids_to_execute: Vec<(u64, RowFilter)>,
+        inline_table_ids_to_execute: Vec<InlineTableId>,
+        trace_obj: Option<String>,
+    }
+
+    fn decode(plan: &SerializedPlan) -> Result<LogicalPlan, CubeError> {
+        plan.logical_plan(
+            HashMap::new(),
+            HashMap::new(),
+            NoopParquetMetadataCache::new(),
+        )
+    }
+
+    #[test]
+    fn plans_of_another_version_are_refused() {
+        let mut plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        assert_eq!(plan.version, SERIALIZED_PLAN_VERSION);
+        decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap();
+
+        plan.version = SERIALIZED_PLAN_VERSION + 1;
+        let err = decode(&from_flexbuffers(&to_flexbuffers(&plan))).unwrap_err();
+        let versions = format!(
+            "plan of version {}: this node runs version {}",
+            SERIALIZED_PLAN_VERSION + 1,
+            SERIALIZED_PLAN_VERSION
+        );
+        assert!(err.message.contains(&versions), "{}", err.message);
+    }
+
+    #[test]
+    fn released_nodes_exchange_plans_without_a_version() {
+        let plan = pre_serialized(chained_stage_plan(1))
+            .to_serialized_plan()
+            .unwrap();
+        let released: SerializedPlanWithoutVersion = serde::Deserialize::deserialize(
+            flexbuffers::Reader::get_root(to_flexbuffers(&plan).as_slice()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(released.logical_plan, plan.logical_plan);
+
+        let received = from_flexbuffers(&to_flexbuffers(&released));
+        assert_eq!(received.version, UNKNOWN_PLAN_VERSION);
+        decode(&received).unwrap();
     }
 }

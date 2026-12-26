@@ -91,6 +91,38 @@ impl NetworkMessage {
         }
     }
 
+    /// Whether the receiver has to run the same [SERIALIZED_PLAN_VERSION] as the sender.
+    ///
+    /// [SERIALIZED_PLAN_VERSION]: crate::queryplanner::serialized_plan::SERIALIZED_PLAN_VERSION
+    pub fn has_plan(&self) -> bool {
+        match self {
+            NetworkMessage::RouterSelect(..)
+            | NetworkMessage::Select(..)
+            | NetworkMessage::ExplainAnalyze(..)
+            | NetworkMessage::RouterSelectDetailed(..)
+            | NetworkMessage::SelectDetailed(..)
+            | NetworkMessage::SelectStart(..) => true,
+            NetworkMessage::SelectResult(..)
+            | NetworkMessage::ExplainAnalyzeResult(..)
+            | NetworkMessage::RouterSelectDetailedResult(..)
+            | NetworkMessage::SelectDetailedResult(..)
+            | NetworkMessage::SelectResultSchema(..)
+            | NetworkMessage::SelectResultBatch(..)
+            | NetworkMessage::WarmupDownload(..)
+            | NetworkMessage::WarmupDownloadResult(..)
+            | NetworkMessage::AddMemoryChunk { .. }
+            | NetworkMessage::AddMemoryChunkResult(..)
+            | NetworkMessage::FreeMemoryChunk { .. }
+            | NetworkMessage::FreeMemoryChunkResult(..)
+            | NetworkMessage::FreeDeletedMemoryChunks(..)
+            | NetworkMessage::FreeDeletedMemoryChunksResult(..)
+            | NetworkMessage::MetaStoreCall(..)
+            | NetworkMessage::MetaStoreCallResult(..)
+            | NetworkMessage::NotifyJobListeners
+            | NetworkMessage::NotifyJobListenersSuccess => false,
+        }
+    }
+
     pub fn is_streaming_request(&self) -> bool {
         match self {
             NetworkMessage::SelectStart(..) => true,
