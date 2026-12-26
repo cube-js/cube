@@ -64,7 +64,7 @@ several rows to act on all of them:
 
 | Action | What it does |
 | --- | --- |
-| **Run now** | Writes the current results right away, even if the delivery is paused. An [orphaned](#statuses) delivery doesn't run. |
+| **Run now** | Writes the current results right away, even if the delivery is paused. On an [orphaned](#statuses) delivery, the run fails. |
 | **Pause** | Stops scheduled runs. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
@@ -110,7 +110,7 @@ marked **Orphaned**.
 | **Failing** | The last run failed. The run history shows why; see [Retries and failures](#retries-and-failures) for fixes. |
 | **Reconnect Google** | The owner's Google connection stopped working. Only the owner can [reconnect](#connect-a-google-account); otherwise, replace the delivery with an automation. |
 | **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
-| **Orphaned** | The delivery doesn't run. The owner was deactivated or deleted, or can no longer read the report, for example because the workbook was unshared with them or their role changed. An admin can reactivate a deactivated owner. To fix lost access, give the owner access to the report again. Otherwise, replace the delivery with an automation. |
+| **Orphaned** | The owner was deactivated or deleted, or can no longer read the report, for example because the workbook was unshared with them or their role changed. An admin can reactivate a deactivated owner. To fix lost access, give the owner access to the report again. Otherwise, replace the delivery with an automation. |
 | **Paused** | Scheduled runs are stopped. |
 | **Pausing…** | Cube is stopping scheduled runs. The status changes to **Paused** on its own. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
@@ -118,7 +118,7 @@ marked **Orphaned**.
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
 keeps running on its schedule. An **Orphaned** delivery doesn't run on its
 schedule, and **Run now** on it fails and shows in the run history. Once the
-owner is reactivated or can read the report again, it runs as before.
+owner is reactivated or can read the report again, the delivery runs as before.
 The next run that succeeds returns a delivery to **Active**, so after you fix
 the cause, select **Run now** to check.
 
@@ -141,8 +141,8 @@ How often it notifies depends on the schedule:
   once on recovery.
 
 Only finished runs notify; a skipped run doesn't. An [orphaned](#statuses)
-delivery notifies nobody, on any channel. To find orphaned deliveries, check
-their status in the [list of deliveries](#manage-deliveries).
+delivery notifies nobody. To find orphaned deliveries, check their status in
+the [list of deliveries](#manage-deliveries).
 
 While the owner's Google account can't open the spreadsheet, Cube also
 notifies every admin by inbox and email, at most once a day, whatever channels
