@@ -476,12 +476,13 @@ These rules keep a client's edits off production until you publish them:
 
 `commit_data_model_changes` can publish to production without a prompt. When the dev branch
 was created from the deploy branch and the call sets `confirmPublishToDefaultBranch`, the
-commit lands on the deploy branch and goes live. The tool isn't annotated destructive, so a
-client may run it without asking you. For a role with full **Edit data model**, only the
-tool's own description stands in the way: it tells the agent to set the flag only when you
-explicitly ask, and never to retry a refusal on its own. To rule this out,
-[disable](/docs/integrations/mcp-server#3-disable-tools) `commit_data_model_changes`, or give
-users **Edit data model on dev branches** instead of **Edit data model**.
+commit lands on the deploy branch and [goes live](#publish-in-deploy-with-cli-mode). The
+tool isn't annotated destructive, so a client may run it without asking you. For a role with
+full **Edit data model**, only the tool's own description stands in the way: it tells the
+agent to set the flag only when you explicitly ask, and never to retry a refusal on its own.
+To rule this out, [disable](/docs/integrations/mcp-server#3-disable-tools)
+`commit_data_model_changes`, or give users **Edit data model on dev branches** instead of
+**Edit data model**.
 
 </Warning>
 
@@ -495,15 +496,36 @@ tools are offered to the same roles as [Data model editing](#data-model-editing)
 | Tool | Description | Access |
 | --- | --- | --- |
 | `get_branch_state` | Reports the branch this session works on, the branch you're on in the Cube UI, the deploy branch, and whether the session's branch has uncommitted edits. | Read-only |
-| `commit_data_model_changes` | Commits the dev branch's edits onto the branch it was created from. If that's the deploy branch, the call must set `confirmPublishToDefaultBranch`, and the commit goes live. | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
+| `commit_data_model_changes` | Commits the dev branch's edits onto the branch it was created from. If that's the deploy branch, the call must set `confirmPublishToDefaultBranch`, and the commit [goes live](#publish-in-deploy-with-cli-mode). | Write — see [How model edits stay safe](#how-model-edits-stay-safe) |
 | `commit_to_new_branch` | Commits the dev branch's edits to a new branch, optionally opening a pull request. | Write |
-| `merge_to_default_branch` | Merges a committed branch into the deploy branch, making it live for everyone. | Destructive — prompts |
+| `merge_to_default_branch` | Merges a committed branch into the deploy branch, [making it live for everyone](#publish-in-deploy-with-cli-mode). | Destructive — prompts |
 | `discard_data_model_changes` | Resets the dev branch to its parent, or to a given commit, throwing away pending edits. | Destructive — prompts |
 | `switch_user_branch` | Switches your Cube UI to a branch, like its branch switcher, so you can see and test what was committed. | Write |
 
 These match the **Commit** and **Publish to …** actions and the branch switcher in
 [Development mode][ref-dev-mode]. `merge_to_default_branch` matches **Publish to …**: it
 always targets the deploy branch.
+
+### Publish in Deploy with CLI mode
+
+On a deployment in [**Deploy with CLI**][ref-deploy-with-cli] mode, a commit or merge into the
+deploy branch doesn't start a production build. It updates the branch in Cube, and in the Git
+repository if one is connected.
+
+`cube deploy` builds production from your local project, so bring the change into that project
+first:
+
+- **With a connected Git repository:** pull the deploy branch.
+- **Without one:** copy each changed file with [`cube data-model get`][ref-data-model-get],
+  which prints the file from the deploy branch, and delete the files that the change removed.
+
+Then deploy from the project directory:
+
+```bash
+cube deploy DEPLOYMENT_ID --directory .
+```
+
+See [Development mode with CLI deployments][ref-cli-dev-mode].
 
 ### Ship a model edit
 
@@ -516,7 +538,8 @@ always targets the deploy branch.
    `commit_to_new_branch` instead.
 3. Call `switch_user_branch` to point your Cube UI at the result and check it.
 4. To make the branch live for everyone, call `merge_to_default_branch`. No tool reverts a
-   merge.
+   merge. In **Deploy with CLI** mode, the merge alone
+   [doesn't change production](#publish-in-deploy-with-cli-mode).
 
 If an edit isn't working out, call `discard_data_model_changes` instead of committing. It
 resets the dev branch only, so it doesn't undo a merge.
@@ -583,6 +606,9 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
+[ref-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-data-model-get]: /reference/cli/data-model#data-model-get
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
 [ref-folders]: /docs/organize-content/folders
 [ref-folders-deleting]: /docs/organize-content/folders#deleting-folders
