@@ -199,9 +199,7 @@ describe('CubeApi Load with a 200 response that is not a load response', () => {
         text: () => Promise.resolve(text),
         json: () => Promise.resolve(JSON.parse(text))
       } as any,
-      async () => undefined as any)),
-      // Without it, a subscription's `subscribeNext` polls `next()` on a 5s timer that outlives the test
-      unsubscribe: async () => undefined,
+      async () => undefined as any))
     }));
   };
 
