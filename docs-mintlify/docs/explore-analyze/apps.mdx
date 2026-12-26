@@ -25,6 +25,13 @@ clicked values filter every report it reads. See
   allowFullScreen
 />
 
+## Prerequisites
+
+To create an app, or convert a dashboard into one, you must be able to chat with
+the agent in the workbook. Otherwise, for example when AI is off for your
+account, a new workbook starts as a dashboard and the **Design** button is
+hidden.
+
 ## Create an app
 
 Open a workbook and switch to the **Builder** tab. In a workbook with no
@@ -74,10 +81,6 @@ To go back, choose **Dashboard** under **Type** in the **Design** panel of the
 app editor, the **Builder** tab of a workbook that shows an app. The dashboard
 comes back with its widgets. Turn it into an app again, and the earlier app
 comes back as it was, with no new build.
-
-You can create or convert an app only if you can chat with the agent in the
-workbook. Otherwise, for example when AI is off for your account, a new workbook
-starts as a dashboard and the **Design** button is hidden.
 
 ## Choose a format
 
@@ -349,6 +352,8 @@ every Monday at 07:00 in your time zone. To refresh the app's results
 before people open it, use **Refresh a dashboard**. To manage a dashboard's
 existing schedules, see [Refreshes, deliveries and alerts][ref-dashboard-deliveries].
 
+{/* TODO: screenshot — Deliver a dashboard template with an app picked as the dashboard, the file type and the schedule */}
+
 ## Download the app {#download-and-schedule-the-app}
 
 Download a published app as a PNG or PDF file from **Download**, the same way
@@ -438,7 +443,6 @@ Apps run in a sandbox, isolated from the Cube interface:
 - An app can't load external scripts, stylesheets, images or fonts. Put
   everything it needs in its files. Embed images and fonts as `data:` URLs.
 - An app can't read Cube cookies, storage or the page around it.
-- An app can't navigate to another site (see below).
 
 ### Blocked navigations
 
@@ -448,8 +452,7 @@ app, and admins get an [inbox notification][ref-inbox-types]. See
 
 ## Troubleshooting
 
-Viewers of a published app, and you in the app editor, can meet these problems.
-For the ones that only the app editor shows, see
+For the problems that only the app editor shows, see
 [Troubleshooting][ref-code-troubleshooting] on the code page.
 
 ### The app couldn't start
