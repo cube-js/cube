@@ -273,8 +273,8 @@ that agent. See
 ### How model edits stay safe
 
 Data model edits go to a personal development branch, and publishing them takes a
-separate step. One tool can skip it: `commit_data_model_changes` with
-`confirmPublishToDefaultBranch` can publish to production without a prompt. See
+separate step. One tool can skip it: if the deployment allows direct commits to the deploy
+branch, `commit_data_model_changes` can publish to it without a prompt. See
 [How model edits stay safe](/docs/integrations/mcp-server/tools#how-model-edits-stay-safe).
 
 ## Troubleshooting

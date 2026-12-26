@@ -170,9 +170,27 @@ const { tools } = await client.listTools();
 console.log(tools.map((tool) => tool.name));
 ```
 
-A `chat` call often runs longer than a client's default request timeout. To keep it
-alive, pass a progress token and reset the timeout on progress, as
-[Timeouts][ref-timeouts] describes.
+A `chat` call often runs longer than a client's default request timeout, so set a longer
+one for it. Node.js also drops a request that gets no response for 5 minutes. Raise that
+limit too, with the [`undici`](https://www.npmjs.com/package/undici) package:
+
+```typescript
+import { Agent, setGlobalDispatcher } from "undici";
+
+const timeout = 10 * 60 * 1000;
+setGlobalDispatcher(new Agent({ headersTimeout: timeout }));
+
+const result = await client.callTool(
+  { name: "chat", arguments: { input: "How many orders are there by status?" } },
+  undefined,
+  { timeout }
+);
+console.log(result.content);
+```
+
+For a long `run_query` or `run_source_query` call, you can pass `onprogress` and
+`resetTimeoutOnProgress: true` instead of a longer timeout, as [Timeouts][ref-timeouts]
+describes.
 
 ## Errors
 
