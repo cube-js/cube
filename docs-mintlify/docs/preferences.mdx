@@ -1,15 +1,16 @@
 ---
 title: Preferences
-description: Set your theme, language, time zone, where Workspace opens and notification emails, change your password, get a personal Core Data API token, and connect your own accounts to Cube.
+description: Set your theme, language, time zone, where Workspace opens and notification emails, change your email or password, get a personal Core Data API token, and connect your own accounts to Cube.
 ---
 
 The **Preferences** page holds the settings that apply only to you: how Cube
 looks, its language and time zone, which deployment it opens, where
-**Workspace** opens, which notifications also reach you by email, your
-password, and your personal token for connecting BI tools and scripts. To open it, click your name at the bottom
-of the sidebar and select **Preferences**. The settings sidebar on the left of
-the page also leads to [**Connected accounts**](#connected-accounts), where you
-connect your own accounts in other services.
+**Workspace** opens, which notifications also reach you by email, the email and
+password you sign in with, and your personal token for connecting BI tools and
+scripts. To open it, click your name at the bottom of the sidebar and select
+**Preferences**. The settings sidebar on the left of the page also leads to
+[**Connected accounts**](#connected-accounts), where you connect your own
+accounts in other services.
 
 <iframe
   width="100%"
@@ -251,6 +252,75 @@ delivery or automation sends one, waits its own 5 minutes.
 Unlike the other switches, this one can't be turned off from the unsubscribe
 link in an email.
 
+## Change your email
+
+Change the email you sign in with when your address changes, for example because
+your company moves to a new domain. You can do this if you're an admin and sign
+in with a password. You keep your user, with its content, permissions and seat,
+and any Google or GitHub sign-in linked to it.
+
+{/* TODO: video — changing the email you sign in with (GTM-441) */}
+
+1. In the **Email** section, click **Change email**.
+2. Enter your **New email** and **Current password**, and click **Send
+   confirmation link**.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/32cb278d-1fd7-4851-a99c-f193f3629320/-/format/auto/-/quality/smart/preferences-change-email-light.png" alt="Change email dialog with a note that you'll be signed out everywhere, the New email and Current password fields, and the Send confirmation link button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/900fc03a-5e70-4c1e-9001-2af14f0a2ad9/-/format/auto/-/quality/smart/preferences-change-email-dark.png" alt="Change email dialog with a note that you'll be signed out everywhere, the New email and Current password fields, and the Send confirmation link button" />
+   </Frame>
+
+3. In the email that Cube sends to the new address, click **Review the change**.
+   The link expires in 24 hours.
+4. On the page that opens, click **Change my email**. Until then, you keep
+   signing in with your old email.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/827295ca-c197-4995-b345-a7836b0e01a3/-/format/auto/-/quality/smart/preferences-confirm-new-email-light.png" alt="Confirm your new email page with the Change my email button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c8399a62-b606-4979-bbf4-e305a3ec7d35/-/format/auto/-/quality/smart/preferences-confirm-new-email-dark.png" alt="Confirm your new email page with the Change my email button" />
+   </Frame>
+
+Cube then signs you out everywhere, and you sign in with the new email. Update
+everything that uses the old one:
+
+- **Tools that connect to Cube with your email.** For example, the SQL API and
+  the MDX API take it as the user name with a [personal Core Data API
+  token](#get-a-personal-core-data-api-token).
+- **Access policies that match your email.** Your built-in `email` [user
+  attribute](/admin/users-and-permissions/user-attributes) changes too.
+
+If the old email was also the billing email of your Cube account, Cube changes
+the billing email for you.
+
+Cube emails your old address when someone requests the change, and again once
+it's made. If it wasn't you, [change your password](#change-your-password) at
+once to cancel the request. If your email has already changed, contact the [Cube
+support team](/admin/account-billing/support).
+
+### If you can't change your email
+
+You don't see the **Email** section when:
+
+- you're not an admin, or you're an admin only through a group or a role.
+- your identity provider manages your user through SAML, LDAP or SCIM.
+- SCIM is on for your account, even if it doesn't manage your user.
+- [password authentication](/admin/sso#choose-how-users-sign-in) is off for your
+  account.
+- you have only signed in with Google or GitHub, so you have no password. [Set
+  one](/admin/sso#reset-a-forgotten-password) first.
+
+Cube refuses the request when:
+
+- your email is used in more than one Cube account.
+- you were already a Cube user when you were added to this account, and you
+  didn't create the account.
+
+### If the link doesn't arrive
+
+When the new address already belongs to another Cube user, Cube emails that user
+instead of sending the link. It doesn't tell you this when you send the request.
+Use a different address.
+
 ## Change your password
 
 To change the password you sign in with, click **Change password** in the
@@ -267,8 +337,8 @@ lowercase letter, a number and a special character. Once it's changed, Cube
 signs you out everywhere else, and you stay signed in where you made the
 change.
 
-If you've always signed in with Google or GitHub, your account has no password
-to change: set one with **Forgot password?** on the sign-in page. The
+If you've always signed in with Google or GitHub, you have no password to
+change: set one with **Forgot password?** on the sign-in page. The
 **Password** section appears only while an admin allows [password
 authentication](/admin/sso#choose-how-users-sign-in).
 

@@ -137,7 +137,7 @@ event's deployment, click **Open deployment** next to its name.
 
 Audit Log uses heuristics to find sensitive values, such as passwords and
 tokens, in event-specific attributes and hides or masks them. A secret it
-doesn't recognize can still appear in an attribute. On the screenshot above, the
+doesn't recognize can still appear in an attribute. In the screenshot above, the
 value of `CUBEJS_API_SECRET` is shown as `[HIDDEN]`, and the value of another
 environment variable as `[REDACTED]`.
 
@@ -196,7 +196,7 @@ limited to specific deployments gets `403 Forbidden`. For a SIEM tool,
 
 | Category | Event type |
 | --- | --- |
-| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Applied bulk user action`<br/>`Added support staff` |
+| Users | `Created user`<br/>`Deleted user`<br/>`Invited user`<br/>`Updated user profile`<br/>`Requested password reset`<br/>`Changed password`<br/>`Requested email address change`<br/>`Changed email address`<br/>`Applied bulk user action`<br/>`Added support staff` |
 | SCIM provisioning | `Created user via SCIM`<br/>`Updated user via SCIM`<br/>`Deleted user via SCIM`<br/>`Created group via SCIM`<br/>`Updated group via SCIM`<br/>`Deleted group via SCIM`<br/>`Added group members via SCIM`<br/>`Removed group members via SCIM`<br/>`Updated group membership via SCIM` |
 | [Custom roles](/admin/users-and-permissions/custom-roles) | `Created role`<br/>`Deleted role`<br/>`Updated role`<br/>`Assigned role to user`<br/>`Assigned roles to user`<br/>`Removed role from user` |
 | Authentication | `Logged in`<br/>`Logged out`<br/>`Redirected to SAML provider for login`<br/>`Logged in via SAML`<br/>`Started impersonation`<br/>`Stopped impersonation` |
