@@ -345,6 +345,8 @@ impl PartsRun {
         };
         let mut places = Vec::new();
         for batch in batches {
+            // Neither reading nor writing the results waits for anything.
+            tokio::task::coop::consume_budget().await;
             self.write_part(partition, batch, &mut places, spool)
                 .await?;
         }
