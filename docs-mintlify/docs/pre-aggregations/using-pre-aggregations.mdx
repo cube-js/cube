@@ -138,10 +138,6 @@ includes:
 So set `refresh_key` on a rollup that includes members of other cubes. An
 `original_sql` pre-aggregation without one uses its cube's refresh key, or the
 cube's [default refresh key][ref-cache-refresh-keys].
-With `incremental: true`, each partition has its own refresh key, which stops
-changing once the partition's period, plus the `update_window` if you set one,
-is over. So Cube rebuilds only recent partitions (see
-[Partitioning](#partitioning)).
 
 ## Partitioning
 
@@ -206,7 +202,9 @@ cube(`orders`, {
 
 Cube builds one table per month. Once a day, it rebuilds the current month's
 partition, and during the first 7 days of a month also the previous month's.
-Older partitions are built once and not refreshed again:
+Older partitions are built once and not refreshed again, because each partition
+has its own refresh key, which stops changing once the partition's period plus
+the `update_window` is over:
 
 ```mermaid actions={false}
 flowchart LR
@@ -355,12 +353,18 @@ Trino do it with an export bucket.
 
 If a data source writes a temporary table and its user can't create tables, set
 [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only) on the
-pre-aggregation. On BigQuery, you can also turn on [read-only
+pre-aggregation. The Amazon Redshift and DuckDB pages mark batching as not
+working for such a user because they describe builds without this parameter.
+With it, Amazon Redshift still uses batching, and DuckDB builds the
+[simple](#simple) way. On BigQuery, you can also turn on [read-only
 mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode) for
-the whole data source. With `read_only: true`, only Athena, BigQuery and
-ClickHouse still use an export bucket. Other data sources ignore the bucket,
-and the data passes through Cube, so leave `read_only` off where the build
-needs no temporary table.
+the whole data source.
+
+With `read_only: true`, only Athena, BigQuery and ClickHouse still use an
+export bucket. On ClickHouse, it doesn't work for a [read-only
+user](/admin/connect-to-data/data-sources/clickhouse#read-only-users). Other data
+sources ignore the bucket, and the data passes through Cube, so leave
+`read_only` off where the build needs no temporary table.
 
 ### Simple
 
