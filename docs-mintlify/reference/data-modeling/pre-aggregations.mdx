@@ -916,10 +916,11 @@ Partition an `original_sql` pre-aggregation by a time dimension that reads only
 its own cube. If you need one that takes a join, such as a dimension that reads
 another cube, filter the `sql` of the pre-aggregation's own cube by that
 dimension with [`FILTER_PARAMS`][ref-filter-params]. Join the other table in
-that `sql`, and pass the column that the dimension reads to `filter()`. Don't
-pass a function that widens the range: the same rows would be stored in several
-partitions. Without a filter by both the start and the end of the period,
-queries that read the pre-aggregation fail.
+that `sql`, and pass `filter()` the same value that the dimension has: the
+joined table's column, or the whole expression if the dimension computes one.
+Don't pass a function that widens the range: the same rows would be stored in
+several partitions. Without a filter by both the start and the end of the
+period, queries that read the pre-aggregation fail.
 
 A pre-aggregation has one partition for each `partition_granularity` period of
 its [build range][self-buildrange]. Cube builds this set of partitions for each
