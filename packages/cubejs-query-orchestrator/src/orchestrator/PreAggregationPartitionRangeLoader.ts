@@ -660,6 +660,12 @@ export class PreAggregationPartitionRangeLoader {
     return { buildRange, partitionRanges: this.partitionRangesForDateRange(dateRange) };
   }
 
+  /** The dates that the partitions of the query's date range are built for */
+  public async partitionsLoadRange(): Promise<QueryDateRange> {
+    const { buildRange, partitionRanges } = await this.partitionRanges();
+    return [partitionRanges[0][0], this.loadRangeEnd(partitionRanges[partitionRanges.length - 1], buildRange[1])];
+  }
+
   public async loadBuildRange(timestampFormat: string = DEFAULT_TS_FORMAT): Promise<QueryDateRange> {
     const { preAggregationStartEndQueries } = this.preAggregation;
     const [startDate, endDate] = await Promise.all(
