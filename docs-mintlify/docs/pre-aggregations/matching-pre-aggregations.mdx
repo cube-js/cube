@@ -514,8 +514,9 @@ why a query, a report or a dashboard misses a pre-aggregation. Ask in your own
 words, or pick **Diagnose a pre-aggregation miss** from the
 [slash menu][ref-slash-menu] and add the query or the name of the report or
 dashboard. You need the **Admin** or **Developer** [role][ref-roles], or a custom
-role with the **Edit data model** or **Edit data model on dev branches**
-[permission][ref-deployment-permissions].
+role with these [permissions][ref-deployment-permissions]: **Access deployment**,
+**Access AI agents**, and either **Edit data model** or **Edit data model on dev
+branches**.
 
 {/* TODO: video — asking the agent why a query misses a pre-aggregation (GTM-440) */}
 
@@ -533,11 +534,20 @@ The answer says what the agent confirmed by running the query and what it only
 read from the data model, so you know what to test. The agent changes the data
 model only if you ask it to.
 
-In Cube Core, or without the permission, find the cause by hand. Remove
-measures, dimensions and filters from the query until it matches, and check the
-last part you removed against the [matching algorithm](#matching-algorithm) and
-the pitfalls below. A query can break more than one rule, so once you fix that
-part, add the others back and check again.
+In Cube Core, or without these permissions, find the cause by hand:
+
+1. Replace the query's measures with one [additive][ref-measure-additivity]
+   measure that the rollup stores, such as `count`, and remove filters on
+   measures.
+2. If the query now matches, one of the measures is the cause. Add them back one
+   at a time until the query misses again.
+3. If it still misses, remove dimensions, segments and other filters one at a
+   time until it matches. The last part you removed is the cause. If the query
+   never matches, the cause is the measure you kept.
+
+Check the cause against the [matching algorithm](#matching-algorithm) and the
+pitfalls below. A query can break more than one rule, so once you fix the cause,
+try the full query again.
 
 ### Common pitfalls
 
