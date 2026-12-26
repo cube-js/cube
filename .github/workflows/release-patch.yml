@@ -1,16 +1,7 @@
 name: Release patch version
 
-# Runs lerna-publish.sh on master: bumps the patch version, pushes the commit and the tag, and
-# creates the GitHub release. The tag then starts publish.yml, which does the actual publishing.
-#
-# Only repository admins can release. GitHub lets everyone with write access dispatch a workflow,
-# so there are two gates:
-#   - the first step fails unless the person who started this run (or re-run) is an admin;
-#   - RELEASE_GH_TOKEN is a secret of the `release` environment, whose deployment branches are
-#     limited to master, so a copy of this file edited on another branch can't read it.
-#
-# RELEASE_GH_TOKEN needs write access to the contents of this repository and must be allowed to
-# push to master. GITHUB_TOKEN can't replace it: tags it pushes don't start other workflows.
+# The app's key must stay in the `release` environment, with its deployment branches limited to
+# master: otherwise a copy of this file edited on another branch can skip the admin check.
 on:
   workflow_dispatch:
 
@@ -32,13 +23,12 @@ jobs:
       # Versioning needs no built dependencies, so don't run their install scripts next to the token
       YARN_ENABLE_SCRIPTS: false
     steps:
-      # A step and not a job of its own: "Re-run failed jobs" would skip a job that already passed.
-      # triggering_actor is who started this attempt, actor is always who started the first one.
+      # Not a job of its own, since "Re-run failed jobs" would skip it. triggering_actor is who
+      # started this attempt, while actor is always who started the first one.
       - name: Check that the release is started by an admin from master
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           RELEASER: ${{ github.triggering_actor }}
-          HAS_RELEASE_TOKEN: ${{ secrets.RELEASE_GH_TOKEN != '' }}
         run: |
           PERMISSION=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$RELEASER/permission" --jq .permission)
           if [ "$PERMISSION" != "admin" ]; then
@@ -49,10 +39,14 @@ jobs:
             echo "::error::Run this workflow from master, not from $GITHUB_REF"
             exit 1
           fi
-          if [ "$HAS_RELEASE_TOKEN" != "true" ]; then
-            echo "::error::RELEASE_GH_TOKEN is not set in the release environment"
-            exit 1
-          fi
+      # Tags pushed with GITHUB_TOKEN don't start other workflows, so publish.yml wouldn't run
+      - name: Create a token of the release app
+        id: app-token
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
       - name: Checkout
         uses: actions/checkout@v7
         with:
@@ -61,7 +55,7 @@ jobs:
           ref: master
           # lerna builds the changelog from the commits since the last tag
           fetch-depth: 0
-          token: ${{ secrets.RELEASE_GH_TOKEN }}
+          token: ${{ steps.app-token.outputs.token }}
       - name: Install Node.js 24.x
         uses: actions/setup-node@v7
         with:
@@ -74,13 +68,15 @@ jobs:
         run: rustup toolchain install
       - name: Release
         env:
-          GH_TOKEN: ${{ secrets.RELEASE_GH_TOKEN }}
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          APP_SLUG: ${{ steps.app-token.outputs.app-slug }}
           # Yarn defaults to immutable installs on CI, but the bump has to update yarn.lock.
           # lerna-publish.sh has its own check for unexpected changes.
           YARN_ENABLE_IMMUTABLE_INSTALLS: false
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          BOT_ID=$(gh api "/users/${APP_SLUG}[bot]" --jq .id)
+          git config user.name "${APP_SLUG}[bot]"
+          git config user.email "$BOT_ID+${APP_SLUG}[bot]@users.noreply.github.com"
           ./lerna-publish.sh patch --yes
       - name: Write summary
         env:
