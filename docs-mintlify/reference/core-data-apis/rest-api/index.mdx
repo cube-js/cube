@@ -23,8 +23,9 @@ Swagger. See [Limitations](#limitations) for what those tools don't show.
 
 ### Authentication
 
-Every request to an API endpoint carries an API token. Cube checks it to authorize the request
-and reads the [security context][ref-security-context] from it. Use the
+Every request carries an API token, except the [`/livez`][ref-ref-livez] and
+[`/readyz`][ref-ref-readyz] health checks. Cube checks the token to authorize
+the request and reads the [security context][ref-security-context] from it. Use the
 security context in [`query_rewrite`][ref-config-queryrewrite] to filter what
 each user sees.
 
@@ -42,13 +43,9 @@ reject requests in development mode either.
 
 ## Transport
 
-Call the API over HTTP by default. Use WebSocket to have Cube push updates to
-the client instead of the client polling the API:
-
-| Transport | How it works | When to use |
-| --- | --- | --- |
-| HTTP | Requests and responses, with [long polling](#continue-wait) for slow queries | By default |
-| WebSocket | A [WebSocket][link-websocket] connection that carries requests, responses and subscription updates | To receive updates to a query's result as they happen |
+Call the API over HTTP by default. Use [WebSocket][link-websocket] to have Cube
+push updates to a query's result to the client, instead of the client polling
+the API.
 
 ### HTTP transport
 
@@ -143,7 +140,7 @@ To receive updates to a query's result, send `subscribe` instead of `load`.
 Cube re-runs the query every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
 milliseconds, 5000 by default. It replies when the result changes, and on
-every run while the query fails. To
+every run while the query fails or hits [`Continue wait`](#continue-wait). To
 stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
 
@@ -343,9 +340,16 @@ When a `/v1/load` query takes too long, the API responds with
 `{ "error": "Continue wait" }` and the `200` status code. So does `/v1/cubesql`
 when you set `throwContinueWait` to `true`; otherwise, it keeps the request
 open until the result is ready. The query keeps running in Cube's query queue.
-Send the same request again, with the same `spanId` in
-[`x-request-id`](#request-span-annotation), until you get the result. The
-[JavaScript SDK][ref-javascript-sdk] does this for you.
+Send the same request again until you get the result. If you set
+[`x-request-id`](#request-span-annotation), keep the same `spanId`.
+
+Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
+`message` has `"error": "Continue wait"`. Send the `load` again until you get
+the result. A subscription gets the same reply, but you don't need to send it
+again: Cube keeps re-running it and sends the result when it's ready.
+
+The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you. Its
+`load()` is slow to retry over WebSocket: see [Limitations](#limitations).
 
 Retrying doesn't start a new database query: Cube returns the result of the
 running one, unless the [`refresh_key`][ref-schema-ref-cube-refresh-key]
@@ -470,8 +474,7 @@ request. The token always carries `meta` too.
 Cube grants `meta-private` only to admins and to users whose
 [custom role][ref-custom-roles] has the **View data model** permission on the
 deployment. For anyone else, it leaves the scope out of the token without an
-error, so check `data.scopes` in the response. Tokens from the general-purpose [token endpoint][ref-cpa-create-token] never
-carry `meta-private`.
+error, so check `data.scopes` in the response.
 
 `include_private` doesn't bypass [data access policies][ref-dap]. Whatever a data
 access policy hides from the token's security context is never returned by the
@@ -488,9 +491,11 @@ policies still apply to queries.
 ## Limitations
 
 - Over WebSocket, `subscribe` ignores `cache` in `params`, so a subscription
-  uses the query's own `cache`, or `stale-if-slow`. To set a cache mode, put
-  `cache` in the query.
-
+  uses `stale-if-slow`. To use another [cache strategy](#cache-control),
+  send `load` with `cache` in `params` each time you need the result.
+- Over WebSocket, when `load()` in the [JavaScript SDK][ref-javascript-sdk]
+  gets [`Continue wait`](#continue-wait), it sends the request again only after
+  up to 60 seconds. Call `load()` over HTTP instead.
 - In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
   descriptions are in the `x-mint.content` extension, which only this site
   renders. Other tools, such as Swagger, show the endpoints without them.
@@ -556,7 +561,6 @@ policies still apply to queries.
 [ref-cpa-meta-sync-token]: /api-reference/environments/create-deployment-environment-token-for-meta-sync
 [ref-cpa-environments]: /api-reference/environments/get-deployment-environments
 [ref-cpa-deployments]: /api-reference/deployments/get-deployments
-[ref-cpa-create-token]: /api-reference/environments/create-deployment-environment-token
 [ref-cli-create-token]: /reference/cli/deployments#environments-create-token
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-dap]: /docs/data-modeling/data-access-policies
