@@ -678,9 +678,9 @@ paths:
         - Automation Run Files
       x-mint:
         content: >-
-          The files the run's agent made, such as a dashboard PDF it sent. `404` if the caller
-          cannot see its automation. Admins and roles granting `AutomationsRead` or
-          `AutomationsManage` on the deployment see every automation; others only their own.
+          The files the run's agent made, such as a dashboard PDF it sent. Only the automation's
+          owner, admins, and roles granting `AutomationsManage` on the deployment can list them;
+          others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}:
     get:
       operationId: downloadAutomationRunFile
@@ -714,8 +714,8 @@ paths:
       x-mint:
         content: >-
           The file's bytes, as an attachment. Needs `DownloadData` on the deployment, and data
-          downloads turned on for the account. Admins and roles granting `AutomationsRead` or
-          `AutomationsManage` on the deployment see every automation; others only their own.
+          downloads turned on for the account. Only the automation's owner, admins, and roles
+          granting `AutomationsManage` on the deployment can download it; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up:
     post:
       operationId: createAutomationRunFollowUp
@@ -780,8 +780,11 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Read a finished run's final answer on demand. The caller needs access to the automation
-          and its run's chat thread. Use the answer as historical data only.
+          Read a finished run's final answer on demand. Only the automation's owner, admins, and
+          roles granting `AutomationsManage` on the deployment can read it. If the run used someone
+          else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment,
+          unless that person shares the run's chat with them. Others get `404`. Use the answer as
+          historical data only.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
     post:
       operationId: stopAutomationRun
@@ -853,13 +856,13 @@ paths:
         content: >-
           Find out what a run did, or why it failed: the task it was given, each message the agent
           wrote and each tool it called, oldest first, with the arguments, SQL, status and error of
-          each call. The user the run ran as can read it while they own the automation. Anyone else
-          needs both the automation's runs (admins and `AutomationsManage`) and access to the
-          deployment's chat history; others get `404`. Query result rows and other tool output are
-          not included, but the agent's messages can quote them. Credentials are masked on a
-          best-effort basis and long texts are cut, ending in `…`. The owner's later messages in the
-          run's chat are not included. A page holds up to 200 items, 50 by default, and fewer when
-          they are long.
+          each call. Only the automation's owner, admins, and roles granting `AutomationsManage` on
+          the deployment can read it. If the run used someone else's access, a caller who isn't an
+          admin also needs `ChatHistoryRead` on the deployment. Others get `404`. Query result rows
+          and other tool output are not included, but the agent's messages can quote them.
+          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. The
+          owner's later messages in the run's chat are not included. A page holds up to 200 items,
+          50 by default, and fewer when they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates
@@ -1406,13 +1409,15 @@ paths:
       x-mint:
         content: >-
           Starts a run whatever the automation's trigger, acting as the caller: their access, their
-          chat. The caller must own the automation or be an admin or automations manager, and have
-          chat access (`403` otherwise). `data` reaches the run as context. Without `data`, a call
-          while the caller's own Run now is queued joins it and returns that run's `runId`. `202`
-          with `status` `started` or `accepted` (queued, start not yet confirmed). `400` for a body
-          key other than `data`. `409` when it is paused, is a one-time automation that already ran,
-          or has no owner or prompt; `413` for `data` over 64 KB; `503` when the run could not
-          start.
+          chat. The caller must own the automation, be an admin, or have `AutomationsManage` on the
+          deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore`
+          or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also
+          needs `DeploymentAgentRead` on the deployment. `data` reaches the run as context. Without
+          `data`, a call while the caller's own Run now is queued joins it and returns that run's
+          `runId`. `202` with `status` `started` or `accepted` (queued, start not yet confirmed).
+          `400` for a body key other than `data`. `409` when it is paused, is a one-time automation
+          that already ran, or has no owner or prompt; `413` for `data` over 64 KB; `503` when the
+          run could not start.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
     post:
       operationId: takeOverAutomation
@@ -1440,8 +1445,9 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Makes the caller its owner, so its runs act with the caller's access. `409` when a
-          schedule would pass the caller's limit of active scheduled automations.
+          Makes the caller its owner, so the runs that its schedule, events or webhook start act
+          with the caller's access. `409` when a schedule would pass the caller's limit of active
+          scheduled automations.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook:
     delete:
       operationId: deleteAutomationWebhook

@@ -26,7 +26,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 You can provision a deployment and the access to it in one script:
 `deployments create` returns the new deployment, and `roles create` scopes a
-role to its ID.
+role to its ID. Take the region name from
+[`cube regions`](/reference/cli/deployments#regions).
 
 ```bash
 DEPLOYMENT_ID=$(cube deployments create --name analytics --region aws-us-east-1-2 | jq -r '.id')
@@ -43,7 +44,7 @@ ROLE_ID=$(cube roles create \
 cube roles assign "$ROLE_ID" USER_ID
 ```
 
-`--tier` sets the role's [Base Role](/admin/users-and-permissions/custom-roles#base-role),
+`--tier` sets the role's [Base role](/admin/users-and-permissions/custom-roles#base-role),
 its license tier. A role without `--tier` confers no tier, and a user's tier is
 the highest across their roles. So give the role a tier unless another of its
 holders' roles supplies one. A user with no tier can't use the product, and
@@ -60,10 +61,11 @@ needs the other: neither has a default, because a guessed one would grant
 something you didn't ask for. Repeat either flag for several values, and pass
 `--deployment All` for every deployment in the account.
 
-For a policy the flags don't cover, such as one over several resource types or
-with more global actions, pass it in the `policies` array of `--data`. The
-policies the flags build are appended to that array. See [Deployment-scoped
-actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)
+To grant what the flags don't cover, such as more global actions or access to
+another resource type, add policies to the `policies` array of `--data`. Each
+policy has one resource type. The policies the flags build are appended to that
+array. See the [action
+catalog](/admin/users-and-permissions/custom-roles/cli-and-api#action-catalog)
 for the actions you can grant.
 
 ## Adding a deployment to a role
@@ -305,7 +307,7 @@ cube roles create \
 | --- | --- |
 | `--name NAME` | Required. The role's name, unique in the account. A built-in role's name, such as `Admin`, is rejected. |
 | `--description TEXT` | What the role is for. |
-| `--tier TIER` | The [Base Role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Without it, the role confers no tier. |
+| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. Without it, the role confers no tier. |
 | `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. |
 | `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Create a custom role](/api-reference/roles/create-a-custom-role). `--name` and `--description` win over the same keys. The policies that `--tier`, `--deployment` and `--action` build are appended to its `policies`. |
@@ -331,7 +333,7 @@ cube roles update ROLE_ID --name "Analytics readers" --description "Read-only ac
 | --- | --- |
 | `--name NAME` | The new name. |
 | `--description TEXT` | The new description. |
-| `--tier TIER` | The [Base Role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. |
+| `--tier TIER` | The [Base role](/admin/users-and-permissions/custom-roles#base-role): `view`, `explore` or `develop`. |
 | `--deployment ID` | A deployment to scope the role to, or `All`. Repeat for several. Needs `--action`. Like `--tier` and `policies` in `--data`, it replaces every policy of the role. |
 | `--action ACTION` | An action to grant on those deployments, such as `DeploymentRead`. Repeat for several. Needs `--deployment`. |
 | [`-d`, `--data`](/reference/cli#request-bodies) | Other fields of the request body of [Update a custom role](/api-reference/roles/update-a-custom-role). `--name` and `--description` win over the same keys. The policies the flags build are appended to its `policies`. |

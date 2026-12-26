@@ -392,7 +392,13 @@
               "admin/users-and-permissions/roles-and-permissions",
               "admin/users-and-permissions/user-attributes",
               "admin/users-and-permissions/user-groups",
-              "admin/users-and-permissions/custom-roles"
+              {
+                "group": "Custom roles",
+                "root": "admin/users-and-permissions/custom-roles",
+                "pages": [
+                  "admin/users-and-permissions/custom-roles/cli-and-api"
+                ]
+              }
             ]
           },
           {
