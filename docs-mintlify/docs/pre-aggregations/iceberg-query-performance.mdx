@@ -12,8 +12,8 @@ to activate them for your account.
 </Warning>
 
 Use this page to make queries over Iceberg tables faster: let workers share them, reuse
-their results and speed up their joins. You can also set how much memory, disk and time
-they can use.
+their results and speed up their joins. You can also set how much memory and disk
+queries and inserts can use, and how long queries can run.
 
 To connect a catalog, or to query, create and fill tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -37,9 +37,13 @@ Workers read and write the files directly, so:
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
 
-To see whether workers took part, run the query with `EXPLAIN ANALYZE`. It returns one
-row, for the router, in either case. If workers took part, the plan in that row contains
-`DistributedExec`.
+To see whether workers took part, run the query with
+[`EXPLAIN ANALYZE`][ref-explain-analyze]. It returns one row, for the router, in either
+case. If workers took part, the plan in that row contains `DistributedExec`.
+
+If a slow query runs on the router because it reads less than
+[`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from each of its tables, lower that value
+on the router.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
 times. The workers that are still available take over that part. If none is available, or
@@ -49,8 +53,9 @@ results Cube Store [kept](#reuse-results-between-queries). An insert that runs a
 adds its rows once.
 
 The query fails if it loses a worker during the second repeat, or after workers returned
-more than 16 MiB of its result. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the
-failed attempt [left behind](/docs/pre-aggregations/iceberg-tables#limitations).
+more than 16 MiB of its result. Repeat it in that case. Before you repeat a
+`CREATE TABLE ... AS`, check what the failed attempt
+[left behind](/docs/pre-aggregations/iceberg-tables#limitations).
 
 ## Reuse results between queries
 
@@ -196,6 +201,7 @@ sure that each worker can connect to every other worker at its address in
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
+[ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-stage-cache-min-time]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_min_time_ms

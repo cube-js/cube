@@ -4326,8 +4326,8 @@ Set the same value on the router and every worker.
 ## Cube Store: Iceberg tables
 
 These variables set how Cube Store runs [queries and inserts on Iceberg
-tables][ref-cubestore-iceberg], and how much memory and disk they can use. To find out
-which variable to change, see
+tables][ref-cubestore-iceberg], and how much memory and disk they can use. To make slow
+queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
 [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size) and
