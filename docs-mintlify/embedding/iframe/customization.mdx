@@ -58,6 +58,23 @@ the embed shows it the same way Cube does. See
 To give many dashboards the same look, save one dashboard's styling as a
 [dashboard theme](/admin/customization/dashboard-themes) and apply it to the others.
 
+In [Creator Mode](/embedding/iframe/creator-mode), embed users can apply your
+account's custom dashboard themes to the dashboards they build, and its custom
+[chart palettes](/admin/customization/chart-palettes) to their charts. They see
+each one as `#` and its ID, such as `#235`, because its name could identify
+another of your customers. Built-in themes and palettes keep their names.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/02266b5f-51f2-4018-8874-e707515fb82a/-/format/auto/-/quality/smart/creator-mode-theme-picker-light.png" alt="Theme picker on the Theme tab in Creator Mode with the built-in Cube theme and two custom themes listed as #235 and #236" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2d75fb56-bd86-4a7d-9147-23d864b0a8c8/-/format/auto/-/quality/smart/creator-mode-theme-picker-dark.png" alt="Theme picker on the Theme tab in Creator Mode with the built-in Cube theme and two custom themes listed as #235 and #236" />
+</Frame>
+
+To find out which theme or palette an ID belongs to, call
+[List dashboard themes](/api-reference/dashboard-themes/list-dashboard-themes) or
+[List chart palettes](/api-reference/chart-palettes/list-chart-palettes) with an
+[API key](/admin/account-billing/api-keys). Each item in the response has an `id`
+and a `name`.
+
 ## Set AI chat colors for a user {#app-customization}
 
 With [signed embedding](/embedding/iframe/auth/signed), pass `embedTheme` to the
@@ -71,6 +88,9 @@ customers. The colors apply to:
   [Creator Mode](/embedding/iframe/creator-mode) workbook chat.
 
 ```javascript
+const API_KEY = "YOUR_API_KEY";
+const DEPLOYMENT_ID = 32;
+
 const response = await fetch(
   "https://your-account.cubecloud.dev/api/v1/embed/generate-session",
   {
