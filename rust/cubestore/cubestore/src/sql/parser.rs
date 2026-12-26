@@ -539,6 +539,19 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        let statement = self.parse_any_statement()?;
+        // Text after a statement is skipped, but not a version that a reader could count on.
+        let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
+        self.parser.parse_one_of_keywords(&version);
+        if self.parser.parse_keywords(&[Keyword::AS, Keyword::OF]) {
+            return Err(ParserError::ParserError(
+                "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
+            ));
+        }
+        Ok(statement)
+    }
+
+    fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
@@ -1666,6 +1679,11 @@ mod tests {
             "SELECT * FROM b FOR TIMESTAMP AS OF now()",
             "SELECT * FROM a.b FOR SYSTEM_TIME AS OF now()",
             "SELECT * FROM a.b.c x FOR VERSION AS OF 5",
+            "SELECT * FROM a.b.c x VERSION AS OF 5",
+            "SELECT * FROM a.b.c AS x TIMESTAMP AS OF now() WHERE true",
+            "SELECT * FROM a.b VERSION AS OF 5",
+            "CREATE TABLE a.b.d AS SELECT * FROM a.b.c x VERSION AS OF 5",
+            "EXPLAIN SELECT * FROM a.b.c x SYSTEM_TIME AS OF now()",
             "SELECT * FROM a.b.c FOR",
         ] {
             assert!(parse(sql).is_err(), "{}", sql);

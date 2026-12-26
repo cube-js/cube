@@ -161,7 +161,8 @@ To read a certain snapshot, give its id, which you can find in
 SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
 ```
 
-To read a branch or a tag that another engine created, give its name:
+To read a branch or a tag that another engine created, give its name, which you can find in
+[`$refs`](#inspect-a-table):
 
 ```sql
 SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
