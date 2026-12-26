@@ -1113,6 +1113,15 @@ pub(super) async fn stage_tasks(service: &dyn SqlClient, sql: &str) -> (usize, u
     )
 }
 
+/// How many splits of files a query aggregated apart, and how many such results it reused.
+pub(super) async fn stage_splits(service: &dyn SqlClient, sql: &str) -> (usize, usize) {
+    let plan = plan(service, sql).await;
+    (
+        scanned(&plan, "materialized_splits"),
+        scanned(&plan, "reused_splits"),
+    )
+}
+
 /// Runs a query until all it can use is kept. Files are uploaded after the query returns.
 pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
     for _ in 0..100 {
@@ -1169,12 +1178,7 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     let rows_now = visits + ROWS / 10 - 1;
     let all = rows(&[page_0(rows_now)]);
     // Only the new file is read.
-    let splits = async |sql: &str| {
-        let plan = plan(service, sql).await;
-        let count = |name| scanned(&plan, name);
-        (count("materialized_splits"), count("reused_splits"))
-    };
-    let (read, reused) = splits(sql).await;
+    let (read, reused) = stage_splits(service, sql).await;
     assert!(read == 1 && reused > 0, "{} {}", read, reused);
     assert_eq!(query(service, sql).await, all);
     keep_stages(service, sql).await;
@@ -1183,7 +1187,7 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     let (page, count, sum) = page_0(rows_now);
     let all = rows(&[(page, count - 1, sum - 10)]);
     // Only the file that lost a row is read again.
-    let (read, reused) = splits(sql).await;
+    let (read, reused) = stage_splits(service, sql).await;
     assert!(read == 1 && reused > 0, "{} {}", read, reused);
     assert_eq!(query(service, sql).await, all);
     keep_stages(service, sql).await;
@@ -1243,7 +1247,7 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
             // One node reads a single file alone.
             continue;
         }
-        let (_, reused) = splits(sql).await;
+        let (_, reused) = stage_splits(service, sql).await;
         assert_eq!(reused, 0);
         let expected = rows(&[(MANY, (file + 1) * MANY)]);
         assert_eq!(query(service, sql).await, expected);

@@ -2,8 +2,8 @@
 
 use super::lake::Lake;
 use super::tests::{
-    create_orders, keep_stages, long, longs, plan, query, query_error, spilled, stage_tasks,
-    string, TestResult,
+    create_orders, keep_stages, long, longs, plan, query, query_error, spilled, stage_splits,
+    stage_tasks, string, TestResult,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
@@ -662,25 +662,28 @@ async fn queries_run_without_kept_results_that_are_gone() {
             keep_stages(&service, sql).await;
         }
 
-        // The results of single files are broken when a new file is added.
-        keep_stages(&service, CITIES).await;
-        for file in kept_files() {
-            let mut file = std::fs::File::options().write(true).open(file)?;
-            std::io::Write::write_all(&mut file, &[0; 64])?;
+        // After a new file is added, the results of the others are used, unless they are broken.
+        for (id, is_broken) in [(5, false), (6, true)] {
+            keep_stages(&service, CITIES).await;
+            if is_broken {
+                for file in kept_files() {
+                    let mut file = std::fs::File::options().write(true).open(file)?;
+                    std::io::Write::write_all(&mut file, &[0; 64])?;
+                }
+            }
+            let city = Arc::new(StringArray::from(vec!["Oslo"]));
+            lake.append("orders", vec![longs([id]), city, longs([50])])
+                .await;
+            if !is_broken {
+                let (read, reused) = stage_splits(&service, CITIES).await;
+                assert!(read == 1 && reused > 0, "{} {}", read, reused);
+            }
+            let oslo = if is_broken { (3, 14) } else { (2, 8) };
+            assert_eq!(
+                query(&service, CITIES).await,
+                rows(&[("Oslo", oslo.0, oslo.1), ("Paris", 2, 3), ("Rome", 1, 4)])
+            );
         }
-        lake.append(
-            "orders",
-            vec![
-                longs([5]),
-                Arc::new(StringArray::from(vec!["Oslo"])),
-                longs([50]),
-            ],
-        )
-        .await;
-        assert_eq!(
-            query(&service, CITIES).await,
-            rows(&[("Oslo", 2, 8), ("Paris", 2, 3), ("Rome", 1, 4)])
-        );
         Ok(())
     };
     let name = "iceberg_missing_stages";

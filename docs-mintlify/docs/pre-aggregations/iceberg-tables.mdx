@@ -123,8 +123,8 @@ If a namespace has several levels, put it in quotes:
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. The plan lacks
-scans whose results the query [reuses](#reuse-results-between-queries). If
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If the query reuses results of
+earlier ones, see [how to read its plan](#reuse-results-between-queries). If
 [workers share the query](#run-queries-on-workers), add up the `files` of all parts
 of the scan. The sum counts a large file once for every worker that reads a part of
 it, so it can be higher than the number of files:
@@ -296,10 +296,15 @@ or when it picks other workers for a query that doesn't need all of them. It the
 the affected parts again.
 
 Some results don't depend on how files are divided. When a query filters and aggregates a
-table into few groups, such as the revenue of each country, Cube Store keeps the result of
-each file, or of each range of a large file. After you add or delete rows, the next query
-reads only the new files and those that lost rows. A result with many groups, such as one
-for each order, is kept as a whole instead, so the query reads all files again.
+single table into few groups, such as the number of orders on each day, Cube Store keeps
+the result of each file, or of each range of a large file. After you add or delete rows,
+the next query reads only the new files and those that lost rows.
+
+Cube Store keeps other results of a table only for all files of a worker together. These
+are results with many groups, such as one for each order, and those of queries that only
+compute `min` or `max` without `GROUP BY`. If one of these files is new or lost rows, the
+worker reads all of them again. A query that joins tables before it aggregates them can
+read all of their files again.
 
 A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
 neither can a stage that reads from it, because that value is different in each query. To
@@ -316,9 +321,11 @@ same values on the router and every worker:
   result stays, one day by default.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
-`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. For the
-other tasks, `reused_splits` shows how many results of single files or ranges they used,
-and `materialized_splits` how many they had to read.
+`MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. If a
+stage aggregates a single table, its other tasks can also show `reused_splits`, the number
+of files or ranges of files whose results they reused, and `materialized_splits`, the
+number of files or ranges that they read. The `files` of a scan include those whose
+results were reused.
 
 If all tasks of a stage reused a result, the plan leaves out the steps that didn't have to
 run, such as scans and joins. With `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` set to `0`, the
