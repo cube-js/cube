@@ -15,7 +15,7 @@ when an account stays inactive.
 On-demand customers are billed monthly. The payment method on file is charged
 through Stripe when each monthly invoice is issued.
 
-- Each invoice bills active seats in advance for the upcoming period.
+- Each invoice bills seats in advance for the upcoming period.
 - A seat change during a period that was already billed is charged on the next
   invoice, prorated for the rest of that period. From then on, the new seat
   count is billed in advance on every invoice until it changes again.
@@ -30,12 +30,24 @@ Contract customers are billed on the schedule their contract sets:
 
 ## How are seats counted? {#how-are-seats-counted}
 
-Each active user counts as one seat, at their [license tier][ref-license-tier]:
-the highest Base role (Developer, Explorer or Viewer) among all of their roles,
-including roles they get through a group. Admins, and users whose role grants
-every permission, count as Developer seats. To lower what you pay for seats,
-deactivate users who no longer need access, or remove the roles that put them
-in a higher tier.
+If your account is billed by seat, each user takes one seat from the moment you
+invite or add them, even if they never sign in. The seat is at their [license
+tier][ref-license-tier]: the highest Base role (Developer, Explorer or Viewer)
+among all of their roles, including roles they get through a group. Admins, and
+users whose role grants every permission, take Developer seats. On the Starter
+plan, every user takes a Developer seat. A user you create for a script or a BI
+tool takes a seat like any other user.
+
+To see who takes which seat, check the [**Seat** column][ref-unused-seats] on
+**Admin → Users**. If the column isn't there, your account isn't billed by seat:
+some contracts don't include seats, and some accounts on the Starter and Premium
+plans are billed by seat only once an admin clicks **Enable AI features**.
+
+To use fewer seats, [find the ones nobody uses][ref-unused-seats] and deactivate
+the users who take them. On Premium and above plans, you can also [change the
+roles][ref-change-role] that put users in a higher tier, for example from
+Developer to Explorer. On a contract, neither lowers what you pay for committed
+seats.
 
 Cube records each tier's seat count throughout the day and bills the day's
 highest count. A user you add or move to a higher tier counts from that day. A
@@ -44,6 +56,9 @@ user you deactivate or move to a lower tier stops counting from the next day.
 These users aren't seats:
 
 - [deactivated users][ref-deactivate];
+- on Premium and above plans, users with no role;
+- users whose only roles are custom roles [created from the CLI or
+  API][ref-role-api] without a Base role;
 - external users of [embedded analytics][ref-embedding], the ones signed
   embedding or the Chat API identifies by `externalId`. Users embedded as Cube
   users, with `internalId` or private embedding, are seats.
@@ -108,8 +123,11 @@ before it. To keep the account, sign in to Cube before the deletion date: any
 activity cancels the deletion.
 
 [ref-deactivate]: /admin/users-and-permissions/manage-users#deactivating-and-reactivating-users
+[ref-unused-seats]: /admin/users-and-permissions/manage-users#unused-seats
+[ref-change-role]: /admin/users-and-permissions/manage-users#changing-a-users-role
 [ref-embedding]: /embedding
 [ref-license-tier]: /admin/users-and-permissions/custom-roles#base-role
+[ref-role-api]: /admin/users-and-permissions/custom-roles#managing-roles-through-the-api
 [ref-billing-payment-method]: /admin/account-billing/billing#payment-method
 [ref-billing-invoices]: /admin/account-billing/billing#invoices
 [ref-billing-cancel]: /admin/account-billing/billing#cancel

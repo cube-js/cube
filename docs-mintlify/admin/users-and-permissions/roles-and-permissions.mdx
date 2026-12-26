@@ -20,8 +20,9 @@ SCIM][ref-sso-roles]). When no built-in role fits,
 create a [custom role][ref-custom-roles] with exactly the permissions a user
 needs. Custom roles are available on the [Enterprise plan](https://cube.dev/pricing).
 
-Each active user counts as one seat, at the highest tier among their roles.
-Admins count as Developer seats (see [How are seats counted?][ref-seats]).
+If your account is billed by seat, each user takes one seat, at the highest tier
+among their roles, even before they first sign in. Admins take Developer seats.
+See [How are seats counted?][ref-seats] for who doesn't take a seat.
 
 ## Permissions matrix
 
@@ -110,7 +111,7 @@ account:
 | Viewer | `-6` | `AIBIViewer` |
 
 You can't assign **Admin** by ID: `PUT /api/v1/roles/{roleId}/users/{userId}`
-answers `404` for it. Make a user an admin with the `isAdmin` flag of [Update
+returns `404`. Make a user an admin with the `isAdmin` flag of [Update
 user][ref-api-update-user], or through a [group][ref-groups-roles].
 
 Some users hold Developer under the ID `-1`. When you change a user's role in
