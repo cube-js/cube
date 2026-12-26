@@ -1433,9 +1433,13 @@ through them or a BI tool, use a [proxy dimension][ref-proxy-granularity] that
 references it.
 
 Custom granularities work with these [data sources][ref-data-sources]: Amazon
-Athena, Amazon Redshift, ClickHouse, Cube Store, Databricks, DuckDB, Google BigQuery,
-Microsoft SQL Server, MySQL, Postgres and Snowflake. With Cube Store, some intervals don't
-work: see its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations).
+Athena, Amazon Redshift, Apache Pinot, ClickHouse, Cube Store, Databricks, DuckDB,
+Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
+Snowflake and Trino. On Amazon Athena, Presto, QuestDB and Trino, `interval` can have
+only one unit, so `1 year 6 months` fails. On Amazon Redshift and Oracle, `interval`
+can't mix years, quarters or months with weeks, days or smaller units. With Cube Store,
+some intervals don't work: see its
+[Limitations](/admin/connect-to-data/data-sources/cube-store#limitations).
 [File an issue](https://github.com/cube-js/cube/issues) if you need another data
 source.
 
