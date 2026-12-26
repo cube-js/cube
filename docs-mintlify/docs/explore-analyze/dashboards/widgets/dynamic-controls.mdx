@@ -5,7 +5,7 @@ description: Let dashboard viewers add their own filters, switchers and parent c
 
 A Dynamic controls widget lets viewers add their own controls on the published dashboard. You choose which control types they can add, and on which fields; each viewer then adds the filters, time granularity switchers and field switchers they need, for their own view only. A dashboard holds at most one Dynamic controls widget.
 
-{/* TODO: video — dynamic controls: adding controls on a published dashboard and promoting them (GTM-347) */}
+{/* TODO: video — dynamic controls: adding controls and personal parent controls on a published dashboard, and publishing them for all viewers (GTM-347) */}
 
 ## Setting up the widget {#setting-up-dynamic-controls}
 
@@ -53,14 +53,19 @@ Where the menu offers **Personal Parent control**, the last two reasons don't gr
 
 ### Adding a parent control of their own {#adding-a-personal-parent-control}
 
-The menu's last entry, **Personal Parent control**, adds a [parent control of the viewer's own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls), one only they see. A selected **Configure parent** cell appears in the widget where the parent control will land, after the viewer's other parent controls and before the controls they added, and the settings sidebar that [**Edit control**](/docs/explore-analyze/dashboards/widgets/parent-controls#using-viewer-parent-controls) opens for a viewer's parent control opens on the new one, titled **Parent**, with one preset, **Default**. **Add control** is greyed out while the sidebar is open. **Save** stores the parent control for that viewer, and its cell takes the place of **Configure parent**. **Cancel** stores nothing and removes the cell. If the save fails, the toast *Couldn't save your preset* appears, and the settings stay open with the changes in them.
+The menu's last entry, **Personal Parent control**, adds a [parent control of the viewer's own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls), one only they see.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4dbb1e72-cfb2-41c0-a301-1db36165ab2b/-/format/auto/-/quality/smart/dynamic-controls-personal-parent-add-menu-light.png" alt="Dynamic controls widget on a published dashboard with the Add control menu open on Filter, Time granularity and Personal Parent control, beside the viewer's My preset parent control and Publish for all viewers" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/edef4832-6d5f-4f8b-b21f-c8098d4eaa6d/-/format/auto/-/quality/smart/dynamic-controls-personal-parent-add-menu-dark.png" alt="Dynamic controls widget on a published dashboard with the Add control menu open on Filter, Time granularity and Personal Parent control, beside the viewer's My preset parent control and Publish for all viewers" />
 </Frame>
 
-{/* TODO: screenshot — the selected Configure parent cell with the settings sidebar open on the new parent control */}
+A selected **Configure parent** cell appears in the widget where the parent control will land, after the viewer's other parent controls and before the controls they added, and the settings sidebar that [**Edit control**](/docs/explore-analyze/dashboards/widgets/parent-controls#using-viewer-parent-controls) opens for a viewer's parent control opens on the new one, titled **Parent**, with one preset, **Default**. **Add control** is greyed out while the sidebar is open. **Save** stores the parent control for that viewer, and its cell takes the place of **Configure parent**. **Cancel** stores nothing and removes the cell. If the save fails, the toast *Couldn't save your preset* appears, and the settings stay open with the changes in them.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a69e3c19-0d45-40e0-b1df-38d1a4c17aa8/-/format/auto/-/quality/smart/personal-parent-configure-light.png" alt="Published dashboard with the selected Configure parent cell in the Dynamic controls widget, Add control greyed out, and the Configure parent sidebar open on the Default preset with a row for each control" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0f0f254e-e316-44a2-baf6-dbb973b28870/-/format/auto/-/quality/smart/personal-parent-configure-dark.png" alt="Published dashboard with the selected Configure parent cell in the Dynamic controls widget, Add control greyed out, and the Configure parent sidebar open on the Default preset with a row for each control" />
+</Frame>
 
 **Personal Parent control** is greyed out, with its reason under it, while it can't be used:
 
