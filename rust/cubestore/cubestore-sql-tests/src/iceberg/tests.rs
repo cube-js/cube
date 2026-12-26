@@ -199,7 +199,7 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
 
     // The planner knows the values of all files, and how many different ones there are if another
     // engine counted them.
-    let scan = "SELECT id, name FROM lake.db.visits WHERE id < 5";
+    let scan = "SELECT v.id, v.name FROM lake.db.visits v JOIN lake.db.users u ON v.id = u.id";
     let before = plan(service, scan).await;
     lake.set_distinct_count("visits", 2, 1000).await;
     lake.append("visits", vec![longs([-1]), names(0..1)]).await;

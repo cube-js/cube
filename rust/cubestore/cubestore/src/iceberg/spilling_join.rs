@@ -31,6 +31,8 @@ const PARTS: usize = 16;
 const MAX_LEVEL: u64 = 4;
 /// Rows of a part to collect before they are written.
 const SPILL_BATCH_ROWS: usize = 2048;
+/// Bytes of all parts to collect before they are written.
+const SPILL_BUFFER_SIZE: usize = 8 << 20;
 
 /// Runs a partitioned hash join. When the build side doesn't fit in memory, both sides go to disk,
 /// divided by the join keys, and the parts are joined one after another.
@@ -185,8 +187,8 @@ impl PartsJoin {
                     Ok(()) => {}
                     Err(DataFusionError::ResourcesExhausted(e)) if level == MAX_LEVEL => {
                         return Err(DataFusionError::ResourcesExhausted(format!(
-                            "Too many rows of a join have the same key: {}",
-                            e
+                            "A part of a join doesn't fit in memory after dividing it {} times. Many rows may have the same key, or other queries use the memory: {}",
+                            MAX_LEVEL, e
                         )))
                     }
                     Err(DataFusionError::ResourcesExhausted(_)) => {
@@ -240,10 +242,13 @@ impl PartsJoin {
         let (build_keys, probe_keys): (Vec<_>, Vec<_>) = on.unzip();
         let build_spills = self.spill_manager(rest.schema());
         let batches = futures::stream::iter(batches.into_iter().map(Ok)).chain(rest);
-        let build = divide(batches, &build_keys, &build_spills, level, nulls).await?;
+        let buffer = MemoryConsumer::new(format!("HashJoinParts[{}]", self.partition))
+            .register(self.context.memory_pool());
+        let build = divide(batches, &build_keys, &build_spills, level, nulls, &buffer).await?;
         drop(reservation);
         let probe_spills = self.spill_manager(probe.schema());
-        let probe = divide(probe, &probe_keys, &probe_spills, level, nulls).await?;
+        let probe = divide(probe, &probe_keys, &probe_spills, level, nulls, &buffer).await?;
+        drop(buffer);
 
         let schema = self.join.schema();
         let parts = build
@@ -300,13 +305,15 @@ fn build_size(bytes: usize, rows: usize) -> Result<usize> {
     Ok(2 * bytes + table)
 }
 
-/// Writes rows to a file for each part. Equal keys are in the same part.
+/// Writes rows to a file for each part. Equal keys are in the same part. `buffer` counts the rows
+/// that wait to be written.
 async fn divide(
     mut rows: impl Stream<Item = Result<RecordBatch>> + Unpin,
     keys: &[Arc<dyn PhysicalExpr>],
     spills: &SpillManager,
     level: u64,
     null_equality: NullEquality,
+    buffer: &MemoryReservation,
 ) -> Result<Vec<Spilled>> {
     // Not the hash that divided the rows into partitions, which all have the same rest here.
     let random_state = RandomState::with_seed(level + 1);
@@ -333,25 +340,37 @@ async fn divide(
             let part = if is_null { row as u64 } else { *hash } % PARTS as u64;
             indices[part as usize].push(row as u32);
         }
-        for ((coalescer, file), indices) in parts.iter_mut().zip(indices) {
+        for ((coalescer, _), indices) in parts.iter_mut().zip(indices) {
             if !indices.is_empty() {
-                coalescer.push_batch(take_record_batch(&batch, &UInt32Array::from(indices))?)?;
+                let rows = take_record_batch(&batch, &UInt32Array::from(indices))?;
+                // There is no way back when memory runs out here, so this doesn't ask for it.
+                buffer.grow(rows.get_array_memory_size());
+                coalescer.push_batch(rows)?;
+            }
+        }
+        let is_full = buffer.size() >= SPILL_BUFFER_SIZE;
+        for (coalescer, file) in &mut parts {
+            if is_full {
+                coalescer.finish_buffered_batch()?;
             }
             while let Some(batch) = coalescer.next_completed_batch() {
                 file.append_batch(&batch)?;
             }
         }
+        if is_full {
+            buffer.free();
+        }
     }
-    parts
-        .into_iter()
-        .map(|(mut coalescer, mut file)| {
-            coalescer.finish_buffered_batch()?;
-            while let Some(batch) = coalescer.next_completed_batch() {
-                file.append_batch(&batch)?;
-            }
-            file.finish()
-        })
-        .collect()
+    let files = parts.into_iter().map(|(mut coalescer, mut file)| {
+        coalescer.finish_buffered_batch()?;
+        while let Some(batch) = coalescer.next_completed_batch() {
+            file.append_batch(&batch)?;
+        }
+        file.finish()
+    });
+    let files = files.collect();
+    buffer.free();
+    files
 }
 
 fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {

@@ -101,11 +101,14 @@ impl TableProvider for IcebergTable {
     ) -> Result<Arc<dyn ExecutionPlan>> {
         let schema = project_schema(&self.schema, projection)?;
         let config = state.config();
-        let cache = config
-            .get_extension::<StatisticsCache>()
-            .unwrap_or_default();
-        let (files, statistics) =
-            tokio::join!(self.plan_files(&schema, filters), cache.load(&self.table));
+        let cache = config.get_extension::<StatisticsCache>();
+        let statistics = async {
+            match cache {
+                Some(cache) => cache.load(&self.table).await,
+                None => Default::default(),
+            }
+        };
+        let (files, statistics) = tokio::join!(self.plan_files(&schema, filters), statistics);
         let files = files?;
         let nodes = config
             .get_extension::<QueryWorkers>()

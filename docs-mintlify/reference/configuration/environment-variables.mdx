@@ -4334,7 +4334,10 @@ router uses.
 How large the smaller side of a join can be, in memory, for every node to read all of
 it. The larger side then stays where it is. Cube Store divides both sides between the
 nodes when the smaller one is larger than this. Raise the value if joins with
-dimension tables are slow and nodes have memory to spare. Set it on the router.
+dimension tables are slow and nodes have memory to spare. The copy can't move to disk,
+so the query fails if it doesn't fit in
+[`CUBESTORE_ICEBERG_MEMORY_LIMIT`](#cubestore_iceberg_memory_limit) on a node. Set the
+variable on the router.
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
@@ -4358,7 +4361,9 @@ without equal values, needs more memory than is left. It also fails if its resul
 doesn't fit in the memory that running Iceberg queries leave free, or if it needs more
 disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
-Raise the limit that the query reached, or make the query read or return less.
+A join can't use the disk for a side that
+[every node reads whole](#cubestore_iceberg_broadcast_size), or when too many rows of one
+side have the same join key. Raise the limit that the query reached, or make the query read or return less.
 
 | Possible values                 | Default                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |

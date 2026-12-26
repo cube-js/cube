@@ -272,13 +272,18 @@ a `CREATE TABLE ... AS`, check what the failed attempt [left behind](#limitation
 
 ## Speed up joins
 
-Cube Store estimates the size of both sides of a join from the statistics of the
-tables. It reads the smaller side into memory, and gives every node a copy of it if it's
-smaller than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size].
+When one side of a join is small, such as a dimension table, every node can read all of
+it, so the rows of the large side don't have to move between nodes. Cube Store does this
+if it estimates, from the statistics of the tables, that the smaller side takes less
+memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by default.
+Otherwise, it divides both sides between the nodes. If joins with dimension tables are
+slow and nodes have memory to spare, raise the variable on the router.
 
 The estimates are better if the tables have the number of distinct values of the columns
-you join by. Engines such as Trino and Spark add it when you run their `ANALYZE`
-statement. Run it again after a table has changed a lot.
+you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
+[`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
+changed a lot. You can't add the number to tables of the built-in catalog, because other
+engines can't connect to that catalog.
 
 ## Set memory, disk and time limits
 
@@ -378,6 +383,7 @@ behind, and a later insert can write another file with the same number.
 
 [link-iceberg]: https://iceberg.apache.org
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
+[link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips

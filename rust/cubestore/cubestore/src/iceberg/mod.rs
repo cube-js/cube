@@ -45,6 +45,7 @@ use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
     MemorySchemaProvider, SchemaProvider,
 };
+use datafusion::common::tree_node::TreeNode;
 use datafusion::common::{Column, TableReference};
 use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
@@ -291,8 +292,7 @@ impl Engine {
             .with_target_partitions(self.target_partitions)
             .with_batch_size(BATCH_SIZE)
             .with_create_default_catalog_and_schema(false)
-            .with_default_catalog_and_schema(DEFAULT_CATALOG, DEFAULT_SCHEMA)
-            .with_extension(self.statistics.clone());
+            .with_default_catalog_and_schema(DEFAULT_CATALOG, DEFAULT_SCHEMA);
         let options = config.options_mut();
         options.sql_parser.enable_ident_normalization = false;
         options.explain.show_statistics = true;
@@ -462,9 +462,11 @@ impl IcebergServiceImpl {
         &self,
         planned: PlannedQuery,
     ) -> Result<(Arc<dyn ExecutionPlan>, SessionState), CubeError> {
-        let task = self.engine().await?.runtime.spawn(async move {
-            let plan = planned.state.create_physical_plan(&planned.logical).await?;
-            Ok::<_, DataFusionError>((plan, planned.state))
+        let engine = self.engine().await?;
+        let statistics = engine.statistics.clone();
+        let task = engine.runtime.spawn(async move {
+            let PlannedQuery { state, logical } = planned;
+            create_physical_plan(state, &logical, statistics).await
         })?;
         task.await?.map_err(query_error)
     }
@@ -672,6 +674,22 @@ async fn drop_if_unused(
     }
     catalog.drop_table(ident).await?;
     Ok(true)
+}
+
+/// Scans of a query with joins read the statistics of their tables, which can take longer than
+/// planning the files. Other queries have nothing to choose by them.
+async fn create_physical_plan(
+    mut state: SessionState,
+    logical: &LogicalPlan,
+    statistics: Arc<StatisticsCache>,
+) -> datafusion::error::Result<(Arc<dyn ExecutionPlan>, SessionState)> {
+    let logical = state.optimize(logical)?;
+    if logical.exists(|step| Ok(matches!(step, LogicalPlan::Join(_))))? {
+        state.config_mut().set_extension(statistics);
+    }
+    let planner = state.query_planner().clone();
+    let plan = planner.create_physical_plan(&logical, &state).await?;
+    Ok((plan, state))
 }
 
 /// Plans to store the results of `query` in a table created for them.

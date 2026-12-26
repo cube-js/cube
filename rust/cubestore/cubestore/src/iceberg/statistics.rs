@@ -20,6 +20,10 @@ const CACHED_COLUMNS: u64 = 500_000;
 /// Longer than this costs more than a better plan brings.
 const LOAD_TIMEOUT: Duration = Duration::from_secs(5);
 const CONCURRENT_LOADS: usize = 16;
+/// Bytes that a text is taken for if it may be long.
+const LONG_TEXT: usize = 64;
+/// Engines cut the bounds of longer texts to this many characters, by default.
+const BOUND_LENGTH: usize = 16;
 
 type Columns = HashMap<i32, Column>;
 
@@ -193,11 +197,27 @@ fn width(data_type: &DataType, column: Option<&Column>) -> Option<usize> {
         DataType::Boolean => Some(1),
         DataType::Utf8 | DataType::Binary => {
             let column = column.filter(|c| c.rows > 0 && c.bytes > 0)?;
-            // Text is often stored in a half or a third of its size.
-            Some(size_of::<i32>() + (column.bytes * 2).div_ceil(column.rows) as usize)
+            // Text is often stored in a half or a third of its size. Repeated texts take almost
+            // nothing, however long they are.
+            let stored = (column.bytes * 2).div_ceil(column.rows) as usize;
+            Some(size_of::<i32>() + stored.max(shortest_width(column)))
         }
         _ => None,
     }
+}
+
+/// What the bounds of a text column tell about the length of its values.
+fn shortest_width(column: &Column) -> usize {
+    let length = |value: &Datum| match value.literal() {
+        PrimitiveLiteral::String(text) => Some(text.len()),
+        _ => None,
+    };
+    let longest = match &column.bounds {
+        Some(Bounds::OnlyNulls) => Some(0),
+        Some(Bounds::Between(min, max)) => length(min).max(length(max)),
+        None => None,
+    };
+    longest.filter(|l| *l < BOUND_LENGTH).unwrap_or(LONG_TEXT)
 }
 
 fn scalar(value: &Datum) -> Option<ScalarValue> {
@@ -226,7 +246,7 @@ fn scalar(value: &Datum) -> Option<ScalarValue> {
     })
 }
 
-/// Remembers the columns of manifests and manifest lists, whose files never change.
+/// Loads statistics, and remembers the columns of manifests and manifest lists, whose files never change.
 pub struct StatisticsCache(Cache);
 
 impl Default for StatisticsCache {
@@ -309,4 +329,104 @@ async fn columns_in(
         Ok(Arc::new(columns_of_manifest(&manifest)))
     };
     cache.try_get_with(path, load).await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::datatypes::Field;
+
+    fn column(rows: u64, bytes: u64, bounds: Option<Bounds>) -> Column {
+        Column {
+            rows,
+            nulls: 1,
+            bytes,
+            bounds,
+        }
+    }
+
+    fn between(min: Datum, max: Datum) -> Option<Bounds> {
+        Some(Bounds::Between(min, max))
+    }
+
+    #[test]
+    fn files_are_merged() {
+        let known = column(10, 100, between(Datum::long(3), Datum::long(5)));
+        for (other, expected) in [
+            (
+                between(Datum::long(1), Datum::long(4)),
+                between(Datum::long(1), Datum::long(5)),
+            ),
+            (
+                between(Datum::long(4), Datum::long(9)),
+                between(Datum::long(3), Datum::long(9)),
+            ),
+            (Some(Bounds::OnlyNulls), known.bounds.clone()),
+            (None, None),
+            (between(Datum::string("a"), Datum::string("b")), None),
+        ] {
+            let other = column(20, 50, other);
+            for merged in [known.clone().merge(&other), other.merge(&known)] {
+                let expected = Column {
+                    nulls: 2,
+                    ..column(30, 150, expected.clone())
+                };
+                assert_eq!(merged, expected);
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn unreadable_statistics_are_left_out() {
+        let metadata = serde_json::json!({
+            "format-version": 2,
+            "table-uuid": "9c12d441-03fe-4693-9a96-a0705ddf69c1",
+            "location": "memory:/t",
+            "last-sequence-number": 1,
+            "last-updated-ms": 1,
+            "last-column-id": 1,
+            "current-schema-id": 0,
+            "schemas": [{"type": "struct", "schema-id": 0, "fields": [
+                {"id": 1, "name": "n", "required": false, "type": "long"}
+            ]}],
+            "default-spec-id": 0,
+            "partition-specs": [{"spec-id": 0, "fields": []}],
+            "last-partition-id": 999,
+            "default-sort-order-id": 0,
+            "sort-orders": [{"order-id": 0, "fields": []}],
+            "current-snapshot-id": 1,
+            "snapshots": [{
+                "snapshot-id": 1,
+                "timestamp-ms": 1,
+                "sequence-number": 1,
+                "summary": {"operation": "append"},
+                "manifest-list": "memory:/t/missing.avro",
+                "schema-id": 0
+            }]
+        });
+        let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
+        let table = Table::builder()
+            .metadata(metadata)
+            .identifier(iceberg::TableIdent::from_strs(["db", "t"]).unwrap())
+            .file_io(iceberg::io::FileIO::new_with_memory())
+            .runtime(iceberg::Runtime::try_current().unwrap())
+            .build()
+            .unwrap();
+        let statistics = StatisticsCache::default().load(&table).await;
+        assert!(statistics.columns.is_empty());
+        let schema = ArrowSchema::new(vec![Field::new("n", DataType::Int64, true)]);
+        let columns = statistics.columns(&schema, &[1], Some(10));
+        assert_eq!(columns[0].byte_size, Precision::Inexact(80));
+    }
+
+    #[test]
+    fn repeated_texts_can_be_long() {
+        let text = |value: &str| between(Datum::string(value), Datum::string(value));
+        let width = |bounds, bytes| width(&DataType::Utf8, Some(&column(1000, bytes, bounds)));
+        assert_eq!(width(text("Oslo"), 100), Some(4 + 4));
+        assert_eq!(width(text("0123456789abcdef"), 100), Some(4 + LONG_TEXT));
+        assert_eq!(width(None, 100), Some(4 + LONG_TEXT));
+        assert_eq!(width(None, 100_000), Some(4 + 200));
+        assert_eq!(width(None, 0), None);
+    }
 }
