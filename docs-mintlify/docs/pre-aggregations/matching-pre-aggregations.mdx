@@ -534,28 +534,28 @@ The answer says what the agent confirmed by running the query and what it only
 read from the data model, so you know what to test. The agent changes the data
 model only if you ask it to.
 
-In Cube Core, or without these permissions, find the cause by hand. Start with a
-query that the rollup serves, and turn it into yours one change at a time. After
-each change, check whether a rollup still serves the query. The first change after
-which none does is the cause.
+In Cube Core, or without these permissions, compare the query with the rollup by
+hand:
 
-1. Query every dimension and segment that the rollup stores, its time dimension at
-   the rollup's granularity, and the measures that both the rollup and your query
-   have. If no rollup serves even this query, check that it uses the [cube that
-   defines the rollup](#eligible-pre-aggregations). Also check that no [access
-   policy][ref-access-policies] or [`query_rewrite`][ref-query-rewrite] adds a
-   filter by a member that the rollup doesn't store.
-2. Add what only your query has: measures, dimensions, time dimensions, segments
-   and filters. If your query is [ungrouped](#matching-ungrouped-queries), make
-   this one ungrouped too.
-3. Set the time dimension to your query's granularity, then to its date range.
-   Remove the dimensions, segments and time dimension that your query doesn't use.
-   If the query misses after a removal or at a coarser granularity, one of its
-   measures usually isn't [additive][ref-measure-additivity].
+1. Check that the query uses the [cube that defines the
+   rollup](#eligible-pre-aggregations).
+2. List every member the query uses, including the ones it only filters by. Add
+   the members of the filters that Cube adds to the query from an [access
+   policy][ref-access-policies], [`query_rewrite`][ref-query-rewrite] or the
+   view's [`default_filters`][ref-default-filters].
+3. If the query is [ungrouped](#matching-ungrouped-queries), is [multi-fact or
+   multi-stage](#matching-multi-fact-and-multi-stage-queries), or has
+   [rolling-window](#matching-rolling-window-measures) or
+   [time-shift](#matching-time-shift-measures) measures, read those rules first.
+   They change what a rollup has to store. Cube matches each fact and each stage
+   on its own, so do the next step separately for each of them.
+4. Answer the questions of the [matching algorithm](#matching-algorithm) for these
+   members. Check the granularity and the date range against [Matching time
+   dimensions](#matching-time-dimensions). Then check the pitfalls below.
 
-Check the cause against the [matching algorithm](#matching-algorithm) and the
-pitfalls below. A query can break more than one rule, so once you fix the cause,
-go on with the remaining changes.
+A query can break more than one rule. After you fix one, run the query again to
+see if a rollup serves it. In Cube Core, [Playground][ref-playground-results]
+shows this in its toolbar.
 
 ### Common pitfalls
 
@@ -565,7 +565,8 @@ go on with the remaining changes.
   `offset: start` (see [Limitations](#limitations)).
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
   by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
-  shows how to make them additive.
+  shows how to make them additive. When such a measure has a `rolling_window`
+  and the query sets a granularity, no rollup serves it.
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
 - **A date range in a filter misses the rollup.** See [Matching time
@@ -579,7 +580,11 @@ go on with the remaining changes.
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
-  For a multi-fact query, look for the cause separately for each fact's measures.
+- **A masked member.** When an [access policy][ref-access-policies] masks a
+  member, the rollup must also store the members that the `mask` references and
+  the ones in the row filter that decides where the mask applies. No rollup
+  serves a `mask` that reads a column, such as `{CUBE}.secret_code`, or a stored
+  member computed from a masked one.
 
 ## Limitations
 
@@ -627,4 +632,6 @@ go on with the remaining changes.
 [ref-rest-load]: /api-reference/data/json-query
 [ref-access-policies]: /docs/data-modeling/data-access-policies
 [ref-query-rewrite]: /reference/configuration/config#query_rewrite
+[ref-default-filters]: /reference/data-modeling/view#default_filters
+[ref-playground-results]: /docs/explore-analyze/playground#viewing-results
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
