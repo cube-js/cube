@@ -49,8 +49,7 @@ the API.
 
 ### HTTP transport
 
-Send each request with the [API token](#authentication) in the `Authorization`
-header. For example, run a query with `curl`:
+Run a query with `curl`:
 
 ```bash
 curl \
@@ -122,10 +121,17 @@ Send the [API token](#authentication) as the first message:
 {"authorization":"TOKEN"}
 ```
 
-Then send requests. Set `method` to `load`, `sql`, `dry-run`, `meta`,
-`subscribe` or `unsubscribe`, and put its parameters in `params`: `query`,
-`queryType` and `cache` for `load`, `query` and `queryType` for `subscribe`,
-`query` for `sql` and `dry-run`, and `onlyViews` for `meta`.
+Then send requests. Set `method` to one of these methods, and put its
+parameters in `params`:
+
+| `method` | Parameters |
+| --- | --- |
+| [`load`][ref-ref-load] | `query`, `queryType`, `cache` |
+| `subscribe` | `query`, `queryType` |
+| [`sql`][ref-ref-sql], [`dry-run`][ref-ref-dry-run] | `query` |
+| [`meta`][ref-ref-meta] | `onlyViews` |
+| `unsubscribe` | None |
+
 Give each request its own `messageId`, an integer or a string of up to 16
 [request ID characters](#request-span-annotation): Cube puts it on every reply
 to that request. To tie requests together, as in
@@ -223,7 +229,7 @@ example, to let only service accounts call `/v1/meta`, set
 `defaultScopes`, the scopes from `CUBEJS_DEFAULT_API_SCOPES`, for the security
 contexts that have `service: true`. Other users can still call `/v1/load`, but
 not the endpoints that need `meta` together with another scope, such as
-[`/v1/cubesql`][ref-ref-cubesql], or the [SQL API][ref-sql-api]:
+[`/v1/cubesql`][ref-ref-cubesql], or the [SQL API][ref-sql-api]. In `cube.js`:
 
 ```javascript
 module.exports = {
@@ -242,7 +248,8 @@ module.exports = {
 By default, web pages on any origin (`*`) can call the API from the browser,
 through [Cross-Origin Resource Sharing (CORS)][mdn-cors]. To allow only your
 own origins, set the [`http.cors`][ref-config-cors] configuration option. For
-example, to allow requests only from `https://example.com`:
+example, to allow requests only from `https://example.com`, add this to
+`cube.js`:
 
 ```javascript
 module.exports = {
@@ -269,19 +276,21 @@ module.exports = {
 ### Request span annotation
 
 Set the `x-request-id` header to tie together the requests of one user
-interaction, such as a [`Continue wait`](#continue-wait) retry cycle. You can
-then cancel all of its queries at once with
-[`/v1/running-query/{requestId}`][ref-ref-cancel]. Its value is
-`${spanId}-span-${requestSequenceId}`: `spanId` stays the same for the whole
-interaction, and `requestSequenceId` makes each request's ID unique.
+interaction, such as a [`Continue wait`](#continue-wait) retry cycle. The
+header's value is `${spanId}-span-${requestSequenceId}`: `spanId` stays the same
+for the whole interaction, and `requestSequenceId` makes each request's ID
+unique. Without the header, Cube uses the `traceparent` header, or generates a
+random ID for each request.
+
+To cancel all queries that share a `spanId` at once, call
+[`/v1/running-query/{requestId}`][ref-ref-cancel]. To be able to cancel one query
+on its own, give it its own `spanId`, and keep it when you retry that query.
 
 <Warning>
 
 Make `spanId` unique and unpredictable, such as a random UUID.
 `/v1/running-query/{requestId}` needs no API scope, so anyone with a valid
-token who guesses a `spanId` can cancel that interaction's queries. If you
-don't need your own identifier, don't set `x-request-id`: Cube then uses the
-`traceparent` header, or generates a random ID.
+token who guesses a `spanId` can cancel that interaction's queries.
 
 </Warning>
 
@@ -340,21 +349,25 @@ When a `/v1/load` query takes too long, the API responds with
 `{ "error": "Continue wait" }` and the `200` status code. So does `/v1/cubesql`
 when you set `throwContinueWait` to `true`; otherwise, it keeps the request
 open until the result is ready. The query keeps running in Cube's query queue.
-Send the same request again until you get the result. If you set
-[`x-request-id`](#request-span-annotation), keep the same `spanId`.
+Send the same request again until you get the result, with the same `spanId` in
+[`x-request-id`](#request-span-annotation) each time.
 
 Over [WebSocket](#websocket-transport), a slow `load` gets a reply whose
-`message` has `"error": "Continue wait"`. Send the `load` again until you get
-the result. A subscription gets the same reply, but you don't need to send it
-again: Cube keeps re-running it and sends the result when it's ready.
+`message` has `"error": "Continue wait"`. Send the same message again, with
+the same `messageId` and `requestId`, until you get the result. A subscription
+gets the same reply, but you don't need to send it again: Cube keeps re-running
+it and sends the result when it's ready.
 
 The [JavaScript SDK][ref-javascript-sdk] handles `Continue wait` for you. Its
 `load()` is slow to retry over WebSocket: see [Limitations](#limitations).
 
-Retrying doesn't start a new database query: Cube returns the result of the
-running one, unless the [`refresh_key`][ref-schema-ref-cube-refresh-key]
-requires a new one. When clients stop retrying, Cube removes the query from the
-queue.
+Retrying doesn't start a new database query while the first one runs: Cube
+returns the result of the running one. The `spanId` matters when the
+[`refresh_key`][ref-schema-ref-cube-refresh-key] changes before you get the
+result. With the same `spanId`, Cube returns the result it already has and
+refreshes it in the background. With a new one, Cube can run the query again and
+keep you waiting, repeatedly if the `refresh_key` changes often. When clients
+stop retrying, Cube removes the query from the queue.
 
 A query hits `Continue wait` when the database takes long to run it, or when
 it waits in the queue behind other queries because the maximum
