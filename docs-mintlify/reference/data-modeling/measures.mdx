@@ -1913,7 +1913,7 @@ the primary key. Set `public: true` on those members. Members used only in
   measure with `public: false`.
 - A [rolling window](#rolling_window) without a date range in the query needs
   the data source to generate the time series in SQL. Amazon Athena,
-  Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto,
+  Cube Store, Databricks, Google BigQuery, Microsoft SQL Server, Postgres, Presto,
   Snowflake and Trino do, and so does MySQL 8.0 or later. With other data
   sources, and with [custom granularities][ref-custom-granularities] on Google
   BigQuery, Microsoft SQL Server and Snowflake, add a date range to the query.

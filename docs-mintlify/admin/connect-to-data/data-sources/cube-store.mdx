@@ -83,8 +83,7 @@ CREATE SCHEMA IF NOT EXISTS shop;
 CREATE TABLE shop.orders (id int, customer_id int, amount decimal(18, 4))
   INDEX by_customer (customer_id);
 
-CREATE TABLE shop.customers (id int, city varchar)
-  INDEX by_id (id);
+CREATE TABLE shop.customers (id int, city varchar);
 
 INSERT INTO shop.orders (id, customer_id, amount) VALUES (1, 1, 10.5), (2, 1, 20);
 INSERT INTO shop.customers (id, city) VALUES (1, 'Berlin');
