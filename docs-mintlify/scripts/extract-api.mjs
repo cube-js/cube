@@ -381,9 +381,9 @@ const rewordDescription = (node, re, repl, where) => {
   node.description = node.description.replace(re, repl);
 };
 
-// Server-side plan checks and chat history redaction are flag-gated, so the prose about them
-// stays out of the reference. Each entry aborts when it matches nothing. Remove an entry once
-// its feature ships.
+// Server-side plan checks and redaction of automation run transcripts are flag-gated, so the
+// prose about them stays out of the reference. Each entry aborts when it matches nothing. Remove
+// an entry once its feature ships.
 {
   const PLAN_CHECK_PROSE = [
     ['/api/v1/audit-logs/export', 'get',
@@ -396,18 +396,21 @@ const rewordDescription = (node, re, repl, where) => {
       /\s*Creating\s+more\s+than\s+two\s+deployments\s+without\s+unlimited\s+deployments\s+is\s+deprecated\.\s+With\s+server\s+plan\s+checks\s+creating\s+beyond\s+the\s+limit\s+returns\s+`403`\.\s+Free\s+a\s+slot\s+before\s+creating\s+another\./],
   ];
   const REDACTION_PROSE = [
-    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get',
-      /\s*With\s+redaction\s+enabled,\s+user\s+ID,\s+email,\s+external\s+user\s+ID\s+and\s+search\s+filters\s+return\s+400\./],
-    ...['', '/{chatId}'].map((suffix) => [`/api/v1/deployments/{deploymentId}/chat-history/threads${suffix}`, 'get',
-      /\s*With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./]),
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get',
       /\s*With\s+chat\s+history\s+redaction\s+enabled\s+on\s+the\s+deployment,\s+personal\s+information\s+is\s+masked\s+too,\s+and\s+only\s+the\s+task,\s+the\s+final\s+answer\s+and\s+the\s+queries\s+keep\s+their\s+text\./],
   ];
   for (const [p, m, re] of [...PLAN_CHECK_PROSE, ...REDACTION_PROSE]) {
     rewordDescription(src.paths[p]?.[m], re, '', `flag-gated prose on ${m.toUpperCase()} ${p}`);
   }
+  // Redaction of the Chat History API has shipped: OP_PROSE rewords what these two say about it.
+  const REDACTION_SHIPPED = [
+    '/api/v1/deployments/{deploymentId}/chat-history/threads',
+    '/api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}',
+  ];
+  const isGated = (p, text) =>
+    /server\s+plan\s+checks/i.test(text) || (/\bredaction\b/i.test(text) && !REDACTION_SHIPPED.includes(p));
   const leaked = Object.entries(src.paths).flatMap(([p, ops]) =>
-    METHODS.filter((m) => /server\s+plan\s+checks|\bredaction\b/i.test(ops[m]?.description ?? ''))
+    METHODS.filter((m) => isGated(p, ops[m]?.description ?? ''))
       .map((m) => `${m.toUpperCase()} ${p}`));
   if (leaked.length) {
     console.error('Aborting: flag-gated prose survived stripping (upstream added it elsewhere?):\n  ' + leaked.join('\n  '));
@@ -696,6 +699,13 @@ const OFFSET_PARAMS = ['offset', 'limit'];
       'lets its staging environment answer queries at any time at'],
     ['/api/v1/deployments/{deploymentId}/folders', 'get', /A\s+folder\s+is\s+visible\s+when\s+the\s+user\s+owns\s+it,\s+has\s+been\s+granted\s+access\s+to\s+it\s+directly,\s+or\s+has\s+access\s+to\s+something\s+inside\s+it\s+\(a\s+sub-folder,\s+workbook,\s+or\s+dashboard\),\s+in\s+which\s+case\s+the\s+ancestor\s+folders\s+are\s+surfaced\s+as\s+navigation\./,
       "A folder is visible when the user has been granted access to it or to a folder above it, created it or a folder above or inside it, or has been granted access to something inside it (a sub-folder, workbook, exploration, or dashboard), in which case the ancestor folders are surfaced as navigation. A workbook, exploration, or dashboard the user owns but hasn't been granted access to doesn't surface the folders above it. Admins see every folder outside the Trash."],
+    ['/api/v1/deployments/{deploymentId}/chat-history/threads', 'get', /With\s+redaction\s+enabled,\s+user\s+ID,\s+email,\s+external\s+user\s+ID\s+and\s+search\s+filters\s+return\s+400\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, the `userId`, `userEmail`, `externalUserId` and `search` filters return `400`.'],
+    ...['/chat-history/threads', '/chat-history/threads/{chatId}'].map((suffix) => [
+      `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
+      /With\s+deployment\s+redaction\s+enabled,\s+personal\s+information\s+is\s+masked\s+on\s+a\s+best-effort\s+basis\.\s+User\s+details,\s+titles,\s+files,\s+steps\s+and\s+query\s+rows\s+are\s+withheld\./,
+      'With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on, personal information is masked on a best-effort basis, and these are withheld: user details, including who rated a query; the thread\'s `title`, `initialContext` and `dashboard`; files; steps; and each query\'s `dataSource`, `columns` and `rows`. Redaction adds up to 45 seconds to a request. See [Read chats with redaction on](/admin/monitoring/chats-history#read-chats-with-redaction-on).',
+    ]),
     // Upstream addresses the console's own pickers.
     ['/api/v1/user-groups/', 'get', /\s+—\s+pickers\s+must\s+use\s+it[\s\S]*$/,
       ': it searches every group, not only the current page.'],
