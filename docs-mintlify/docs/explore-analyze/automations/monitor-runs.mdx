@@ -34,7 +34,7 @@ didn't succeed, shows its status:
 | **Stopped at its time limit** | The run took longer than its **Run time**. |
 | **Stopped at its cost limit** | The run spent its **AI usage per run**. |
 | **Stopped** | Someone [stopped the run](#stop-a-run). |
-| **Skipped** | The run didn't start: the owner's account was deactivated, or the dashboard or report it uses was deleted or can't be opened by the person it runs as. |
+| **Skipped** | The run didn't start: the owner's account was deactivated, or the dashboard it refreshes or the report it writes to Google Sheets was deleted or can't be opened by the person it runs as. |
 
 An agent run shows the instructions and the agent's answer. The side panel
 lists its **Artifacts**, such as a **Summary** or a file, which you can
@@ -118,10 +118,10 @@ Through the API,
 
 ## Get notified when it fails
 
-By default, an automation notifies its owner in Inbox and by email when it
-starts failing, and again when it works. Each notice opens the run that caused
-it on the automation's page. To change who hears about it and how, open **If it
-fails** in the automation's form and select **Configure**:
+By default, an automation notifies the person who created it, in Inbox and by
+email, when it starts failing, and again when it works. Each notice opens the
+run that caused it on the automation's page. To change who hears about it and
+how, open **If it fails** in the automation's form and select **Configure**:
 
 - **Notify** the people and Slack channels who should hear about it. A person
   gets notices only while they can
@@ -174,11 +174,13 @@ Open the failed run and read why it failed, then fix the cause:
 | The results would overwrite cells that already have data. | Clear those cells, or pick another tab or start cell. |
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
+| An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
+| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, an admin [connects it again](/admin/ai/mcp-connectors#manage-connectors) and checks that its tools are allowed. If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. |
 | The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
 | The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. |
-| The run finished, but its results couldn't be sent. | Check the recipients and Slack channels. |
+| The run finished, but its results couldn't be sent. | Check that the dashboard is published and that the person whose data access the run used can open it. Then check the recipients and Slack channels. |
 | The AI usage limit was reached. | Your account used up its AI usage. Ask an administrator. |
 | The run couldn't start. | Run it again. |
 
@@ -221,6 +223,24 @@ automations**. From then on, runs started by a schedule, an event or a webhook
 use your data access, and the previous owner can no longer edit the
 automation. Taking over doesn't give you the agent's conversations in earlier
 runs: [Inspect a run](#inspect-a-run) says who can read them.
+
+{/* TODO: screenshot — Page of someone else's automation with Take over in the header */}
+
+Taking over changes only the owner. After you take over:
+
+- **Add yourself under [Notify](#get-notified-when-it-fails).** By default, only
+  the person who created the automation is on that list. If that's the previous
+  owner, their notices stop unless they can still open the automation.
+- **Check that you can open the dashboard it refreshes or delivers, or the
+  report it writes to Google Sheets.** If you can't, a dashboard delivery fails.
+  A refresh or a Google Sheets run is skipped, and nobody is told.
+- **Check that you have Access AI agents** if the automation runs an agent.
+- **Connect your Google account** if the automation writes to Google Sheets.
+  Every run uses the
+  [owner's Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account),
+  which needs edit access to the spreadsheet.
+- **Connect your account to each MCP connector it uses**, if the connector
+  [works with each user's own account](/admin/ai/mcp-connectors#connect-your-own-account).
 
 Through the API,
 [take over an automation](/api-reference/automations/take-over-an-automation).
