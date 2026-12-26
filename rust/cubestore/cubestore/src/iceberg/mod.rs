@@ -6,10 +6,12 @@ pub mod catalog;
 pub mod config;
 mod cooperative_joins;
 mod ddl;
+mod distributed;
 mod metastore_catalog;
 mod output;
 mod schema;
 mod spill_dir;
+mod splits;
 mod storage;
 mod table;
 mod write;
@@ -18,6 +20,7 @@ use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
+use crate::iceberg::distributed::{IcebergCodec, QueryWorkers, WorkerServer, Workers};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -53,6 +56,7 @@ use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::{execute_stream, ExecutionPlan};
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
+use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
 use futures::StreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
@@ -65,8 +69,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
+use tokio::net::TcpStream;
 use tokio::sync::{mpsc, OnceCell};
 use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
@@ -117,6 +122,9 @@ pub trait IcebergService: DIService + Send + Sync {
 
     /// Refuses a catalog that this node may not connect to.
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError>;
+
+    /// Answers a node that runs a query and needs this worker for a part of it.
+    async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError>;
 }
 
 /// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
@@ -164,7 +172,11 @@ struct Engine {
     runtime_env: Arc<RuntimeEnv>,
     _spill_dir: SpillDir,
     runtime: QueryRuntime,
+    storage: Arc<IcebergStorageFactory>,
+    workers: Workers,
+    server: OnceLock<WorkerServer>,
     target_partitions: usize,
+    task_size: usize,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -223,14 +235,14 @@ impl Engine {
             .with_max_temp_directory_size(settings.max_spill_size as u64)
             .build_arc()?;
         let runtime = QueryRuntime::new(settings.target_partitions.max(1))?;
-        let storage = IcebergStorageFactory::new(
+        let storage = Arc::new(IcebergStorageFactory::new(
             config.location_allow_local_fs(),
             config.location_allow_hosts().clone(),
             config.location_deny_private_ips(),
-        );
+        ));
         let catalogs = IcebergCatalogs::new(
             meta_store,
-            Arc::new(storage),
+            storage.clone(),
             host_filter(config)?,
             iceberg::Runtime::new(runtime.get()?),
         )?;
@@ -239,11 +251,33 @@ impl Engine {
             runtime_env,
             _spill_dir: spill_dir,
             runtime,
+            storage,
+            workers: Workers::new(config.select_workers()),
+            server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
+            task_size: settings.task_size,
         })
     }
 
-    fn session(&self, catalogs: Arc<dyn CatalogProviderList>) -> SessionState {
+    fn server(&self) -> Result<&WorkerServer, CubeError> {
+        let runtime = self.runtime.get()?;
+        Ok(self.server.get_or_init(|| {
+            let _guard = runtime.enter();
+            WorkerServer::start(
+                self.runtime_env.clone(),
+                self.storage.clone(),
+                iceberg::Runtime::new(runtime),
+                BATCH_SIZE,
+            )
+        }))
+    }
+
+    /// `workers` run what they can of the queries of the session.
+    fn session(
+        &self,
+        catalogs: Arc<dyn CatalogProviderList>,
+        workers: Option<Arc<QueryWorkers>>,
+    ) -> Result<SessionState, CubeError> {
         let mut config = SessionConfig::new()
             .with_target_partitions(self.target_partitions)
             .with_batch_size(BATCH_SIZE)
@@ -252,17 +286,24 @@ impl Engine {
         let options = config.options_mut();
         options.sql_parser.enable_ident_normalization = false;
         options.explain.show_statistics = true;
-        let mut state = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
+        let mut builder = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),
         )
         .with_catalog_list(catalogs)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
-        .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
-        .build();
+        .with_physical_optimizer_rule(Arc::new(CooperativeJoins));
+        if let Some(workers) = workers {
+            let runtime = iceberg::Runtime::new(self.runtime.get()?);
+            let codec = IcebergCodec::new(self.storage.clone(), runtime);
+            builder = self
+                .workers
+                .configure(builder, workers, codec, self.task_size);
+        }
+        let mut state = builder.build();
         // The time that NOW() returns in the whole query.
         state.mark_start_execution();
-        state
+        Ok(state)
     }
 }
 
@@ -371,13 +412,35 @@ impl IcebergServiceImpl {
         catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
 
         let engine = self.engine().await?;
-        let state = engine.session(Arc::new(catalogs));
+        let workers = if reads_metadata_tables(&statement) {
+            None
+        } else {
+            self.query_workers(&statement).await?
+        };
+        let state = engine.session(Arc::new(catalogs), workers)?;
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
             let logical = state.statement_to_plan(statement).await?;
             Ok::<_, DataFusionError>(PlannedQuery { state, logical })
         })?;
         task.await?.map_err(query_error)
+    }
+
+    async fn query_workers(
+        &self,
+        statement: &Statement,
+    ) -> Result<Option<Arc<QueryWorkers>>, CubeError> {
+        let engine = self.engine().await?;
+        if engine.workers.is_empty() {
+            return Ok(None);
+        }
+        let query = statement.to_string();
+        let service = engine.workers.clone();
+        // Connections belong to the threads that open them.
+        let task = engine
+            .runtime
+            .spawn(async move { service.for_query(&query).await })?;
+        Ok(task.await?)
     }
 
     async fn physical_plan(
@@ -658,6 +721,19 @@ fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
     }
 }
 
+/// Metadata tables are in memory of this node only.
+fn reads_metadata_tables(statement: &Statement) -> bool {
+    visit_relations(statement, |relation| {
+        let name = relation.0.last().and_then(|part| part.as_ident());
+        if name.is_some_and(|name| is_metadata_table(&name.value)) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    })
+    .is_break()
+}
+
 fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {
     match relation.0.as_slice() {
         [_] => Ok(None),
@@ -706,11 +782,9 @@ fn query_error(error: DataFusionError) -> CubeError {
         DataFusionError::Plan(_)
         | DataFusionError::SchemaError(_, _)
         | DataFusionError::SQL(_, _)
+        // Values that the query or the table doesn't allow. Failures of storage are `External`.
+        | DataFusionError::Execution(_)
         | DataFusionError::NotImplemented(_) => CubeError::user(error.strip_backtrace()),
-        DataFusionError::External(e) => match e.downcast_ref::<CubeError>() {
-            Some(e) => e.clone(),
-            None => error.into(),
-        },
         _ => error.into(),
     }
 }
@@ -811,6 +885,9 @@ impl IcebergService for IcebergServiceImpl {
                 while let Some(batch) = batches.next().await {
                     batch?;
                 }
+                if plan.is::<DistributedExec>() {
+                    return explain_analyze(plan, DistributedMetricsFormat::Aggregated).await;
+                }
                 let display =
                     DisplayableExecutionPlan::with_metrics(plan.as_ref()).set_show_statistics(true);
                 Ok::<_, DataFusionError>(display.indent(false).to_string())
@@ -904,6 +981,10 @@ impl IcebergService for IcebergServiceImpl {
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {
         catalog::check_source(&host_filter(self.config.as_ref())?, settings)
+    }
+
+    async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError> {
+        self.engine().await?.server()?.serve(connection).await
     }
 }
 

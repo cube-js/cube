@@ -1,0 +1,260 @@
+use crate::iceberg::splits::{share_schema, IcebergSplits};
+use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::write::{PartitionValuesExec, WriteInputExec};
+use datafusion::common::DataFusionError;
+use datafusion::datasource::source::DataSourceExec;
+use datafusion::error::Result;
+use datafusion::execution::TaskContext;
+use datafusion::physical_plan::ExecutionPlan;
+use datafusion_proto::physical_plan::{PhysicalExtensionCodec, PhysicalProtoConverterExtension};
+use datafusion_proto::protobuf;
+use iceberg::arrow::ArrowReaderBuilder;
+use iceberg::io::{FileIO, FileIOBuilder};
+use iceberg::scan::FileScanTask;
+use iceberg::spec::{PartitionSpec, Schema, TableMetadata};
+use iceberg::table::Table;
+use iceberg::TableIdent;
+use iceberg_datafusion::read::IcebergDataSource;
+use iceberg_datafusion::to_datafusion_error;
+use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
+use prost::Message;
+use serde::de::DeserializeOwned;
+use serde::ser::Serialize as SerializeTrait;
+use serde_derive::{Deserialize, Serialize};
+use std::collections::HashMap;
+use std::sync::Arc;
+
+/// Sends the Iceberg steps of a plan to workers. A worker opens files with storage settings from
+/// the plan and the rules on allowed locations of its own.
+#[derive(Debug)]
+pub struct IcebergCodec {
+    storage: Arc<IcebergStorageFactory>,
+    runtime: iceberg::Runtime,
+}
+
+impl IcebergCodec {
+    pub fn new(storage: Arc<IcebergStorageFactory>, runtime: iceberg::Runtime) -> Self {
+        Self { storage, runtime }
+    }
+
+    fn file_io(&self, properties: HashMap<String, String>) -> FileIO {
+        FileIOBuilder::new(self.storage.clone())
+            .with_props(properties)
+            .build()
+    }
+}
+
+/// Workers run only plans of their own version, so this can change freely.
+#[derive(Serialize, Deserialize)]
+enum Step {
+    Scan(ScanStep),
+    Write(WriteStep),
+    PartitionValues(PartitionStep),
+    WriteInput(WriteInputStep),
+}
+
+#[derive(Serialize, Deserialize)]
+struct ScanStep {
+    #[serde(with = "serde_bytes")]
+    schema: Vec<u8>,
+    storage: HashMap<String, String>,
+    limit: Option<usize>,
+    groups: Vec<Vec<FileScanTask>>,
+}
+
+/// The metadata is JSON because other formats lose the difference between its versions.
+#[derive(Serialize, Deserialize)]
+struct WriteStep {
+    table: TableIdent,
+    metadata: String,
+    metadata_location: Option<String>,
+    storage: HashMap<String, String>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct PartitionStep {
+    spec: String,
+    schema: String,
+}
+
+#[derive(Serialize, Deserialize)]
+struct WriteInputStep {
+    nullable: Vec<bool>,
+}
+
+fn encode_error(error: impl std::error::Error + Send + Sync + 'static) -> DataFusionError {
+    DataFusionError::External(Box::new(error))
+}
+
+/// Compressed because every split repeats the schema and the filter.
+fn encode<T: SerializeTrait>(value: &T) -> Result<Vec<u8>> {
+    let bytes = rmp_serde::to_vec_named(value).map_err(encode_error)?;
+    Ok(zstd::encode_all(bytes.as_slice(), 1)?)
+}
+
+fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
+    let decoder = zstd::Decoder::new(bytes)?;
+    rmp_serde::from_read(decoder).map_err(encode_error)
+}
+
+fn encode_scan(source: &IcebergDataSource, splits: &IcebergSplits) -> Result<ScanStep> {
+    let schema = protobuf::Schema::try_from(source.schema().as_ref())?;
+    Ok(ScanStep {
+        schema: schema.encode_to_vec(),
+        storage: source.file_io().config().props().clone(),
+        limit: source.fetch(),
+        groups: splits.groups().to_vec(),
+    })
+}
+
+fn encode_write(write: &IcebergWriteExec) -> Result<WriteStep> {
+    let table = write.table();
+    Ok(WriteStep {
+        table: table.identifier().clone(),
+        metadata: serde_json::to_string(table.metadata()).map_err(encode_error)?,
+        metadata_location: table.metadata_location().map(str::to_string),
+        storage: table.file_io().config().props().clone(),
+    })
+}
+
+impl IcebergCodec {
+    fn decode_scan(&self, step: ScanStep, ctx: &TaskContext) -> Result<Arc<dyn ExecutionPlan>> {
+        let schema = protobuf::Schema::decode(step.schema.as_slice()).map_err(encode_error)?;
+        let schema = datafusion::arrow::datatypes::Schema::try_from(&schema)?;
+        let shared = step.groups.iter().flatten().next().map(|s| s.schema_ref());
+        let groups = match shared {
+            Some(shared) => step
+                .groups
+                .into_iter()
+                .map(|splits| {
+                    splits
+                        .into_iter()
+                        .map(|s| share_schema(s, &shared))
+                        .collect()
+                })
+                .collect::<Result<Vec<_>>>()?,
+            None => step.groups,
+        };
+        let file_io = self.file_io(step.storage);
+        let source = IcebergDataSource::builder(
+            ctx.session_config(),
+            Arc::new(schema),
+            file_io.clone(),
+            ArrowReaderBuilder::new(file_io, self.runtime.clone()),
+            Arc::new(IcebergSplits::from_groups(groups)),
+        )
+        .with_fetch(step.limit)
+        .build()?;
+        Ok(DataSourceExec::from_data_source(source))
+    }
+
+    fn decode_write(
+        &self,
+        step: WriteStep,
+        input: Arc<dyn ExecutionPlan>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        let metadata: TableMetadata = serde_json::from_str(&step.metadata).map_err(encode_error)?;
+        let mut table = Table::builder()
+            .identifier(step.table)
+            .metadata(metadata)
+            .file_io(self.file_io(step.storage))
+            .runtime(self.runtime.clone());
+        if let Some(location) = step.metadata_location {
+            table = table.metadata_location(location);
+        }
+        let table = table.build().map_err(to_datafusion_error)?;
+        Ok(Arc::new(IcebergWriteExec::new(table, input)))
+    }
+}
+
+fn encode_partition_values(values: &PartitionValuesExec) -> Result<PartitionStep> {
+    let partition = values.partition();
+    Ok(PartitionStep {
+        spec: serde_json::to_string(partition.partition_spec()).map_err(encode_error)?,
+        schema: serde_json::to_string(partition.table_schema()).map_err(encode_error)?,
+    })
+}
+
+fn decode_partition_values(
+    step: PartitionStep,
+    input: Arc<dyn ExecutionPlan>,
+) -> Result<Arc<dyn ExecutionPlan>> {
+    let spec: PartitionSpec = serde_json::from_str(&step.spec).map_err(encode_error)?;
+    let schema: Schema = serde_json::from_str(&step.schema).map_err(encode_error)?;
+    let partition = PartitionExpr::try_new(Arc::new(spec), Arc::new(schema))?;
+    Ok(Arc::new(PartitionValuesExec::try_new(partition, input)?))
+}
+
+fn encode_write_input(input: &WriteInputExec) -> WriteInputStep {
+    WriteInputStep {
+        nullable: input.nullable(),
+    }
+}
+
+fn decode_write_input(
+    step: WriteInputStep,
+    input: Arc<dyn ExecutionPlan>,
+) -> Result<Arc<dyn ExecutionPlan>> {
+    Ok(Arc::new(WriteInputExec::try_new(input, &step.nullable)?))
+}
+
+fn only_input(inputs: &[Arc<dyn ExecutionPlan>]) -> Result<Arc<dyn ExecutionPlan>> {
+    match inputs {
+        [input] => Ok(input.clone()),
+        _ => Err(DataFusionError::Internal(format!(
+            "Iceberg write step has {} inputs",
+            inputs.len()
+        ))),
+    }
+}
+
+/// The Iceberg scan of a plan step, if it is one.
+pub fn iceberg_scan(plan: &dyn ExecutionPlan) -> Option<(&IcebergDataSource, &IcebergSplits)> {
+    let source = plan
+        .downcast_ref::<DataSourceExec>()?
+        .data_source()
+        .downcast_ref::<IcebergDataSource>()?;
+    let provider: &dyn std::any::Any = source.file_scan_task_provider();
+    Some((source, provider.downcast_ref::<IcebergSplits>()?))
+}
+
+impl PhysicalExtensionCodec for IcebergCodec {
+    fn try_decode(
+        &self,
+        buf: &[u8],
+        inputs: &[Arc<dyn ExecutionPlan>],
+        ctx: &TaskContext,
+        _proto_converter: &dyn PhysicalProtoConverterExtension,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        match decode(buf)? {
+            Step::Scan(step) => self.decode_scan(step, ctx),
+            Step::Write(step) => self.decode_write(step, only_input(inputs)?),
+            Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
+            Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
+        }
+    }
+
+    fn try_encode(
+        &self,
+        node: Arc<dyn ExecutionPlan>,
+        buf: &mut Vec<u8>,
+        _proto_converter: &dyn PhysicalProtoConverterExtension,
+    ) -> Result<()> {
+        let step = if let Some((source, splits)) = iceberg_scan(node.as_ref()) {
+            Step::Scan(encode_scan(source, splits)?)
+        } else if let Some(write) = node.downcast_ref::<IcebergWriteExec>() {
+            Step::Write(encode_write(write)?)
+        } else if let Some(values) = node.downcast_ref::<PartitionValuesExec>() {
+            Step::PartitionValues(encode_partition_values(values)?)
+        } else if let Some(input) = node.downcast_ref::<WriteInputExec>() {
+            Step::WriteInput(encode_write_input(input))
+        } else {
+            return Err(DataFusionError::Internal(format!(
+                "{} can't run on workers",
+                node.name()
+            )));
+        };
+        buf.extend(encode(&step)?);
+        Ok(())
+    }
+}

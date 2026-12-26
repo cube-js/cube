@@ -1,19 +1,125 @@
-use crate::CubeError;
 use datafusion::arrow::array::{Array, RecordBatch, RecordBatchOptions};
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
-use datafusion::common::tree_node::TreeNodeRecursion;
+use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::common::Statistics;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
+use datafusion::physical_expr::expressions::Column;
 use datafusion::physical_expr::{EquivalenceProperties, PhysicalExpr};
+use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
 use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, PlanProperties};
 use futures::StreamExt;
+use iceberg::arrow::PROJECTED_PARTITION_VALUE_COLUMN;
+use iceberg_datafusion::write::PartitionExpr;
 use std::fmt::Formatter;
 use std::sync::Arc;
 
-/// Stops the optimizer from merging projections through it: the partition expression above reads
-/// columns by position without declaring them, so a merge would make it read the wrong ones.
+/// Adds a column with the partition of each row that a write gets.
+///
+/// `PartitionExpr` reads columns by position without declaring them. In a plain projection, the
+/// optimizer would merge the projection below into it and make it read the wrong ones.
+#[derive(Debug)]
+pub struct PartitionValuesExec {
+    partition: PartitionExpr,
+    projection: ProjectionExec,
+}
+
+impl PartitionValuesExec {
+    pub fn try_new(partition: PartitionExpr, input: Arc<dyn ExecutionPlan>) -> Result<Self> {
+        let schema = input.schema();
+        let columns = schema.fields().iter().enumerate().map(|(i, field)| {
+            let column = Arc::new(Column::new(field.name(), i)) as Arc<dyn PhysicalExpr>;
+            (column, field.name().clone())
+        });
+        let value = Arc::new(partition.clone()) as Arc<dyn PhysicalExpr>;
+        let columns = columns
+            .chain([(value, PROJECTED_PARTITION_VALUE_COLUMN.to_string())])
+            .collect::<Vec<_>>();
+        Ok(Self {
+            partition,
+            projection: ProjectionExec::try_new(columns, input)?,
+        })
+    }
+
+    /// Puts this step in the place of the projections that compute partitions in a write.
+    pub fn replace_projections(plan: Arc<dyn ExecutionPlan>) -> Result<Arc<dyn ExecutionPlan>> {
+        plan.transform_up(|plan| {
+            let Some(projection) = plan.downcast_ref::<ProjectionExec>() else {
+                return Ok(Transformed::no(plan));
+            };
+            let mut exprs = projection.expr().iter();
+            match exprs.find_map(|e| e.expr.downcast_ref::<PartitionExpr>()) {
+                Some(partition) => {
+                    let values = Self::try_new(partition.clone(), projection.input().clone())?;
+                    Ok(Transformed::yes(Arc::new(values) as _))
+                }
+                None => Ok(Transformed::no(plan)),
+            }
+        })
+        .data()
+    }
+
+    pub fn partition(&self) -> &PartitionExpr {
+        &self.partition
+    }
+}
+
+impl DisplayAs for PartitionValuesExec {
+    fn fmt_as(&self, _t: DisplayFormatType, f: &mut Formatter) -> std::fmt::Result {
+        write!(f, "PartitionValuesExec: {}", self.partition)
+    }
+}
+
+impl ExecutionPlan for PartitionValuesExec {
+    fn name(&self) -> &str {
+        "PartitionValuesExec"
+    }
+
+    fn properties(&self) -> &Arc<PlanProperties> {
+        self.projection.properties()
+    }
+
+    fn maintains_input_order(&self) -> Vec<bool> {
+        vec![true]
+    }
+
+    fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
+        vec![self.projection.input()]
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
+    ) -> Result<TreeNodeRecursion> {
+        Ok(TreeNodeRecursion::Continue)
+    }
+
+    fn with_new_children(
+        self: Arc<Self>,
+        mut children: Vec<Arc<dyn ExecutionPlan>>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        match (children.pop(), children.is_empty()) {
+            (Some(input), true) => Ok(Arc::new(Self::try_new(self.partition.clone(), input)?)),
+            _ => Err(DataFusionError::Internal(
+                "PartitionValuesExec needs exactly one child".to_string(),
+            )),
+        }
+    }
+
+    fn execute(
+        &self,
+        partition: usize,
+        context: Arc<TaskContext>,
+    ) -> Result<SendableRecordBatchStream> {
+        self.projection.execute(partition, context)
+    }
+
+    fn partition_statistics(&self, partition: Option<usize>) -> Result<Arc<Statistics>> {
+        self.projection.partition_statistics(partition)
+    }
+}
+
 #[derive(Debug)]
 pub struct WriteInputExec {
     input: Arc<dyn ExecutionPlan>,
@@ -22,18 +128,18 @@ pub struct WriteInputExec {
 }
 
 impl WriteInputExec {
-    pub fn try_new(input: Arc<dyn ExecutionPlan>, table_schema: &SchemaRef) -> Result<Self> {
+    pub fn try_new(input: Arc<dyn ExecutionPlan>, nullable: &[bool]) -> Result<Self> {
         let input_schema = input.schema();
-        if input_schema.fields().len() != table_schema.fields().len() {
+        if input_schema.fields().len() != nullable.len() {
             return Err(DataFusionError::Internal(format!(
                 "An insert has {} columns, but the table has {}",
                 input_schema.fields().len(),
-                table_schema.fields().len()
+                nullable.len()
             )));
         }
-        let fields = input_schema.fields().iter().zip(table_schema.fields());
+        let fields = input_schema.fields().iter().zip(nullable);
         let fields = fields
-            .map(|(field, column)| field.as_ref().clone().with_nullable(column.is_nullable()))
+            .map(|(field, nullable)| field.as_ref().clone().with_nullable(*nullable))
             .collect::<Vec<_>>();
         let schema = Arc::new(Schema::new(fields));
         let properties = PlanProperties::new(
@@ -47,6 +153,10 @@ impl WriteInputExec {
             schema,
             properties: Arc::new(properties),
         })
+    }
+
+    pub fn nullable(&self) -> Vec<bool> {
+        nullable_columns(&self.schema)
     }
 }
 
@@ -85,7 +195,7 @@ impl ExecutionPlan for WriteInputExec {
         mut children: Vec<Arc<dyn ExecutionPlan>>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         match (children.pop(), children.is_empty()) {
-            (Some(input), true) => Ok(Arc::new(Self::try_new(input, &self.schema)?)),
+            (Some(input), true) => Ok(Arc::new(Self::try_new(input, &self.nullable())?)),
             _ => Err(DataFusionError::Internal(
                 "WriteInputExec needs exactly one child".to_string(),
             )),
@@ -116,12 +226,10 @@ impl ExecutionPlan for WriteInputExec {
 fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
     for (field, column) in schema.fields().iter().zip(batch.columns()) {
         if !field.is_nullable() && column.logical_null_count() > 0 {
-            return Err(DataFusionError::External(Box::new(CubeError::user(
-                format!(
-                    "Column '{}' of the iceberg table can't be null",
-                    field.name()
-                ),
-            ))));
+            return Err(DataFusionError::Execution(format!(
+                "Column '{}' of the iceberg table can't be null",
+                field.name()
+            )));
         }
     }
     let options = RecordBatchOptions::new().with_row_count(Some(batch.num_rows()));
@@ -130,4 +238,8 @@ fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
         batch.columns().to_vec(),
         &options,
     )?)
+}
+
+pub fn nullable_columns(schema: &Schema) -> Vec<bool> {
+    schema.fields().iter().map(|f| f.is_nullable()).collect()
 }

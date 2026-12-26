@@ -3727,8 +3727,8 @@ in parallel. To make each batch of a CSV import smaller instead, set
 
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
-applies to statements that write to [Iceberg tables][ref-cubestore-iceberg], on
-the router that runs them. Streaming imports have no timeout.
+applies to statements that write to [Iceberg tables][ref-cubestore-iceberg]. For
+them, only the router's value counts. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
@@ -4323,8 +4323,10 @@ Set the same value on the router and every worker.
 
 ## Cube Store: Iceberg tables
 
-These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. Set
-them on the router, which runs them.
+These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. In a
+cluster, set them on the router and every worker, except
+[`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the
+router uses.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
@@ -4338,10 +4340,10 @@ out of memory. A query that needs more fails.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins and results. Queries that reach it continue on disk. A
-query fails if a step can't use the disk, if its result doesn't fit in the
-memory that running Iceberg queries leave free, or if it needs more disk space
-than
+aggregations, joins and results. Sorts and aggregations that reach it continue on
+disk. A query fails if a step that can't use the disk, such as a join, needs more
+memory than is left. It also fails if its result doesn't fit in the memory that running
+Iceberg queries leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 
@@ -4360,10 +4362,24 @@ longer run.
 | --------------- | -------------------------------------------- |
 | A path          | `iceberg-spill` in the Cube Store data directory |
 
+### `CUBESTORE_ICEBERG_TASK_SIZE`
+
+The size of the data files that Cube Store gives to one worker before it uses
+another one for the same Iceberg query. A query that reads less than this runs on the
+router alone.
+Lower the value to spread smaller queries over more workers.
+Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
+such file runs on the router with any value. Set the variable on the router.
+
+| Possible values                   | Default |
+| --------------------------------- | ------- |
+| A size in bytes, or like `128MiB` | `64MiB` |
+
 ### `CUBESTORE_ICEBERG_TARGET_PARTITIONS`
 
-The number of parts a node processes in parallel for one Iceberg query. It's
-also the number of threads that all Iceberg queries on the node share.
+The number of parts a node processes in parallel for one Iceberg query. The
+router's value applies to the whole query. It's also the number of threads that
+all Iceberg queries on a node share, and there each node uses its own value.
 
 | Possible values    | Default             |
 | ------------------ | ------------------- |

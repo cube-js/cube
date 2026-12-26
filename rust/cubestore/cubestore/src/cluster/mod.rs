@@ -27,6 +27,7 @@ use crate::config::injection::{DIService, Injector};
 use crate::config::is_router;
 #[allow(unused_imports)]
 use crate::config::{Config, ConfigObj, RepartitionStrategy, TopKAggregateStrategy};
+use crate::iceberg::IcebergService;
 use crate::metastore::chunks::chunk_file_name;
 use crate::metastore::job::{Job, JobRunnerPool, JobStatus, JobType};
 use crate::metastore::{
@@ -1287,6 +1288,12 @@ impl JobResultListener {
     }
 }
 
+/// HTTP/2 connections start with `PRI`, those of `NetworkMessage` with a zero byte.
+async fn is_http2(socket: &TcpStream) -> bool {
+    let mut first = [0];
+    matches!(socket.peek(&mut first).await, Ok(1)) && first[0] == b'P'
+}
+
 impl ClusterImpl {
     pub fn new(
         server_name: String,
@@ -1490,6 +1497,12 @@ impl ClusterImpl {
             cluster.clone(),
             on_socket_bound,
             async move |c, mut socket| {
+                if is_http2(&socket).await {
+                    if let Err(e) = c.serve_iceberg(socket).await {
+                        error!("Network error: {}", e);
+                    }
+                    return;
+                }
                 let m = match NetworkMessage::receive(&mut socket).await {
                     Ok(m) => m,
                     Err(e) => {
@@ -1528,6 +1541,16 @@ impl ClusterImpl {
             },
         )
         .await
+    }
+
+    /// Hands a connection over to the Iceberg engine, whose nodes talk gRPC on the worker port.
+    async fn serve_iceberg(&self, socket: TcpStream) -> Result<(), CubeError> {
+        let injector = self
+            .injector
+            .upgrade()
+            .ok_or_else(|| CubeError::internal("Cluster is shut down".to_string()))?;
+        let iceberg = injector.get_service_typed::<dyn IcebergService>().await;
+        iceberg.serve_worker(socket).await
     }
 
     pub async fn listen_on_metastore_port(

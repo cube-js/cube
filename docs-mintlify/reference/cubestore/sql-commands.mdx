@@ -152,6 +152,9 @@ physical plan: MergeSort
       ParquetScan, files: cube/.cubestore/data/3-fhqa7qae.chunk.parquet
 ```
 
+For a query over Iceberg tables, the output is a single `router` row, whose plan
+also covers the workers (see [Run queries on workers][ref-iceberg-workers]).
+
 `EXPLAIN ANALYZE` doesn't take a query on `information_schema` or `system`
 tables. Use `EXPLAIN` for those.
 
@@ -176,7 +179,8 @@ GROUP BY orders__platform;
 ```
 
 Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
-`system` tables.
+`system` tables. For a query over Iceberg tables, it returns the same output as
+[`EXPLAIN ANALYZE`](#explain-analyze), without the trace.
 
 ### Reading a query plan
 
@@ -507,4 +511,5 @@ every command, restart the node to open it again.
 [ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-cache-and-queue]: /docs/pre-aggregations/cube-store-cache-and-queue
 [ref-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
+[ref-iceberg-workers]: /docs/pre-aggregations/iceberg-tables#run-queries-on-workers
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
