@@ -4366,8 +4366,10 @@ longer run.
 
 The size of the data files that Cube Store gives to one worker before it uses
 another one for the same Iceberg query. A query that reads less than this runs on the
-router alone. Lower the value to spread smaller queries over more workers. Set it on
-the router.
+router alone.
+Lower the value to spread smaller queries over more workers.
+Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
+such file runs on the router with any value. Set the variable on the router.
 
 | Possible values                   | Default |
 | --------------------------------- | ------- |
