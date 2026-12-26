@@ -122,7 +122,8 @@ These deletes skip the Trash and are permanent:
 - Deleting in a [Creator Mode][ref-creator-mode] embed, which has no Trash.
   Deleting a workbook or a folder, or unpublishing a dashboard, there asks for
   a confirmation. Deleting a folder there deletes only the folder, and its
-  contents move to the workspace root.
+  contents move to the workspace root. A folder that holds subfolders can't be
+  deleted until you delete them.
 - Deleting a tab in a workbook, which you can [undo in the
   workbook][ref-workbook-undo] instead. **Delete report** in the [Content
   Validator][ref-content-validator] deletes a tab permanently too.
@@ -328,7 +329,7 @@ with `"trash": true`.
 Without `trash`, deleting a folder that's already in the Trash deletes
 everything inside it. A folder outside the Trash is deleted on its own, and its
 contents move to the workspace root. That delete fails while the folder holds
-subfolders: see [Deleting folders][ref-folders-delete].
+subfolders: see [Deleting with the CLI or the API][ref-folders-delete-api].
 
 [Unpublish a workbook's dashboard][ref-api-unpublish] deletes the dashboard
 permanently, with its schedules. It has no `trash` option. Requests made with
@@ -353,6 +354,7 @@ and by whom the item was moved to the Trash.
 [ref-sharing]: /docs/organize-content/sharing#workbooks-and-dashboards
 [ref-assign-owner]: /docs/organize-content/sharing#assigning-an-owner
 [ref-folders-delete]: /docs/organize-content/folders#deleting-folders
+[ref-folders-delete-api]: /docs/organize-content/folders#deleting-with-the-cli-or-the-api
 [ref-folders-several]: /docs/organize-content/folders#working-with-several-items
 [ref-team-spaces-convert]: /docs/organize-content/team-spaces#converting-folders-and-team-spaces
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
