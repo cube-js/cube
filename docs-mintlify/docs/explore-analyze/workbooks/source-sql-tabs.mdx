@@ -64,12 +64,11 @@ To edit and run the SQL that Cube generated for a semantic query, open the
 tab**. The SQL opens in a new Source SQL tab. To use **Open in new tab**, you
 need edit access to the workbook.
 
-Before you run the new tab, pick the data source the query ran on in the
-**Source schemas** pane. The new tab doesn't carry it over and starts on the
-data source listed first. The legend under **Generated SQL** names the data
-source (see [Where each part runs][ref-where-each-part-runs]). If the legend
-shows **Unknown data source** or there is no legend, pick the data source of
-the cubes in the query.
+The new tab runs where the query ran: on the data source or in Cube Store, as
+the legend under **Generated SQL** names it (see [Where each part
+runs][ref-where-each-part-runs]). When the legend names several places or none,
+the new tab starts on the data source listed first. Before you run it, pick the
+data source of the cubes in the query in the **Source schemas** pane.
 
 {/* TODO: screenshot — Generated SQL tab of a semantic query's SQL panel with the Open in new tab button */}
 
@@ -240,6 +239,9 @@ Viewer roles, see **No access to source SQL** in its place. To share a chart wit
   doesn't run as a whole in one tab. Run each part that ran in a data source or
   in Cube Store in its own tab. The parts Cube post-processes can't run in a
   Source SQL tab.
+- Generated SQL that ran in Cube Store names each pre-aggregation table without
+  the version suffix of the table Cube Store holds, so it fails in a Source SQL
+  tab.
 - In results, a JSON or other structured value is cut to its first 100
   characters. To see all of it, cast it to text in the query, such as
   `payload::text` in Postgres.
