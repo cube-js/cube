@@ -200,8 +200,8 @@ Go to **Settings → Environment variables** and add the [variables from your
 Cube Core project](#what-carries-over-from-cube-core). If your data model is in
 the `schema` folder, also click **Show variables** under **General variables**
 and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import sets it to
-`model`, so the build succeeds, but queries fail with **Model files not found**
-until you change it.
+`model`. The build still succeeds, but queries fail with **Model files not
+found** until you change the variable.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />

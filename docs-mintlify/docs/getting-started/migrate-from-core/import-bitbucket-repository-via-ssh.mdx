@@ -134,8 +134,9 @@ In Bitbucket, open the repository's **Settings**, select **Webhooks** under
 paste the webhook URL into **URL**, keep the **Repository push** trigger, and
 click **Save**. Then click **Connect** in Cube to go on to the next step.
 
-For the status codes Cube returns to a push, or to trigger a build without a
-push, see [Webhook format][ref-webhook-format].
+For the status codes Cube returns to a push, or to sync a branch from a CI/CD
+pipeline, see [Start builds from a pipeline or another Git
+host][ref-webhook-format].
 
 ## Connect your database
 
@@ -189,15 +190,15 @@ Go to **Settings → Environment variables** and add the [variables from your
 Cube Core project](#what-carries-over-from-cube-core). If your data model is in
 the `schema` folder, also click **Show variables** under **General variables**
 and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import sets it to
-`model`, so the build succeeds, but queries fail with **Model files not found**
-until you change it.
+`model`. The build still succeeds, but queries fail with **Model files not
+found** until you change the variable.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
-Once the build succeeds, run your first queries in the
+Once the deployment is up, run your first queries in the
 [Playground][ref-playground], or connect your application through the [Core
 Data APIs][ref-core-data-apis].
 
