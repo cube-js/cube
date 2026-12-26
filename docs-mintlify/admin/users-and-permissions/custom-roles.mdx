@@ -30,9 +30,10 @@ A custom role has three parts:
 A user can hold several roles and gets every permission that any of them grants.
 So a custom role adds to what a user's other roles grant and never takes it away.
 
-The exception is [SSO role selection][ref-sso-role-selection], a preview
-feature. When it's on, users who sign in through SAML pick one of their roles at
-sign-in. They then work with only that role.
+The exception is [choosing a role at sign-in][ref-sso-role-selection], a preview
+feature. When it's on, users who sign in through SAML pick one of the roles they
+are offered. They then work with only that role, until they switch to another one
+from the user menu.
 
 [ref-sso-role-selection]: /admin/sso#choose-a-role-at-sign-in
 
@@ -231,7 +232,8 @@ embedding][ref-signed-embedding] don't.
 
 Admins can always sign in, and the built-in Developer, Explorer and Viewer roles
 grant this permission. A user who holds roles but none that grants it is refused
-at sign-in.
+at sign-in. With [choosing a role at sign-in][ref-sso-role-selection] on, only the
+role in use counts.
 
 ### Deployment permissions
 
