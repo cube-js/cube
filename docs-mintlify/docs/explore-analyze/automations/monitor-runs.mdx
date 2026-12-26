@@ -16,13 +16,14 @@ data access.
 ## Inspect a run
 
 Select a run in **Runs** to see what it did. A run that hasn't finished, or
-didn't succeed, shows its status:
+didn't succeed, shows its status. Hover over a run that failed or stopped at a
+limit to see why:
 
 | Status | What happened |
 | --- | --- |
 | **Queued** | The run is waiting to start. |
 | **Running** | The run is in progress. |
-| **Failed** | The run stopped with an error. Hover over it to see why. |
+| **Failed** | The run stopped with an error. |
 | **Stopped at its time limit** | The run took longer than its **Run time**. |
 | **Stopped at its cost limit** | The run spent its **AI usage per run**. |
 | **Stopped** | Someone [stopped the run](#stop-a-run). |
@@ -42,11 +43,51 @@ A data model run can also open a
 </Frame>
 
 If you don't own the automation and don't have **Manage all automations**, you
-see the list of runs, and a run you select shows **Run details are private**.
+see only the list of runs, with **Run details are private** next to it.
 
 A run that someone else started on your automation with **Run now** or the
 Platform API used their access. To see what the agent answered, you need **View
 all automations**, **Manage all automations** or **Access chat history**.
+
+### Find out who got an email
+
+When a run's agent emails people, check whom the email missed, so that you can
+follow up with them. For up to 20 people, read the agent's answer: the agent
+learns right away whose copy wasn't sent.
+
+For more than 20 people, Cube sends the copies in the background, and the run
+can finish before they're all out. The agent can say only that the email is on
+its way, and the run's page doesn't show who got it.
+[Get the run](/api-reference/automations/get-an-automation-run) through the API
+instead, and read `emailDeliveries`. You need to own the automation or have
+**Manage all automations**.
+
+`emailDeliveries` lists each email that the agent sent to more than 20 people,
+with its `status`:
+
+| Status | What happened |
+| --- | --- |
+| `sending` | Copies are still going out. `pendingCount` says how many are left. |
+| `delivered` | Every copy was sent. |
+| `partial` | Some copies were sent. `sentCount` says how many. |
+| `failed` | No copy is known to have been sent. |
+
+A copy counts as sent when the mail provider accepts it, even if it bounces
+later.
+
+Once the status is `partial` or `failed`, three lists hold the user IDs of
+everyone else:
+
+- `failedUserIds`: their copy wasn't sent. Email only these people. Running the
+  automation again can email everyone.
+- `unconfirmedUserIds`: they may or may not have the email, because the send
+  was interrupted. Cube doesn't send to them again, so that nobody gets the
+  email twice. Ask them before you resend it.
+- `skippedUserIds`: their account was no longer active when their copy was due.
+
+To match an ID to a person, run
+[`cube users list`](/reference/cli/users-and-access#users-list). It leaves out
+deactivated users, so open `/admin/users/<ID>` in Cube for those.
 
 ## Stop a run
 
@@ -55,13 +96,17 @@ before it spends more AI usage. Select **Stop run** in the automation's header,
 or the stop icon next to the run in **Runs**. You need to own the automation or
 have **Manage all automations**.
 
+{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
+
+If the agent already started an email to more than 20 people, stopping the run
+doesn't stop the email: the remaining copies still go out. You can
+[find out who got it](#find-out-who-got-an-email).
+
 The run ends as **Stopped**, with the name of the person who stopped it. The
 AI usage it spent before you stopped it still counts toward your account's AI
 usage. A stopped run isn't a failure: it sends no
 [failure notice](#get-notified-when-it-fails) and doesn't count toward **Pause
 the automation after**.
-
-{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
 
 Through the API,
 [stop a run](/api-reference/automations/stop-an-automation-run).
@@ -106,7 +151,9 @@ form and select **Configure**:
 
 A run counts as failed when it fails or stops at its time or cost limit.
 Skipped and stopped runs don't count, and neither do runs that Cube couldn't
-start.
+start. Copies of an agent's email that weren't sent don't make a run fail, so
+nobody is notified about them:
+[find out who got the email](#find-out-who-got-an-email) yourself.
 
 ## Recover from a failed run
 
@@ -138,7 +185,9 @@ To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
 endpoint returns `409` while the automation is paused. When the fix works,
-select **Unpause** on the automation's page, or **Resume** in the list.
+select **Unpause** on the automation's page, or **Resume** in the list. Through
+the API, [pause](/api-reference/automations/pause-an-automation) and
+[resume](/api-reference/automations/resume-an-automation) the automation.
 
 An automation that stopped on its own shows **Paused by Cube** in its form,
 with the reason:
@@ -155,3 +204,6 @@ An automation runs as its owner, and only the owner can edit it. To change
 someone else's automation, select **Take over** on its page. You need
 **Manage all automations**. From then on, the automation runs with your data
 access, and the previous owner can no longer edit it.
+
+Through the API,
+[take over an automation](/api-reference/automations/take-over-an-automation).
