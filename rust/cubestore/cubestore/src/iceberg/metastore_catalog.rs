@@ -13,6 +13,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
+use tokio::runtime::Handle;
 use uuid::Uuid;
 
 /// Namespace property with the directory of its tables, which other catalogs use too.
@@ -26,6 +27,8 @@ pub struct MetastoreCatalog {
     meta_store: Arc<dyn MetaStore>,
     file_io: FileIO,
     runtime: Runtime,
+    /// Threads that opened the catalog, which are not those of queries.
+    service_runtime: Handle,
 }
 
 impl fmt::Debug for MetastoreCatalog {
@@ -51,6 +54,7 @@ impl MetastoreCatalog {
             meta_store,
             file_io,
             runtime,
+            service_runtime: Handle::current(),
         }
     }
 
@@ -369,16 +373,21 @@ impl Catalog for MetastoreCatalog {
             .write_to(staged.file_io(), &MetadataLocation::from_str(&location)?)
             .await?;
 
-        let committed = self
-            .meta_store
-            .commit_iceberg_table(
-                self.name.clone(),
-                ident.namespace().as_ref().clone(),
-                ident.name().to_string(),
-                base_location,
-                location.clone(),
-            )
-            .await;
+        // The last step of a query. On its threads, others could stop the upload of the change
+        // halfway, and it holds the lock that all uploads of the metastore need.
+        let meta_store = self.meta_store.clone();
+        let (catalog, table, new_location) = (self.name.clone(), ident.clone(), location.clone());
+        let commit = async move {
+            let TableIdent { namespace, name } = table;
+            let namespace = namespace.inner();
+            meta_store
+                .commit_iceberg_table(catalog, namespace, name, base_location, new_location)
+                .await
+        };
+        let committed = match self.service_runtime.spawn(commit).await {
+            Ok(committed) => committed,
+            Err(e) => Err(e.into()),
+        };
         // After any other error the commit may have been made.
         if let Ok(Err(_)) = &committed {
             self.discard(&location).await;
