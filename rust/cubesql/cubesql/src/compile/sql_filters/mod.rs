@@ -12,6 +12,7 @@ mod test_suite;
 mod tests;
 
 pub use report::extract_filters_from_plan;
+pub(crate) use report::filter_members;
 
 use self::{
     matching::{
@@ -20,8 +21,9 @@ use self::{
     },
     render::{require_filter_expr, resolve_filter_expr, ModifyAction, Purpose},
     report::{
-        bound_folded_into_range, dedupe_filters, filter_description, filter_key, filter_members,
-        filters_only_time_members, verification_keys, ReportedFilters, LIKE_FAMILY_OPERATORS,
+        bound_folded_into_range, dedupe_filters, filter_description, filter_key,
+        filters_only_time_members, has_sql_filters, verification_keys, ReportedFilters,
+        LIKE_FAMILY_OPERATORS,
     },
     resolve::MemberSources,
 };
@@ -125,6 +127,10 @@ fn apply_action_to_outermost_select(
     let single_relation = select.from.len() == 1 && select.from[0].joins.is_empty();
     let match_context = |filter: &V1LoadRequestQueryFilterItem| MatchContext {
         sole_reported: reported.is_sole_on_member(filter, ctx),
+        beside_sql_filters: reported.beside_sql_filters
+            && filter_members(filter)
+                .iter()
+                .all(|member| ctx.find_measure_with_name(member).is_none()),
         ignore_qualifier: single_relation,
         normalize_dates: filters_only_time_members(filter, ctx),
     };
@@ -270,15 +276,18 @@ pub async fn get_sql_filters(
     meta: Arc<MetaContext>,
     session: Arc<Session>,
 ) -> Result<Vec<V1LoadRequestQueryFilterItem>, CubeError> {
-    plan_and_extract_filters(sql, meta, session, "Failed to plan the query").await
+    let (filters, _) =
+        plan_and_extract_filters(sql, meta, session, "Failed to plan the query").await?;
+    Ok(filters)
 }
 
+/// The filters the query's plan reports, and whether it filters in SQL as well.
 async fn plan_and_extract_filters(
     sql: &str,
     meta: Arc<MetaContext>,
     session: Arc<Session>,
     error_prefix: &str,
-) -> Result<Vec<V1LoadRequestQueryFilterItem>, CubeError> {
+) -> Result<(Vec<V1LoadRequestQueryFilterItem>, bool), CubeError> {
     // Other statements act on the session as they plan, as `SET ROLE` does;
     // one that does not parse is left to the planner's own error
     let is_query = Parser::parse_sql(&PostgreSqlDialect {}, sql)
@@ -305,7 +314,8 @@ async fn plan_and_extract_filters(
     let logical_plan = query_plan
         .try_as_logical_plan()
         .map_err(|_| CubeError::user("Only SELECT queries are supported".to_string()))?;
-    extract_filters_from_plan(logical_plan, &meta)
+    let filters = extract_filters_from_plan(logical_plan, &meta)?;
+    Ok((filters, has_sql_filters(logical_plan)?))
 }
 
 /// Adds the filters to the SQL query and verifies each of them is picked up
@@ -319,7 +329,7 @@ async fn add_filters_and_verify(
     session: Arc<Session>,
 ) -> Result<(SqlFiltersUpdate, Vec<bool>), CubeError> {
     let (new_sql, applied) = rewrite_sql(sql, actions, &meta, reported)?;
-    let new_filters = plan_and_extract_filters(
+    let (new_filters, _) = plan_and_extract_filters(
         &new_sql,
         meta.clone(),
         session,
@@ -394,14 +404,15 @@ pub async fn set_sql_filters(
     session: Arc<Session>,
 ) -> Result<SqlFiltersUpdate, CubeError> {
     assert_filter_count(filters)?;
-    let reported_filters = plan_and_extract_filters(
+    let (reported_filters, beside_sql_filters) = plan_and_extract_filters(
         sql,
         meta.clone(),
         session.clone(),
         "Failed to plan the query",
     )
     .await?;
-    let reported = ReportedFilters::of(&reported_filters, &meta);
+    let reported =
+        ReportedFilters::of(&reported_filters, &meta).beside_sql_filters(beside_sql_filters);
     let actions = set_actions(&reported_filters, filters);
     let (update, applied) =
         add_filters_and_verify(sql, &actions, filters, &reported, meta.clone(), session).await?;
@@ -491,14 +502,15 @@ pub async fn delete_sql_filters(
 ) -> Result<SqlFiltersUpdate, CubeError> {
     assert_filter_count(filters)?;
     // One not spelled out as this API writes it is matched by its column
-    let reported_filters = plan_and_extract_filters(
+    let (reported_filters, beside_sql_filters) = plan_and_extract_filters(
         sql,
         meta.clone(),
         session.clone(),
         "Failed to plan the query",
     )
     .await?;
-    let reported = ReportedFilters::of(&reported_filters, &meta);
+    let reported =
+        ReportedFilters::of(&reported_filters, &meta).beside_sql_filters(beside_sql_filters);
 
     let actions = filters
         .iter()
@@ -506,7 +518,7 @@ pub async fn delete_sql_filters(
         .collect::<Vec<_>>();
     let (new_sql, applied) = rewrite_sql(sql, &actions, &meta, &reported)?;
 
-    let new_filters = plan_and_extract_filters(
+    let (new_filters, _) = plan_and_extract_filters(
         &new_sql,
         meta.clone(),
         session,
@@ -546,14 +558,15 @@ pub async fn replace_sql_filters(
 
     // As for a deletion, the filters the query reports decide which of them
     // are matched by the column they stand on rather than by their values
-    let reported_filters = plan_and_extract_filters(
+    let (reported_filters, beside_sql_filters) = plan_and_extract_filters(
         sql,
         meta.clone(),
         session.clone(),
         "Failed to plan the query",
     )
     .await?;
-    let reported = ReportedFilters::of(&reported_filters, &meta);
+    let reported =
+        ReportedFilters::of(&reported_filters, &meta).beside_sql_filters(beside_sql_filters);
 
     let actions = if let ([old_filter], [new_filter]) = (old_filters, new_filters) {
         vec![ModifyAction::Replace {
@@ -584,7 +597,7 @@ pub async fn replace_sql_filters(
         }
     }
 
-    let extracted_filters = plan_and_extract_filters(
+    let (extracted_filters, _) = plan_and_extract_filters(
         &new_sql,
         meta.clone(),
         session,
