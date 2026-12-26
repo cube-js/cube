@@ -12,8 +12,8 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 
 With [OIDC][ref-oidc-overview], Cube deployments assume IAM roles in your AWS
 account with short-lived tokens, so you store no AWS access keys in Cube.
-Steps 1 and 2 set up the trust. The sections after them create a role for each
-job: [Athena](#athena), [Redshift](#redshift), an
+Steps 1 and 2 set up the trust. The sections after them grant a role the
+permissions for each job: [Athena](#athena), [Redshift](#redshift), an
 [S3 export bucket](#s3-export-bucket), a
 [Cube Store CSPS bucket](#cube-store-csps-bucket),
 [Bedrock](#bedrock-for-bring-your-own-llm), and
@@ -168,7 +168,9 @@ the deployment's role.
 <Steps>
   <Step title="Create the IAM role">
     Create a role, such as `cube-deployment-<deployment-id>`, with the
-    [trust policy from Step 2](#step-3-build-the-trust-policy).
+    [trust policy from Step 2](#step-3-build-the-trust-policy). If the
+    deployment already has a role in `AWS_ROLE_ARN`, use that role instead,
+    because all data sources in the deployment share it.
   </Step>
   <Step title="Attach the Athena permissions">
     Athena needs to run queries, read the Glue Data Catalog, read your data in
@@ -244,12 +246,23 @@ the deployment's role.
       </Frame>
 
     - **In the deployment wizard:** **Settings** isn't available yet, so set the
-      variable with [`variables set`][ref-cli-variables-set] or the
-      [API][ref-api-set-env-vars]. Then reload the page and fill in the form.
+      variable from a script:
 
-      ```bash
-      cube variables set DEPLOYMENT_ID CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN=arn:aws:iam::<athena-account-id>:role/<role-name>
-      ```
+      <Tabs>
+        <Tab title="CLI">
+          ```bash
+          cube variables set DEPLOYMENT_ID CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN=arn:aws:iam::<athena-account-id>:role/<role-name>
+          ```
+
+          See [`variables set`][ref-cli-variables-set].
+        </Tab>
+        <Tab title="API">
+          Set `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` with
+          [Set environment variables][ref-api-set-env-vars].
+        </Tab>
+      </Tabs>
+
+      Then reload the page and fill in the form.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or in **Settings → Data sources**, choose **AWS
@@ -290,7 +303,9 @@ script][ref-create-from-script]. Use that deployment's ID in the trust policy.
 <Steps>
   <Step title="Create the IAM role">
     Create a role, such as `cube-deployment-<deployment-id>`, with the
-    [trust policy from Step 2](#step-3-build-the-trust-policy).
+    [trust policy from Step 2](#step-3-build-the-trust-policy). If the
+    deployment already has a role in `AWS_ROLE_ARN`, use that role instead,
+    because all data sources in the deployment share it.
   </Step>
   <Step title="Attach the Redshift permissions">
     The role needs to get temporary credentials for your cluster or workgroup.
@@ -351,12 +366,23 @@ script][ref-create-from-script]. Use that deployment's ID in the trust policy.
       [Limitations](#limitations)). Then edit the data source and click **Test &
       save**.
     - **In the deployment wizard:** **Settings** isn't available yet, so set the
-      variable with [`variables set`][ref-cli-variables-set] or the
-      [API][ref-api-set-env-vars]. Then reload the page and fill in the form.
+      variable from a script:
 
-      ```bash
-      cube variables set DEPLOYMENT_ID CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN=arn:aws:iam::<redshift-account-id>:role/<role-name>
-      ```
+      <Tabs>
+        <Tab title="CLI">
+          ```bash
+          cube variables set DEPLOYMENT_ID CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN=arn:aws:iam::<redshift-account-id>:role/<role-name>
+          ```
+
+          See [`variables set`][ref-cli-variables-set].
+        </Tab>
+        <Tab title="API">
+          Set `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` with
+          [Set environment variables][ref-api-set-env-vars].
+        </Tab>
+      </Tabs>
+
+      Then reload the page and fill in the form.
   </Step>
   <Step title="Connect the deployment">
     <Tabs>
@@ -443,10 +469,10 @@ script][ref-create-from-script]. Use that deployment's ID in the trust policy.
   </Step>
   <Step title="Grant the database user access">
     When Cube first connects, Redshift creates the database user
-    `IAMR:<role-name>`. It's named after the role you created, or after the role
-    in `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` if you set one. As a database
-    administrator, let this user read the schemas Cube queries and create the
-    pre-aggregations schema:
+    `IAMR:<role-name>`. It's named after the role in `AWS_ROLE_ARN`, or after
+    the role in `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` if you set one. As a
+    database administrator, let this user read the schemas Cube queries and
+    create the pre-aggregations schema:
 
     ```sql
     GRANT USAGE ON SCHEMA my_schema TO "IAMR:<role-name>";
@@ -916,8 +942,11 @@ aws iam update-open-id-connect-provider-thumbprint \
 
 - If you set `CUBEJS_AWS_ATHENA_ASSUME_ROLE_ARN` or
   `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` before the deployment has a default data
-  source, you can't add one in **Settings → Data sources**. Save the connection
-  form first, then set the variable.
+  source, you can't add one in **Settings → Data sources**: the list already has
+  a `default` entry with no driver. Save the connection form first, then set the
+  variable. If you've already set it, delete the `default` entry, which also
+  removes the variable. Then follow the **In Settings** steps for
+  [Athena](#athena) or [Redshift](#redshift).
 - Monitoring integrations don't send the logs of the pre-aggregation warm-up
   job with the role. To export them to AWS, use an access key pair (see
   [Integration with Amazon CloudWatch][ref-cloudwatch]).
