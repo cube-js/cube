@@ -3,6 +3,7 @@
 
 use crate::iceberg::distributed::iceberg_scan;
 use crate::CubeError;
+use datafusion::arrow::datatypes::Schema;
 use datafusion::physical_plan::aggregates::AggregateExec;
 use datafusion::physical_plan::joins::{
     CrossJoinExec, HashJoinExec, NestedLoopJoinExec, PartitionMode,
@@ -25,6 +26,8 @@ const DECODED_SIZE: usize = 4;
 /// Rows of an aggregation for a group. Statistics only tell that there can't be more groups than
 /// rows, and with that few large aggregations could run together.
 const ROWS_IN_GROUP: usize = 16;
+/// Bytes in memory for a value whose type has no fixed size, such as a string.
+const VARIABLE_SIZE: usize = 64;
 
 pub struct Admission {
     memory_limit: usize,
@@ -134,10 +137,13 @@ fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContex
     } else if plan.is::<CrossJoinExec>() || plan.is::<NestedLoopJoinExec>() {
         first
     } else if let Some(sort) = plan.downcast_ref::<SortExec>() {
-        match sort.fetch() {
-            Some(_) => 0,
-            None => first / nodes,
-        }
+        let all = first / nodes;
+        // Every partition keeps as many rows as the limit has.
+        sort.fetch().map_or(all, |rows| {
+            let partitions = plan.properties().partitioning.partition_count();
+            let rows = rows.saturating_mul(partitions);
+            all.min(rows.saturating_mul(row_size(&plan.schema())))
+        })
     } else if let Some(aggregate) = plan.downcast_ref::<AggregateExec>() {
         if aggregate.group_expr().is_empty()
             || *aggregate.input_order_mode() == InputOrderMode::Sorted
@@ -155,6 +161,14 @@ fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContex
     Measure { scanned, held }
 }
 
+fn row_size(schema: &Schema) -> usize {
+    let sizes = schema.fields().iter().map(|field| {
+        let size = field.data_type().primitive_width();
+        size.unwrap_or(VARIABLE_SIZE)
+    });
+    sizes.sum()
+}
+
 fn size(plan: &dyn ExecutionPlan, scanned: usize, statistics: &StatisticsContext) -> usize {
     known_size(plan, statistics).map_or(scanned, |bytes| bytes.min(scanned))
 }
@@ -168,7 +182,6 @@ fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Optio
 mod tests {
     use super::*;
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
-    use datafusion::arrow::datatypes::Schema;
     use datafusion::datasource::MemTable;
     use datafusion::execution::SessionStateBuilder;
     use datafusion::physical_plan::empty::EmptyExec;
@@ -269,17 +282,21 @@ mod tests {
 
     #[tokio::test]
     async fn steps_that_hold_rows_need_memory() {
-        for sql in [
-            "SELECT * FROM a",
-            "SELECT sum(v) FROM a",
-            "SELECT * FROM a ORDER BY v LIMIT 3",
-        ] {
+        for sql in ["SELECT * FROM a", "SELECT sum(v) FROM a"] {
             assert_eq!(needed(sql, 1).await, 0, "{}", sql);
         }
         let sort = needed("SELECT * FROM a ORDER BY v", 1).await;
         assert!(sort >= 1000 * 16, "{}", sort);
         // Not a twentieth of it, although there are that many workers.
         assert_eq!(needed("SELECT * FROM a ORDER BY v", 2).await, sort / 2);
+        // At most the rows of the limit in each of the two partitions.
+        let limited = needed("SELECT * FROM a ORDER BY v LIMIT 3", 1).await;
+        assert!((3 * 16..=2 * 3 * 16).contains(&limited), "{}", limited);
+        let limited = needed("SELECT * FROM a ORDER BY v LIMIT 1000000", 1).await;
+        assert_eq!(limited, sort);
+        // Groups are fewer than rows.
+        let groups = needed("SELECT v, count(*) FROM a GROUP BY v", 1).await;
+        assert!(groups > 0 && groups < sort / 2, "{} {}", groups, sort);
         let join = "SELECT a.v, count(*) FROM a JOIN b ON a.k = b.k GROUP BY a.v";
         assert!(needed(join, 1).await > 0);
     }

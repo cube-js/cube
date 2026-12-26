@@ -20,7 +20,7 @@ mod table;
 mod write;
 
 use crate::config::injection::DIService;
-use crate::config::ConfigObj;
+use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
@@ -104,6 +104,8 @@ const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 const ASSUMED_ROW_SIZE: usize = 64;
 /// How often a query runs when it loses workers. The last time counts too.
 const MAX_ATTEMPTS: usize = 3;
+/// Before the second attempt, and as long again before each later one.
+const RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -196,6 +198,15 @@ struct Engine {
     broadcast_size: usize,
     statistics: Arc<StatisticsCache>,
     admission: Admission,
+}
+
+/// Why a query has to run again.
+#[derive(Clone, Copy, PartialEq)]
+enum Lost {
+    /// A worker doesn't answer anymore.
+    Worker,
+    /// All workers answer the router, but a connection between two nodes broke.
+    Connection,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -513,29 +524,37 @@ impl IcebergServiceImpl {
                 Ok(started) => return Ok((started, admitted)),
                 Err(error) => error,
             };
-            let is_lost = match workers {
+            let lost = match workers {
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
-                _ => false,
+                _ => None,
             };
-            if !is_lost {
+            let Some(lost) = lost else {
                 return Err(query_error(error));
-            }
+            };
             log::warn!(
                 "Running an Iceberg query again, it lost a worker: {}",
                 error
             );
+            // Others can run while this one waits.
+            drop(admitted);
+            tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
             attempt += 1;
-            let workers = self.query_workers(&query.text).await?;
+            // Workers that all answer but lose each other would lose each other again.
+            let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
+                None
+            } else {
+                self.query_workers(&query.text).await?
+            };
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
         }
     }
 
-    /// Whether a query failed because of its workers and not because of itself.
+    /// What a query failed for, if it's not its own fault.
     async fn lost(
         &self,
         error: &DataFusionError,
         workers: Arc<QueryWorkers>,
-    ) -> Result<bool, CubeError> {
+    ) -> Result<Option<Lost>, CubeError> {
         let is_own_fault = matches!(
             error.find_root(),
             DataFusionError::ResourcesExhausted(_)
@@ -545,15 +564,18 @@ impl IcebergServiceImpl {
                 | DataFusionError::NotImplemented(_)
         );
         if is_own_fault {
-            return Ok(false);
+            return Ok(None);
         }
         let engine = self.engine().await?;
         let service = engine.workers.clone();
         let task = engine
             .runtime
             .spawn(async move { service.lost_any(&workers).await })?;
+        if task.await? {
+            return Ok(Some(Lost::Worker));
+        }
         // A worker that is back already doesn't have the query anymore.
-        Ok(task.await? || is_disconnected(error))
+        Ok(is_disconnected(error).then_some(Lost::Connection))
     }
 
     /// Runs a planned insert to its end.

@@ -4,6 +4,7 @@ use super::lake::Lake;
 use super::tests::{
     create_orders, long, longs, plan, query, query_error, spilled, string, TestResult,
 };
+use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices};
 use cubestore::sql::{QueryResult, SqlService};
@@ -426,7 +427,7 @@ async fn queries_run_again_without_a_lost_worker() {
 }
 
 #[tokio::test]
-async fn queries_do_not_run_again_forever() {
+async fn queries_run_without_workers_that_lose_each_other() {
     const PROXIES: [&str; 2] = ["localhost:52463", "localhost:52464"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
     let test = |service| async move {
@@ -436,16 +437,14 @@ async fn queries_do_not_run_again_forever() {
         let (_first, first_broken) = breaking_proxy(PROXIES[0], "localhost:52462", 1 << 20).await;
         let (_second, second_broken) = breaking_proxy(PROXIES[1], "localhost:52462", 1 << 20).await;
         let sql = "SELECT text, count(*) FROM lake.db.wide GROUP BY text";
-        let message = query_error(&service, sql).await;
-        assert!(!message.contains("timed out"), "{}", message);
-        let broken = [first_broken, second_broken].map(|b| b.load(Ordering::Relaxed));
-        // The first attempt and two more.
-        assert!(
-            broken.iter().sum::<usize>() >= 3,
-            "{:?} {}",
-            broken,
-            message
+        let sql = format!(
+            "SELECT count(*), sum(n) FROM ({}) t",
+            sql.replace("count(*)", "count(*) n")
         );
+        assert_eq!(query(&service, &sql).await, rows(&[(80_000, 80_000)]));
+        let broken = [first_broken, second_broken].map(|b| b.load(Ordering::Relaxed));
+        // Both workers answer the router, so it tries them twice.
+        assert!(broken.iter().sum::<usize>() >= 2, "{:?}", broken);
         Ok(())
     };
     with_worker("iceberg_attempts", 52461, addresses, |_| {}, |_| {}, test).await;

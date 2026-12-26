@@ -269,7 +269,8 @@ row, for the router, in either case. If workers took part, the plan in that row 
 
 If a worker stops while it runs its part, the router starts the query again on the
 workers that are available, or runs it itself if only one is. It does this up to two
-times. An insert still adds its rows once. The query fails if it then loses a worker
+times. If workers answer the router but can't reach each other, the router runs the query
+itself the second time. An insert still adds its rows once. The query fails if it then loses a worker
 again, or if it loses one after it began to return rows. Repeat it in that case. Before
 you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
