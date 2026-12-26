@@ -8,6 +8,8 @@ mod plan;
 mod spool;
 mod store;
 
+pub use key::hash;
 pub use materialize::{MaterializeExec, StageTask};
 pub use plan::materialize_stages;
+pub use spool::SpoolSpace;
 pub use store::{is_missing_file, StageStore};

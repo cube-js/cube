@@ -3427,8 +3427,9 @@ of them.
 
 ### `CUBESTORE_DATA_DIR`
 
-The local directory where a node keeps its copies of partition files, its
-metastore or cache and queue store, and files being uploaded. Each node needs
+The local directory where a node keeps its copies of partition files and of
+[kept results of Iceberg queries][ref-cubestore-iceberg-stages], its metastore or
+cache and queue store, and files being uploaded. Each node needs
 its own directory, separate from
 [`CUBESTORE_REMOTE_DIR`](#cubestore_remote_dir). A relative path is relative to
 the working directory. In the Cube Store Docker image, the default is
@@ -4349,7 +4350,9 @@ router.
 
 The disk space that running Iceberg queries on a node can take together, for data that
 doesn't fit in memory and, in a cluster, for the results that workers pass on. A query
-that needs more fails.
+fails if a sort, an aggregation or a join needs more than is left. The results of workers
+take at most half of the value. If they need more, the query continues more slowly, and
+Cube Store doesn't keep those results for later queries.
 
 | Possible values                  | Default  |
 | -------------------------------- | -------- |
@@ -4372,8 +4375,8 @@ the disk. Such steps include:
 - A join in which the smaller side has more rows for a single key than fit in memory.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
-leave free, or if it needs more disk space than
-[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
+leave free, or if a sort, an aggregation or a join needs more disk space than
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves.
 Raise the limit that the query reached, or make the query read or return less.
 
 The router also uses its own value to decide how many Iceberg queries and writes run at
@@ -4401,11 +4404,23 @@ subdirectory there and removes the subdirectories of processes that no longer ru
 
 ### `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`
 
-The size of all [results that Cube Store keeps][ref-cubestore-iceberg-stages] for later
-Iceberg queries, in its remote storage. Each node can have copies of them on its disk. When
-they take more, Cube Store removes those that were not used for the longest time, within
-about 10 minutes. It doesn't keep a single result larger than a quarter of the value. `0`
-turns this off and removes what was kept before.
+The total size of the [results that Cube Store keeps][ref-cubestore-iceberg-stages] for
+later Iceberg queries in its remote storage. When the results take more, Cube Store removes
+those that were not used for the longest time. It can take about 25 minutes until their
+files are deleted from the remote storage. `0` turns this off and removes what was kept
+before, in about the same time.
+
+Each node can also have copies of the results in [`CUBESTORE_DATA_DIR`](#cubestore_data_dir).
+The copies don't count towards this value or
+[`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size).
+
+Cube Store doesn't keep:
+
+- A single result larger than a quarter of the value.
+- Results of stages that only read, filter or union rows, because reading the files again
+  is as fast.
+- Results of stages that use `random()` or the value of a subquery, as in
+  `WHERE id < (SELECT max(id) FROM ...)`, and of stages that read from them.
 
 | Possible values                  | Default |
 | -------------------------------- | ------- |

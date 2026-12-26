@@ -2,6 +2,7 @@
 //! one memory limit, so too many of them would all go to disk or fail.
 
 use crate::iceberg::distributed::iceberg_scan;
+use crate::iceberg::stages::MaterializeExec;
 use crate::CubeError;
 use datafusion::arrow::datatypes::Schema;
 use datafusion::physical_plan::aggregates::AggregateExec;
@@ -110,6 +111,13 @@ fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContex
         let scanned = size(plan, files.saturating_mul(DECODED_SIZE), statistics);
         return Measure { scanned, held: 0 };
     }
+    if let Some(kept) = plan.downcast_ref::<MaterializeExec>() {
+        if let Some(size) = kept.kept_size() {
+            let files = usize::try_from(size).unwrap_or(usize::MAX);
+            let scanned = files.saturating_mul(DECODED_SIZE);
+            return Measure { scanned, held: 0 };
+        }
+    }
     if plan.children().is_empty() {
         let scanned = known_size(plan, statistics).unwrap_or(0);
         return Measure { scanned, held: 0 };
@@ -181,9 +189,13 @@ fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Optio
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::stages::StageTask;
     use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
+    use datafusion::arrow::datatypes::{DataType, Field};
     use datafusion::datasource::MemTable;
     use datafusion::execution::SessionStateBuilder;
+    use datafusion::physical_expr::expressions::Column;
+    use datafusion::physical_expr::PhysicalSortExpr;
     use datafusion::physical_plan::empty::EmptyExec;
     use datafusion::prelude::{SessionConfig, SessionContext};
     use datafusion_distributed::{
@@ -278,6 +290,27 @@ mod tests {
             let urls = (0..20).map(|n| Url::parse(&format!("http://worker{}", n)).unwrap());
             Ok(urls.collect())
         }
+    }
+
+    #[test]
+    fn kept_results_need_memory_too() {
+        let schema = Schema::new(vec![Field::new("n", DataType::Int64, true)]);
+        let input = Arc::new(EmptyExec::new(Arc::new(schema)));
+        let needed = |kept: [Option<u64>; 2]| {
+            let tasks = kept.map(|kept| StageTask {
+                key: String::new(),
+                run_id: String::new(),
+                inputs: String::new(),
+                kept,
+            });
+            let stage = MaterializeExec::new(input.clone(), tasks.to_vec(), None);
+            let order = PhysicalSortExpr::new_default(Arc::new(Column::new("n", 0)));
+            let sort = SortExec::new([order].into(), Arc::new(stage));
+            needed_memory(&(Arc::new(sort) as Arc<dyn ExecutionPlan>))
+        };
+        assert_eq!(needed([Some(1000), Some(500)]), 1500 * DECODED_SIZE);
+        // The input tells how much there is if a task has to run.
+        assert_eq!(needed([Some(1000), None]), 0);
     }
 
     #[tokio::test]

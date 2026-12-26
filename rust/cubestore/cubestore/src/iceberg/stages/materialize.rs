@@ -1,5 +1,5 @@
 use crate::iceberg::stages::spool::{read_chunk, Spool, StageFile};
-use crate::iceberg::stages::store::StageStore;
+use crate::iceberg::stages::store::{missing_file, StageStore};
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
@@ -102,6 +102,11 @@ impl MaterializeExec {
         self
     }
 
+    /// Bytes of all files that it reads, if none of its tasks has to run.
+    pub fn kept_size(&self) -> Option<u64> {
+        self.tasks.iter().map(|task| task.kept).sum()
+    }
+
     pub fn tasks(&self) -> &[StageTask] {
         &self.tasks
     }
@@ -146,7 +151,7 @@ impl New {
         context: &Arc<TaskContext>,
     ) -> Result<Self> {
         let partitions = input.properties().partitioning.partition_count();
-        let spool = Arc::new(Spool::new(partitions, context)?);
+        let spool = Arc::new(Spool::new(partitions, context, store.spool_space())?);
         let running = Arc::new(AtomicUsize::new(partitions));
         let started_at = Instant::now();
         let mut writers = JoinSet::new();
@@ -189,7 +194,7 @@ impl Writer {
 
     fn keep(&self, store: &Arc<StageStore>, task: StageTask) {
         match self.spool.complete() {
-            Ok(Some((file, size))) => store.keep(task, file, size),
+            Ok(Some(file)) => store.keep(task, file),
             Ok(None) => {}
             // The query has its rows all the same.
             Err(e) => log::warn!("Can't keep the result of an Iceberg stage: {}", e),
@@ -271,7 +276,7 @@ impl ExecutionPlan for MaterializeExec {
         })?;
         let Some(store) = &self.store else {
             if task.kept.is_some() {
-                return Err(DataFusionError::Execution(
+                return Err(missing_file(
                     "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE is 0 on this worker but not on the router"
                         .to_string(),
                 ));
@@ -327,14 +332,22 @@ async fn read_kept(run: Arc<Run>, partition: usize) -> Result<Batches> {
     };
     let (path, stage) = kept.file().await?;
     let places = stage.places(partition).into_iter();
-    let file = File::open(path)?;
-    let batches = futures::stream::try_unfold((file, places), |(mut file, mut places)| async {
+    let file = match File::open(path) {
+        Ok(file) => file,
+        Err(e) => return Err(kept.store.forget(&kept.task, e.to_string()).await),
+    };
+    let (store, task) = (kept.store.clone(), kept.task.clone());
+    let state = (file, places, store, task);
+    let batches = futures::stream::try_unfold(state, |mut state| async {
         tokio::task::coop::consume_budget().await;
+        let (file, places, store, task) = &mut state;
         let Some(place) = places.next() else {
             return Ok(None);
         };
-        let batch = read_chunk(&mut file, place)?;
-        Ok(Some((batch, (file, places))))
+        match read_chunk(file, place) {
+            Ok(batch) => Ok(Some((batch, state))),
+            Err(e) => Err(store.forget(task, e.to_string()).await),
+        }
     });
     Ok(batches.boxed())
 }

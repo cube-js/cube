@@ -9,6 +9,7 @@ use datafusion::execution::{SpillFile, SpillWriter, TaskContext};
 use std::fs::File;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
@@ -44,15 +45,68 @@ struct Output {
     size: u64,
 }
 
+/// What the spools of a node may take together of the disk space for queries. The rest is for steps
+/// that can't go on without it.
+pub struct SpoolSpace {
+    limit: u64,
+    used: AtomicU64,
+}
+
+impl SpoolSpace {
+    pub fn new(limit: u64) -> Arc<Self> {
+        let used = AtomicU64::new(0);
+        Arc::new(Self { limit, used })
+    }
+}
+
+/// The space that a file takes, until it is dropped.
+struct Reserved {
+    space: Arc<SpoolSpace>,
+    bytes: AtomicU64,
+}
+
+impl Reserved {
+    fn grow(&self, bytes: u64) -> bool {
+        let grow = |used: u64| Some(used + bytes).filter(|used| *used <= self.space.limit);
+        let relaxed = Ordering::Relaxed;
+        let grown = self.space.used.fetch_update(relaxed, relaxed, grow).is_ok();
+        if grown {
+            self.bytes.fetch_add(bytes, relaxed);
+        }
+        grown
+    }
+}
+
+impl Drop for Reserved {
+    fn drop(&mut self) {
+        let bytes = *self.bytes.get_mut();
+        self.space.used.fetch_sub(bytes, Ordering::Relaxed);
+    }
+}
+
+/// A file with all rows of a spool. It is deleted when this is dropped.
+pub struct CompleteFile {
+    file: Arc<dyn SpillFile>,
+    pub size: u64,
+    _reserved: Arc<Reserved>,
+}
+
+impl CompleteFile {
+    pub fn path(&self) -> Result<&Path> {
+        local_path(self.file.as_ref())
+    }
+}
+
 pub struct Spool {
     file: Arc<dyn SpillFile>,
+    reserved: Arc<Reserved>,
     output: Mutex<Output>,
     state: watch::Sender<State>,
 }
 
 impl Spool {
     /// The file counts as one that the query spills to disk.
-    pub fn new(partitions: usize, context: &TaskContext) -> Result<Self> {
+    pub fn new(partitions: usize, context: &TaskContext, space: &Arc<SpoolSpace>) -> Result<Self> {
         let disk = &context.runtime_env().disk_manager;
         let file = disk.create_tmp_file("storing the result of an Iceberg stage")?;
         let state = State {
@@ -65,6 +119,10 @@ impl Spool {
                 size: 0,
             }),
             file,
+            reserved: Arc::new(Reserved {
+                space: space.clone(),
+                bytes: AtomicU64::new(0),
+            }),
             state: watch::Sender::new(state),
         })
     }
@@ -74,7 +132,7 @@ impl Spool {
         self.output.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Returns false if the disk is full. The query can go on without it.
+    /// Returns false if there is no space left. The query can go on without it.
     fn write_file(&self, partition: usize, batch: &RecordBatch) -> Result<bool> {
         if self.output().writer.is_none() {
             return Ok(false);
@@ -85,6 +143,9 @@ impl Spool {
         let Some(mut writer) = output.writer.take() else {
             return Ok(false);
         };
+        if !self.reserved.grow(bytes.len() as u64) {
+            return Ok(false);
+        }
         if let Err(e) = writer.write_all(&bytes) {
             log::warn!("Can't store all of the result of an Iceberg stage: {}", e);
             return Ok(false);
@@ -127,8 +188,8 @@ impl Spool {
         });
     }
 
-    /// Completes the file. Returns it with its size, or `None` if it lacks some of the rows.
-    pub fn complete(&self) -> Result<Option<(Arc<dyn SpillFile>, u64)>> {
+    /// Completes the file. `None` if it lacks some of the rows.
+    pub fn complete(&self) -> Result<Option<CompleteFile>> {
         let index = {
             let state = self.state.borrow();
             let partitions = state.partitions.iter().map(|p| {
@@ -152,7 +213,11 @@ impl Spool {
         writer.flush()?;
         writer.finish()?;
         output.size += end.len() as u64;
-        Ok(Some((self.file.clone(), output.size)))
+        Ok(Some(CompleteFile {
+            file: self.file.clone(),
+            size: output.size,
+            _reserved: self.reserved.clone(),
+        }))
     }
 
     pub fn reader(self: &Arc<Self>, partition: usize) -> Result<SpoolReader> {
@@ -242,7 +307,7 @@ impl StageFile {
     }
 }
 
-pub fn local_path(file: &dyn SpillFile) -> Result<&Path> {
+fn local_path(file: &dyn SpillFile) -> Result<&Path> {
     file.path()
         .ok_or_else(|| DataFusionError::Internal("Spill files are not on a disk".to_string()))
 }
@@ -289,7 +354,31 @@ mod tests {
     fn spool(max_size: u64) -> Arc<Spool> {
         let runtime = RuntimeEnvBuilder::new().with_max_temp_directory_size(max_size);
         let context = TaskContext::default().with_runtime(runtime.build_arc().unwrap());
-        Arc::new(Spool::new(2, &context).unwrap())
+        Arc::new(Spool::new(2, &context, &SpoolSpace::new(u64::MAX)).unwrap())
+    }
+
+    #[tokio::test]
+    async fn spools_share_their_space() {
+        let space = SpoolSpace::new(20_000);
+        let new = || Spool::new(1, &TaskContext::default(), &space).unwrap();
+        let (first, second) = (new(), new());
+        first.write(0, batch(0)).await.unwrap();
+        let size = space.used.load(Ordering::Relaxed);
+        assert!(size > 0);
+        while first.write_file(0, &batch(0)).unwrap() {}
+        assert!(!second.write_file(0, &batch(0)).unwrap());
+        assert!(space.used.load(Ordering::Relaxed) <= space.limit);
+
+        drop((first, second));
+        assert_eq!(space.used.load(Ordering::Relaxed), 0);
+        let third = new();
+        third.write(0, batch(0)).await.unwrap();
+        // The file takes the space until it is stored elsewhere.
+        let file = third.complete().unwrap().unwrap();
+        drop(third);
+        assert_eq!(space.used.load(Ordering::Relaxed), size);
+        drop(file);
+        assert_eq!(space.used.load(Ordering::Relaxed), 0);
     }
 
     async fn read_all(mut reader: SpoolReader) -> Vec<RecordBatch> {
@@ -312,13 +401,13 @@ mod tests {
         spool.finish(1);
         assert_eq!(read_all(early).await, [2, 4, 6, 8].map(batch));
 
-        let (file, size) = spool.complete().unwrap().unwrap();
-        let path = local_path(file.as_ref()).unwrap();
+        let file = spool.complete().unwrap().unwrap();
+        let (path, size) = (file.path().unwrap(), file.size);
         assert_eq!(std::fs::metadata(path).unwrap().len(), size);
         let stage = StageFile::open(path).unwrap();
-        let mut file = File::open(path).unwrap();
+        let mut opened = File::open(path).unwrap();
         let read = stage.places(1).into_iter();
-        let read = read.map(|place| read_chunk(&mut file, place).unwrap());
+        let read = read.map(|place| read_chunk(&mut opened, place).unwrap());
         assert_eq!(read.collect::<Vec<_>>(), [1, 3, 5, 7, 9].map(batch));
 
         let broken = File::options().write(true).open(path).unwrap();

@@ -7,7 +7,7 @@ use super::tests::{
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
-use cubestore::config::{Config, ConfigObjImpl, CubeServices};
+use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
 use cubestore::sql::{QueryResult, SqlService};
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
@@ -281,10 +281,15 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
         update_router(&mut c);
         c
     });
+    // Nodes of a cluster have the same remote storage.
+    let store_provider = FileStoreProvider::Filesystem {
+        remote_dir: Some(router.remote_dir().clone()),
+    };
     let worker = Config::test(&format!("{}_1", name)).update_config(|mut c| {
         c.server_name = format!("localhost:{}", port + 1);
         c.worker_bind_address = Some(c.server_name.clone());
         c.metastore_remote_address = Some(meta.clone());
+        c.store_provider = store_provider;
         update_worker(&mut c);
         c
     });
@@ -564,24 +569,35 @@ async fn queries_run_without_kept_results_that_are_gone() {
         let service = client(&service);
         let lake = Lake::connect(&service).await;
         create_orders(&lake).await;
-        let expected = query(&service, CITIES).await;
-        keep_stages(&service, CITIES).await;
-        let mut deleted = 0;
-        for directory in ["-upstream", "-local-store", "_1-local-store"] {
-            let path = format!("iceberg_missing_stages{}/iceberg-stages", directory);
-            for file in std::fs::read_dir(path).into_iter().flatten() {
-                let file = file?.path();
-                if file.is_file() {
-                    std::fs::remove_file(file)?;
-                    deleted += 1;
+        // Each of its stages reads another one that is kept.
+        let nested = "SELECT c, count(*) FROM (SELECT a.city, count(*) c FROM (SELECT city, id FROM lake.db.orders GROUP BY city, id) a JOIN (SELECT city, max(id) m FROM lake.db.orders GROUP BY city) b ON a.city = b.city GROUP BY a.city) t GROUP BY c ORDER BY c";
+        let kept_files = || {
+            let directories = ["-upstream", "-local-store", "_1-local-store"].into_iter();
+            let paths = directories.map(|d| format!("iceberg_missing_stages{}/iceberg-stages", d));
+            let files = paths.flat_map(|path| std::fs::read_dir(path).into_iter().flatten());
+            let files = files.map(|file| file.unwrap().path());
+            files.filter(|file| file.is_file()).collect::<Vec<_>>()
+        };
+        for sql in [CITIES, nested] {
+            let expected = query(&service, sql).await;
+            for is_deleted in [true, false] {
+                keep_stages(&service, sql).await;
+                assert!(stage_tasks(&service, sql).await.1 > 0);
+                assert_eq!(query(&service, sql).await, expected);
+                let files = kept_files();
+                assert!(!files.is_empty());
+                for file in files {
+                    if is_deleted {
+                        std::fs::remove_file(file)?;
+                    } else {
+                        // The size and the index at the end stay as they were.
+                        let mut file = std::fs::File::options().write(true).open(file)?;
+                        std::io::Write::write_all(&mut file, &[0; 64])?;
+                    }
                 }
+                assert_eq!(query(&service, sql).await, expected);
             }
         }
-        assert!(deleted > 0);
-        assert_eq!(query(&service, CITIES).await, expected);
-        keep_stages(&service, CITIES).await;
-        assert!(stage_tasks(&service, CITIES).await.1 > 0);
-        assert_eq!(query(&service, CITIES).await, expected);
         Ok(())
     };
     let name = "iceberg_missing_stages";

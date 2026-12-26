@@ -1187,6 +1187,15 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     lake.create_source(service, "copy").await;
     let other = sql.replace("lake.db", "copy.db");
     assert_eq!(stage_tasks(service, &other).await.1, 0);
+    // Neither is it when the source gets other credentials, which may not read the same files.
+    let change_token = async |token: &str| {
+        let source = format!("CREATE SOURCE OR UPDATE copy AS 'iceberg' VALUES (type = 'rest', uri = '{}', token = '{}')", lake.url, token);
+        service.exec_query(&source).await.unwrap();
+    };
+    change_token("a").await;
+    keep_stages(service, &other).await;
+    change_token("b").await;
+    assert_eq!(stage_tasks(service, &other).await.1, 0);
     let other = sql.replace("id >= 5", "id >= 5 AND random() >= 0");
     for _ in 0..3 {
         assert_eq!(stage_tasks(service, &other).await, (0, 0));

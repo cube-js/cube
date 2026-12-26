@@ -28,14 +28,16 @@ struct Stage {
     inputs: Vec<usize>,
 }
 
-/// Makes stages of a distributed plan keep their results, or read those that are kept.
+/// Makes stages of a distributed plan keep their results, or read those that are kept if `reuse`.
 pub async fn materialize_stages(
     plan: Arc<dyn ExecutionPlan>,
     store: &Arc<StageStore>,
+    reuse: bool,
 ) -> Result<Arc<dyn ExecutionPlan>, CubeError> {
     let mut stages = Vec::new();
     find_stages(&plan, &mut stages)?;
-    let keys = stages.iter().filter_map(|stage| stage.tasks.clone());
+    let keys = stages.iter().filter(|_| reuse);
+    let keys = keys.filter_map(|stage| stage.tasks.clone());
     let kept = store.find(keys.flatten().collect()).await?;
     let mut tasks = choose_tasks(&stages, &kept);
     let plan = plan.transform_up(|plan| {

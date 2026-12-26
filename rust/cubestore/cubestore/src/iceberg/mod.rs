@@ -31,7 +31,7 @@ use crate::iceberg::distributed::{
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
-use crate::iceberg::stages::{is_missing_file, materialize_stages, StageStore};
+use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
@@ -391,13 +391,20 @@ impl IcebergServiceImpl {
         config: Arc<dyn ConfigObj>,
     ) -> Arc<Self> {
         let settings = config.iceberg_config();
+        // Without uploads, the metastore would name files that are nowhere.
+        let cache_size = if config.upload_to_remote() {
+            settings.stage_cache_size as u64
+        } else {
+            0
+        };
         Arc::new(Self {
             stages: StageStore::new(
                 meta_store.clone(),
                 remote_fs,
-                settings.stage_cache_size as u64,
+                cache_size,
                 settings.stage_cache_ttl,
                 settings.stage_cache_min_time,
+                SpoolSpace::new(settings.max_spill_size as u64 / 2),
             ),
             meta_store,
             config,
@@ -493,7 +500,8 @@ impl IcebergServiceImpl {
         for name in source_names(&statement)? {
             let settings = self.source_settings(&name).await?;
             let catalog = self.engine().await?.catalogs.get(&name, &settings).await?;
-            let key = format!("{} {:?}", name, settings).into_bytes();
+            // Only the hash goes on, because the settings have secrets.
+            let key = hash(&[name.as_bytes(), &serde_json::to_vec(&settings)?]).into_bytes();
             let catalog = QueryCatalog::new(name.clone(), key.into(), catalog);
             catalogs.register_catalog(name, Arc::new(catalog));
         }
@@ -551,6 +559,7 @@ impl IcebergServiceImpl {
     {
         let engine = self.engine().await?;
         let mut attempt = 1;
+        let mut reuse = true;
         loop {
             let planned = query.clone();
             let statistics = engine.statistics.clone();
@@ -563,7 +572,7 @@ impl IcebergServiceImpl {
                 .clone()
                 .filter(|_| plan.is::<DistributedExec>())
             {
-                let lookup = async move { materialize_stages(plan, &stages).await };
+                let lookup = async move { materialize_stages(plan, &stages, reuse).await };
                 plan = engine.runtime.spawn(lookup)?.await??;
             }
             let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
@@ -573,9 +582,7 @@ impl IcebergServiceImpl {
                 Err(error) => error,
             };
             let lost = match workers {
-                Some(_) if attempt < MAX_ATTEMPTS && is_missing_file(&error) => {
-                    Some(Lost::KeptResult)
-                }
+                Some(_) if reuse && is_missing_file(&error) => Some(Lost::KeptResult),
                 Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
                 _ => None,
             };
@@ -588,8 +595,13 @@ impl IcebergServiceImpl {
             );
             // Others can run while this one waits.
             drop(admitted);
-            tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
-            attempt += 1;
+            if lost == Lost::KeptResult {
+                // Others may be gone too.
+                reuse = false;
+            } else {
+                tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
+                attempt += 1;
+            }
             // Workers that all answer but lose each other would lose each other again.
             let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None

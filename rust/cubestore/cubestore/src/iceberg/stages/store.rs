@@ -1,5 +1,5 @@
 use crate::config::jittered;
-use crate::iceberg::stages::spool::{local_path, StageFile};
+use crate::iceberg::stages::spool::{CompleteFile, SpoolSpace, StageFile};
 use crate::iceberg::stages::StageTask;
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::metastore::{IdRow, MetaStore};
@@ -7,7 +7,7 @@ use crate::remotefs::RemoteFs;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
 use datafusion::error::{DataFusionError, Result};
-use datafusion::execution::SpillFile;
+use futures::StreamExt;
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::{Path, PathBuf};
@@ -21,6 +21,8 @@ const DIRECTORY: &str = "iceberg-stages";
 const EXTENSION: &str = ".arrow";
 /// One result may take this part of the cache.
 const FILES_IN_CACHE: u64 = 4;
+/// Files to look for at once.
+const CONCURRENT_CHECKS: usize = 16;
 /// Queries that found an entry have this long to open its file after the entry is gone.
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(600);
 /// Entries say when they were used with this precision, to not write for every query.
@@ -33,6 +35,8 @@ pub struct StageStore {
     max_size: u64,
     max_age: Duration,
     min_time: Duration,
+    /// For results on their way to the next stage, whether they are kept or not.
+    spool_space: Arc<SpoolSpace>,
     /// Threads of the services, which don't have to wait for queries.
     service_runtime: Handle,
 }
@@ -66,6 +70,18 @@ pub fn is_missing_file(error: &DataFusionError) -> bool {
     }
 }
 
+/// Makes the query run again without kept results.
+pub fn missing_file(reason: String) -> DataFusionError {
+    DataFusionError::External(Box::new(MissingFile(reason)))
+}
+
+async fn has_file(remote_fs: &dyn RemoteFs, stage: &IcebergStage) -> Result<bool, CubeError> {
+    let path = remote_path(stage.run_id());
+    let files = remote_fs.list_with_metadata(path.clone()).await?;
+    let mut files = files.iter().filter(|file| file.remote_path == path);
+    Ok(files.any(|file| file.file_size == stage.file_size()))
+}
+
 fn remote_path(run_id: &str) -> String {
     format!("{}/{}{}", DIRECTORY, run_id, EXTENSION)
 }
@@ -83,6 +99,7 @@ impl StageStore {
         max_size: u64,
         max_age: Duration,
         min_time: Duration,
+        spool_space: Arc<SpoolSpace>,
     ) -> Arc<Self> {
         Arc::new(Self {
             meta_store,
@@ -90,6 +107,7 @@ impl StageStore {
             max_size,
             max_age,
             min_time,
+            spool_space,
             service_runtime: Handle::current(),
         })
     }
@@ -97,6 +115,10 @@ impl StageStore {
     /// A size of 0 turns it off. Cleanup then removes everything that was kept before.
     pub fn is_on(&self) -> bool {
         self.max_size > 0
+    }
+
+    pub fn spool_space(&self) -> &Arc<SpoolSpace> {
+        &self.spool_space
     }
 
     /// Whether a task took long enough. Otherwise the next query is as fast without its result.
@@ -112,7 +134,7 @@ impl StageStore {
         self.service_runtime.spawn(work).await?
     }
 
-    /// Finds results by their keys and notes that they are used.
+    /// Finds results by their keys, if their files are there too, and notes that they are used.
     pub async fn find(
         &self,
         keys: Vec<String>,
@@ -120,9 +142,30 @@ impl StageStore {
         if keys.is_empty() {
             return Ok(HashMap::new());
         }
-        let meta_store = self.meta_store.clone();
+        let (remote_fs, meta_store) = (self.remote_fs.clone(), self.meta_store.clone());
         let find = async move {
             let found = meta_store.find_iceberg_stages(keys).await?;
+            let checks = found.into_iter().map(|stage| {
+                let remote_fs = remote_fs.clone();
+                async move {
+                    let exists = has_file(remote_fs.as_ref(), stage.get_row()).await;
+                    (stage, exists)
+                }
+            });
+            let checks = futures::stream::iter(checks).buffer_unordered(CONCURRENT_CHECKS);
+            let (mut found, mut missing) = (Vec::new(), Vec::new());
+            for (stage, exists) in checks.collect::<Vec<_>>().await {
+                match exists {
+                    Ok(true) => found.push(stage),
+                    Ok(false) => missing.push(stage.get_id()),
+                    // It may still be there for the next query.
+                    Err(e) => log::warn!("Can't look for the result of an Iceberg stage: {}", e),
+                }
+            }
+            if !missing.is_empty() {
+                log::warn!("Files of {} Iceberg stages are gone", missing.len());
+                meta_store.delete_iceberg_stages(missing).await?;
+            }
             let now = Utc::now();
             let used = found
                 .iter()
@@ -140,15 +183,15 @@ impl StageStore {
     }
 
     /// Keeps the result of a task. The query doesn't wait for it.
-    pub fn keep(self: &Arc<Self>, task: StageTask, file: Arc<dyn SpillFile>, size: u64) {
-        if size > self.max_size / FILES_IN_CACHE {
+    pub fn keep(self: &Arc<Self>, task: StageTask, file: CompleteFile) {
+        if file.size > self.max_size / FILES_IN_CACHE {
             return;
         }
         let this = self.clone();
         self.service_runtime.spawn(async move {
             // Deleted when `file` is dropped.
-            let uploaded = match local_path(file.as_ref()) {
-                Ok(path) => this.upload(task, path, size).await,
+            let uploaded = match file.path() {
+                Ok(path) => this.upload(task, path, file.size).await,
                 Err(e) => Err(e.into()),
             };
             if let Err(e) = uploaded {
@@ -182,29 +225,35 @@ impl StageStore {
         Ok(())
     }
 
-    /// Opens the local copy of a result. Forgets the result if that fails, so that the query can
-    /// run again without it.
+    /// Opens the local copy of a result.
     pub async fn open(&self, task: &StageTask) -> Result<(PathBuf, StageFile)> {
-        let (remote_fs, meta_store) = (self.remote_fs.clone(), self.meta_store.clone());
-        let task = task.clone();
+        let remote_fs = self.remote_fs.clone();
+        let (path, size) = (remote_path(&task.run_id), task.kept);
         let open = async move {
-            let download = remote_fs.download_file(remote_path(&task.run_id), task.kept);
-            let opened = download.await.and_then(|path| {
-                let file = StageFile::open(Path::new(&path))?;
-                Ok((path.into(), file))
-            });
-            if opened.is_err() {
-                let found = meta_store.find_iceberg_stages(vec![task.key]).await?;
-                let broken = found
-                    .iter()
-                    .filter(|s| *s.get_row().run_id() == task.run_id);
-                let broken = broken.map(|stage| stage.get_id()).collect();
-                meta_store.delete_iceberg_stages(broken).await?;
-            }
-            opened
+            let path = remote_fs.download_file(path, size).await?;
+            let file = StageFile::open(Path::new(&path))?;
+            Ok((path.into(), file))
         };
-        let opened = self.on_service(open).await;
-        opened.map_err(|e| DataFusionError::External(Box::new(MissingFile(e.message))))
+        match self.on_service(open).await {
+            Ok(opened) => Ok(opened),
+            Err(e) => Err(self.forget(task, e.message).await),
+        }
+    }
+
+    /// Forgets a result that can't be read. Returns the error that lets the query run again.
+    pub async fn forget(&self, task: &StageTask, reason: String) -> DataFusionError {
+        let meta_store = self.meta_store.clone();
+        let (key, run_id) = (task.key.clone(), task.run_id.clone());
+        let forget = async move {
+            let found = meta_store.find_iceberg_stages(vec![key]).await?;
+            let broken = found.iter().filter(|s| *s.get_row().run_id() == run_id);
+            let broken = broken.map(|stage| stage.get_id()).collect();
+            meta_store.delete_iceberg_stages(broken).await
+        };
+        if let Err(e) = self.on_service(forget).await {
+            log::warn!("Can't forget the result of an Iceberg stage: {}", e);
+        }
+        missing_file(reason)
     }
 
     /// Removes what is not needed anymore until it is cancelled. Only one node of a cluster,
@@ -330,10 +379,11 @@ mod tests {
     async fn results_are_kept_and_removed() {
         let test = async |services: CubeServices| {
             let remote_fs = services.injector.get_service_typed::<dyn RemoteFs>().await;
+            let space = SpoolSpace::new(u64::MAX);
             let store = |max_size| {
                 let (meta_store, remote_fs) = (services.meta_store.clone(), remote_fs.clone());
                 let (day, no_time) = (Duration::from_secs(86400), Duration::ZERO);
-                StageStore::new(meta_store, remote_fs, max_size, day, no_time)
+                StageStore::new(meta_store, remote_fs, max_size, day, no_time, space.clone())
             };
             assert!(!store(0).is_on());
             let kept = store(1 << 20);
@@ -346,9 +396,9 @@ mod tests {
             let key = || vec!["k".to_string()];
             assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
 
-            let spool = Spool::new(1, &TaskContext::default()).unwrap();
-            let (file, size) = spool.complete().unwrap().unwrap();
-            let path = local_path(file.as_ref()).unwrap();
+            let spool = Spool::new(1, &TaskContext::default(), &space).unwrap();
+            let file = spool.complete().unwrap().unwrap();
+            let (path, size) = (file.path().unwrap(), file.size);
             kept.upload(task.clone(), path, size).await?;
             let found = kept.find(key()).await?;
             assert_eq!(found["k"].file_size(), size);
@@ -375,6 +425,13 @@ mod tests {
             std::fs::write(local, "x").unwrap();
             assert!(is_missing_file(&kept.open(&task).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
+
+            // So is one whose file is gone from the remote storage.
+            kept.upload(task.clone(), path, size).await?;
+            assert_eq!(kept.find(key()).await?.len(), 1);
+            remote_fs.delete_file(remote_path("r")).await?;
+            assert!(kept.find(key()).await?.is_empty());
+            assert!(services.meta_store.iceberg_stages().await?.is_empty());
             Ok(())
         };
         Config::test("iceberg_stage_store").start_test(test).await;
