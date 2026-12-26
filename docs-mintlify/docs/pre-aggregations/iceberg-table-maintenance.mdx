@@ -35,16 +35,12 @@ ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => 
 
 It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
 files outside of the location of the table. `skipped_files_count` is the number of those that
-the table doesn't need anymore. The statement also removes branches and tags that are older
-than their own `max-ref-age-ms`, or than the table property `history.expire.max-ref-age-ms`. The
-files that only their latest snapshot used stay, because queries may still read them. To delete
-them, [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
-has passed again.
+the table doesn't need anymore.
 
 | Argument | Description |
 | --- | --- |
 | `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
-| `retain_last` | How many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+| `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
 default. If it fails or runs out of time, it can leave files of snapshots that it already
@@ -107,7 +103,8 @@ The built-in catalog puts the files of a new table in
 `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
 the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
 in these names. In Glue, the files are in `<table>-<random id>` in the location of the
-database, or in `<warehouse>/<namespace>.db` if it has none. A table created with `location` has its files in that location
+database, or in `<warehouse>/<namespace>.db` if it has none. A REST catalog chooses
+the directory itself. A table created with `location` has its files in that location
 instead, and a table added by its metadata file keeps them where they were.
 
 Several directories can start with the name of the same table, because a table
@@ -188,6 +185,13 @@ catalog, see [Limitations](#limitations).
   `expire_snapshots` looks for such files in the `metadata` directory, `remove_orphan_files` in
   the whole location of the table.
 - `remove_orphan_files` can't run on a table whose location is the root of a bucket.
+- `expire_snapshots` also removes a branch or tag if its latest snapshot is older than its own
+  `max-ref-age-ms`, whatever `retention_threshold` is. If it doesn't have this setting, the
+  table property `history.expire.max-ref-age-ms` applies. The main branch always stays. Files
+  that only the latest snapshot of a removed branch or tag used stay in storage, because
+  queries may still read them. To delete them,
+  [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
+  has passed again.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can fail every time, even
   if that setting is longer than `retention_threshold`. The setting counts the age of a snapshot

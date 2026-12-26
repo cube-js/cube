@@ -199,9 +199,8 @@ pub async fn earlier_versions(table: &Table) -> Vec<MetadataLog> {
 
 impl Maintenance {
     /// Adds what the metadata files of others among `candidates` need, and returns their number.
-    /// They can be of a table in the same place, of another catalog that has this one too, or of a
-    /// commit whose answer was lost. `earlier` has the versions before that of `table`: snapshots
-    /// of those were expired, but this may have stopped before their files were deleted.
+    /// Those in `earlier` don't count, or files that an expiry left when it stopped halfway would
+    /// stay for good.
     pub async fn add_files_of_others(
         &self,
         table: &Table,
@@ -252,7 +251,8 @@ impl Maintenance {
     }
 
     /// Adds the files of snapshots that were the latest of a branch or tag at `cutoff`, also if they
-    /// were expired since then. Queries that started later may still read them.
+    /// were expired since then. Queries that started later may still read them. Doesn't find those
+    /// that got a branch or tag after `cutoff` and lost it again.
     pub async fn add_files_at(
         &self,
         table: &Table,

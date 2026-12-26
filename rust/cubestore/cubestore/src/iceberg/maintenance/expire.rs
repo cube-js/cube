@@ -36,6 +36,9 @@ impl Maintenance {
         let earlier = earlier_versions(&before).await;
         self.add_files_of_others(&before, &earlier, candidates, &mut others)
             .await?;
+        // Another statement may have moved or removed a branch or tag just now.
+        self.add_files_at(&before, &earlier, cutoff, &mut others)
+            .await?;
         let older_than = replaced_before(before.metadata(), cutoff);
         check_branch_ages(before.metadata(), cutoff, options.retain_last)?;
 
