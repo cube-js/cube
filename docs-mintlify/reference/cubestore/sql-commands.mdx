@@ -179,7 +179,8 @@ GROUP BY orders__platform;
 ```
 
 Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
-`system` tables.
+`system` tables. For a query over Iceberg tables, it returns the same output as
+[`EXPLAIN ANALYZE`](#explain-analyze), without the trace.
 
 ### Reading a query plan
 

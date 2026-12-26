@@ -249,8 +249,9 @@ paths. While there is one, keep all directories that start with its name.
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files, 64 MiB
-by default. The router runs smaller queries itself, and all queries if only one worker is
-available. Workers read and write the files directly, so:
+by default. The router runs smaller queries itself, and all queries unless at least two
+workers are available. It also runs [queries that read metadata tables](#limitations).
+Workers read and write the files directly, so:
 
 - Give each worker the same access to storage as the router. Set the same values of
   [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts],
@@ -354,6 +355,9 @@ behind, and a later insert can write another file with the same number.
   the engine that manages the table. If you add the table to the built-in catalog, set
   the property first, because other engines can't change the table there. Cube Store
   sets it for the partitioned tables it creates.
+- A query that reads `$snapshots`, `$history` or `$manifests` runs on the router alone,
+  even if it also reads a large table. To let workers share the read of the large
+  table, query the metadata in a separate statement.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
 - Data files have to be in the Parquet format.
