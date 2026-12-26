@@ -34,17 +34,32 @@ offers an upgrade instead. Delete a deployment you no longer need, or upgrade to
 ### API instances {#number-of-api-instances}
 
 This is the largest maximum you can set for API instance
-[auto-scaling][ref-scalability-api] in a Cluster deployment. A
-Single-instance deployment runs one API instance. For more instances, use a [Multi-cluster
-deployment][ref-multi-cluster], available on Premium and above plans. On the
-Enterprise plan, you can also [contact us][cube-contact-us] for a higher
-maximum.
+[auto-scaling][ref-scalability-api] in a Cluster deployment, or in each cluster
+of a Multi-cluster deployment. A Single-instance deployment always runs one API
+instance. For more, [switch][ref-switch-type] it to a Cluster deployment. On the
+Free plan, upgrade to [another plan][ref-pricing] before you switch.
+
+If a Cluster deployment that serves several tenants needs more instances than
+the maximum, switch it to a [Multi-cluster deployment][ref-multi-cluster],
+available on Premium and above plans, and [route each tenant to one
+cluster][ref-route-tenants]. Without that routing, all requests go to one
+cluster. If a Multi-cluster deployment needs more instances, raise [**Number of
+clusters**](#clusters-per-multi-cluster-deployment).
+
+More clusters don't help a deployment that serves a single tenant. On the
+Enterprise plan, a Cluster or Multi-cluster deployment can go further, however
+many tenants it serves: [contact us][cube-contact-us] for a higher maximum, or
+choose the Large [deployment size][ref-scalability-size], which doubles the
+throughput of each API instance. On other plans, a deployment that serves a
+single tenant can't go past the maximum.
 
 ### Cube Store workers {#number-of-cube-store-workers}
 
 This is the highest number of [Cube Store workers][ref-scalability-cube-store]
-you can choose for a deployment. A Single-instance deployment always runs 2 workers.
-On the Free plan, upgrade to [another plan][ref-pricing] for more. On the
+you can choose for a deployment, or for each Cube Store router if [Multi-router
+Cube Store][ref-multi-router] is on. A Single-instance deployment always runs 2
+workers. For more, [switch][ref-switch-type] it to a Cluster deployment. On the
+Free plan, upgrade to [another plan][ref-pricing] before you switch. On the
 Enterprise plan, 32 workers are available in select regions: [contact
 us][cube-contact-us] for details.
 
@@ -73,30 +88,45 @@ it pauses.
 
 {/* TODO: screenshot — Status page of a Starter deployment with the usage limit reached notice */}
 
-To keep querying on the Free plan, upgrade to the Starter plan, which counts
-queries per deployment, or to the Premium plan, which has no daily limit. On
-the Starter plan, you can also [switch][ref-switch-type] a Single-instance deployment to
-a Cluster one, which allows more queries per day.
+To keep querying:
+
+- **Free plan:** upgrade to the Starter plan, which counts queries per
+  deployment, or to the Premium plan, which has no daily limit.
+- **Starter plan:** upgrade to the Premium plan. For a Single-instance
+  deployment, you can instead [switch][ref-switch-type] it to a Cluster
+  deployment, which allows more queries per day.
 
 ### Query History {#queries-processed-by-query-history-per-day}
 
 [Query History][ref-query-history] records up to a daily number of queries
-and keeps them for its retention period. On the Free plan, it records 1,000
-queries per day across the account and keeps them for 1 day. On paid plans,
-both depend on the deployment's [Query History tier][ref-query-history-tiers],
-and a Single-instance deployment always uses the X-Small tier.
+and keeps them for its retention period. As with [queries per
+day](#queries-per-day), only data queries count toward the limit. On the Free
+plan, it records 1,000 queries per day across the account and keeps them for 1
+day. On paid plans, both depend on the deployment's [Query History
+tier][ref-query-history-tiers], and a Single-instance deployment always uses the
+X-Small tier.
 
-When the daily limit is reached, queries keep running, but Query History stops
-recording them until the next day and shows a **Query History limit exceeded**
-banner. To record more queries or keep them longer:
+When the daily limit is reached, Query History stops recording queries until the
+next day and shows a **Query History limit exceeded** banner. Queries keep
+running unless they also reach the [queries per day](#queries-per-day) limit. On
+the Free plan, both limits are 1,000 queries, so the deployments pause too.
+
+On the Starter plan, a tier larger than X-Small keeps queries longer but doesn't
+record more of them: X-Small already records 50,000 queries per day, the most
+that a deployment can run on this plan. To record more, upgrade to the Premium
+plan first.
+
+To record more queries or keep them longer:
 
 - **Cluster or Multi-cluster deployment:** choose a larger **Query History Tier** in
   **Settings → Configuration**. You can choose up to Medium yourself; for Large and X-Large,
   [contact support][ref-support].
 - **Single-instance deployment on a paid plan:** [switch][ref-switch-type] it to a
   Cluster deployment, then choose a larger tier.
-- **Free plan:** upgrade to [another plan][ref-pricing], which allows Cluster
-  deployments.
+- **Free plan:** upgrade to [another plan][ref-pricing]. This raises the daily
+  limit to that of the X-Small tier. To keep queries longer than 1 day, also
+  [switch][ref-switch-type] the deployment to Cluster and choose a larger tier.
+  On Premium and above plans, a larger tier also records more queries.
 
 {/* TODO: screenshot — Settings → Configuration with the Query History Tier picker */}
 
@@ -111,8 +141,9 @@ split the range into shorter ones, or narrow the export down with
 ### Monitoring Integrations {#data-exported-via-monitoring-integrations}
 
 Each [Monitoring Integrations tier][ref-monitoring-integrations-tiers] allows a
-deployment to export up to a set volume of logs and metrics per month. You can
-check the volume on the [**Usage** card][ref-monitoring-integrations-usage].
+Cluster or Multi-cluster deployment to export up to a set volume of logs and
+metrics per month. You can check the volume on the [**Usage**
+card][ref-monitoring-integrations-usage].
 If a deployment needs more, choose a larger tier or [contact
 support][ref-support].
 
@@ -128,16 +159,17 @@ The [REST (JSON) API][ref-rest-api] and [GraphQL API][ref-gql-api] accept
 about 100 requests per second per deployment, with short bursts above that. A
 Multi-cluster deployment gets this quota once for each cluster. Over the quota,
 the APIs return `429 Too Many Requests`. To raise it, [contact
-support][ref-support].
+support][ref-support], available on Starter and above plans.
 
 ### Cube Store data processing
 
 Cube Store limits how much data a deployment can process, separately for each
-kind of work: queries, pre-aggregation builds, cache, and queue. Every workload
-in the deployment shares each quota. That includes every cluster of a
-Multi-cluster deployment, even though the error suggests adding clusters. When
-a deployment uses one up, requests wait for capacity and then fail with an
-error like this:
+kind of work: queries, pre-aggregation builds, cache, and queue. The quotas for
+queries and builds apply to each Cube Store worker, and the quotas for cache and
+queue to the whole deployment. Every workload in the deployment shares them.
+That includes every cluster of a Multi-cluster deployment, even though the error
+suggests adding clusters. When a quota runs out, requests wait for capacity and
+then fail with an error like this:
 
 ```text
 This deployment has exhausted its Cube Store queue data processing quota, after
@@ -149,14 +181,21 @@ The error names the quota that ran out: `select` for queries, `job` for
 pre-aggregation builds, `cache` or `queue`. To get more headroom:
 
 - For `select` and `job`, upgrade to a larger [Cube Store Worker
-  size][ref-cube-store-worker-tiers]. A larger size doesn't raise the `cache`
-  and `queue` quotas.
-- For any of the four, turn on [Multi-router Cube Store][ref-multi-router]
-  and give each request a router id. Each router id, up to **Number of
-  clusters**, gets its own quotas. Multi-router Cube Store needs a
-  [Multi-cluster deployment][ref-multi-cluster], available on Premium and
-  above plans. On another deployment type, [switch][ref-switch-type]
-  to Multi-cluster first, and upgrade your [plan][ref-pricing] if you need to.
+  size][ref-cube-store-worker-tiers] or add [Cube Store
+  workers][ref-scalability-cube-store]. More workers help when the data is
+  spread across them. A Single-instance deployment has neither setting:
+  [switch][ref-switch-type] it to a Cluster deployment first. On the Free plan,
+  upgrade to [another plan][ref-pricing] before you switch.
+- For any of the four, if the deployment serves several tenants, turn on
+  [Multi-router Cube Store][ref-multi-router] and map the tenants to several
+  router ids. Each router id, up to **Number of clusters**, gets its own
+  quotas. Multi-router Cube Store needs a [Multi-cluster
+  deployment][ref-multi-cluster], available on Premium and above plans, so
+  [switch][ref-switch-type] to that type first if you use another one.
+- For `cache` and `queue`, no setting raises the quota of a deployment that
+  serves a single tenant. If it keeps running out, [contact
+  support][ref-support], available on Starter and above plans, to find out what
+  uses it up.
 
 ### Cube Store requests
 
@@ -169,24 +208,35 @@ You exceeded your Cube Store cluster queries rate limit. Please consider using m
 You exceeded your Cube Store cluster cache & queue rate limit. Please consider using multi-cluster deployment.
 ```
 
-As with [data processing](#cube-store-data-processing), all clusters of a
-[Multi-cluster deployment][ref-multi-cluster] share these quotas, and
-[Multi-router Cube Store][ref-multi-router] gives each router id its own.
+All clusters of a [Multi-cluster deployment][ref-multi-cluster] share these
+quotas, so switching to Multi-cluster alone doesn't raise them, and neither do
+more or larger Cube Store workers. If the deployment serves several tenants, use
+Multi-router Cube Store, as described in [Cube Store data
+processing](#cube-store-data-processing): it gives each router id its own quotas.
+Otherwise, [contact support][ref-support], available on Starter and above plans,
+to raise them.
 
 ## Pre-aggregation storage per Cube Store worker {#pre-aggregation-storage}
 
-Cube Store caps how much pre-aggregation data each worker stores. The cap is
+Each Cube Store worker stores up to 150 GB of pre-aggregation data. The cap is
 on the total size of all partitions assigned to one worker, across every
 pre-aggregation in the deployment, not on the size of one partition or one
-table. When a newer build replaces a pre-aggregation, its old version still
-counts until Cube drops it. When a build would write to a worker that's over
-its cap, the build fails with an error that shows the cap:
+table. If [Multi-router Cube Store][ref-multi-router] is on, each router counts
+only its own pre-aggregations. When a newer build replaces a pre-aggregation, its
+old version still counts until Cube drops it. When a build would write to a
+worker that's over its cap, the build fails with an error that shows the cap:
 
 ```text
 Exceeded available storage space on worker <worker>: <used> GB out of <limit> GB
 allowed. Please consider changing pre-aggregations build range, reducing index
 count or pre-aggregations granularity.
 ```
+
+If the deployment is Single-instance, [switch][ref-switch-type] it to a Cluster
+deployment first. On the Free plan, upgrade to [another plan][ref-pricing] before
+you switch. A Single-instance deployment has no setting to add workers. It also
+has no [refresh worker][ref-refresh-worker], so it can keep unused tables for a
+month or longer.
 
 To store less on each worker:
 
@@ -196,14 +246,16 @@ To store less on each worker:
   another copy of the data.
 - Use a coarser [`granularity`][ref-granularity], so that the pre-aggregation
   stores fewer rows.
-- Remove pre-aggregations that you no longer need from the data model. The
-  refresh worker drops their tables once it hasn't touched them for a day.
+- Remove pre-aggregations that you no longer need from the data model.
 - Add [Cube Store workers][ref-scalability-cube-store], so that partitions are
-  spread over more workers. A Single-instance deployment always runs 2 workers: on a
-  paid plan, [switch][ref-switch-type] it to a Cluster deployment first; on
-  the Free plan, upgrade to [another plan][ref-pricing].
+  spread over more workers.
+- If the deployment serves several tenants and already runs the maximum number
+  of workers, turn on [Multi-router Cube Store][ref-multi-router], available for
+  Multi-cluster deployments on Premium and above plans, and map the tenants to
+  several router ids.
 
-The space comes free a few minutes after Cube drops the old versions.
+Cube drops the tables that a change leaves unused once the refresh worker hasn't
+touched them for a day. The space comes free a few minutes later.
 [Storage limits][ref-cubestore-storage-limits] explains the check in more
 detail.
 
@@ -215,9 +267,13 @@ worker), consider to increase workers count
 ```
 
 This limit is on the files that one build imports, and it grows with the
-number of workers. Add Cube Store workers, or make each partition smaller: use
-a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
-[`granularity`][ref-granularity].
+number of workers. To fix the error, do one of the following:
+
+- Add [Cube Store workers][ref-scalability-cube-store]. On a Single-instance
+  deployment, [switch its type](#number-of-cube-store-workers) first.
+- Make each partition smaller: set a
+  [`partition_granularity`][ref-partition-granularity], or a shorter one if it's
+  already set, or use a coarser [`granularity`][ref-granularity].
 
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-gql-api]: /reference/core-data-apis/graphql-api
@@ -229,8 +285,10 @@ a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
 [ref-shared]: /admin/deployment/deployment-types#shared
 [ref-dedicated]: /admin/deployment/deployment-types#dedicated
 [ref-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
+[ref-route-tenants]: /admin/deployment/deployment-types#route-each-tenant-to-one-cluster
 [ref-multi-router]: /admin/deployment/deployment-types#multi-router-cube-store
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
+[ref-scalability-size]: /admin/deployment/scalability#raise-throughput-with-a-higher-tier
 [ref-scalability-cube-store]: /admin/deployment/scalability#sizing-cube-store-workers
 [cube-contact-us]: https://cube.dev/contact
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
@@ -241,6 +299,7 @@ a shorter [`partition_granularity`][ref-partition-granularity] or a coarser
 [ref-audit-log-export]: /api-reference/audit-log/export-the-audit-log
 [ref-cube-store-worker-tiers]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-refresh-worker]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-indexes]: /reference/data-modeling/pre-aggregations#indexes
 [ref-granularity]: /reference/data-modeling/pre-aggregations#granularity
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
