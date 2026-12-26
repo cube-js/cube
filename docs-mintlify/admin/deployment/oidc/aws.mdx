@@ -266,10 +266,10 @@ the deployment's role.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or in **Settings → Data sources**, choose **AWS
-    Athena**, select **IAM role authentication**, and enter the role in **IAM
-    role ARN**. Also fill in **AWS Region** and **AWS Athena Workgroup**, and
-    **S3 Bucket for Query Output** unless your workgroup sets a query result
-    location.
+    Athena**, select **IAM role authentication**, and enter the deployment's
+    role in **IAM role ARN**. Also fill in **AWS Region** and **AWS Athena
+    Workgroup**, and **S3 Bucket for Query Output** unless your workgroup sets a
+    query result location.
 
     <Frame>
       <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/athena-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Athena form: access key or IAM role authentication, AWS Region, S3 output bucket and workgroup" />
@@ -390,8 +390,8 @@ script][ref-create-from-script]. Use that deployment's ID in the trust policy.
         In the deployment wizard or in **Settings → Data sources**, choose
         **AWS Redshift**, and fill in **Hostname**, **Port** and **Database**.
         Then select **OIDC workload identity federation**, enter the **Cluster
-        identifier**, the **AWS region**, and the role in **IAM role ARN**, and
-        check **SSL**.
+        identifier**, the **AWS region**, and the deployment's role in **IAM
+        role ARN**, and check **SSL**.
 
         <Frame>
           <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/redshift-connection-light.png" alt="Set up a database connection step of the deployment wizard with the AWS Redshift form: hostname, port, database, username/password or OIDC authentication, and SSL" />
@@ -428,7 +428,10 @@ script][ref-create-from-script]. Use that deployment's ID in the trust policy.
         CUBEJS_DB_REDSHIFT_WORKGROUP_NAME=my-workgroup
         ```
 
-        To set them from a script:
+        If you created a second role in the previous step, also set
+        `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` to its ARN.
+
+        To set the variables from a script:
 
         <Tabs>
           <Tab title="CLI">
@@ -915,7 +918,7 @@ To see which deployment assumed which role, use the
 | Error | Cause and fix |
 | --- | --- |
 | `Not authorized to perform sts:AssumeRoleWithWebIdentity` | The trust policy doesn't admit the token. Compare its `sub` condition with the token's `sub`, which the [audit trail][ref-audit-trail] shows, and remove any `sts:ExternalId` condition. |
-| `not authorized to perform: redshift-serverless:GetCredentials` or `redshift:GetClusterCredentialsWithIAM` | The role's [policy](#redshift) doesn't allow the workgroup or cluster. For a workgroup, the ARN ends with its ID, not its name. For a cluster, the ARN has the cluster identifier and the database name. |
+| `not authorized to perform: redshift-serverless:GetCredentials` or `redshift:GetClusterCredentialsWithIAM` | The role that the error names isn't allowed to get credentials for the workgroup or cluster. If it's the deployment's role and your [policy](#redshift) is on a second role, set `CUBEJS_DB_REDSHIFT_ASSUME_ROLE_ARN` to the second role's ARN. Otherwise, check the ARN in the policy. For a workgroup, it ends with the workgroup's ID, not its name. For a cluster, it has the cluster identifier and the database name. |
 | `permission denied` from Redshift | The database user can't read a table or schema, or can't create the pre-aggregations schema. [Grant it access](#redshift). |
 | `ResourceRequest timed out` from Redshift | Cube can't open new connections, for example because the role lost access after Cube had connected. Find the cause in the [deployment's logs][ref-deployment-logs] under `Database Pool Error`. |
 | `Incorrect token audience` | The OIDC provider in AWS doesn't list `sts.amazonaws.com` as an audience. Add it, as shown below the table. |
