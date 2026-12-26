@@ -437,8 +437,8 @@ pub struct PreSerializedPlan {
     max_query_plan_depth: usize,
 }
 
-/// Bump it when nodes of the previous version can't run the new plans, or run them with other
-/// results: after an upgrade of DataFusion, or with a field they must not ignore.
+/// Bump it when nodes of this version and the previous one can't run each other's plans, or run
+/// them with other results: after an upgrade of DataFusion, or with a field they must not ignore.
 pub const SERIALIZED_PLAN_VERSION: u32 = 1;
 
 /// Version of plans from before [SERIALIZED_PLAN_VERSION] was sent.

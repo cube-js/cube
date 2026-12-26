@@ -26,7 +26,7 @@ Flag a `tokio::fs::File` that is written with `write_all` and then dropped, uplo
 
 ### A query plan changes and its version doesn't
 
-Flag a DataFusion upgrade, or a change to what Cube Store nodes send in `SerializedPlan` or plan extension nodes, that older nodes fail on or ignore with other results, when `SERIALIZED_PLAN_VERSION` isn't bumped. Mixed clusters then run the wrong plans.
+Flag a DataFusion upgrade, or a change to how nodes write or read `SerializedPlan`, `WorkerPlanningParams` or plan extension nodes, after which old and new nodes fail on each other's plans or return other rows, when `SERIALIZED_PLAN_VERSION` isn't bumped.
 
 ## performance
 
