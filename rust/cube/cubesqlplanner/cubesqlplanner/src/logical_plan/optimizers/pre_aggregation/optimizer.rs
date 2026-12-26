@@ -94,6 +94,8 @@ pub struct PreAggregationOptimizer {
     /// Resolved primary-key names per cube. Every candidate pre-aggregation asks
     /// for the same cubes, and resolving them crosses the JS bridge.
     primary_keys_cache: RefCell<HashMap<CubeId, Vec<MemberId>>>,
+    /// The pre-aggregation was asked for by id: the query is its own refresh query.
+    requested_by_id: bool,
 }
 
 impl PreAggregationOptimizer {
@@ -109,6 +111,7 @@ impl PreAggregationOptimizer {
             usages: Vec::new(),
             usage_counter: 0,
             primary_keys_cache: RefCell::new(HashMap::new()),
+            requested_by_id: false,
         }
     }
 
@@ -121,6 +124,7 @@ impl PreAggregationOptimizer {
         let cube_names = collect_cube_names_from_node(&plan)?;
         let mut compiler = PreAggregationsCompiler::try_new(self.query_tools.clone(), &cube_names)?;
 
+        self.requested_by_id = pre_aggregation_id.is_some();
         let compiled_pre_aggregations = if let Some(id) = pre_aggregation_id {
             compiler.compile_requested_pre_aggregation(id, disable_external_pre_aggregations)?
         } else {
@@ -950,9 +954,17 @@ impl PreAggregationOptimizer {
             }
         }
 
-        // No single join (a view measure over unrelated facts): served per leg.
-        let Ok(query_groups) = self.query_join_groups(schema, filters, &all_measures)? else {
-            return Ok(None);
+        // A refresh query lists the rollup's own members, but not in the order they
+        // are declared in. Where cubes join each other both ways the order picks the
+        // join root, so its own join could differ from the rollup's.
+        let query_groups = if self.requested_by_id && match_state == MatchState::Full {
+            pre_aggregation.multi_fact_join_groups.clone()
+        } else {
+            // No single join (a view measure over unrelated facts): served per leg.
+            let Ok(query_groups) = self.query_join_groups(schema, filters, &all_measures)? else {
+                return Ok(None);
+            };
+            query_groups
         };
 
         // A measure sitting under a row-multiplying join can't be rolled

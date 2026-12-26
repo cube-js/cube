@@ -1,0 +1,50 @@
+//! The refresh worker asks for a rollup by id, listing its members sorted by
+//! name. Where cubes join each other both ways the order picks the join root,
+//! and a rollup has to match its own refresh query whichever root that gives.
+
+use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::test_fixtures::test_utils::TestContext;
+use cubenativeutils::CubeError;
+use indoc::indoc;
+
+// `accounts` goes first, so on its own the query is rooted there.
+const SORTED_MEMBERS: &str = indoc! {"
+    measures:
+      - payments.amount
+    dimensions:
+      - accounts.name
+      - payments.created_at
+      - payments.service
+    time_dimensions:
+      - dimension: payments.created_at
+        granularity: day
+"};
+
+fn used_names(query: &str) -> Result<Vec<String>, CubeError> {
+    let ctx = TestContext::new(MockSchema::from_yaml_file(
+        "common/bidirectional_join_rollup.yaml",
+    ))?;
+    let (_, pre_aggrs) = ctx.build_sql_with_used_pre_aggregations(query)?;
+    Ok(pre_aggrs
+        .iter()
+        .map(|pa| format!("{}.{}", pa.cube_name(), pa.name()))
+        .collect())
+}
+
+#[test]
+fn test_rollup_matches_its_own_refresh_query() -> Result<(), CubeError> {
+    let query = format!("{SORTED_MEMBERS}pre_aggregation_id: payments.by_day\n");
+
+    assert_eq!(used_names(&query)?, vec!["payments.by_day"]);
+
+    Ok(())
+}
+
+// Not asked for by id, the same members are a query of their own: it keeps the
+// accounts without payments, which the rollup doesn't store.
+#[test]
+fn test_query_over_other_join_root_does_not_match() -> Result<(), CubeError> {
+    assert!(used_names(SORTED_MEMBERS)?.is_empty());
+
+    Ok(())
+}
