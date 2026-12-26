@@ -309,10 +309,13 @@ periods. So the rollup's granularity must divide each of these evenly:
   boundaries.
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
-only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
-references another measure, such as `sql: "{revenue}"`, is also served by a
-rollup that stores `revenue`. For example, this rollup stores a month-to-date
-measure at `day`:
+only by a rollup that lists that measure in `measures`. If its type is
+`count_distinct` or `avg`, no rollup serves it in a query that sets a
+granularity, because Cube has to compute each window from the raw rows. A
+[multi-stage][ref-multi-stage] rolling-window measure of any type that
+references another measure, such as `sql: "{revenue}"`, can also use a rollup
+that stores `revenue`. For example, this rollup stores a month-to-date measure
+at `day`:
 
 <CodeGroup>
 
@@ -565,8 +568,8 @@ shows this in its toolbar.
   `offset: start` (see [Limitations](#limitations)).
 - **Non-additive measures.** `count_distinct` and `avg` need the query to group
   by every dimension of the rollup. [This recipe][ref-non-additive-recipe]
-  shows how to make them additive. When such a measure has a `rolling_window`
-  and the query sets a granularity, no rollup serves it.
+  shows how to make them additive. With a `rolling_window`, [other
+  rules](#matching-rolling-window-measures) apply.
 - **A `week` rollup for monthly queries.** Weeks don't divide months. Store the
   rollup at `day`.
 - **A date range in a filter misses the rollup.** See [Matching time
@@ -583,8 +586,11 @@ shows this in its toolbar.
 - **A masked member.** When an [access policy][ref-access-policies] masks a
   member, the rollup must also store the members that the `mask` references and
   the ones in the row filter that decides where the mask applies. No rollup
-  serves a `mask` that reads a column, such as `{CUBE}.secret_code`, or a stored
-  member computed from a masked one.
+  serves a `mask` that reads a column, such as `{CUBE}.secret_code`, or an
+  unmasked measure whose `sql` or `filters` reference a masked dimension, such as
+  a `sum` of `LENGTH({full_name})`. For a dimension, segment or calculated
+  measure computed from a masked member, such as `UPPER({full_name})`, use a
+  rollup that stores the masked member itself, not members computed from it.
 
 ## Limitations
 
