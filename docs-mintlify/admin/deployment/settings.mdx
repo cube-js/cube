@@ -88,11 +88,12 @@ Configuration flags turn deployment features on and off and set the size of its
 resources. Go to **Settings → Configuration**, change them in the
 **Configuration flags** section, and click **Apply**. Which flags you see depends
 on the deployment type and your plan, and for some flags on your account and
-region.
+region. Applying a change restarts the deployment and closes its open SQL API
+connections, so tools have to reconnect.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76fa5fe4-daa2-42aa-bb2d-9765eba98f12/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d4aa8e0-9045-4f33-844c-1166ef22a3a7/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
 </Frame>
 
 On every deployment type:
@@ -116,7 +117,11 @@ On every deployment type:
   and SQL that the agent, its [automation runs][ref-automation-tools] or an
   [MCP client][ref-mcp-editing] run on the data source.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
-  [security context][ref-cloud-auth].
+  [security context][ref-cloud-auth]. On by default for new deployments. [Personal
+  Core Data API tokens][ref-personal-token] need this flag.
+- **Accept personal Core Data API tokens** (`acceptPersonalTokens`): on by default. Turn it
+  off to refuse these tokens, for example on a deployment that serves only your
+  applications. See [refusing personal tokens][ref-refuse-personal-tokens].
 - **Redact personal information in exported chats** (`redactChatHistory`) and
   **Redaction model** (`chatHistoryRedactionModel`): keep personal information
   out of exported chats, Chat History API responses and [automation run
@@ -362,9 +367,11 @@ the variable and use the flag.
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-model-configuration]: /docs/data-modeling/configuration
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-pricing-cube-store]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-pricing-query-history]: /admin/account-billing/pricing#query-history-tiers
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
