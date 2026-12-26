@@ -142,9 +142,32 @@ You can connect any service that exposes a remote MCP endpoint over HTTPS.
 With an API key, Basic Auth or a custom header, Cube connects right away with the
 credential you entered. With OAuth 2.0 or no authentication, select **Connect** in the
 dialog that follows. Either way, Cube discovers the server's tools and allows all of
-them. If the connection fails, you see the server's error and can select **Retry**.
+them.
 
-{/* TODO: screenshot — dialog shown after Add connector for an OAuth 2.0 connector, with the Connect button, and its error state with Retry */}
+{/* TODO: screenshot — dialog shown after Add connector for an OAuth 2.0 connector, with the Connect button */}
+
+### If the connection fails {#connection-failed}
+
+When Cube can't connect, the dialog says why. For a server that rejects the connection,
+you see the HTTP status code it returned and the reason it gave, if any. Select **Retry** to
+try again. If you close the dialog, you can connect later from the connector's row on the
+**MCP connectors** page (see [Manage connectors](#manage-connectors)).
+
+To ask the [Cube support team](/admin/account-billing/support) for help, expand
+**Server response** and copy the server's full answer into your request.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/a9f57961-524b-440e-8fc7-935c79f45ff6/-/format/auto/-/quality/smart/mcp-connector-connection-failed-light.png"
+    alt="Connection failed dialog with the server's status code and reason, the Server response section expanded with a copy button, and the Retry button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/47c6a587-fdc5-47a8-b84e-8ea0aee61553/-/format/auto/-/quality/smart/mcp-connector-connection-failed-dark.png"
+    alt="Connection failed dialog with the server's status code and reason, the Server response section expanded with a copy button, and the Retry button"
+  />
+</Frame>
 
 ### Authentication methods {#authentication}
 
@@ -301,11 +324,12 @@ which opens the connector's page. Selecting a row does the same: it opens a conn
 connector's page and connects one that isn't connected. You can also reconnect a
 directory connector from its card in the directory.
 
-## How the agent uses connector tools
+## Connector tools in MCP client chats {#how-the-agent-uses-connector-tools}
 
 When an MCP client asks the agent a question through the MCP server's
 [`chat`](/docs/integrations/mcp-server/tools#deployments-and-chat) tool, the agent calls only the
-connector tools that their server marks as read-only and not destructive.
+connector tools that their server marks as read-only and not destructive. So, in these
+chats, the agent can't use a tool that changes data, such as one that files an issue.
 
 ## Permissions
 
