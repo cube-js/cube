@@ -304,7 +304,9 @@ owner doesn't have to be an admin, so a leaked key can do less than an admin's.
    settings][ref-sso-advanced] of the SAML section. A higher built-in role covers
    the lower ones, but a custom role with similar permissions may not cover a
    built-in one. If content is shared with those groups, share it with the owner
-   too.
+   too. If [choosing a role at sign-in][ref-sso-role-selection] is on, pick an
+   owner who has never signed in through SAML. Otherwise, only the role they last
+   used counts.
 3. In **Admin → Settings**, turn on [**Allow all users to create API
    keys**][ref-personal-api-keys]. The key works only while this is on.
 4. Have the owner [create the key][ref-create-api-key] in Cube, with
@@ -331,11 +333,12 @@ change, usually with `403 Forbidden`, and the error message names the reason.
   the missing access.
 - **Admins and the key's owner:** the key can't update, deactivate or delete
   them. When an admin leaves, deactivate them on **Admin → Users**.
-- **Groups with admins or the key's owner:** the key can't add them to a group or
-  remove them from one. If a request adds one of them, Cube refuses all of it, so
-  the other people aren't added either. Leave them out of the groups you sync, or
-  add them to those groups in Cube first: Cube keeps them there when a sync
-  replaces the group's member list.
+- **Group membership of admins and the key's owner:** the key can't add an admin
+  or the owner to a group, or remove them from one. If a request names one of them
+  to add or remove, Cube refuses all of it, so nobody else is added or removed
+  either. Leave admins and the owner out of the groups you sync, or add them to
+  those groups in Cube first: Cube keeps them there when a sync replaces the
+  group's member list.
 - **Changing groups:** the key can't change a group that grants Admin, delete a
   group that includes an admin or the owner, or rename a group that includes the
   owner.
@@ -344,10 +347,6 @@ change, usually with `403 Forbidden`, and the error message names the reason.
   username. Content shared with a user counts as access too.
 - **Emails and usernames:** the key can't give a user an email or username that
   someone else signs in with.
-
-With [choosing a role at sign-in][ref-sso-role-selection] on, the key has only the
-access of the role that its owner last used. Use an owner who has never signed in
-through SAML, because all of their roles count.
 
 ### Deployment permissions
 
