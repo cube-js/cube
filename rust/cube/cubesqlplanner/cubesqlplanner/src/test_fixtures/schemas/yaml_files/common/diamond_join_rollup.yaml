@@ -1,0 +1,68 @@
+# `regions` is reached from `sales` through `stores` and through `buyers`. The rollup lists
+# the `stores` path first, while by name the `buyers` one goes first.
+cubes:
+    - name: sales
+      sql: "SELECT * FROM sales"
+      joins:
+          - name: stores
+            relationship: many_to_one
+            sql: "{CUBE}.stores_id = {stores.id}"
+          - name: buyers
+            relationship: many_to_one
+            sql: "{CUBE}.buyers_id = {buyers.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+      measures:
+          - name: amount
+            type: sum
+            sql: amount
+      pre_aggregations:
+          - name: by_region
+            type: rollup
+            external: false
+            measures:
+                - amount
+            dimensions:
+                - sales.stores.regions.name
+                - sales.buyers.regions.code
+
+    - name: stores
+      sql: "SELECT * FROM stores"
+      joins:
+          - name: regions
+            relationship: many_to_one
+            sql: "{CUBE}.regions_id = {regions.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+
+    - name: buyers
+      sql: "SELECT * FROM buyers"
+      joins:
+          - name: regions
+            relationship: many_to_one
+            sql: "{CUBE}.regions_id = {regions.id}"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+
+    - name: regions
+      sql: "SELECT * FROM regions"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: name
+            type: string
+            sql: name
+          - name: code
+            type: string
+            sql: code
