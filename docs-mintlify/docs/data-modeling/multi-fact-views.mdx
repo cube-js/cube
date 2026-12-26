@@ -30,8 +30,11 @@ joins the aggregated results on the common dimensions.
 ## Prerequisites
 
 Multi-fact queries need Tesseract, the default SQL planner in Cube v1.7.0 and
-later. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`,
-they fail.
+later. So does any query that uses a [shared view
+dimension](#one-fact-in-several-roles). With
+[`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, these
+queries fail, with one exception for default filters (see
+[Limitations](#limitations)).
 
 [Count one fact in several roles](#one-fact-in-several-roles) and [Combine
 facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
@@ -937,9 +940,9 @@ Multi-fact queries have these limitations:
 
 - A `multi_stage` view measure fails in any query that uses a shared view
   dimension. If the measure doesn't need `multi_stage`, remove it. If it needs
-  `multi_stage` for `time_shift`, `group_by`, `reduce_by` or `rank` and reads
-  the measures of one `cubes` entry, define it on that entry's cube and add it
-  to the entry's `includes`.
+  `multi_stage`, for example for `time_shift`, `grain` or the `rank` type, and
+  reads the measures of one `cubes` entry, define it on that entry's cube and
+  add it to the entry's `includes`.
 - An [ungrouped query][ref-ungrouped-query] that uses a shared view dimension
   fails when its measures come from `cubes` entries with different
   `dimension_remap` values for it, such as `orders.dates.date` and

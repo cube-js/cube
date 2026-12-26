@@ -213,9 +213,11 @@ To get the measures of several views in one result, join the views on a common
 dimension and group by it. This is useful when each fact already has its own
 view. Cube doesn't join the rows: it merges the views into one [multi-fact
 query][ref-multi-fact-views], which aggregates each view in its own subquery
-and joins the results on the key, so no measure is inflated. To keep only the
-keys of one view, or to filter one view only, use [per-view
-CTEs](#multi-fact-queries-across-views) instead.
+and joins the results on the key, so no measure is inflated.
+
+The `JOIN` type doesn't limit the result to the keys of one view (see
+[Limitations](#limitations)). To keep only the keys of one view, or to filter
+one view only, use [per-view CTEs](#multi-fact-queries-across-views) instead.
 
 Cube merges the views when:
 
@@ -354,8 +356,7 @@ Each CTE is a [regular query][ref-queries-regular] against one view, so every
 measure is aggregated before the join and nothing fans out.
 
 - Put filters inside the CTE they apply to, as `WHERE status = 'completed'`
-  above. There they are part of that view's query. A `WHERE` on the outer
-  query is applied after the join.
+  above. A `WHERE` on the outer query is applied after the join.
 - The `JOIN` type works as in SQL: `FULL JOIN` keeps every city from both
   views, `LEFT JOIN` keeps the cities of the left view, `INNER JOIN` keeps the
   cities present in both. With a `FULL JOIN`, select the key with `COALESCE`, as
@@ -401,8 +402,9 @@ member the query uses. The causes, each with its fix:
 - **A `GROUP BY` that isn't the truncated join key,** such as a join by month
   in a query that groups by day. Truncate both sides of the join to the
   granularity you group by, and group by exactly the join key.
-- **Another condition in the `ON` clause of a join on `DATE_TRUNC(…)`.** Move it
-  to `WHERE`.
+- **Another condition in the `ON` clause of a join on `DATE_TRUNC(…)`.** Move a
+  condition on a common dimension to `WHERE`. Put a condition on a dimension of
+  one view in that view's [CTE](#multi-fact-queries-across-views).
 - **A join on another expression,** such as `LOWER(r.city) = LOWER(o.city)`.
   Join on the dimensions themselves.
 - **A `WHERE` condition on a dimension of one view,** such as `o.status`. Filter
@@ -423,8 +425,10 @@ member the query uses. The causes, each with its fix:
 - A `FULL JOIN` on `DATE_TRUNC(…)` also drops the rows whose date is `NULL`. To
   keep them, join per-view CTEs.
 - An extra condition in the `ON` clause, such as `AND o.city = 'New York'`, fails
-  in most joins, for example with `Unsupported expressions in Full JOIN`. Put it
-  in `WHERE` instead.
+  in most joins, for example with `Unsupported expressions in Full JOIN`. Put a
+  condition on a common dimension in `WHERE` instead. Put a condition on a
+  dimension of one view, such as `o.status`, in that view's
+  [CTE](#multi-fact-queries-across-views).
 - A join on `DATE_TRUNC(…)` can merge only two views. For more, add the facts to
   one [multi-fact view][ref-multi-fact-views].
 - A join on `DATE_TRUNC(…)` and another dimension works only as an `INNER
