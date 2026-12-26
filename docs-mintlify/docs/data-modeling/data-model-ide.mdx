@@ -200,7 +200,14 @@ To open a pull request on GitHub from a shared branch to its parent branch,
 pull request** above the editor. Once the pull request exists, click **View pull
 request** there to open it.
 
-{/* TODO: screenshot — IDE in development mode on a shared branch with committed changes, with Create pull request above the editor */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1bea9c00-4169-49cb-a01b-431bec2a2336/-/format/auto/-/quality/smart/create-pull-request-link-light.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d08078b9-8627-4c8c-bbab-42ce72a1c507/-/format/auto/-/quality/smart/create-pull-request-link-dark.png" alt="Create pull request above the editor in development mode, left of the Commit button" />
+</Frame>
+
+If the deploy branch takes changes only through a pull request, you don't see this link.
+Open a pull request to the deploy branch with the button at the right instead (see [Open a
+pull request][ref-dev-mode-open-pr]).
 
 If you deploy with the [Cube CLI][ref-cli-deploy], the IDE opens on the files of your
 last CLI deploy, and the branch picker shows **Last CLI deploy**. These files are
@@ -282,6 +289,7 @@ result in the [**Changes** view](#reviewing-changes):
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-dev-mode-enter]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode
 [ref-dev-mode-pr]: /docs/data-modeling/dev-mode#merge-or-create-a-pull-request
+[ref-dev-mode-open-pr]: /docs/data-modeling/dev-mode#open-a-pull-request
 [ref-jinja-preview]: /docs/data-modeling/dynamic/jinja#previewing-yaml
 [ref-dbt-pull]: /docs/integrations/dbt#run-a-pull-manually
 [ref-dbt-push]: /docs/integrations/dbt/push
