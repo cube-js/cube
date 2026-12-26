@@ -4349,10 +4349,11 @@ router.
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
 The disk space that running Iceberg queries on a node can take together, for data that
-doesn't fit in memory and, in a cluster, for the results that workers pass on. A query
-fails if a sort, an aggregation or a join needs more than is left. The results of workers
-take at most half of the value. If they need more, the query continues more slowly, and
-Cube Store doesn't keep those results for later queries.
+doesn't fit in memory and, in a cluster, for intermediate results that workers store so
+that later queries can [reuse them][ref-cubestore-iceberg-stages]. A query fails if a
+sort, an aggregation or a join needs more than is left. The intermediate results take at
+most half of the value. If they need more, the query continues more slowly, and Cube Store
+doesn't keep those results for later queries.
 
 | Possible values                  | Default  |
 | -------------------------------- | -------- |
@@ -4394,8 +4395,10 @@ Writes together take at most half of the limit. The time spent waiting counts to
 
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
-The directory for the data that Iceberg queries move to disk. Use a fast local
-disk. When Cube Store runs its first Iceberg query after a start, it creates a
+The directory for the data that Iceberg queries move to disk and, in a cluster, for
+intermediate results that workers store so that later queries can
+[reuse them][ref-cubestore-iceberg-stages]. Workers write these results even when memory
+is free, so use a fast local disk. When Cube Store runs its first Iceberg query after a start, it creates a
 subdirectory there and removes the subdirectories of processes that no longer run.
 
 | Possible values | Default                                      |

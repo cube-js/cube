@@ -429,7 +429,9 @@ async fn queries_run_again_without_a_lost_worker() {
         assert_eq!(rows, expected);
         Ok(())
     };
-    with_worker("iceberg_rerun", 52441, addresses, |_| {}, |_| {}, test).await;
+    // With kept results, the second run of the join would end too early.
+    let off = |c: &mut ConfigObjImpl| c.iceberg.stage_cache_size = 0;
+    with_worker("iceberg_rerun", 52441, addresses, off, off, test).await;
 }
 
 #[tokio::test]

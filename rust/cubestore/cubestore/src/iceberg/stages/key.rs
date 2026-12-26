@@ -4,19 +4,24 @@
 use crate::iceberg::distributed::iceberg_scan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::IcebergSplits;
+use datafusion::arrow::datatypes::Schema;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::physical_expr::expressions::{
-    BinaryExpr, CaseExpr, CastExpr, Column, InListExpr, IsNotNullExpr, IsNullExpr, LikeExpr,
-    Literal, NegativeExpr, NotExpr, TryCastExpr,
+    lit, BinaryExpr, CaseExpr, CastExpr, Column, DynamicFilterPhysicalExpr, InListExpr,
+    IsNotNullExpr, IsNullExpr, LikeExpr, Literal, NegativeExpr, NotExpr, TryCastExpr,
 };
 use datafusion::physical_expr::{PhysicalExpr, ScalarFunctionExpr};
 use datafusion::physical_expr_common::physical_expr::is_volatile;
 use datafusion::physical_plan::empty::EmptyExec;
 use datafusion::physical_plan::ExecutionPlan;
-use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
-use datafusion_proto::physical_plan::{AsExecutionPlan, DefaultPhysicalExtensionCodec};
-use datafusion_proto::protobuf::PhysicalPlanNode;
+use datafusion_distributed::{BroadcastExec, DistributedLeafExec, NetworkBoundaryExt};
+use datafusion_proto::physical_plan::to_proto::serialize_physical_expr_with_converter;
+use datafusion_proto::physical_plan::{
+    AsExecutionPlan, DefaultPhysicalExtensionCodec, PhysicalExtensionCodec,
+    PhysicalPlanDecodeContext, PhysicalPlanNodeExt, PhysicalProtoConverterExtension,
+};
+use datafusion_proto::protobuf::{PhysicalExprNode, PhysicalPlanNode};
 use iceberg::scan::FileScanTask;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -48,6 +53,12 @@ impl Steps {
                 let plan = match plan.children().as_slice() {
                     // Uses the disk but returns the same.
                     [join] if plan.is::<SpillingJoinExec>() => (*join).clone(),
+                    // Has no encoded form.
+                    [input] if plan.is::<BroadcastExec>() => {
+                        let partitions = plan.properties().partitioning.partition_count();
+                        read.push(format!("{} {}", plan.name(), partitions));
+                        (*input).clone()
+                    }
                     _ => plan,
                 };
                 if let Some(boundary) = plan.as_network_boundary() {
@@ -71,7 +82,7 @@ impl Steps {
         });
         let scans = scans.flatten().collect::<Vec<_>>();
         let steps =
-            PhysicalPlanNode::try_from_physical_plan(steps, &DefaultPhysicalExtensionCodec {});
+            StepsConverter.execution_plan_to_proto(&steps, &DefaultPhysicalExtensionCodec {});
         // Steps of this crate can't be encoded this way, such as those that write tables.
         let (true, Ok(steps)) = (is_known, steps) else {
             return Ok(None);
@@ -105,6 +116,48 @@ impl Steps {
             parts.push(keys.concat().into_bytes());
         }
         Ok(Some(hash(&parts)))
+    }
+}
+
+/// Encodes steps without the filters that they set while they run.
+struct StepsConverter;
+
+impl PhysicalProtoConverterExtension for StepsConverter {
+    fn proto_to_execution_plan(
+        &self,
+        proto: &PhysicalPlanNode,
+        ctx: &PhysicalPlanDecodeContext<'_>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        self.default_proto_to_execution_plan(proto, ctx)
+    }
+
+    fn execution_plan_to_proto(
+        &self,
+        plan: &Arc<dyn ExecutionPlan>,
+        codec: &dyn PhysicalExtensionCodec,
+    ) -> Result<PhysicalPlanNode> {
+        PhysicalPlanNode::try_from_physical_plan_with_converter(plan.clone(), codec, self)
+    }
+
+    fn proto_to_physical_expr(
+        &self,
+        proto: &PhysicalExprNode,
+        input_schema: &Schema,
+        ctx: &PhysicalPlanDecodeContext<'_>,
+    ) -> Result<Arc<dyn PhysicalExpr>> {
+        self.default_proto_to_physical_expr(proto, input_schema, ctx)
+    }
+
+    fn physical_expr_to_proto(
+        &self,
+        expr: &Arc<dyn PhysicalExpr>,
+        codec: &dyn PhysicalExtensionCodec,
+    ) -> Result<PhysicalExprNode> {
+        if expr.is::<DynamicFilterPhysicalExpr>() {
+            // Has an id that is new in every query.
+            return serialize_physical_expr_with_converter(&lit(true), codec, self);
+        }
+        serialize_physical_expr_with_converter(expr, codec, self)
     }
 }
 
@@ -142,7 +195,14 @@ fn is_repeatable(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
             // The stage that it reads has a key of its own.
             return Ok(TreeNodeRecursion::Jump);
         }
+        // A step can set a filter for the steps below it, to skip rows that it doesn't need. What
+        // it returns stays the same. Steps that read such a filter are not repeatable.
+        let own = plan.dynamic_expressions_produced();
+        let own = own.iter().map(|e| e.expression_id()).collect::<Vec<_>>();
         plan.apply_expressions(&mut |expr| {
+            if expr.is::<DynamicFilterPhysicalExpr>() && own.contains(&expr.expression_id()) {
+                return Ok(TreeNodeRecursion::Continue);
+            }
             all &= !is_volatile(expr) && !expr.exists(|e| Ok(!is_known(e.as_ref())))?;
             Ok(TreeNodeRecursion::Continue)
         })

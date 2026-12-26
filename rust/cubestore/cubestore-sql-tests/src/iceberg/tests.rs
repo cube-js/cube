@@ -225,18 +225,19 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
     }
 
     // The small table is copied and the large one stays where it is, wherever the query has them.
-    for tables in [
-        "lake.db.visits v JOIN lake.db.users u",
-        "lake.db.users u JOIN lake.db.visits v",
+    // Different values, or the second query could use the kept results of the first.
+    for (value, name, tables) in [
+        ("min", "0", "lake.db.visits v JOIN lake.db.users u"),
+        ("max", "9", "lake.db.users u JOIN lake.db.visits v"),
     ] {
         let sql = format!(
-            "SELECT count(*), min(u.name) FROM {} ON v.name = u.name",
-            tables
+            "SELECT count(*), {}(u.name) FROM {} ON v.name = u.name",
+            value, tables
         );
         let plan = plan(service, &sql).await;
         assert!(plan.contains("mode=CollectLeft"), "{}", plan);
-        let first = "0".repeat(80);
-        let expected = rows(&[(1001, first.as_str())]);
+        let name = format!("{:0>80}", name);
+        let expected = rows(&[(1001, name.as_str())]);
         assert_eq!(query(service, &sql).await, expected);
     }
     // Two large tables are both divided.
@@ -1115,7 +1116,8 @@ pub(super) async fn stage_tasks(service: &dyn SqlClient, sql: &str) -> (usize, u
 /// Runs a query until all it can use is kept. Files are uploaded after the query returns.
 pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
     for _ in 0..100 {
-        if stage_tasks(service, sql).await.0 == 0 {
+        let (new, reused) = stage_tasks(service, sql).await;
+        if new == 0 && reused > 0 {
             return;
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -1219,8 +1221,21 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(joined.len(), 10);
     keep_stages(service, sql).await;
     assert_eq!(query(service, sql).await, joined);
-    let by_count = sql.replace("ORDER BY a.page", "HAVING count(*) > 0 ORDER BY a.page");
-    for _ in 0..2 {
+    // Steps that set filters for the ones below them.
+    for sql in [
+        "SELECT min(id), max(id) FROM lake.db.visits",
+        "SELECT page, id FROM lake.db.visits ORDER BY id DESC LIMIT 3",
+    ] {
+        let expected = query(service, sql).await;
+        keep_stages(service, sql).await;
+        assert_eq!(query(service, sql).await, expected);
+    }
+    // Each text prefers other workers, which doesn't change the join.
+    for count in 0..4 {
+        let having = format!("HAVING count(*) > {} ORDER BY a.page", count);
+        let by_count = sql.replace("ORDER BY a.page", &having);
+        let (_, reused) = stage_tasks(service, &by_count).await;
+        assert!(reused > 0, "{}", by_count);
         assert_eq!(query(service, &by_count).await, joined);
     }
     Ok(())

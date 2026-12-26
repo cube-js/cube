@@ -291,6 +291,10 @@ that joins the results. If a worker's part of a stage took at least a second, Cu
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size]. A
 later query that needs the same result reads it instead, on any worker.
 
+A stage that uses `now()` runs again in every query, and so does each stage that reads
+from it, because the value of `now()` is different every time. To reuse their results,
+filter by a fixed timestamp instead.
+
 Cube Store does this on its own. To limit how much it keeps, set these variables to the
 same values on the router and every worker:
 
