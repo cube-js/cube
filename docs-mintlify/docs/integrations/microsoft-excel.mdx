@@ -72,7 +72,7 @@ pane.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2fa77643-0b81-4fb0-83a1-530c011e7d07/-/format/auto/-/quality/smart/excel-choose-deployment-dark.png" alt="Choose deployment list in the Cube for Excel pane with a search field and six deployments" />
 </Frame>
 
-To sign out, open the menu at the top right of the pane and click **Sign out**.
+To sign out, open the menu at the top left of the pane and click **Sign out**.
 
 ## Create explorations via pivot table
 
@@ -268,14 +268,19 @@ placement was last written. Refresh it to apply the changes.
 
 ### Refresh every exploration in the workbook
 
-To refresh every placement in the workbook, click the **Refresh all** button at
-the top of the home. To stop the run, click **Stop** in the footer. A placement
+To refresh every saved exploration in the workbook, click the **Refresh all** button
+at the top of the home. To stop the run, click **Stop** in the footer. A placement
 that fails shows the reason on its row. The run continues if you go to another
 screen in the pane.
 
 <Frame>
   <img src="https://lgo0ecceic.ucarecd.net/cd2cd131-4684-4abd-a1f5-1e7d9a067512/-/format/auto/-/quality/smart/excel-refresh-all-run.png" alt="Workbook home of the Cube for Excel pane during Refresh all, with one exploration Refreshing, one Queued, one with No changes, and the 1 of 3 refreshed footer with the Stop button" />
 </Frame>
+
+To refresh only the saved explorations on one sheet, open the **⋮** menu next to the
+sheet's name and click **Refresh all explorations**. Their placements on other sheets
+are refreshed too. Neither **Refresh all** nor **Refresh all explorations** refreshes
+unsaved explorations.
 
 ### Resume an unsaved exploration
 
@@ -343,17 +348,22 @@ To discard an exploration you haven't saved, choose **Delete exploration** from 
 editor's **⋮** menu. To start it over with an empty query instead, choose **Reset
 query**. This also clears the data it wrote, without asking.
 
-To take a placement off this workbook but keep the exploration saved, open the
-placement from the home, then choose **Detach exploration** from the editor's **⋮**
-menu. You can [place it again](#find-and-place-an-exploration) later.
-
 {/* TODO: screenshot — the editor's ⋮ menu of a saved exploration, open on all its items from Open in Cube to Move to Trash */}
 
+To take a placement off this workbook but keep the exploration saved, find it on the
+home, then choose **Detach** from the **⋮** menu on its row. You can [place it
+again](#find-and-place-an-exploration) later.
+
+To detach everything on one sheet, choose **Detach all explorations** from the **⋮**
+menu next to the sheet's name. This also discards the sheet's unsaved explorations
+for good, so first save any you want to keep.
+
 Deleting an exploration also clears the data it wrote anywhere in this workbook.
-Detaching clears only the placement you detach. To keep the data, turn off **Clear
-the data it wrote** when the add-in asks you to confirm. Data that a deleted
-exploration wrote in other workbooks stays there, but you can't refresh it while the
-exploration is in the Trash.
+Detaching clears only what you detach, and the exploration's other placements keep
+their data. To keep the data in either case, turn off **Clear the data it wrote**
+when the add-in asks you to confirm. Data that a deleted exploration wrote in other
+workbooks stays there, but you can't refresh it while the exploration is in the
+Trash.
 
 {/* TODO: screenshot — the add-in's Move exploration to Trash confirmation with the Clear the data it wrote checkbox */}
 
@@ -364,7 +374,7 @@ since and want to keep.
 
 ## Change add-in settings
 
-To change how the add-in behaves for you, open the menu at the top right of the
+To change how the add-in behaves for you, open the menu at the top left of the
 pane and click **Settings**. Your settings apply in every workbook.
 
 - **Open exploration from the sheet:** selecting a cell in a placement opens its
@@ -389,7 +399,7 @@ The chat pane is currently in preview, and the tools it can call may still chang
 </Warning>
 
 In the chat pane, the agent answers questions about your data and acts on the
-workbook. To open it, open the menu at the top right of the pane and click **New
+workbook. To open it, open the menu at the top left of the pane and click **New
 chat**. Ask the agent to run a query and place the result, place a saved
 exploration, or refresh, save, or clear a placement. It can read cells and create,
 rename, or delete sheets. It can also organize your saved explorations into
@@ -425,7 +435,7 @@ Answers are tables, not charts.
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/chat-pane.png" alt="Chat pane of the Cube for Excel sidebar with a question about the cities with the most completed orders and the agent answering with a table" />
 </Frame>
 
-To reopen a past conversation, open the menu at the top right of the pane and click
+To reopen a past conversation, open the menu at the top left of the pane and click
 **Chat History**. It lists your conversations in the add-in on this deployment, from
 any device. In Cube, find them with the [search dialog][ref-analytics-chat-history].
 Admins and anyone with the **Access chat history** permission can read them on
@@ -443,7 +453,8 @@ Admins and anyone with the **Access chat history** permission can read them on
   writes to the old cell. Before you refresh, [move the
   placement](#move-an-exploration) to the data's new top-left cell. Turn off **Clear
   the data it wrote**, because the old cells now hold what you inserted. After you
-  click **Run**, confirm the overwrite.
+  click **Run**, confirm the overwrite. If you can't edit the exploration, ask
+  someone who can to move the placement.
 - The folder picker also lists folders you can only view. Saving an exploration
   into one of them fails with "You do not have permission to access this folder".
   Pick a folder as [Save the exploration](#save-the-exploration) describes.
