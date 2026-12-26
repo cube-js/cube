@@ -256,9 +256,11 @@ tokens:
 Cube's built-in embedding models, `text-embedding-3-large` (the default) and
 `text-embedding-3-small`, don't consume Cube AI tokens.
 
-Administrators can see BYOM calls with their token counts, at no cost, on the
-**AI usage** and **AI requests** tabs under **Billing → Cost and usage**, and
-in the **AI Calls & Cost** view in [Usage Analytics][ref-usage-analytics].
+Admins, and users with the **View billing** permission, can see BYOM calls with
+their token counts, at no cost, on the **AI usage** and **AI requests** tabs
+under **Billing → Cost and usage** (see [Track AI usage][ref-ai-tracking]).
+These calls are also in the **AI Calls & Cost** view in [Usage
+Analytics][ref-usage-analytics].
 
 ## Provider settings {#provider-specific-notes}
 
@@ -490,6 +492,7 @@ provider to raise them, or move short tasks to a [small LLM](#small-llm) on
 another account.
 
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
 [ref-usage-analytics]: /admin/monitoring/usage-analytics
 [ref-chat-api-thinking]: /api-reference/chat/stream-chat-state
 [ref-oidc-aws-bedrock]: /admin/deployment/oidc/aws#bedrock-for-bring-your-own-llm
