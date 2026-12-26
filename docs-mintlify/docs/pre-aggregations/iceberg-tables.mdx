@@ -265,7 +265,11 @@ gets slower instead of running the node out of memory. Some queries can still
 `SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
 built-in catalog. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
 created after the state it restores. Older tables stay, but lack the rows inserted
-after that state. In both cases, the files of the tables stay in storage.
+after that state. Neither statement deletes the files of the tables.
+
+`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
+state. If their files were deleted, for example by `PURGE`, queries to these
+tables fail. Drop them again without `PURGE`.
 
 If a table is still there but lacks rows, start at step 3, and drop the table without
 `PURGE` before step 4. To get a table back:
