@@ -20,6 +20,7 @@ use datafusion::logical_expr::{Expr, TableProviderFilterPushDown};
 use datafusion::physical_expr::expressions::{cast, Column};
 use datafusion::physical_plan::projection::ProjectionExec;
 use datafusion::physical_plan::ExecutionPlan;
+use datafusion::prelude::SessionConfig;
 use futures::TryStreamExt;
 use iceberg::arrow::{datum_to_arrow_type_with_ree, schema_to_arrow_schema};
 use iceberg::expr::Predicate;
@@ -164,6 +165,22 @@ impl IcebergTable {
     pub fn with_source(mut self, source: Arc<[u8]>) -> Self {
         self.source = Some(source);
         self
+    }
+
+    /// Reads files of the table, whose tasks are for the columns of `schema`.
+    pub fn scan_splits(
+        &self,
+        config: &SessionConfig,
+        schema: SchemaRef,
+        splits: IcebergSplits,
+    ) -> IcebergScan {
+        IcebergScan::new(
+            config,
+            schema,
+            self.table.file_io().clone(),
+            self.table.reader_builder(),
+            Arc::new(splits),
+        )
     }
 
     /// The columns that the table has in this version.
@@ -396,19 +413,14 @@ impl TableProvider for IcebergTable {
             .with_source(self.source.clone());
         let wait = config.get_extension::<JoinFilterWait>();
         let wait = wait.map_or(Duration::ZERO, |wait| wait.0);
-        let source = IcebergScan::new(
-            config,
-            Arc::new(read_schema(&schema)),
-            self.table.file_io().clone(),
-            self.table.reader_builder(),
-            Arc::new(splits),
-        )
-        .with_limit(limit)
-        .with_filters(ScanFilters::of_table(
-            self.table.clone(),
-            snapshot.cloned(),
-            wait,
-        ));
+        let source = self
+            .scan_splits(config, Arc::new(read_schema(&schema)), splits)
+            .with_limit(limit)
+            .with_filters(ScanFilters::of_table(
+                self.table.clone(),
+                snapshot.cloned(),
+                wait,
+            ));
         let scan = DataSourceExec::from_data_source(source);
         if scan.schema() == schema {
             return Ok(scan);
