@@ -3921,4 +3921,92 @@ ${folderPath ? `    folders:
       errorReporter.getErrors().map(() => 'orders.yml')
     );
   });
+
+  describe('extends across cubes and views', () => {
+    const ordersView: ModelFile = {
+      fileName: 'orders_view.yml',
+      content: `views:
+  - name: orders_view
+    cubes:
+      - join_path: orders
+        includes: "*"
+`,
+    };
+
+    const childFile = (content: string): ModelFile => ({ fileName: 'child.yml', content });
+
+    it.each([
+      ['with no parameters of its own', ''],
+      ['with sql_table', '    sql_table: public.other_orders\n'],
+      ['with a measure of its own', '    measures:\n      - name: total\n        sql: amount\n        type: sum\n'],
+    ])('reports a cube that extends a view %s', async (_, body) => {
+      const errors = await compileErrorsByFile([
+        cubeFile('orders'),
+        ordersView,
+        childFile(`cubes:\n  - name: child\n    extends: orders_view\n${body}`),
+      ]);
+
+      expect(errors).toEqual({
+        'child.yml': [
+          "child cube: Cube 'child' can't extend view 'orders_view': a cube can extend only a cube. To reuse the view, define 'child' as a view",
+        ],
+      });
+    });
+
+    it('reports a view that extends a cube', async () => {
+      const errors = await compileErrorsByFile([
+        cubeFile('orders'),
+        childFile('views:\n  - name: child\n    extends: orders\n'),
+      ]);
+
+      expect(errors).toEqual({
+        'child.yml': [
+          "child cube: View 'child' can't extend cube 'orders': a view can extend only a view. To reuse the cube's members, include them with 'cubes'",
+        ],
+      });
+    });
+
+    it('reports a chain of cubes only where the kind changes', async () => {
+      const errors = await compileErrorsByFile([
+        cubeFile('orders'),
+        ordersView,
+        childFile('cubes:\n  - name: child\n    extends: orders_view\n'),
+        { fileName: 'grandchild.yml', content: 'cubes:\n  - name: grandchild\n    extends: child\n' },
+      ]);
+
+      expect(errors).toEqual({
+        'child.yml': [
+          "child cube: Cube 'child' can't extend view 'orders_view': a cube can extend only a cube. To reuse the view, define 'child' as a view",
+        ],
+      });
+    });
+
+    it('reports a chain of views only where the kind changes', async () => {
+      const errors = await compileErrorsByFile([
+        cubeFile('orders'),
+        childFile('views:\n  - name: child\n    extends: orders\n'),
+        { fileName: 'grandchild.yml', content: 'views:\n  - name: grandchild\n    extends: child\n' },
+      ]);
+
+      expect(errors).toEqual({
+        'child.yml': [
+          "child cube: View 'child' can't extend cube 'orders': a view can extend only a view. To reuse the cube's members, include them with 'cubes'",
+        ],
+      });
+    });
+
+    it('reports a JavaScript cube that extends a view', async () => {
+      const errors = await compileErrorsByFile([
+        cubeFile('orders'),
+        ordersView,
+        { fileName: 'child.js', content: 'cube(`child`, { extends: orders_view, sql_table: `public.other_orders` });' },
+      ]);
+
+      expect(errors).toEqual({
+        'child.js': [
+          "child cube: Cube 'child' can't extend view 'orders_view': a cube can extend only a cube. To reuse the view, define 'child' as a view",
+        ],
+      });
+    });
+  });
 });
