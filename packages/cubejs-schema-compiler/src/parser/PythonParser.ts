@@ -1,6 +1,6 @@
 /* eslint-disable no-underscore-dangle,camelcase */
 import {
-  ErrorListener, CommonTokenStream, CharStream, RuleNode, Recognizer, RecognitionException, DFA, ATNConfigSet,
+  ErrorListener, CommonTokenStream, CharStream, RuleNode, Recognizer, RecognitionException, DFA, ATNConfigSet, Token,
 } from 'antlr4';
 import * as t from '@babel/types';
 
@@ -65,11 +65,68 @@ const templateLiteral = (children: any[]): t.TemplateLiteral => {
   return t.templateLiteral(children.filter(c => c.type === 'TemplateElement'), children.filter(c => c.type !== 'TemplateElement'));
 };
 
-const PYTHON_KEYWORDS = new Set([
-  'def', 'return', 'raise', 'from', 'import', 'as', 'global', 'nonlocal', 'assert', 'if', 'elif', 'else',
-  'while', 'for', 'in', 'try', 'finally', 'with', 'except', 'lambda', 'or', 'and', 'not', 'is', 'None',
-  'True', 'False', 'class', 'yield', 'del', 'pass', 'continue', 'break', 'async', 'await',
+// Python keywords that start an expression, so they can't be read as the name a member reference starts with
+const EXPRESSION_KEYWORDS = new Set(['None', 'True', 'False', 'not', 'lambda', 'await', 'yield']);
+
+const EXPRESSION_START_TOKENS = new Set([
+  Python3Lexer.OPEN_BRACE, Python3Lexer.OPEN_PAREN, Python3Lexer.OPEN_BRACK, Python3Lexer.COMMA,
 ]);
+
+// Keyword tokens are the ones whose literal name is a word, such as 'from'
+const KEYWORD_TOKENS = new Set(
+  Python3Lexer.literalNames.flatMap((literal, type) => (literal && /^'[A-Za-z]+'$/.test(literal) ? [type] : []))
+);
+
+/**
+ * Reads a keyword as a name where a member reference needs one: after a dot, as in `CUBE.from`, and where it
+ * starts an expression, as in `{from}`, unless the keyword itself can start an expression there.
+ */
+class MemberNameLexer extends Python3Lexer {
+  protected previousTokenType: number | undefined;
+
+  public reset(): void {
+    this.previousTokenType = undefined;
+    super.reset();
+  }
+
+  public nextToken(): Token {
+    const token = super.nextToken();
+
+    if (KEYWORD_TOKENS.has(token.type)) {
+      const afterDot = this.previousTokenType === Python3Lexer.DOT;
+      const startsExpression = this.previousTokenType === undefined ||
+        EXPRESSION_START_TOKENS.has(this.previousTokenType);
+
+      if (afterDot || (startsExpression && !EXPRESSION_KEYWORDS.has(token.text))) {
+        token.type = Python3Lexer.NAME;
+      }
+    }
+
+    if (token.channel === Token.DEFAULT_CHANNEL) {
+      this.previousTokenType = token.type;
+    }
+
+    return token;
+  }
+}
+
+// Words that a script outside strict mode can't use as an identifier, other than the literals `null`, `true` and
+// `false`. Words reserved only in strict mode, such as `package` or `static`, stay identifiers.
+const JS_RESERVED_WORDS = new Set([
+  'break', 'case', 'catch', 'class', 'const', 'continue', 'debugger', 'default', 'delete', 'do', 'else', 'enum',
+  'export', 'extends', 'finally', 'for', 'function', 'if', 'import', 'in', 'instanceof', 'new', 'return', 'super',
+  'switch', 'this', 'throw', 'try', 'typeof', 'var', 'void', 'while', 'with',
+]);
+
+/**
+ * A bare name that is a reserved word in JavaScript, such as `class` or `default`, can't be emitted as an
+ * identifier, so it refers to the member of the current cube, as `CUBE.class` does.
+ */
+const nameReference = (name: string): t.Expression => (
+  JS_RESERVED_WORDS.has(name)
+    ? t.memberExpression(t.identifier('CUBE'), t.identifier(name))
+    : t.identifier(name)
+);
 
 // f"..." whose text has no quote, backslash, backtick or brace, and whose {...} hold only dotted names
 const SIMPLE_F_STRING = /^f"((?:[^"\\`{}]|\{[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*\})*)"$/;
@@ -92,13 +149,13 @@ export function transpileSimpleFString(codeString: unknown): t.Program | null {
     if (path) {
       const names = path.split('.');
       // Adjacent expressions are left to the parser, which reports them as an error
-      if (names.some(n => PYTHON_KEYWORDS.has(n)) || (children.length && children[children.length - 1].type !== 'TemplateElement')) {
+      if (EXPRESSION_KEYWORDS.has(names[0]) || (children.length && children[children.length - 1].type !== 'TemplateElement')) {
         return null;
       }
 
       children.push(names.slice(1).reduce<t.Expression>(
         (expr, n) => t.memberExpression(expr, t.identifier(n)),
-        t.identifier(names[0])
+        nameReference(names[0])
       ));
     } else {
       children.push(t.templateElement({ raw: part, cooked: part }));
@@ -196,7 +253,7 @@ export class PythonParser {
       }
     }
 
-    const lexer = new Python3Lexer(chars);
+    const lexer = new MemberNameLexer(chars);
     lexer.removeErrorListeners();
     lexer.addErrorListener(new ExprErrorListener());
 
@@ -266,7 +323,7 @@ export class PythonParser {
           const number = node.NUMBER();
 
           if (name) {
-            return t.identifier(name.getText());
+            return nameReference(name.getText());
           } else if (stringList && stringList.length) {
             return t.stringLiteral(stringList.map(s => this.stripQuotes(s.getText())).join(''));
           } else if (number) {
@@ -299,7 +356,9 @@ export class PythonParser {
           }
         } else if (node instanceof VfpdefContext) {
           const name = node.NAME();
-          if (name) {
+          if (name && (JS_RESERVED_WORDS.has(name.getText()) || ['null', 'true', 'false'].includes(name.getText()))) {
+            throw new UserError(`Rename the lambda parameter ${name.getText()}: it is a reserved word in JavaScript`);
+          } else if (name) {
             return t.identifier(name.getText());
           } else {
             throw new UserError(`Unsupported Python vfpdef children node: ${node.constructor.name}: ${node.getText()}`);

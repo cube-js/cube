@@ -22,6 +22,14 @@ describe('transpileSimpleFString', () => {
     'f"$ {x}"',
     'f"100%"',
     'f"  padded  "',
+    // Keywords that name a member
+    'f"{from}"',
+    'f"{CUBE.from} = {orders.class}"',
+    'f"{x.True}"',
+    // Reserved words of JavaScript that name a member
+    'f"{class}"',
+    'f"{default}.x"',
+    'f"{true}"',
   ])('matches the parser for %s', (code) => {
     const fast = transpileSimpleFString(code);
     const parsed = new PythonParser(code).transpileToJs();
@@ -59,9 +67,8 @@ describe('transpileSimpleFString', () => {
     'f"{x.1}"',
     'f"{a + b}"',
     'f"{\'lit\'}"',
-    // Keywords parse differently from names
+    // Keywords that start an expression parse differently from names
     'f"{None}"',
-    'f"{x.True}"',
     'f"{lambda}"',
     // Adjacent expressions and an unclosed brace are reported by the parser
     'f"{a}{b}"',
@@ -70,5 +77,22 @@ describe('transpileSimpleFString', () => {
     'f"a}b"',
   ])('leaves %s to the parser', (code) => {
     expect(transpileSimpleFString(code)).toBeNull();
+  });
+});
+
+describe('PythonParser', () => {
+  it.each([
+    // Keywords that name a member, after a dot and where a reference starts
+    ['f"{f(from, class)}"', `\`\${f(from, CUBE.class)}\`;`],
+    ['f(a.from, import)', 'f(a.from, CUBE.import);'],
+    ['from', 'from;'],
+    // Keywords used as keywords
+    ['f(a, not b)', 'f(a, !b);'],
+    ['a and not b or c', 'a && !b || c;'],
+    ['x.filter(lambda y, z: y)', 'x.filter((y, z) => y);'],
+    // A reserved word only in strict mode stays an identifier
+    ['f"{package.id}"', `\`\${package.id}\`;`],
+  ])('transpiles %s', (code, expected) => {
+    expect(babelGenerator(new PythonParser(code).transpileToJs()).code).toEqual(expected);
   });
 });

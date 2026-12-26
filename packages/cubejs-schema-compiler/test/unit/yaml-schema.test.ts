@@ -754,6 +754,114 @@ cubes:
     });
   });
 
+  describe('Members named like reserved words', () => {
+    const flights = (name: string, sql: string, preAggregationDimension = `CUBE.${name}`) => `
+cubes:
+  - name: flights
+    sql_table: public.flights
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+      - name: "${name}"
+        sql: "{CUBE}.origin"
+        type: string
+      - name: route
+        sql: "${sql} || ' - ' || {CUBE}.destination"
+        type: string
+    measures:
+      - name: count
+        type: count
+    pre_aggregations:
+      - name: by_member
+        measures: [count]
+        dimensions: [${preAggregationDimension}]
+`;
+
+    const buildSql = async (model: string, query: Record<string, unknown>) => {
+      const compilers = prepareYamlCompiler(model);
+      await compilers.compile();
+
+      return compilers.createQuery(PostgresQuery, query).buildSqlAndParams()[0];
+    };
+
+    const routeSql = (model: string) => buildSql(model, {
+      measures: ['flights.count'],
+      dimensions: ['flights.route'],
+    });
+
+    it.each([
+      // Python keywords
+      ['from', '{from}'],
+      ['from', '{CUBE.from}'],
+      ['from', '{flights.from}'],
+      ['not', '{CUBE.not}'],
+      ['None', '{flights.None}'],
+      // Python keywords that are reserved words in JavaScript too
+      ['class', '{class}'],
+      ['in', '{CUBE.in}'],
+      // Reserved words in JavaScript
+      ['default', '{default}'],
+      ['this', '{this}'],
+    ])('references a member named %s as %s', async (name, reference) => {
+      expect(await routeSql(flights(name, reference))).toContain('"flights".origin || \' - \' || "flights".destination');
+    });
+
+    it.each([
+      ['from', 'from'],
+      ['from', 'CUBE.from'],
+      ['class', 'class'],
+      ['default', 'CUBE.default'],
+    ])('references a member named %s as %s in a pre-aggregation', async (name, reference) => {
+      const sql = await buildSql(flights(name, '{CUBE}.id', reference), {
+        measures: ['flights.count'],
+        dimensions: [`flights.${name}`],
+      });
+
+      expect(sql).toContain('flights_by_member');
+    });
+
+    it('reads keywords as keywords where a reference can\'t start', async () => {
+      const sql = await buildSql(`
+cubes:
+  - name: flights
+    sql: "SELECT * FROM public.flights WHERE {FILTER_PARAMS.flights.from.filter(lambda x: f'origin = {x}')}"
+    dimensions:
+      - name: from
+        sql: origin
+        type: string
+    measures:
+      - name: count
+        type: count
+`, {
+        measures: ['flights.count'],
+        filters: [{ member: 'flights.from', operator: 'equals', values: ['SFO'] }],
+      });
+
+      expect(sql).toContain('WHERE (origin = $1)');
+    });
+
+    it.each(['null', 'true', 'false'])('keeps the JavaScript meaning of %s', async (literal) => {
+      expect(await routeSql(flights(literal, `{${literal}}`))).toContain(`${literal} || ' - ' || "flights".destination`);
+    });
+
+    it('reports a lambda parameter named like a JavaScript reserved word', async () => {
+      const compilers = prepareYamlCompiler(`
+cubes:
+  - name: flights
+    sql: "SELECT * FROM public.flights WHERE {FILTER_PARAMS.flights.id.filter(lambda default: f'id = {default}')}"
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+`);
+
+      await expect(compilers.compile()).rejects.toThrow('Rename the lambda parameter default');
+    });
+  });
+
   it('accepts cube meta', async () => {
     const compilers = prepareYamlCompiler(
       `
