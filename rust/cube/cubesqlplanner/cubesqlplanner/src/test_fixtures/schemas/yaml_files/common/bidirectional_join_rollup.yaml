@@ -37,14 +37,12 @@ cubes:
                 - accounts.name
             time_dimension: created_at
             granularity: day
-          # Nothing but dimensions, so the SQL that builds it starts from `accounts`
           - name: names_by_service
             type: rollup
             external: false
             dimensions:
                 - service
                 - accounts.name
-          # The explicit path goes ahead of `accounts.id`, so it is built from `payments`
           - name: names_by_explicit_path
             type: rollup
             external: false
