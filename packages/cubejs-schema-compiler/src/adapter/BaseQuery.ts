@@ -4785,6 +4785,15 @@ export class BaseQuery {
     return 3;
   }
 
+  /**
+   * Fractional digits the dialect's SQL keeps in the bounds of a partition. With 6, a partition
+   * includes the rows in its last millisecond. Unlike `timestampPrecision()`, it isn't a part of the
+   * structure version, so tables keep their names when it's raised.
+   */
+  public partitionBoundPrecision(): number {
+    return this.timestampPrecision();
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   public convertTz(field: string): string {
     throw new Error('Not implemented');

@@ -582,6 +582,14 @@ export class PreAggregations {
     return merged;
   }
 
+  protected partitionBoundPrecision({ references }: PreAggregationForDescription, queryForSqlEvaluation: BaseQuery): number {
+    const [timeDimension] = references.timeDimensions;
+    // Bounds of a text column can be compared as text, where `.999Z` is after `.999999Z`
+    return timeDimension && this.query.newDimension(timeDimension.dimension).dateFieldType() === 'string' ?
+      queryForSqlEvaluation.timestampPrecision() :
+      queryForSqlEvaluation.partitionBoundPrecision();
+  }
+
   protected preAggregationDescriptionFor(
     cube: string,
     foundPreAggregation: PreAggregationForDescription,
@@ -620,6 +628,7 @@ export class PreAggregations {
       timezone: this.query.options?.timezone,
       timestampFormat: queryForSqlEvaluation.timestampFormat(),
       timestampPrecision: queryForSqlEvaluation.timestampPrecision(),
+      partitionBoundPrecision: this.partitionBoundPrecision(foundPreAggregation, queryForSqlEvaluation),
       tableName,
       invalidateKeyQueries,
       partitionInvalidateKeyQueries,
