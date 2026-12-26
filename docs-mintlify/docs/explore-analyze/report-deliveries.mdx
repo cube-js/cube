@@ -99,8 +99,8 @@ finish time, duration, rows and cells written, and error.
 
 While the exploration or the workbook a delivery uses is in the
 [Trash][ref-trash], the delivery doesn't run, and **Run now** doesn't run it
-either. Scheduled runs pick up again when you restore it. The delivery isn't
-marked **Orphaned**.
+either. Scheduled runs pick up again when you restore it. Moving a report to
+the Trash doesn't make its delivery **Orphaned**.
 
 ### Statuses
 
@@ -110,17 +110,17 @@ marked **Orphaned**.
 | **Failing** | The last run failed. The run history shows why; see [Retries and failures](#retries-and-failures) for fixes. |
 | **Reconnect Google** | The owner's Google connection stopped working. Only the owner can [reconnect](#connect-a-google-account); otherwise, replace the delivery with an automation. |
 | **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
-| **Orphaned** | The owner was deactivated or deleted, or can no longer read the report, for example because the workbook was unshared with them or their role changed. An admin can reactivate a deactivated owner. To fix lost access, give the owner access to the report again. Otherwise, replace the delivery with an automation. |
+| **Orphaned** | The owner was deactivated or deleted, or can no longer read the report, for example because the workbook was unshared with them or their role changed. An admin can reactivate a deactivated owner. To fix lost access, [share][ref-sharing] the workbook or exploration with the owner again, or give them back a role that can open it. Otherwise, replace the delivery with an automation. |
 | **Paused** | Scheduled runs are stopped. |
 | **Pausing…** | Cube is stopping scheduled runs. The status changes to **Paused** on its own. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
-keeps running on its schedule. An **Orphaned** delivery doesn't run on its
-schedule, and **Run now** on it fails and shows in the run history. Once the
-owner is reactivated or can read the report again, the delivery runs as before.
-The next run that succeeds returns a delivery to **Active**, so after you fix
-the cause, select **Run now** to check.
+keeps running on its schedule. A delivery turns **Orphaned** when its next
+scheduled run is due, and that run doesn't start. **Run now** on it fails. Once
+the owner is reactivated or can read the report again, the delivery runs as
+before. The next run that succeeds returns a delivery to **Active**, so after
+you fix the cause, select **Run now** to check.
 
 ## Notifications
 
@@ -327,3 +327,4 @@ return `403`.
 [ref-platform-api]: /api-reference/introduction#platform-api
 [ref-api-deliveries]: /api-reference/report-deliveries/list-report-deliveries
 [ref-trash]: /docs/organize-content/trash
+[ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
