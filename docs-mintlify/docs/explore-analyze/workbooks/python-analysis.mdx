@@ -218,10 +218,12 @@ opening a dashboard again usually doesn't wait for the script.
 
 {/* TODO: screenshot — a published dashboard with a filter applied and a Python forecast chart showing the filtered forecast */}
 
-When Cube can't apply the dashboard's filters to a Python report's input SQL,
-the widget shows the result saved with the report instead, and a crossed-out
-filter icon marks that the filters aren't applied. Click the icon to fix the
-chart's controls mapping, as [Incompatible
+When Cube can't apply the dashboard's filters to a Python report's input SQL, a
+crossed-out filter icon marks the widget. In the dashboard builder, the widget
+shows the result saved with the report. On the published dashboard, the script
+runs without the filters that Cube can't apply. To fix it, open **Controls
+mapping** from the chart's gear menu (`⚙`) in the dashboard builder, as
+[Incompatible
 controls](/docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls)
 shows.
 
@@ -250,8 +252,7 @@ workbook report or exploration sees that result, including people whose own
 access returns fewer rows.
 
 Dashboard viewers see the saved result too when they open the chart in
-**Explore**, and when the dashboard can't apply its filters to the report. So
-do [apps](/docs/explore-analyze/apps) that read the report.
+**Explore**. So do [apps](/docs/explore-analyze/apps) that read the report.
 
 </Warning>
 

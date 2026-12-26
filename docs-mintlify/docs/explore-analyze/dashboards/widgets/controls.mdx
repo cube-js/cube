@@ -269,9 +269,14 @@ in a tab][ref-controls-in-a-tab].
 
 ### Incompatible controls
 
-A chart that can't apply a control's type skips every control of that type,
-except a `top` or `bottom` filter, which is skipped alone. A field switcher
-leaves a chart it can't be applied to as it was built. See [Incompatible
+In the dashboard builder, a chart whose query fails with a filter skips every
+filter on a member. Filters that fill a parameter still apply. If Cube can't change
+a chart's query to the granularity picked in a switcher, the chart keeps its own.
+On a published dashboard, both charts show an error instead.
+
+A `top` or `bottom` filter that conflicts with the chart's Top N field is skipped
+alone. A field switcher leaves a chart it can't be applied to as it was built. For
+what each warning icon means and what viewers see, see [Incompatible
 controls][ref-incompatible-controls].
 
 ### Controls mapping
