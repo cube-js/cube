@@ -1,6 +1,6 @@
 ---
-title: Query Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog, query its tables with SQL, and set how much memory, disk and time the queries can use.
+title: Query and write Iceberg tables with Cube Store
+description: Connect Cube Store to an Apache Iceberg catalog, query and write its tables with SQL, and set how much memory, disk and time the queries can use.
 ---
 
 <Warning>
@@ -11,16 +11,17 @@ to activate them for your account.
 
 </Warning>
 
-Cube Store can read [Apache Iceberg][link-iceberg] tables straight from object
-storage. You can use it to query data that other engines, such as Spark or
+Cube Store can read and write [Apache Iceberg][link-iceberg] tables straight in
+object storage. You can use it to query data that other engines, such as Spark or
 Trino, already write to your data lake, without loading a copy of it into
-Cube Store first.
+Cube Store first, and to store results where those engines can read them.
 
 ## Connect a catalog
 
 Run the statements on this page against Cube Store, as described in
-[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql],
-`CREATE SOURCE` needs **Enable DDL operations in SQL** to be on.
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
+statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
+in SQL** to be on.
 
 Create a source with the address of your catalog. Cube Store keeps it under the
 name you choose, here `lake`:
@@ -119,9 +120,70 @@ SELECT committed_at, operation FROM lake.sales."orders$snapshots";
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
 
+## Create tables and insert rows
+
+Create a namespace if you need one, then a table in it:
+
+```sql
+CREATE SCHEMA IF NOT EXISTS lake.reports;
+```
+
+```sql
+CREATE TABLE lake.reports.orders (
+  id BIGINT NOT NULL,
+  country VARCHAR,
+  amount DECIMAL(18, 2),
+  created_at TIMESTAMP
+)
+WITH ("write.parquet.compression-codec" = 'zstd')
+PARTITION BY (country, month(created_at));
+```
+
+Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
+`DECIMAL(precision, scale)` with a precision of up to 38, `VARCHAR`, `DATE`,
+`TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
+same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
+
+`WITH` sets [table properties][link-properties]. Use `location` there to choose
+where the files of the table go. To partition by more than plain columns, use
+`year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
+`truncate(2, country)`.
+
+Insert values or the result of a query. The statement returns the number of
+rows it added:
+
+```sql
+INSERT INTO lake.reports.orders (id, country, amount, created_at)
+SELECT o.id, c.country, o.amount, o.created_at
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id;
+```
+
+To create a table with the result of a query in one step, use
+`CREATE TABLE ... AS`:
+
+```sql
+CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
+SELECT country, sum(amount) AS revenue FROM lake.reports.orders GROUP BY country;
+```
+
+Other queries can find the new table before its rows are there. If the statement
+fails, Cube Store drops the table again, except in the case described in
+[Limitations](#limitations).
+
+Other queries see either all rows of an insert or none of them. Inserts and
+`CREATE TABLE ... AS` stop after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
+that ran out of time or got no answer from the catalog can still have added its rows,
+so check the table before you repeat it.
+
+`DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
+its files in storage. Add `PURGE` to ask the catalog to delete them too.
+After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
+
 ## Set memory, disk and time limits
 
-Queries over Iceberg tables share a memory limit. When a sort, a join or an
+Queries and inserts on Iceberg tables share a memory limit. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those with very large results.
@@ -133,12 +195,29 @@ gets slower instead of running the node out of memory. Some queries can still
   space that queries can take there.
 - Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries
   need more than 120 seconds, the default. Cube Store stops a query that runs
-  longer. The same limit applies to queries over pre-aggregations.
+  longer. The same limit applies to queries over pre-aggregations. Inserts have
+  [their own limit](#create-tables-and-insert-rows).
 
 ## Limitations
 
-- Tables are read-only.
-- A query can't use Cube Store tables and Iceberg tables together.
+- You can add rows, but not update, delete or merge them.
+- Files that a failed insert wrote stay in storage. Remove them with the orphan
+  file cleanup of another engine, such as Spark. If a `CREATE TABLE ... AS` failed
+  and Cube Store dropped its table, there is no table to run the cleanup on. Delete
+  the files yourself before you repeat the statement. To know where they are, set
+  `location` in the `WITH` of the statement.
+- A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
+  attempt then says that the table already exists. With `IF NOT EXISTS`, the next
+  attempt succeeds but adds no rows. Check the table before you drop it. If it's
+  empty, drop it and repeat the statement. If it has rows, keep it: either the
+  earlier attempt added its whole result, or another statement created the table or
+  added rows to it.
+- An insert into a partitioned table that Cube Store didn't create takes more
+  memory for every partition it writes to, and doesn't move it to disk. To avoid
+  this, set the table property `write.datafusion.fanout.enabled` to `false` with
+  the engine that manages the table. Cube Store sets it for the tables it creates.
+- A statement can't use Cube Store tables and Iceberg tables together. For example,
+  you can't insert rows from a pre-aggregation into an Iceberg table.
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.
 - Data files have to be in the Parquet format.
@@ -147,10 +226,12 @@ gets slower instead of running the node out of memory. Some queries can still
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.
 
 [link-iceberg]: https://iceberg.apache.org
+[link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir

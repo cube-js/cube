@@ -1,3 +1,4 @@
+use crate::iceberg::ddl::{property, unique_options};
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::CubeError;
@@ -10,7 +11,7 @@ use iceberg_catalog_rest::{
     AUTH_TYPE_NONE, AUTH_TYPE_OAUTH2, REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI,
 };
 use parking_lot::Mutex;
-use sqlparser::ast::{Expr, SqlOption, Value, ValueWithSpan};
+use sqlparser::ast::SqlOption;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -44,43 +45,18 @@ const TYPE_PROPERTY: &str = "type";
 
 /// Reads the options of `CREATE SOURCE ... AS 'iceberg' VALUES (...)`.
 pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSettings, CubeError> {
-    let mut properties = BTreeMap::new();
-    for option in options {
-        let SqlOption::KeyValue { key, value } = option else {
-            return Err(CubeError::user(format!(
-                "Expected `name = value` as an iceberg source option, got '{}'",
-                option
-            )));
-        };
+    let options = options.iter().map(|option| {
+        let (name, value) = property(option)?;
         let is_name_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
-        if key.value.is_empty() || !key.value.chars().all(is_name_char) {
+        if name.is_empty() || !name.chars().all(is_name_char) {
             return Err(CubeError::user(format!(
                 "Invalid iceberg source option name '{}'",
-                key.value
+                name
             )));
         }
-        let value = match value {
-            Expr::Value(ValueWithSpan { value, .. }) => match value {
-                Value::SingleQuotedString(s) => Some(s.clone()),
-                Value::Boolean(b) => Some(b.to_string()),
-                Value::Number(n, _) => Some(n.clone()),
-                _ => None,
-            },
-            _ => None,
-        }
-        .ok_or_else(|| {
-            CubeError::user(format!(
-                "Iceberg source option '{}' must be a string, a number or a boolean",
-                key.value
-            ))
-        })?;
-        if properties.insert(key.value.clone(), value).is_some() {
-            return Err(CubeError::user(format!(
-                "Iceberg source option '{}' is set twice",
-                key.value
-            )));
-        }
-    }
+        Ok((name, value))
+    });
+    let mut properties: BTreeMap<_, _> = unique_options(options)?.into_iter().collect();
     let catalog_type = properties.remove(TYPE_PROPERTY).ok_or_else(|| {
         CubeError::user("type is required for iceberg source: 'rest' or 'glue'".to_string())
     })?;

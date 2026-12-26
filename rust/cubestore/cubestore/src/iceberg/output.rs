@@ -63,7 +63,7 @@ pub fn mark_fixed(field: Field) -> Field {
     field.with_metadata([(FIXED_KEY.to_string(), "true".to_string())].into())
 }
 
-fn is_fixed(field: &Field) -> bool {
+pub fn is_fixed(field: &Field) -> bool {
     field.metadata().contains_key(FIXED_KEY)
 }
 

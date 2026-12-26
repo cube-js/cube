@@ -3686,8 +3686,10 @@ imports and compaction, it runs at once.
 ### `CUBESTORE_ALLOW_DECIMAL128`
 
 If `true`, Cube Store keeps the precision and scale that `CREATE TABLE`
-declares for a decimal column. If `false`, it caps the precision at 27 digits
-and stores any scale above 5 as 10.
+declares for a decimal column of a Cube Store table. If `false`, it caps the
+precision at 27 digits and stores any scale above 5 as 10.
+[Iceberg tables][ref-cubestore-iceberg] keep the declared precision and scale
+with either value.
 
 | Possible values | Default |
 | --------------- | ------- |
@@ -3724,8 +3726,9 @@ in parallel. To make each batch of a CSV import smaller instead, set
 ### `CUBESTORE_IMPORT_JOB_TIMEOUT`
 
 How long, in seconds, a job, such as an import, a compaction or a
-repartitioning, runs before Cube Store stops it and fails it. Streaming
-imports have no timeout.
+repartitioning, runs before Cube Store stops it and fails it. The same limit
+applies to statements that write to [Iceberg tables][ref-cubestore-iceberg], on
+the router that runs them. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
@@ -4320,8 +4323,8 @@ Set the same value on the router and every worker.
 
 ## Cube Store: Iceberg tables
 
-These variables limit [queries over Iceberg tables][ref-cubestore-iceberg]. Set
-them on the router, which runs these queries.
+These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. Set
+them on the router, which runs them.
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 

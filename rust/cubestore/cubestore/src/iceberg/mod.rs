@@ -4,24 +4,27 @@
 
 pub mod catalog;
 pub mod config;
+mod ddl;
 mod output;
 mod schema;
 mod spill_dir;
 mod storage;
 mod table;
+mod write;
 
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::output::OutputTypes;
-use crate::iceberg::schema::QueryCatalog;
+use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
 use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::table::IcebergTable;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
 use crate::queryplanner::optimizations::is_not_distinct_from_join_keys::IsNotDistinctFromJoinKeysRule;
-use crate::queryplanner::query_executor::InlineTableProvider;
+use crate::queryplanner::query_executor::{batches_to_dataframe, InlineTableProvider};
 use crate::queryplanner::QueryPlannerImpl;
 use crate::sql::{InlineTables, QueryResult};
 use crate::store::DataFrame;
@@ -33,20 +36,29 @@ use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
     MemorySchemaProvider, SchemaProvider,
 };
+use datafusion::common::{Column, TableReference};
+use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{
     FairSpillPool, MemoryConsumer, MemoryReservation, TrackConsumersPool,
 };
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::SessionState;
-use datafusion::logical_expr::LogicalPlan;
+use datafusion::logical_expr::dml::InsertOp;
+use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
 use datafusion::physical_plan::{execute_stream, ExecutionPlan};
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use futures::StreamExt;
-use sqlparser::ast::{visit_relations, ObjectName, Query, Statement};
-use std::collections::BTreeSet;
+use iceberg::spec::TableMetadata;
+use iceberg::table::Table;
+use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use sqlparser::ast::{
+    visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
+    TableObject,
+};
+use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
@@ -66,6 +78,8 @@ const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
+/// Time to undo a write that failed.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -79,6 +93,24 @@ pub trait IcebergService: DIService + Send + Sync {
 
     /// Shows the plan of a query. `analyze` runs it and adds what each step did.
     async fn explain(&self, query: Box<Query>, analyze: bool) -> Result<DataFrame, CubeError>;
+
+    /// Runs `INSERT`, `CREATE TABLE` or `DROP TABLE` on Iceberg tables. An insert returns the
+    /// number of rows it added.
+    async fn write(
+        &self,
+        statement: Statement,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError>;
+
+    /// Creates `source.namespace`. Returns false if the first part is not an Iceberg source.
+    async fn create_namespace(
+        &self,
+        name: &ObjectName,
+        if_not_exists: bool,
+    ) -> Result<bool, CubeError>;
+
+    /// Drops `source.namespace`. Returns false if the first part is not an Iceberg source.
+    async fn drop_namespace(&self, name: &ObjectName, if_exists: bool) -> Result<bool, CubeError>;
 
     /// Refuses a catalog that this node may not connect to.
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError>;
@@ -95,6 +127,24 @@ pub fn reads_iceberg(query: &Query) -> bool {
         }
     })
     .is_break()
+}
+
+/// Whether the statement changes an Iceberg table, which is one named with three parts.
+pub fn writes_iceberg(statement: &Statement) -> bool {
+    let is_iceberg = |name: &ObjectName| name.0.len() >= 3;
+    match statement {
+        Statement::Insert(Insert {
+            table: TableObject::TableName(name),
+            ..
+        }) => is_iceberg(name),
+        Statement::CreateTable(create) => is_iceberg(&create.name),
+        Statement::Drop {
+            object_type: ObjectType::Table,
+            names,
+            ..
+        } => names.iter().any(is_iceberg),
+        _ => false,
+    }
 }
 
 pub struct IcebergServiceImpl {
@@ -238,7 +288,7 @@ impl IcebergServiceImpl {
             .await
     }
 
-    async fn open_catalog(&self, name: &str) -> Result<Arc<dyn CatalogProvider>, CubeError> {
+    async fn open_catalog(&self, name: &str) -> Result<Arc<dyn Catalog>, CubeError> {
         let source = self
             .meta_store
             .find_source_by_name(name.to_string())
@@ -255,25 +305,70 @@ impl IcebergServiceImpl {
                 name
             )));
         };
-        let catalog = self.engine().await?.catalogs.get(name, settings).await?;
-        Ok(Arc::new(QueryCatalog::new(name.to_string(), catalog)))
+        self.engine().await?.catalogs.get(name, settings).await
+    }
+
+    /// Resolves a table that a statement creates or drops.
+    async fn open_table_name(
+        &self,
+        name: &ObjectName,
+    ) -> Result<(Arc<dyn Catalog>, TableIdent), CubeError> {
+        let source = source_name(name)?.ok_or_else(|| {
+            CubeError::user(format!("'{}' is not the name of an iceberg table", name))
+        })?;
+        let [_, namespace, table] = name.0.as_slice() else {
+            return Err(CubeError::internal(format!("Unexpected name '{}'", name)));
+        };
+        let ident = TableIdent::new(
+            parse_namespace(&identifier(namespace)?)?,
+            identifier(table)?,
+        );
+        Ok((self.open_catalog(&source).await?, ident))
+    }
+
+    /// Resolves `source.namespace` if `source` is an Iceberg source.
+    async fn open_namespace(
+        &self,
+        name: &ObjectName,
+    ) -> Result<Option<(Arc<dyn Catalog>, NamespaceIdent)>, CubeError> {
+        let [source, _, ..] = name.0.as_slice() else {
+            return Ok(None);
+        };
+        let source = identifier(source)?;
+        let is_iceberg = self
+            .meta_store
+            .find_source_by_name(source.clone())
+            .await?
+            .is_some_and(|s| matches!(s.get_row().source_type(), SourceCredentials::Iceberg(_)));
+        if !is_iceberg {
+            return Ok(None);
+        }
+        let [_, namespace] = name.0.as_slice() else {
+            return Err(CubeError::user(format!(
+                "Invalid schema name '{}'. Iceberg schemas are named source.namespace; quote a namespace of several levels: source.\"a.b\"",
+                name
+            )));
+        };
+        let namespace = parse_namespace(&identifier(namespace)?)?;
+        Ok(Some((self.open_catalog(&source).await?, namespace)))
     }
 
     async fn plan(
         &self,
-        query: Box<Query>,
+        statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<PlannedQuery, CubeError> {
         let catalogs = MemoryCatalogProviderList::new();
-        for name in source_names(&query)? {
-            catalogs.register_catalog(name.clone(), self.open_catalog(&name).await?);
+        for name in source_names(&statement)? {
+            let catalog = QueryCatalog::new(name.clone(), self.open_catalog(&name).await?);
+            catalogs.register_catalog(name, Arc::new(catalog));
         }
         catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
 
         let engine = self.engine().await?;
         let state = engine.session(Arc::new(catalogs));
         let task = engine.runtime.spawn(async move {
-            let statement = DFStatement::Statement(Box::new(Statement::Query(query)));
+            let statement = DFStatement::Statement(Box::new(statement));
             let logical = state.statement_to_plan(statement).await?;
             Ok::<_, DataFusionError>(PlannedQuery { state, logical })
         })?;
@@ -289,6 +384,158 @@ impl IcebergServiceImpl {
             Ok::<_, DataFusionError>((plan, planned.state))
         })?;
         task.await?.map_err(query_error)
+    }
+
+    /// Runs a planned insert to its end.
+    async fn insert(&self, planned: PlannedQuery) -> Result<DataFrame, CubeError> {
+        let (plan, state) = self.physical_plan(planned).await?;
+        let output = OutputTypes::new(&plan.schema());
+        let task_context = state.task_ctx();
+        let task = self
+            .engine()
+            .await?
+            .runtime
+            .spawn(datafusion::physical_plan::collect(plan, task_context))?;
+        let batches = task
+            .await?
+            .map_err(query_error)?
+            .iter()
+            .map(|batch| output.convert(batch))
+            .collect::<Result<Vec<_>, _>>()?;
+        batches_to_dataframe(batches)
+    }
+
+    async fn create_table(
+        &self,
+        statement: CreateTable,
+        inline_tables: &InlineTables,
+        deadline: Instant,
+    ) -> Result<DataFrame, CubeError> {
+        let created = self.create_empty_table(statement, inline_tables);
+        let Some((catalog, table, query)) = self.write_until(deadline, created).await? else {
+            return Ok(DataFrame::empty());
+        };
+        let ident = table.identifier().clone();
+        let created = table.metadata_ref();
+        let inserted = self
+            .write_until(deadline, async {
+                let planned = insert_into_new_table(query, catalog.clone(), table)?;
+                self.insert(planned).await
+            })
+            .await;
+        let Err(mut error) = inserted else {
+            return inserted;
+        };
+        let dropped = drop_if_unused(catalog.as_ref(), &ident, &created);
+        let drop_error = match tokio::time::timeout(CLEANUP_TIMEOUT, dropped).await {
+            Ok(Ok(true)) => return Err(error),
+            Ok(Ok(false)) => {
+                error.message = format!(
+                    "{}. The iceberg table '{}' was kept, because it has rows or another statement created it. Check it before you repeat the statement.",
+                    error.message.trim_end_matches('.'),
+                    ident
+                );
+                return Err(error);
+            }
+            Ok(Err(e)) => e.to_string(),
+            Err(e) => e.to_string(),
+        };
+        log::warn!(
+            "Unable to drop iceberg table '{}' after its query failed: {}",
+            ident,
+            drop_error
+        );
+        error.message = format!(
+            "{}. The new iceberg table '{}' could not be removed. Drop it before you repeat the statement.",
+            error.message.trim_end_matches('.'),
+            ident
+        );
+        Err(error)
+    }
+
+    /// Creates a table and returns it with the query whose result goes there, if there is one.
+    async fn create_empty_table(
+        &self,
+        mut statement: CreateTable,
+        inline_tables: &InlineTables,
+    ) -> Result<Option<(Arc<dyn Catalog>, Table, PlannedQuery)>, CubeError> {
+        let (catalog, ident) = self.open_table_name(&statement.name).await?;
+        if is_metadata_table(ident.name()) {
+            return Err(CubeError::user(format!(
+                "The name '{}' is reserved for the metadata of a table",
+                ident.name()
+            )));
+        }
+        if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
+            return Ok(None);
+        }
+        let query = match statement.query.take() {
+            Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
+            None => None,
+        };
+        let creation = ddl::table_creation(
+            &statement,
+            ident.name().to_string(),
+            query.as_ref().map(|q| q.logical.schema().as_arrow()),
+        )?;
+        let created = catalog.create_table(ident.namespace(), creation).await;
+        let table = match created {
+            Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
+                return Ok(None)
+            }
+            created => created.map_err(catalog_error)?,
+        };
+        Ok(query.map(|query| (catalog, table, query)))
+    }
+
+    async fn drop_tables(
+        &self,
+        names: Vec<ObjectName>,
+        if_exists: bool,
+        purge: bool,
+    ) -> Result<DataFrame, CubeError> {
+        // A name that is wrong is found before any table is gone.
+        let mut tables = Vec::with_capacity(names.len());
+        for name in &names {
+            let (catalog, ident) = self.open_table_name(name).await?;
+            if !if_exists && !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+                return Err(CubeError::user(format!(
+                    "Iceberg table '{}' does not exist",
+                    ident
+                )));
+            }
+            tables.push((catalog, ident));
+        }
+        for (catalog, ident) in tables {
+            let dropped = if purge {
+                catalog.purge_table(&ident).await
+            } else {
+                catalog.drop_table(&ident).await
+            };
+            match dropped {
+                Err(e) if if_exists && is_missing(e.kind()) => {}
+                dropped => dropped.map_err(catalog_error)?,
+            }
+        }
+        Ok(DataFrame::empty())
+    }
+
+    /// Writes get as long as an import, which they are the counterpart of.
+    fn write_timeout(&self) -> Duration {
+        Duration::from_secs(self.config.import_job_timeout())
+    }
+
+    async fn write_until<T>(
+        &self,
+        deadline: Instant,
+        write: impl Future<Output = Result<T, CubeError>>,
+    ) -> Result<T, CubeError> {
+        tokio::time::timeout_at(deadline, write).await.map_err(|_| {
+            CubeError::user(format!(
+                "The iceberg write did not finish in {} seconds, the limit set by CUBESTORE_IMPORT_JOB_TIMEOUT. Check its outcome before you repeat it: its last step may have been completed.",
+                self.write_timeout().as_secs()
+            ))
+        })?
     }
 
     fn timeout(&self) -> Duration {
@@ -316,10 +563,75 @@ pub fn batch_size(batch: &RecordBatch) -> usize {
         .sum()
 }
 
-/// Sources a query reads. Refuses names the engine does not resolve.
-fn source_names(query: &Query) -> Result<BTreeSet<String>, CubeError> {
+/// Drops the empty table that a failed statement created. Others can write to it or replace it
+/// while the statement runs, and then it stays and this returns false.
+async fn drop_if_unused(
+    catalog: &dyn Catalog,
+    ident: &TableIdent,
+    created: &TableMetadata,
+) -> iceberg::Result<bool> {
+    let table = match catalog.load_table(ident).await {
+        Err(e) if e.kind() == ErrorKind::TableNotFound => return Ok(true),
+        table => table?,
+    };
+    let metadata = table.metadata();
+    if metadata.uuid() != created.uuid() || metadata.current_snapshot().is_some() {
+        return Ok(false);
+    }
+    catalog.drop_table(ident).await?;
+    Ok(true)
+}
+
+/// Plans to store the results of `query` in a table created for them.
+fn insert_into_new_table(
+    query: PlannedQuery,
+    catalog: Arc<dyn Catalog>,
+    table: Table,
+) -> Result<PlannedQuery, CubeError> {
+    let name = table.identifier().to_string();
+    let target = IcebergTable::try_new(catalog, table)?;
+    let columns = query
+        .logical
+        .schema()
+        .iter()
+        .zip(target.schema().fields())
+        .map(|((qualifier, from), to)| {
+            Expr::Column(Column::from((qualifier, from)))
+                .cast_to(to.data_type(), query.logical.schema())
+                .map(|e| e.alias(to.name()))
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let input = LogicalPlanBuilder::from(query.logical)
+        .project(columns)?
+        .build()?;
+    let logical = LogicalPlanBuilder::insert_into(
+        input,
+        TableReference::bare(name),
+        provider_as_source(Arc::new(target)),
+        InsertOp::Append,
+    )?
+    .build()?;
+    Ok(PlannedQuery {
+        state: query.state,
+        logical,
+    })
+}
+
+fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
+    match part.as_ident() {
+        Some(ident) => Ok(ident.value.clone()),
+        None => Err(CubeError::user(format!("Invalid name '{}'", part))),
+    }
+}
+
+fn catalog_error(error: iceberg::Error) -> CubeError {
+    CubeError::user(format!("Iceberg catalog error: {}", error))
+}
+
+/// Sources a statement uses. Refuses names the engine does not resolve.
+fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
     let mut names = BTreeSet::new();
-    let visited = visit_relations(query, |relation| match source_name(relation) {
+    let visited = visit_relations(statement, |relation| match source_name(relation) {
         Ok(name) => {
             names.extend(name);
             ControlFlow::Continue(())
@@ -381,6 +693,10 @@ fn query_error(error: DataFusionError) -> CubeError {
         | DataFusionError::SchemaError(_, _)
         | DataFusionError::SQL(_, _)
         | DataFusionError::NotImplemented(_) => CubeError::user(error.strip_backtrace()),
+        DataFusionError::External(e) => match e.downcast_ref::<CubeError>() {
+            Some(e) => e.clone(),
+            None => error.into(),
+        },
         _ => error.into(),
     }
 }
@@ -394,7 +710,7 @@ impl IcebergService for IcebergServiceImpl {
     ) -> Result<QueryResult, CubeError> {
         let deadline = Instant::now() + self.timeout();
         let (plan, state) = tokio::time::timeout_at(deadline, async {
-            self.physical_plan(self.plan(query, inline_tables).await?)
+            self.physical_plan(self.plan(Statement::Query(query), inline_tables).await?)
                 .await
         })
         .await??;
@@ -453,18 +769,20 @@ impl IcebergService for IcebergServiceImpl {
     }
 
     async fn explain(&self, query: Box<Query>, analyze: bool) -> Result<DataFrame, CubeError> {
-        use metastore::{Column, ColumnType};
+        use metastore::ColumnType;
 
         let text = |s: String| TableValue::String(s);
         let explain = async {
-            let planned = self.plan(query, &InlineTables::new()).await?;
+            let planned = self
+                .plan(Statement::Query(query), &InlineTables::new())
+                .await?;
             if !analyze {
                 let logical = planned
                     .state
                     .optimize(&planned.logical)
                     .map_err(query_error)?;
                 return Ok(DataFrame::new(
-                    vec![Column::new(
+                    vec![metastore::Column::new(
                         "logical plan".to_string(),
                         ColumnType::String,
                         0,
@@ -488,7 +806,9 @@ impl IcebergService for IcebergServiceImpl {
                 ["node type", "node name", "physical plan"]
                     .iter()
                     .enumerate()
-                    .map(|(i, name)| Column::new(name.to_string(), ColumnType::String, i))
+                    .map(|(i, name)| {
+                        metastore::Column::new(name.to_string(), ColumnType::String, i)
+                    })
                     .collect(),
                 vec![Row::new(vec![
                     text("router".to_string()),
@@ -498,6 +818,74 @@ impl IcebergService for IcebergServiceImpl {
             ))
         };
         tokio::time::timeout(self.timeout(), explain).await?
+    }
+
+    async fn write(
+        &self,
+        statement: Statement,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError> {
+        let deadline = Instant::now() + self.write_timeout();
+        match statement {
+            insert @ Statement::Insert(_) => {
+                self.write_until(deadline, async {
+                    self.insert(self.plan(insert, inline_tables).await?).await
+                })
+                .await
+            }
+            Statement::CreateTable(create) => {
+                self.create_table(create, inline_tables, deadline).await
+            }
+            Statement::Drop {
+                names,
+                if_exists,
+                purge,
+                ..
+            } => {
+                self.write_until(deadline, self.drop_tables(names, if_exists, purge))
+                    .await
+            }
+            x => Err(CubeError::internal(format!(
+                "Unexpected iceberg statement: {}",
+                x
+            ))),
+        }
+    }
+
+    async fn create_namespace(
+        &self,
+        name: &ObjectName,
+        if_not_exists: bool,
+    ) -> Result<bool, CubeError> {
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let Some((catalog, namespace)) = self.open_namespace(name).await? else {
+                return Ok(false);
+            };
+            match catalog.create_namespace(&namespace, HashMap::new()).await {
+                Err(e) if if_not_exists && e.kind() == ErrorKind::NamespaceAlreadyExists => {}
+                created => {
+                    created.map_err(catalog_error)?;
+                }
+            }
+            Ok(true)
+        })
+        .await
+    }
+
+    async fn drop_namespace(&self, name: &ObjectName, if_exists: bool) -> Result<bool, CubeError> {
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let Some((catalog, namespace)) = self.open_namespace(name).await? else {
+                return Ok(false);
+            };
+            match catalog.drop_namespace(&namespace).await {
+                Err(e) if if_exists && is_missing(e.kind()) => {}
+                dropped => dropped.map_err(catalog_error)?,
+            }
+            Ok(true)
+        })
+        .await
     }
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {

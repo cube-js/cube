@@ -1095,6 +1095,22 @@ impl<'a> CubeStoreParser<'a> {
         // PostgreSQL supports `WITH ( options )`, before `AS`
         let with_options = self.parser.parse_options(Keyword::WITH)?;
         let table_properties = self.parser.parse_options(Keyword::TBLPROPERTIES)?;
+        // Cube Store tables have no table properties and ignore them.
+        if name.0.len() >= 3 && !with_options.is_empty() && !table_properties.is_empty() {
+            return Err(ParserError::ParserError(
+                "Set the properties of an iceberg table in WITH or in TBLPROPERTIES, not in both"
+                    .to_string(),
+            ));
+        }
+
+        let partition_by = if self
+            .parser
+            .parse_keywords(&[Keyword::PARTITION, Keyword::BY])
+        {
+            Some(Box::new(self.parser.parse_expr()?))
+        } else {
+            None
+        };
 
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
@@ -1169,6 +1185,16 @@ impl<'a> CubeStoreParser<'a> {
             None
         };
 
+        // Cube Store tables have always ignored what comes after.
+        if name.0.len() >= 3 {
+            let next = self.parser.peek_token();
+            if next.token != Token::EOF && next.token != Token::SemiColon {
+                return self
+                    .parser
+                    .expected("the end of CREATE TABLE of an iceberg table", next);
+            }
+        }
+
         Ok(Statement::CreateTable {
             create_table: SQLStatement::CreateTable(
                 CreateTableBuilder::new(name)
@@ -1181,6 +1207,7 @@ impl<'a> CubeStoreParser<'a> {
                     } else {
                         CreateTableOptions::None
                     })
+                    .partition_by(partition_by)
                     .if_not_exists(if_not_exists)
                     .external(locations.is_some())
                     .query(query)

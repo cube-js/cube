@@ -6,7 +6,10 @@ use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 use warp::http::{Method, StatusCode};
+use warp::hyper::body::Bytes;
+use warp::path::FullPath;
 use warp::Filter;
 
 /// Separates the levels of a namespace in URLs.
@@ -27,6 +30,14 @@ struct State {
     loads: HashMap<TableKey, usize>,
     /// Commits to refuse with a conflict before accepting one.
     conflicts: usize,
+    /// Refuse to drop tables.
+    keep_tables: bool,
+    /// How long a commit waits before it starts.
+    commit_delay: Duration,
+    /// How many commits have waited.
+    delayed_commits: usize,
+    /// Tables dropped with a request to delete their files, which stay here.
+    purged: Vec<TableKey>,
 }
 
 struct Failure(StatusCode, &'static str, String);
@@ -69,17 +80,12 @@ impl CatalogServer {
         let handler = server.clone();
         let route = warp::method()
             .and(warp::path::full())
+            .and(warp::query::raw().or(warp::any().map(String::new)).unify())
             .and(warp::body::bytes())
-            .map(
-                move |method: Method, path: warp::path::FullPath, body: warp::hyper::body::Bytes| {
-                    let (status, body) = match handler.handle(&method, path.as_str(), &body) {
-                        Ok(value) => (StatusCode::OK, value),
-                        Err(Failure(code, kind, message)) => (
-                            code,
-                            json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
-                        ),
-                    };
-                    warp::reply::with_status(warp::reply::json(&body), status)
+            .then(
+                move |method: Method, path: FullPath, query: String, body: Bytes| {
+                    let handler = handler.clone();
+                    async move { handler.reply(&method, path.as_str(), &query, &body).await }
                 },
             );
         let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
@@ -93,11 +99,57 @@ impl CatalogServer {
         state.loads.get(&key).copied().unwrap_or(0)
     }
 
+    pub fn purges(&self) -> usize {
+        self.state.lock().unwrap().purged.len()
+    }
+
+    /// Makes the next `count` commits fail as if another writer had committed first.
     pub fn fail_commits(&self, count: usize) {
         self.state.lock().unwrap().conflicts = count;
     }
 
-    fn handle(&self, method: &Method, path: &str, body: &[u8]) -> Reply {
+    /// Makes dropping a table fail, or work again.
+    pub fn keep_tables(&self, keep: bool) {
+        self.state.lock().unwrap().keep_tables = keep;
+    }
+
+    pub fn delay_commits(&self, delay: Duration) {
+        self.state.lock().unwrap().commit_delay = delay;
+    }
+
+    pub fn delayed_commits(&self) -> usize {
+        self.state.lock().unwrap().delayed_commits
+    }
+
+    async fn reply(
+        &self,
+        method: &Method,
+        path: &str,
+        query: &str,
+        body: &[u8],
+    ) -> impl warp::Reply + use<> {
+        self.wait(method, path).await;
+        let (status, body) = match self.handle(method, path, query, body) {
+            Ok(value) => (StatusCode::OK, value),
+            Err(Failure(code, kind, message)) => (
+                code,
+                json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
+            ),
+        };
+        warp::reply::with_status(warp::reply::json(&body), status)
+    }
+
+    /// Before the server takes a request, so that others go on in the meantime.
+    async fn wait(&self, method: &Method, path: &str) {
+        let is_commit = method == Method::POST && path.contains("/tables/");
+        let delay = self.state.lock().unwrap().commit_delay;
+        if is_commit && !delay.is_zero() {
+            self.state.lock().unwrap().delayed_commits += 1;
+            tokio::time::sleep(delay).await;
+        }
+    }
+
+    fn handle(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Reply {
         let path = path.trim_matches('/').split('/').collect::<Vec<_>>();
         let levels =
             |s: &str| -> Vec<String> { s.split(LEVEL_SEPARATOR).map(|l| l.to_string()).collect() };
@@ -107,6 +159,13 @@ impl CatalogServer {
             ("POST", ["v1", "namespaces"]) => {
                 let request: Value = serde_json::from_slice(body)?;
                 let namespace = serde_json::from_value(request["namespace"].clone())?;
+                if state.namespaces.contains_key(&namespace) {
+                    return Err(Failure(
+                        StatusCode::CONFLICT,
+                        "AlreadyExistsException",
+                        "Namespace already exists".to_string(),
+                    ));
+                }
                 state.namespaces.insert(namespace, HashMap::new());
                 Ok(json!({"namespace": request["namespace"], "properties": {}}))
             }
@@ -121,6 +180,10 @@ impl CatalogServer {
             }
             ("GET" | "HEAD", ["v1", "namespaces", namespace]) => {
                 Ok(json!({"namespace": levels(namespace), "properties": {}}))
+            }
+            ("DELETE", ["v1", "namespaces", namespace]) => {
+                state.namespaces.remove(&levels(namespace));
+                Ok(json!({}))
             }
             ("POST", ["v1", "namespaces", namespace, "tables"]) => {
                 self.create_table(&mut state, levels(namespace), body)
@@ -138,11 +201,22 @@ impl CatalogServer {
                         Ok(reply)
                     }
                     "POST" => self.commit(&mut state, key, body),
-                    "DELETE" => state
-                        .tables
-                        .remove(&key)
-                        .map(|_| json!({}))
-                        .ok_or_else(|| Failure::no_table(&key)),
+                    "DELETE" => {
+                        if state.keep_tables {
+                            return Err(Failure(
+                                StatusCode::FORBIDDEN,
+                                "ForbiddenException",
+                                "Dropping tables is not allowed".to_string(),
+                            ));
+                        }
+                        if state.tables.remove(&key).is_none() {
+                            return Err(Failure::no_table(&key));
+                        }
+                        if query.split('&').any(|p| p == "purgeRequested=true") {
+                            state.purged.push(key);
+                        }
+                        Ok(json!({}))
+                    }
                     _ => Err(not_found(method, &path)),
                 }
             }

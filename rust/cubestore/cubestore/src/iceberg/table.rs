@@ -1,4 +1,5 @@
 use crate::iceberg::output::mark_fixed;
+use crate::iceberg::write::WriteInputExec;
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::catalog::Session;
@@ -8,6 +9,7 @@ use datafusion::common::Statistics;
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::datasource::{TableProvider, TableType};
 use datafusion::error::{DataFusionError, Result};
+use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown};
 use datafusion::physical_plan::{ExecutionPlan, Partitioning};
 use futures::{StreamExt, TryStreamExt};
@@ -15,11 +17,12 @@ use iceberg::arrow::schema_to_arrow_schema;
 use iceberg::scan::{FileScanTask, FileScanTaskStream};
 use iceberg::spec::{DataFileFormat, PrimitiveType, Type};
 use iceberg::table::Table;
+use iceberg::Catalog;
 use iceberg_datafusion::read::{
     convert_filters_to_predicate, FileScanTaskProvider, FileScanTaskProviderContext,
     IcebergDataSource,
 };
-use iceberg_datafusion::to_datafusion_error;
+use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
 use std::cmp::Reverse;
 use std::fmt::Formatter;
 use std::sync::Arc;
@@ -35,12 +38,13 @@ const SPLITS_PER_PARTITION: u64 = 2;
 /// a query sees the same snapshot.
 #[derive(Debug)]
 pub struct IcebergTable {
+    catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
 }
 
 impl IcebergTable {
-    pub fn try_new(table: Table) -> Result<Self> {
+    pub fn try_new(catalog: Arc<dyn Catalog>, table: Table) -> Result<Self> {
         let iceberg_schema = table.metadata().current_schema();
         let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
         let fields = schema
@@ -56,6 +60,7 @@ impl IcebergTable {
             .collect::<Vec<_>>();
         let schema = Schema::new_with_metadata(fields, schema.metadata().clone());
         Ok(Self {
+            catalog,
             table,
             schema: Arc::new(schema),
         })
@@ -116,6 +121,24 @@ impl TableProvider for IcebergTable {
     ) -> Result<Vec<TableProviderFilterPushDown>> {
         // The scan skips files and rows with the filters it can convert, and drops the others.
         Ok(vec![TableProviderFilterPushDown::Inexact; filters.len()])
+    }
+
+    async fn insert_into(
+        &self,
+        state: &dyn Session,
+        input: Arc<dyn ExecutionPlan>,
+        insert_op: InsertOp,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        let input = Arc::new(WriteInputExec::try_new(input, &self.schema())?);
+        let table = self.table.identifier();
+        IcebergCatalogTableProvider::try_new(
+            self.catalog.clone(),
+            table.namespace().clone(),
+            table.name(),
+        )
+        .await?
+        .insert_into(state, input, insert_op)
+        .await
     }
 }
 

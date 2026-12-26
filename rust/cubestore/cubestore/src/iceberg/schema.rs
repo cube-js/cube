@@ -94,7 +94,7 @@ impl QueryNamespace {
     }
 }
 
-fn is_missing(kind: ErrorKind) -> bool {
+pub fn is_missing(kind: ErrorKind) -> bool {
     matches!(
         kind,
         ErrorKind::TableNotFound | ErrorKind::NamespaceNotFound
@@ -107,6 +107,10 @@ impl Debug for QueryNamespace {
             .field("namespace", &self.namespace)
             .finish_non_exhaustive()
     }
+}
+
+pub fn is_metadata_table(name: &str) -> bool {
+    parse_metadata_table(name).is_some()
 }
 
 /// Splits `orders$snapshots` into the table and the metadata table asked for.
@@ -140,7 +144,10 @@ impl SchemaProvider for QueryNamespace {
             });
         }
         Ok(match self.load(name).await? {
-            Some(table) => Some(Arc::new(IcebergTable::try_new(table)?)),
+            Some(table) => Some(Arc::new(IcebergTable::try_new(
+                self.catalog.clone(),
+                table,
+            )?)),
             None => None,
         })
     }
