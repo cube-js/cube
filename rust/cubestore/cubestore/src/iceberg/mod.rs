@@ -11,7 +11,9 @@ mod metastore_catalog;
 mod output;
 mod schema;
 mod spill_dir;
+mod spilling_join;
 mod splits;
+mod statistics;
 mod storage;
 mod table;
 mod write;
@@ -24,6 +26,7 @@ use crate::iceberg::distributed::{IcebergCodec, QueryWorkers, WorkerServer, Work
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
+use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
 use crate::import::host_filter::LocationHostFilter;
@@ -42,6 +45,7 @@ use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
     MemorySchemaProvider, SchemaProvider,
 };
+use datafusion::common::tree_node::TreeNode;
 use datafusion::common::{Column, TableReference};
 use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
@@ -88,6 +92,8 @@ const BATCH_SIZE: usize = 8192;
 const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
+/// Bytes in a row of a join input whose columns are not known.
+const ASSUMED_ROW_SIZE: usize = 64;
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -177,6 +183,8 @@ struct Engine {
     server: OnceLock<WorkerServer>,
     target_partitions: usize,
     task_size: usize,
+    broadcast_size: usize,
+    statistics: Arc<StatisticsCache>,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -256,6 +264,8 @@ impl Engine {
             server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
             task_size: settings.task_size,
+            broadcast_size: settings.broadcast_size,
+            statistics: Default::default(),
         })
     }
 
@@ -286,6 +296,11 @@ impl Engine {
         let options = config.options_mut();
         options.sql_parser.enable_ident_normalization = false;
         options.explain.show_statistics = true;
+        // A join reads a side of up to this size whole, on every node, and doesn't move the other.
+        options.optimizer.hash_join_single_partition_threshold = self.broadcast_size;
+        options.optimizer.hash_join_single_partition_threshold_rows =
+            self.broadcast_size / ASSUMED_ROW_SIZE;
+        options.optimizer.use_statistics_registry = true;
         let mut builder = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),
@@ -447,9 +462,11 @@ impl IcebergServiceImpl {
         &self,
         planned: PlannedQuery,
     ) -> Result<(Arc<dyn ExecutionPlan>, SessionState), CubeError> {
-        let task = self.engine().await?.runtime.spawn(async move {
-            let plan = planned.state.create_physical_plan(&planned.logical).await?;
-            Ok::<_, DataFusionError>((plan, planned.state))
+        let engine = self.engine().await?;
+        let statistics = engine.statistics.clone();
+        let task = engine.runtime.spawn(async move {
+            let PlannedQuery { state, logical } = planned;
+            create_physical_plan(state, &logical, statistics).await
         })?;
         task.await?.map_err(query_error)
     }
@@ -657,6 +674,22 @@ async fn drop_if_unused(
     }
     catalog.drop_table(ident).await?;
     Ok(true)
+}
+
+/// Scans of a query with joins read the statistics of their tables, which can take longer than
+/// planning the files. Other queries have nothing to choose by them.
+async fn create_physical_plan(
+    mut state: SessionState,
+    logical: &LogicalPlan,
+    statistics: Arc<StatisticsCache>,
+) -> datafusion::error::Result<(Arc<dyn ExecutionPlan>, SessionState)> {
+    let logical = state.optimize(logical)?;
+    if logical.exists(|step| Ok(matches!(step, LogicalPlan::Join(_))))? {
+        state.config_mut().set_extension(statistics);
+    }
+    let planner = state.query_planner().clone();
+    let plan = planner.create_physical_plan(&logical, &state).await?;
+    Ok((plan, state))
 }
 
 /// Plans to store the results of `query` in a table created for them.

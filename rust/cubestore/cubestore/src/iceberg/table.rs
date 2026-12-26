@@ -1,6 +1,7 @@
 use crate::iceberg::distributed::QueryWorkers;
 use crate::iceberg::output::mark_fixed;
 use crate::iceberg::splits::IcebergSplits;
+use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExec};
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
@@ -8,7 +9,7 @@ use datafusion::catalog::Session;
 use datafusion::common::utils::project_schema;
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::datasource::{TableProvider, TableType};
-use datafusion::error::Result;
+use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, TableProviderFilterPushDown};
 use datafusion::physical_plan::ExecutionPlan;
@@ -54,6 +55,16 @@ impl IcebergTable {
         })
     }
 
+    fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
+        let schema = self.table.metadata().current_schema();
+        let ids = projected.fields().iter().map(|field| {
+            schema.field_id_by_name(field.name()).ok_or_else(|| {
+                DataFusionError::Internal(format!("Iceberg table lacks column {}", field.name()))
+            })
+        });
+        ids.collect()
+    }
+
     async fn plan_files(&self, projected: &Schema, filters: &[Expr]) -> Result<Vec<FileScanTask>> {
         let columns = projected.fields().iter().map(|f| f.name());
         let mut scan = self.table.scan().select(columns);
@@ -89,12 +100,22 @@ impl TableProvider for IcebergTable {
         limit: Option<usize>,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         let schema = project_schema(&self.schema, projection)?;
-        let files = self.plan_files(&schema, filters).await?;
         let config = state.config();
+        let cache = config.get_extension::<StatisticsCache>();
+        let statistics = async {
+            match cache {
+                Some(cache) => cache.load(&self.table).await,
+                None => Default::default(),
+            }
+        };
+        let (files, statistics) = tokio::join!(self.plan_files(&schema, filters), statistics);
+        let files = files?;
         let nodes = config
             .get_extension::<QueryWorkers>()
             .map_or(1, |w| w.urls().len());
         let splits = IcebergSplits::try_new(files, config.target_partitions(), nodes)?;
+        let columns = statistics.columns(&schema, &self.field_ids(&schema)?, splits.num_rows());
+        let splits = splits.with_columns(columns);
         let source = IcebergDataSource::builder(
             config,
             schema,

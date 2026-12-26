@@ -270,13 +270,36 @@ row, for the router, in either case. If workers took part, the plan in that row 
 If a worker stops while it runs its part, the query fails. Repeat it. Before you repeat
 a `CREATE TABLE ... AS`, check what the failed attempt [left behind](#limitations).
 
+## Speed up joins
+
+When one side of a join is small, such as a dimension table, every node can read all of
+it, so the rows of the large side don't have to move between nodes. Cube Store does this
+if it estimates, from the statistics of the tables, that the smaller side takes less
+memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by default.
+Otherwise, it divides both sides between the nodes.
+
+If a join with a dimension table is slow, run the query with `EXPLAIN ANALYZE` and look
+at the `HashJoinExec` step of the join:
+
+- `mode=CollectLeft` means that Cube Store already reads one side whole, so a higher
+  value doesn't speed up this join.
+- `mode=Partitioned` means that Cube Store divided both sides. If nodes have memory to
+  spare, double the variable on the router and run the query again. Once the value is
+  higher than the estimate, the step shows `mode=CollectLeft`.
+
+The estimates are better if the tables have the number of distinct values of the columns
+you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
+[`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
+changed a lot. You can't add the number to tables of the built-in catalog, because other
+engines can't connect to that catalog.
+
 ## Set memory, disk and time limits
 
-Queries and inserts on Iceberg tables share a memory limit on each node. When a sort or an
+Queries and inserts on Iceberg tables share a memory limit on each node. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
-[fail at the limit][ref-memory-limit], such as those that join large tables or return
-very large results.
+[fail at the limit][ref-memory-limit], such as those that join large tables on
+something other than equal values, or return very large results.
 
 In a cluster, set these variables on the router and every worker:
 
@@ -368,6 +391,7 @@ behind, and a later insert can write another file with the same number.
 
 [link-iceberg]: https://iceberg.apache.org
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
+[link-table-stats]: https://iceberg.apache.org/docs/latest/spark-procedures/#compute_table_stats
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
@@ -376,6 +400,7 @@ behind, and a later insert can write another file with the same number.
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
+[ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout

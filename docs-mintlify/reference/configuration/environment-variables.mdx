@@ -4325,8 +4325,24 @@ Set the same value on the router and every worker.
 
 These variables limit [queries and inserts on Iceberg tables][ref-cubestore-iceberg]. In a
 cluster, set them on the router and every worker, except
+[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size) and
 [`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the
 router uses.
+
+### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
+
+The largest size, in memory, that the smaller side of a join can have for every node to
+read all of it. Cube Store compares this value with its estimate of the smaller side. If
+the estimate is larger, it divides both sides between the nodes. To find out whether a
+higher value can help, see
+[Speed up joins](/docs/pre-aggregations/iceberg-tables#speed-up-joins). The copy on each
+node can't move to disk, so with a value that is too high, joins can
+[fail at the memory limit](#cubestore_iceberg_memory_limit). Set the variable on the
+router.
+
+| Possible values                   | Default |
+| --------------------------------- | ------- |
+| A size in bytes, or like `128MiB` | `32MiB` |
 
 ### `CUBESTORE_ICEBERG_MAX_SPILL_SIZE`
 
@@ -4340,10 +4356,21 @@ out of memory. A query that needs more fails.
 ### `CUBESTORE_ICEBERG_MEMORY_LIMIT`
 
 The memory that all Iceberg queries on a node can use together for sorts,
-aggregations, joins and results. Sorts and aggregations that reach it continue on
-disk. A query fails if a step that can't use the disk, such as a join, needs more
-memory than is left. It also fails if its result doesn't fit in the memory that running
-Iceberg queries leave free, or if it needs more disk space than
+aggregations, joins and results. Sorts, aggregations and most joins that reach it
+continue on disk. A query fails if a step needs more memory than is left and can't use
+the disk. Such steps include:
+
+- A join on something other than equal values.
+- A join that reads its smaller side whole on every node. If it fails, lower
+  [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size).
+- `NOT IN` with a subquery, when the query checks many rows. `NOT EXISTS` can use the
+  disk, but it treats `NULL` differently. It returns rows whose value is `NULL`, so
+  filter them out if you don't want them. It also ignores `NULL` values in the subquery,
+  while `NOT IN` returns no rows if the subquery has one.
+- A join in which the smaller side has more rows for a single key than fit in memory.
+
+A query also fails if its result doesn't fit in the memory that running Iceberg queries
+leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 

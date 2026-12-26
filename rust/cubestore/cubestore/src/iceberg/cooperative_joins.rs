@@ -1,3 +1,4 @@
+use crate::iceberg::spilling_join::SpillingJoinExec;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::config::ConfigOptions;
 use datafusion::error::Result;
@@ -10,8 +11,9 @@ use datafusion::physical_plan::unnest::UnnestExec;
 use datafusion::physical_plan::ExecutionPlan;
 use std::sync::Arc;
 
-/// Lets a query stop inside a step that makes many rows of a few. DataFusion checks only where
-/// rows enter a plan, so a cancelled cross join would keep its thread until it is done.
+/// Lets partitioned hash joins use the disk, and lets a query stop inside a step that makes many
+/// rows of a few. DataFusion checks for that only where rows enter a plan, so a cancelled cross
+/// join would keep its thread until it is done.
 #[derive(Debug)]
 pub struct CooperativeJoins;
 
@@ -26,6 +28,11 @@ impl PhysicalOptimizerRule for CooperativeJoins {
         _config: &ConfigOptions,
     ) -> Result<Arc<dyn ExecutionPlan>> {
         plan.transform_up(|plan| {
+            let plan = if SpillingJoinExec::supports(plan.as_ref()) {
+                Arc::new(SpillingJoinExec::try_new(plan)?)
+            } else {
+                plan
+            };
             if multiplies_rows(plan.as_ref()) {
                 Ok(Transformed::yes(Arc::new(CooperativeExec::new(plan)) as _))
             } else {
@@ -44,6 +51,7 @@ fn multiplies_rows(plan: &dyn ExecutionPlan) -> bool {
     plan.is::<CrossJoinExec>()
         || plan.is::<NestedLoopJoinExec>()
         || plan.is::<HashJoinExec>()
+        || plan.is::<SpillingJoinExec>()
         || plan.is::<SortMergeJoinExec>()
         || plan.is::<UnnestExec>()
 }
