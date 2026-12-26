@@ -7,7 +7,7 @@ Open an automation from **Automations** to see its runs. To try it, select
 **Run now**. While a run is queued or running, the button changes to
 [**Stop run**](#stop-a-run). A run you start sends notifications and delivers
 files like any other run, so check the recipients first. To test a webhook,
-[send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
+[send it a request](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 You can start a run if you own the automation or have **Manage all
 automations**. You also need:
@@ -188,6 +188,22 @@ has less work to do. If the automation's **Run time** or **AI usage per run** in
 what your account allows, you can raise it there instead. Then select **Run
 now** to check the fix.
 
+An automation set to [**Run once**](/docs/explore-analyze/automations/create#run-once)
+is different. Once its scheduled run starts, the automation is
+[**Done**](/docs/explore-analyze/automations#find-an-automation). It doesn't try
+again if that run fails or stops at a limit, and you can't edit it. How you
+repeat the job depends on the fix:
+
+- **Nothing in the automation has to change**, for example because the owner
+  reconnected a Google account: select **Run now**.
+- **The automation itself has to change**, such as its instructions, tab or
+  **Run time**: [create a new automation](/docs/explore-analyze/automations/create)
+  with the fix. **Run now** would fail in the same way.
+
+**Run now** in Cube is the only way to repeat that run: the
+[Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` once the automation is **Done**.
+
 To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
@@ -204,7 +220,9 @@ Cube also stops an automation's automatic runs:
   shows **Paused by Cube**.
 - **When its owner's account is deactivated.** Runs that its schedule, a webhook
   or an event starts show **Skipped** until the account is active again or
-  someone [takes over the automation](#take-over-an-automation). For **Review
+  someone [takes over the automation](#take-over-an-automation). An automation
+  set to **Run once** doesn't get another run after a skipped one: it's
+  [**Done**](/docs/explore-analyze/automations#find-an-automation). For **Review
   requested** and **Dashboard published**, there may be no run at all, because
   the owner can't open the dashboard.
 - **When its owner's account is deleted.** No runs start until someone takes over
