@@ -371,9 +371,10 @@ model. A dimension you want next to a measure belongs in the view through its
 
 With [query pushdown][ref-queries-wpd] enabled, which is the default, Cube
 generates a single SQL statement for the data source, with one aggregating
-subquery per view. With pushdown disabled via
-[`CUBESQL_SQL_PUSH_DOWN`][ref-env-push-down], Cube runs each CTE as its own
-query and joins the results as [post-processing][ref-queries-wpp].
+subquery per view. Cube runs each CTE as its own query and joins the results as
+[post-processing][ref-queries-wpp] if pushdown is disabled via
+[`CUBESQL_SQL_PUSH_DOWN`][ref-env-push-down], or if the data source doesn't
+support the join type, such as `FULL JOIN` in MySQL.
 
 ## Troubleshooting
 
