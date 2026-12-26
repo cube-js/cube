@@ -10,8 +10,16 @@ files like any other run, so check the recipients first. To test a webhook,
 [send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
 
 You can start a run if you own the automation or have **Manage all
-automations**, and you also need **Access AI agents**. Runs you start use your
-data access.
+automations**. You also need:
+
+- The built-in Explorer, Developer or Admin role, or a custom role with a
+  [Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+  or Developer.
+- **Access AI agents**, if the automation runs an agent.
+
+The same applies when you
+[start a run through the Platform API](/api-reference/automations/run-an-automation-now).
+Runs you start use your data access.
 
 ## Inspect a run
 
@@ -44,9 +52,15 @@ A data model run can also open a
 With only **View all automations**, you see the list of runs of someone else's
 automation but can't open them, and the page shows **Run details are private**.
 
-A run that someone else started on your automation with **Run now** or the
-Platform API used their access. To see what the agent answered, you need **View
-all automations**, **Manage all automations** or **Access chat history**.
+The agent's conversation in a run belongs to the person whose data access the
+run used. For a run that a schedule, event or webhook started, that's the
+automation's owner at the time. For a run started with **Run now** or the
+Platform API, it's the person who started it. Anyone else needs **Access chat
+history** to read it, unless that person [shares the
+chat](/docs/explore-analyze/analytics-chat#sharing) with them. Owning the
+automation or having **Manage all automations** isn't enough: on the run's
+page, you then see its details and files, but not its instructions, the
+conversation or the **Summary**.
 
 Through the API, you can read the same details. On someone else's automation,
 you need **Manage all automations** for everything except the list of runs.
@@ -57,7 +71,8 @@ you need **Manage all automations** for everything except the list of runs.
 - [Read a run's final answer](/api-reference/automations/read-an-automation-runs-final-answer),
   or [its transcript](/api-reference/automations/read-an-automation-runs-transcript)
   to see each step the agent took. For a run that used someone else's access,
-  you need **Access chat history**.
+  you need **Access chat history**. If that person shares the chat with you,
+  you can read the final answer without it, but not the transcript.
 - [List a run's files](/api-reference/automation-run-files/list-an-automation-runs-files)
   and [download one](/api-reference/automation-run-files/download-an-automation-runs-file).
 
@@ -83,12 +98,15 @@ Through the API,
 
 On a finished agent run, ask a follow-up question in the box under the
 agent's answer, such as which data the agent used to reach a conclusion. The
-follow-up is your own chat, and you need **Access AI agents** to start one.
+follow-up is your own chat. To start one, you need the same
+[access](/docs/explore-analyze/automations#access-to-automations) as to start
+the run yourself, including **Access AI agents**. If the run's conversation
+belongs to someone else, you also need **Access chat history**, even if that
+person shares the chat with you.
 
 If the run used your data access, you can also ask the follow-up to send you a
-file by email or Slack, for example "Email me the dashboard as a PDF". A run
-that a schedule, event or webhook starts uses its owner's data access, and a
-run you start uses yours. Sending email also needs the agent's
+file by email or Slack, for example "Email me the dashboard as a PDF". Sending
+email also needs the agent's
 [email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user).
 To make or attach a file, you need **Download data**, and downloads must be
 [allowed for the account](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
@@ -196,10 +214,13 @@ Cube also stops an automation's automatic runs:
 
 ## Take over an automation
 
-An automation runs as its owner, and only the owner can edit it. To change
-someone else's automation, select **Take over** on its page. You need
-**Manage all automations**. From then on, the automation runs with your data
-access, and the previous owner can no longer edit it.
+Runs started by a schedule, an event in Cube or a webhook use the owner's data
+access, and only the owner can edit an automation. To change someone else's
+automation, select **Take over** on its page. You need **Manage all
+automations**. From then on, runs started by a schedule, an event or a webhook
+use your data access, and the previous owner can no longer edit the
+automation. Taking over doesn't give you the agent's conversations in earlier
+runs: [Inspect a run](#inspect-a-run) says who can read them.
 
 Through the API,
 [take over an automation](/api-reference/automations/take-over-an-automation).

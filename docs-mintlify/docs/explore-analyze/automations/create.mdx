@@ -21,6 +21,10 @@ Every way ends on the same form. Review it and select **Create automation**.
 Unless you turn off **On after creating**, the automation starts running on
 its trigger right away.
 
+Through the API, [create an automation](/api-reference/automations/create-an-automation),
+from scratch or from one of the
+[templates](/api-reference/automations/list-automation-templates).
+
 ## Start from a template
 
 Templates are grouped in tabs: **Featured**, **Data model**, and **Alerts and
@@ -78,7 +82,7 @@ browser's time zone, which you can change.
 
 | Trigger | When to use it |
 | --- | --- |
-| **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). |
+| **Manual only** | Start the job yourself with **Run now**, or from your code. **Copy API request** copies a `curl` request for the [run endpoint](/api-reference/automations/run-an-automation-now). Viewers can't start runs (see [Access to automations](/docs/explore-analyze/automations#access-to-automations)). |
 | **Schedule** | Run at a recurring time: **Repeat on an interval**, or a **Cron expression**. |
 | **Webhook is received** | Start a run when another system sends an HTTP request to Cube. See [Connect a webhook](#connect-a-webhook). |
 | **When something happens in Cube** | Respond to something that happens in the deployment, from the groups below. |
@@ -227,7 +231,8 @@ handle, see [Create an automation webhook](/api-reference/automations/create-an-
   50 runs of any kind in 24 hours, or fewer if you lower **Runs per day** in
   [Settings](#set-run-limits).
 - **Generate a new secret** replaces the secret. Senders that use the old one
-  get `401` until you give them the new one.
+  get `401` until you give them the new one. Through the API,
+  [regenerate the secret](/api-reference/automations/regenerate-an-automation-webhooks-secret).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d27d5679-22f1-42c5-b225-f7098d86e832/-/format/auto/-/quality/smart/automations-webhook-light.png" alt="Webhook is received trigger with the URL, the hidden secret with its regenerate button, Show example, and Request format and limits" />
@@ -271,5 +276,7 @@ Cube saves a new automation as a draft while you fill in the form. Select
 only you can see it. Select it to continue. To delete it instead, select
 **Discard draft** in the message that appears when you leave the form. A draft
 never runs.
+
+Through the API, [save a draft](/api-reference/automations/save-an-automation-draft).
 
 {/* TODO: screenshot — message shown when leaving an unfinished automation form, with Discard draft */}

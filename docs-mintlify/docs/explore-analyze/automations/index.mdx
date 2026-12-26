@@ -54,6 +54,8 @@ see **Take over** instead:
 [take it over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
 to edit it.
 
+Through the API, [update an automation](/api-reference/automations/update-an-automation).
+
 ## Pause, resume or delete automations
 
 Use the ⋯ menu on a row to **Pause**, **Resume** or **Delete** an
@@ -66,6 +68,10 @@ now**.
 Deleting an automation stops it and removes it from the list. Its past runs
 are kept. A draft is deleted at once, without asking. When you have more than
 one draft, **Clear drafts** deletes all of yours.
+
+Through the API, [pause](/api-reference/automations/pause-an-automation),
+[resume](/api-reference/automations/resume-an-automation) or
+[delete](/api-reference/automations/delete-an-automation) an automation.
 
 ## Access to automations
 
@@ -81,6 +87,22 @@ open them. Administrators grant these permissions in
 Runs started by a schedule, an event in Cube, or a webhook use the owner's
 data access. Runs you start with **Run now** or the Platform API use your
 access.
+
+To start a run either way, or to ask about a run, you also need the built-in
+Explorer, Developer or Admin role, or a custom role with a
+[Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+or Developer.
+
+If the automation runs an agent, the person whose data access a run uses needs
+**Access AI agents**. For scheduled, event and webhook runs, that's the owner.
+You also need **Access AI agents** to ask about a run.
+
+The agent's conversation in a run that used someone else's access belongs to
+that person. To read it, you need **Access chat history**, or that person has
+to [share the chat](/docs/explore-analyze/analytics-chat#sharing) with you.
+**Manage all automations** isn't enough.
+[Asking about such a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run)
+takes **Access chat history** even if the chat is shared with you.
 
 ## Manage automations from code
 
