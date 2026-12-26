@@ -80,10 +80,10 @@ describe('Partitions of an original_sql pre-aggregation', () => {
           sql: "SELECT '2024-04-30'::timestamp"
 ${rollup}`;
 
-  const filteredByOrderDate = (member: string) => `
+  const filteredByOrderDate = (member: string, filter = '\'o.created_at\'') => `
       SELECT p.* FROM (${rows}) AS p
       JOIN (${orderRows}) AS o ON o.id = p.order_id
-      WHERE {FILTER_PARAMS.${member}.filter('o.created_at')}`;
+      WHERE {FILTER_PARAMS.${member}.filter(${filter})}`;
 
   const rollup = `
       - name: by_day
@@ -153,6 +153,7 @@ ${cube('payments_by_alias', `SELECT * FROM (${rows}) AS p`, { timeDimension: 'fi
 ${cube('payments_by_sub_query', `SELECT * FROM (${rows}) AS p`, { timeDimension: 'first_item_at' })}
 ${cube('payments_by_base_cube', `SELECT * FROM (${rows}) AS p WHERE {FILTER_PARAMS.payments.paid_at.filter('paid_at')}`, { timeDimension: 'payments.paid_at' })}
 ${cube('payments_by_order_date_filtered', filteredByOrderDate('payments_by_order_date_filtered.ordered_at'), { timeDimension: 'ordered_at' })}
+${cube('payments_by_order_date_from', filteredByOrderDate('payments_by_order_date_from.ordered_at', 'lambda x, y: f"o.created_at >= {x}::timestamptz"'), { timeDimension: 'ordered_at' })}
   `);
 
   const query = async (cubeName: string, options: Record<string, unknown> = {}) => {
@@ -221,7 +222,8 @@ ${cube('payments_by_order_date_filtered', filteredByOrderDate('payments_by_order
     ['payments_by_order_cube', 'orders.created_at'],
     ...(getEnv('nativeSqlPlanner') ? [['payments_by_alias', 'payments_by_alias.first_paid_at']] : []),
     ['payments_by_sub_query', 'payments_by_sub_query.first_item_at'],
-  ])('fails when the time dimension of %s needs a join and nothing filters by it', async (cubeName, dimension) => {
+    ['payments_by_order_date_from', 'payments_by_order_date_from.ordered_at'],
+  ])('fails when the time dimension of %s needs a join and the SQL does not filter by both of its dates', async (cubeName, dimension) => {
     const joinQuery = await query(cubeName);
     expect(() => joinQuery.preAggregations?.preAggregationsDescription()).toThrow(
       `Can't partition the original_sql pre-aggregation of '${cubeName}' by '${dimension}'`

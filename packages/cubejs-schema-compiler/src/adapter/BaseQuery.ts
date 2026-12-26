@@ -5223,11 +5223,11 @@ export class BaseQuery {
 
     const sql = this.unfilteredOriginalSql(cube);
     const [, params] = this.paramAllocator.buildSqlAndParams(sql);
-    const partitionRange: unknown[] = timeDimension.wildcardRange();
-    if (!params.some(param => partitionRange.includes(param))) {
+    // A filter by only one of the dates stores the same rows in several partitions
+    if (!timeDimension.wildcardRange().every(date => params.includes(date))) {
       throw new UserError(
         `Can't partition the original_sql pre-aggregation of '${cube}' by '${timeDimension.dimension}': this time dimension needs a join. ` +
-        `Filter the SQL of '${cube}' by it with FILTER_PARAMS, or use a time dimension that only reads '${cube}'`
+        `Filter the SQL of '${cube}' by its start and end dates with FILTER_PARAMS, or use a time dimension that only reads '${cube}'`
       );
     }
     return sql;
