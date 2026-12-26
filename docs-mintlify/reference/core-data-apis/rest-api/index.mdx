@@ -152,12 +152,13 @@ a request or a run of a subscription, it also sends
 It's the only reply to `unsubscribe`.
 
 To receive updates to a query's result, send `subscribe` instead of `load`.
-Cube checks the query's result every
+Cube runs the query right away, then checks its result every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
 milliseconds, 5000 by default. The result comes from the cache until the
 [`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set `refresh_key` to
-how fresh the updates must be. Cube replies when the result changes, and on
-every run while the query fails or hits [`Continue wait`](#continue-wait).
+how fresh the updates must be. Cube replies with the first result, then each
+time the result changes, and on every run while the query fails or hits
+[`Continue wait`](#continue-wait).
 
 To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
