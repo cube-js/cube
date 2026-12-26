@@ -9,7 +9,7 @@ a paid plan, settle an unpaid invoice, or find which deployment drove up this
 month's bill.
 
 To open them, click **Admin** in the sidebar, then **Billing**. **Overview**
-holds your plan, AI token balance and payments. **Cost and usage** breaks down what
+holds your plan, credits and payments. **Cost and usage** breaks down what
 you spend.
 
 <Frame>
@@ -93,13 +93,61 @@ no payment method on file, you add one first.
 
 {/* TODO: screenshot — Invoices section with an unpaid invoice and the Pay all unpaid invoices button */}
 
-## Control AI spend {#credits-and-limits}
+## Track credits and control AI spend {#credits-and-limits}
 
-**Credits and limits** shows what pays for AI features and how far it can go:
-your plan's AI token allowance; on the on-demand payment plan, the AI token
-balance with **Buy more** and **Automatic top-up**; on a contract, your token
-packages; and the AI token budgets that pause AI usage. See [AI
-tokens][ref-ai-tokens] for each of them.
+**Credits and limits** shows what you've prepaid, what pays for AI features and
+how far AI spend can go:
+
+- Your plan's AI token allowance.
+- On the on-demand payment plan, the AI token balance with **Buy more** and
+  **Automatic top-up**.
+- On a contract, your [credit packages](#credit-packages).
+- The AI token budgets that pause AI usage.
+
+See [AI tokens][ref-ai-tokens] for the allowance, the balance and the budgets.
+
+### See when your credits run out {#credit-packages}
+
+On a contract, **Credit packages** shows the US dollars left in each package, the
+date the package ends, and an estimate of when it runs out. Use it to plan a
+renewal with your account team, or to [slow your usage down][ref-cost-controls]
+before the credits run out.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+</Frame>
+
+The estimate assumes that you keep spending at your recent average, which covers
+up to the last 30 full days, in UTC:
+
+- **Runs out around** a date: you use up the credits before the package ends.
+- **Lasts until** a date: the package ends before you use up the credits. Your
+  order form says what happens to the credits that are left.
+
+If a package has no estimate, see [Troubleshooting](#no-credit-estimate) and, for
+**Professional services**, [Limitations](#limitations).
+
+Each type of package pays for its own usage:
+
+- **CCU package** holds the CCUs in your contract. It pays for usage measured in
+  [CCUs][ref-ccu], such as deployments.
+- **AI tokens** pays for AI usage. See [Token packages][ref-token-packages].
+- **Professional services** pays for work that Cube's team does for you.
+
+If you have several packages of one type, Cube uses the one added to your
+account first, even if another one ends sooner. The next one starts paying when
+the older ones are used up or end. Its estimate takes that into account and can
+start with **Used after your older credits**.
+
+### What happens when your credits run out {#credits-run-out}
+
+When your CCU packages run out, Cube bills further usage as your order form says.
+See [Enterprise subscriptions][ref-enterprise-subscriptions].
+
+When your AI token packages and the AI token allowance in your order form are both
+used up, AI requests of seat users fail with [Token limit
+exceeded][ref-token-limit-exceeded].
 
 ## See what you spend {#cost-and-usage}
 
@@ -112,9 +160,10 @@ tokens][ref-ai-tokens] for each of them.
 - **Budgets** emails you when spend passes the amounts you set, without
   stopping usage. See [Budgets][ref-budgets].
 
-On a paid plan, a chip above the tabs shows each credit package the account
-holds, such as committed CCUs or AI tokens, with its expiry and how much is
-left.
+On a contract, chips above the tabs show how much is left in each active [credit
+package](#credit-packages) and when it ends.
+
+{/* TODO: screenshot — Cost and usage with the credit package chips above the tabs */}
 
 ### Explore spend over time {#cost-explorer}
 
@@ -146,11 +195,38 @@ statement in a spreadsheet.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac411ad6-9804-4cad-bcce-57f1f802c4c7/-/format/auto/-/quality/smart/billing-statements-dark.png" alt="Statements tab with the month picker, Expand all and Export CSV, and rows for deployments and account-wide resources" />
 </Frame>
 
+## Troubleshooting
+
+### A credit package has no estimate {#no-credit-estimate}
+
+If a CCU or AI token package that has started and still has credits doesn't show
+[when it runs out](#credit-packages), the usual reasons are:
+
+- **Too little recent usage.** The estimate appears once your packages of that
+  type have paid for usage on at least 7 of the last 30 days. Usage your order
+  form includes doesn't count, because no package pays for it. The count restarts
+  after any day when you used more than your credits covered.
+- **It would end unused.** At your recent average, the package ends before Cube
+  starts using it, because older packages of that type are used first. Talk to
+  your account team.
+- **A limited package.** One of your packages of that type pays only for some
+  services, such as deployments but not Query History. The page doesn't show this
+  limit, so ask your account team.
+
+## Limitations
+
+- **Professional services** packages don't show an estimate of when they run out.
+
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-pricing-plans]: /admin/account-billing/pricing#product-tiers
 [ref-cancellation]: /admin/account-billing/pricing#cancellation
 [ref-support]: /admin/account-billing/support
+[ref-ccu]: /admin/account-billing/pricing#cube-consumption-unit
+[ref-cost-controls]: /admin/account-billing/pricing#cost-controls
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-token-packages]: /admin/account-billing/ai-tokens#token-packages
+[ref-token-limit-exceeded]: /admin/account-billing/ai-tokens#token-limit-exceeded
+[ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
 [ref-budgets]: /admin/account-billing/budgets
 [link-stripe-link]: https://link.com
