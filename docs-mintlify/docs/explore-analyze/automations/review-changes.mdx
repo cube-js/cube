@@ -64,8 +64,9 @@ branch in the IDE or in your Git repository.
 
 The request has three tabs.
 
-**Overview** starts with the latest commit's message. When the agent made
-that commit, the message is its summary of the changes. Below it, see
+**Overview** starts with the latest commit's message, leaving out the merges
+that runs make to [resolve conflicts](#resolve-conflicts). When the agent
+made that commit, the message is its summary of the changes. Below it, see
 whether the latest commit compiles, with its first error if it doesn't, and
 whether the request conflicts with the deploy branch. If a later commit
 fixed an earlier error, **Show error** displays that error. Use **Review
@@ -73,7 +74,8 @@ changes** to go to the changed files.
 
 **Commits** lists every commit, made by a run of the automation or by a
 person, with its compile check. Use **View changes** on a commit to see only
-what that commit changed.
+what that commit changed. On a merge that a run made to resolve conflicts, it
+shows [how the run resolved them](#resolve-conflicts) instead.
 
 {/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
 
@@ -129,25 +131,46 @@ the request shows as **Merged** as well.
 ## Resolve conflicts
 
 A request conflicts when its branch and the deploy branch changed the same
-lines. Cube checks this each time either branch changes.
+lines, and you can't merge it until the conflicts are resolved. Cube checks
+for conflicts each time either branch changes.
 
 By default, the automation resolves conflicts on its own: when a change to
 the deploy branch conflicts with one of its open requests, a run merges the
-deploy branch in and resolves the conflict. While that run works, the
-request shows **Fixing conflicts** instead of **Merge**. Each fix counts as
-a run of the automation. To resolve conflicts yourself instead, turn off
-**Fix merge conflicts** in the automation's **Settings**. From code, set
-`limits.fixMergeConflicts` to `false` with
+deploy branch in and resolves the conflict. This happens even when people
+have committed to the request. While that run works, the request shows
+**Fixing conflicts** instead of **Merge**. Each fix counts as a run of the
+automation and shows in its **Runs** as **Merge conflict in** and the
+request's number.
+
+To check how a run resolved the conflicts, open **Files changed** and pick
+the merge under **Show changes from** › **Commits**. The merge is a commit
+of its own, named after the two branches: with `main` as the deploy branch,
+it's **Merge main into** followed by the request's branch. Its diff shows
+only the files that conflicted, compared with the deploy branch, so you see
+what the request still changes in them. An empty diff means that the run
+kept the deploy branch's version of those files and dropped the request's
+changes to them. The merge doesn't change the request's title or summary,
+so they can still describe changes that the run dropped.
+
+{/* TODO: screenshot — Files changed on a merge commit, with the Conflicts resolved · compared with main note and one resolved file */}
+
+To resolve conflicts yourself instead, turn off **Fix merge conflicts** in
+the automation's [**Settings**](/docs/explore-analyze/automations/create#set-run-limits).
+From code, set `limits.fixMergeConflicts` to `false` with
 [Update an automation](/api-reference/automations/update-an-automation)
 and [send its other limits along](#limit-how-many-requests-an-automation-opens).
 
-{/* TODO: screenshot — automation Settings with the Open change requests limit and the Fix merge conflicts switch */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/edc53423-b611-447d-82bb-9a0680c284ff/-/format/auto/-/quality/smart/automations-limits-light.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/710c50d2-f703-45c0-8810-4341f74f1a95/-/format/auto/-/quality/smart/automations-limits-dark.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+</Frame>
 
 When no run is fixing the conflicts, the request shows **Resolve
 conflicts**. It opens a chat about the latest run that worked on the
 request, where you can ask the agent to resolve them. To resolve them
-yourself, use **Open in IDE** and
-[pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch).
+yourself, use **Open in IDE**,
+[pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch),
+then [edit the conflicting files and commit the result](/docs/data-modeling/dev-mode#resolve-conflicts).
 
 ## Close or reopen a change request
 
@@ -172,9 +195,10 @@ When an automation reaches its limit of open change requests, its runs
 can't open new requests. They add commits to the open ones instead. Close or
 merge requests to let the automation open new ones.
 
-**Open change requests** in an automation's **Settings** sets that limit.
-By default, it's your account's limit, which is 5 unless an admin changed
-it. You can set a lower number for one automation.
+**Open change requests** in an automation's
+[**Settings**](/docs/explore-analyze/automations/create#set-run-limits) sets
+that limit. By default, it's your account's limit, which is 5 unless an
+admin changed it. You can set a lower number for one automation.
 
 To set it from code, send `limits.maxOpenChangeRequests` with
 [Update an automation](/api-reference/automations/update-an-automation).
