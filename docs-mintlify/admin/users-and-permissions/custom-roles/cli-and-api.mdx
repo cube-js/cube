@@ -78,9 +78,10 @@ The API takes a flat list of policies instead of the role builder's cards:
     Cube][ref-console-access]. Without a Base role, they can sign in but can't
     use the product.
 
-    To show the AI chat in Cube, also grant `UIChatUse` next to `SignIn` and, on
-    the deployment, `DeploymentAgentRead`. Leave out `UIChatUse` to give the role
-    [AI without the chat in Cube][ref-ai-without-chat].
+    To let the role's users chat with the agent in Cube, also grant `UIChatUse`
+    next to `SignIn` and, on the deployment, `DeploymentAgentRead`. Leave
+    out `UIChatUse` to give the role [AI without the chat in
+    Cube][ref-ai-without-chat].
 
     In the CLI, `--tier` sends the Base role in a `Global` policy of its own, and
     `--data` sends the other global actions in another. In the API, put them all
