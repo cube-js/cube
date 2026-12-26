@@ -129,6 +129,7 @@ impl TableProvider for IcebergTable {
         input: Arc<dyn ExecutionPlan>,
         insert_op: InsertOp,
     ) -> Result<Arc<dyn ExecutionPlan>> {
+        let input = Arc::new(WriteInputExec::try_new(input, &self.schema())?);
         let table = self.table.identifier();
         IcebergCatalogTableProvider::try_new(
             self.catalog.clone(),
@@ -136,7 +137,7 @@ impl TableProvider for IcebergTable {
             table.name(),
         )
         .await?
-        .insert_into(state, Arc::new(WriteInputExec::new(input)), insert_op)
+        .insert_into(state, input, insert_op)
         .await
     }
 }

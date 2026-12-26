@@ -644,21 +644,44 @@ pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
         rows(&[8])
     );
 
+    // Whether a value can be NULL depends on the rows, not on the types of the query.
+    query(
+        service,
+        "INSERT INTO lake.db.orders (id, price) SELECT nullif(id, 0) + 90, count(*) FROM lake.db.orders WHERE id = 1 GROUP BY id",
+    )
+    .await;
+    query(
+        service,
+        "INSERT INTO lake.db.orders SELECT * FROM lake.db.orders WHERE id = 91",
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT id, city, CAST(price AS int) FROM lake.db.orders WHERE id > 90"
+        )
+        .await,
+        rows(&[(91, NULL, 1), (91, NULL, 1)])
+    );
+
     // Another writer that commits first is not an error.
     lake.server.fail_commits(2);
     query(service, "INSERT INTO lake.db.orders (id) VALUES (100)").await;
     assert_eq!(
         query(service, "SELECT count(*), max(id) FROM lake.db.orders").await,
-        rows(&[(9, 100)])
+        rows(&[(11, 100)])
     );
 
     for (sql, error) in [
         ("INSERT INTO lake.db.missing VALUES (1)", "not found"),
         ("INSERT INTO lake.db.orders (nope) VALUES (1)", "nope"),
-        ("INSERT INTO lake.db.orders (city) VALUES ('Oslo')", "id"),
+        (
+            "INSERT INTO lake.db.orders (city) VALUES ('Oslo')",
+            "Column 'id' of the iceberg table can't be null",
+        ),
         (
             "INSERT OVERWRITE lake.db.orders SELECT * FROM lake.db.orders",
-            "",
+            "supports only append inserts",
         ),
     ] {
         let message = query_error(service, sql).await;
@@ -666,7 +689,7 @@ pub async fn iceberg_insert(service: Box<dyn SqlClient>) -> TestResult {
     }
     assert_eq!(
         query(service, "SELECT count(*) FROM lake.db.orders").await,
-        rows(&[9])
+        rows(&[11])
     );
     Ok(())
 }
@@ -710,6 +733,13 @@ pub async fn iceberg_create_table_as(service: Box<dyn SqlClient>) -> TestResult 
     query_error(service, sql).await;
     let message = query_error(service, "SELECT * FROM lake.db.broken").await;
     assert!(message.contains("not found"), "{}", message);
+
+    // Says so when it can't clean up.
+    lake.server.keep_tables(true);
+    let message = query_error(service, sql).await;
+    assert!(message.contains("Drop it before"), "{}", message);
+    lake.server.keep_tables(false);
+    query(service, "SELECT * FROM lake.db.broken").await;
 
     let again = "TABLE IF NOT EXISTS lake.db.totals AS SELECT 1 a";
     query(service, &format!("CREATE {}", again)).await;
@@ -755,6 +785,7 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
     create_orders(&lake).await;
     query_error(service, "DROP TABLE lake.db.orders, foo.orders").await;
     query_error(service, "DROP TABLE lake.db.orders, nowhere.db.orders").await;
+    query_error(service, "DROP TABLE lake.db.orders, lake.db.missing").await;
     service.exec_query("DROP TABLE lake.db.orders").await?;
 
     // The catalog deletes the files of a table only when asked to.

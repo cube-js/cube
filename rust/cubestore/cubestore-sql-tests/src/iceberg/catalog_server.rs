@@ -27,6 +27,8 @@ struct State {
     loads: HashMap<TableKey, usize>,
     /// Commits to refuse with a conflict before accepting one.
     conflicts: usize,
+    /// Refuse to drop tables.
+    keep_tables: bool,
     /// Tables dropped with a request to delete their files, which stay here.
     purged: Vec<TableKey>,
 }
@@ -106,6 +108,11 @@ impl CatalogServer {
         self.state.lock().unwrap().conflicts = count;
     }
 
+    /// Makes dropping a table fail, or work again.
+    pub fn keep_tables(&self, keep: bool) {
+        self.state.lock().unwrap().keep_tables = keep;
+    }
+
     fn handle(&self, method: &Method, path: &str, query: &str, body: &[u8]) -> Reply {
         let path = path.trim_matches('/').split('/').collect::<Vec<_>>();
         let levels =
@@ -159,6 +166,13 @@ impl CatalogServer {
                     }
                     "POST" => self.commit(&mut state, key, body),
                     "DELETE" => {
+                        if state.keep_tables {
+                            return Err(Failure(
+                                StatusCode::FORBIDDEN,
+                                "ForbiddenException",
+                                "Dropping tables is not allowed".to_string(),
+                            ));
+                        }
                         if state.tables.remove(&key).is_none() {
                             return Err(Failure::no_table(&key));
                         }

@@ -139,6 +139,11 @@ WITH ("write.parquet.compression-codec" = 'zstd')
 PARTITION BY (country, month(created_at))
 ```
 
+Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
+`DECIMAL(precision, scale)` with a precision of up to 38, `VARCHAR`, `DATE`,
+`TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `DECIMAL` on its
+own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
+
 `WITH` sets [table properties][link-properties]. Use `location` there to choose
 where the files of the table go. To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or

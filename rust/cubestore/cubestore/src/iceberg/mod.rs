@@ -421,21 +421,27 @@ impl IcebergServiceImpl {
                 self.insert(planned).await
             })
             .await;
-        if inserted.is_err() {
-            // The table was made by this statement, so nothing else is lost with it.
-            let dropped = tokio::time::timeout(CLEANUP_TIMEOUT, catalog.drop_table(&ident)).await;
-            let error = match dropped {
-                Ok(Ok(())) => return inserted,
-                Ok(Err(e)) => e.to_string(),
-                Err(e) => e.to_string(),
-            };
-            log::warn!(
-                "Unable to drop iceberg table '{}' after its query failed: {}",
-                ident,
-                error
-            );
-        }
-        inserted
+        let Err(mut error) = inserted else {
+            return inserted;
+        };
+        // The table was made by this statement, so nothing else is lost with it.
+        let dropped = tokio::time::timeout(CLEANUP_TIMEOUT, catalog.drop_table(&ident)).await;
+        let drop_error = match dropped {
+            Ok(Ok(())) => return Err(error),
+            Ok(Err(e)) => e.to_string(),
+            Err(e) => e.to_string(),
+        };
+        log::warn!(
+            "Unable to drop iceberg table '{}' after its query failed: {}",
+            ident,
+            drop_error
+        );
+        error.message = format!(
+            "{}. The new iceberg table '{}' could not be removed. Drop it before you repeat the statement.",
+            error.message.trim_end_matches('.'),
+            ident
+        );
+        Err(error)
     }
 
     /// Creates a table and returns it with the query whose result goes there, if there is one.
@@ -476,7 +482,14 @@ impl IcebergServiceImpl {
         // A name that is wrong is found before any table is gone.
         let mut tables = Vec::with_capacity(names.len());
         for name in &names {
-            tables.push(self.open_table_name(name).await?);
+            let (catalog, ident) = self.open_table_name(name).await?;
+            if !if_exists && !catalog.table_exists(&ident).await.map_err(catalog_error)? {
+                return Err(CubeError::user(format!(
+                    "Iceberg table '{}' does not exist",
+                    ident
+                )));
+            }
+            tables.push((catalog, ident));
         }
         for (catalog, ident) in tables {
             let dropped = if purge {

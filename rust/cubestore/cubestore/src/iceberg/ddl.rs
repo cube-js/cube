@@ -46,12 +46,7 @@ pub fn table_creation(
         .map(|expr| partition_spec(expr, &schema))
         .transpose()?;
     let mut properties = table_properties(&statement.table_options)?;
-    // An option of the statement and not a table property, whose names are case-sensitive.
-    let location_key = properties
-        .keys()
-        .find(|k| k.eq_ignore_ascii_case(LOCATION_OPTION))
-        .cloned();
-    let location = location_key.and_then(|k| properties.remove(&k));
+    let location = properties.remove(LOCATION_OPTION);
     if partition_spec.is_some() {
         // Otherwise a write keeps a file open for every partition it meets, all in memory.
         // Sorting by partition first can spill to disk.
@@ -210,7 +205,33 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
             )))
         }
     };
-    options.iter().map(property).collect()
+    let options = options.iter().map(|option| {
+        let (name, value) = property(option)?;
+        // An option of the statement and not a table property, whose names are case-sensitive.
+        if name.eq_ignore_ascii_case(LOCATION_OPTION) {
+            return Ok((LOCATION_OPTION.to_string(), value));
+        }
+        Ok((name, value))
+    });
+    unique_options(options)
+}
+
+/// Collects options and refuses a name that is there twice.
+pub fn unique_options(
+    options: impl Iterator<Item = Result<(String, String), CubeError>>,
+) -> Result<HashMap<String, String>, CubeError> {
+    let mut unique = HashMap::new();
+    for option in options {
+        let (name, value) = option?;
+        if unique.contains_key(&name) {
+            return Err(CubeError::user(format!(
+                "Iceberg option '{}' is set twice",
+                name
+            )));
+        }
+        unique.insert(name, value);
+    }
+    Ok(unique)
 }
 
 /// Reads `name = value`, where the value is a string, a number or a boolean.
@@ -430,6 +451,14 @@ mod tests {
     fn partitioning_and_properties() {
         let both = "CREATE TABLE lake.db.t (id int) WITH (a = 'b') TBLPROPERTIES (c = 'd')";
         create(both).unwrap_err();
+        for twice in [
+            "a = 'b', a = 'c'",
+            "location = 's3://b/1', LOCATION = 's3://b/2'",
+        ] {
+            let sql = format!("CREATE TABLE lake.db.t (id int) WITH ({})", twice);
+            let message = create(&sql).unwrap_err().message;
+            assert!(message.contains("is set twice"), "{}", message);
+        }
         let properties = create("CREATE TABLE lake.db.t (id int) TBLPROPERTIES (c = 'd')");
         let properties = properties.unwrap().properties;
         assert_eq!(properties["c"], "d");

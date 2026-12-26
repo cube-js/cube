@@ -1,4 +1,4 @@
-use crate::iceberg::ddl::property;
+use crate::iceberg::ddl::{property, unique_options};
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::CubeError;
@@ -45,8 +45,7 @@ const TYPE_PROPERTY: &str = "type";
 
 /// Reads the options of `CREATE SOURCE ... AS 'iceberg' VALUES (...)`.
 pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSettings, CubeError> {
-    let mut properties = BTreeMap::new();
-    for option in options {
+    let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
         let is_name_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
         if name.is_empty() || !name.chars().all(is_name_char) {
@@ -55,14 +54,9 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
                 name
             )));
         }
-        if properties.contains_key(&name) {
-            return Err(CubeError::user(format!(
-                "Iceberg source option '{}' is set twice",
-                name
-            )));
-        }
-        properties.insert(name, value);
-    }
+        Ok((name, value))
+    });
+    let mut properties: BTreeMap<_, _> = unique_options(options)?.into_iter().collect();
     let catalog_type = properties.remove(TYPE_PROPERTY).ok_or_else(|| {
         CubeError::user("type is required for iceberg source: 'rest' or 'glue'".to_string())
     })?;
