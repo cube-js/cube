@@ -29,6 +29,10 @@ echo "::group::Cube Store pre-aggregations schema"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:cubestore-schema
 echo "::endgroup::"
 
+echo "::group::Quarter rolling windows in Cube Store"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:quarter-rolling-window
+echo "::endgroup::"
+
 echo "::group::QuestDB"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:questdb
 echo "::endgroup::"

@@ -1,0 +1,50 @@
+cubes:
+  # One order per day, so a count is the number of days in the window.
+  - name: orders_by_quarter
+    sql: >
+      SELECT d AS created_at
+      FROM generate_series('2023-01-01'::timestamptz, '2024-12-31'::timestamptz, '1 day') d
+
+    dimensions:
+      - name: created_at
+        sql: created_at
+        type: time
+        primary_key: true
+
+    measures:
+      - name: trailing_1q
+        type: count
+        rolling_window:
+          trailing: 1 quarter
+
+      - name: trailing_2q
+        type: count
+        rolling_window:
+          trailing: 2 quarter
+
+      - name: previous_quarter
+        type: count
+        rolling_window:
+          trailing: 1 quarter
+          offset: start
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - trailing_1q
+          - trailing_2q
+          - previous_quarter
+        time_dimension: created_at
+        granularity: quarter
+
+  - name: orders_by_month
+    extends: orders_by_quarter
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - trailing_1q
+          - trailing_2q
+          - previous_quarter
+        time_dimension: created_at
+        granularity: month
