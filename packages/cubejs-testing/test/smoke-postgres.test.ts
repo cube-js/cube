@@ -115,6 +115,24 @@ describe('postgres pa', () => {
     ]);
   });
 
+  test('partitioned pre-aggregation includes the newest row with a microsecond timestamp', async () => {
+    const result = await client.load({
+      measures: ['OrdersPAMicroseconds.totalAmount'],
+      timeDimensions: [{
+        dimension: 'OrdersPAMicroseconds.createdAt',
+        granularity: 'day',
+        dateRange: ['2024-03-01', '2024-04-30'],
+      }],
+    });
+    expect(result.rawData().map(row => [
+      row['OrdersPAMicroseconds.createdAt.day'],
+      row['OrdersPAMicroseconds.totalAmount'],
+    ])).toEqual([
+      ['2024-03-10T00:00:00.000', '5'],
+      ['2024-04-30T00:00:00.000', '7'],
+    ]);
+  });
+
   test('pre-aggregation index with granularity has correct SQL', async () => {
     const id = 'OrdersPAIndexGranularity.ordersByDay';
 
