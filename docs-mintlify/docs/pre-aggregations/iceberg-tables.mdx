@@ -169,7 +169,7 @@ SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
 ```
 
 You can use different versions of a table in one query. This one returns the orders that
-were removed during the last day:
+the table had a day ago and doesn't have now:
 
 ```sql
 SELECT was.*
@@ -213,7 +213,10 @@ removed the file, and `0` if it only listed the file again.
 In `$partitions`, the `data` column has the range of values of each column, except nested
 columns and columns that the table is partitioned by without a function such as `month`.
 The values of partition columns are in `partition`, which a table without partitions doesn't
-have. `record_count` and the ranges don't take delete files into account.
+have. `record_count` and the ranges don't take delete files into account. The ranges come
+from the statistics of the data files. They can be wider than the actual values, because
+some engines shorten long strings there. `min` and `max` are `null` if a data file has no
+statistics for the column.
 
 To find partitions with many small files, which make queries slower, compare the number of
 files with their average size:
