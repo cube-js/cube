@@ -310,10 +310,15 @@ periods. So the rollup's granularity must divide each of these evenly:
 
 If the query has a date range but no granularity, Cube reads a single window.
 Then a rollup also matches, whatever the window's unit, when the window starts
-and ends on period boundaries of the rollup: a `week` rollup serves a `7 day`
-window that covers Monday to Sunday. With
+and ends on period boundaries of the rollup. For example, a `week` rollup that
+stores `revenue` serves a multi-stage `7 day` window over `{revenue}` that
+covers Monday to Sunday. With
 [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] turned
 off, only such a rollup matches.
+
+A rollup that lists the rolling-window measure itself still needs a granularity
+that divides the window unit or `to_date` period. Otherwise, it is [never
+built](#limitations).
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
 only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
