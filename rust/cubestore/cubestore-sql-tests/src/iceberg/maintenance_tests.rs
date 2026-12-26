@@ -436,3 +436,104 @@ pub async fn iceberg_location_with_files(service: Box<dyn SqlClient>) -> TestRes
     assert_eq!(query(service, sql).await, rows(&[1]));
     Ok(())
 }
+
+fn latest_metadata(directory: &Path) -> PathBuf {
+    let files = files(directory).into_iter();
+    files
+        .filter(|path| path.to_str().unwrap().ends_with(".metadata.json"))
+        .max()
+        .unwrap()
+}
+
+pub async fn iceberg_table_without_catalog(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "before", warehouse.path()).await;
+    create_source(service, "after", warehouse.path()).await;
+    let directory = warehouse.path().join("t");
+    let sql = format!(
+        "CREATE TABLE before.db.t WITH (location = 'file://{}') AS SELECT 1 AS n",
+        directory.display()
+    );
+    query(service, &sql).await;
+    query(service, "INSERT INTO before.db.t VALUES (2)").await;
+    query(service, "DROP TABLE before.db.t").await;
+    // The name that writers without a catalog use.
+    let metadata = latest_metadata(&directory);
+    let renamed = metadata.with_file_name("v3.metadata.json");
+    std::fs::rename(metadata, &renamed)?;
+    let sql = format!(
+        "CREATE TABLE after.db.t WITH (metadata_location = 'file://{}')",
+        renamed.display()
+    );
+    query(service, &sql).await;
+    query(service, "INSERT INTO after.db.t VALUES (3)").await;
+
+    // The snapshots of that file belong to the table, and not to another catalog.
+    let call = "expire_snapshots(retention_threshold => '0s')";
+    assert_eq!(
+        execute(service, "after.db.t", call).await,
+        expired(2, 0, 0, 2)
+    );
+    let call = "remove_orphan_files(retention_threshold => '0s')";
+    let result = execute(service, "after.db.t", call).await;
+    assert_eq!(result[2], ("other_metadata_files_count".to_string(), 0));
+    let sql = "SELECT n FROM after.db.t ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3]));
+    Ok(())
+}
+
+pub async fn iceberg_metadata_in_another_place(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "lake", warehouse.path()).await;
+    let lake = Lake::start().await;
+    lake.create_source(service, "rest").await;
+    let (theirs, ours) = (
+        warehouse.path().join("theirs"),
+        warehouse.path().join("ours"),
+    );
+    for (table, rows, directory) in [("theirs", "1", &theirs), ("ours", "2", &ours)] {
+        let sql = format!(
+            "CREATE TABLE lake.db.{} WITH (location = 'file://{}') AS SELECT {} AS n",
+            table,
+            directory.display(),
+            rows
+        );
+        query(service, &sql).await;
+    }
+    let before = files(&theirs);
+
+    // Claims the directory with the data of the other table, but is not in there.
+    let metadata = latest_metadata(&ours);
+    let own = std::fs::read_to_string(&metadata)?;
+    let claimed = own.replace(
+        &format!("\"location\":\"file://{}\"", ours.display()),
+        &format!("\"location\":\"file://{}/data\"", theirs.display()),
+    );
+    assert_ne!(claimed, own);
+    std::fs::write(&metadata, &claimed)?;
+    let sql = format!(
+        "CREATE TABLE lake.db.more WITH (metadata_location = 'file://{}')",
+        metadata.display()
+    );
+    for sql in [sql.clone(), sql.replace("lake.db", "rest.db")] {
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("where its table has its"), "{}", message);
+        let name = sql.split(' ').nth(2).unwrap();
+        let message = query_error(service, &format!("SELECT * FROM {}", name)).await;
+        assert!(message.contains("not found"), "{}", message);
+    }
+
+    // The file of a table that is in the catalog already can change too.
+    let clean = "ALTER TABLE lake.db.ours EXECUTE remove_orphan_files(retention_threshold => '0s')";
+    let message = query_error(service, clean).await;
+    assert!(message.contains("may belong to others"), "{}", message);
+    let message = query_error(service, "INSERT INTO lake.db.ours VALUES (3)").await;
+    assert!(message.contains("where its table has its"), "{}", message);
+    let left = files(&theirs);
+    assert!(before.iter().all(|file| left.contains(file)));
+    let sql = "SELECT n FROM lake.db.theirs";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    Ok(())
+}

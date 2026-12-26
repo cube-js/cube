@@ -1,6 +1,6 @@
 //! Lists files in storage, which the `Storage` of iceberg-rust can't do.
 
-use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::storage::{azure_endpoint, IcebergStorageFactory};
 use futures::stream::{BoxStream, StreamExt};
 use iceberg::io::{StorageConfig, StorageFactory};
 use iceberg::{Error, ErrorKind, Result};
@@ -102,12 +102,7 @@ fn open<'a>(config: &StorageConfig, location: &'a str) -> Result<(Operator, &'a 
         OpenDalStorage::Azdls { config, .. } => {
             let mut builder = config.as_ref().clone().into_builder();
             if config.endpoint.is_none() {
-                let is_plain = matches!(url.scheme(), "abfs" | "wasb");
-                builder = builder.endpoint(&format!(
-                    "{}://{}",
-                    if is_plain { "http" } else { "https" },
-                    host.replacen(".blob.", ".dfs.", 1)
-                ));
+                builder = builder.endpoint(&azure_endpoint(location).unwrap_or_default());
             }
             Operator::new(builder.filesystem(url.username()))
         }
@@ -214,6 +209,19 @@ mod tests {
         assert_eq!(s3.access_key_id.as_deref(), Some("id"));
         assert_eq!(s3.secret_access_key.as_deref(), Some("secret"));
         assert_eq!(s3.session_token.as_deref(), Some("token"));
+        let OpenDalStorage::Gcs { config: gcs, .. } =
+            settings(&OpenDalStorageFactory::Gcs, &config).unwrap()
+        else {
+            panic!("Expected Google Cloud Storage");
+        };
+        assert_eq!(gcs.token.as_deref(), Some("token"));
+        let OpenDalStorage::Azdls { config: azure, .. } =
+            settings(&OpenDalStorageFactory::Azdls, &config).unwrap()
+        else {
+            panic!("Expected Azure");
+        };
+        assert_eq!(azure.account_name.as_deref(), Some("account"));
+        assert_eq!(azure.account_key.as_deref(), Some("a2V5"));
 
         for (location, root, name) in [
             ("s3://bucket/a/b", "s3://bucket/", "bucket"),

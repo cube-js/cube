@@ -3,7 +3,7 @@ use crate::iceberg::maintenance::files::{
 };
 use crate::iceberg::maintenance::listing::list_files;
 use crate::iceberg::maintenance::options::OrphanOptions;
-use crate::iceberg::maintenance::{cutoff, delete_files, Maintenance, Metrics};
+use crate::iceberg::maintenance::{cutoff, delete_files, is_in_directory, Maintenance, Metrics};
 use futures::TryStreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
@@ -17,6 +17,7 @@ impl Maintenance {
     /// that failed.
     pub async fn remove_orphan_files(&self, options: OrphanOptions) -> Result<Metrics> {
         let before = self.load_table().await?;
+        check_location(&before)?;
         let cutoff = cutoff(options.retention);
         let mut needed = FileSet::default();
         add_files(&before, &mut needed).await?;
@@ -45,9 +46,7 @@ impl Maintenance {
         // files only.
         let after = self.load_table().await?;
         check_not_replaced(before.metadata(), after.metadata(), &self.ident)?;
-        if path_inside(location, &after.metadata().metadata_location()?).is_none() {
-            metadata.extend(self.list_metadata_files(&after).await?);
-        }
+        check_location(&after)?;
         check_listing(&before, &after, &found, unknown.is_empty())?;
         add_files(&after, &mut needed).await?;
         let others = self
@@ -80,6 +79,20 @@ async fn add_files(table: &Table, files: &mut FileSet) -> Result<()> {
     Snapshots::new(table)
         .add_files(table.metadata().snapshots().cloned().collect(), files)
         .await
+}
+
+/// A metadata file can name any location, also one with files of others. Only who can write there
+/// can have put it in the metadata directory of that location.
+fn check_location(table: &Table) -> Result<()> {
+    let path = table.metadata_location_result()?;
+    let location = table.metadata().location().trim_end_matches('/');
+    if is_in_directory(path, &format!("{}/metadata", location)) {
+        return Ok(());
+    }
+    Err(unsafe_to_delete(format!(
+        "The metadata file {} is not in {}/metadata, so the files in this location may belong to others",
+        path, location
+    )))
 }
 
 fn check_not_replaced(
@@ -178,6 +191,28 @@ mod tests {
         ] {
             let error = check_not_replaced(before, &after, ident).unwrap_err();
             assert!(error.to_string().contains("was replaced"), "{}", error);
+        }
+    }
+
+    #[tokio::test]
+    async fn metadata_in_another_place() {
+        let inside = table(&[1], &[(1, 1)]);
+        check_location(&inside).unwrap();
+        for path in [
+            "s3://other/t/metadata/1.metadata.json",
+            "s3://bucket/t/1.metadata.json",
+            "s3://bucket/t/data/metadata/1.metadata.json",
+        ] {
+            let table = Table::builder()
+                .metadata(inside.metadata_ref())
+                .metadata_location(path)
+                .identifier(inside.identifier().clone())
+                .file_io(inside.file_io().clone())
+                .runtime(iceberg::Runtime::current())
+                .build()
+                .unwrap();
+            let error = check_location(&table).unwrap_err();
+            assert!(error.to_string().contains("belong to others"), "{}", error);
         }
     }
 

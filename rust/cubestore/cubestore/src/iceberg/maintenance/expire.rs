@@ -1,6 +1,7 @@
-use crate::iceberg::maintenance::files::{metadata_files, FileSet, Snapshots};
+use crate::iceberg::maintenance::files::{metadata_files, unsafe_to_delete, FileSet, Snapshots};
 use crate::iceberg::maintenance::options::ExpireOptions;
 use crate::iceberg::maintenance::{cutoff, delete_files, files_are_left, Maintenance, Metrics};
+use chrono::Utc;
 use iceberg::spec::{SnapshotRef, TableMetadata};
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
@@ -24,6 +25,11 @@ impl Maintenance {
         let mut others = FileSet::default();
         self.add_files_of_others(&before, candidates, &mut others)
             .await?;
+
+        // Listing takes a while, and branches may have new snapshots since then.
+        let before = self.load_table().await?;
+        let older_than = replaced_before(before.metadata(), cutoff);
+        check_branch_ages(before.metadata(), older_than)?;
 
         let transaction = Transaction::new(&before);
         let mut action = transaction
@@ -57,8 +63,38 @@ fn replaced_before(metadata: &TableMetadata, cutoff: i64) -> i64 {
         .into_iter()
         .chain(at_cutoff)
         .filter_map(|entry| metadata.snapshot_by_id(entry.snapshot_id))
+        .chain(replaced_on_branches(metadata, cutoff))
         .map(|snapshot| snapshot.timestamp_ms())
         .fold(cutoff, i64::min)
+}
+
+/// Other branches than the main one have no history, but a snapshot was the current one of its
+/// branch at least until the next one was committed.
+fn replaced_on_branches(
+    metadata: &TableMetadata,
+    cutoff: i64,
+) -> impl Iterator<Item = &SnapshotRef> {
+    metadata
+        .snapshots()
+        .filter(move |snapshot| snapshot.timestamp_ms() > cutoff)
+        .filter_map(|snapshot| metadata.snapshot_by_id(snapshot.parent_snapshot_id()?))
+}
+
+/// Branches can have an age of their own for snapshots to expire, which the library uses instead of
+/// `older_than`.
+fn check_branch_ages(metadata: &TableMetadata, older_than: i64) -> Result<()> {
+    let metadata = serde_json::to_value(metadata)?;
+    let now = Utc::now().timestamp_millis();
+    for (name, branch) in metadata["refs"].as_object().into_iter().flatten() {
+        let age = branch["max-snapshot-age-ms"].as_i64();
+        if age.is_some_and(|age| now.saturating_sub(age) > older_than) {
+            return Err(unsafe_to_delete(format!(
+                "Branch {} has a max-snapshot-age-ms that expires snapshots which the retention keeps. Remove or raise it",
+                name
+            )));
+        }
+    }
+    Ok(())
 }
 
 /// Files that no snapshot needs anymore.
@@ -157,6 +193,7 @@ impl Expired {
 mod tests {
     use super::*;
     use crate::iceberg::maintenance::tests::table;
+    use serde_json::json;
 
     #[tokio::test]
     async fn age_counts_from_when_a_snapshot_was_replaced() {
@@ -180,5 +217,44 @@ mod tests {
             let found = replaced_before(metadata.metadata(), cutoff * DAY);
             assert_eq!(found, expected * DAY, "{:?} at {}", snapshots, cutoff);
         }
+    }
+
+    /// Snapshots 1, 2 and 9, of which the main branch has the second one, and `audit` the others.
+    fn with_branch(branch: serde_json::Value) -> TableMetadata {
+        let table = table(&[1, 2, 9], &[(2, 2)]);
+        let mut metadata = serde_json::to_value(table.metadata()).unwrap();
+        // They are in no particular order.
+        for snapshot in metadata["snapshots"].as_array_mut().unwrap() {
+            if snapshot["snapshot-id"] == 9 {
+                snapshot["parent-snapshot-id"] = json!(1);
+            }
+        }
+        metadata["refs"]["audit"] = branch;
+        serde_json::from_value(metadata).unwrap()
+    }
+
+    #[tokio::test]
+    async fn snapshots_replaced_on_a_branch() {
+        let metadata = with_branch(json!({ "snapshot-id": 9, "type": "branch" }));
+        // The first one was the current one there until 9.
+        assert_eq!(replaced_before(&metadata, 5), 1);
+        assert_eq!(replaced_before(&metadata, 9), 2);
+    }
+
+    #[tokio::test]
+    async fn branches_with_an_own_age() {
+        let now = Utc::now().timestamp_millis();
+        let check = |age: Option<i64>, older_than: i64| {
+            let branch = json!({
+                "snapshot-id": 9,
+                "type": "branch",
+                "max-snapshot-age-ms": age
+            });
+            check_branch_ages(&with_branch(branch), older_than)
+        };
+        check(None, now - 100_000).unwrap();
+        check(Some(200_000), now - 100_000).unwrap();
+        let error = check(Some(50_000), now - 100_000).unwrap_err();
+        assert!(error.to_string().contains("Branch audit"), "{}", error);
     }
 }

@@ -31,7 +31,7 @@ use crate::iceberg::distributed::{
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::maintenance::{
-    check_new_location, metrics_to_dataframe, Maintenance, Procedure,
+    check_metadata_directory, check_new_location, metrics_to_dataframe, Maintenance, Procedure,
 };
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
@@ -756,7 +756,11 @@ impl IcebergServiceImpl {
                 Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
                     Ok(None)
                 }
-                registered => registered.map(|_| None).map_err(catalog_error),
+                registered => {
+                    let table = registered.map_err(catalog_error)?;
+                    check_registered_table(catalog.as_ref(), &table).await?;
+                    Ok(None)
+                }
             };
         }
         let query = match statement.query.take() {
@@ -897,6 +901,25 @@ pub fn batch_size(batch: &RecordBatch) -> usize {
             size.unwrap_or_else(|_| column.get_array_memory_size())
         })
         .sum()
+}
+
+/// Takes a table out of the catalog again if its metadata file is in the wrong place. The built-in
+/// catalog checks this itself, others only after they read the file.
+async fn check_registered_table(catalog: &dyn Catalog, table: &Table) -> Result<(), CubeError> {
+    let path = table.metadata_location_result().map_err(catalog_error)?;
+    let Err(error) = check_metadata_directory(table.metadata(), path) else {
+        return Ok(());
+    };
+    let mut message = error.to_string();
+    if let Err(e) = catalog.drop_table(table.identifier()).await {
+        message = format!(
+            "{}. The table '{}' could not be removed. Drop it without PURGE: {}",
+            message,
+            table.identifier(),
+            e
+        );
+    }
+    Err(CubeError::user(message))
 }
 
 /// Drops the empty table that a failed statement created. Others can write to it or replace it

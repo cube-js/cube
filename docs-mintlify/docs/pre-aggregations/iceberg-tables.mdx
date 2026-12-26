@@ -171,8 +171,9 @@ Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
 `TIME`, `TIMESTAMP`, `TIMESTAMP WITH TIME ZONE` or `VARBINARY`. `FLOAT` is the
 same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only constraint a column can have is `NOT NULL`.
 
-`WITH` sets [table properties][link-properties]. Use `location` there to choose
-where the files of the table go. It can't have any files yet. To partition by more than plain columns, use
+`WITH` sets [table properties][link-properties]. Use `location` there to choose the
+directory for the files of the table. That directory can't have any files yet, and it can't
+be the root of a bucket. To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 
@@ -220,7 +221,9 @@ WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.m
 
 Take the address of the file from the catalog that has the table. In AWS Glue,
 it's the `metadata_location` parameter of the table. With an older metadata file, the
-table lacks the rows added after it. If the metastore was erased, see
+table lacks the rows added after it. The file has to be where its table has its metadata:
+in the `metadata` directory of its location, or in the one that the table property
+`write.metadata.path` names. If the metastore was erased, see
 [Tables of the built-in catalog are gone](/docs/pre-aggregations/iceberg-table-maintenance#tables-of-the-built-in-catalog-are-gone).
 
 Don't write to such a table through two catalogs: neither of them sees the
@@ -244,7 +247,7 @@ built-in catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenan
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
   attempt succeeds but adds no rows. Check the table before you drop it. If it's
-  empty, drop it and repeat the statement. If it has rows, keep it: either the
+  empty, drop it, delete the files in its location, and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
 - A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is

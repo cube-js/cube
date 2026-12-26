@@ -39,6 +39,10 @@ If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-cat
 | `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay. [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
 | `retain_last` | How many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
 
+If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
+these arguments keep, the statement fails without a change. Raise or remove that setting with
+the engine that made the branch.
+
 The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
 default. If it fails or runs out of time, it can leave files of snapshots that it already
 removed. Running it again doesn't delete these files, so
@@ -56,8 +60,10 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 Then delete them. You can't undo this, so check two things first:
 
 - If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs).
-- If another table has its data in the location of this table and its metadata elsewhere,
-  don't run the statement. It can't tell these data files from unused ones and deletes them.
+- If the location of this table also has Parquet, ORC, Avro or Puffin files that something
+  else needs, don't run the statement. Examples are exports, or the data files of a table that
+  has its metadata elsewhere. The statement can't tell these files from unused ones and
+  deletes them.
 
 ```sql
 ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
@@ -72,6 +78,9 @@ The statement looks only in the location of the table, and only at Parquet, ORC,
 Puffin and Iceberg metadata files. If it finds metadata files of another table there, or
 those of commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files.
+
+Tables that have their metadata outside of the `metadata` directory in their location, as with
+the table property `write.metadata.path`, can't use this statement.
 
 ## Tables in two catalogs
 

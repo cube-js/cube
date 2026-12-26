@@ -21,6 +21,7 @@ use crate::table::{Row, TableValue};
 use chrono::Utc;
 use futures::TryStreamExt;
 use iceberg::io::FileIO;
+use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
 use std::sync::Arc;
@@ -105,6 +106,40 @@ pub async fn check_new_location(storage: &IcebergStorageFactory, table: &Table) 
     Ok(())
 }
 
+/// Refuses a table whose metadata file isn't where the table says it has these files. Its location
+/// can then name files of others, and the next commit would put the metadata there too.
+pub fn check_metadata_directory(metadata: &TableMetadata, path: &str) -> Result<()> {
+    let directory = metadata.metadata_location()?;
+    if is_in_directory(path, &directory) {
+        return Ok(());
+    }
+    Err(Error::new(
+        ErrorKind::PreconditionFailed,
+        format!(
+            "The metadata file {} is not in {}, where its table has its metadata",
+            path, directory
+        ),
+    ))
+}
+
+/// Whether the file is directly in the directory. Writers name the scheme of a storage differently.
+fn is_in_directory(path: &str, directory: &str) -> bool {
+    fn parts(path: &str) -> (&str, &str) {
+        let (scheme, rest) = path
+            .split_once("://")
+            .unwrap_or_else(|| ("file", path.strip_prefix("file:").unwrap_or(path)));
+        let scheme = match scheme {
+            "s3a" | "s3n" => "s3",
+            "gcs" => "gs",
+            "abfs" | "wasb" | "wasbs" => "abfss",
+            scheme => scheme,
+        };
+        (scheme, rest.trim_end_matches('/'))
+    }
+    let parent = path.rsplit_once('/').map(|(parent, _)| parent);
+    parent.is_some_and(|parent| parts(parent) == parts(directory))
+}
+
 /// The time before which files and snapshots are older than `retention`.
 fn cutoff(retention: Duration) -> i64 {
     let retention = i64::try_from(retention.as_millis()).unwrap_or(i64::MAX);
@@ -141,7 +176,6 @@ fn files_are_left(error: Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use iceberg::spec::TableMetadata;
     use serde_json::json;
 
     /// A table with snapshots that were committed at the given times, which are their ids too.
@@ -189,6 +223,24 @@ mod tests {
             .runtime(Runtime::current())
             .build()
             .unwrap()
+    }
+
+    #[test]
+    fn directories_of_metadata_files() {
+        for (path, directory, expected) in [
+            ("s3://b/t/metadata/1.json", "s3://b/t/metadata", true),
+            ("s3a://b/t/metadata/1.json", "s3://b/t/metadata/", true),
+            ("file:/t/metadata/1.json", "file:///t/metadata", true),
+            ("/t/metadata/1.json", "file:///t/metadata", true),
+            ("s3://b/t/metadata/a/1.json", "s3://b/t/metadata", false),
+            ("s3://b/t/1.json", "s3://b/t/metadata", false),
+            ("s3://other/t/metadata/1.json", "s3://b/t/metadata", false),
+            ("gs://b/t/metadata/1.json", "s3://b/t/metadata", false),
+            ("1.json", "s3://b/t/metadata", false),
+        ] {
+            let found = is_in_directory(path, directory);
+            assert_eq!(found, expected, "{} in {}", path, directory);
+        }
     }
 
     #[test]

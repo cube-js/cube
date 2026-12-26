@@ -429,6 +429,14 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
         t("iceberg_remove_leftovers", iceberg_remove_leftovers),
         t("iceberg_location_with_files", iceberg_location_with_files),
+        t(
+            "iceberg_metadata_in_another_place",
+            iceberg_metadata_in_another_place,
+        ),
+        t(
+            "iceberg_table_without_catalog",
+            iceberg_table_without_catalog,
+        ),
         t("iceberg_shared_files", iceberg_shared_files),
         t(
             "iceberg_shared_files_without_new_rows",
@@ -490,6 +498,8 @@ lazy_static::lazy_static! {
         "iceberg_select",
         "iceberg_remove_leftovers",
         "iceberg_location_with_files",
+        "iceberg_metadata_in_another_place",
+        "iceberg_table_without_catalog",
         "iceberg_shared_files",
         "iceberg_shared_files_without_new_rows",
         "iceberg_snapshots",
