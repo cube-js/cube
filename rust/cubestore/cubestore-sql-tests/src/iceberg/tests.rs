@@ -973,6 +973,25 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         more
     );
 
+    // Tables without a catalog have other names for these files.
+    let path = metadata_location.trim_start_matches("file://");
+    let without_catalog = Path::new(path).with_file_name("v3.metadata.json");
+    std::fs::copy(path, &without_catalog).unwrap();
+    let add_v3 = format!(
+        "CREATE TABLE own.sales.v3 WITH (metadata_location = 'file://{}')",
+        without_catalog.display()
+    );
+    service.exec_query(&add_v3).await?;
+    for _ in 0..2 {
+        query(service, &sql.replace("own.sales.added", "own.sales.v3")).await;
+    }
+    more.insert(0, expected[0].clone());
+    assert_eq!(
+        query(service, "SELECT * FROM own.sales.v3 ORDER BY id").await,
+        more
+    );
+    service.exec_query("DROP TABLE own.sales.v3").await?;
+
     let add_there = add.replace("own.sales.added", "theirs.db.added");
     service.exec_query(&add_there).await?;
     assert_eq!(

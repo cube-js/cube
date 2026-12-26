@@ -94,6 +94,20 @@ impl MetastoreCatalog {
         )
     }
 
+    /// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.
+    /// The library takes the name of the next file from this one, which needs a number and an id.
+    async fn rename_metadata(&self, table: &Table, location: &str) -> Result<String> {
+        let name = location.rsplit('/').next().unwrap_or_default();
+        let version = name.trim_start_matches('v');
+        let version = version.split(|c: char| !c.is_ascii_digit()).next();
+        let version = version.and_then(|v| v.parse::<i32>().ok()).unwrap_or(0);
+        let new = MetadataLocation::try_new_with_metadata(table.metadata())?.to_string();
+        let new = new.replacen("/00000-", &format!("/{:0>5}-", version), 1);
+        let file = MetadataLocation::from_str(&new)?;
+        table.metadata().write_to(&self.file_io, &file).await?;
+        Ok(new)
+    }
+
     /// Removes a metadata file that no table refers to.
     async fn discard(&self, metadata_location: &str) {
         if let Err(e) = self.file_io.delete(metadata_location).await {
@@ -362,8 +376,14 @@ impl Catalog for MetastoreCatalog {
 
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {
         let ident = commit.identifier().clone();
-        let current = self.load_table(&ident).await?;
+        let mut current = self.load_table(&ident).await?;
         let base_location = current.metadata_location_result()?.to_string();
+        let mut renamed = None;
+        if MetadataLocation::from_str(&base_location).is_err() {
+            let location = self.rename_metadata(&current, &base_location).await?;
+            current = self.table(ident.clone(), location.clone(), current.metadata().clone())?;
+            renamed = Some(location);
+        }
         let base_metadata = current.metadata_ref();
 
         let staged = commit.apply(current)?;
@@ -391,6 +411,9 @@ impl Catalog for MetastoreCatalog {
         // After any other error the commit may have been made.
         if let Ok(Err(_)) = &committed {
             self.discard(&location).await;
+            if let Some(renamed) = renamed {
+                self.discard(&renamed).await;
+            }
         }
         checked(committed, &ident)?;
         delete_removed_metadata_files(staged.file_io(), &base_metadata, staged.metadata()).await;
