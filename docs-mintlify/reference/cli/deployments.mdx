@@ -48,7 +48,7 @@ cube deploy DEPLOYMENT_ID --directory ./my-cube-project -m "Initial deploy"
 ```
 
 The first command switches the deployment to [deploy with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
-so that production builds come only from `cube deploy`. `cube deploy` uploads the files that
+so that Cube builds production only from what you upload. `cube deploy` uploads the files that
 changed, removes the deployment's files that your directory doesn't have, and starts one build.
 
 </Step>
@@ -56,9 +56,13 @@ changed, removes the deployment's files that your directory doesn't have, and st
 <Step title="Wait for the build and query">
 
 ```bash
-cube deployments build-status DEPLOYMENT_ID --wait
+cube deployments build-status DEPLOYMENT_ID --branch DEPLOY_BRANCH --wait
 cube deployments token DEPLOYMENT_ID
 ```
+
+`DEPLOY_BRANCH` is the deployment's deploy branch, which
+[`deployments settings`](#deployments-settings) prints as `deployBranchName`. Without `--branch`,
+`build-status` reports the branch you're on in development mode, if you're on one.
 
 `--wait` returns when the build finishes and exits non-zero if it fails. The deployment then rolls
 the build out, and queries can reach the previous build until `deploymentStatus` in
@@ -66,7 +70,7 @@ the build out, and queries can reach the previous build until `deploymentStatus`
 build, wait for that too:
 
 ```bash
-timeout 10m sh -c 'until [ "$(cube deployments build-status DEPLOYMENT_ID --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done'
+timeout 10m sh -c 'until [ "$(cube deployments build-status DEPLOYMENT_ID --branch DEPLOY_BRANCH --json | jq -r .deploymentStatus)" = Deployed ]; do sleep 10; done'
 ```
 
 Use the token with the deployment's [REST (JSON) API](/reference/core-data-apis/rest-api).
@@ -75,14 +79,16 @@ Use the token with the deployment's [REST (JSON) API](/reference/core-data-apis/
 
 </Steps>
 
-In CI, run `cube deploy` and `build-status --wait`, and the `deploymentStatus` wait if the job
-queries the new build. Authenticate with an [API key](/admin/account-billing/api-keys) (see
-[Log in](/reference/cli#log-in)).
+In CI, run `cube deploy` and `build-status --branch DEPLOY_BRANCH --wait`, and the
+`deploymentStatus` wait if the job queries the new build. Authenticate with an
+[API key](/admin/account-billing/api-keys) (see [Log in](/reference/cli#log-in)). For a GitHub Actions
+workflow that deploys every push to a branch, see
+[Deploy from GitHub Actions](/admin/deployment/continuous-deployment#deploy-from-github-actions).
 
 ## Import a project from GitHub
 
 Connect a deployment to a GitHub repository instead of uploading files. First link your GitHub
-account and install the Cube GitHub App: `cube github status` prints the URLs to open in your
+account and install the Cube Cloud GitHub App: `cube github status` prints the URLs to open in your
 browser. Then find the installation, the repository and the branch, and connect them:
 
 ```bash
@@ -95,7 +101,7 @@ cube deployments create --name from-repo --region aws-us-east-1-2 \
 cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com
 cube github connect DEPLOYMENT_ID analytics --installation INSTALLATION_ID -d '{"deployBranchName":"main"}'
 cube deployments advance-step DEPLOYMENT_ID ready
-cube deployments build-status DEPLOYMENT_ID --wait
+cube deployments build-status DEPLOYMENT_ID --branch main --wait
 ```
 
 With `"creationMethod":"github"`, the deployment starts with no project, and nothing builds until
@@ -140,7 +146,9 @@ DEPLOYMENT_ID` shows the channel and version in effect.
 Cube redeploys the current build on the new version (see
 [Changing the version](/admin/deployment/cube-version#changing-the-version)). A switch across Cube v1.7.0, in
 either direction, may also start a new build, because a build from one side of v1.7.0 doesn't run
-on the other. After such a switch, run `build-status --wait` before you query the deployment.
+on the other. After such a switch, run `build-status --branch DEPLOY_BRANCH --wait` before you
+query the deployment. `DEPLOY_BRANCH` is the `deployBranchName` that
+[`deployments settings`](#deployments-settings) prints.
 
 Picking a version that isn't the latest of its channel pins it: Cube turns auto-upgrade off by
 setting `releaseChannelVersionHold` to `true`. Picking the latest version later doesn't turn it back
@@ -419,7 +427,7 @@ ID   NAME                 TITLE                     PROVIDER
 ### `github status` {#github-status}
 
 Shows whether your GitHub account is linked to Cube. Its `linkUrl` links your account and its
-`settingsUrl` installs the Cube GitHub App; open them in your browser to finish the setup.
+`settingsUrl` installs the Cube Cloud GitHub App; open them in your browser to finish the setup.
 
 ```bash
 cube github status
@@ -427,7 +435,7 @@ cube github status
 
 ### `github installations` {#github-installations}
 
-Lists the GitHub accounts and organizations where you installed the Cube GitHub App, with their
+Lists the GitHub accounts and organizations where you installed the Cube Cloud GitHub App, with their
 installation ids.
 
 ```bash
