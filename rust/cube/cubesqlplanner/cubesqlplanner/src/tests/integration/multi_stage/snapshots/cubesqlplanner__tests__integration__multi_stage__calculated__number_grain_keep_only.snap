@@ -1,0 +1,15 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/calculated.rs
+expression: result
+---
+orders__status | orders__category | orders__total_amount | orders__amount_grain_keep_only_status | orders__amount_grain_keep_only_status_number
+---------------+------------------+----------------------+---------------------------------------+---------------------------------------------
+cancelled      | books            | 100.00               | 200.00                                | 200.00                                      
+cancelled      | clothing         | 50.00                | 200.00                                | 200.00                                      
+cancelled      | electronics      | 50.00                | 200.00                                | 200.00                                      
+completed      | books            | 600.00               | 1400.00                               | 1400.00                                     
+completed      | clothing         | 300.00               | 1400.00                               | 1400.00                                     
+completed      | electronics      | 500.00               | 1400.00                               | 1400.00                                     
+pending        | books            | 180.00               | 650.00                                | 650.00                                      
+pending        | clothing         | 370.00               | 650.00                                | 650.00                                      
+pending        | electronics      | 100.00               | 650.00                                | 650.00

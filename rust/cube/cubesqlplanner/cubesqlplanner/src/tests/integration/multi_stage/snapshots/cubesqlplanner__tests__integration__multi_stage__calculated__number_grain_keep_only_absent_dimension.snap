@@ -1,0 +1,9 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/multi_stage/calculated.rs
+expression: result
+---
+orders__category | orders__total_amount | orders__amount_grain_keep_only_status | orders__amount_grain_keep_only_status_number
+-----------------+----------------------+---------------------------------------+---------------------------------------------
+books            | 880.00               | 2250.00                               | 2250.00                                     
+clothing         | 720.00               | 2250.00                               | 2250.00                                     
+electronics      | 650.00               | 2250.00                               | 2250.00
