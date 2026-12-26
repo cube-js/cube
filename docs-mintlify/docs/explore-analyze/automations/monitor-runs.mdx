@@ -88,16 +88,20 @@ Through the API,
 ## Get notified when it fails
 
 By default, a failing automation notifies its owner in Inbox and by email, and
-again when it works. To change that, open **If it fails** in the automation's
-form and select **Configure**:
+again when it works. Each notice opens the run that caused it on the
+automation's page. To change who hears about it and how, open **If it fails**
+in the automation's form and select **Configure**:
 
 - **Notify** the people and Slack channels who should hear about it.
 - **By** picks how people hear about it: **Inbox**, **Email**, or **Slack DM**.
   Each Slack channel gets one post.
-- **Also tell them when it works again** sends a note after the next run that
-  succeeds.
-- **Pause the automation after** a number of failures in a row pauses it until
-  someone unpauses it. It's off by default.
+- **Also tell them when it works again** sends a notice after the next run
+  that succeeds. If someone started that run with **Run now** and the
+  automation is still paused, the email and Slack notices include a reminder
+  to unpause it.
+- **Pause the automation after** a number of failures in a row pauses it and
+  sends a notice. The automation stays paused until someone unpauses it. This
+  option is off by default.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
@@ -137,7 +141,9 @@ now** to check the fix.
 To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
-endpoint returns `409` while the automation is paused. When the fix works,
+endpoint returns `409` while the automation is paused. If that run succeeds
+and **Also tell them when it works again** is on, its email and Slack notices
+remind the recipients that the automation is still paused. When the fix works,
 select **Unpause** on the automation's page, or **Resume** in the list.
 
 An automation that stopped on its own shows **Paused by Cube** in its form,
