@@ -662,6 +662,10 @@ paths:
             its table.
 
 
+            Members with `synthetic: true` have no `sql`. `geo` dimensions have none either, and the
+            response doesn't include their `latitude` and `longitude`.
+
+
             A view member has the `sql`, `filters` and `case` of the cube member it includes only if
             the request can see that cube member. Outside development mode and Playground, the
             request can't see it if the member or its cube isn't public, or if [access
