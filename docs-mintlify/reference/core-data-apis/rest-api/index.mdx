@@ -152,11 +152,14 @@ a request or a run of a subscription, it also sends
 It's the only reply to `unsubscribe`.
 
 To receive updates to a query's result, send `subscribe` instead of `load`.
-Cube re-runs the query every
+Cube checks the query's result every
 [`process_subscriptions_interval`][ref-process-subscriptions-interval]
-milliseconds, 5000 by default. It replies when the result changes, and on
-every run while the query fails or hits [`Continue wait`](#continue-wait). To
-stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
+milliseconds, 5000 by default. The result comes from the cache until the
+[`refresh_key`][ref-schema-ref-cube-refresh-key] changes, so set `refresh_key` to
+how fresh the updates must be. Cube replies when the result changes, and on
+every run while the query fails or hits [`Continue wait`](#continue-wait).
+
+To stop the updates, send `unsubscribe` with the `messageId` of the `subscribe`
 request:
 
 ```json
@@ -280,11 +283,11 @@ module.exports = {
 | 403    | Authorization header isn't set  | You didn't provide an API token. Send a valid API token in the `Authorization` header.                                                                        |
 | 403    | Invalid token                   | The API token provided is not valid. It may be expired or have invalid signature.                                                                             |
 | 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`. |
-| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. |
+| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. Some invalid or rejected requests get `500` too: see [Limitations](#limitations). |
 
-[`/v1/cubesql`][ref-ref-cubesql] streams its response. If a query fails after
-Cube starts it, the status is `200` and a line of the response has the `error`
-field. A missing `meta` or `sql` scope is reported this way too.
+[`/v1/cubesql`][ref-ref-cubesql] streams its response. If the query fails, even
+when its SQL is invalid, the status is `200` and a line of the response has
+the `error` field. A missing `meta` or `sql` scope is reported this way too.
 
 ### Request span annotation
 
@@ -309,9 +312,8 @@ token who guesses a `spanId` can cancel that interaction's queries.
 
 A request ID is 1 to 128 characters of `A-Z`, `a-z`, `0-9`, `+`, `/`, `=`,
 `.`, `_`, `:`, `@`, `~` and `-`. The same rules apply to `traceparent` and to
-the `requestId` of a [WebSocket](#websocket-transport) message. Cube rejects an
-HTTP request with an invalid request ID with `400`. It replies to a WebSocket
-message with an invalid request ID with an error whose `status` is `400`.
+the `requestId` of a [WebSocket](#websocket-transport) message. Cube rejects a
+request with an invalid request ID with `400`.
 
 ## Cache control
 
@@ -382,8 +384,11 @@ refreshes it in the background. With a new one, Cube can run the query again.
 By default, you then wait at most once more before Cube returns the earlier
 result. With the `must-revalidate` [cache strategy](#cache-control) and a new
 `spanId` each time, you can keep getting `Continue wait` for as long as the
-`refresh_key` keeps changing. When clients stop retrying, Cube removes the query
-from the queue.
+`refresh_key` keeps changing.
+
+When clients stop retrying, Cube removes the query from the queue if it hasn't
+started. A query that is already running continues. To cancel it, call
+[`/v1/running-query/{requestId}`][ref-ref-cancel].
 
 A query hits `Continue wait` when the database takes long to run it, or when
 it waits in the queue behind other queries because the maximum
@@ -391,7 +396,7 @@ it waits in the queue behind other queries because the maximum
 build a [pre-aggregation][ref-pre-aggregations] first, as in development mode.
 To change how long Cube waits before it responds with `Continue wait`, set
 `continueWaitTimeout` in [`orchestrator_options`][ref-conf-queue-opts]. Before
-you increase it, address the root cause instead:
+you increase it, address the root cause:
 
 - Switch from a [transactional database][ref-traditional-databases] to a
   [data warehouse][ref-data-warehouses].
@@ -464,7 +469,8 @@ lists the scopes it carries:
 }
 ```
 
-Without `--json`, the CLI prints only the token.
+Without `--json`, the CLI prints only the token. The token carries the security
+context only if you can edit the deployment.
 
 ### Private cubes and members
 
@@ -528,9 +534,15 @@ policies still apply to queries.
   up to 60 seconds. Call `load()` over HTTP instead.
 - Some rejected requests get `500` instead of `403`: a query to a hidden member
   ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
-  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
-  and, in Cube Core, a request that `check_auth` rejects with an exception. Read
-  the `error` field to tell them from an internal error.
+  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`, a
+  `/graphql` query without the `data` scope, and, in Cube Core, a request that
+  `check_auth` rejects with an exception.
+- `/v1/convert-query`, and `/v1/sql` with `format=sql`, return `500` instead of
+  `400` when `query` is missing, isn't valid SQL, or uses a table or column that
+  doesn't exist. `/v1/convert-query` also does so when `input` or `output` is
+  missing or has an unsupported value.
+- `POST /v1/sql` with `format=sql` returns `500` when `disable_post_processing`
+  is missing. Set it to `true` or `false`.
 - In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
   descriptions are in the `x-mint.content` extension, which only this site
   renders. Other tools, such as Swagger, show the endpoints without them.
