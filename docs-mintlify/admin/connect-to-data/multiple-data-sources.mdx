@@ -22,15 +22,22 @@ To query your own database instead, remove `driver_factory` from `cube.py`,
 then delete the default data source and add your database with **Use as
 default (no prefix)**.
 
+## Allow connections from Cube
+
 If your database accepts connections only from allowed IP addresses, expand
-**Allow queries from these IPs** at the top of the page, and add the addresses
-under **IP allowlist** to your database's allowlist. On
+**Allow queries from these IPs** at the top of **Settings → Data sources**, and
+add the addresses under **IP allowlist** to your database's allowlist. On
 [BYOC](/admin/deployment/infrastructure#deployments), connections leave through the
 NAT gateways that Cube creates in your cloud account, so allowlist their public
 IP addresses instead. See
 [egress IP addresses](/admin/deployment/infrastructure#egress-ip-addresses).
 
+If someone else manages the allowlist, you don't have to wait for them: you can
+[save the data source without testing it](#save-without-testing).
+
 ## Add a data source
+
+{/* TODO: video — adding a data source, and saving it without a connection test (GTM-413) */}
 
 <Steps>
 
@@ -79,40 +86,63 @@ Then click **Test & create**.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-light.png"
-    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+    src="https://lgo0ecceic.ucarecd.net/b798fc51-cf73-4ce9-a7c1-84539f7b1c3a/-/format/auto/-/quality/smart/add-data-source-light.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Cancel, Save without testing and Test & create buttons"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/connect-to-data/multiple-data-sources/add-data-source-dark.png"
-    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Test & create button"
+    src="https://lgo0ecceic.ucarecd.net/361ca535-8a5b-4db1-be35-a34d4c384054/-/format/auto/-/quality/smart/add-data-source-dark.png"
+    alt="Configure PostgreSQL page for a data source named analytics, with the connection fields and the Cancel, Save without testing and Test & create buttons"
   />
 </Frame>
 
-Cube tests the connection before it saves. If the test fails, Cube shows the
-error that the database returned and saves nothing, so you can fix the fields
-and try again. If the test passes, Cube saves the connection as
-[environment variables](#under-the-hood) of the deployment, and
-restarts your development mode so that you can use the data source right away.
+Cube tests the connection, then saves it as
+[environment variables](#under-the-hood) of the deployment and restarts your
+development mode, so that you can use the data source right away.
+
+If the test fails, Cube shows the error and saves nothing, so you can fix the
+fields and try again, or [save without testing](#save-without-testing). A
+timeout usually means a network problem: check the host and port, and that your
+database [allows connections from Cube](#allow-connections-from-cube).
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/f6d772bb-c455-4e24-8682-cfb36067900b/-/format/auto/-/quality/smart/connection-timeout-light.png"
+    alt="Failed connection test under the Cancel, Save without testing and Test & create buttons: Cube couldn't connect to PostgreSQL in time, probably because of a network problem"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e3edb4a1-ee5f-49cc-ac76-5ccd2f1d8d96/-/format/auto/-/quality/smart/connection-timeout-dark.png"
+    alt="Failed connection test under the Cancel, Save without testing and Test & create buttons: Cube couldn't connect to PostgreSQL in time, probably because of a network problem"
+  />
+</Frame>
 
 </Step>
 
 </Steps>
 
+### Save without testing
+
+If the database can't accept connections from Cube yet, for example because its
+allowlist doesn't have Cube's IP addresses, fill in the connection form and
+click **Save without testing** instead of **Test & create**. Queries to the data
+source fail until Cube can connect to it. To test the connection later, click
+**Edit** on the data source's row, then **Test & save**.
+
 ### Confirm the data sources Cube will query
 
 When you add the first named data source, the page also sets
 [`CUBEJS_DATASOURCES`](#under-the-hood), the list of data sources Cube accepts
-queries for. So before it saves, you confirm the list in a dialog. The list holds the data sources set up on this page and the ones
-your data model uses. It leaves out a data source whose driver fails to load
-while the page reads the data model.
+queries for. So before it saves, you confirm the list in a dialog. The list
+holds the data sources set up on this page and the ones your data model uses.
+It leaves out a data source whose driver fails to load while the page reads the
+data model, and one that `driver_factory` serves and no cube uses yet.
 
 {/* TODO: screenshot — Cube will only query these data sources dialog with the list of data sources and the Save and Cancel buttons */}
 
 Check that the list has every data source Cube should accept queries for,
-then click **Save**. If one is missing, such as a data source that
-`driver_factory` serves and no cube uses yet, or one whose driver failed to
-load:
+then click **Save**. If one is missing:
 
 1. Click **Cancel**. The page saves nothing.
 2. In [**Settings → Environment variables**][ref-env-vars], add
@@ -128,8 +158,11 @@ list holds only the data sources set up on this page.
 
 To change a data source's connection, click **Edit** on its row, change the
 fields, and click **Test & save**. Cube tests the connection the same way as
-when you add one. You can't change a data source's name or type: delete it and
-add it again instead.
+when you add one. To skip the test, click
+[**Save without testing**](#save-without-testing) instead.
+
+You can't change a data source's name or type: delete it and add it again
+instead.
 
 If a credential is [marked **Secret**](/admin/deployment/settings#keep-a-value-secret),
 you don't see its value in the form, only that it's set. Cube keeps it when you
