@@ -14,6 +14,7 @@ use crate::sql::{
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use crate::util::metrics;
+use crate::util::strings::sql_for_log;
 use crate::util::WorkerLoop;
 use crate::{app_metrics, CubeError};
 use cubeshared::codegen::{
@@ -875,7 +876,7 @@ impl HttpServer {
                             },
                             Err(e) => {
                                 let command_text = match &command {
-                                    HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
+                                    HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", sql_for_log(query)),
                                     HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
                                     HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
                                     HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),
@@ -966,7 +967,7 @@ impl HttpServer {
                 } else {
                     cube_ext::spawn(async move {
                         let command_text = match &command {
-                            HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", query),
+                            HttpCommand::Query { query, .. } => format!("HttpCommand::Query {{ query: {:?} }}", sql_for_log(query)),
                             HttpCommand::Error { error } => format!("HttpCommand::Error {{ error: {:?} }}", error),
                             HttpCommand::CloseConnection { error } => format!("HttpCommand::CloseConnection {{ error: {:?} }}", error),
                             HttpCommand::ResultSet { .. } => format!("HttpCommand::ResultSet {{}}"),

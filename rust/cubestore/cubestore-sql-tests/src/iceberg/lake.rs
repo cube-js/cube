@@ -295,12 +295,30 @@ impl Lake {
                 ),
             },
         ];
+        self.commit(table.identifier(), updates).await;
+    }
+
+    /// Replaces the columns of a table, given by field id. Doesn't add a snapshot.
+    pub async fn change_columns(&self, name: &str, columns: Vec<(i32, &str, Type)>) {
+        let fields = columns
+            .into_iter()
+            .map(|(id, name, t)| NestedField::optional(id, name, t).into());
+        let schema = Schema::builder().with_fields(fields).build().unwrap();
+        let updates = vec![
+            TableUpdate::AddSchema { schema },
+            // The one that was just added.
+            TableUpdate::SetCurrentSchema { schema_id: -1 },
+        ];
+        self.commit(&ident(name), updates).await;
+    }
+
+    async fn commit(&self, table: &TableIdent, updates: Vec<TableUpdate>) {
         let response = reqwest::Client::new()
             .post(format!(
                 "{}/v1/namespaces/{}/tables/{}",
                 self.url,
                 NAMESPACE,
-                table.identifier().name()
+                table.name()
             ))
             .json(&serde_json::json!({"requirements": [], "updates": updates}))
             .send()

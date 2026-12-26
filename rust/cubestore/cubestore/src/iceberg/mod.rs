@@ -32,7 +32,9 @@ use datafusion::catalog::{
     MemorySchemaProvider, SchemaProvider,
 };
 use datafusion::error::DataFusionError;
-use datafusion::execution::memory_pool::{FairSpillPool, MemoryConsumer, TrackConsumersPool};
+use datafusion::execution::memory_pool::{
+    FairSpillPool, MemoryConsumer, MemoryReservation, TrackConsumersPool,
+};
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
 use datafusion::execution::SessionState;
 use datafusion::logical_expr::LogicalPlan;
@@ -303,7 +305,16 @@ impl IcebergServiceImpl {
 }
 
 /// Bytes of the rows in a batch, without the rest of buffers it shares with others.
-fn batch_size(batch: &RecordBatch) -> usize {
+/// The part of the memory limit that a query result takes.
+pub struct ResultMemory(Arc<MemoryReservation>);
+
+impl ResultMemory {
+    pub fn try_grow(&self, bytes: usize) -> Result<(), CubeError> {
+        self.0.try_grow(bytes).map_err(query_error)
+    }
+}
+
+pub fn batch_size(batch: &RecordBatch) -> usize {
     let columns = batch.columns().iter();
     columns
         .map(|column| {
@@ -400,10 +411,10 @@ impl IcebergService for IcebergServiceImpl {
         let schema = output.schema().clone();
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
         let task_context = state.task_ctx();
-        // Consumers gather the results before they answer, so batches count until the stream ends.
+        // Consumers gather the results before they answer, so batches count until they're converted.
         let held = MemoryConsumer::new("query result").register(task_context.memory_pool());
         let held = Arc::new(held);
-        let held_by_stream = held.clone();
+        let memory = ResultMemory(held.clone());
         let task = self.engine().await?.runtime.spawn(async move {
             let run = async {
                 let mut batches = execute_stream(plan, task_context).map_err(query_error)?;
@@ -428,15 +439,15 @@ impl IcebergService for IcebergServiceImpl {
 
         let empty = RecordBatch::new_empty(schema.clone());
         let batches = futures::stream::unfold(
-            (receiver, Some(task), held_by_stream),
-            |(mut receiver, mut task, held)| async move {
+            (receiver, Some(task)),
+            |(mut receiver, mut task)| async move {
                 if let Some(batch) = receiver.recv().await {
-                    return Some((batch, (receiver, task, held)));
+                    return Some((batch, (receiver, task)));
                 }
                 // A panic closes the channel without a message.
                 match task.take()?.await {
                     Ok(()) => None,
-                    Err(e) => Some((Err(e.into()), (receiver, None, held))),
+                    Err(e) => Some((Err(e.into()), (receiver, None))),
                 }
             },
         );
@@ -445,6 +456,7 @@ impl IcebergService for IcebergServiceImpl {
         Ok(QueryResult::Stream {
             schema,
             batches: batches.boxed(),
+            memory: Some(memory),
         })
     }
 

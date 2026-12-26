@@ -46,7 +46,7 @@ use crate::cachestore::CacheStore;
 use crate::cluster::{Cluster, WorkerPlanningParams};
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
-use crate::iceberg::{self, IcebergService};
+use crate::iceberg::{self, batch_size, IcebergService, ResultMemory};
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{parse_space_separated_binstring, ImportService, Ingestion, LocationHelper};
 use crate::metastore::multi_index::MultiIndex;
@@ -69,7 +69,7 @@ use crate::sql::parser::{CubeStoreParser, DropCommand, MetaStoreCommand, SystemC
 use crate::store::ChunkDataStore;
 use crate::table::{data, Row, TableValue, TimestampValue};
 use crate::util::decimal::{Decimal, Decimal96};
-use crate::util::strings::path_to_string;
+use crate::util::strings::{path_to_string, sql_for_log};
 use crate::CubeError;
 use crate::{
     app_metrics,
@@ -98,7 +98,22 @@ pub enum QueryResult {
     Stream {
         schema: SchemaRef,
         batches: BoxStream<'static, Result<RecordBatch, CubeError>>,
+        /// Counts the result against a memory limit until it's converted.
+        memory: Option<ResultMemory>,
     },
+}
+
+/// Fails if there is no memory left to turn the batches into rows.
+fn grow_for_rows(memory: &Option<ResultMemory>, batches: &[RecordBatch]) -> Result<(), CubeError> {
+    let Some(memory) = memory else {
+        return Ok(());
+    };
+    let row_size = |batch: &RecordBatch| {
+        std::mem::size_of::<Row>() + batch.num_columns() * std::mem::size_of::<TableValue>()
+    };
+    let rows = batches.iter().map(|b| b.num_rows() * row_size(b));
+    // Strings are copied out of the batches.
+    memory.try_grow(rows.sum::<usize>() + batches.iter().map(batch_size).sum::<usize>())
 }
 
 impl QueryResult {
@@ -112,10 +127,14 @@ impl QueryResult {
     pub async fn collect(self) -> Result<Arc<DataFrame>, CubeError> {
         match self {
             QueryResult::Frame(df) => Ok(df),
-            QueryResult::Stream { batches, .. } => {
+            QueryResult::Stream {
+                batches, memory, ..
+            } => {
                 let acc: Vec<RecordBatch> = batches.try_collect().await?;
+                grow_for_rows(&memory, &acc)?;
 
                 let df = cube_ext::spawn_blocking(move || -> Result<DataFrame, CubeError> {
+                    let _memory = memory;
                     batches_to_dataframe(acc)
                 })
                 .await??;
@@ -133,28 +152,44 @@ impl QueryResult {
             Batches {
                 schema: SchemaRef,
                 batches: Vec<RecordBatch>,
+                memory: Option<ResultMemory>,
             },
         }
         let pending = match self {
             QueryResult::Frame(df) => Pending::Frame(df),
-            QueryResult::Stream { schema, batches } => Pending::Batches {
+            QueryResult::Stream {
                 schema,
-                batches: batches.try_collect().await?,
-            },
+                batches,
+                memory,
+            } => {
+                let batches: Vec<RecordBatch> = batches.try_collect().await?;
+                if let Some(memory) = &memory {
+                    memory.try_grow(batches.iter().map(batch_size).sum())?;
+                }
+                Pending::Batches {
+                    schema,
+                    batches,
+                    memory,
+                }
+            }
         };
 
         cube_ext::spawn_blocking(move || -> Result<Vec<u8>, CubeError> {
             use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
             use std::io::Cursor;
 
-            let (schema, batches) = match pending {
+            let (schema, batches, _memory) = match pending {
                 Pending::Frame(df) => {
                     let schema = df.get_schema();
                     let arrays = data::rows_to_columns(df.get_columns(), df.get_rows());
                     let batch = RecordBatch::try_new(schema.clone(), arrays)?;
-                    (schema, vec![batch])
+                    (schema, vec![batch], None)
                 }
-                Pending::Batches { schema, batches } => (schema, batches),
+                Pending::Batches {
+                    schema,
+                    batches,
+                    memory,
+                } => (schema, batches, memory),
             };
 
             // Our arrow-rs fork advertises a non-standard `bitWidth` (64/96)
@@ -823,7 +858,7 @@ impl SqlServiceImpl {
     ) -> Result<QueryResult, CubeError> {
         if !query.to_lowercase().starts_with("insert") && !query.to_lowercase().contains("password")
         {
-            trace!("Query: '{}'", query);
+            trace!("Query: '{}'", sql_for_log(query));
         }
 
         if let Some(data_frame) = SqlServiceImpl::handle_workbench_queries(query) {
@@ -2272,6 +2307,7 @@ mod tests {
         let result = QueryResult::Stream {
             schema,
             batches: futures::stream::iter(vec![Ok(batch)]).boxed(),
+            memory: None,
         };
         let data = result.to_arrow_ipc_stream().await?;
 

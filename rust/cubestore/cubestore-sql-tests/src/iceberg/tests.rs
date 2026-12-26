@@ -50,7 +50,6 @@ async fn query_error(service: &dyn SqlClient, sql: &str) -> String {
     }
 }
 
-/// Rows of a plan's text, without the numbers that differ from run to run.
 async fn plan(service: &dyn SqlClient, sql: &str) -> String {
     let rows = query(service, &format!("EXPLAIN ANALYZE {}", sql)).await;
     match rows[0].last() {
@@ -369,6 +368,56 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
     );
     let message = query_error(service, "SELECT valid_to FROM lake.db.types").await;
     assert!(message.contains("'valid_to'"), "{}", message);
+    Ok(())
+}
+
+pub async fn iceberg_changed_schema(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+
+    lake.change_columns(
+        "orders",
+        vec![
+            (1, "id", long()),
+            (2, "town", string()),
+            (3, "amount", long()),
+            (4, "note", string()),
+        ],
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT * FROM lake.db.orders WHERE town = 'Paris' AND note IS NULL ORDER BY id"
+        )
+        .await,
+        rows(&[(1, "Paris", 10, NULL), (2, "Paris", 20, NULL)])
+    );
+    query_error(service, "SELECT city FROM lake.db.orders").await;
+
+    lake.append(
+        "orders",
+        vec![
+            longs([5]),
+            strings(&["Paris"]),
+            longs([50]),
+            strings(&["new"]),
+        ],
+    )
+    .await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT id, coalesce(note, 'none') FROM lake.db.orders WHERE town = 'Paris' ORDER BY id"
+        )
+        .await,
+        rows(&[(1, "none"), (2, "none"), (5, "new")])
+    );
+    assert_eq!(
+        query(service, "SELECT id FROM lake.db.orders WHERE note = 'new'").await,
+        rows(&[5])
+    );
     Ok(())
 }
 

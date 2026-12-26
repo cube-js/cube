@@ -407,6 +407,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
         t("iceberg_select", iceberg_select),
+        t("iceberg_changed_schema", iceberg_changed_schema),
         t("iceberg_joins", iceberg_joins),
         t("iceberg_deletes", iceberg_deletes),
         t("iceberg_pruning", iceberg_pruning),
@@ -456,6 +457,7 @@ lazy_static::lazy_static! {
         "dump",
         "panic_worker",
         // The catalog of these lives only as long as the test.
+        "iceberg_changed_schema",
         "iceberg_deletes",
         "iceberg_joins",
         "iceberg_large_files",

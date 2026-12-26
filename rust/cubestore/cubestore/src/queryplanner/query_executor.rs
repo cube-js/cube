@@ -104,12 +104,8 @@ use tracing::{instrument, Instrument};
 use super::serialized_plan::PreSerializedPlan;
 use super::{try_make_memory_data_source, QueryPlannerImpl};
 
-/// `MemoryPool` that records the peak of all operator reservations for a
-/// single query execution. The pool lives in that query's `RuntimeEnv`, so the peak
-/// is per-query and isolated from concurrent queries sharing the process. Covers only
-/// memory that operators voluntarily reserve (sort/aggregate/join buffers), not every
-/// allocation — by design. Refuses reservations past its limit, if it has one: operators that
-/// can spill to disk then do so, and the others fail the query.
+/// Counts only memory that operators reserve, not every allocation. Past `limit` it refuses, so
+/// operators that can spill to disk do so and the others fail the query.
 #[derive(Debug, Default)]
 pub struct TrackingMemoryPool {
     limit: Option<usize>,
