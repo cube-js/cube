@@ -225,6 +225,88 @@ at all, then iterate:
 
 If a long build range needs many partitions, use [lambda pre-aggregations][ref-lambda-preaggs] instead.
 
+### Fall back to the data source outside the build range
+
+A partitioned rollup holds only the rows in its build range, so by default a
+query that reaches past it returns only part of the answer. To run such a query
+on the data source instead, set
+[`fallback_to_source_outside_build_range`][ref-fallback-option]. Use it when a
+correct answer for any date range matters more than latency, for example when a
+dashboard compares this month with the same month two years ago. The option's
+entry lists every case that falls back.
+
+Set both `build_range_start` and `build_range_end`. Without `build_range_end`,
+the build range ends at the latest value of the time dimension, so queries that
+reach the present fall back. Without `build_range_start`, it starts at the
+earliest value, so queries that start before your data fall back. This example
+reads the pre-aggregation from the start of the month that holds the date 91
+days ago to a day after the end of this month:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    # ...
+
+    pre_aggregations:
+      - name: main
+        measures:
+          - CUBE.count
+        time_dimension: CUBE.created_at
+        granularity: day
+        partition_granularity: month
+        build_range_start:
+          sql: SELECT CURRENT_DATE - INTERVAL '91 day'
+        build_range_end:
+          sql: SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'
+        fallback_to_source_outside_build_range: true
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  // ...
+
+  pre_aggregations: {
+    main: {
+      measures: [CUBE.count],
+      time_dimension: CUBE.created_at,
+      granularity: `day`,
+      partition_granularity: `month`,
+      build_range_start: {
+        sql: `SELECT CURRENT_DATE - INTERVAL '91 day'`
+      },
+      build_range_end: {
+        sql: `SELECT DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 month 1 day'`
+      },
+      fallback_to_source_outside_build_range: true
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+**End the build range after the latest end of any relative date range your
+queries use.** A relative date range such as `this month` ends at the end of
+its period. So with a `build_range_end` of tomorrow, a `this month` query falls
+back on every day but the last of the month. The example covers `this month`.
+For `this year`, truncate to the year instead.
+
+**Outside UTC, leave a day of margin at each end.** Cube reads a timestamp that
+a build range query returns without an offset as UTC, and compares it with the
+query's date range in the query's time zone. So the example starts 91 days back
+to keep 90 days, and ends a day after the end of this month. East of UTC, a new
+local month starts while the UTC date is still in the previous one, so the
+example truncates tomorrow's UTC date rather than today's.
+
+**List your queries' time zones in
+[`scheduled_refresh_time_zones`][ref-scheduled-refresh-tz].** A
+[refresh worker][ref-refreshing] builds partitions only for those time zones.
+With this option, a query in any other time zone runs on the data source when
+it has a date range. Without one, it fails with
+[`No pre-aggregation partitions were built yet`][ref-no-partitions-built].
+
 ### Partitioning by other dimensions {#partitioning-by-non-time-dimension}
 
 Cube partitions pre-aggregations only by time. Cube Store then splits each
@@ -505,6 +587,8 @@ the fixes in Cube.
 [ref-schema-ref-preaggs-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-schema-ref-preaggs-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-schema-ref-preaggs-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
+[ref-fallback-option]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
+[ref-scheduled-refresh-tz]: /reference/configuration/config#scheduled_refresh_time_zones
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-prod-list-refresh]: /cube-core/deployment#set-up-refresh-worker
