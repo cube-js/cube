@@ -1069,6 +1069,8 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
 
     // Every sale finds its row in the other table, and half of those rows have no sale.
     let sql = "SELECT count(*), count(s.id), sum(c.id) FROM lake.db.clients c LEFT JOIN (SELECT id * 2 id FROM lake.db.sales) s ON s.id = c.id";
+    let joined = plan(service, sql).await;
+    assert_eq!(joined.contains("NetworkShuffleExec"), is_cluster);
     let clients = 2 * ROWS;
     assert_eq!(
         query(service, sql).await,
@@ -1092,6 +1094,16 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
         query(service, sql).await,
         rows(&[(2 * clients, 2 * clients)])
     );
+
+    // Every node writes files of its own, one for each of its four threads.
+    service
+        .exec_query("CREATE TABLE lake.db.copy (id bigint)")
+        .await?;
+    let sql = "INSERT INTO lake.db.copy SELECT id FROM lake.db.sales";
+    assert_eq!(query(service, sql).await, rows(&[total]));
+    let copy = plan(service, "SELECT sum(id) FROM lake.db.copy").await;
+    let files = scanned(&copy, "files");
+    assert_eq!(files > 4, is_cluster, "{} files", files);
 
     // The time is the same for all rows, wherever they are read.
     let sql =

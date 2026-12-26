@@ -23,6 +23,7 @@ use datafusion_distributed::{
 use futures::future::join_all;
 use std::cmp::Reverse;
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -200,6 +201,33 @@ impl QueryWorkers {
         &self.urls
     }
 
+    /// Starts a task on its worker, or on the next one that takes it.
+    async fn start_task<T, F: Future<Output = Result<T>>>(
+        &self,
+        task: usize,
+        start_on: impl Fn(Url) -> F,
+    ) -> Option<Result<T>> {
+        let mut result = None;
+        for n in 0..self.urls.len() {
+            let url = worker_of_task(&self.urls, task + n)?;
+            match start_on(url.clone()).await {
+                Ok(started) => {
+                    self.count_use(url);
+                    return Some(Ok(started));
+                }
+                Err(e) => {
+                    log::warn!(
+                        "Unable to start a task of an Iceberg query on {}: {}",
+                        url,
+                        e
+                    );
+                    result = Some(Err(e));
+                }
+            }
+        }
+        result
+    }
+
     fn count_use(&self, url: &Url) {
         if lock(&self.used).insert(url.clone()) {
             *lock(&self.running).entry(url.clone()).or_default() += 1;
@@ -271,28 +299,16 @@ struct TaskPlacement(Arc<QueryWorkers>);
 #[async_trait]
 impl RouteTaskHandler for TaskPlacement {
     async fn handle(&self, event: RouteTaskEvent<'_>) -> Option<Result<RouteTaskEventResponse>> {
-        let url = worker_of_task(&self.0.urls, event.task_key.task_number)?;
-        match event.dialer.dial(url.clone()).await {
-            Ok(response) => {
-                self.0.count_use(url);
-                Some(Ok(response))
-            }
-            Err(e) => {
-                // The next handler tries other workers, or returns the error if none can help.
-                log::warn!(
-                    "Unable to start a task of an Iceberg query on {}: {}",
-                    url,
-                    e
-                );
-                None
-            }
-        }
+        self.0
+            .start_task(event.task_key.task_number, |url| event.dialer.dial(url))
+            .await
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::error::DataFusionError;
     use datafusion_distributed::Worker;
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
@@ -334,6 +350,30 @@ mod tests {
         first.count_use(&first.urls()[0]);
         let other = workers.for_query("q").await.unwrap();
         assert_eq!(other.urls()[0], first.urls()[1]);
+    }
+
+    #[tokio::test]
+    async fn tasks_of_a_lost_worker_count_for_the_one_that_takes_them() {
+        let workers = Workers::new(&["a:1", "b:1", "c:1"].map(str::to_string));
+        for url in &workers.urls {
+            record_check(&mut *workers.checks.lock().await, url, Ok(()));
+        }
+        let query = workers.for_query("q").await.unwrap();
+        let [lost, next, _] = query.urls() else {
+            panic!("Expected three workers")
+        };
+        let start_on = |url: Url| async move {
+            if url == *lost {
+                return Err(DataFusionError::Internal("lost".to_string()));
+            }
+            Ok(url)
+        };
+        let started = query.start_task(0, start_on).await.unwrap().unwrap();
+        assert_eq!(started, *next);
+        assert_eq!(*lock(&workers.running), HashMap::from([(next.clone(), 1)]));
+
+        let refuse = |_| async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) };
+        assert!(query.start_task(0, refuse).await.unwrap().is_err());
     }
 
     #[tokio::test]
