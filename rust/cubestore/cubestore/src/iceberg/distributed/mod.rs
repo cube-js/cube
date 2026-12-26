@@ -456,13 +456,24 @@ mod tests {
 
         let error = Err("lost".to_string());
         record_check(&mut *workers.checks.lock().await, lost, error);
-        let again = async |previous: &QueryWorkers| {
-            let again = workers.for_query("other", Some(previous)).await.unwrap();
-            assert_eq!(again.urls(), query.urls());
-            let start_on = |url: Url| async { Ok(url) };
-            again.start_task(0, 1, start_on).await.unwrap().unwrap()
+        let again = workers.for_query("other", Some(&query)).await.unwrap();
+        assert_eq!(again.urls(), query.urls());
+        let start_on = |url: Url| async { Ok(url) };
+        let started = again.start_task(0, 1, start_on).await.unwrap();
+        assert_eq!(started.unwrap(), *next);
+
+        // None of its workers are left, but others are.
+        let lost_all = QueryWorkers {
+            urls: vec![lost.clone()],
+            lost: Default::default(),
+            used: Default::default(),
+            running: workers.running.clone(),
         };
-        assert_eq!(again(&query).await, *next);
+        let again = workers.for_query("q", Some(&lost_all)).await.unwrap();
+        assert_eq!(again.urls().len(), 2);
+        assert!(!again.urls().contains(lost));
+        let started = again.start_task(0, 1, start_on).await.unwrap();
+        assert_ne!(started.unwrap(), *lost);
 
         let refuse = |_| async { Err::<(), _>(DataFusionError::Internal("lost".to_string())) };
         assert!(query.start_task(0, 1, refuse).await.unwrap().is_err());
