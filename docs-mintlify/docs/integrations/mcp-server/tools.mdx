@@ -337,11 +337,11 @@ open the views, and every user sees them in a client that supports MCP Apps:
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `visualize` | Shows the data of a question as an interactive chart, table or dashboard-style view. | Write |
+| `visualize` | Shows the data of a question as an interactive chart or table. | Write |
 | `show_dashboard` | Shows a workbook's dashboard as an interactive view. | Read-only |
-| `cube_home` | Opens Cube's home page with recent dashboards, saved explorations and views. | Read-only |
+| `cube_home` | Opens Cube's home page with recent dashboards, saved explorations and the data model's views. | Read-only |
 | `edit_exploration` | Makes an unsaved change to the open exploration's title, query or chart, which you then save or discard in the view. | Write |
-| `cube_artifacts` | Opens the list of files you downloaded from the views. | Read-only |
+| `cube_artifacts` | Opens the list of files you recently downloaded from the views. | Read-only |
 
 The views call more tools of their own, which clients don't offer to the model:
 `load_dashboard_tiles`, `export_dashboard`, `get_dashboard_export`,
@@ -350,6 +350,81 @@ The views call more tools of their own, which clients don't offer to the model:
 `discard_exploration_edit` and `check_exploration_changes`. Disabling one of them breaks the
 views that call it.
 
+### Charts
+
+Ask a question and `visualize` answers it in the chat with a chart or a table of the data.
+**Open in Cube** opens the chart in Cube as an unsaved exploration, and **Download** saves
+its files ([Downloads](#downloads-in-the-views)).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/885c1491-654c-4ab7-be7f-687ef3db5540/-/format/auto/-/quality/smart/mcp-visualize-chart-light.png" alt="Bar chart of orders count by status in the chat, with Open in Cube and Download" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ddb12971-3f08-4759-8d4a-74e196ed8ef5/-/format/auto/-/quality/smart/mcp-visualize-chart-dark.png" alt="Bar chart of orders count by status in the chat, with Open in Cube and Download" />
+</Frame>
+
+### Dashboards {#dashboard-views}
+
+Ask for a dashboard, and `show_dashboard` shows it in the chat in one of two modes, which
+you pick above it:
+
+- **Canvas** shows the whole dashboard at once, to see how its charts relate.
+- **By chart** shows one chart at a time, and puts the dashboard's KPI tiles together, on one
+  step when they fit. Step through the charts with the chart stepper under the chart:
+  **‹** and **›** move to the previous and next chart, with a counter such as **2 of 9**
+  between them. The Left and Right arrow keys step too. On a dashboard with tabs, By chart
+  steps through the open tab, and its last chart offers **Next tab** with the next tab's
+  name.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd577fb1-abbb-414b-80f1-b6e951ff6c9a/-/format/auto/-/quality/smart/mcp-dashboard-by-chart-light.png" alt="E-commerce Analytics dashboard in the chat, By chart, on its second chart with the chart stepper at 2 of 9, Download and Expand" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/0983b338-470f-46ea-aa79-a6f933482901/-/format/auto/-/quality/smart/mcp-dashboard-by-chart-dark.png" alt="E-commerce Analytics dashboard in the chat, By chart, on its second chart with the chart stepper at 2 of 9, Download and Expand" />
+</Frame>
+
+**Expand** opens the dashboard full screen in the same mode, with a chart picker that jumps
+to any chart.
+
+{/* TODO: screenshot — dashboard full screen in Canvas after Expand, with the Canvas and By chart tabs and the chart picker */}
+
+A dashboard you open from Cube's home page has a **View** picker with the same **Canvas**
+and **By chart**, and a third mode, **Page**, which lays the charts out at full size, as in
+Cube, to scroll through.
+
+{/* TODO: screenshot — dashboard opened from Cube's home page in Page mode, with the View picker open */}
+
+### Cube's home page
+
+`cube_home` opens Cube's home page in the chat. It lists your recent dashboards and saved
+explorations: open one to see it in the chat. Under **Explore your data**, pick one of the
+data model's views to start a chat from one of its suggested questions, or press **Build a
+dashboard** to have your AI client draft a dashboard from that data model view. Building a
+dashboard needs the Explorer role or higher.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/53b0746e-c11f-433b-abb1-17aac2891ee4/-/format/auto/-/quality/smart/mcp-home-light.png" alt="Cube's home page in the chat, with Dashboards, Explorations and Explore your data with suggested questions and Build a dashboard" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b5c7f0a4-5a34-4c4b-9c9c-9b96476b9599/-/format/auto/-/quality/smart/mcp-home-dark.png" alt="Cube's home page in the chat, with Dashboards, Explorations and Explore your data with suggested questions and Build a dashboard" />
+</Frame>
+
+Open **Workspace** to browse the [workspace folders][ref-folders], and use the deployment
+picker to switch to another deployment.
+
+{/* TODO: screenshot — Workspace opened from Cube's home page in the chat, with folders, the type filter and search */}
+
+### Explorations
+
+Open a saved exploration from the home page to see its chart in the chat, and ask your AI
+client to change it. `edit_exploration` changes the title, query or chart of the open
+exploration without saving it. The view shows the change and marks it unsaved: press
+**Save** to save it to the exploration, or **Discard** to drop it. Until you save, everyone
+else sees the saved version.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ab4933b-9b5c-402e-b049-271ab5e9a9c7/-/format/auto/-/quality/smart/mcp-exploration-unsaved-light.png" alt="Orders by status in 2025 exploration in the chat with an unsaved change, Discard and Save, Open in Cube and Download" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6db2ea71-15c2-4a50-9829-3a1cd5c8eb6e/-/format/auto/-/quality/smart/mcp-exploration-unsaved-dark.png" alt="Orders by status in 2025 exploration in the chat with an unsaved change, Discard and Save, Open in Cube and Download" />
+</Frame>
+
+You can only change an exploration you can edit in Cube. When it's
+[read-only][ref-read-only-explorations] for you, such as with the Viewer role,
+`edit_exploration` fails and the view keeps showing the saved version.
+
 When a row limit, an `OFFSET` or the deployment's [maximum row limit][ref-row-limit] cuts
 the earlier period of an exploration's [period comparison][ref-period-comparison], a line
 under the exploration's chart says that the comparison may be incomplete and some previous
@@ -357,18 +432,31 @@ values are empty.
 
 ### Downloads in the interactive views {#downloads-in-the-views}
 
-You download files with each view's own **Download** button. The agent can't start a
+You download files with each view's own **Download** button. Your AI client can't start a
 download.
 
-- **A chart of a dashboard.** In the chart-by-chart view, the **Download** beside the chart
-  stepper lists the files of the chart on screen: **CSV** (every row of the chart's query),
-  **PNG image**, **PDF**, and on a table, **Print version**, a PDF laid out on printable
-  pages. Each KPI tile has a **Download** of its own. The files use the control values the
-  view shows, and PNG and PDF hold that one chart.
-- **An exploration.** The exploration's page has the same **Download** for its chart,
-  **CSV** first. When the view can't render the chart as an image, **PNG image**, **PDF**
-  and **Print version** are disabled. Download the image from the exploration in Cube
-  instead.
+After a download, the view opens the file list with up to 20 of the files you downloaded
+last. Pick a file to preview it, and press **Download** to save it again. Cube keeps each
+file for an hour. In ChatGPT, which keeps a copy of its own, a file can stay in the list
+for up to 30 days. To open the list again, ask your AI client for your files, and it calls
+`cube_artifacts`.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b05fd137-bce0-4c6b-9f43-e60bc3183a58/-/format/auto/-/quality/smart/mcp-artifacts-light.png" alt="File list in the chat with CSV and PNG files, and a preview of Customers_by_state.csv with Download" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3924ede7-ef22-4644-9eb8-9d92cf49fc43/-/format/auto/-/quality/smart/mcp-artifacts-dark.png" alt="File list in the chat with CSV and PNG files, and a preview of Customers_by_state.csv with Download" />
+</Frame>
+
+- **A chart from a question.** The chart's **Download** lists **CSV**, **PNG image** and
+  **PDF**.
+- **A chart of a dashboard.** In [**By chart**](#dashboard-views), the **Download** beside
+  the chart stepper lists the files of the chart on screen: **CSV**, **PNG image**,
+  **PDF**, and on a table, **Print version**, a PDF laid out on printable pages. Each KPI
+  tile has a **Download** of its own. The files use the control values the view shows, and
+  PNG and PDF hold that one chart.
+- **An exploration.** An exploration open in the chat has the same **Download** as a chart
+  of a dashboard, **CSV** first. When the view can't render the chart as an image, **PNG
+  image**, **PDF** and **Print version** are disabled. Download the image from the
+  exploration in Cube instead.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d9fdd447-28f4-449d-9d26-d5ffd53b1545/-/format/auto/-/quality/smart/mcp-download-menu-light.png" alt="Dashboard view By chart, with the Download beside the chart stepper open on a table: CSV, PNG image, PDF and Print version" />
@@ -478,7 +566,7 @@ These rules keep a client's edits off production until you publish them:
 was created from the deploy branch and the call sets `confirmPublishToDefaultBranch`, the
 commit lands on the deploy branch and goes live. The tool isn't annotated destructive, so a
 client may run it without asking you. For a role with full **Edit data model**, only the
-tool's own description stands in the way: it tells the agent to set the flag only when you
+tool's own description stands in the way: it tells the client to set the flag only when you
 explicitly ask, and never to retry a refusal on its own. To rule this out,
 [disable](/docs/integrations/mcp-server#3-disable-tools) `commit_data_model_changes`, or give
 users **Edit data model on dev branches** instead of **Edit data model**.
@@ -581,6 +669,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-read-only-explorations]: /docs/explore-analyze/explore#read-only-explorations
 [ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-reviewing-changes]: /docs/data-modeling/data-model-ide#reviewing-changes
