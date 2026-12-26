@@ -51,7 +51,7 @@ export type DatabricksDriverConfiguration = JDBCDriverConfiguration &
     exportBucketMountDir?: string,
 
     /**
-     * Poll interval.
+     * @deprecated Has no effect: the driver has nothing to poll.
      */
     pollInterval?: number,
 
@@ -284,10 +284,6 @@ export class DatabricksDriver extends JDBCDriver {
       exportBucketMountDir:
         conf?.exportBucketMountDir ||
         getEnv('dbExportBucketMountDir', { dataSource, preAggregations }),
-      pollInterval: (
-        conf?.pollInterval ||
-        getEnv('dbPollMaxInterval', { dataSource, preAggregations })
-      ) * 1000,
       // AWS export bucket config
       awsKey:
         conf?.awsKey ||
