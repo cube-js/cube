@@ -9364,6 +9364,68 @@ async fn postgres_dialect(service: Box<dyn SqlClient>) -> Result<(), CubeError> 
     let result = exec("CACHE GET 'pg:key'").await?;
     assert_eq!(to_rows(&result), rows(&["value"]));
 
+    let exec_with = |query: &'static str, parameters: Vec<QueryParameter>| {
+        service.exec_query_with_context(postgres.with_parameters(&Some(parameters)), query)
+    };
+    exec("CREATE TABLE PG.Numbers (Id int, Name text, Amount decimal, At timestamp)").await?;
+    exec_with(
+        "INSERT INTO pg.numbers (ID, name, amount, at) VALUES ($1, $2, $3, $4), ($5, $6, $6, $6)",
+        vec![
+            QueryParameter::Int64Value(-1),
+            QueryParameter::StringValue("One".to_string()),
+            QueryParameter::Float64Value(-1.5),
+            QueryParameter::StringValue("2024-05-01T00:00:00.000Z".to_string()),
+            QueryParameter::Int64Value(2),
+            QueryParameter::Null,
+        ],
+    )
+    .await?;
+    let result = service
+        .exec_query("SELECT `id`, `name`, `amount` < -1.4 FROM pg.numbers ORDER BY 1")
+        .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![
+            Row::new(vec![
+                TableValue::Int(-1),
+                TableValue::String("One".to_string()),
+                TableValue::Boolean(true),
+            ]),
+            Row::new(vec![TableValue::Int(2), TableValue::Null, TableValue::Null]),
+        ]
+    );
+
+    // Same text, different parameters: the cached result of one must not answer the other.
+    let query = "SELECT Name FROM Pg.Numbers WHERE Id = $1 LIMIT $2";
+    let limit = || QueryParameter::StringValue("5".to_string());
+    for _ in 0..2 {
+        let result = exec_with(query, vec![QueryParameter::Int64Value(-1), limit()]).await?;
+        assert_eq!(to_rows(&result), rows(&["One"]));
+        let result = exec_with(query, vec![QueryParameter::Int64Value(7), limit()]).await?;
+        assert_eq!(result.get_rows().len(), 0);
+    }
+    let result = exec_with(
+        "SELECT 10 / $1, 2 ^ 3, FLOOR(1.5), EXTRACT('YEAR' FROM at) FROM pg.numbers WHERE at < $2",
+        vec![
+            QueryParameter::Float64Value(4.0),
+            QueryParameter::StringValue("2025-01-01T00:00:00.000Z".to_string()),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![Row::new(vec![
+            TableValue::Float(2.5.into()),
+            TableValue::Int(8),
+            TableValue::Float(1.0.into()),
+            TableValue::Int(2024),
+        ])]
+    );
+
+    exec(r#"DROP TABLE "pg"."Files""#).await?;
+    exec("DROP TABLE PG.Numbers").await?;
+    exec(r#"DROP SCHEMA "pg""#).await?;
+
     Ok(())
 }
 

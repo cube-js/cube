@@ -15,10 +15,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::{watch, Mutex};
 
+// Floats have neither `Hash` nor `Eq`, their text has both
+fn parameters_key(context: &SqlQueryContext) -> Option<String> {
+    context.parameters.as_ref().map(|p| format!("{:?}", p))
+}
+
 #[derive(Clone, Hash, Eq, PartialEq, Debug, DeepSizeOf)]
 pub struct SqlResultCacheKey {
     query: String,
     dialect: SqlDialect,
+    parameters: Option<String>,
     inline_tables: InlineTables,
     partition_ids: Vec<u64>,
     chunk_ids: Vec<u64>,
@@ -47,6 +53,7 @@ impl SqlResultCacheKey {
         Self {
             query: query.to_string(),
             dialect: context.dialect,
+            parameters: parameters_key(context),
             inline_tables: context.inline_tables.clone(),
             partition_ids,
             chunk_ids,
@@ -58,6 +65,7 @@ impl SqlResultCacheKey {
 pub struct SqlQueueCacheKey {
     query: String,
     dialect: SqlDialect,
+    parameters: Option<String>,
     inline_tables: InlineTables,
 }
 
@@ -66,6 +74,7 @@ impl SqlQueueCacheKey {
         Self {
             query: query.to_string(),
             dialect: context.dialect,
+            parameters: parameters_key(context),
             inline_tables: context.inline_tables.clone(),
         }
     }

@@ -849,7 +849,12 @@ impl SqlServiceImpl {
                 context.parameters.take(),
                 context.dialect,
             )?;
-            parser.parse_statement()?
+            let ast = parser.parse_statement()?;
+            if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {
+                // The result cache tells apart queries by their parameters
+                context.parameters = parser.into_parameters();
+            }
+            ast
         };
         // trace!("AST is: {:?}", ast);
         tracing::Span::current().record("cubestore.query.kind", statement_kind(&ast));
@@ -1321,14 +1326,18 @@ impl SqlServiceImpl {
             }) => {
                 let command = match object_type {
                     ObjectType::Schema => {
-                        self.db.delete_schema(names[0].to_string()).await?;
+                        let name = names[0]
+                            .0
+                            .iter()
+                            .map(|part| part.as_ident().unwrap().value.as_str())
+                            .join(".");
+                        self.db.delete_schema(name).await?;
                         &"drop_schema"
                     }
                     ObjectType::Table => {
-                        let table = self
-                            .db
-                            .get_table(names[0].0[0].to_string(), names[0].0[1].to_string())
-                            .await?;
+                        let schema = names[0].0[0].as_ident().unwrap().value.clone();
+                        let name = names[0].0[1].as_ident().unwrap().value.clone();
+                        let table = self.db.get_table(schema, name).await?;
                         self.db.drop_table(table.get_id()).await?;
                         &"drop_table"
                     }
