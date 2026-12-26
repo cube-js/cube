@@ -8,13 +8,6 @@ used: how many queries run and how fast they return, how well the cache serves
 them, how actively people use Cube, which dashboards they view, and how much AI
 activity and spend your account generates. Use it to track adoption, find slow
 or failing queries, and see where your usage and AI costs come from.
-Only account administrators, and users whose [custom role](/admin/users-and-permissions/custom-roles#global-permissions)
-grants **View Usage Analytics**, can open Usage Analytics. Those users see
-billing data only if a role also grants them **View billing**. Billing data is
-the **AI Calls & Cost**, **Metered Usage**, **Billing Spend** and **Invoices**
-[views](#build-your-own-dashboards), which the **AI Cost Breakdown** and
-**Billing and Usage** dashboards are built on, and the estimated cost in **AI
-Usage**.
 
 <Note>
 
@@ -25,6 +18,16 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 ## Open Usage Analytics
 
 In the sidebar, click **Admin**, then **Usage Analytics**.
+
+You need to be an account administrator, or have a [custom
+role](/admin/users-and-permissions/custom-roles#global-permissions) that grants
+**View Usage Analytics**. With a custom role, you see billing data only if one
+of your roles also grants **View billing**. Billing data is:
+
+- the **AI Calls & Cost**, **Metered Usage**, **Billing Spend** and **Invoices**
+  [views](#build-your-own-dashboards), and the **AI Cost Breakdown** and
+  **Billing and Usage** dashboards built on them;
+- the estimated cost in the **AI Usage** view.
 
 <iframe
   width="100%"
@@ -163,8 +166,9 @@ To query the same usage and billing data from a script, a BI tool or the
 API token with the [Issue a Cube API token for Usage Analytics][ref-api-token]
 endpoint. You need the [API key](/admin/account-billing/api-keys) of an account
 administrator, or the [personal API key](/admin/account-billing/api-keys#personal-api-keys)
-of a user whose role grants **View Usage Analytics**. If Usage Analytics isn't
-available on your account, for example on a plan below Premium, the endpoint
+of a user whose role grants **View Usage Analytics**. That user's token returns
+billing data only if a role also grants them **View billing**. If Usage
+Analytics isn't available on your account, for example on a plan below Premium, the endpoint
 returns `404`.
 
 ```bash
