@@ -34,7 +34,8 @@ per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
 />
 
 To keep any one customer from running up your AI costs, set an [AI token budget
-per embed tenant][ref-cap-ai-spend].
+per embed tenant][ref-cap-ai-spend]. To allow one customer more or less than the
+others, [give their embed tenant its own budget][ref-own-ai-budget].
 
 ## See your embed tenants
 
@@ -115,7 +116,7 @@ select them on the list and click **Delete**. Type `delete` to confirm.
 Deleting an embed tenant deletes everything in it: its users, tenant groups,
 group memberships, user attribute values, sharing policies and content, such as
 the workbooks and dashboards its users built. It also deletes the tenant's system
-group. It can't be undone.
+group and its [own AI token budget][ref-own-ai-budget]. It can't be undone.
 
 </Warning>
 
@@ -377,6 +378,7 @@ shows the same download controls only if its URL passes that parameter too (see
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-cap-ai-spend]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-own-ai-budget]: /admin/account-billing/ai-tokens#embed-tenant-own-budget
 [ref-cli-tenant-delete]: /reference/cli/administration#embed-tenant-delete
 [ref-cli-delete-group]: /reference/cli/administration#embed-tenant-delete-group
 [ref-api-list-tenants]: /api-reference/embed-tenants/list-embed-tenants

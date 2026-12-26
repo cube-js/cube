@@ -184,7 +184,8 @@ earlier chats and to the content they built in Creator Mode.
 
 A user's AI usage pauses once any budget that covers them is reached. Each budget
 for users is one amount that applies separately to every user it covers, across all
-their sessions. You can't set a different amount for one user. Days and calendar
+their sessions. You can't set a different amount for one user, but you can [give
+one embed tenant its own budget](#embed-tenant-own-budget). Days and calendar
 months start at midnight UTC.
 
 To set a budget, click **Edit** next to it, turn on its switch, enter the
@@ -199,14 +200,88 @@ To set a budget, click **Edit** next to it, turn on its switch, enter the
 To get notified when spend grows, without pausing AI usage, use
 [Budgets][ref-budgets].
 
+### Give one embed tenant its own budget {#embed-tenant-own-budget}
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+Give a customer who pays you for a higher tier more AI usage, or hold one customer
+to a lower amount than the rest. An embed tenant's own budget replaces the AI
+token budget per embed tenant for that embed tenant only, and can be higher or
+lower. If you don't set an AI token budget per embed tenant, only the embed
+tenants with their own budget are capped. The account's budget and the budget per
+embedded user still apply.
+
+Admins set it from the CLI or the API. The embed tenant must already exist. Cube
+creates it on the customer's first session. To set the budget before that, [create
+the embed tenant][ref-create-embed-tenant] yourself.
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube api PATCH /api/v1/embed-tenants/acme-corp \
+  -d '{"aiTokenBudget": {"amount": 200, "period": "month"}}'
+```
+
+</Tab>
+<Tab title="API">
+
+Call [`PATCH /api/v1/embed-tenants/{embedTenantName}`][ref-api-update-embed-tenant]
+with an admin's [API key][ref-api-keys]:
+
+```bash
+curl -X PATCH "https://your-account.cubecloud.dev/api/v1/embed-tenants/acme-corp" \
+  -H "Authorization: Api-Key YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"aiTokenBudget": {"amount": 200, "period": "month"}}'
+```
+
+</Tab>
+</Tabs>
+
+`amount` is in whole US dollars, from 1 to 1,000,000,000, and `period` is `day`
+or `month`. You can't exempt one embed tenant from the AI token budget per embed
+tenant. To lift its cap, give it an amount it won't reach.
+
+To remove an embed tenant's own budget, send `{"aiTokenBudget": null}`. The AI
+token budget per embed tenant then applies to it again, if you set one.
+
+A change takes effect within about a minute and counts what the embed tenant
+already spent in the current day or month. To resume AI usage for a paused embed
+tenant, set an amount above that spend. A lower one pauses AI usage until the
+next day or month. To see what each embed tenant costs, open the **AI Cost
+Breakdown** dashboard in [Usage Analytics][ref-usage-analytics]. Its data arrives
+with a delay, so set an amount well above what it shows.
+
+If the embed tenant had no budget before, or had one with a different period, up
+to about the last hour of its spend is counted late. It can go over the new amount
+by that much before AI usage pauses.
+
+**Credits and limits** doesn't show these budgets. [Check one embed
+tenant][ref-api-get-embed-tenant] or [list all of
+them][ref-api-list-embed-tenants], and look for `aiTokenBudget` in the output:
+
+```bash
+cube api GET /api/v1/embed-tenants/acme-corp
+cube api GET /api/v1/embed-tenants
+```
+
+The list returns 100 embed tenants at a time. To get the rest, see
+[Pagination][ref-api-pagination].
+
 ### Get notified about an embed tenant's budget {#embed-tenant-budget-notifications}
 
-When an embed tenant reaches 80% or 100% of its budget, admins get a notification
-in their [inbox][ref-inbox], and by email unless they turned off **Alerts** under
-[Preferences → Notifications][ref-preferences-notifications]. One notification
-covers all embed tenants that reached a threshold at the same time, with the
-percentage of the budget each has spent, so you can raise the budget or talk to
-the customer.
+When an embed tenant reaches 80% or 100% of its budget, either [its
+own](#embed-tenant-own-budget) or the one for every embed tenant, admins get a
+notification in their [inbox][ref-inbox], and by email unless they turned off
+**Alerts** under [Preferences → Notifications][ref-preferences-notifications].
+One notification covers all embed tenants that reached a threshold at the same
+time, with the percentage of the budget each has spent, so you can raise the
+budget or talk to the customer.
 
 Each threshold notifies once per day or month for each embed tenant, and again
 after you change the budget's amount or period. You can't change the thresholds,
@@ -344,13 +419,18 @@ budget resets. The message in the chat tells you which budget it is:
     budget for everyone else. AI usage is paused only for the user who sees the
     message.
   - "Your organization has reached its daily AI token budget", or "monthly": the
-    AI token budget per embed tenant. AI usage is paused for all external users
-    of that embed tenant.
+    AI token budget per embed tenant, or the embed tenant's own budget. AI usage
+    is paused for all external users of that embed tenant.
 
 To resume sooner, an admin raises the budget or turns it off under **Credits and
-limits**. A higher budget per user applies to every user, not only to the paused
-one. The message doesn't tell external users how to get more, so they may contact
-you.
+limits**. A higher budget there applies to every user, or to every embed tenant
+without its own budget. To resume only the paused embed tenant, or one that has
+its own budget, [set a higher budget for it](#embed-tenant-own-budget).
+
+If AI usage is still paused a few minutes later, check which budget the message
+names: another one may be reached too.
+
+The message doesn't tell external users how to get more, so they may contact you.
 
 ## Limitations
 
@@ -369,6 +449,12 @@ you.
 [ref-byom-billing]: /admin/ai/bring-your-own-model#billing
 [ref-embedding]: /embedding
 [ref-embed-tenants]: /embedding/iframe/embed-tenants
+[ref-create-embed-tenant]: /embedding/iframe/embed-tenants#create-an-embed-tenant
+[ref-api-keys]: /admin/account-billing/api-keys
+[ref-api-list-embed-tenants]: /api-reference/embed-tenants/list-embed-tenants
+[ref-api-get-embed-tenant]: /api-reference/embed-tenants/get-embed-tenant
+[ref-api-update-embed-tenant]: /api-reference/embed-tenants/update-embed-tenant
+[ref-api-pagination]: /api-reference/introduction#pagination
 [ref-embed-tenant-name]: /reference/embed-apis/generate-session#embed-tenant-admin-api
 [ref-chat-api-tenant-claim]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
