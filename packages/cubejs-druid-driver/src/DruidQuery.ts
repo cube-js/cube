@@ -76,6 +76,9 @@ export class DruidQuery extends BaseQuery {
     // defaults to UTC — assumes the connection does not override sqlTimeZone
     templates.functions.UTCTIMESTAMP = 'CURRENT_TIMESTAMP';
     delete templates.functions.WIDTH_BUCKET;
+    // Druid SQL has no covariance aggregates
+    delete templates.functions.COVAR_POP;
+    delete templates.functions.COVAR_SAMP;
 
     // Druid only accepts set operations in narrow forms and has no UNION of distinct rows,
     // so the SQL API leaves them to post processing here.

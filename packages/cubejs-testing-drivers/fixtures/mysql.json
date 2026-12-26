@@ -132,6 +132,11 @@
     ]
   },
   "skip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "No native approximate distinct count   ",
@@ -232,6 +237,11 @@
     "SQL API: Timestamp plus and minus month interval with SQL push down"
   ],
   "tesseractSkip": [
+    "---------------------------------------",
+    "No covariance aggregates               ",
+    "---------------------------------------",
+    "SQL API: COVAR_POP and COVAR_SAMP push down",
+
     "SQL API: BTRIM filters with default and explicit spaces",
     "---------------------------------------",
     "No native approximate distinct count   ",
