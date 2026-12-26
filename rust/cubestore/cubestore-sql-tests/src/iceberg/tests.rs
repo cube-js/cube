@@ -1134,6 +1134,11 @@ pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
     panic!("Stages are not kept: {}", plan(service, sql).await);
 }
 
+/// Whether queries run on several nodes.
+fn is_cluster(service: &dyn SqlClient) -> bool {
+    matches!(service.prefix(), "cluster" | "cloud")
+}
+
 /// On a cluster, results of stages are kept for later queries that read the same files.
 pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     const FILES: i64 = 4;
@@ -1158,7 +1163,7 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     let visits = FILES * ROWS / 10;
     let all = rows(&[page_0(visits - 1)]);
     assert_eq!(query(service, sql).await, all);
-    if service.prefix() != "cluster" {
+    if !is_cluster(service) {
         // A query on one node has no stages.
         assert_eq!(stage_tasks(service, sql).await, (0, 0));
         return Ok(());
@@ -1304,7 +1309,7 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let total = ROWS * FILES;
     let count = total / 1000;
     let sum = |client| 1000 * (count * (count - 1) / 2) + client * count;
-    let is_cluster = service.prefix() == "cluster";
+    let is_cluster = is_cluster(service);
     let distributed = plan(service, &sql).await;
     assert_eq!(distributed.contains("NetworkShuffleExec"), is_cluster);
     assert_eq!(scanned(&distributed, "files"), FILES as usize);

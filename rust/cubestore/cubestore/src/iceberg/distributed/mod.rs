@@ -3,9 +3,11 @@
 
 mod channels;
 mod codec;
+mod connector;
 mod server;
 
 pub use codec::{iceberg_scan, IcebergCodec};
+pub use connector::{NodeStream, TcpWorkerConnector, WorkerConnector};
 pub use server::WorkerServer;
 
 use crate::iceberg::distributed::channels::Channels;
@@ -32,13 +34,13 @@ use url::Url;
 
 /// How long a worker is trusted to stay as it was when it last answered, or did not.
 const CHECK_INTERVAL: Duration = Duration::from_secs(10);
-const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Workers this node sends parts of queries to.
 #[derive(Clone)]
 pub struct Workers {
     urls: Vec<Url>,
     channels: Channels,
+    check_timeout: Duration,
     checks: Arc<tokio::sync::Mutex<HashMap<Url, Check>>>,
     /// Queries that each worker takes part in now.
     running: Arc<Mutex<HashMap<Url, usize>>>,
@@ -57,7 +59,7 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Workers {
     /// `addresses` are those of the select workers, `host:port`.
-    pub fn new(addresses: &[String]) -> Self {
+    pub fn new(addresses: &[String], connector: Arc<dyn WorkerConnector>) -> Self {
         let urls = addresses.iter().filter_map(|address| {
             Url::parse(&format!("http://{}", address))
                 .inspect_err(|e| log::error!("Invalid worker address '{}': {}", address, e))
@@ -65,7 +67,8 @@ impl Workers {
         });
         Self {
             urls: urls.collect(),
-            channels: Channels::default(),
+            check_timeout: connector.answer_timeout(),
+            channels: Channels::new(connector),
             checks: Default::default(),
             running: Default::default(),
         }
@@ -162,7 +165,7 @@ impl Workers {
             let mut worker = self.channels.get_worker_client_for_url(url).await?;
             worker.get_worker_info(GetWorkerInfoRequest {}).await
         };
-        match tokio::time::timeout(CHECK_TIMEOUT, version).await {
+        match tokio::time::timeout(self.check_timeout, version).await {
             Ok(Ok(info)) if info.version == crate::VERSION => Ok(()),
             Ok(Ok(info)) => Err(format!("it runs version '{}'", info.version)),
             Ok(Err(e)) => Err(e.to_string()),
@@ -362,11 +365,76 @@ impl RouteTaskHandler for TaskPlacement {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::CubeError;
     use datafusion::error::DataFusionError;
     use datafusion_distributed::Worker;
+    use futures::StreamExt;
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::transport::Server;
+
+    /// Reaches workers without TCP. They take `start` before they answer.
+    struct SlowConnector {
+        start: Duration,
+        /// Whether the connection opens before the worker has started.
+        opens_early: bool,
+        answer_timeout: Duration,
+        connected: Mutex<Vec<String>>,
+    }
+
+    crate::di_service!(SlowConnector, [WorkerConnector]);
+
+    #[async_trait]
+    impl WorkerConnector for SlowConnector {
+        async fn connect(&self, worker: &str) -> Result<Box<dyn NodeStream>, CubeError> {
+            lock(&self.connected).push(worker.to_string());
+            let (early, late) = match self.opens_early {
+                true => (Duration::ZERO, self.start),
+                false => (self.start, Duration::ZERO),
+            };
+            tokio::time::sleep(early).await;
+            let (client, server) = tokio::io::duplex(1 << 16);
+            let worker = Worker::default().with_version(crate::VERSION);
+            let connections = futures::stream::iter([Ok::<_, std::io::Error>(
+                connector::ServedStream(Box::new(server)),
+            )])
+            .chain(futures::stream::pending());
+            let server = Server::builder().add_service(worker.into_worker_server());
+            tokio::spawn(async move {
+                tokio::time::sleep(late).await;
+                server.serve_with_incoming(connections).await
+            });
+            Ok(Box::new(client))
+        }
+
+        fn answer_timeout(&self) -> Duration {
+            self.answer_timeout
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn connectors_decide_how_workers_are_reached() {
+        for (start, opens_early, answer_timeout, found) in [
+            (10, false, 30, true),
+            (10, false, 3, false),
+            (40, true, 60, true),
+            (40, true, 35, false),
+        ] {
+            let connector = Arc::new(SlowConnector {
+                start: Duration::from_secs(start),
+                opens_early,
+                answer_timeout: Duration::from_secs(answer_timeout),
+                connected: Default::default(),
+            });
+            let workers = Workers::new(&["worker:80".to_string()], connector.clone());
+            assert_eq!(workers.for_query("q", None).await.is_some(), found);
+            assert_eq!(*lock(&connector.connected), ["worker:80"]);
+        }
+    }
+
+    fn connect_to(addresses: &[String]) -> Workers {
+        Workers::new(addresses, TcpWorkerConnector::new())
+    }
 
     #[test]
     fn only_broken_connections_are_disconnected() {
@@ -389,8 +457,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let closed = listener.local_addr().unwrap().to_string();
         drop(listener);
-        assert!(Workers::new(&[closed]).for_query("q", None).await.is_none());
-        assert!(Workers::new(&[]).for_query("q", None).await.is_none());
+        assert!(connect_to(&[closed]).for_query("q", None).await.is_none());
+        assert!(connect_to(&[]).for_query("q", None).await.is_none());
     }
 
     #[tokio::test]
@@ -403,14 +471,14 @@ mod tests {
             let server = Server::builder().add_service(worker.into_worker_server());
             tokio::spawn(server.serve_with_incoming(TcpListenerStream::new(listener)));
         }
-        let query = Workers::new(&addresses).for_query("q", None).await.unwrap();
+        let query = connect_to(&addresses).for_query("q", None).await.unwrap();
         let expected = Url::parse(&format!("http://{}", addresses[0])).unwrap();
         assert_eq!(query.urls(), [expected]);
     }
 
     #[tokio::test]
     async fn queries_prefer_the_least_busy_workers() {
-        let workers = Workers::new(&["a:1".to_string(), "b:1".to_string()]);
+        let workers = connect_to(&["a:1".to_string(), "b:1".to_string()]);
         for url in &workers.urls {
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
@@ -436,7 +504,7 @@ mod tests {
 
     #[tokio::test]
     async fn tasks_of_a_lost_worker_count_for_the_one_that_takes_them() {
-        let workers = Workers::new(&["a:1", "b:1", "c:1"].map(str::to_string));
+        let workers = connect_to(&["a:1", "b:1", "c:1"].map(str::to_string));
         for url in &workers.urls {
             record_check(&mut *workers.checks.lock().await, url, Ok(()));
         }
@@ -483,7 +551,7 @@ mod tests {
     async fn queries_do_not_wait_for_a_lost_worker() {
         // Accepts connections and never answers.
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
-        let workers = Workers::new(&[listener.local_addr().unwrap().to_string()]);
+        let workers = connect_to(&[listener.local_addr().unwrap().to_string()]);
         assert!(workers.for_query("q", None).await.is_none());
         let long_ago = Instant::now() - 2 * CHECK_INTERVAL;
         for check in workers.checks.lock().await.values_mut() {
@@ -491,7 +559,7 @@ mod tests {
         }
         let start = Instant::now();
         assert!(workers.for_query("q", None).await.is_none());
-        assert!(start.elapsed() < CHECK_TIMEOUT / 2);
+        assert!(start.elapsed() < workers.check_timeout / 2);
     }
 
     #[test]

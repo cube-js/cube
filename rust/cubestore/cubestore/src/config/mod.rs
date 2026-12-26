@@ -16,7 +16,7 @@ use crate::config::injection::{DIService, Injector};
 use crate::config::processing_loop::ProcessingLoop;
 use crate::http::HttpServer;
 use crate::iceberg::config::IcebergConfig;
-use crate::iceberg::{IcebergService, IcebergServiceImpl};
+use crate::iceberg::{IcebergService, IcebergServiceImpl, TcpWorkerConnector, WorkerConnector};
 use crate::import::host_filter::LocationHostFilter;
 use crate::import::limits::ConcurrencyLimits;
 use crate::import::{ImportService, ImportServiceImpl, LocationsValidator, LocationsValidatorImpl};
@@ -2363,7 +2363,10 @@ impl Config {
                         "CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS",
                         24 * 60 * 60,
                     )),
-                    stage_cache_min_time: Duration::from_secs(1),
+                    stage_cache_min_time: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS",
+                        1000,
+                    )),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -3459,8 +3462,15 @@ impl Config {
             .await;
 
         self.injector
+            .register_typed::<dyn WorkerConnector, _, _, _>(async move |_| {
+                TcpWorkerConnector::new()
+            })
+            .await;
+
+        self.injector
             .register_typed::<dyn IcebergService, _, _, _>(async move |i| {
                 IcebergServiceImpl::new(
+                    i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,
                     i.get_service_typed().await,

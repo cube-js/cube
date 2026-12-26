@@ -287,7 +287,7 @@ faster. Added or deleted rows never lead to stale results, because Cube Store re
 result only for the same data files and delete files.
 
 Workers run a query in stages: for example, one that reads and aggregates files, and one
-that joins the results. If a worker's part of a stage took at least a second, Cube Store
+that joins the results. If a worker's part of a stage took long enough, Cube Store
 copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 A later query reads that result, on any worker, if its files are divided between workers
@@ -313,7 +313,7 @@ neither can a stage that reads from it, because that value is different in each 
 reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
 stays the same for a day.
 
-Cube Store does this on its own. To limit how much it keeps, set these variables to the
+Cube Store does this on its own. To control what it keeps, set these variables to the
 same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
@@ -321,6 +321,9 @@ same values on the router and every worker:
   rows of Iceberg tables must not be copied to the storage of Cube Store.
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
   result stays, one day by default.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how long a
+  part has to run for its result to be kept, one second by default. Lower it if short
+  queries repeat often.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
 `MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`. If a
@@ -497,6 +500,7 @@ behind, and a later insert can write another file with the same number.
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-stage-cache-min-time]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_min_time_ms
 [ref-stage-cache-size]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_size
 [ref-stage-cache-ttl]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_ttl_secs
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir

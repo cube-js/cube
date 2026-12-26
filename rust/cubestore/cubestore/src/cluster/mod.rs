@@ -1550,7 +1550,8 @@ impl ClusterImpl {
             .upgrade()
             .ok_or_else(|| CubeError::internal("Cluster is shut down".to_string()))?;
         let iceberg = injector.get_service_typed::<dyn IcebergService>().await;
-        iceberg.serve_worker(socket).await
+        socket.set_nodelay(true)?;
+        iceberg.serve_worker(Box::new(socket)).await
     }
 
     pub async fn listen_on_metastore_port(

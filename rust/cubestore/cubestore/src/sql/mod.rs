@@ -2488,6 +2488,7 @@ mod tests {
                     meta_store.clone(),
                     remote_fs.clone(),
                     config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
                 ),
             );
             let i = service
@@ -2578,6 +2579,7 @@ mod tests {
                     meta_store.clone(),
                     remote_fs.clone(),
                     config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
                 ),
             );
             let i = service
@@ -2703,6 +2705,7 @@ mod tests {
                     meta_store.clone(),
                     remote_fs.clone(),
                     config.config_obj(),
+                    crate::iceberg::TcpWorkerConnector::new(),
                 ),
             );
             let i = service
