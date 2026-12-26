@@ -15,21 +15,30 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
 
 - A Cube account. Sign up at [cubecloud.dev](https://cubecloud.dev/).
 - A Cube Core project in a Git repository, with the data model in a `model`
-  or `schema` folder.
+  or `schema` folder. If it's `schema`, you change a variable when you [check
+  the deployment](#step-6-try-out-cube-cloud).
 - Permission to add a webhook to the repository, and to give Cube read and
   write access to it: with an SSH key, or with a personal access token.
 
 ## What carries over from Cube Core
 
-Cube deploys the data model and the `cube.js` or `cube.py` configuration file
-from the repository. Cube runs the deployment itself, so you don't need the
-Docker Compose file or image you ran Cube Core with.
-
-Set the environment variables from your `.env` or Docker Compose file on the
-deployment instead. You enter the data source's variables when you [connect
-your database](#connect-your-database). Add the rest on the [**Environment
-variables**][ref-env-vars] page of the deployment's **Settings** once it's
-created.
+- **The data model and the configuration file** (`cube.js` or `cube.py`) come
+  from the repository.
+- **The Docker Compose file or image** isn't needed: Cube runs the deployment
+  for you.
+- **Environment variables** don't carry over. You enter the data source's
+  variables when you [connect your database](#connect-your-database). Once the
+  deployment is created, add the rest on the [**Environment
+  variables**][ref-env-vars] page of its **Settings**, except those that set up
+  self-hosting, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
+  `CUBEJS_REFRESH_WORKER`. Cube generates a new `CUBEJS_API_SECRET`: if your
+  applications sign tokens with the old one, set it to that value.
+- **Scheduled refresh of pre-aggregations** doesn't run by default. A new
+  deployment is [Single-instance][ref-single-instance]: it has one API instance
+  and no refresh worker, and builds a pre-aggregation when a query needs it.
+  For production, [switch it][ref-switch-type] to [Cluster][ref-cluster], which
+  runs a refresh worker and is available on [Starter and above
+  plans](https://cube.dev/pricing).
 
 ## Create a deployment
 
@@ -91,7 +100,8 @@ repository.
 1. On your Git host, create a personal access token with read and write access
    to the repository.
 2. On the **HTTP** tab, enter the token in **Personal access token**, and the
-   name of the account it belongs to in **Username**.
+   name of the account it belongs to in **Username**. For a Bitbucket
+   repository access token, enter `x-token-auth` as the user name.
 3. In **Git repo URL**, enter the repository's HTTPS URL, as in
    `https://gitlab.com/acme-analytics/cube-project.git`.
 4. Fill in the [branch and project directory](#branch-and-project-directory)
@@ -157,23 +167,50 @@ a security group on AWS. Once the deployment is created, copy them again from
 **Settings → Data sources** → **Allow queries from these IPs**; see [egress IP
 addresses][ref-egress-ips].
 
-To connect the database later, click **Set up later**.
+To connect the database later, click **Set up later**. Once the deployment is
+created, enter the credentials in **Settings → Data sources**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+</Frame>
 
 ## Check the deployment {#step-6-try-out-cube-cloud}
 
-When you finish the wizard, Cube spins up the deployment and runs its first
-build, which can take several minutes. If the build fails, click **Check logs**
-on the same screen to see why, or **Update environment variables** to fix the
-deployment's settings.
+Cube starts the first build when you connect the repository, and starts your
+deployment when you finish the wizard. This can take several minutes. If the
+build or the deployment fails, click **Check logs** on the wizard's last screen
+to see why. The deployment can fail to start if your configuration file reads a
+variable that you haven't added yet.
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
-Once the first build succeeds, Cube opens the deployment. Follow its later
-builds on the deployment's **Status** page:
+If a variable is missing, add it in **Settings → Environment variables**. Each
+time you save a variable, Cube redeploys the deployment with the new value. If
+the build failed, also start a new one: on **Settings → General**, find
+**Trigger build & deploy** in the **Danger zone** section and click **Build &
+deploy** (see [Rebuild a deployment][ref-rebuild]).
+
+{/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
+
+Once the deployment is running, Cube opens it. Follow its later builds on the
+deployment's **Status** page:
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c183a485-4416-4faf-8cad-45d1f0112f3c/-/format/auto/-/quality/smart/new-deployment-status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f43bc3b7-b440-45fd-b6d1-1c14c1eef823/-/format/auto/-/quality/smart/new-deployment-status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+</Frame>
+
+Go to **Settings → Environment variables** and add the [variables from your
+Cube Core project](#what-carries-over-from-cube-core). If your data model is in
+the `schema` folder, also click **Show variables** under **General variables**
+and change `CUBEJS_SCHEMA_PATH` from `model` to `schema`. The import sets it to
+`model`. The build still succeeds, but queries fail with **Model files not
+found** until you change the variable.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 Once the deployment is up, query the data model in [Playground][ref-playground],
@@ -199,12 +236,13 @@ curl -X POST "<CUBE-GIT-WEBHOOK-URL>" \
 - The `x-git-event: push` header is required. Without it, Cube doesn't pull
   the repository or list the request in the **Webhook history**.
 - `ref` names the branch to sync, in the `refs/heads/<branch>` form, and
-  defaults to the production branch. Cube syncs only the production branch and
-  [branches already added to Cube][ref-cd-branches]. In
-  [**Deploy with Git**][ref-cd-deploy-mode] mode, a sync of the production
-  branch builds and deploys production when the Cube project changed since the
-  last build. A sync that finds no change starts no build, unless the last
-  build failed. A sync of any other branch leaves production unchanged.
+  defaults to the production branch.
+
+Cube syncs only the production branch and [branches already added to
+Cube][ref-cd-branches]. In [**Deploy with Git**][ref-cd-deploy-mode] mode, a
+sync of the production branch builds and deploys production when the Cube
+project changed since the last build, or when the last build failed. A sync of
+any other branch leaves production unchanged.
 
 Cube answers before it syncs the branch, with one of these status codes:
 
@@ -230,6 +268,10 @@ with their outcome and response code.
 [ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
 [ref-import-gitlab]: /docs/getting-started/migrate-from-core/import-gitlab-repository-via-ssh
 [ref-import-bitbucket]: /docs/getting-started/migrate-from-core/import-bitbucket-repository-via-ssh
+[ref-single-instance]: /admin/deployment/deployment-types#shared
+[ref-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
+[ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-env-vars]: /admin/deployment/settings#environment-variables
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-data-sources]: /admin/connect-to-data/data-sources
