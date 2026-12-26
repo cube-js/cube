@@ -834,11 +834,11 @@ paths:
 
           `isVisible`. A member that a view includes also has `aliasMember`, the name of the member
 
-          it includes. A cube member whose `sql` is only a reference to a member of another cube,
+          it includes. A member whose own `sql` is only a reference to another member, such as
 
-          such as `{users.name}`, can have it too. `geo` and `switch` dimensions don't have it, and
+          `{users.name}`, can have it too. `geo` and `switch` dimensions don't have it, and neither
 
-          neither do members included or referenced through a
+          do members included or referenced through a
 
           [join alias](/reference/data-modeling/joins#alias). Beyond that:
 
@@ -3193,8 +3193,8 @@ components:
         aliasMember:
           description: >-
             The dimension that this one stands for: Cube.dimension. Set when a view includes a
-            dimension, or when the `sql` of a cube dimension only references a dimension of another
-            cube. Not set for `geo` and `switch` dimensions, or through a join alias
+            dimension, or when the `sql` of a dimension only references another dimension. Not set
+            for `geo` and `switch` dimensions, or through a join alias
           type: string
         granularities:
           type: array
@@ -3360,8 +3360,8 @@ components:
         aliasMember:
           description: >-
             The measure that this one stands for: Cube.measure. Set when a view includes a measure,
-            and can be set when the `sql` of a cube measure only references a measure of another
-            cube. Not set through a join alias
+            and can be set when the `sql` of a measure only references another measure. Not set
+            through a join alias
           type: string
         cumulative:
           description: >-
@@ -3406,8 +3406,8 @@ components:
         aliasMember:
           description: >-
             The segment that this one stands for: Cube.segment. Set when a view includes a segment,
-            or when the `sql` of a cube segment only references a segment of another cube. Not set
-            through a join alias
+            or when the `sql` of a segment only references another segment. Not set through a join
+            alias
           type: string
         meta:
           type: object

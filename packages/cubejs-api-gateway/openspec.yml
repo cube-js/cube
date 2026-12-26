@@ -133,7 +133,7 @@ components:
         shortTitle:
           type: "string"
         aliasMember:
-          description: "The segment that this one stands for: Cube.segment. Set when a view includes a segment, or when the `sql` of a cube segment only references a segment of another cube. Not set through a join alias"
+          description: "The segment that this one stands for: Cube.segment. Set when a view includes a segment, or when the `sql` of a segment only references another segment. Not set through a join alias"
           type: "string"
         meta:
           type: "object"
@@ -172,7 +172,7 @@ components:
         type:
           type: "string"
         aliasMember:
-          description: "The dimension that this one stands for: Cube.dimension. Set when a view includes a dimension, or when the `sql` of a cube dimension only references a dimension of another cube. Not set for `geo` and `switch` dimensions, or through a join alias"
+          description: "The dimension that this one stands for: Cube.dimension. Set when a view includes a dimension, or when the `sql` of a dimension only references another dimension. Not set for `geo` and `switch` dimensions, or through a join alias"
           type: "string"
         granularities:
           type: array
@@ -230,7 +230,7 @@ components:
           type: "string"
           description: "ISO 4217 currency code in uppercase (3 characters, e.g. USD, EUR)"
         aliasMember:
-          description: "The measure that this one stands for: Cube.measure. Set when a view includes a measure, and can be set when the `sql` of a cube measure only references a measure of another cube. Not set through a join alias"
+          description: "The measure that this one stands for: Cube.measure. Set when a view includes a measure, and can be set when the `sql` of a measure only references another measure. Not set through a join alias"
           type: "string"
         cumulative:
           description: "True for rolling window (cumulative) measures, including view members that re-export them"

@@ -201,9 +201,9 @@ overlays:
       `type`, as well as `description`, `meta`, `format` and `currency` when the data model sets
       them. Segments have no `type`. Like cubes and views, members have `public` and
       `isVisible`. A member that a view includes also has `aliasMember`, the name of the member
-      it includes. A cube member whose `sql` is only a reference to a member of another cube,
-      such as `{users.name}`, can have it too. `geo` and `switch` dimensions don't have it, and
-      neither do members included or referenced through a
+      it includes. A member whose own `sql` is only a reference to another member, such as
+      `{users.name}`, can have it too. `geo` and `switch` dimensions don't have it, and neither
+      do members included or referenced through a
       [join alias](/reference/data-modeling/joins#alias). Beyond that:
 
       - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
