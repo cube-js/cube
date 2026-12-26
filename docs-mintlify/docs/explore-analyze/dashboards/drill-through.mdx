@@ -132,7 +132,7 @@ An [app][ref-apps] target doesn't go through the steps above and shows no "Unabl
 
 ## Changing the target slug
 
-The dashboard builder warns you before you change or clear a slug that drill-throughs use. Changing it in the **Slug** field of the dashboard options opens a dialog listing the dashboards whose charts drill through to the slug, in their draft or published version. Dashboards you can't open are counted, not named. **Change anyway** saves the new slug: those drill-throughs then open no dashboard until someone edits them. **Keep current slug** leaves the slug as it is. A drill-through is never rewritten for you.
+The dashboard builder warns you before you change or clear a slug that drill-throughs, Navigation items or `dashboard:` links in the data model use. Changing or clearing it in the **Slug** field of the dashboard options opens a dialog that lists them: the dashboards whose charts drill through to the slug and those whose [Navigation][ref-navigation] items open it, in their draft or published version, and the dimensions whose `dashboard:` [links][ref-dimension-links] use it. Dashboards you can't open are counted, not named. **Keep current slug** leaves the slug as it is. **Change anyway** saves the new slug: those drill-throughs and Navigation items then open no dashboard until someone edits them, and the `dashboard:` links keep the old slug. A drill-through or a Navigation item is never rewritten for you.
 
 <Frame>
   <img
@@ -147,11 +147,19 @@ The dashboard builder warns you before you change or clear a slug that drill-thr
   />
 </Frame>
 
-When you take over a slug another dashboard holds, the dialog says that the charts drilling through to that slug will then open your dashboard.
+When `dashboard:` links use the slug and you change it rather than clear it, the dialog also offers **Change and update data model**, which saves the slug and rewrites the `dashboard:` links to it in `.yml`, `.yaml` and `.js` model files, as a commit on the branch you have open in [development mode][ref-dev-mode]. Until you [merge or publish](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request) that branch, the links in production still use the old slug and open a not-found page. With no development branch open, it changes nothing and asks you to enter development mode. Links in Jinja-templated files (`.yml.jinja`) are left on the old slug. A cleared slug leaves every link for you to remove or re-point in the data model.
+
+{/* TODO: screenshot — the slug-change dialog listing dashboards and dimension links, with Keep current slug, Change anyway and Change and update data model */}
+
+Entering a slug another dashboard already holds in the **Slug** field asks whether to take it over. **Re-point to this dashboard** gives the slug to your dashboard and renames the other dashboard's slug to `<slug>-old` (or `<slug>-old-2`, and so on, when that is taken); the drill-throughs, Navigation items and `dashboard:` links that use the slug then open your dashboard. **Cancel** leaves both slugs as they were.
+
+{/* TODO: screenshot — the slug takeover dialog with Re-point to this dashboard and Cancel */}
 
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
 [ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
 [ref-slug]: /docs/explore-analyze/dashboards#dashboard-slug
+[ref-navigation]: /docs/explore-analyze/dashboards/widgets/navigation
+[ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
 [ref-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
