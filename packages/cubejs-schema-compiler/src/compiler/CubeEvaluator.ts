@@ -1948,6 +1948,27 @@ export class CubeEvaluator extends CubeSymbols {
     return this.evaluateReferences(cube, rollupReferences, { originalSorting: true });
   }
 
+  /**
+   * Dimensions, time dimensions and segments of a rollup in the order they are declared in.
+   * Tesseract matches a rollup by the join of its members in this order.
+   */
+  public evaluateRollupJoinMembers(
+    cube: string,
+    aggregation: PreAggregationDefinitionRollup,
+    timeDimensions: PreAggregationTimeDimensionReference[],
+  ): string[] {
+    // A single member can be declared without an array
+    const evaluate = (references?: (...args: Array<unknown>) => ToString | Array<ToString>) => (
+      references ? ([] as string[]).concat(this.evaluateReferences(cube, references, { collectJoinHints: true, originalSorting: true })) : []
+    );
+
+    return [
+      ...evaluate(aggregation.dimensionReferences),
+      ...timeDimensions.map(({ dimension }) => dimension),
+      ...evaluate(aggregation.segmentReferences),
+    ];
+  }
+
   public evaluatePreAggregationReferences(cube: string, aggregation: PreAggregationDefinitionRollup | PreAggregationDefinitionOriginalSql): PreAggregationReferences {
     const timeDimensions: Array<PreAggregationTimeDimensionReference> = [];
 

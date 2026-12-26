@@ -2,9 +2,7 @@ use super::PreAggregationsCompiler;
 use super::*;
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::collectors::{
-    collect_cube_names_from_symbols, collect_join_hints, has_multi_stage_members,
-};
+use crate::planner::collectors::{collect_cube_names_from_symbols, has_multi_stage_members};
 use crate::planner::dimension_remap::{are_remaps_applied, has_remaps, has_remaps_for};
 use crate::planner::filter::operators::date_range::DateRangeKind;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
@@ -20,7 +18,6 @@ use crate::planner::time_dimension::{QueryDateTime, QueryDateTimeHelper};
 use crate::planner::JoinTree;
 use crate::planner::{CubeId, InputId, MemberId, MemberSymbol};
 use cubenativeutils::CubeError;
-use itertools::Itertools;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -958,12 +955,15 @@ impl PreAggregationOptimizer {
         }
 
         // A refresh query lists the rollup's own members, but not in the order they
-        // are declared in. Where cubes join each other both ways the order picks the
-        // join root, so its own join could differ from the rollup's.
-        let query_groups = if self.requested_by_id
+        // are declared in, which can give another join than the one the rollup is built
+        // over. Joins and lambdas are made up of other rollups, refreshed on their own.
+        let is_own_refresh = self.requested_by_id
             && match_state == MatchState::Full
-            && self.is_built_over_own_join(pre_aggregation)?
-        {
+            && matches!(
+                pre_aggregation.source.as_ref(),
+                PreAggregationSource::Single(_)
+            );
+        let query_groups = if is_own_refresh {
             pre_aggregation.multi_fact_join_groups.clone()
         } else {
             // No single join (a view measure over unrelated facts): served per leg.
@@ -1276,64 +1276,6 @@ impl PreAggregationOptimizer {
             .add_filters(&filters.segments)
             .build(measures)?;
         MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
-    }
-
-    /// The member order must mirror `rollupPreAggregationQuery` (by kind, sorted by
-    /// name, explicit join paths first): it picks the join of the build SQL, and a
-    /// rollup built over another join holds rows its queries don't expect.
-    fn is_built_over_own_join(
-        &self,
-        pre_aggregation: &CompiledPreAggregation,
-    ) -> Result<bool, CubeError> {
-        // Joins and lambdas have no SQL of their own: other rollups make them up.
-        if !matches!(
-            pre_aggregation.source.as_ref(),
-            PreAggregationSource::Single(_)
-        ) {
-            return Ok(false);
-        }
-        let by_name = |members: &[Rc<MemberSymbol>]| {
-            members
-                .iter()
-                .cloned()
-                .sorted_by_cached_key(|member| {
-                    format!("{}.{}", member.path().iter().join("."), member.name())
-                })
-                .collect_vec()
-        };
-        let (with_path, bare): (Vec<_>, Vec<_>) = by_name(&pre_aggregation.measures)
-            .into_iter()
-            .chain(by_name(&pre_aggregation.dimensions))
-            .chain(by_name(&pre_aggregation.segments))
-            .chain(pre_aggregation.time_dimensions.iter().cloned())
-            .partition(|member| member.path().len() > 1);
-
-        let mut hints = JoinHints::new();
-        for member in with_path.iter().chain(bare.iter()) {
-            hints.extend(&collect_join_hints(member)?);
-        }
-        let build_hints = MeasuresJoinHints::builder(&hints).build(&pre_aggregation.measures)?;
-        let Ok(build_groups) =
-            MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), build_hints)?
-        else {
-            return Ok(false);
-        };
-
-        let own_groups = &pre_aggregation.multi_fact_join_groups;
-        let same_dimension_paths = pre_aggregation
-            .dimensions
-            .iter()
-            .chain(pre_aggregation.time_dimensions.iter())
-            .chain(pre_aggregation.segments.iter())
-            .all(|member| {
-                own_groups.resolve_join_path_for_dimension(member)
-                    == build_groups.resolve_join_path_for_dimension(member)
-            });
-        let same_measure_paths = pre_aggregation.measures.iter().all(|measure| {
-            own_groups.resolve_join_path_for_measure(measure)
-                == build_groups.resolve_join_path_for_measure(measure)
-        });
-        Ok(same_dimension_paths && same_measure_paths)
     }
 
     fn are_join_paths_matching(

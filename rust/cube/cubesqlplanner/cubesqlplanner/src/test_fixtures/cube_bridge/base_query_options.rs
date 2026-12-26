@@ -39,6 +39,8 @@ pub struct MockBaseQueryOptions {
     join_hints: Option<Vec<JoinHintItem>>,
     #[builder(default)]
     subquery_joins: Option<Vec<Rc<dyn SubqueryJoin>>>,
+    #[builder(default)]
+    declared_rollup: Option<Rc<dyn BaseQueryOptions>>,
 
     // Fields from BaseQueryOptionsStatic
     #[builder(default)]
@@ -99,6 +101,8 @@ pub struct MockBaseQueryOptions {
     member_to_alias: Option<HashMap<String, String>>,
     #[builder(default)]
     data_source: Option<String>,
+    #[builder(default)]
+    rollup_join_members: Option<Vec<String>>,
 }
 
 impl_static_data!(
@@ -132,7 +136,8 @@ impl_static_data!(
     masked_members,
     sub_query_filters,
     member_to_alias,
-    data_source
+    data_source,
+    rollup_join_members
 );
 
 pub fn members_from_strings<S: ToString>(strings: Vec<S>) -> Vec<OptionsMember> {
@@ -244,6 +249,14 @@ impl BaseQueryOptions for MockBaseQueryOptions {
 
     fn subquery_joins(&self) -> Result<Option<Vec<Rc<dyn SubqueryJoin>>>, CubeError> {
         Ok(self.subquery_joins.clone())
+    }
+
+    fn has_declared_rollup(&self) -> Result<bool, CubeError> {
+        Ok(self.declared_rollup.is_some())
+    }
+
+    fn declared_rollup(&self) -> Result<Option<Rc<dyn BaseQueryOptions>>, CubeError> {
+        Ok(self.declared_rollup.clone())
     }
 
     fn as_any(self: Rc<Self>) -> Rc<dyn Any> {
