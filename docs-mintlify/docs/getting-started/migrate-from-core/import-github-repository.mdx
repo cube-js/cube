@@ -43,7 +43,7 @@ Cube takes environment variables from the deployment's settings, not from a
 - Cube generates a new `CUBEJS_API_SECRET`.
 - Other variables your project uses aren't set. Leave out the self-hosting ones,
   such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
-  `CUBEJS_REFRESH_WORKER`: Cube runs the deployment for you.
+  `CUBEJS_REFRESH_WORKER`.
 
 You set the API secret and the other variables in [Step
 4](#step-4-check-the-build-and-set-environment-variables), once the deployment
@@ -147,11 +147,13 @@ To set the variables, go to **Settings → Environment variables** and click
 - If your data model is in a `schema` folder, change `CUBEJS_SCHEMA_PATH` from
   `model` to `schema`, so that Cube finds it. Skip this if your configuration
   file sets [`schema_path`][ref-schema-path], which takes precedence.
-- Set `CUBEJS_DEFAULT_TIMEZONE`, `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
-  `CUBEJS_DB_QUERY_LIMIT` and `CUBEJS_DB_QUERY_TIMEOUT` in [Model
-  configuration][ref-model-configuration], and `CUBEJS_ROLLUP_ONLY` with the
-  **Rollup Only mode** [configuration flag][ref-configuration-flags]. Both are
-  in **Settings → Configuration**: you can't add these variables here.
+- If your project sets `CUBEJS_DEFAULT_TIMEZONE`,
+  `CUBEJS_DB_QUERY_DEFAULT_LIMIT`, `CUBEJS_DB_QUERY_LIMIT` or
+  `CUBEJS_DB_QUERY_TIMEOUT`, enter their values in [Model
+  configuration][ref-model-configuration] instead. If it sets
+  `CUBEJS_ROLLUP_ONLY` to `true`, turn on the **Rollup Only mode**
+  [configuration flag][ref-configuration-flags]. Both are in **Settings →
+  Configuration**: you can't add these variables here.
 - Add the other variables your project uses, except the [self-hosting
   ones](#what-carries-over-from-cube-core) and those the connection form set in
   [Step 3](#step-3-connect-your-database). Add the remaining `CUBEJS_DB_*`
