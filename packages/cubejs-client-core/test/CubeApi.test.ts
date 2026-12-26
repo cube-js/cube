@@ -7,7 +7,7 @@
 /* eslint-disable import/first */
 import { vi } from 'vitest';
 
-import { CubeApi as CubeApiOriginal, CubeSqlParam, Query } from '../src/index.js';
+import cube, { CubeApi as CubeApiOriginal, CubeApiOptions, CubeSqlParam, Query } from '../src/index.js';
 import HttpTransport from '../src/HttpTransport.js';
 import RequestError from '../src/RequestError.js';
 import {
@@ -36,6 +36,28 @@ describe('CubeApi Constructor', () => {
     } catch (e: any) {
       expect(e.message).toBe('The `apiUrl` option is required');
     }
+  });
+
+  // Type-level: `tsc` checks the @ts-expect-error lines; vitest doesn't type-check.
+  test('accepts a transport without apiUrl, and options without a token', () => {
+    const apiUrl = 'http://localhost:4000/cubejs-api/v1';
+    const transport = new HttpTransport({ apiUrl });
+
+    expect(cube({ transport })).toBeInstanceOf(CubeApiOriginal);
+    expect(new CubeApi({ transport }).getTransport()).toBe(transport);
+    expect(new CubeApi('token', { transport }).getTransport()).toBe(transport);
+    expect(cube('token', { transport })).toBeInstanceOf(CubeApiOriginal);
+    expect(cube(undefined, { apiUrl })).toBeInstanceOf(CubeApiOriginal);
+    expect(cube(async () => 'token', { apiUrl })).toBeInstanceOf(CubeApiOriginal);
+    expect(new CubeApi({ apiUrl }).getTransport()).toBeInstanceOf(HttpTransport);
+
+    // @ts-expect-error options need an apiUrl or a transport
+    expect(() => cube('token', {})).toThrow('The `apiUrl` option is required');
+    // @ts-expect-error options need an apiUrl or a transport
+    expect(() => cube({ pollInterval: 1 })).toThrow('The `apiUrl` option is required');
+    // @ts-expect-error resType has no effect, so it's not an option
+    const withResType: CubeApiOptions = { apiUrl, resType: 'compact' };
+    expect(withResType.apiUrl).toBe(apiUrl);
   });
 });
 
