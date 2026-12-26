@@ -203,6 +203,9 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
   cast to text of an expression with a date in it, such as `MAX(created_at::date)::text`,
   includes the time.
 - In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` fail.
+- In the SQL API, streamed queries fail, because Cube Store can't stream. Keep
+  [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
+  set to `false`, its default.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 

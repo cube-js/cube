@@ -2914,7 +2914,8 @@ streamed.
 | `true`, `false` | `false` |
 
 Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. A [pushed down][ref-sql-api-pushdown] query reads
+pre-aggregations in Cube Store. If the data source is Cube Store too, see its
+[limitations](/admin/connect-to-data/data-sources/cube-store#limitations). A [pushed down][ref-sql-api-pushdown] query reads
 them only when a `LIMIT` at or below that limit bounds its whole result:
 
 - A `LIMIT` below a join or grouping sets doesn't bound it.
