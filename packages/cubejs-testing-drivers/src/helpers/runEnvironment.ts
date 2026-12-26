@@ -9,6 +9,7 @@ import { MSSQL_READY_COMMAND } from '@cubejs-backend/testing-shared';
 import { getFixtures } from './getFixtures';
 import { getTempPath } from './getTempPath';
 import { getComposePath } from './getComposePath';
+import { getGoogleCredentialsPath } from './getGoogleCredentialsPath';
 import { getCubeJsPath } from './getCubeJsPath';
 import { getPackageJsonPath } from './getPackageJsonPath';
 import { getSchemaPath } from './getSchemaPath';
@@ -153,6 +154,11 @@ export async function runEnvironment(
       process.env[key] = fixture.cube.environment[key];
     }
   });
+
+  if (fixture.cube.environment.GOOGLE_APPLICATION_CREDENTIALS) {
+    // The fixture has the path in the container. This process and a local Cube need the host's.
+    process.env.GOOGLE_APPLICATION_CREDENTIALS = getGoogleCredentialsPath();
+  }
 
   // TODO extract as a config
   if (type === 'mssql') {

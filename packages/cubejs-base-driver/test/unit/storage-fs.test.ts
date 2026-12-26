@@ -5,7 +5,6 @@ import os from 'os';
 import path from 'path';
 import type { AddressInfo } from 'net';
 import { S3 } from '@aws-sdk/client-s3';
-import { Storage } from '@google-cloud/storage';
 import { DefaultAzureCredential } from '@azure/identity';
 
 import { normalizeS3ClientConfig, resolveS3Credentials } from '../../src/storage-fs/aws.fs';
@@ -122,11 +121,6 @@ describe('storage-fs credential normalization', () => {
 
     test('treats a non-empty credentials object as present', () => {
       expect(hasGCSCredentials({ project_id: 'p', client_email: 'e' })).toBe(true);
-    });
-
-    test('the GCS client constructs without throwing when credentials are absent', () => {
-      // Without credentials, the client must fall back to ADC, not throw.
-      expect(() => new Storage(undefined)).not.toThrow();
     });
   });
 

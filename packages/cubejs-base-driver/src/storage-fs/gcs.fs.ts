@@ -22,10 +22,9 @@ export function hasGCSCredentials(credentials: any): boolean {
 }
 
 /**
- * Stands in for a project ID with Application Default Credentials. Reading a
- * bucket needs no project, but with an `external_account` config the Google SDK
- * looks one up through the Cloud Resource Manager API, and fails when the service
- * account can't access it. Any ID skips the lookup, and it isn't sent to Google.
+ * With an `external_account` config, the Google SDK looks up the project through
+ * the Cloud Resource Manager API and fails without access to it. Any ID skips the
+ * lookup and isn't sent to Google.
  */
 const PLACEHOLDER_PROJECT_ID = 'cube';
 

@@ -272,25 +272,28 @@ account it impersonates. To skip the service account, use
 
 ## GCS export bucket
 
-An [export bucket][ref-export-bucket] speeds up large pre-aggregation builds
-from BigQuery and Snowflake: the warehouse unloads the data to the bucket, and
-Cube Store downloads it from there. With OIDC, neither step needs a service
-account key:
+An [export bucket][ref-export-bucket] speeds up large pre-aggregation builds:
+the data source unloads the data to the bucket, and Cube Store downloads it from
+there. With OIDC, Cube needs no service account key for a GCS export bucket of
+BigQuery, Snowflake, Databricks, Presto or Trino:
 
 - **Unload.** BigQuery writes to the bucket as the deployment's service account.
-  Snowflake writes through its own [storage integration][ref-snowflake-gcs].
+  Snowflake writes through its [storage integration][ref-snowflake-gcs], and
+  Databricks, Presto and Trino with their own access to the bucket.
 - **Download.** Cube Store downloads the files through URLs that the
   deployment's service account signs.
 
 Use service account impersonation for the export bucket: only a service
-account can sign the download URLs.
+account can sign the download URLs. If you haven't connected
+[BigQuery](#bigquery) with OIDC, do Steps 1–3, then **Create a service account**
+and **Let Cube impersonate it** in that section.
 
 <Steps>
   <Step title="Grant the service account access to the bucket">
     Grant the deployment's service account object access on the bucket, and
-    the right to sign URLs as itself. With Snowflake, the service account only
-    reads the files, so you can grant `roles/storage.objectViewer` instead of
-    `roles/storage.objectAdmin`:
+    the right to sign URLs as itself. Only BigQuery writes as this service
+    account. For the other data sources, grant `roles/storage.objectViewer`
+    instead of `roles/storage.objectAdmin`:
 
     ```bash
     gcloud storage buckets add-iam-policy-binding gs://my-export-bucket \
@@ -305,18 +308,17 @@ account can sign the download URLs.
   </Step>
   <Step title="Configure the export bucket">
     Add these environment variables in the deployment's
-    **Settings → Environment variables**:
+    **Settings → Environment variables**. For BigQuery:
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
     CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
     ```
 
-    For Snowflake, the bucket type is `gcs`, and you also set the storage
-    integration. The Snowflake connection form has no fields for the GCP
-    identity, so set the full audience from
+    For the other data sources, the bucket type is `gcs`. Their connection forms
+    have no fields for the GCP identity, so also set the full audience from
     [Step 1](#step-1-create-a-workload-identity-pool-and-provider) and the
-    service account's email here:
+    service account's email. For example, with Snowflake:
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=gcs
@@ -325,6 +327,11 @@ account can sign the download URLs.
     GCP_POOL_AUDIENCE=//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube
     GCP_SERVICE_ACCOUNT_EMAIL=cube-deployment@<project-id>.iam.gserviceaccount.com
     ```
+
+    Only Snowflake uses `CUBEJS_DB_EXPORT_INTEGRATION`. For the format of
+    `CUBEJS_DB_EXPORT_BUCKET`, see the page of your data source:
+    [Databricks][ref-databricks-export-bucket],
+    [Presto][ref-presto-export-bucket] or [Trino][ref-trino-export-bucket].
   </Step>
 </Steps>
 
@@ -552,12 +559,14 @@ Vertex AI models and the GCS export bucket have no connection test. A wrong
 audience or a missing binding on a model makes the chat fail with an error the
 first time the agent calls the model. A service account that can't read or
 write the export bucket, or sign URLs for it, fails the first pre-aggregation
-build that unloads to it.
+build that unloads to it. So does a wrong `GCP_POOL_AUDIENCE` or a missing
+`roles/iam.workloadIdentityUser` binding, if only the export bucket uses the GCP
+identity.
 
 | Error                                                        | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `invalid_grant: The audience in ID Token ... does not match the expected audience` | **WIF provider audience** on the token config isn't the provider's full audience. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
-| An invalid audience                                          | **WIF pool audience** on the data source or **Workload Identity Pool Audience** on the model isn't the provider's full audience: it lacks the `//iam.googleapis.com/` prefix, or its project number, pool ID or provider ID is wrong. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
+| An invalid audience                                          | **WIF pool audience** on the data source, the `GCP_POOL_AUDIENCE` environment variable or **Workload Identity Pool Audience** on the model isn't the provider's full audience: it lacks the `//iam.googleapis.com/` prefix, or its project number, pool ID or provider ID is wrong. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
 | An issuer that doesn't match                                 | The provider's `--issuer-uri` isn't your issuer URL. Update the provider with the command below.                                          |
 | `Permission iam.serviceAccounts.getAccessToken denied`       | The `roles/iam.workloadIdentityUser` binding on the service account is missing, or its member doesn't match the component or deployment. |
 
@@ -580,6 +589,9 @@ token exchange and impersonation, with the token's `sub`.
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
 [ref-snowflake-gcs]: /admin/connect-to-data/data-sources/snowflake#google-cloud-storage
+[ref-databricks-export-bucket]: /admin/connect-to-data/data-sources/databricks-jdbc#export-bucket
+[ref-presto-export-bucket]: /admin/connect-to-data/data-sources/presto#export-bucket
+[ref-trino-export-bucket]: /admin/connect-to-data/data-sources/trino#export-bucket
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-bq-location]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
