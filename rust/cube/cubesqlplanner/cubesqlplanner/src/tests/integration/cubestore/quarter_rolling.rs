@@ -1,14 +1,15 @@
 //! Quarter rolling windows over quarter rollups, used only for quarter-aligned buckets.
 //! `quarterly` and `monthly` execute in Postgres, their `_external` twins in CubeStore.
 
-use super::switch_rolling::normalize;
-use super::week_rolling::{data_rows, query, used_pre_aggregations};
-use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::{table_rows, TestContext};
+use super::rolling_fixture::{data_rows, query, used_pre_aggregations, RollingFixture};
+use crate::test_fixtures::test_utils::table_rows;
 use indoc::formatdoc;
 
-const YAML: &str = "common/integration_quarter_rolling_window.yaml";
 const SEED: &str = "integration_quarter_rolling_window_tables.sql";
+const FIXTURE: RollingFixture = RollingFixture {
+    yaml: "common/integration_quarter_rolling_window.yaml",
+    seed: SEED,
+};
 
 const FROM: &str = "2023-01-01";
 const TO: &str = "2024-12-31T23:59:59.999";
@@ -22,15 +23,6 @@ const ALL_MEASURES: &[&str] = &[
     "around_1q_count",
     "leading_1q_start_count",
 ];
-
-fn ctx(pre_aggs: &[&str]) -> TestContext {
-    let schema = MockSchema::from_yaml_file(YAML).only_pre_aggregations(pre_aggs);
-    if pre_aggs.iter().any(|name| name.ends_with("_external")) {
-        TestContext::new_with_external_cubestore(schema).unwrap()
-    } else {
-        TestContext::new(schema).unwrap()
-    }
-}
 
 /// A single total over the date range, with no time buckets.
 fn total_query(from: &str, to: &str) -> String {
@@ -47,35 +39,10 @@ fn total_query(from: &str, to: &str) -> String {
     "#}
 }
 
-/// Executes `query` over `rollup` and over the source tables, asserts both
-/// agree, and returns the source result.
-async fn assert_rollup_matches_source(rollup: &str, query: &str) -> Option<String> {
-    let rollup_ctx = ctx(&[rollup]);
-    let used = used_pre_aggregations(&rollup_ctx, query);
-    assert!(
-        !used.is_empty() && used.iter().all(|name| name == rollup),
-        "expected the query to be served by {rollup}, got {used:?}"
-    );
-    let from_rollup = if rollup.ends_with("_external") {
-        rollup_ctx.try_execute_cubestore(query, SEED).await
-    } else {
-        rollup_ctx.try_execute_pg(query, SEED).await
-    };
-    let from_source = ctx(&[]).try_execute_pg(query, SEED).await;
-    if let (Some(from_rollup), Some(from_source)) = (&from_rollup, &from_source) {
-        assert_eq!(
-            normalize(from_rollup),
-            normalize(from_source),
-            "rollup and source disagree\n--- rollup ---\n{from_rollup}\n--- source ---\n{from_source}"
-        );
-    }
-    from_source
-}
-
 #[test]
 fn test_quarter_window_at_quarter_and_year_matches_quarter_rollup() {
     for rollup in ["quarterly", "quarterly_external"] {
-        let ctx = ctx(&[rollup]);
+        let ctx = FIXTURE.ctx(&[rollup]);
         for measure in ALL_MEASURES {
             for granularity in ["quarter", "year"] {
                 let q = query(&[measure], granularity, FROM, TO);
@@ -94,7 +61,7 @@ fn test_quarter_window_at_quarter_and_year_matches_quarter_rollup() {
 #[test]
 fn test_quarter_window_at_other_granularities_skips_quarter_rollup() {
     for rollup in ["quarterly", "quarterly_external"] {
-        let ctx = ctx(&[rollup]);
+        let ctx = FIXTURE.ctx(&[rollup]);
         for (granularity, from, to) in [
             ("day", FROM, TO),
             ("week", "2023-01-02", "2024-12-29T23:59:59.999"),
@@ -118,7 +85,7 @@ async fn test_quarter_window_month_rollup_values() {
     for granularity in ["month", "quarter", "year"] {
         let q = query(ALL_MEASURES, granularity, FROM, TO);
         for rollup in ["monthly", "monthly_external"] {
-            assert_rollup_matches_source(rollup, &q).await;
+            FIXTURE.assert_rollup_matches_source(rollup, &q).await;
         }
     }
 }
@@ -130,7 +97,7 @@ async fn test_quarter_window_quarter_rollup_values() {
     let total = total_query(FROM, TO);
     for rollup in ["quarterly", "quarterly_external"] {
         for q in [&by_quarter, &by_year, &total] {
-            assert_rollup_matches_source(rollup, q).await;
+            FIXTURE.assert_rollup_matches_source(rollup, q).await;
         }
     }
 
@@ -145,7 +112,10 @@ async fn test_quarter_window_quarter_rollup_values() {
         FROM,
         TO,
     );
-    let Some(from_source) = assert_rollup_matches_source("quarterly", &oracle_query).await else {
+    let Some(from_source) = FIXTURE
+        .assert_rollup_matches_source("quarterly", &oracle_query)
+        .await
+    else {
         return;
     };
     assert_eq!(data_rows(&from_source).len(), 8);
@@ -162,11 +132,15 @@ async fn test_time_shifted_quarter_window() {
     let by_month_shift = query(&["trailing_2q_count_1m_ago"], "quarter", FROM, TO);
     let by_year_shift = query(&["trailing_2q_count_1y_ago"], "quarter", FROM, TO);
     for rollup in ["quarterly", "quarterly_external"] {
-        assert!(used_pre_aggregations(&ctx(&[rollup]), &by_month_shift).is_empty());
-        assert_rollup_matches_source(rollup, &by_year_shift).await;
+        assert!(used_pre_aggregations(&FIXTURE.ctx(&[rollup]), &by_month_shift).is_empty());
+        FIXTURE
+            .assert_rollup_matches_source(rollup, &by_year_shift)
+            .await;
     }
     for rollup in ["monthly", "monthly_external"] {
-        assert_rollup_matches_source(rollup, &by_month_shift).await;
+        FIXTURE
+            .assert_rollup_matches_source(rollup, &by_month_shift)
+            .await;
     }
 }
 
@@ -192,7 +166,7 @@ async fn test_quarter_windows_equal_their_month_twins() {
         ("year", "2023-08-15", "2024-11-10T23:59:59.999", 2),
     ] {
         let q = query(&measures, granularity, from, to);
-        let Some(result) = ctx(&[]).try_execute_pg(&q, SEED).await else {
+        let Some(result) = FIXTURE.ctx(&[]).try_execute_pg(&q, SEED).await else {
             return;
         };
         let rows = table_rows(&result);
@@ -235,7 +209,7 @@ async fn test_quarter_window_over_sql_defined_granularities() {
             order:
               - id: {cube}.created_at
         "#};
-        let Some(result) = ctx(&[]).try_execute_pg(&q, SEED).await else {
+        let Some(result) = FIXTURE.ctx(&[]).try_execute_pg(&q, SEED).await else {
             return;
         };
         let rows = table_rows(&result);

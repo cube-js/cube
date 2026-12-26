@@ -303,8 +303,8 @@ periods. So the rollup's granularity must divide each of these evenly:
   length: `7 day` needs a `day` rollup even though it spans a week, while
   `1 week` works with a `week` rollup;
 - the period of a `to_date` window: a `day` or `month` rollup serves
-  month-to-date and year-to-date measures, while a `quarter` rollup serves only
-  year-to-date ones.
+  month-to-date and year-to-date measures, while a `quarter` rollup serves
+  quarter-to-date and year-to-date ones, but not month-to-date ones.
   A `week` rollup can't serve either, because weeks straddle month and year
   boundaries.
 
@@ -375,7 +375,10 @@ cube(`orders`, {
 
 Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
 measure it references and the time dimension, by shifting the stored time
-dimension values. That doesn't work for a time shift on a time dimension of a
+dimension values. A time shift of a rolling window in quarters can need a finer
+rollup (see [Limitations](#limitations)).
+
+Shifting the stored values doesn't work for a time shift on a time dimension of a
 [calendar cube][ref-calendar-cubes], even one defined with `interval`, because
 Cube applies it through the calendar's rows. For such a time shift, add the
 time-shift measure to the rollup's `measures`:
@@ -556,9 +559,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   - The time dimension defines its `quarter` granularity with `sql`. A `quarter`
     rollup that holds such a window is never built. Use a `month` rollup: it
     serves queries by month and year, but not by quarter.
-  - A `time_shift` moves the measure by a part of a quarter. Use a rollup whose
-    `granularity` divides the shift evenly: `month` for `1 month`, `day` for
-    `1 week`.
+  - A `time_shift` moves the measure by an interval that isn't a whole number of
+    quarters, such as `1 month` or `4 month`. Use a rollup whose `granularity`
+    divides the shift evenly: `month` for `1 month`, `day` for `1 week`.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
