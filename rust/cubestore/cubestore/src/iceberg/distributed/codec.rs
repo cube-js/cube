@@ -1,3 +1,4 @@
+use crate::iceberg::scan::IcebergScan;
 use crate::iceberg::spilling_join::SpillingJoinExec;
 use crate::iceberg::splits::{share_schema, IcebergSplits};
 use crate::iceberg::stages::{MaterializeExec, StageStore, StageTask};
@@ -16,7 +17,6 @@ use iceberg::scan::FileScanTask;
 use iceberg::spec::{PartitionSpec, Schema, TableMetadata};
 use iceberg::table::Table;
 use iceberg::TableIdent;
-use iceberg_datafusion::read::IcebergDataSource;
 use iceberg_datafusion::to_datafusion_error;
 use iceberg_datafusion::write::{IcebergWriteExec, PartitionExpr};
 use prost::Message;
@@ -110,12 +110,12 @@ fn decode<T: DeserializeOwned>(bytes: &[u8]) -> Result<T> {
     rmp_serde::from_read(decoder).map_err(encode_error)
 }
 
-fn encode_scan(source: &IcebergDataSource, splits: &IcebergSplits) -> Result<ScanStep> {
+fn encode_scan(source: &IcebergScan, splits: &IcebergSplits) -> Result<ScanStep> {
     let schema = protobuf::Schema::try_from(source.schema().as_ref())?;
     Ok(ScanStep {
         schema: schema.encode_to_vec(),
         storage: source.file_io().config().props().clone(),
-        limit: source.fetch(),
+        limit: source.limit(),
         groups: splits.groups().to_vec(),
     })
 }
@@ -149,15 +149,14 @@ impl IcebergCodec {
             None => step.groups,
         };
         let file_io = self.file_io(step.storage);
-        let source = IcebergDataSource::builder(
+        let source = IcebergScan::new(
             ctx.session_config(),
             Arc::new(schema),
             file_io.clone(),
             ArrowReaderBuilder::new(file_io, self.runtime.clone()),
             Arc::new(IcebergSplits::from_groups(groups)),
         )
-        .with_fetch(step.limit)
-        .build()?;
+        .with_limit(step.limit);
         Ok(DataSourceExec::from_data_source(source))
     }
 
@@ -222,13 +221,12 @@ fn only_input(inputs: &[Arc<dyn ExecutionPlan>]) -> Result<Arc<dyn ExecutionPlan
 }
 
 /// The Iceberg scan of a plan step, if it is one.
-pub fn iceberg_scan(plan: &dyn ExecutionPlan) -> Option<(&IcebergDataSource, &IcebergSplits)> {
+pub fn iceberg_scan(plan: &dyn ExecutionPlan) -> Option<(&IcebergScan, &IcebergSplits)> {
     let source = plan
         .downcast_ref::<DataSourceExec>()?
         .data_source()
-        .downcast_ref::<IcebergDataSource>()?;
-    let provider: &dyn std::any::Any = source.file_scan_task_provider();
-    Some((source, provider.downcast_ref::<IcebergSplits>()?))
+        .downcast_ref::<IcebergScan>()?;
+    Some((source, source.splits()?))
 }
 
 impl PhysicalExtensionCodec for IcebergCodec {
