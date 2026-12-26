@@ -219,20 +219,21 @@ CTEs](#multi-fact-queries-across-views) instead.
 
 Cube merges the views when:
 
-- Tesseract, the default SQL planner, is on: with
-  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`, the query
-  fails;
+- Tesseract, the default SQL planner, is on:
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] isn't set to `false`;
 - each view includes the cube of the common dimension at a root-level join
   path, such as `customers`, not `orders.customers`;
 - every column in the join condition is a dimension, and both sides of each
   equality resolve to the same cube member;
 - the query groups by exactly the join key.
 
-Otherwise, the query fails. If a view includes the dimension through its fact,
-the error is `Can't find join path to join …`; in the other cases, it's `Can't
-detect Cube query` (see [Troubleshooting](#troubleshooting)).
+If Cube can't merge the views, the query fails, usually with `Can't detect Cube
+query` or `Can't find join path to join …` (see
+[Troubleshooting](#troubleshooting)).
 
-These two views include `customers` and `dates` at root-level join paths:
+These two views use the cubes defined in [Multi-fact
+views][ref-multi-fact-cubes]. Both include `customers` and `dates` at
+root-level join paths:
 
 <CodeGroup>
 
@@ -319,10 +320,12 @@ FULL JOIN returns_view r ON DATE_TRUNC('day', r.date) = DATE_TRUNC('day', o.date
 GROUP BY 1
 ```
 
-A `WHERE` condition, and a condition in the `ON` clause next to the join key,
-become filters of the merged query. They can use only common dimensions, as in
-[a multi-fact view][ref-multi-fact-filters]. In a `LEFT JOIN`, an `ON`
-condition on the left view [fails](#limitations).
+Joins on `DATE_TRUNC(…)` have [limitations](#limitations): for example, they
+can't merge a third view.
+
+To filter the merged query, add a `WHERE` condition. It applies to every view,
+so it can use only common dimensions, as in [a multi-fact
+view][ref-multi-fact-filters].
 
 ## Filter one view or keep its keys {#multi-fact-queries-across-views}
 
@@ -342,7 +345,7 @@ r AS (
   FROM returns_view
   GROUP BY 1
 )
-SELECT o.city, o.total_amount, r.total_refund
+SELECT COALESCE(o.city, r.city) AS city, o.total_amount, r.total_refund
 FROM o
 FULL JOIN r ON r.city = o.city
 ```
@@ -355,7 +358,8 @@ measure is aggregated before the join and nothing fans out.
   query is applied after the join.
 - The `JOIN` type works as in SQL: `FULL JOIN` keeps every city from both
   views, `LEFT JOIN` keeps the cities of the left view, `INNER JOIN` keeps the
-  cities present in both.
+  cities present in both. With a `FULL JOIN`, select the key with `COALESCE`, as
+  above: `o.city` alone is `NULL` for a city that only `returns_view` has.
 - Aggregating the joined result again, for example `SUM(total_amount)` by a
   coarser dimension, is only correct for additive measures. For non-additive
   measures, group each CTE at the grain you need.
@@ -381,9 +385,32 @@ into one multi-fact query. The causes, each with its fix:
   members.** Join only on dimensions that resolve to the same cube member.
 - **A `GROUP BY` that isn't the join key.** Group by exactly the dimensions
   you join on.
-- **A join on a time dimension at another granularity, or on the raw column.**
+- **A join on a raw time dimension in a query that groups by `DATE_TRUNC(…)`.**
   Truncate both sides of the join to the granularity you group by.
+- **A join of three or more views on `DATE_TRUNC(…)`.** Add the facts to one
+  [multi-fact view][ref-multi-fact-views] and query it instead.
 - **Tesseract is off.** Unset
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
+
+### `Can't find join path to join …`
+
+A query that joins views fails with this error when Cube can't merge a join on
+an expression, such as `DATE_TRUNC(…)`, or when one view has no join path to a
+member the query uses. The causes, each with its fix:
+
+- **A `GROUP BY` that isn't the truncated join key,** such as a join by month
+  in a query that groups by day. Truncate both sides of the join to the
+  granularity you group by, and group by exactly the join key.
+- **Another condition in the `ON` clause of a join on `DATE_TRUNC(…)`.** Move it
+  to `WHERE`.
+- **A join on another expression,** such as `LOWER(r.city) = LOWER(o.city)`.
+  Join on the dimensions themselves.
+- **A `WHERE` condition on a dimension of one view,** such as `o.status`. Filter
+  that view in [its own CTE](#multi-fact-queries-across-views).
+- **A view that includes the common dimension's cube under its fact,** such as
+  `returns.customers`. Include the cube at a root-level join path, such as
+  `customers`.
+- **Tesseract is off, in a join on `DATE_TRUNC(…)`.** Unset
   [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
 
 ## Limitations
@@ -393,14 +420,21 @@ into one multi-fact query. The causes, each with its fix:
   view, as a `FULL JOIN` does, and only drop the rows whose join key is
   `NULL`. To keep the keys of one view, join [per-view
   CTEs](#multi-fact-queries-across-views).
-- A `LEFT JOIN` of views fails with `Unsupported expressions in
-  Left JOIN` if its `ON` clause has a condition on the left view, such as `AND
-  o.city = 'New York'`. Put the condition in `WHERE` instead.
+- A `FULL JOIN` on `DATE_TRUNC(…)` also drops the rows whose date is `NULL`. To
+  keep them, join per-view CTEs.
+- An extra condition in the `ON` clause, such as `AND o.city = 'New York'`, fails
+  in most joins, for example with `Unsupported expressions in Full JOIN`. Put it
+  in `WHERE` instead.
+- A join on `DATE_TRUNC(…)` can merge only two views. For more, add the facts to
+  one [multi-fact view][ref-multi-fact-views].
+- A join on `DATE_TRUNC(…)` and another dimension works only as an `INNER
+  JOIN`. For another join type, join per-view CTEs.
 
 [ref-views]: /docs/data-modeling/views
 [ref-join-paths]: /docs/data-modeling/joins#join-paths
 [ref-join-hints]: /docs/data-modeling/joins#join-hints
 [ref-multi-fact-views]: /docs/data-modeling/multi-fact-views
+[ref-multi-fact-cubes]: /docs/data-modeling/multi-fact-views#how-to-model-it
 [ref-multi-fact-filters]: /docs/data-modeling/multi-fact-views#filters-and-segments
 [ref-queries-regular]: /reference/core-data-apis/queries#regular-query
 [ref-queries-wpp]: /reference/core-data-apis/queries#query-with-post-processing

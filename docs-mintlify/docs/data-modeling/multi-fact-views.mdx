@@ -29,14 +29,14 @@ joins the aggregated results on the common dimensions.
 
 ## Prerequisites
 
+Multi-fact queries need Tesseract, the default SQL planner in Cube v1.7.0 and
+later. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] set to `false`,
+they fail.
+
 [Count one fact in several roles](#one-fact-in-several-roles) and [Combine
 facts without a common dimension cube](#facts-with-dimensions-of-their-own) use
-shared view dimensions. They need Cube v1.8.39 or later and Tesseract, the
-default SQL planner. With [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract]
-set to `false`, a query that groups, filters or orders by a shared view
-dimension fails.
-
-Two uses of shared view dimensions need Cube v1.8.45 or later:
+shared view dimensions, which need Cube v1.8.39 or later. Two uses of them need
+Cube v1.8.45 or later:
 
 - a remap to one member along each fact's own join, such as
   `orders.customers.name` and `returns.customers.name`;
@@ -277,9 +277,8 @@ returns by `name` fails with `Can't find join path to join …`.
 
 ## Query the view {#what-cube-does-under-the-hood}
 
-Query the measures of both facts like any other measures. This query asks for
-orders and returns by customer and month, in the [REST (JSON) API][ref-rest-api]
-or the [SQL API][ref-sql-api]:
+This query asks for orders and returns by customer and month, in the [REST
+(JSON) API][ref-rest-api] or the [SQL API][ref-sql-api]:
 
 <Tabs>
 <Tab title="REST (JSON) API">
@@ -402,10 +401,9 @@ cube(`orders`, {
 
 To show only one year of orders and returns unless a query picks its own dates,
 add a [default filter][ref-default-filters] on `date` to the view, and list
-`date` in its `unless`. It applies to both facts, in each fact's subquery.
-Default filters need Tesseract, the default SQL planner in Cube v1.7.0 and
-later. A default filter on a shared view dimension, rather than on a dimension
-the view includes like `date` here, needs Cube v1.8.45 or later.
+`date` in its `unless`. It applies to both facts, in each fact's subquery. A
+default filter on a shared view dimension, rather than on a dimension the view
+includes like `date` here, needs Cube v1.8.45 or later.
 
 <CodeGroup>
 
@@ -445,10 +443,10 @@ A query with a date range or a filter on `date` gets its own dates instead.
 Grouping by `date` doesn't release the default filter.
 
 A default filter on a [shared view dimension](#one-fact-in-several-roles)
-applies to each `cubes` entry through its remap. Every query that doesn't
-release it counts as using the shared view dimension, even if the query doesn't
-name it, so the [Limitations](#limitations) apply to all of them: for example,
-a `multi_stage` view measure fails in every such query.
+applies to each `cubes` entry through its remap. The
+[limitations](#limitations) of shared view dimensions then apply to every query
+that doesn't release the filter: for example, a `multi_stage` view measure
+fails, even if the query doesn't name the dimension.
 
 ## Combine facts in one measure {#combining-facts-in-one-measure}
 
@@ -921,14 +919,19 @@ to a member the query uses. The causes, each with its fix:
   dimension's cube under a fact.** Include the cube at a root-level join path
   in each view (see [joining views on a common
   dimension][ref-sql-api-joins]).
+- **Tesseract is off.** Unset
+  [`CUBEJS_TESSERACT_SQL_PLANNER`][ref-env-tesseract] or set it to `true`.
 
 ## Limitations
 
 A query uses a shared view dimension when it groups, filters or orders by it,
-or by a view dimension or segment built on it. A default filter on it also
-counts, unless the query [releases][ref-default-filters-unless] the filter. So
-does an access-policy row filter on it. Both count on a view dimension built on
-it too.
+or by a view dimension or segment built on it. It also uses one when either of
+these filters is on the shared view dimension, or on a view dimension built on
+it:
+
+- a default filter that the query doesn't
+  [release][ref-default-filters-unless];
+- a row filter that an access policy of the view applies to the user.
 
 Multi-fact queries have these limitations:
 
