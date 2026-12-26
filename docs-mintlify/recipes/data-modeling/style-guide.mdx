@@ -1,32 +1,27 @@
 ---
 title: Cube style guide
-description: This style guide includes best practices on data modeling in Cube.
+description: Name, lay out and format cubes, views and data model files the same way across your project, so the data model stays easy to read and review.
 ---
 
-While Cube allows for certain flexibility with regards to data modeling,
-following this fairly opinionated style guide helps create maintainable semantic
-layers and reduce effort to support them in the long run.
-
-This style guide is intended to be used by:
-
-- All users of Cube Cloud and self-hosted Cube Core deployments.
-- Solution integrators from the [Cube Partner Network][cpn].
-- Cube team (for demo projects, documentation, and customer engagements).
+This style guide sets conventions for a Cube data model: where files go, how to
+name and order cubes, views and their members, and how to format the SQL, YAML
+and JavaScript in them. Follow it so that every file in your project reads the
+same way, which makes the data model easier to review and change.
 
 ## Syntax
 
-- Default to [YAML syntax][ref-syntax-model] for data modeling.
-- Use [snake case][ref-syntax-naming] when using either YAML or JavaScript
-  syntax.
-- Follow the recommendations on [YAML syntax][self-yaml] and [SQL
-  syntax][self-sql] below.
+- Write the data model in [YAML][ref-syntax-model] by default. It's simpler to
+  read than JavaScript.
+- Use [snake case][ref-syntax-naming] for the names of cubes, views, members and
+  pre-aggregations, in YAML and JavaScript alike: `base_orders`,
+  `total_amount`, `created_at`.
 
 ## Folder structure
 
-- Put [cube and view files][ref-syntax-folder-structure] in `model/cubes` and
-  `model/views` folders.
-- Within these folders, create subfolders to reflect your business units
-  structure.
+- Put each cube in its own file under `model/cubes`, and each view in its own
+  file under `model/views` (see [folder structure][ref-syntax-folder-structure]).
+- Inside these folders, add a subfolder for each business unit, such as
+  `finance` or `sales`. Cube reads data model files from all subfolders.
 
 ```tree
 cube_project
@@ -46,16 +41,17 @@ cube_project
 
 ## Cubes
 
-- Cubes should remain private; set [`public: false`][ref-public] for all cubes.
-  Only views can be exposed to visualization tools.
-- A cube's name should represent a business entity and be plural. If a cube's
-  name may clash with a view's name, add the `base_` prefix to the cube's name,
-  e.g., `base_opportunities.yml`.
-- If possible, use [`sql_table`][ref-sql-table] instead of `sql`, i.e., use
-  `sql_table: schema.table` instead of `sql: SELECT * FROM schema.table`.
-- Use `many_to_one`, `one_to_many`, `one_to_one` [join relationship
-  types][ref-join-rel] instead of `belongs_to`, `has_many`, `has_one`.
-- Applicable [cube parameters][ref-cube-params] should be ordered as follows:
+- Set [`public: false`][ref-cube-public] on every cube, and expose members
+  through views. Then the APIs and BI tools list only views, and views still
+  expose the members they include.
+- Name a cube after the business entity it models, in the plural: `orders`,
+  `line_items`. A cube and a view can't share a name, so when a view needs the
+  entity's name, add the `base_` prefix to the cube: `base_orders`.
+- Point a cube at a table with [`sql_table`][ref-define-cube], such as
+  `sql_table: public.orders`, not `sql: SELECT * FROM public.orders`. Use `sql`
+  only when the table doesn't fit as it is, for example to filter out rows.
+- Order the [cube parameters][ref-cube-params] like this, leaving out the ones
+  you don't set:
   - `name`
   - `sql_alias`
   - `extends`
@@ -67,48 +63,80 @@ cube_project
   - `public`
   - `refresh_key`
   - `meta`
+  - `calendar`
+  - `refresh_groups`
+  - `refresh_group`
   - `pre_aggregations`
   - `joins`
   - `dimensions`
   - `hierarchies`
   - `segments`
   - `measures`
+  - `member_sets`
   - `access_policy`
 
-### Dimensions & measures
+### Dimensions and measures
 
-- Primary key of the cube should be the first dimension listed.
-- Applicable [dimension][ref-dimension-params] and [measure
-  parameters][ref-measure-params] should be ordered as follows:
+- List the primary key first among the dimensions.
+- Order the [dimension][ref-dimension-params] and [measure
+  parameters][ref-measure-params] like this, leaving out the ones you don't
+  set:
   - `name`
   - `title`
   - `description`
   - `sql`
+  - `latitude`
+  - `longitude`
+  - `case`
   - `type`
+  - `values`
   - `primary_key`
   - `sub_query`
+  - `propagate_filters_to_sub_query`
+  - `multi_stage`
+  - `grain`
+  - `order_by`
+  - `filter`
+  - `rolling_window`
+  - `time_shift`
+  - `granularities`
   - `public`
   - `format`
+  - `currency`
+  - `order`
+  - `mask`
+  - `meta`
   - `filters`
+  - `links`
   - `drill_members`
-- Use `title` and `description` if the name is not intuitive.
+  - `drill_queries`
+- Set `title` and `description` on a member when its name alone doesn't tell
+  people what it holds or how it's calculated. Tools show them to people, and
+  [the agent][ref-ai-context] reads them.
 
 ### Example cube
 
-```yaml
+This cube follows the conventions above, and the [YAML](#yaml) and
+[JavaScript](#javascript) formatting below. It joins `users` and `line_items`
+cubes, which aren't shown:
+
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
-  - name: line_items
-    sql_table: public.line_items
+  - name: base_orders
+    sql_table: public.orders
+    description: Orders placed in the online store, cancelled ones included.
     public: false
 
     joins:
-      - name: products
-        sql: "{CUBE}.product_id = {products.id}"
+      - name: users
+        sql: "{CUBE}.user_id = {users.id}"
         relationship: many_to_one
 
-      - name: orders
-        sql: "{CUBE}.order_id = {orders.id}"
-        relationship: many_to_one
+      - name: line_items
+        sql: "{CUBE}.id = {line_items.order_id}"
+        relationship: one_to_many
 
     dimensions:
       - name: id
@@ -116,7 +144,11 @@ cubes:
         type: number
         primary_key: true
 
-      - name: created_date
+      - name: status
+        sql: status
+        type: string
+
+      - name: created_at
         sql: created_at
         type: time
 
@@ -125,42 +157,134 @@ cubes:
         type: count
 
       - name: total_amount
-        sql: price
+        sql: amount
         type: sum
+        format: currency
+
+      - name: total_amount_shipped
+        sql: amount
+        type: sum
+        format: currency
+        filters:
+          - sql: "{CUBE}.status = 'shipped'"
+
+      - name: average_order_value
+        title: Average order value (AOV)
+        description: Total amount divided by the number of orders.
+        sql: "1.0 * {total_amount} / NULLIF({count}, 0)"
+        type: number
+        format: currency
 ```
+
+```javascript title="JavaScript"
+cube(`base_orders`, {
+  sql_table: `public.orders`,
+  description: `Orders placed in the online store, cancelled ones included.`,
+  public: false,
+
+  joins: {
+    users: {
+      sql: `${CUBE}.user_id = ${users.id}`,
+      relationship: `many_to_one`
+    },
+
+    line_items: {
+      sql: `${CUBE}.id = ${line_items.order_id}`,
+      relationship: `one_to_many`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    status: {
+      sql: `status`,
+      type: `string`
+    },
+
+    created_at: {
+      sql: `created_at`,
+      type: `time`
+    }
+  },
+
+  measures: {
+    count: {
+      type: `count`
+    },
+
+    total_amount: {
+      sql: `amount`,
+      type: `sum`,
+      format: `currency`
+    },
+
+    total_amount_shipped: {
+      sql: `amount`,
+      type: `sum`,
+      format: `currency`,
+      filters: [
+        { sql: `${CUBE}.status = 'shipped'` }
+      ]
+    },
+
+    average_order_value: {
+      title: `Average order value (AOV)`,
+      description: `Total amount divided by the number of orders.`,
+      sql: `1.0 * ${total_amount} / NULLIF(${count}, 0)`,
+      type: `number`,
+      format: `currency`
+    }
+  }
+})
+```
+
+</CodeGroup>
 
 ## Views
 
-- Views should be designed for data consumers and optimized for consumption in
-  visualization tools.
-- Applicable [view parameters][ref-view-params] should be ordered as follows:
+- Build each view for the people, BI tools or agent that query it, with only
+  the members they need (see [design views][ref-design-views]).
+- Order the [view parameters][ref-view-params] like this:
   - `name`
   - `extends`
+  - `title`
   - `description`
   - `public`
+  - `meta`
   - `cubes`
   - `dimensions`
   - `measures`
   - `folders`
+  - `default_filters`
+  - `member_sets`
   - `access_policy`
 
 ### Example view
 
-```yaml
+This view exposes the members of `base_orders` from the example cube, with the
+customer's city and the product name. It assumes that the `line_items` cube
+joins a `products` cube:
+
+<CodeGroup>
+
+```yaml title="YAML"
 views:
   - name: orders
+    description: Orders with their products and the city of the customer.
 
     cubes:
       - join_path: base_orders
         includes:
-          # dimensions
           - status
-          - created_date
-
-          # measures
-          - total_amount
-          - total_amlunt_shipped
+          - created_at
           - count
+          - total_amount
+          - total_amount_shipped
           - average_order_value
 
       - join_path: base_orders.line_items.products
@@ -168,39 +292,77 @@ views:
           - name: name
             alias: product
 
-      - join_path: base_orders.line_items.products.product_categories
-        includes:
-          - name: name
-            alias: product_category
-
       - join_path: base_orders.users
         prefix: true
         includes:
           - city
 ```
 
-## SQL style guide
+```javascript title="JavaScript"
+view(`orders`, {
+  description: `Orders with their products and the city of the customer.`,
+
+  cubes: [
+    {
+      join_path: base_orders,
+      includes: [
+        `status`,
+        `created_at`,
+        `count`,
+        `total_amount`,
+        `total_amount_shipped`,
+        `average_order_value`
+      ]
+    },
+
+    {
+      join_path: base_orders.line_items.products,
+      includes: [
+        { name: `name`, alias: `product` }
+      ]
+    },
+
+    {
+      join_path: base_orders.users,
+      prefix: true,
+      includes: [`city`]
+    }
+  ]
+})
+```
+
+</CodeGroup>
+
+## SQL
+
+These rules apply to the SQL in a cube's `sql` and in the `sql` of its members:
 
 - Indent with 2 spaces.
-- Use trailing commas.
-- Use upper case for SQL keywords and function names.
+- Put commas at the end of lines, not at the start.
+- Write SQL keywords and function names in upper case.
 - Use `!=` instead of `<>`.
-- Always use the `AS` keyword when aliasing columns, expressions, and tables.
-- Unless SQL query is a trivial one-liner, start SQL query from the new line.
-- Use new lines, optimize for readability and maintainability.
-- Use [common table expressions (CTE)][wiki-cte] rather than subqueries.
-- When joining multiple tables, always prefix the column names with the table
-  name/alias.
-- Use single quotes for strings.
-- Avoid initialisms and unnecessary table aliases.
-- If there's only one thing in the list (e.g., projection expressions in
-  `SELECT`), put it on the same line as the opening keyword.
-- If there are multiple things in the list, put each one on its own line
-  (including the first one), indented one level more than the opening keyword.
+- Use the `AS` keyword when you alias a column or an expression. Use it for a
+  table alias too, unless your database rejects it there, as Oracle does.
+- Start a query that doesn't fit on one line on the line after `sql:`.
+- In a cube's `sql`, use [common table expressions (CTEs)][wiki-cte] instead of
+  nested subqueries, if your database accepts a `WITH` clause in a subquery.
+  Cube puts a cube's `sql` in a subquery of every query it generates, and SQL
+  Server, for example, rejects a `WITH` clause there.
+- When you join several tables, prefix every column with its table name or
+  alias.
+- Use single quotes for strings. Most databases read double quotes as a quoted
+  [identifier][ref-syntax-quoting].
+- Don't use initialisms or table aliases that you don't need.
+- When a list, such as the columns in `SELECT`, has one item, put it on the line
+  of its keyword.
+- When a list has several items, put each one on its own line, the first one
+  too, indented one level deeper than its keyword.
 
-### Example SQL
+For example:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: california_users
     sql: |
@@ -208,7 +370,9 @@ cubes:
         id,
         first_name,
         last_name
-      FROM public.users WHERE state = 'CA'
+      FROM public.users
+      WHERE state = 'CA'
+    public: false
 
     dimensions:
       - name: id
@@ -229,66 +393,17 @@ cubes:
         type: count
 ```
 
-## YAML style guide
-
-- Use `.yml` extension instead of `.yaml`.
-- Indent with 2 spaces.
-- Indent list items.
-- Use a new line to separate list items that are dictionaries, where
-  appropriate.
-- Make sure lines are no longer than 80 characters.
-- Prefer [literal style][ref-yaml-folded-and-literal] (`|`) for multi-line strings
-over folded style (`>`).
-- If quotes are needed around a string, use double quotes.
-
-### Example YAML
-
-```yaml
-cubes:
-  - name: users
-    description: |
-      All users in the system.
-      Note that this dataset contains PII data.
-    sql_table: public.users
-
-    dimensions:
-      - name: id
-        sql: id
-        type: number
-        primary_key: true
-
-      - name: city
-        sql: city
-        type: string
-
-      - name: lifetime_value
-        sql: "{line_items.total_amount}"
-        type: number
-        sub_query: true
-
-    measures:
-      - name: count
-        type: count
-
-      - name: total_orders_amount
-        sql: "{lifetime_value}"
-        type: sum
-```
-
-## JavaScript style guide
-
-- Indent with 2 spaces.
-- Don't use trailing semicolons.
-- Don't use trailing commas after last elements of arrays and objects.
-- Use a new line to separate list items that are objects, where appropriate.
-- Make sure lines are no longer than 80 characters.
-- If quotes are needed around a string, use [backticks][wiki-backtick].
-
-### Example JavaScript
-
-```javascript
-cube(`users`, {
-  sql_table: `public.users`,
+```javascript title="JavaScript"
+cube(`california_users`, {
+  sql: `
+    SELECT
+      id,
+      first_name,
+      last_name
+    FROM public.users
+    WHERE state = 'CA'
+  `,
+  public: false,
 
   dimensions: {
     id: {
@@ -297,52 +412,75 @@ cube(`users`, {
       primary_key: true
     },
 
-    city: {
-      sql: `city`,
+    first_name: {
+      sql: `first_name`,
       type: `string`
     },
 
-    lifetime_value: {
-      sql: `${line_items.total_amount}`,
-      type: `number`,
-      sub_query: true
+    last_name: {
+      sql: `last_name`,
+      type: `string`
     }
   },
 
   measures: {
     count: {
       type: `count`
-    },
-
-    total_orders_amount: {
-      sql: `${lifetime_value}`,
-      type: `sum`
     }
   }
 })
 ```
 
+</CodeGroup>
+
+## YAML
+
+- Name YAML files with the `.yml` extension.
+- Indent with 2 spaces, and indent list items under their key.
+- Separate members, joins and other list items that span several lines with a
+  blank line.
+- Keep lines up to 80 characters long.
+- Write multi-line SQL and descriptions as [literal block
+  scalars][ref-yaml-literal] (`|`), not folded ones (`>`). A literal block keeps
+  the line breaks. A folded block joins lines at the same indent with spaces, so
+  a `--` comment can comment out the SQL that follows it.
+- When a value needs quotes, use double quotes. For example, a value that
+  starts with `{` needs them: `sql: "{CUBE}.user_id = {users.id}"`. Without
+  them, YAML reads it as a mapping, and the data model fails to compile. Use
+  single quotes when the value contains double quotes, such as a [quoted
+  identifier][ref-syntax-quoting].
+
+## JavaScript
+
+- Indent with 2 spaces.
+- Don't end statements with semicolons.
+- Don't put a comma after the last item of an array or an object.
+- Separate members, joins and other objects that span several lines with a
+  blank line.
+- Keep lines up to 80 characters long.
+- Write strings in [backticks][wiki-backtick]. A
+  [reference][ref-syntax-references], such as `${CUBE}.status`, works only in a
+  backtick string, so use backticks for every string to keep them alike.
+
 ## Credits
 
-This style guide was inspired in part by:
+This style guide draws on the [Brooklyn Data Co. SQL style
+guide](https://github.com/brooklyn-data/co/blob/main/sql_style_guide.md) and the
+[LAMS style guide](https://looker-open-source.github.io/look-at-me-sideways/rules.html).
 
-- [Brooklyn Data Co. SQL style guide](https://github.com/brooklyn-data/co/blob/main/sql_style_guide.md)
-- [LAMS Style Guide](https://looker-open-source.github.io/look-at-me-sideways/rules.html)
-
-[cpn]: https://cube.dev/consulting/cube-partner-network
 [ref-syntax-model]: /docs/data-modeling/concepts/syntax#model-syntax
 [ref-syntax-naming]: /docs/data-modeling/concepts/syntax#naming
 [ref-syntax-folder-structure]: /docs/data-modeling/concepts/syntax#folder-structure
-[ref-public]: /reference/data-modeling/cube#public
-[ref-sql-table]: /reference/data-modeling/cube#sql_table
-[ref-join-rel]: /reference/data-modeling/joins#relationship
+[ref-syntax-quoting]: /docs/data-modeling/concepts/syntax#case-sensitivity-and-reserved-keywords
+[ref-syntax-references]: /docs/data-modeling/concepts/syntax#references
+[ref-cube-public]: /docs/data-modeling/cubes#control-visibility
+[ref-define-cube]: /docs/data-modeling/cubes#defining-a-cube
+[ref-design-views]: /docs/data-modeling/views#designing-effective-views
+[ref-ai-context]: /docs/data-modeling/ai-context
 [ref-cube-params]: /reference/data-modeling/cube#parameters
-[ref-measure-params]: /reference/data-modeling/measures#parameters
 [ref-dimension-params]: /reference/data-modeling/dimensions#parameters
+[ref-measure-params]: /reference/data-modeling/measures#parameters
 [ref-view-params]: /reference/data-modeling/view#parameters
-[self-yaml]: #yaml-style-guide
-[self-sql]: #sql-style-guide
-[wiki-cte]:
-  https://en.wikipedia.org/wiki/Hierarchical_and_recursive_queries_in_SQL#Common_table_expression
+[ref-yaml-literal]: /docs/data-modeling/dynamic/jinja#folded-and-literal-strings
+[wiki-cte]: https://en.wikipedia.org/wiki/Hierarchical_and_recursive_queries_in_SQL#Common_table_expression
 [wiki-backtick]: https://en.wikipedia.org/wiki/Backtick
-[ref-yaml-folded-and-literal]: /docs/data-modeling/dynamic/jinja#folded-and-literal-strings

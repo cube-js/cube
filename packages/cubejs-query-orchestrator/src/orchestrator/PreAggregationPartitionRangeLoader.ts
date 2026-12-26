@@ -29,8 +29,21 @@ import {
 } from './PreAggregations';
 import { PreAggregationLoader } from './PreAggregationLoader';
 import { PreAggregationLoadCache } from './PreAggregationLoadCache';
+import { replaceWatermarksInQuery } from './Watermarks';
+import type { WatermarkValues } from './Watermarks';
 
 const DEFAULT_TS_FORMAT = 'YYYY-MM-DDTHH:mm:ss.SSS';
+
+/**
+ * Reads no table: the query runs its version without rollups on the data source instead
+ */
+export const SOURCE_FALLBACK_RESULT: LoadPreAggregationResult = {
+  targetTableName: '',
+  refreshKeyValues: [],
+  lastUpdatedAt: 0,
+  buildRangeEnd: undefined,
+  fallsBackToSource: true,
+};
 
 interface ResolvedQueryDateRange {
   local: QueryDateRange;
@@ -51,6 +64,15 @@ export interface PreAggsPartitionRangeLoaderOpts {
   dryRun?: boolean;
   buildsJobTarget?: boolean;
   compilerCacheFn?: <T>(subKey: string[], cacheFn: () => T) => T;
+  /**
+   * The query has a version without rollups to run instead, see `fallsBackToSource()`
+   */
+  sourceFallback?: boolean;
+  /**
+   * Renders WATERMARKS in the queries the loader runs itself. Its descriptions keep the param, so a
+   * build replaces it with the watermark its group key versions the table with.
+   */
+  watermarkValues?: WatermarkValues;
 }
 
 export class PreAggregationPartitionRangeLoader {
@@ -93,7 +115,7 @@ export class PreAggregationPartitionRangeLoader {
   }
 
   protected async loadRangeQuery(rangeQuery: QueryWithParams, partitionRange?: QueryDateRange) {
-    const [query, values, queryOptions]: QueryWithParams = rangeQuery;
+    const [query, values, queryOptions]: QueryWithParams = replaceWatermarksInQuery(rangeQuery, this.options.watermarkValues || {});
     const invalidate = QueryCache.buildRangeInvalidateKey(this.preAggregation);
 
     return this.queryCache.cacheQueryResult(
@@ -132,7 +154,12 @@ export class PreAggregationPartitionRangeLoader {
       invalidateKeyQueries.map(
         (sqlQuery) => (
           this.loadCache.keyQueryResult(
-            this.replacePartitionSqlAndParams(sqlQuery, partitionRange, partitionTableName), this.waitForRenew, this.priority(QueuePriority.Interactive)
+            replaceWatermarksInQuery(
+              this.replacePartitionSqlAndParams(sqlQuery, partitionRange, partitionTableName),
+              this.options.watermarkValues || {},
+            ),
+            this.waitForRenew,
+            this.priority(QueuePriority.Interactive)
           )
         )
       )
@@ -225,12 +252,14 @@ export class PreAggregationPartitionRangeLoader {
     const sealAt = addSecondsToLocalTimestamp(
       loadRange[1], this.preAggregation.timezone, this.preAggregation.updateWindowSeconds || 0
     ).toISOString();
-    const structureVersionLoadSql = this.preAggregation.loadSql &&
-      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, partitionRange, partitionTableName);
+    // A description with WATERMARKS replaced keeps its SQL as written for the structure version
+    const structureVersionLoadSql = this.preAggregation.loadSql && this.replacePartitionSqlAndParams(
+      this.preAggregation.structureVersionLoadSql || this.preAggregation.loadSql, partitionRange, partitionTableName
+    );
+    const partitionLoadSql = () => this.preAggregation.loadSql &&
+      this.replacePartitionSqlAndParams(this.preAggregation.loadSql, clipped ? partitionLoadRange : partitionRange, partitionTableName);
     // Reuse the SQL tuple for unclipped partitions to reduce computation and memory allocations.
-    const loadSql = clipped
-      ? this.preAggregation.loadSql && this.replacePartitionSqlAndParams(this.preAggregation.loadSql, partitionLoadRange, partitionTableName)
-      : structureVersionLoadSql;
+    const loadSql = clipped || this.preAggregation.structureVersionLoadSql ? partitionLoadSql() : structureVersionLoadSql;
     return {
       ...this.preAggregation,
       tableName: partitionTableName,
@@ -274,8 +303,21 @@ export class PreAggregationPartitionRangeLoader {
         return { loadResults: resolveResults.filter(res => res !== null), partitionLoaders };
       };
 
+      const partitionRanges = await this.partitionRanges();
       // eslint-disable-next-line prefer-const
-      let loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(await this.partitionRanges());
+      let loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(partitionRanges);
+      // A partition of the query's date range the refresh worker hasn't built yet would read as no
+      // rows. A query without a date range reads whatever is built, as it does without the option.
+      if (
+        this.fallsBackToSource() &&
+        this.preAggregation.matchedTimeDimensionDateRange &&
+        (
+          loadResultAndLoaders.loadResults.length < partitionRanges.partitionRanges.length ||
+          loadResultAndLoaders.loadResults.some(r => this.builtShortOf(r.buildRangeEnd, r.partitionRange?.[1]))
+        )
+      ) {
+        return SOURCE_FALLBACK_RESULT;
+      }
       if (this.options.externalRefresh && loadResultAndLoaders.loadResults.length === 0) {
         loadResultAndLoaders = await loadPreAggregationsByPartitionRanges(await this.partitionRanges(true));
         // In case there are no partitions ready at matched time dimension intersection then no data can be retrieved.
@@ -430,6 +472,76 @@ export class PreAggregationPartitionRangeLoader {
   }
 
   /**
+   * Whether a query reading outside the build range runs on the data source instead: set by the
+   * pre-aggregation, and only for a query that has the version without rollups to run. A rollup
+   * lambda already reads what its last rollup lacks from the data source.
+   */
+  protected fallsBackToSource(): boolean {
+    return Boolean(
+      this.options.sourceFallback &&
+      this.preAggregation.fallbackToSourceOutsideBuildRange &&
+      this.preAggregation.partitionGranularity &&
+      !this.preAggregation.rollupLambdaId
+    );
+  }
+
+  /**
+   * Whether a partition, as last built, ends before the part of the query's date range it holds:
+   * the last partition loads only up to the build range end of its build, which may since have
+   * moved past the query's end. `buildRangeEnd` comes back from the DB and may carry a `Z` suffix.
+   */
+  protected builtShortOf(buildRangeEnd?: string, partitionEnd?: string): boolean {
+    const queryEnd = this.preAggregation.matchedTimeDimensionDateRange?.[1];
+    if (!buildRangeEnd || !queryEnd) {
+      return false;
+    }
+    const end = partitionEnd && reformatInIsoLocal(partitionEnd) < reformatInIsoLocal(queryEnd) ? partitionEnd : queryEnd;
+    return reformatInIsoLocal(buildRangeEnd) < reformatInIsoLocal(end);
+  }
+
+  /**
+   * Whether a refresh group snapshot that holds the partitions starting at `servedPartitionStarts`
+   * lacks one of the query's date range, which then falls back to the data source like an unbuilt one.
+   */
+  public async snapshotMissesPartitions(servedPartitionStarts: string[] = [], servedBuildRangeEnd?: string): Promise<boolean> {
+    if (!this.fallsBackToSource() || !this.preAggregation.matchedTimeDimensionDateRange) {
+      return false;
+    }
+    // The last partition it holds ends where its build did: before the query's end, the snapshot lacks rows
+    if (this.builtShortOf(servedBuildRangeEnd)) {
+      return true;
+    }
+    const served = new Set(servedPartitionStarts);
+    const { partitionRanges } = await this.partitionRanges();
+    return partitionRanges.some(([start]) => !served.has(start));
+  }
+
+  /**
+   * Whether the query's date range isn't fully within the build range, for a pre-aggregation
+   * that then falls back to the data source. A query without a date range reads whatever is built;
+   * one whose dates the compiler couldn't resolve to a range may read outside it.
+   */
+  public async outsideBuildRange(): Promise<boolean> {
+    if (!this.fallsBackToSource()) {
+      return false;
+    }
+    if (this.preAggregation.dateRangeUnresolved) {
+      return true;
+    }
+    const dateRange = this.preAggregation.matchedTimeDimensionDateRange;
+    if (!dateRange) {
+      return false;
+    }
+    const [buildRangeStart, buildRangeEnd] = await this.loadBuildRange();
+    // The first partition loads from its own start, which can be before the build range's start
+    const [[firstPartitionStart] = [buildRangeStart]] = PreAggregationPartitionRangeLoader.timeSeries(
+      this.preAggregation.partitionGranularity, [buildRangeStart, buildRangeStart], this.preAggregation.timestampPrecision
+    );
+    return reformatInIsoLocal(dateRange[0]) < reformatInIsoLocal(firstPartitionStart) ||
+      reformatInIsoLocal(dateRange[1]) > reformatInIsoLocal(buildRangeEnd);
+  }
+
+  /**
    * Downloads the lambda table from the source DB.
    */
   protected async downloadLambdaTable(fromDate: string, lambdaTypes: TableStructure): Promise<InlineTable> {
@@ -517,7 +629,8 @@ export class PreAggregationPartitionRangeLoader {
       ignoreMatchedDateRange ? undefined : this.preAggregation.matchedTimeDimensionDateRange,
     );
 
-    if (!dateRange) {
+    // intersectDateRanges() passes a reversed build range through when there is no query date range
+    if (!dateRange || dateRange[0] > dateRange[1]) {
       // If there's no date range intersection between query data range and pre-aggregation build range
       // use last partition so outer query can receive expected table structure.
       dateRange = [buildRange[1], buildRange[1]];
@@ -560,11 +673,16 @@ export class PreAggregationPartitionRangeLoader {
     }
 
     // startDate & endDate are `localized` here
-    const [firstPartition, lastPartition] = timeSeriesBoundaries(
-      this.preAggregation.partitionGranularity,
-      this.orNowIfEmpty([startDate, endDate]),
-      { timestampPrecision: this.preAggregation.timestampPrecision },
-    );
+    const initialRange = this.orNowIfEmpty([startDate, endDate]);
+    const options = { timestampPrecision: this.preAggregation.timestampPrecision };
+    let [firstPartition, lastPartition] = timeSeriesBoundaries(this.preAggregation.partitionGranularity, initialRange, options);
+    if (!firstPartition || !lastPartition) {
+      // A reversed range has no partitions, and without one the range queries get no renewal key,
+      // so they would be served from cache until they expire even after the refresh key moves.
+      [firstPartition, lastPartition] = timeSeriesBoundaries(
+        this.preAggregation.partitionGranularity, [initialRange[1], initialRange[1]], options
+      );
+    }
     const [rangeStart, rangeEnd] = await Promise.all(
       preAggregationStartEndQueries.map(
         async (rangeQuery, i) => PreAggregationPartitionRangeLoader.extractDate(

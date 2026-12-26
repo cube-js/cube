@@ -1,0 +1,248 @@
+---
+title: Generated cubes
+description: Know what dbt pull generates from your dbt models, build your own measures and views on top, and keep your changes when the next pull runs.
+---
+
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
+[dbt pull](/docs/integrations/dbt) turns your dbt models into cube files. Use this
+page to check what a pull made of your project, to fix a cube that points at the
+wrong table, and to add your own semantics on top in a way the next pull doesn't
+undo.
+
+## What gets generated
+
+A pull converts dbt models, their columns, their relationships and, if you
+[turn it on](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics),
+simple dbt metrics. For each model it pulls, including models from installed
+dbt packages, it writes one `.yml` file with one cube:
+
+- **Name and title:** the cube is named `<name prefix><model name>`, and titled
+  `<title prefix><model alias or name>`.
+- **Table:** `sql_table` is the relation dbt resolved for the model (see
+  [Table and schema](#table-and-schema)).
+- **Dimensions:** one per column listed in the model's `columns:` in your dbt
+  YAML, with its description. A column that exists only in the model's SQL isn't
+  in dbt's manifest, so it gets no dimension; document it in dbt to get one.
+- **Measures, primary key, joins and visibility,** described below.
+
+The pull skips models named `metricflow_time_spine`, ephemeral models, and all
+sources, seeds and snapshots. dbt inlines an
+[ephemeral](https://docs.getdbt.com/docs/build/materializations#ephemeral) model
+into the models that use it, so there's no table for a cube to read.
+
+Each file starts with a header that says it's generated, because the next pull
+overwrites it (see [Build on top of the generated
+cubes](#build-on-top-of-the-generated-cubes)).
+
+### Versioned models
+
+A [versioned model](https://docs.getdbt.com/docs/mesh/govern/model-versions)
+gets one cube, named after the model, such as `dbt_dim_customers`. Its
+`sql_table` is the latest version's relation, the one `ref('dim_customers')`
+resolves to. Every other version, older or a prerelease above
+`latest_version`, gets no cube.
+
+When you make a newer version the latest in dbt, the next pull points the same
+cube at it, unless your [Model
+selector](/docs/integrations/dbt/pull-settings#change-pull-options) names the older
+version. Cubes and views built on the cube keep working, as long as the new
+version has the columns they use. An imported dbt metric whose semantic model
+still uses the older version loses its measure (see [Import dbt semantic
+metrics](/docs/integrations/dbt/pull-settings#import-dbt-semantic-metrics)).
+
+### Dimension types
+
+A dimension's type comes from the column's declared `data_type`, the dbt
+catalog, a semantic model, or the column name, in that order (see [Column
+types](/docs/integrations/dbt/pull-settings#infer-column-types-from-dbt-catalog)).
+A warehouse type maps to a dimension type like this:
+
+| Column type | Dimension type |
+| --- | --- |
+| `varchar`, `text`, `string`, `char`, and non-scalar types such as `json`, `variant` and `array` | `string` |
+| `integer`, `int`, `bigint`, `smallint`, `decimal`, `numeric`, `number`, `float`, `double`, `real` | `number` |
+| `date`, `datetime`, `timestamp`, `timestamptz`, `time` | `time` |
+| `boolean`, `bool` | `boolean` |
+
+Vendor spellings and parameters map too: `NUMBER(38,0)`,
+`character varying(256)`, `TIMESTAMP_NTZ(9)`, `INT64` and `double precision`.
+
+### Measures
+
+With **Add default count measures** on, each cube gets a `count` measure, and a
+`total_<column>` sum measure for each `number` column whose name contains
+`amount`, `price`, `cost`, `total` or `value`. Imported dbt metrics add a
+measure each.
+
+### Primary key
+
+The key comes from dbt constraints, then `unique` and `not_null` tests, then
+column names. See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection)
+for how to control it.
+
+### Joins
+
+With **Generate joins from dbt relationships** on, each dbt `relationships` test
+and foreign key constraint becomes a `many_to_one` join on the cube that holds the
+foreign key, so you can query across cubes. dbt declares a relationship from the
+referencing side only, so a query that starts from the referenced cube can't
+reach the referencing one. To join both ways, turn on **Also generate reverse
+joins**, which adds the matching `one_to_many` join to the referenced cube.
+
+### Visibility
+
+A cube is public unless dbt's `meta.cube.public` or **Mark pulled cubes as
+public** says otherwise. See [Cube
+visibility](/docs/integrations/dbt/pull-settings#cube-visibility).
+
+## Table and schema
+
+`sql_table` is the model's relation as dbt resolved it, `database.schema.alias`,
+with empty parts left out. On **PostgreSQL**, it never has a database part.
+
+A manifest upload keeps the database and schema your pipeline's dbt run
+resolved. A pull from the Git source runs dbt with a profile that Cube builds
+from the data source's connection, so the database part comes from there:
+
+- On **ClickHouse** and **Amazon Athena**, there is none.
+- On **Databricks**, it's the catalog in the deployment's
+  `CUBEJS_DB_DATABRICKS_CATALOG` environment variable, or `hive_metastore` when
+  it's not set.
+- On **Trino**, it's the **Catalog** from the connection form unless you
+  override it with `CUBEJS_DB_PRESTO_CATALOG`.
+
+### Models in several schemas
+
+The schema comes from each model, so a project that builds into `analytics`,
+`reports` and `intermediate` gets cubes in all three. **dbt target schema** is
+only the default for models that don't declare a schema.
+
+dbt picks each model's schema with its `generate_schema_name` macro, so the
+result depends on the macro your project uses:
+
+| Your dbt project | A model with `+schema: analytics` resolves to |
+| --- | --- |
+| dbt's default `generate_schema_name` | `<target schema>_analytics`: the custom name is appended to the target schema |
+| An override that returns the custom name in production | `analytics` |
+
+See [custom schemas](https://docs.getdbt.com/docs/build/custom-schemas) in the
+dbt docs.
+
+**If your override checks the target,** with the common
+`{% if target.name == 'prod' %}` pattern, set **dbt target (optional)** in the
+[dbt project card](/docs/integrations/dbt#connect-your-dbt-repository) to your
+production target name. A pull from the Git source runs as `dev` by default,
+where such a macro puts every model in the **dbt target schema**. A manifest
+upload already carries the schemas your pipeline resolved.
+
+To check what a pull resolved, read `sql_table` in the generated files.
+
+## Build on top of the generated cubes
+
+Treat the generated cubes as a base layer that mirrors your dbt project. The
+next pull overwrites them, so changes you make to these files are lost. Put
+your semantics in a layer the pull never touches, outside its output folder:
+
+- cubes that [`extends`](/reference/data-modeling/cube#extends) a generated cube,
+  to add measures, joins, segments, pre-aggregations or access control;
+- [views](/reference/data-modeling/view) that shape what consumers query.
+
+```yaml
+cubes:
+  - name: orders
+    extends: dbt_orders
+
+    measures:
+      - name: average_order_value
+        sql: "{CUBE}.amount"
+        type: avg
+```
+
+When dbt changes, the next pull updates `dbt_orders`, and `orders` keeps your
+measure on top of the updated cube. If the generated cube is
+[private](/docs/integrations/dbt/pull-settings#cube-visibility), `orders` is too,
+so set `public: true` on it to expose it.
+
+## Re-run a pull {#re-running-a-pull}
+
+Each pull makes the output folder match your current dbt project:
+
+- It overwrites the files of the models it pulls.
+- It deletes every other file directly in the output folder, including files you
+  added there yourself. The exception is a model that a **Model selector** or
+  **Only pull marts** leaves out: its file stays as long as the model is in dbt.
+  A model you made ephemeral loses its file even when the pull leaves it out.
+- It never touches subfolders of the output folder or files elsewhere, which
+  lets [several dbt projects](/docs/integrations/dbt/sync#multiple-dbt-projects)
+  pull into folders of their own.
+
+Changing **Path** leaves the files in the old folder; delete them yourself.
+Changing **Name prefix** renames every cube and its file, so the next pull
+deletes the old files and writes new ones. Update the cubes and views that
+reference the old names.
+
+`cube dbt generate` writes files but deletes none, so delete the files it no
+longer generates yourself: the cubes of models you deleted, renamed or made
+ephemeral, and the old files after you change **Name prefix**.
+
+## Troubleshooting
+
+### A generated cube has no primary key, or the wrong one
+
+- **No key:** the model has no `primary_key` constraint, no strict `unique` and
+  `not_null` pair, and no column that matches the suffixes. Declare the key in
+  dbt, or set **Primary key column suffixes** to your naming, such as `_sk`.
+- **A declared key was ignored:** the constraint names a column that the model's
+  `columns:` block doesn't list. List every column of the constraint.
+- **Wrong column:** declare the key in dbt; the pull uses it as declared.
+
+See [Primary keys](/docs/integrations/dbt/pull-settings#primary-key-detection).
+
+### A generated cube points at the wrong schema
+
+- **Every cube is in the dbt target schema:** your `generate_schema_name`
+  override checks the target, and the pull ran as `dev`. Set **dbt target
+  (optional)** to your production target and pull again (see [Models in several
+  schemas](#models-in-several-schemas)).
+- **Every cube is in `<target schema>_<custom schema>`:** that's dbt's default
+  macro, working as dbt documents. To get the bare custom names, override
+  `generate_schema_name` in your dbt project.
+- **One cube is wrong:** check that model's `+schema` and `+database` in dbt.
+- **Databricks cubes use `hive_metastore`:** set `CUBEJS_DB_DATABRICKS_CATALOG` to
+  the Unity Catalog catalog your models are in.
+
+### A pull from the Git source uses the wrong Trino catalog {#a-git-pull-uses-the-wrong-trino-catalog}
+
+The pull takes the catalog from `CUBEJS_DB_PRESTO_CATALOG` or, if it's unset,
+from **Catalog** in the data source's connection form. Change the one in effect
+to the catalog that holds your production models, then pull again.
+
+Check your other cubes before you change it, because queries use the same
+catalog. A `sql_table` without a catalog, such as `sales.orders`, resolves in
+the new one. To keep a cube on its old catalog, such as `iceberg`, prefix its
+table: `sql_table: iceberg.sales.orders`. With an
+[export bucket](/admin/connect-to-data/data-sources/trino#export-bucket), Cube
+writes temporary export tables to the new catalog, so check that the
+pre-aggregation schema exists there.
+
+### A query can't join two cubes in one direction
+
+The join goes from the cube with the foreign key to the referenced cube only.
+Turn on **Also generate reverse joins** and pull again.
+
+### A column is missing from a cube
+
+Only columns listed in the model's `columns:` in your dbt YAML become
+dimensions. Add the column there and pull again.
+
+## Limitations
+
+- Only simple dbt metrics become measures, and only the ones Cube can reproduce
+  exactly. Define other metrics as measures in a cube that `extends` the
+  generated one. Saved queries and exposures aren't imported, and data tests
+  only serve as evidence for keys and joins.

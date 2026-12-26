@@ -9,6 +9,8 @@ import {
   format,
   formatAnsi,
   formatClickHouse,
+  formatCubeStore,
+  formatPostgres,
   formatMySql,
   formatSparkSql,
 } from '../src/sql-escape';
@@ -669,6 +671,32 @@ describe('sql-escape', () => {
       expect(formatMySql('SELECT ??', ['a\\'])).toBe('SELECT `a\\`');
     });
 
+    it('closes a Cube Store double-quoted identifier at the first lone quote', () => {
+      // MySQL rules read `\"` as an escaped quote and swap code with quoted text from there on.
+      const sql = 'SELECT a AS "x\\", b AS " ? " FROM t WHERE c = ?';
+      expect(formatCubeStore(sql, ['v'])).toBe('SELECT a AS "x\\", b AS " ? " FROM t WHERE c = \'v\'');
+      expect(formatMySql(sql, ['v'])).toBe('SELECT a AS "x\\", b AS " \'v\' " FROM t WHERE c = ?');
+
+      expect(formatCubeStore('SELECT a AS "x\\" FROM t WHERE c = ?', ['v']))
+        .toBe('SELECT a AS "x\\" FROM t WHERE c = \'v\'');
+      expect(formatCubeStore('SELECT a AS "x""?", `y\\`, `z``?` FROM t WHERE c = ?', ['v']))
+        .toBe('SELECT a AS "x""?", `y\\`, `z``?` FROM t WHERE c = \'v\'');
+    });
+
+    it('follows Cube Store comment rules: -- needs no whitespace, # opens none', () => {
+      expect(() => formatCubeStore('SELECT a--? FROM t', [1])).toThrow(/parameter count mismatch/);
+      expect(formatCubeStore('SELECT ? --?', ['v'])).toBe("SELECT 'v' --?");
+      expect(formatCubeStore('SELECT a # ?\nFROM t', [1])).toBe('SELECT a # 1\nFROM t');
+      expect(formatCubeStore("SELECT 1 -- it's\rstill a comment?\nWHERE a = ?", ['v']))
+        .toBe("SELECT 1 -- it's\rstill a comment?\nWHERE a = 'v'");
+    });
+
+    it('formats Cube Store values like MySQL', () => {
+      expect(formatCubeStore('WHERE a = ? AND b = ?', ["a\\b'c", 'x\\']))
+        .toBe(formatMySql('WHERE a = ? AND b = ?', ["a\\b'c", 'x\\']));
+      expect(formatCubeStore("WHERE a = 'it\\'s?' AND b = ?", ['v'])).toBe("WHERE a = 'it\\'s?' AND b = 'v'");
+    });
+
     it('requires whitespace after -- for a MySQL comment', () => {
       // MySQL reads `a--1` as `a - -1`, so the `?` is a real placeholder.
       expect(formatMySql('SELECT a--? FROM t', [1])).toBe('SELECT a--1 FROM t');
@@ -796,6 +824,25 @@ describe('sql-escape', () => {
       for (const candidate of candidates) {
         expect(decodeAnsiLiteral(escapeStringLiteral(candidate))).toBe(candidate);
       }
+    });
+  });
+
+  describe('formatPostgres', () => {
+    it.each([
+      ["a = E'it\\'s ?' AND b = ?", "a = E'it\\'s ?' AND b = 'v'"],
+      ["a = e'it\\'s' AND b = ?", "a = e'it\\'s' AND b = 'v'"],
+      ["a = E'x''y\\'?' AND b = ?", "a = E'x''y\\'?' AND b = 'v'"],
+      ['a = $$what?$$ AND b = ?', "a = $$what?$$ AND b = 'v'"],
+      ["a = $t$it's$t$ AND b = ?", "a = $t$it's$t$ AND b = 'v'"],
+      ["a = 'C:\\' AND b = ?", "a = 'C:\\' AND b = 'v'"],
+      ["date'C:\\' AND b = ?", "date'C:\\' AND b = 'v'"],
+      ['/* a /* ? */ ? */ b = ?', "/* a /* ? */ ? */ b = 'v'"],
+    ])('substitutes only the placeholder in %s', (sql, expected) => {
+      expect(formatPostgres(sql, ['v'])).toBe(expected);
+    });
+
+    it('doubles quotes and keeps backslashes in values', () => {
+      expect(formatPostgres('a = ?', ["x\\'y"])).toBe("a = 'x\\''y'");
     });
   });
 

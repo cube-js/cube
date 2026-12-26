@@ -1,6 +1,6 @@
 use anyhow::Result;
 use clap::Subcommand;
-use serde_json::json;
+use serde_json::{json, Map, Value};
 
 use crate::{output, util, Ctx};
 
@@ -87,7 +87,7 @@ enum Cmd {
         /// Name
         #[arg(long)]
         name: Option<String>,
-        /// Folder id
+        /// Destination folder id; pass 0 to move to the workspace root
         #[arg(long)]
         folder: Option<i64>,
         /// Json query
@@ -231,11 +231,7 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
             json_query,
             sql_query,
         } => {
-            let mut body = util::parse_data(data.as_deref())?;
-            util::set(&mut body, "name", &name);
-            util::set(&mut body, "folderId", &folder);
-            util::set(&mut body, "jsonQuery", &json_query);
-            util::set(&mut body, "sqlQuery", &sql_query);
+            let body = update_body(data.as_deref(), &name, folder, &json_query, &sql_query)?;
             let res = api
                 .put(
                     &format!("/api/v1/deployments/{deployment}/reports/{report}"),
@@ -302,4 +298,31 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
         }
     }
     Ok(())
+}
+
+/// The `reports update` request body: `--data`, overridden by the flags passed.
+fn update_body(
+    data: Option<&str>,
+    name: &Option<String>,
+    folder: Option<i64>,
+    json_query: &Option<String>,
+    sql_query: &Option<String>,
+) -> Result<Map<String, Value>> {
+    let mut body = util::parse_data(data)?;
+    util::set(&mut body, "name", name);
+    util::set_destination_folder(&mut body, folder);
+    util::set(&mut body, "jsonQuery", json_query);
+    util::set(&mut body, "sqlQuery", sql_query);
+    Ok(body)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn update_with_folder_zero_moves_to_the_workspace_root() {
+        let body = update_body(Some(r#"{"folderId": 7}"#), &None, Some(0), &None, &None).unwrap();
+        assert_eq!(Value::Object(body), json!({ "folderId": null }));
+    }
 }

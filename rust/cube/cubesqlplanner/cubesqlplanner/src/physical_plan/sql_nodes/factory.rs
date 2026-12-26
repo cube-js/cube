@@ -389,11 +389,13 @@ impl SqlNodesFactory {
         skip_masking: bool,
         unmasked_root: Option<Rc<dyn SqlNode>>,
     ) -> Rc<dyn SqlNode> {
+        let input: Rc<dyn SqlNode> = GeoDimensionSqlNode::new(input);
+        let input: Rc<dyn SqlNode> = CaseSqlNode::new(input);
+        // A stored column wins; a case or geo dimension the rollup does not
+        // store is rendered over the columns of the members it reads.
         let input = if !self.pre_aggregation_dimensions_references.is_empty() {
             self.pre_aggregation_dimension_columns(input, skip_masking, unmasked_root)
         } else {
-            let input: Rc<dyn SqlNode> = GeoDimensionSqlNode::new(input);
-            let input: Rc<dyn SqlNode> = CaseSqlNode::new(input);
             input
         };
 

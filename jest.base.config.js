@@ -1,7 +1,8 @@
 /** @type {import('jest').Config} */
 module.exports = {
   testEnvironment: 'node',
-  collectCoverage: true,
+  // CI sets CUBE_TEST_COVERAGE=false on legs that never upload the report
+  collectCoverage: process.env.CUBE_TEST_COVERAGE !== 'false',
   coverageDirectory: 'coverage/',
   coverageReporters: ['text', 'html', 'lcov'],
   coveragePathIgnorePatterns: ['.*\\.d\\.ts'],

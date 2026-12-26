@@ -95,6 +95,13 @@ struct LoadRequest {
     external: bool,
     #[serde(rename = "preAggregations", skip_serializing_if = "Option::is_none")]
     pre_aggregations: Option<Vec<serde_json::Value>>,
+    // The watermark queries of the refresh groups whose params `sqlQuery` holds, collected
+    // from the SQL generated for each Cube query it inlines, subqueries included
+    #[serde(skip_serializing_if = "Option::is_none")]
+    watermarks: Option<serde_json::Value>,
+    // The time zone and schema `watermarks` were generated for
+    #[serde(rename = "watermarkScope", skip_serializing_if = "Option::is_none")]
+    watermark_scope: Option<serde_json::Value>,
     // For `sql`: whether Cube may answer with a query over a Cube Store pre-aggregation
     #[serde(
         rename = "disableExternalPreAggregations",
@@ -119,6 +126,19 @@ fn sql_query_pre_aggregations(sql_query: Option<&SqlQuery>) -> Option<Vec<serde_
     sql_query
         .filter(|q| !q.pre_aggregations.is_empty())
         .map(|q| q.pre_aggregations.clone())
+}
+
+/// The watermark queries a load of pushed-down SQL has to carry for Cube to render its
+/// refresh groups' params: those of every Cube query its SQL was generated for
+/// and the scope they were generated for
+async fn sql_query_watermarks(
+    span_id: Option<&Arc<SpanId>>,
+    sql_query: Option<&SqlQuery>,
+) -> (Option<serde_json::Value>, Option<serde_json::Value>) {
+    match (span_id, sql_query) {
+        (Some(span_id), Some(_)) => (span_id.watermarks().await, span_id.watermark_scope().await),
+        _ => (None, None),
+    }
 }
 
 #[derive(Debug, Serialize)]
@@ -383,7 +403,7 @@ impl TransportService for NodeBridgeTransport {
                 meta: Some(meta.clone()),
             },
             query: query.clone(),
-            query_key: span_id.map(|s| s.query_key.clone()),
+            query_key: span_id.as_ref().map(|s| s.query_key.clone()),
             session: SessionContext {
                 user: native_auth.user.clone(),
                 superuser: native_auth.superuser,
@@ -392,6 +412,8 @@ impl TransportService for NodeBridgeTransport {
             sql_query: None,
             external: false,
             pre_aggregations: None,
+            watermarks: None,
+            watermark_scope: None,
             disable_external_pre_aggregations: Some(!meta.external_pre_aggregations()),
             member_to_alias,
             expression_params,
@@ -421,6 +443,12 @@ impl TransportService for NodeBridgeTransport {
             .and_then(|v| v.as_array())
             .cloned()
             .unwrap_or_default();
+        // The load of a query that inlines this SQL renders its watermark params
+        if let (Some(span_id), Some(watermarks)) = (span_id.as_ref(), sql_query.get("watermarks")) {
+            span_id
+                .merge_watermarks(watermarks.clone(), sql_query.get("watermarkScope").cloned())
+                .await;
+        }
         Ok(SqlResponse {
             external,
             pre_aggregations,
@@ -531,6 +559,8 @@ impl TransportService for NodeBridgeTransport {
             } else {
                 format!("{}-span-{}", request_id, req_seq_id)
             };
+            let (watermarks, watermark_scope) =
+                sql_query_watermarks(span_id.as_ref(), sql_query.as_ref()).await;
             let extra = serde_json::to_string(&LoadRequest {
                 request: TransportRequest {
                     id: req_id_spanned,
@@ -546,6 +576,8 @@ impl TransportService for NodeBridgeTransport {
                 sql_query: sql_query.clone().map(|q| (q.sql, q.values)),
                 external: sql_query.as_ref().is_some_and(|q| q.external),
                 pre_aggregations: sql_query_pre_aggregations(sql_query.as_ref()),
+                watermarks,
+                watermark_scope,
                 disable_external_pre_aggregations: None,
                 member_to_alias: None,
                 expression_params: None,
@@ -741,6 +773,8 @@ impl TransportService for NodeBridgeTransport {
                 .downcast_ref::<NativeSQLAuthContext>()
                 .expect("Unable to cast AuthContext to NativeAuthContext");
 
+            let (watermarks, watermark_scope) =
+                sql_query_watermarks(span_id.as_ref(), sql_query.as_ref()).await;
             let extra = serde_json::to_string(&LoadRequest {
                 request: TransportRequest {
                     id: req_id_spanned,
@@ -751,6 +785,8 @@ impl TransportService for NodeBridgeTransport {
                 sql_query: sql_query.clone().map(|q| (q.sql, q.values)),
                 external: sql_query.as_ref().is_some_and(|q| q.external),
                 pre_aggregations: sql_query_pre_aggregations(sql_query.as_ref()),
+                watermarks,
+                watermark_scope,
                 disable_external_pre_aggregations: None,
                 session: SessionContext {
                     user: native_auth.user.clone(),

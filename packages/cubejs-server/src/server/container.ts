@@ -8,6 +8,7 @@ import { parse as semverParse, SemVer, compare as semverCompare } from 'semver';
 import {
   displayCLIWarning,
   getEnv,
+  resolveDevMode,
   isDockerImage, isNativeSupported,
   markDevModeResolvedByCaller,
   dropPreAggregationsSchemaPin,
@@ -261,7 +262,7 @@ export class ServerContainer {
     });
 
     // CUBEJS_DEV_MODE also gates the SQL API's default port and its password check,
-    // neither of which `cubejs dev-server` turned on before, so it asks for dev mode
+    // neither of which `cubejs-server dev-server` turned on before, so it asks for dev mode
     // through CreateOptions.devServer instead. Read after dotenv, so a .env value wins
     const devServer = this.configuration.devMode && process.env.CUBEJS_DEV_MODE === undefined
       ? true
@@ -290,7 +291,7 @@ export class ServerContainer {
       // Scoped to the value written above, so a `cube.js` that chose its own NODE_ENV keeps it
       if (
         wroteNodeEnv &&
-        !(config.devServer ?? getEnv('devMode')) &&
+        !resolveDevMode(config.devServer) &&
         process.env.NODE_ENV === 'development'
       ) {
         if (nodeEnv === undefined) {

@@ -1,22 +1,28 @@
 ---
 title: Retrieving numeric values on the front-end
-description: Recipe for coercing REST (JSON) numeric strings into JavaScript numbers on the client, including precision pitfalls and when casting is unsafe.
+description: Get the values of numeric measures and dimensions as JavaScript numbers with the castNumerics option of the JavaScript SDK, and check when the conversion loses precision.
 ---
 
 ## Use case
 
-The REST (JSON) API returns numeric measure and dimension values as strings.
-However, we'd like to receive them as JavaScript `Number` type.
-In the recipe below, we explore a way to have numeric values automatically
-converted to `Number`. This is a potentially unsafe operation, so we also
-explore when it's safe to do so.
+The REST (JSON) API usually returns the values of numeric measures and
+dimensions as strings, such as `"123"`. Cube passes values on in the format
+the data source driver returns, and most drivers return numbers as strings so
+that no digit is lost. A front-end that does math on these values or passes
+them to a chart library needs JavaScript numbers. The
+[JavaScript SDK][ref-js-sdk] converts them with the `castNumerics` option. The
+conversion is exact only for integers up to 9,007,199,254,740,991 in absolute
+value and for decimals with up to 15 significant digits, so check your data
+before you turn it on.
 
 ## Data modeling
 
-Let's assume we have the following cube with a numeric dimension and a
-numeric measure:
+The `cube_with_big_numbers` cube holds three integers: a small one, the
+largest integer a JavaScript number holds exactly, and one beyond it:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: cube_with_big_numbers
     sql: |
@@ -35,22 +41,44 @@ cubes:
         type: sum
 ```
 
-## Query via the REST (JSON) API
+```javascript title="JavaScript"
+cube(`cube_with_big_numbers`, {
+  sql: `
+    SELECT              123::BIGINT AS number UNION ALL
+    SELECT 9007199254740991::BIGINT AS number UNION ALL
+    SELECT 9999999999999999::BIGINT AS number
+  `,
 
-Let's send the following query via the REST (JSON) API:
+  dimensions: {
+    number: {
+      sql: `number`,
+      type: `number`
+    }
+  },
+
+  measures: {
+    sum: {
+      sql: `number`,
+      type: `sum`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
+## Query
+
+Send a query with the numeric dimension and measure:
 
 ```json
 {
-  "dimensions": [
-    "cube_with_big_numbers.number"
-  ],
-  "measures": [
-    "cube_with_big_numbers.sum"
-  ]
+  "dimensions": ["cube_with_big_numbers.number"],
+  "measures": ["cube_with_big_numbers.sum"]
 }
 ```
 
-Unsurprisingly, we'll get the following result set in respose:
+The REST (JSON) API returns every value as a string:
 
 ```json
 [
@@ -69,91 +97,88 @@ Unsurprisingly, we'll get the following result set in respose:
 ]
 ```
 
-You can see that the REST (JSON) API returns numeric measure and dimension values
-as strings. While it might counter-intuitive, this is actually by design.
-
-[JavaScript numbers][link-js-numbers] are always stored as double precision
-floating point numbers, following the international IEEE 754 standard.
-They can only safely represent integers between `–9007199254740991`
-and `9007199254740991`, also known as `Number.MIN_SAFE_INTEGER` and
-[`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer]. It's also true with
-regards to JSON numbers since they are handled by the JavaScript runtime. 
-
-That is why the REST (JSON) API returns numeric measure and dimension values as
-strings by default. Depending on the nature of your data and domain, you
-can decide that numbers are "safe integers" and parse them as instances of
-the `Number` type; alternatively, you can parse them as instances of the
-`BigInt` type. 
-
-JavaScript SDK provides convenient facilities for the case when all numbers
-are considered "safe integers". See how to use them below.
-
-## Query via the JavaScript SDK
-
-Let's use [JavaScript SDK][ref-cube-core] to send the same query and print
-the result set to the browser console:
+To get numbers, send the same query with the JavaScript SDK and pass
+`castNumerics: true` to [`load`][ref-load-options]. Set `apiUrl` to the REST
+(JSON) API URL of your deployment and `apiToken` to an API token for it (see
+[Authentication][ref-auth]):
 
 ```js
 import cube from "@cubejs-client/core";
 
-const apiUrl = "...";
+const apiUrl = "http://localhost:4000/cubejs-api/v1";
 const apiToken = "...";
 const cubeApi = cube(apiToken, { apiUrl });
 
-const query = {
+const resultSet = await cubeApi.load(
+  {
+    dimensions: ["cube_with_big_numbers.number"],
+    measures: ["cube_with_big_numbers.sum"]
+  },
+  { castNumerics: true }
+);
+
+console.log(resultSet.tablePivot());
+```
+
+The SDK converts the values of all numeric measures and dimensions with
+`Number()`. To convert them in every query, pass `castNumerics: true` to
+`cube()` along with `apiUrl` instead.
+
+## Result
+
+The values are now JavaScript numbers:
+
+```js
+[
+  {
+    "cube_with_big_numbers.number": 10000000000000000,
+    "cube_with_big_numbers.sum": 10000000000000000
+  },
+  {
+    "cube_with_big_numbers.number": 9007199254740991,
+    "cube_with_big_numbers.sum": 9007199254740991
+  },
+  {
+    "cube_with_big_numbers.number": 123,
+    "cube_with_big_numbers.sum": 123
+  }
+]
+```
+
+`123` and `9007199254740991` keep every digit, but `9999999999999999` becomes
+`10000000000000000`. A [JavaScript number][link-js-numbers] is a
+double-precision float: it holds integers exactly only up to
+[`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] (9,007,199,254,740,991),
+and keeps only about 15 to 17 significant digits of a decimal, so
+`"1234567.1234567891"` becomes `1234567.1234567892`.
+
+If your data has values outside these bounds, leave `castNumerics` off and
+convert the strings yourself. For larger integers, use `BigInt()`:
+
+```js
+const resultSet = await cubeApi.load({
   dimensions: ["cube_with_big_numbers.number"],
   measures: ["cube_with_big_numbers.sum"]
-};
-
-// 1. Default format
-cubeApi.load(query).then((resultSet) => {
-  console.log(resultSet.tablePivot());
 });
 
-// 2. Format with castNumerics
-cubeApi.load(query, { castNumerics: true }).then((resultSet) => {
-  console.log(resultSet.tablePivot());
-});
+const sums = resultSet
+  .tablePivot()
+  .map((row) => BigInt(row["cube_with_big_numbers.sum"]));
+// [9999999999999999n, 9007199254740991n, 123n]
 ```
 
-In the first case, numeric measure and dimension values will be rendered
-as strings:
+`BigInt()` accepts only integers: it throws a `SyntaxError` on `"12.5"`. For
+decimals with more digits, keep the strings, or parse them with a decimal
+arithmetic library.
 
-```js
-(3) [Object, Object, Object]
-  0: Object
-    cube_with_big_numbers.number: "9999999999999999"
-    cube_with_big_numbers.sum: "9999999999999999"
-  1: Object
-    cube_with_big_numbers.number: "9007199254740991"
-    cube_with_big_numbers.sum: "9007199254740991"
-  2: Object
-    cube_with_big_numbers.number: "123"
-    cube_with_big_numbers.sum: "123"
-```
+## Limitations
 
-In the second case, when the [`castNumerics`][ref-cube-core-cast-numerics]
-flag is set to `true`, numeric values are automatically cast to `number`.
-As the result, some numbers consequently loose precision:
+- `castNumerics` throws a `TypeError` when the query sets `responseFormat` to
+  `compact` or `columnar`. Leave `castNumerics` off for those queries and
+  convert the values yourself.
 
-```js
-(3) [Object, Object, Object]
-  0: Object
-    cube_with_big_numbers.number: 10000000000000000
-    cube_with_big_numbers.sum: 10000000000000000
-  1: Object
-    cube_with_big_numbers.number: 9007199254740991
-    cube_with_big_numbers.sum: 9007199254740991
-  2: Object
-    cube_with_big_numbers.number: 123
-    cube_with_big_numbers.sum: 123
-```
-
-It is advised to use `castNumerics` only in cases when you're sure that
-you work with "safe integers".
-
-[link-js-numbers]: https://www.w3schools.com/js/js_numbers.asp
+[ref-js-sdk]: /reference/javascript-sdk/reference/cubejs-client-core
+[ref-load-options]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions
+[ref-auth]: /reference/core-data-apis/rest-api#authentication
+[link-js-numbers]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number#number_encoding
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
-
-[ref-cube-core]: /reference/javascript-sdk/reference/cubejs-client-core
-[ref-cube-core-cast-numerics]: /reference/javascript-sdk/reference/cubejs-client-core#loadmethodoptions

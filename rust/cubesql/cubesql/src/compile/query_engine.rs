@@ -200,6 +200,8 @@ pub trait QueryEngine {
                 &mut LogicalPlanToLanguageContext::default(),
             )
             .map_err(|e| CompilationError::rewrite(e.to_string()))?;
+        // The graph has it all from here on
+        drop(optimized_plan);
 
         if let Some(span_id) = span_id.as_ref() {
             if let Some(auth_context) = state.auth_context() {
@@ -241,10 +243,12 @@ pub trait QueryEngine {
             })?;
 
         // Replace Analysis as at least time has changed but it might be also context may affect rewriting in some other ways
+        let plan_height = finalized_graph.analysis.plan_height;
         finalized_graph.analysis = LogicalPlanAnalysis::new(
             cube_ctx.clone(),
             Arc::new(DefaultPhysicalPlanner::default()),
         );
+        finalized_graph.analysis.plan_height = plan_height;
 
         let rewriter = Rewriter::new(finalized_graph, cube_ctx.clone());
 

@@ -51,7 +51,16 @@
                 "group": "Workbooks",
                 "root": "docs/explore-analyze/workbooks/index",
                 "pages": [
-                  "docs/explore-analyze/workbooks/querying-data",
+                  {
+                    "group": "Querying data",
+                    "root": "docs/explore-analyze/workbooks/querying-data",
+                    "pages": [
+                      "docs/explore-analyze/workbooks/filtering",
+                      "docs/explore-analyze/workbooks/semantic-sql",
+                      "docs/explore-analyze/workbooks/downloading-results",
+                      "docs/explore-analyze/workbooks/security-context"
+                    ]
+                  },
                   "docs/explore-analyze/workbooks/calculated-fields",
                   "docs/explore-analyze/workbooks/sql-parameters",
                   "docs/explore-analyze/workbooks/source-sql-tabs",
@@ -69,21 +78,25 @@
                     "root": "docs/explore-analyze/charts/chart-types/index",
                     "pages": [
                       "docs/explore-analyze/charts/chart-types/bar",
+                      "docs/explore-analyze/charts/chart-types/bullet",
                       "docs/explore-analyze/charts/chart-types/line",
                       "docs/explore-analyze/charts/chart-types/area",
-                      "docs/explore-analyze/charts/chart-types/scatter",
+                      "docs/explore-analyze/charts/chart-types/table",
+                      "docs/explore-analyze/charts/chart-types/table/columns",
+                      "docs/explore-analyze/charts/chart-types/table/style",
+                      "docs/explore-analyze/charts/chart-types/table/conditional-formatting",
+                      "docs/explore-analyze/charts/chart-types/kpi",
                       "docs/explore-analyze/charts/chart-types/pie",
                       "docs/explore-analyze/charts/chart-types/funnel",
                       "docs/explore-analyze/charts/chart-types/sankey",
-                      "docs/explore-analyze/charts/chart-types/heatmap",
-                      "docs/explore-analyze/charts/chart-types/boxplot",
-                      "docs/explore-analyze/charts/chart-types/table",
-                      "docs/explore-analyze/charts/chart-types/kpi",
-                      "docs/explore-analyze/charts/chart-types/bullet",
                       "docs/explore-analyze/charts/chart-types/map",
+                      "docs/explore-analyze/charts/chart-types/heatmap",
+                      "docs/explore-analyze/charts/chart-types/scatter",
+                      "docs/explore-analyze/charts/chart-types/boxplot",
                       "docs/explore-analyze/charts/chart-types/html"
                     ]
                   },
+                  "docs/explore-analyze/charts/drilling-down",
                   "docs/explore-analyze/charts/custom",
                   {
                     "group": "Configure charts",
@@ -95,13 +108,22 @@
                       "docs/explore-analyze/charts/configuration/small-multiples",
                       "docs/explore-analyze/charts/configuration/axes",
                       "docs/explore-analyze/charts/configuration/tooltips",
-                      "docs/explore-analyze/charts/configuration/data-labels"
+                      "docs/explore-analyze/charts/configuration/data-labels",
+                      "docs/explore-analyze/charts/configuration/number-formatting"
                     ]
                   }
                 ]
               },
               "docs/explore-analyze/analytics-chat",
-              "docs/explore-analyze/scheduled-tasks",
+              {
+                "group": "Automations",
+                "root": "docs/explore-analyze/automations/index",
+                "pages": [
+                  "docs/explore-analyze/automations/create",
+                  "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/review-changes"
+                ]
+              },
               "docs/explore-analyze/skills"
             ]
           },
@@ -118,13 +140,32 @@
                     "pages": [
                       "docs/explore-analyze/dashboards/widgets/charts",
                       "docs/explore-analyze/dashboards/widgets/text",
-                      "docs/explore-analyze/dashboards/widgets/controls",
                       "docs/explore-analyze/dashboards/widgets/analysis",
                       "docs/explore-analyze/dashboards/widgets/layout"
                     ]
                   },
+                  {
+                    "group": "Controls",
+                    "root": "docs/explore-analyze/dashboards/widgets/controls",
+                    "pages": [
+                      "docs/explore-analyze/dashboards/widgets/filters",
+                      "docs/explore-analyze/dashboards/widgets/switchers",
+                      "docs/explore-analyze/dashboards/widgets/parent-controls",
+                      "docs/explore-analyze/dashboards/widgets/dynamic-controls",
+                      "docs/explore-analyze/dashboards/widgets/controls-and-charts",
+                      "docs/explore-analyze/dashboards/widgets/control-values-in-links"
+                    ]
+                  },
                   "docs/explore-analyze/dashboards/cross-filtering",
-                  "docs/explore-analyze/dashboards/drill-through",
+                  {
+                    "group": "Drill-through",
+                    "root": "docs/explore-analyze/dashboards/drill-through",
+                    "pages": [
+                      "docs/explore-analyze/dashboards/drill-through/troubleshooting"
+                    ]
+                  },
+                  "docs/explore-analyze/dashboards/presentation-mode",
+                  "docs/explore-analyze/dashboards/downloads",
                   "docs/explore-analyze/dashboards/styling",
                   "docs/explore-analyze/dashboards/dashboards-as-code",
                   "docs/explore-analyze/dashboards/dashboard-agent",
@@ -132,7 +173,14 @@
                   "docs/explore-analyze/dashboards/reviews"
                 ]
               },
-              "docs/explore-analyze/apps",
+              {
+                "group": "Apps",
+                "root": "docs/explore-analyze/apps",
+                "pages": [
+                  "docs/explore-analyze/apps/code",
+                  "docs/explore-analyze/apps/components"
+                ]
+              },
               "docs/explore-analyze/dashboard-deliveries",
               "docs/explore-analyze/alerts",
               "docs/explore-analyze/report-deliveries"
@@ -141,8 +189,25 @@
           {
             "group": "Organize content",
             "pages": [
-              "docs/organize-content/folders",
-              "docs/organize-content/sharing"
+              {
+                "group": "Folders",
+                "root": "docs/organize-content/folders",
+                "pages": [
+                  "docs/organize-content/finding-content"
+                ]
+              },
+              {
+                "group": "Team spaces",
+                "root": "docs/organize-content/team-spaces",
+                "pages": [
+                  "docs/organize-content/provisioning-team-spaces"
+                ]
+              },
+              "docs/organize-content/labels",
+              "docs/organize-content/sharing",
+              "docs/organize-content/certification",
+              "docs/organize-content/deprecation",
+              "docs/organize-content/trash"
             ]
           },
           {
@@ -165,6 +230,7 @@
                 ]
               },
               "docs/data-modeling/joins",
+              "docs/data-modeling/concepts/data-blending",
               "docs/data-modeling/measures",
               "docs/data-modeling/dimensions",
               "docs/data-modeling/concepts/calendar-cubes",
@@ -208,35 +274,67 @@
             "pages": [
               "docs/pre-aggregations/index",
               "docs/pre-aggregations/getting-started-pre-aggregations",
-              "docs/pre-aggregations/using-pre-aggregations",
+              {
+                "group": "Using pre-aggregations",
+                "root": "docs/pre-aggregations/using-pre-aggregations",
+                "pages": [
+                  "docs/pre-aggregations/indexing-pre-aggregations",
+                  "docs/pre-aggregations/joining-pre-aggregations"
+                ]
+              },
               "docs/pre-aggregations/matching-pre-aggregations",
               "docs/pre-aggregations/refreshing-pre-aggregations",
+              "docs/pre-aggregations/refresh-groups",
               "docs/pre-aggregations/lambda-pre-aggregations",
-              "docs/pre-aggregations/cube-store-architecture"
+              {
+                "group": "Cube Store architecture",
+                "root": "docs/pre-aggregations/cube-store-architecture",
+                "pages": [
+                  "docs/pre-aggregations/cube-store-cache-and-queue"
+                ]
+              }
             ]
           },
           {
             "group": "Integrations",
             "pages": [
               "docs/integrations/slack",
-              "docs/integrations/tableau",
-              "docs/integrations/power-bi/index",
               "docs/integrations/microsoft-excel",
               "docs/integrations/google-sheets",
               "docs/integrations/snowflake-semantic-views",
-              "docs/integrations/databricks-metric-views",
-              "docs/integrations/apache-ossie",
-              "docs/integrations/dbt",
               {
-                "group": "Semantic Layer Sync",
-                "root": "docs/integrations/semantic-layer-sync/index",
+                "group": "Databricks Metric Views",
+                "root": "docs/integrations/databricks-metric-views",
                 "pages": [
-                  "docs/integrations/semantic-layer-sync/superset",
-                  "docs/integrations/semantic-layer-sync/preset",
-                  "docs/integrations/semantic-layer-sync/tableau"
+                  "docs/integrations/databricks-metric-views/automate",
+                  "docs/integrations/databricks-metric-views/targets",
+                  "docs/integrations/databricks-metric-views/connections",
+                  "docs/integrations/databricks-metric-views/access-policies",
+                  "docs/integrations/databricks-metric-views/manage",
+                  "docs/integrations/databricks-metric-views/what-can-be-published",
+                  "docs/integrations/databricks-metric-views/fix-a-blocked-view"
                 ]
               },
-              "docs/integrations/mcp-server",
+              "docs/integrations/apache-ossie",
+              {
+                "group": "dbt",
+                "root": "docs/integrations/dbt",
+                "pages": [
+                  "docs/integrations/dbt/pull-settings",
+                  "docs/integrations/dbt/generated-cubes",
+                  "docs/integrations/dbt/sync",
+                  "docs/integrations/dbt/push"
+                ]
+              },
+              {
+                "group": "MCP server",
+                "root": "docs/integrations/mcp-server",
+                "pages": [
+                  "docs/integrations/mcp-server/clients",
+                  "docs/integrations/mcp-server/api-keys",
+                  "docs/integrations/mcp-server/tools"
+                ]
+              },
               "docs/integrations/agent-skills"
             ]
           }
@@ -294,7 +392,13 @@
               "admin/users-and-permissions/roles-and-permissions",
               "admin/users-and-permissions/user-attributes",
               "admin/users-and-permissions/user-groups",
-              "admin/users-and-permissions/custom-roles"
+              {
+                "group": "Custom roles",
+                "root": "admin/users-and-permissions/custom-roles",
+                "pages": [
+                  "admin/users-and-permissions/custom-roles/cli-and-api"
+                ]
+              }
             ]
           },
           {
@@ -304,6 +408,7 @@
               "admin/sso/google-workspace",
               {
                 "group": "Microsoft Entra ID",
+                "root": "admin/sso/microsoft-entra-id/index",
                 "pages": [
                   "admin/sso/microsoft-entra-id/saml",
                   "admin/sso/microsoft-entra-id/scim"
@@ -315,25 +420,32 @@
                   "admin/sso/okta/saml",
                   "admin/sso/okta/scim"
                 ]
-              }
+              },
+              "admin/sso/ldap"
             ]
           },
           {
             "group": "Deployment",
             "pages": [
-              "admin/deployment/index",
+              {
+                "group": "Deployments",
+                "root": "admin/deployment/index",
+                "pages": [
+                  "admin/deployment/settings",
+                  "admin/deployment/cube-version"
+                ]
+              },
               "admin/deployment/deployment-types",
               "admin/deployment/environments",
               "admin/deployment/continuous-deployment",
               "admin/deployment/custom-domains",
               "admin/deployment/warm-up",
-              "admin/deployment/auto-suspension",
               "admin/deployment/scalability",
               "admin/deployment/encryption-keys",
               "admin/deployment/limits",
               "admin/deployment/infrastructure",
               {
-                "group": "Dedicated Infrastructure",
+                "group": "Single-tenant infrastructure and BYOC",
                 "root": "admin/deployment/dedicated/index",
                 "pages": [
                   {
@@ -370,7 +482,8 @@
                 "pages": [
                   "admin/deployment/oidc/aws",
                   "admin/deployment/oidc/gcp",
-                  "admin/deployment/oidc/azure"
+                  "admin/deployment/oidc/azure",
+                  "admin/deployment/oidc/per-user-tokens"
                 ]
               }
             ]
@@ -427,7 +540,9 @@
               },
               "admin/time-zones",
               "admin/account-billing/pricing",
+              "admin/account-billing/billing",
               "admin/account-billing/ai-tokens",
+              "admin/account-billing/budgets",
               "admin/account-billing/api-keys",
               "admin/account-billing/billing-faq",
               "admin/account-billing/support"
@@ -451,6 +566,7 @@
               "embedding/iframe/dashboards",
               "embedding/iframe/analytics-chat",
               "embedding/iframe/creator-mode",
+              "embedding/iframe/embed-tenants",
               "embedding/iframe/feature-visibility",
               "embedding/iframe/customization",
               "embedding/iframe/localization",
@@ -472,7 +588,6 @@
                 "group": "Authentication",
                 "pages": [
                   "embedding/authentication/jwt",
-                  "embedding/authentication/security-context",
                   "embedding/authentication/auth0",
                   "embedding/authentication/aws-cognito"
                 ]
@@ -511,6 +626,7 @@
           },
           {
             "group": "Configuration",
+            "root": "admin/index",
             "pages": [
               "reference/configuration/environment-variables",
               "reference/configuration/config"
@@ -535,8 +651,7 @@
                 "group": "REST (JSON) API",
                 "root": "reference/core-data-apis/rest-api/index",
                 "pages": [
-                  "reference/core-data-apis/rest-api/query-format",
-                  "reference/core-data-apis/rest-api/reference"
+                  "reference/core-data-apis/rest-api/query-format"
                 ]
               },
               {
@@ -546,16 +661,7 @@
                   "reference/core-data-apis/graphql-api/reference"
                 ]
               },
-              {
-                "group": "DAX API",
-                "root": "reference/core-data-apis/dax-api/index",
-                "pages": [
-                  "reference/core-data-apis/dax-api/cross-view-filter",
-                  "reference/core-data-apis/dax-api/kerberos",
-                  "reference/core-data-apis/dax-api/ntlm",
-                  "reference/core-data-apis/dax-api/reference"
-                ]
-              }
+              "reference/core-data-apis/mdx-api"
             ]
           },
           {
@@ -570,7 +676,6 @@
           {
             "group": "Other APIs",
             "pages": [
-              "reference/control-plane-api",
               {
                 "group": "Orchestration API",
                 "root": "reference/orchestration-api/index",
@@ -590,14 +695,23 @@
           },
           {
             "group": "CLI",
+            "root": "reference/cli",
             "pages": [
-              "reference/cli"
+              "reference/cli/deployments",
+              "reference/cli/data-model",
+              "reference/cli/dbt",
+              "reference/cli/evals",
+              "reference/cli/ossie",
+              "reference/cli/databricks-metric-views",
+              "reference/cli/workspace",
+              "reference/cli/users-and-access",
+              "reference/cli/administration"
             ]
           },
           {
             "group": "JavaScript SDK",
             "pages": [
-              "reference/javascript-sdk",
+              "reference/javascript-sdk/index",
               "reference/javascript-sdk/react",
               "reference/javascript-sdk/vue",
               "reference/javascript-sdk/angular",
@@ -616,24 +730,26 @@
         ]
       },
       {
-        "tab": "Cube Core",
+        "tab": "Self-hosting",
         "groups": [
           {
             "group": "Getting Started",
             "pages": [
               "cube-core/index",
-              "cube-core/getting-started",
+              "cube-core/getting-started/index",
               "cube-core/getting-started/create-a-project",
               "cube-core/getting-started/query-data",
               "cube-core/getting-started/add-a-pre-aggregation",
-              "cube-core/getting-started/learn-more"
+              "docs/explore-analyze/playground"
             ]
           },
           {
             "group": "Deployment",
             "pages": [
               "cube-core/architecture",
+              "admin/account-billing/distribution",
               "cube-core/deployment",
+              "cube-core/verifying-images",
               "cube-core/running-in-production"
             ]
           }
@@ -686,7 +802,6 @@
                     ]
                   },
                   "recipes/data-modeling/style-guide",
-                  "recipes/data-modeling/designing-metrics",
                   "recipes/data-modeling/entity-attribute-value",
                   "recipes/data-modeling/dbt",
                   "recipes/data-modeling/dbt-cli",
@@ -749,7 +864,8 @@
             "group": "Getting Started",
             "pages": [
               "api-reference/introduction",
-              "api-reference/authentication"
+              "api-reference/authentication",
+              "api-reference/changelog"
             ]
           },
           {
@@ -758,11 +874,26 @@
             "pages": [
               "POST /v1/load",
               "POST /v1/cubesql",
-              "GET /v1/meta"
+              "POST /v1/cubesql/params",
+              "GET /v1/meta",
+              "POST /v1/sql",
+              "POST /v1/dry-run",
+              "POST /v1/convert-query",
+              "GET /v1/sql-filters",
+              "POST /v1/sql-filters",
+              "DELETE /v1/running-query/{requestId}",
+              "POST /v1/pre-aggregations/jobs",
+              "GET /v1/data-sources",
+              "GET /v1/entities",
+              "GET /v1/entities/{name}",
+              "POST /v1/entities/all",
+              "POST /v1/model-export",
+              "GET /readyz",
+              "GET /livez"
             ]
           },
           {
-            "group": "AI Endpoints",
+            "group": "Chat Endpoints",
             "openapi": "/api-reference/chat.yaml",
             "pages": [
               "POST /chat/stream-chat-state",
@@ -804,7 +935,8 @@
                   "GET /api/v1/deployments/{deploymentId}/environments",
                   "GET /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
                   "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
-                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync"
+                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync",
+                  "GET /api/v1/deployments/{deploymentId}/queryable-branches"
                 ]
               },
               {
@@ -835,6 +967,7 @@
                   "PUT /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
+                  "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
@@ -909,11 +1042,15 @@
                 "group": "Snowflake Semantic View Sync",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-pulls/{syncJobId}/result",
+                  "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs",
                   "POST /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}",
                   "GET /api/v1/deployments/{deploymentId}/snowflake-semantic-view-syncs/{syncJobId}/result"
                 ]
               },
@@ -926,6 +1063,16 @@
                   "PUT /api/v1/deployments/{deploymentId}/folders/{folderId}",
                   "DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}",
                   "GET /api/v1/deployments/{deploymentId}/folders/{folderId}/ancestors"
+                ]
+              },
+              {
+                "group": "Folder Members",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/folders/{folderId}/members",
+                  "PUT /api/v1/deployments/{deploymentId}/folders/{folderId}/members",
+                  "DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}/members/groups/{groupId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}/members/users/{userId}"
                 ]
               },
               {
@@ -949,6 +1096,7 @@
                 "group": "External Documents",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
+                  "POST /api/v1/external-documents/{externalWorkbookId}/legacy-key",
                   "POST /api/v1/external-documents/{externalWorkbookId}/placement-proof",
                   "GET /api/v1/external-documents/{externalWorkbookId}/placements"
                 ]
@@ -972,6 +1120,10 @@
                   "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/file",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/duplicate",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion",
+                  "GET /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters",
+                  "PATCH /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/parameters/{parameterId}",
                   "POST /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/publish"
                 ]
               },
@@ -1010,6 +1162,88 @@
                 ]
               },
               {
+                "group": "Email",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /api/v1/email"
+                ]
+              },
+              {
+                "group": "Automations",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result",
+                  "POST /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript",
+                  "GET /api/v1/deployments/{deploymentId}/automation-templates",
+                  "POST /api/v1/deployments/{deploymentId}/automation-templates/{templateId}/instructions",
+                  "GET /api/v1/deployments/{deploymentId}/automation-triggers",
+                  "GET /api/v1/deployments/{deploymentId}/automations",
+                  "POST /api/v1/deployments/{deploymentId}/automations",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "PATCH /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}",
+                  "PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft",
+                  "PUT /api/v1/deployments/{deploymentId}/automations/{automationUuid}/instructions-check",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/pause",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over",
+                  "GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "DELETE /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook",
+                  "POST /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret"
+                ]
+              },
+              {
+                "group": "Automation Capabilities",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-capabilities"
+                ]
+              },
+              {
+                "group": "Automation Run Files",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files",
+                  "GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}"
+                ]
+              },
+              {
+                "group": "Automation Settings",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/automation-settings",
+                  "PUT /api/v1/automation-settings"
+                ]
+              },
+              {
+                "group": "Change Requests",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/deployments/{deploymentId}/change-requests",
+                  "GET /api/v1/deployments/{deploymentId}/change-requests/count",
+                  "GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen"
+                ]
+              },
+              {
+                "group": "Change Request Merging",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge",
+                  "GET /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/conflicts",
+                  "POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/update-branch"
+                ]
+              },
+              {
                 "group": "Scheduled Tasks",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
@@ -1030,6 +1264,7 @@
                   "GET /api/v1/deployments/{deploymentId}/workspace",
                   "POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete",
                   "POST /api/v1/deployments/{deploymentId}/workspace/bulk-move",
+                  "POST /api/v1/deployments/{deploymentId}/workspace/bulk-share",
                   "POST /api/v1/deployments/{deploymentId}/workspace/move"
                 ]
               },
@@ -1057,6 +1292,13 @@
                   "PUT /api/v1/users/{id}",
                   "DELETE /api/v1/users/{id}",
                   "GET /api/v1/users/{id}/roles"
+                ]
+              },
+              {
+                "group": "User Groups",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/user-groups"
                 ]
               },
               {
@@ -1106,27 +1348,6 @@
                 "pages": [
                   "GET /api/v1/tenant/settings",
                   "PUT /api/v1/tenant/settings"
-                ]
-              },
-              {
-                "group": "OAuth Integrations",
-                "openapi": "/api-reference/api.yaml",
-                "pages": [
-                  "GET /api/v1/oauth-integrations",
-                  "POST /api/v1/oauth-integrations",
-                  "GET /api/v1/oauth-integrations/{id}",
-                  "PUT /api/v1/oauth-integrations/{id}",
-                  "DELETE /api/v1/oauth-integrations/{id}"
-                ]
-              },
-              {
-                "group": "User OAuth Tokens",
-                "openapi": "/api-reference/api.yaml",
-                "pages": [
-                  "GET /api/v1/user-oauth-tokens",
-                  "GET /api/v1/user-oauth-tokens/{integrationId}",
-                  "DELETE /api/v1/user-oauth-tokens/{integrationId}",
-                  "POST /api/v1/user-oauth-tokens/{integrationId}/initiate"
                 ]
               },
               {
@@ -1216,11 +1437,25 @@
                 ]
               },
               {
+                "group": "Chart Palettes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/chart-palettes"
+                ]
+              },
+              {
                 "group": "Chat History",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads",
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}"
+                ]
+              },
+              {
+                "group": "Dashboard Themes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/dashboard-themes"
                 ]
               },
               {
@@ -1265,6 +1500,13 @@
                   "GET /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs",
                   "POST /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs",
                   "GET /api/v1/deployments/{deploymentId}/report-deliveries/{id}/runs/{runId}"
+                ]
+              },
+              {
+                "group": "Workbook Dashboards",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "DELETE /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard"
                 ]
               },
               {
@@ -1356,6 +1598,58 @@
   },
   "redirects": [
     {
+      "source": "/reference/control-plane-api",
+      "destination": "/api-reference/introduction"
+    },
+    {
+      "source": "/docs/getting-started/cloud",
+      "destination": "/docs/getting-started/connect-your-data"
+    },
+    {
+      "source": "/docs/getting-started/cloud/load-data",
+      "destination": "/admin/connect-to-data/data-sources/snowflake"
+    },
+    {
+      "source": "/docs/getting-started/cloud/connect-to-snowflake",
+      "destination": "/admin/connect-to-data/data-sources/snowflake"
+    },
+    {
+      "source": "/docs/getting-started/cloud/create-data-model",
+      "destination": "/docs/data-modeling/overview"
+    },
+    {
+      "source": "/docs/getting-started/cloud/query-from-bi",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
+      "source": "/docs/getting-started/cloud/query-from-react-app",
+      "destination": "/reference/javascript-sdk/react"
+    },
+    {
+      "source": "/docs/getting-started/databricks",
+      "destination": "/docs/getting-started/connect-your-data"
+    },
+    {
+      "source": "/docs/getting-started/databricks/load-data",
+      "destination": "/admin/connect-to-data/data-sources/databricks-jdbc"
+    },
+    {
+      "source": "/docs/getting-started/databricks/connect-to-databricks",
+      "destination": "/admin/connect-to-data/data-sources/databricks-jdbc"
+    },
+    {
+      "source": "/docs/getting-started/databricks/create-data-model",
+      "destination": "/docs/data-modeling/overview"
+    },
+    {
+      "source": "/docs/getting-started/databricks/query-from-bi",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
+      "source": "/docs/getting-started/databricks/query-from-react-app",
+      "destination": "/reference/javascript-sdk/react"
+    },
+    {
       "source": "/cube-core/migrate-from-core/import-github-repository",
       "destination": "/docs/getting-started/migrate-from-core/import-github-repository"
     },
@@ -1378,6 +1672,10 @@
     {
       "source": "/docs/explore-analyze/dashboards/widgets/ai-summary",
       "destination": "/docs/explore-analyze/dashboards/widgets/analysis"
+    },
+    {
+      "source": "/docs/explore-analyze/scheduled-tasks",
+      "destination": "/docs/explore-analyze/dashboard-deliveries#where-to-find-existing-tasks"
     },
     {
       "source": "/docs/explore-analyze/scheduled-refreshes",
@@ -1652,16 +1950,16 @@
       "destination": "/reference/core-data-apis/dax-api/ntlm"
     },
     {
-      "source": "/api-reference/workbooks/update-published-dashboard-ai-widget-thread",
-      "destination": "/api-reference/workbooks/update-workbook-dashboard"
+      "source": "/api-reference/workbooks/update-workbook-dashboard",
+      "destination": "/api-reference/workbooks/save-the-dashboard-draft"
     },
     {
       "source": "/api-reference/env-variables/get-env-variables",
-      "destination": "/api-reference/env-variables/list-environment-variables%2C-including-the-database-connection-settings"
+      "destination": "/api-reference/env-variables/list-environment-variables-including-the-database-connection-settings"
     },
     {
       "source": "/api-reference/env-variables/set-env-variables",
-      "destination": "/api-reference/env-variables/set-environment-variables%2C-including-connecting-or-changing-a-database"
+      "destination": "/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database"
     },
     {
       "source": "/admin/connect-to-data/hive-sparksql",
@@ -1690,6 +1988,74 @@
     {
       "source": "/recipes/data-modeling/non-additivity",
       "destination": "/recipes/pre-aggregations/non-additivity"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/excel",
+      "destination": "/docs/integrations/microsoft-excel"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/google-sheets",
+      "destination": "/docs/integrations/google-sheets"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/powerbi",
+      "destination": "/docs/integrations/power-bi"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/tableau",
+      "destination": "/docs/integrations/semantic-layer-sync/tableau"
+    },
+    {
+      "source": "/docs/integrations/tableau",
+      "destination": "/docs/integrations/semantic-layer-sync/tableau"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/hashboard",
+      "destination": "/admin/connect-to-data/visualization-tools/hex"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/superset",
+      "destination": "/docs/integrations/semantic-layer-sync/superset"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/rudderstack",
+      "destination": "/reference/core-data-apis/sql-api"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/push-ai",
+      "destination": "/reference/core-data-apis/rest-api"
+    },
+    {
+      "source": "/admin/connect-to-data/visualization-tools/unity-catalog",
+      "destination": "/docs/integrations/databricks-metric-views"
+    },
+    {
+      "source": "/reference/core-data-apis/rest-api/reference",
+      "destination": "/reference/core-data-apis/rest-api"
+    },
+    {
+      "source": "/configuration/overview",
+      "destination": "/admin"
+    },
+    {
+      "source": "/configuration/data-sources",
+      "destination": "/admin/connect-to-data/data-sources"
+    },
+    {
+      "source": "/cube-core/getting-started/learn-more",
+      "destination": "/cube-core/getting-started/add-a-pre-aggregation#next-steps"
+    },
+    {
+      "source": "/cube-core/migrate-from-core",
+      "destination": "/docs/getting-started/migrate-from-core/upload-with-cli"
+    },
+    {
+      "source": "/docs/pre-aggregations/running-in-production",
+      "destination": "/cube-core/running-in-production"
+    },
+    {
+      "source": "/embedding/authentication/security-context",
+      "destination": "/docs/data-modeling/access-control/context"
     }
   ]
 }

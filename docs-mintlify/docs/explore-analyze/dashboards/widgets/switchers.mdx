@@ -1,0 +1,269 @@
+---
+title: Time granularity and field switchers
+description: Let dashboard viewers change the granularity of a time dimension, or swap the dimension or measure that charts are built on.
+---
+
+A switcher lets viewers change how charts are built without leaving the dashboard. A [time granularity switcher](#time-granularity-switcher) changes the granularity of a time dimension, and a [field switcher](#field-switcher) swaps the dimension or measure that charts are built on. Both are [controls](/docs/explore-analyze/dashboards/widgets/controls).
+
+## Time granularity switcher
+
+A time granularity switcher lets viewers change the granularity that charts group a time dimension by, for example to see a revenue chart by day, week or month. The viewer's pick applies the [granularity][ref-granularities] to the switcher's time dimension and to any other time dimension that a chart on the same semantic view groups by a granularity. See [Which charts a control applies to](/docs/explore-analyze/dashboards/widgets/controls-and-charts#which-charts-a-control-applies-to).
+
+{/* TODO: video — custom time granularities on dashboards (GTM-344) */}
+
+To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-workbooks] and choose **Time granularity**. The switcher's settings open: pick a semantic view and a time dimension. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
+
+### Choose the granularities viewers can pick {#allowed-granularities}
+
+In a new switcher, **Day**, **Week**, **Month**, **Quarter** and **Year** are checked. Uncheck the ones that don't make sense for the dashboard, under **Allowed granularities** in the switcher's settings.
+
+The list also includes:
+
+- **Second**, **Minute** and **Hour**, for a dimension backed by a column with a time of day, such as `TIMESTAMP`. A `DATE` column doesn't offer them.
+- The [custom granularities][ref-custom-granularities] that the data model defines on the dimension, such as a fiscal year. They're listed first, by their titles, and start unchecked: check the ones viewers should get.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-allowed-granularities-light.png"
+    alt="Allowed granularities list in the time granularity switcher's settings, with Fiscal Year listed first and checked, Second, Minute and Hour unchecked, and Day through Year checked"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-allowed-granularities-dark.png"
+    alt="Allowed granularities list in the time granularity switcher's settings, with Fiscal Year listed first and checked, Second, Minute and Hour unchecked, and Day through Year checked"
+  />
+</Frame>
+
+Viewers pick a custom granularity by its title, such as **Fiscal Year**, and charts name it by that title too, for example in a column header that reads **Created at (Fiscal Year)**. Downloads, a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s **Set to**, a [dashboard delivery][ref-schedule-control-values]'s **Control values** and the [print version][ref-print-version] use the same title.
+
+When you point the switcher at another time dimension, it keeps the checked granularities that dimension offers. A custom granularity the new dimension doesn't define is dropped, and pointing back offers it again, unchecked. If none of the checked ones carry over, every built-in granularity the new dimension offers is checked.
+
+A viewer [adding their own](/docs/explore-analyze/dashboards/widgets/dynamic-controls#adding-a-dynamic-control) time granularity switcher gets the same list. A granularity that the data model defines under a built-in name, such as a calendar cube's `month`, is listed once, as the built-in one.
+
+If **Save** stays unavailable after you uncheck a granularity, see [Troubleshooting](#settings-wont-save).
+
+#### Remove a granularity the data model no longer defines {#granularities-no-longer-defined}
+
+When the data model stops defining a custom granularity, for example once `fiscal_year` is removed from the dimension, the switcher keeps it until you remove it. Viewers see it greyed out in the switcher's dropdown under its name, such as **Fiscal_year**, with "This time granularity is no longer defined in the data model." under it, and can't pick it. A parent control's **Set to** shows it the same way.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-granularities-no-longer-defined-light.png"
+    alt="Time granularity switcher's dropdown on a published dashboard, with Fiscal_year greyed out above Month, Quarter and Year, and the line This time granularity is no longer defined in the data model under it"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/time-granularity-granularities-no-longer-defined-dark.png"
+    alt="Time granularity switcher's dropdown on a published dashboard, with Fiscal_year greyed out above Month, Quarter and Year, and the line This time granularity is no longer defined in the data model under it"
+  />
+</Frame>
+
+To remove it, find it in **Allowed granularities**, after the dimension's custom granularities and with the same line under it, uncheck it, and click **Save**. If it's the switcher's default granularity, see [Limitations](#limitations).
+
+### Set the granularity it opens on {#default-granularity}
+
+Leave **Default value** on **Saved widget value**, and pick the granularity in the switcher in the dashboard builder. Viewers open the dashboard on that granularity unless a setting listed before the default in [Which value a switcher opens on](#which-value-a-switcher-opens-on) applies, such as a granularity in the dashboard link. With no default, each chart opens on the granularity it was saved with.
+
+Unchecking the default granularity under **Allowed granularities** removes the default.
+
+#### Open each viewer on their own granularity {#time-granularity-user-attribute-default}
+
+To open the dashboard daily for the operations team and monthly for executives, set the default from a [user attribute][ref-user-attributes]:
+
+<Steps>
+ <Step title="Open the switcher's settings">
+   In the dashboard builder, open the switcher's gear menu (`⚙`) and choose **Edit control**.
+ </Step>
+ <Step title="Choose From user attribute">
+   Below **Visibility**, set the **Default value** dropdown to **From user attribute**.
+ </Step>
+ <Step title="Pick the attribute">
+   Select the [user attribute][ref-user-attributes] to read. Only attributes defined in your account appear in the picker.
+ </Step>
+</Steps>
+
+{/* TODO: screenshot — the switcher's settings with Default value on From user attribute and the attribute picker open */}
+
+When the dashboard loads, Cube reads the attribute for the current viewer. Its value must be the name of an [allowed granularity](#allowed-granularities): `day`, `week`, `month`, `quarter`, `year`, `second`, `minute` or `hour`, or a custom granularity's name, such as `fiscal_year`. Case and surrounding spaces don't matter, so `Week` works. Names, not titles, are matched, so one attribute works for viewers in every language.
+
+| Attribute type | How it's applied |
+|---|---|
+| **String**, **Number** | Matched as a single value. |
+| **String array**, **Number array** | The first entry that names an allowed granularity is used. |
+
+A value that names no allowed granularity, or an empty one, is ignored, and the switcher opens on its [default granularity](#default-granularity). Changing a viewer's attribute changes what that viewer opens on next time, and never changes the published dashboard. To see what else can set the switcher, see [Which value a switcher opens on](#which-value-a-switcher-opens-on).
+
+### Keep period comparisons when viewers switch {#time-granularity-period-comparisons}
+
+A chart with a [period comparison][ref-period-comparison] keeps its comparison when the viewer switches granularity. Each comparison type, such as **Previous period** or **Same period previous year**, keeps its meaning at the new granularity. For a chart saved at month with **Previous period**, picking week compares each week with the week before. **Same period previous year** compares each week with the week 52 weeks earlier.
+
+Not every comparison type exists at every granularity. **Same period previous quarter** isn't offered at week, so at week its column stays in place with empty cells and a header that says why, such as **Count (1 quarter earlier, n/a at Week)**. Hover the chart's crossed-out sliders icon to see which granularity fills the column again, and switch to it. The saved chart doesn't change.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/6b4c0b5b-50a8-422b-a78a-42cf141a6580/-/format/auto/-/quality/smart/period-comparison-unavailable-at-week-light.png"
+    alt="Table chart with the time granularity switcher on Week, a Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/ba78b0af-8147-43ab-8614-30c7704acad9/-/format/auto/-/quality/smart/period-comparison-unavailable-at-week-dark.png"
+    alt="Table chart with the time granularity switcher on Week, a Count (1 week earlier) column, an empty Count (1 quarter earlier, n/a at Week) column, and the crossed-out sliders icon's tooltip"
+  />
+</Frame>
+
+- A [custom granularity][ref-custom-granularities] or a sub-day granularity, such as **Hour**, offers no comparison types, so every comparison column is empty.
+- At year, **Same period previous year** and **Previous period** mean the same, so they show as one column.
+- Column widths, formats and series colors set on a comparison column carry over to its new name, such as from *1 month earlier* to *1 quarter earlier*, and apply to an empty column too.
+
+## Field switcher
+
+A field switcher lets viewers change the dimension or measure that charts are built on, for example a revenue chart's breakdown from **Status** to **City**, or its measure from **Order count** to **Total revenue**. A [filter](/docs/explore-analyze/dashboards/widgets/filters) narrows the rows, and a [time granularity switcher](#time-granularity-switcher) re-buckets them. A field switcher replaces the member in the chart's query, so one dashboard answers several questions without a chart for each.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/fisPxGRXSFI"
+  title="Field switching control in Cube dashboards"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+To add one, open the **Controls** menu in the toolbar of the [dashboard builder][ref-workbooks] and choose **Field switcher**. The switcher's settings open, and you choose what it switches. To change them later, open the switcher's gear menu (`⚙`) and choose **Edit control**.
+
+### Choose what it switches {#choosing-what-it-switches}
+
+A field switcher swaps either a dimension or a measure:
+
+| Setting | What it does |
+|---|---|
+| **Field type** | **Dimension** or **Measure**. Changing it clears the member to replace and the alternatives. |
+| **Semantic view** | The semantic view that the replaced member and its alternatives come from. |
+| **Dimension to replace** / **Measure to replace** | The member the charts are built on, which the switcher stands in for. |
+| **Alternatives** | The members viewers can switch to. The switcher also offers the replaced member, so viewers can get back to it. |
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-light.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/field-switcher-settings-dark.png" alt="Configure field switcher sidebar with Field type set to Dimension, Semantic view set to Orders, Dimension to replace set to Status and the alternatives Users State and Users City, next to the field switcher on the dashboard" />
+</Frame>
+
+Alternatives come from the switcher's semantic view and are of the same kind as the replaced member: dimensions for a dimension switcher, measures for a measure switcher.
+
+A dimension switcher also offers the view's [workbook calculated dimensions][ref-calculated-fields], under **Workbook fields**, except time-typed ones. A switcher with one of them as an alternative applies only to charts on its own semantic view, even where a chart on another view is mapped to it. If an alternative's type [changes to Time](/docs/explore-analyze/dashboards/widgets/filters#calculated-dimension-type-change), saving the switcher removes it.
+
+If **Save** stays unavailable after you remove an alternative, see [Troubleshooting](#settings-wont-save).
+
+### Set the member it opens on {#field-switcher-default-option}
+
+Leave **Default value** on **Saved widget value**, and pick the member in the switcher in the dashboard builder. Viewers open the dashboard on it unless a setting listed before the default in [Which value a switcher opens on](#which-value-a-switcher-opens-on) applies, such as a member in the dashboard link. With no pick, the dashboard opens on the replaced member.
+
+If you remove the default member from **Alternatives**, the switcher opens on the replaced member again.
+
+### Set the granularity of each time option {#default-granularity-per-option}
+
+When a dimension switcher offers time dimensions, you can pin each one to a granularity under **Default granularity per option**. Without it, a swapped-in dimension takes the granularity the chart already has. Pin **Completed at** to **Month**, for example, so that switching to it from a daily **Created at** shows monthly buckets.
+
+Each time alternative is on **Inherit from the chart** until you pick a granularity. The list offers the dimension's [custom granularities][ref-custom-granularities] first, by their titles, then the built-in granularities its column type allows, as a [time granularity switcher](#allowed-granularities) does. A custom granularity the dimension [no longer defines](#granularities-no-longer-defined) stays selected, greyed out, until you pick another one and click **Save**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/abe17115-3433-40dc-ab21-b889b80d0480/-/format/auto/-/quality/smart/fs-granularity-light.png" alt="Configure field switcher sidebar replacing Created at with the alternative Shipped At, pinned to Month under Default granularity per option" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/110ddc21-76e9-4e44-b546-87cdb9757ec0/-/format/auto/-/quality/smart/fs-granularity-dark.png" alt="Configure field switcher sidebar replacing Created at with the alternative Shipped At, pinned to Month under Default granularity per option" />
+</Frame>
+
+A granularity the viewer picks in a [time granularity switcher](#time-granularity-switcher) wins over the pinned one, even if that switcher is on another time dimension of the same semantic view. The time granularity switcher's default doesn't.
+
+### Open each viewer on their own member {#field-switcher-user-attribute-default}
+
+To open a **Breakdown** switcher on `region` for one team and on `channel` for another, set **Default value** to **From user attribute** in the switcher's settings, and pick a [user attribute][ref-user-attributes]. The steps are the same as for a [time granularity switcher](#time-granularity-user-attribute-default).
+
+When the dashboard loads, Cube reads the attribute for the current viewer and opens the switcher on the member it names. The value must be a string that matches a member's name exactly, such as `region`, not its title. Case matters. The member must be the replaced member or one of the **Alternatives**. Any other value, including an array, is ignored, and the switcher opens on its [default member](#field-switcher-default-option). To see what else can set the switcher, see [Which value a switcher opens on](#which-value-a-switcher-opens-on).
+
+### What the swap keeps {#what-the-swap-preserves}
+
+The swapped-in member takes the replaced member's place in the chart, so the column's formatting, sorting and pivots keep working across switches. Conditional formatting rules based on the replaced member don't apply while another member is shown, since they describe that member's values.
+
+### When a chart can't take the switch {#when-a-chart-cant-take-the-switch}
+
+A chart that can't take the switch keeps showing the member it was built on, rather than show one member's numbers under another member's name. The rest of the dashboard still switches.
+
+If the selected member isn't in the data model, the chart shows an error instead of data. See [A chart shows "Member not found"](#member-not-found).
+
+A chart on an [advanced query][ref-advanced-queries], such as one with a CTE, a `UNION`, a subquery or several semantic views, never takes a field switcher. It shows no warning icon, and its controls icon counts the switcher as not applied.
+
+A chart whose query doesn't use the replaced member has nothing to swap, so it stays as it is, with no warning icon.
+
+On any other chart, Cube changes the chart's query and the way the chart labels and formats its columns together. In the rare case that it can change only one of them, it changes neither, and the chart shows the crossed-out sliders [warning icon][ref-incompatible-controls].
+
+A chart with a [period comparison][ref-period-comparison] switches its comparison too. If the comparison can't follow the switch, the chart switches and hides the comparison, and shows the same [warning icon][ref-incompatible-controls].
+
+## Which value a switcher opens on
+
+When several settings could set a switcher, the first one that applies wins:
+
+1. A value for the switcher in the [dashboard link](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+2. The preset the viewer is on in a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls) that drives the switcher, unless the preset [keeps it as-is](/docs/explore-analyze/dashboards/widgets/parent-controls#children).
+3. The viewer's [user attribute](#time-granularity-user-attribute-default).
+4. The switcher's default: its [default granularity](#default-granularity) or [default member](#field-switcher-default-option).
+
+Once the dashboard is open, viewers can pick another value in the switcher, unless its [visibility](/docs/explore-analyze/dashboards/widgets/controls#visibility) is **Hidden** or **Disabled**. Picking a parent control's preset changes the switcher at any visibility. A switcher keeps the viewer's pick for the rest of the session.
+
+A preset on **Reset to default** puts the switcher on the viewer's attribute value or, without one, its default. A time granularity switcher with neither is cleared, and a field switcher goes back to the replaced member. A preset on **Clear** empties a time granularity switcher, and the attribute doesn't fill it again, so each chart shows the granularity it was saved with.
+
+## Troubleshooting
+
+### Settings won't save after unchecking a granularity or removing an alternative {#settings-wont-save}
+
+**Save** stays unavailable while a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset sets the switcher to the granularity you unchecked or the member you removed, because a preset can't set a value the switcher doesn't offer. The settings name the preset and its parent control. Check the granularity again or add the member back, or change the value in that preset's **Set to** row. See [Presets a control can't apply](/docs/explore-analyze/dashboards/widgets/parent-controls#presets-a-control-cant-apply) for other fixes.
+
+{/* TODO: screenshot — the switcher's settings with Save unavailable and the message naming the preset and its parent control */}
+
+### A chart shows "Member not found" after a switch {#member-not-found}
+
+The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s preset that sets it, selected a member that the data model doesn't have, or that you don't have access to. The chart names that member and shows no data until you pick another option.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0477085f-1c6f-4995-bba6-a00396cce8ef/-/format/auto/-/quality/smart/member-not-found-light.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1aa681a0-e42c-414c-9b1d-95cf254d99b8/-/format/auto/-/quality/smart/member-not-found-dark.png" alt="Published dashboard in dev mode where a chart shows Member not found, with the branch and the missing measure, under the Focus parent control and the Measure field switcher" />
+</Frame>
+
+**On a branch other than the deploy branch,** in [development mode][ref-dev-mode] or on a [shared branch](/admin/deployment/environments#staging-environments), the error also names the branch. The fix depends on why the branch doesn't have the member:
+
+- **It was renamed or removed on the branch:** follow the steps below once that change is on the deploy branch.
+- **The deploy branch has it, and your branch is behind:** [update your branch](/docs/data-modeling/dev-mode#updating-the-branch), or switch to the deploy branch.
+- **The deploy branch doesn't have it either:** switch to the deploy branch and fix it there, as described below.
+
+**On the deploy branch,** the member was renamed or removed, or it was added on another branch that isn't published yet. If it's on another branch, [publish that branch](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). Otherwise, replace the member with its new name or another member.
+
+1. If charts are built on it, [replace it](/docs/data-modeling/content-validator#replacing-a-missing-field-or-view) in their reports with the Content Validator.
+2. In the switcher's settings, bring in the new member and save:
+   - If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**. Saving clears the switcher's value in every parent control's preset.
+   - If it's an alternative, add the new member to **Alternatives**, unless the switcher already offers it. The list no longer shows the missing one, but the switcher keeps it, so a preset, the default, a user attribute or a link can still select it.
+3. In each preset that set the missing member or lost its value in step 2, pick a member and save.
+4. If the dashboard opened on the missing member, pick the new one in the switcher in the dashboard builder, so that it becomes the [default](#field-switcher-default-option). If a [user attribute](#field-switcher-user-attribute-default) names the missing member, change its value to the new member's name.
+5. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
+6. Update the values saved outside the dashboard. They still select a missing alternative, and they no longer set the switcher if you changed the member it replaces:
+   - Share new [dashboard links](/docs/explore-analyze/dashboards/widgets/control-values-in-links).
+   - Replace each schedule that has a [control value][ref-schedule-control-values] for the switcher with an [automation](/docs/explore-analyze/dashboard-deliveries#replace-a-schedule-with-an-automation).
+   - Ask viewers to pick the new member in [their own parent controls](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls), which you don't see in the dashboard builder.
+
+**If only some viewers see the error,** an [access policy](/docs/data-modeling/data-access-policies) may hide the member from them. Give them access to it, or offer another member.
+
+## Limitations
+
+- A switcher whose [default granularity](#default-granularity) the data model [no longer defines](#granularities-no-longer-defined) still opens on it, and its charts show the data source's error instead of data. Uncheck that granularity in the switcher's settings and save, or pick another default granularity.
+
+[ref-advanced-queries]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields#promoting-to-a-workbook-field
+[ref-custom-granularities]: /docs/data-modeling/dimensions#custom-granularities
+[ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-granularities]: /docs/data-modeling/dimensions
+[ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
+[ref-period-comparison]: /docs/explore-analyze/workbooks/querying-data#period-over-period-comparison
+[ref-publishing]: /docs/explore-analyze/dashboards#publishing-and-versions
+[ref-print-version]: /docs/explore-analyze/dashboards/downloads#print-version
+[ref-schedule-control-values]: /docs/explore-analyze/dashboard-deliveries#control-values
+[ref-user-attributes]: /admin/users-and-permissions/user-attributes
+[ref-workbooks]: /docs/explore-analyze/workbooks

@@ -1,43 +1,48 @@
 openapi: 3.1.0
 info:
-  title: Cube Cloud Chat API
+  title: Cube Chat API
   version: 1.0.0
   description: |-
-    Real-time streaming conversations with Cube Cloud AI agents for analytics and
+    Real-time streaming conversations with Cube AI agents for analytics and
     data exploration. Copy the exact Chat API URL from your agent settings
-    (Admin → Agents → Chat API URL), or — to talk to a deployment's Auto agent —
-    from the deployment's Settings → API credentials → Chat API tab.
+    (Admin → Agents → Chat API URL), or — to talk to a deployment's Auto agent, or
+    its default agent when Auto is off — from the deployment's Settings → API
+    credentials → Chat API tab.
 
-    The deployment-scoped base URL accepts only Cube token authentication; an API
-    key carries no agent, so it cannot resolve the Auto agent.
+    Both URLs end in `/chat/stream-chat-state`; the base URLs below are the copied
+    URLs without that suffix. The deployment-scoped URL accepts only Cube token
+    authentication.
 servers:
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/agents/{agentId}
     description: >-
-      Agent-scoped base URL — talks to that specific agent. Copy the exact URL from your agent
-      settings (Admin → Agents → Chat API URL). Accepts an API key or a Cube token.
+      Agent-scoped base URL — talks to that specific agent. It is the agent's Chat API URL
+      (Admin → Agents → Chat API URL) without the trailing `/chat/stream-chat-state`. Accepts
+      an API key or a Cube token.
     variables:
       cloudRegion:
         default: gcp-us-central1
-        description: Cloud region identifier
+        description: The region of your account, e.g. `gcp-us-central1`
       accountName:
         default: your-account
-        description: Your Cube Cloud account/tenant name
+        description: Your Cube account name, e.g. `acme` for `https://acme.cubecloud.dev`
       agentId:
         default: '1'
-        description: AI agent identifier (Admin → Agents)
+        description: The agent's ID, in the agent's URL in Admin → Agents
   - url: https://ai.{cloudRegion}.cubecloud.dev/api/v1/public/{accountName}/deployments/{deploymentId}
     description: >-
-      Deployment-scoped base URL — talks to the deployment's Auto agent. Copy the exact URL from
-      Settings → API credentials → Chat API. Accepts only Cube token authentication, which is
+      Deployment-scoped base URL — talks to the deployment's Auto agent, or to its default agent
+      when an admin has turned Auto off. It is the Endpoint URL from
+      Settings → API credentials → Chat API without the trailing `/chat/stream-chat-state`.
+      Accepts only Cube token authentication, which is
       disabled by default (Settings → Configuration → Use Cube authentication for Chat and
       embedding APIs).
     variables:
       cloudRegion:
         default: gcp-us-central1
-        description: Cloud region identifier
+        description: The region of your account, e.g. `gcp-us-central1`
       accountName:
         default: your-account
-        description: Your Cube Cloud account/tenant name
+        description: Your Cube account name, e.g. `acme` for `https://acme.cubecloud.dev`
       deploymentId:
         default: '9'
         description: Deployment identifier (from the deployment URL, e.g. /d/9)
@@ -50,7 +55,7 @@ paths:
   /chat/stream-chat-state:
     post:
       description: >-
-        Real-time streaming conversation with Cube's AI agents for analytics and data exploration.
+        Sends a user's message to the agent and streams back its answer, tool calls and charts.
 
 
         The response is streamed as newline-delimited JSON (each line is a standalone JSON object
@@ -59,13 +64,15 @@ paths:
 
         chat message, a state update, a usage frame, or an error object. Assistant content arrives
 
-        incrementally — updates to a previously emitted message carry the same `id` with
+        incrementally: while a message streams, each frame carries the same `id` with `isDelta: true`
 
-        `isDelta: true`.
+        and the next chunk of `content` and `thinking`. The message's last frame has `isDelta: false`
+
+        and the whole message, so keep the latest frame for each `id`.
 
 
-        Provide `input` to send a new message. Omit `input` (with a `chatId`) to retrieve the
-        current
+        Provide `input` to send a new message. Omit `input` and `messageId` (with a `chatId`) to
+        retrieve the current
 
         thread state. If `chatId` is omitted a new thread is created and its id is returned on the
 
@@ -74,25 +81,39 @@ paths:
 
         Special sentinel messages:
 
-        - `__cutoff__` — initial marker emitted before new content; also carries the thread `chatId`
-        and `isStreaming` under `state`.
+        - `__cutoff__` — sent after the replay of the thread's messages and before the new turn;
+        carries the thread `chatId` and `isStreaming` under `state`.
 
-        - `__state__` — thread snapshot emitted near the end, carrying the full `{ messages: [...] }`
-        state.
+        - `__state__` — the run's internal state, emitted many times per turn. Clients can ignore it.
 
-        - `__aborted__` — terminal marker emitted when the run was stopped via the abort endpoint.
+        - `__queued__` — sent instead of a new turn when the thread's turn is still running: the
+        message is queued under `queuedMessage`, and the agent answers it when the running turn
+        ends, or after its next tool call.
 
-        - `__suspended__` — terminal marker emitted when a server restart suspended the run before
-        it finished; resend the same request to resume it.
+        - `__aborted__` — emitted when the run was stopped via the abort endpoint. The content
+        received so far is partial. The run stops in the background, so a late message, a
+        `__state__` frame and the `__usage__` frame can follow it.
+
+        - `__suspended__` — emitted when a server restart suspended the run before it finished.
+        The `__usage__` frame follows it. Resend the same request to resume the run.
+
+        - `__summary__` — sent only when the request sets `streamShortAnswer: true`: a one-line
+        answer of about 40 characters under `summary`, right before `__usage__`. None when the run
+        was stopped or failed, or when the agent asks the user a question back. Never stored: a
+        later read of the thread carries none.
+
+        - `__interrupted__` — recorded when the server running the turn failed. The turn's content
+        is partial and can't be resumed; send a new message to continue.
 
         - `__status__` — sent only when the request sets `streamRunStatus: true`: the setup phase of
         the turn under `status`. `waiting_for_deployment` until the Cube deployment answers,
         `initializing` while the agent sets up (rules, skills, certified queries, docs), then
         `running` once the agent starts. Never stored: a later read of the thread carries none.
 
-        - `__usage__` — always the last frame on the stream, whether the run completed, was aborted,
-        or errored (all counts are `0` and `models` is empty if the request was rejected before any
-        LLM call). Carries `type: "usage"` and `{ models, llmCalls, inputTokens, outputTokens,
+        - `__usage__` — the last frame of every stream, whether the run completed, was aborted, or
+        errored (all counts are `0` and `models` is empty when the response made no LLM call, such
+        as a read of the thread). An authentication or session error is a JSON-RPC error object
+        and the only line of the response, with no `__usage__`. Carries `type: "usage"` and `{ models, llmCalls, inputTokens, outputTokens,
         cacheWriteTokens, cacheReadTokens, totalTokens }` under `usage`. There is no cost field.
 
 
@@ -100,12 +121,21 @@ paths:
         non-200 status.
 
 
+        Authentication and session errors are a JSON-RPC error object with HTTP status `200`, the
+        only line of the response. They cover a missing or invalid credential, or a missing
+        `sessionSettings` with an API key; an unknown agent; a `chatId` that isn't a UUID or belongs
+        to another user; an agent whose **Enable Chat API** switch is off; a rejected `sessionSettings`
+        field; and AI turned off for the user: with an API key, `allowAi: false` in
+        `sessionSettings.settings`, or no `allowAi` while **Allow AI features in embeds** is off for the
+        account; with a Cube token, **Allow AI features in embeds** turned off.
+
+
         Suspensions: when the server serving a run shuts down (a deployment, a scale-down), the run
         is stopped at the next step boundary with its progress saved, and the stream emits
 
         `{ "id": "__suspended__", "type": "suspend", "code": "chat_suspended", "retryable": true,
-        "messageId": "<id>", "error": "<message>" }` before it closes. The content received so far
-        is partial. Resend the same request — the same `chatId`, `input` and `messageId` — and the
+        "messageId": "<id>", "error": "<message>" }`, then the `__usage__` frame, and closes. The
+        content received so far is partial. Resend the same request — the same `chatId`, `input` and `messageId` — and the
         run continues from where it stopped (if the original request had no `chatId`, add the one
         returned as `state.chatId` on its `__cutoff__` frame); the response replays the thread and
         then streams the rest of the turn. `input` may be omitted: `chatId` plus the suspended
@@ -115,22 +145,22 @@ paths:
         request returns the thread as it stands, with the partial turn, without rerunning it.
 
 
-        Finding the final answer: filter assistant messages where `graphPath[0] === "final"` and
-
-        `graphPath.length <= 2`; the last such message is the final answer.
+        Finding the final answer: take the messages after the last user message, keep the last
+        frame for each `id`, and pick the last assistant message with `content`, no `toolCall`,
+        `isStructuredResponse: false` and `isInProcess: false`. This works on a new turn and on a
+        read of the thread. It finds the answer to your message only when no queued message reaches
+        the turn: a queued message the agent takes arrives as a `role: "user"` message whose `id`
+        isn't your `messageId`, and the messages after it can answer either question, with nothing
+        in the stream to tell them apart. To get an answer for every message, send a thread one
+        message at a time, waiting for each response to end.
 
 
         Idempotency: provide a client-generated `messageId` in the format `<timestamp>-message` (a
-        13+ digit
-
-        Unix-millisecond timestamp). If a request with the same `messageId` arrives while a stream
-        for that
-
-        message is still active on the thread, the API resubscribes the new request to the existing
-        stream
-
-        instead of starting a new one. If that message was suspended by a server restart, the
-        request resumes it.
+        13+ digit Unix-millisecond timestamp). If a request with the same `messageId` arrives while
+        a stream for that message is still active on the thread, the API resubscribes the new
+        request to the existing stream instead of starting a new one. If that message was suspended
+        by a server restart, the request resumes it. If its turn has finished, the request streams
+        the thread without running the turn again.
       operationId: streamChatState
       requestBody:
         content:
@@ -138,20 +168,29 @@ paths:
             schema:
               $ref: '#/components/schemas/ChatRequest'
         description: >-
-          Chat request. Provide `input` to send a new message, or omit it together with a `chatId`
-          to retrieve the current thread state.
+          Chat request. Provide `input` to send a new message, or send a `chatId` without `input`
+          or `messageId` to retrieve the current thread state.
         required: false
       responses:
         '200':
           content:
             application/json:
               examples:
+                aborted:
+                  summary: Aborted run (__aborted__)
+                  value:
+                    code: chat_aborted
+                    error: Chat streaming was aborted before the agent finished responding
+                    id: __aborted__
+                    type: abort
                 assistantDelta:
                   summary: Assistant response start (delta)
                   value:
                     content: ''
                     graphPath:
                       - cube_data_analyst_agent
+                      - cube_analytics_agent
+                      - ChatAnthropic
                     id: cdfe1a84-08d7-40b9-8b1c-e7e3a698647e
                     isDelta: true
                     isInProcess: true
@@ -170,15 +209,40 @@ paths:
                     state:
                       chatId: a1b2c3d4-08d7-40b9-8b1c-e7e3a698647e
                       isStreaming: false
+                interrupted:
+                  summary: Interrupted run (__interrupted__)
+                  value:
+                    code: chat_run_interrupted
+                    error: The response stopped before it finished (chat_run_interrupted)
+                    id: __interrupted__
+                    role: assistant
+                    sort: 42
+                queued:
+                  summary: Queued message (__queued__)
+                  value:
+                    id: __queued__
+                    queuedMessage:
+                      content: Break it down by category
+                      createdAt: '2026-12-12T11:04:18.290Z'
+                      id: c1af6158-e06f-483b-902b-5e352b8c436f
+                    type: queued
                 threadState:
-                  summary: Thread state snapshot (__state__)
+                  summary: Run state (__state__)
                   value:
                     id: __state__
                     isDelta: false
                     role: assistant
                     sort: 10
                     state:
-                      messages: []
+                      cubeSqlApiQueries: []
+                jsonRpcError:
+                  summary: Authentication or session error (JSON-RPC)
+                  value:
+                    error:
+                      code: -32603
+                      message: sessionSettings are required when using Api-Key authentication
+                    id: null
+                    jsonrpc: '2.0'
                 runStatus:
                   summary: Setup phase (__status__)
                   value:
@@ -196,17 +260,24 @@ paths:
                     messageId: 1732512345678-message
                     retryable: true
                     type: suspend
+                shortAnswer:
+                  summary: Short answer (__summary__)
+                  value:
+                    id: __summary__
+                    summary: 3,346 orders have completed status in total
+                    type: summary
                 toolCall:
                   summary: Tool call (cubeMeta)
                   value:
                     graphPath:
                       - cube_data_analyst_agent
+                      - cube_analytics_agent
                       - tools
                     id: 4849adb2-b55d-4afe-946b-fc117bcadaf5
                     isInProcess: true
                     role: assistant
                     toolCall:
-                      input: '{"searchQuery":"revenue trends"}'
+                      input: '{"searchQueries":["revenue trends"]}'
                       name: cubeMeta
                 usage:
                   summary: Usage (__usage__, always the last frame)
@@ -235,10 +306,11 @@ paths:
                   code:
                     description: >-
                       Machine-readable reason the run ended early. Present only on the
-                      `__aborted__` and `__suspended__` frames.
+                      `__aborted__`, `__suspended__` and `__interrupted__` frames.
                     enum:
                       - chat_aborted
                       - chat_suspended
+                      - chat_run_interrupted
                     type: string
                   content:
                     description: >-
@@ -247,32 +319,70 @@ paths:
                     type: string
                   error:
                     description: >-
-                      Present on error lines (`{ "error": "<message>" }`), which carry no message
-                      fields, and on the `__aborted__` and `__suspended__` frames.
-                    type: string
+                      A string on mid-stream error lines (`{ "error": "<message>" }`), which carry
+                      no message fields, and on the `__aborted__`, `__suspended__` and
+                      `__interrupted__` frames. An object `{ code, message }` on a JSON-RPC error,
+                      the only line of a response refused for an authentication or session error.
+                    oneOf:
+                      - type: string
+                      - properties:
+                          code:
+                            description: >-
+                              `-32600` when Cube refuses the credential or what it carries, such
+                              as an API key used with the deployment-scoped URL, an API key that
+                              doesn't belong to an admin, an API key limited to specific endpoints
+                              used with `internalId`, a Cube token without the `chat` scope, or a
+                              `sessionSettings.securityContext` over 64 KB. `-32603` for the rest.
+                            type: integer
+                          message:
+                            type: string
+                        type: object
                   graphPath:
-                    description: Agent graph node path, e.g. `["cube_data_analyst_agent"]` or `["final"]`.
+                    description: >-
+                      The agent graph node that produced the message. Tool calls have `tools` as
+                      the last item. The last item of a model message names the model class, so
+                      don't use it to find the final answer.
                     items:
                       type: string
                     type: array
                   id:
                     description: >-
-                      Unique message identifier. Sentinel values: `__cutoff__` (initial marker,
-                      carries the chatId under `state`), `__state__` (thread state snapshot),
+                      Unique message identifier. Sentinel values: `__cutoff__` (sent after the
+                      replay of the thread's messages and before the new turn, carries the chatId
+                      under `state`), `__state__` (the run's internal state, which clients can ignore),
                       `__aborted__` (run stopped via the abort endpoint), `__suspended__` (run
-                      suspended by a server restart; resend to resume), `__status__` (the setup
-                      phase of the turn, under `status`), and `__usage__` (always the
-                      last frame, carries model/token counts under `usage`).
-                      Absent on error lines.
+                      suspended by a server restart; resend to resume), `__interrupted__` (run
+                      stopped by a server failure), `__queued__` (message queued while a turn
+                      runs, under `queuedMessage`), `__summary__` (one-line answer, under
+                      `summary`), `__status__` (the setup phase of the turn, under `status`), and
+                      `__usage__` (always the last frame, carries model/token counts under
+                      `usage`).
+                      Absent on mid-stream error lines, and `null` on a JSON-RPC error.
+                    type:
+                      - string
+                      - 'null'
+                  jsonrpc:
+                    description: Present only on a JSON-RPC error, always `2.0`.
                     type: string
                   isDelta:
                     description: >-
-                      Whether this is an incremental update to a previously sent message with the
-                      same id.
+                      `true` while the frame holds only the next chunk of `content` and `thinking`.
+                      The message's last frame has `isDelta: false` and the whole message, so keep
+                      the latest frame for each `id`.
                     type: boolean
                   isInProcess:
                     description: Whether the message is still being generated.
                     type: boolean
+                  isStructuredResponse:
+                    description: >-
+                      `true` on text produced inside a tool, such as a sub-agent's output. It
+                      isn't meant for the user.
+                    type: boolean
+                  queuedMessage:
+                    description: >-
+                      Present only on the `__queued__` frame: the queued message's `id`, `content`
+                      and `createdAt`.
+                    type: object
                   messageId:
                     description: >-
                       Present only on the `__suspended__` frame: the `messageId` of the suspended
@@ -284,20 +394,27 @@ paths:
                       request resumes the run.
                     type: boolean
                   role:
-                    description: Absent on error lines and on the `__status__` and `__usage__` frames.
+                    description: >-
+                      Absent on error lines and on the `__status__`, `__queued__`, `__summary__`,
+                      `__aborted__`, `__suspended__` and `__usage__` frames.
                     enum:
                       - user
                       - assistant
                     type: string
                   sort:
                     description: >-
-                      Message ordering sequence. Absent on the `__status__` and `__usage__` frames.
+                      Message ordering sequence. A message's last frame can carry a higher `sort`
+                      than its earlier frames, so order messages by the `sort` of their latest
+                      frame. Absent on the `__status__`, `__queued__`,
+                      `__summary__`, `__aborted__`, `__suspended__` and `__usage__` frames.
                     type: number
                   state:
                     description: >-
                       Streaming state. Carries `{ isStreaming, chatId }` (plus
-                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message
-                      and `{ messages: [...] }` on the `__state__` message.
+                      `suspended.messageId` when a suspended turn is pending) on the `__cutoff__` message:
+                      `isStreaming` is whether a turn is running on the thread, and `chatId` is the
+                      thread's ID, to send as `chatId` with the next message. Carries
+                      the run's internal state, which clients can ignore, on the `__state__` message.
                     type: object
                   status:
                     description: >-
@@ -308,8 +425,13 @@ paths:
                       - initializing
                       - running
                     type: string
+                  summary:
+                    description: >-
+                      Present only on the `__summary__` frame: a one-line answer of about 40
+                      characters.
+                    type: string
                   thinking:
-                    description: Agent's internal reasoning. Only present in development mode.
+                    description: The model's reasoning before it answers. Empty when the model doesn't reason.
                     type: string
                   toolCall:
                     description: Present when the message represents a tool invocation or its result.
@@ -328,13 +450,15 @@ paths:
                     type: object
                   type:
                     description: >-
-                      Present only on the `__status__` (`status`), `__aborted__` (`abort`),
-                      `__suspended__` (`suspend`) and `__usage__` (`usage`) frames. Absent on
-                      every other message.
+                      Present only on the `__status__` (`status`), `__queued__` (`queued`),
+                      `__summary__` (`summary`), `__aborted__` (`abort`), `__suspended__`
+                      (`suspend`) and `__usage__` (`usage`) frames. Absent on every other message.
                     enum:
                       - abort
+                      - queued
                       - suspend
                       - status
+                      - summary
                       - usage
                     type: string
                   usage:
@@ -371,7 +495,23 @@ paths:
             text/html; charset=utf-8: {}
           description: >-
             Newline-delimited stream of chat message / state / usage / error objects (served as
-            `Content-Type: application/json`). Each line is a JSON object of the schema below.
+            `Content-Type: application/json`). Each line is a JSON object of the schema below; an authentication or session error is a
+            single JSON-RPC error line.
+        '400':
+          description: >-
+            The request body is invalid, such as a `messageId` in the wrong format, or the thread
+            already holds 50 queued messages.
+        '403':
+          description: >-
+            AI features aren't enabled for the account's plan. The **Allow AI features in embeds**
+            setting doesn't cause it: a request it refuses gets a JSON-RPC error object with HTTP
+            status `200`.
+        '429':
+          description: The account has reached its AI usage limit.
+        '503':
+          description: >-
+            The server is shutting down. Retry the request after the number of seconds in the
+            `Retry-After` header.
       security:
         - apiKey: []
         - cubeToken: []
@@ -389,10 +529,10 @@ paths:
         `/abort`.
 
 
-        A successful cancellation is indicated solely by the `204 No Content` status — the
-        response has no body. Note that the aborted `stream-chat-state` request itself does not
-        fail with an HTTP error: the streaming response already returned `200 OK` when the stream
-        opened, so treat this endpoint's `204` as the confirmation that the stream was aborted.
+        The endpoint answers `204 No Content`, with no body, as soon as it has sent the abort, and
+        also when the turn has already finished or was already aborted. The aborted
+        `stream-chat-state` request doesn't fail with an HTTP error, because it already returned
+        `200 OK`: its stream sends an `__aborted__` frame instead.
       operationId: abortChat
       requestBody:
         content:
@@ -403,11 +543,11 @@ paths:
         required: true
       responses:
         '204':
-          description: Chat streaming was aborted successfully. The response has no body.
-        '403':
-          description: The authenticated user does not own the specified chat thread.
-        '404':
-          description: The specified `chatId` does not exist.
+          description: >-
+            The abort was sent, or the turn had already finished or been aborted. The response
+            has no body.
+        '400':
+          description: The request body has no `chatId`.
       security:
         - apiKey: []
         - cubeToken: []
@@ -437,18 +577,21 @@ components:
       properties:
         chatId:
           description: >-
-            Chat thread ID to abort. Must match the `chatId` of an active or recently completed
-            chat session.
+            The thread to stop: the `chatId` carried on the `__cutoff__` message of the turn's
+            `stream-chat-state` response.
           type: string
         sessionSettings:
           $ref: '#/components/schemas/SessionSettingsDto'
+          description: >-
+            The same user as in the `stream-chat-state` request. Required with API key
+            authentication.
       required:
         - chatId
       type: object
     ChatRequest:
       properties:
         activeBranchName:
-          description: Development branch name to run queries against. Uses the main branch if omitted.
+          description: Branch of the deployment to run the agent's queries against. Uses production if omitted.
           type: string
         chatId:
           description: >-
@@ -456,16 +599,19 @@ components:
             previously returned `chatId` carried on the `__cutoff__` message.
           type: string
         images:
+          description: Images to send with the message.
           items:
             $ref: '#/components/schemas/ImageAttachmentDto'
           type: array
         input:
           description: >-
-            User's message/question. If omitted, returns the current thread state for the provided
-            `chatId`.
+            User's message/question. If omitted together with `messageId`, returns the current thread
+            state for the provided `chatId`.
           type: string
         isDefaultBranch:
-          description: Whether `activeBranchName` is the default branch. Defaults to `true` when not set.
+          description: >-
+            Whether `activeBranchName` is the production branch. Defaults to `false` when
+            `activeBranchName` is set, and to `true` when it isn't.
           type: boolean
         messageId:
           description: >-
@@ -475,6 +621,15 @@ components:
           type: string
         sessionSettings:
           $ref: '#/components/schemas/SessionSettingsDto'
+          description: >-
+            The user the request acts for. Required with API key authentication. With a Cube token,
+            the user comes from the token, and only `securityContext`, `timezone` and
+            `settings.timezone` are used.
+        streamShortAnswer:
+          description: >-
+            End a finished turn with a one-line answer of about 40 characters in a `__summary__`
+            object, right before `__usage__`. Defaults to `false`.
+          type: boolean
         streamRunStatus:
           description: >-
             Stream the setup phase of the turn as `__status__` objects (`waiting_for_deployment`,
@@ -485,10 +640,13 @@ components:
     ImageAttachmentDto:
       properties:
         data:
+          description: The base64-encoded image, without a `data:` prefix.
           type: string
         mimeType:
+          description: The image's MIME type, e.g. `image/png`.
           type: string
         name:
+          description: The image's file name.
           type: string
       required:
         - mimeType
@@ -511,16 +669,12 @@ components:
           type: array
         internalId:
           description: >-
-            Username of an internal Cube Cloud user, matched lowercased and trimmed; the user must
+            Username of an internal Cube user, matched lowercased and trimmed; the user must
             already exist and must not be external. An email is a common username form but is not
-            required. Either `externalId` or `internalId` is required.
+            required. Either `externalId` or `internalId` is required. With an API key, the key
+            must have **All endpoints**; a key limited to specific endpoints is refused with
+            `-32600`.
           type: string
-        publicDashboardId:
-          type: string
-        roles:
-          items:
-            type: string
-          type: array
         securityContext:
           description: >-
             Custom security context object for Cube queries. Not allowed together with `internalId`.
@@ -537,4 +691,26 @@ components:
             `internalId`.
           items: {}
           type: array
+        timezone:
+          description: >-
+            The user's IANA time zone, e.g. `America/New_York`. The agent's queries run in it. Cube
+            never infers it from `securityContext` or `userAttributes`. Without it, or with a value
+            Cube can't use, `settings.timezone` applies. Without either, queries run in the
+            account-wide time zone while user time zones are on, otherwise in the deployment's
+            default time zone. Read with either authentication method.
+          type: string
+        settings:
+          description: >-
+            The [session settings](/embedding/iframe/feature-visibility#session-settings) that
+            Generate Session takes. The Chat API acts on two of them. `allowAi: false` refuses the
+            request with a JSON-RPC error object and HTTP status `200`, and without `allowAi` the account's
+            **Allow AI features in embeds** setting decides. `timezone` applies when
+            `sessionSettings.timezone` has no usable value. With Cube token authentication, only
+            `timezone` is used, and **Allow AI features in embeds** still applies.
+          properties:
+            allowAi:
+              type: boolean
+            timezone:
+              type: string
+          type: object
       type: object

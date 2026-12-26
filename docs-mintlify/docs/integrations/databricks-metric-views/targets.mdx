@@ -1,0 +1,181 @@
+---
+title: Staging and production
+description: Publish a data source's Cube views to several Databricks destinations, such as staging and production, and promote a build you tested in staging to production.
+---
+
+<Warning>
+
+Databricks Metric View publication is currently in preview, and the user experience and supported
+model features may still change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate this feature for your account.
+
+</Warning>
+
+With publication targets, you can test new Metric Views in a staging catalog or schema, then
+publish the same build to production. A data source can have several publication targets, such as
+`staging` and `production`. Each has its own settings (destination, scope, name prefix, what
+happens when a view leaves the scope, [Publish after each deployment](/docs/integrations/databricks-metric-views/automate#publish-after-each-deployment),
+and its own [Databricks connection](/docs/integrations/databricks-metric-views/connections) and
+catalog map, if any), its own run history, and its own Metric Views. Everything the other pages
+say about a data source's settings and runs holds for each publication target.
+
+Give each publication target its own catalog or schema. A Metric View belongs to one publication
+target, so another that publishes to the same name is blocked with `ownership-conflict`.
+
+{/* TODO: video — publication targets: add staging and production, promote a staging run (GTM-324) */}
+
+## Add a publication target
+
+In the **Databricks Metric View sync** card, pick a publication target under **Publication
+target**: the settings, **Preview**, **Test access** and run history below it are that target's
+own. The card always lists `default`, which exists once its settings are saved. To add another,
+select **Add target**, enter its name, then set up and save its settings as in
+[Publish a view](/docs/integrations/databricks-metric-views#publish-a-view). A name starts with a
+letter and has up to 63 letters, digits, `_` and `-`; Cube lower-cases it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-light.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/publication-target-picker-dark.png" alt="Databricks Metric View sync card with the Publication target picker open, listing default, production and staging, next to the Add target and Delete target buttons" />
+</Frame>
+
+<Tabs>
+  <Tab title="CLI">
+    `cube dbx-mv targets` lists the publication targets, and `cube dbx-mv target set` creates a
+    target or updates an existing one. Check the name with `targets` before you run `target set`:
+    a misspelled name creates a new target.
+
+    ```bash
+    cube dbx-mv targets DEPLOYMENT_ID default
+    cube dbx-mv target set DEPLOYMENT_ID default --target staging \
+      --enabled --catalog main --schema metrics_staging --selection-mode all
+    cube dbx-mv target set DEPLOYMENT_ID default --target production \
+      --enabled --catalog main --schema metrics --selection-mode all
+    ```
+
+    Pass `--target` to every other `dbx-mv` command that works on one target. Without it, a
+    command uses `default`. See [Databricks Metric View commands](/reference/cli/databricks-metric-views).
+  </Tab>
+  <Tab title="API">
+    Add `?target=<name>` when you
+    [read settings](/api-reference/databricks-metric-view-integration/get-databricks-metric-view-publication-settings),
+    [save settings](/api-reference/databricks-metric-view-integration/create-or-update-databricks-metric-view-publication-settings),
+    [start a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run),
+    or [list runs](/api-reference/databricks-metric-view-integration/list-databricks-metric-view-publication-runs),
+    and pass `target` in the body when you
+    [start a preview](/api-reference/databricks-metric-view-publication/start-a-databricks-metric-view-publication-preview).
+    Without it, a request uses `default`. Reading or cancelling a run by its `runId` needs no
+    `target`.
+
+    Only a save with `expectedConfigurationVersion: 0` creates a publication target, `default`
+    included; with a misspelled name, such a save creates a new target. Every other request with a name
+    that doesn't exist returns `404`. To find such a target, list every target of a data source with
+    `GET /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}/targets`.
+    It returns the saved targets sorted by name, or `404` if there are none, each with its
+    `targetName`, `enabled`, `syncOnDeploy`, `targetCatalog`, `targetSchema`, `accessPolicyMode`,
+    `configurationVersion`, and `lastRun`: its newest run's `runId` and `status`, or `null`.
+  </Tab>
+</Tabs>
+
+## Promote a tested build to production
+
+Promotion publishes to production exactly the build a staging run published, with production's own
+settings, so that what you tested is what goes live.
+
+1. Add `staging` and `production`, each with its own catalog or schema and **Publish to
+   Databricks** on, and run **Test access** for each. Leave **Publish after each deployment** off
+   for production, so that no deployment publishes there untested. Give production the same views
+   as staging, or fewer: a promotion requires every view in production's scope to have published
+   in the staging run.
+2. Publish to staging: turn on **Publish after each deployment** for it, or start its runs
+   yourself.
+3. Once a staging run is **Completed**, run your own checks against the staging Metric Views, such
+   as those in [Verify results](/docs/integrations/databricks-metric-views#verify-results). Cube
+   doesn't know whether they passed.
+4. In staging's run history, select **Promote run to…** on that run, choose `production`, and
+   confirm. The card switches to production, where the promoted run shows **Promoted from run**.
+   The menu lists only the other publication targets with **Publish to Databricks** on.
+
+   <Frame>
+     <img className="block dark:hidden" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-light.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
+     <img className="hidden dark:block" src="https://static.cube.dev/docs/integrations/databricks-metric-views/promote-run-dark.png" alt="Run history of the staging publication target with a completed run expanded and its Promote run to… menu open, listing production" />
+   </Frame>
+
+From CI, publish to staging, check it, and promote the run in one job. Leave **Publish after each
+deployment** off for staging then, so that each build starts one staging run:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    set -euo pipefail
+    cube dbx-mv sync DEPLOYMENT_ID default --target staging --wait --json > staging.json
+    # Check the staging Metric Views here.
+    cube dbx-mv sync DEPLOYMENT_ID default --target production \
+      --promote-from "$(jq -r .runId staging.json)" --wait
+    ```
+  </Tab>
+  <Tab title="API">
+    [Start a run](/api-reference/databricks-metric-view-integration/start-a-databricks-metric-view-publication-run)
+    of production, with `?target=production`, production's `configurationVersion`, and
+    `promoteFromRunId` set to the staging run's `runId`:
+
+    ```json
+    {
+      "configurationVersion": 7,
+      "promoteFromRunId": "STAGING_RUN_ID",
+      "idempotencyKey": "3f6c1e2a-8b4d-4c1e-9a7f-2d5b6c8e9f01"
+    }
+    ```
+
+    An `idempotencyKey` unique to this promotion keeps a retried request from starting a second
+    run. The request returns once the run starts: follow it as in
+    [Publish from CI](/docs/integrations/databricks-metric-views/automate#trigger-publication-from-ci).
+  </Tab>
+</Tabs>
+
+Cube refuses to start a promotion when:
+
+- the source run is one of production's own (`400`) or of another data source (`404`);
+- the source run didn't end **Completed**, or a view in production's scope didn't publish in it as
+  **Created**, **Updated** or **Unchanged** with no member withheld (`409`);
+- a newer build has succeeded since (`409`): publish it to staging and test it;
+- Cube would convert other model files, or with another converter version, than the source run
+  did (`409`), as after a Cube update, or with Jinja that renders differently: publish to staging
+  again.
+
+A promotion can also get a temporary `409`, such as while a production run is active; a staging
+run doesn't block it. The message tells a temporary `409` from a refusal, so read it before you
+retry. A run's `promotedFromRunId` names the run it was promoted from, `sourceSha256` hashes the
+model files it converted, and `runtime` names the converter version it used.
+
+## Retire a publication target
+
+Turning a publication target off, by turning off **Publish to Databricks** and saving, drops
+nothing. It keeps its Metric Views, so another target that publishes to the same names is blocked
+with `ownership-conflict` until it
+[takes them over](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view).
+
+To delete a target, turn it off and save, then select **Delete target**. You can't delete
+`default`. Cube also refuses while the target has an active run, or one that ended **Cancelled** or
+**Failed** in the last 10 minutes: wait and try again.
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube dbx-mv target set DEPLOYMENT_ID default --target staging --enabled=false
+    cube dbx-mv target delete DEPLOYMENT_ID default --target staging
+    ```
+  </Tab>
+  <Tab title="API">
+    Save the settings with `enabled: false`, then send
+    `DELETE /api/v1/deployments/{deploymentId}/databricks-metric-view-integrations/{dataSourceName}?target=<name>&expectedConfigurationVersion=<n>`.
+    It returns `400` for `default`, `404` for an unknown name, and `409` while the target is
+    enabled, has an active run or one that ended `CANCELLED` or `FAILED` in the last 10 minutes,
+    or when the version is stale.
+  </Tab>
+</Tabs>
+
+The deleted target's Metric Views stay in Databricks, managed by no publication target. The card,
+`cube dbx-mv target delete`, and the API response's `retainedMetricViews` list them. Drop them, or
+[take them over](/docs/integrations/databricks-metric-views/manage#take-over-an-existing-metric-view)
+from the target that publishes there next. The deleted target's runs stay readable by `runId`, but
+can't be promoted from, and its name can be used for a new publication target.

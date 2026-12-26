@@ -17,7 +17,7 @@ impl FilterOperationSql for RegularRollingWindowOp {
                 FilterSqlContext::keep_bounded(to, &self.leading),
             ),
             None => {
-                let (from, to) = ctx.date_range_from_time_series()?;
+                let (from, to) = ctx.date_range_from_time_series(&self.time_series)?;
                 (
                     ctx.extend_date_range_bound(from, &self.trailing, true)?,
                     ctx.extend_date_range_bound(to, &self.leading, false)?,

@@ -80,6 +80,12 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
 
   protected readonly pool: Pool<PgClient>;
 
+  protected readonly poolName: string;
+
+  protected readonly poolConfig: PgClientConfig;
+
+  protected readonly acquireTimeoutMillis: number;
+
   protected readonly config: Partial<Config>;
 
   public constructor(
@@ -131,6 +137,9 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     };
 
     const poolName = createPoolName('postgres', dataSource, preAggregations);
+    this.poolConfig = poolConfig;
+    this.poolName = poolName;
+    this.acquireTimeoutMillis = config.acquireTimeoutMillis || 20000;
     this.pool = new Pool<PgClient>(poolName, {
       create: async () => this.createConnection(poolConfig, poolName),
       validate: async (client) => {
@@ -156,7 +165,7 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
       evictionRunIntervalMillis: config.evictionRunIntervalMillis || 10000,
       softIdleTimeoutMillis: config.softIdleTimeoutMillis || 30000,
       idleTimeoutMillis: config.idleTimeoutMillis || 30000,
-      acquireTimeoutMillis: config.acquireTimeoutMillis || 20000,
+      acquireTimeoutMillis: this.acquireTimeoutMillis,
       testOnBorrow: true,
     });
 

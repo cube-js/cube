@@ -5,7 +5,7 @@ use arrow::ipc::reader::StreamReader;
 use bytes::Bytes;
 use cubeshared::codegen::{
     root_as_http_message, HttpCommand, HttpMessage, HttpMessageArgs, HttpQuery, HttpQueryArgs,
-    HttpQueryResultData, QueryResultFormat,
+    HttpQueryResultData, QueryResultFormat, SqlDialect,
 };
 use flatbuffers::FlatBufferBuilder;
 
@@ -25,6 +25,7 @@ pub fn encode_query(message_id: u32, connection_id: &str, sql: &str) -> Bytes {
             inline_tables: None,
             parameters: None,
             response_format: QueryResultFormat::Arrow,
+            dialect: SqlDialect::Legacy,
         },
     );
 

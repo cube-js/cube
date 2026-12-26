@@ -10,6 +10,7 @@ use crate::test_fixtures::cube_bridge::{
 };
 use cubenativeutils::CubeError;
 use std::any::Any;
+use std::collections::HashMap;
 use std::rc::Rc;
 use typed_builder::TypedBuilder;
 
@@ -50,6 +51,10 @@ pub struct MockDimensionDefinition {
     resolved_mask_sql: Option<String>,
     #[builder(default)]
     included: Option<bool>,
+    #[builder(default)]
+    shared: Option<bool>,
+    #[builder(default)]
+    dimension_remap: Option<HashMap<String, String>>,
 }
 
 impl_static_data!(
@@ -64,7 +69,9 @@ impl_static_data!(
     values,
     primary_key,
     field_type,
-    included
+    included,
+    shared,
+    dimension_remap
 );
 
 impl MockDimensionDefinition {

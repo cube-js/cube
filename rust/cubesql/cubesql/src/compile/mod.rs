@@ -8245,6 +8245,52 @@ ORDER BY "source"."str0" ASC
         }
     }
 
+    /// A relative range ending "now", next to a relative range on another member.
+    #[tokio::test]
+    async fn test_relative_range_up_to_current_timestamp() {
+        init_testing_logger();
+
+        for low in [
+            "CURRENT_DATE",
+            "DATE_TRUNC('month', CURRENT_DATE)",
+            "CURRENT_DATE - INTERVAL '59 days'",
+        ] {
+            let request = convert_select_to_query_plan(
+                format!(
+                    "SELECT customer_gender, last_mod, MEASURE(count) \
+                     FROM KibanaSampleDataEcommerce \
+                     WHERE last_mod >= CURRENT_DATE \
+                       AND last_mod < DATE_TRUNC('month', CURRENT_DATE + INTERVAL '1 month') \
+                       AND order_date BETWEEN {low} AND CURRENT_TIMESTAMP \
+                     GROUP BY 1, 2 ORDER BY 1 LIMIT 100"
+                ),
+                DatabaseProtocol::PostgreSQL,
+            )
+            .await
+            .as_logical_plan()
+            .find_cube_scan()
+            .request;
+
+            let time_dimensions = request.time_dimensions.unwrap_or_default();
+            for member in ["order_date", "last_mod"] {
+                let dimension = format!("KibanaSampleDataEcommerce.{member}");
+                let range = time_dimensions
+                    .iter()
+                    .find(|td| td.dimension == dimension)
+                    .and_then(|td| td.date_range.as_ref())
+                    .and_then(|range| range.as_array());
+                assert_eq!(
+                    range.map(|range| range.len()),
+                    Some(2),
+                    "{} for {}: {:?}",
+                    member,
+                    low,
+                    time_dimensions
+                );
+            }
+        }
+    }
+
     /// A `current_timestamp` stand-in cast to a date is not folded as a
     /// comparison operand or an IN item either. The comparison becomes a
     /// filter; the IN item has none to become and is refused, not a panic.
@@ -13729,7 +13775,27 @@ ORDER BY "source"."str0" ASC
                         "expr": {
                             "type": "SqlFunction",
                             "cubeParams": ["KibanaSampleDataEcommerce"],
-                            "sql": format!("(((${{KibanaSampleDataEcommerce.order_date}} >= timestamptz '{}T00:00:00.000Z') AND (${{KibanaSampleDataEcommerce.order_date}} < timestamptz '{}T00:00:00.000Z')) AND (((${{KibanaSampleDataEcommerce.notes}} = $0$) OR (${{KibanaSampleDataEcommerce.notes}} = $1$)) OR (${{KibanaSampleDataEcommerce.notes}} = $2$)))", thirty_days_ago.format(format_str), today.format(format_str)),
+                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} >= timestamptz '{}T00:00:00.000Z')", thirty_days_ago.format(format_str)),
+                        },
+                        "groupingSet": null,
+                    }).to_string(),
+                    json!({
+                        "cubeName": "KibanaSampleDataEcommerce",
+                        "alias": "kibanasampledata_1",
+                        "expr": {
+                            "type": "SqlFunction",
+                            "cubeParams": ["KibanaSampleDataEcommerce"],
+                            "sql": format!("(${{KibanaSampleDataEcommerce.order_date}} < timestamptz '{}T00:00:00.000Z')", today.format(format_str)),
+                        },
+                        "groupingSet": null,
+                    }).to_string(),
+                    json!({
+                        "cubeName": "KibanaSampleDataEcommerce",
+                        "alias": "kibanasampledata_2",
+                        "expr": {
+                            "type": "SqlFunction",
+                            "cubeParams": ["KibanaSampleDataEcommerce"],
+                            "sql": "(((${KibanaSampleDataEcommerce.notes} = $0$) OR (${KibanaSampleDataEcommerce.notes} = $1$)) OR (${KibanaSampleDataEcommerce.notes} = $2$))",
                         },
                         "groupingSet": null,
                     }).to_string(),
@@ -14567,9 +14633,14 @@ ORDER BY "source"."str0" ASC
         // check if contains `CAST(EXTRACT(year FROM ..) || .. || .. || ..)`
         let re = Regex::new(r"CAST.+EXTRACT.+year FROM(.+ \|\|){3}").unwrap();
         assert!(re.is_match(&sql));
-        // check if contains `LOWER(..) = .. AND LOWER(..) = ..`
-        let re = Regex::new(r"LOWER ?\(.+\) = .+ AND .+LOWER ?\(.+\) = .+").unwrap();
-        assert!(re.is_match(&sql));
+        // check if contains `LOWER(..) = ..` for both filtered columns
+        for column in ["customer_gender", "notes"] {
+            let re = Regex::new(&format!(
+                r"LOWER ?\(\$\{{KibanaSampleDataEcommerce\.{column}\}}\) = "
+            ))
+            .unwrap();
+            assert!(re.is_match(&sql));
+        }
     }
 
     #[tokio::test]
@@ -15874,7 +15945,7 @@ ORDER BY "source"."str0" ASC
             "
             .to_string(),
             DatabaseProtocol::PostgreSQL,
-            int_division_templates,
+            int_division_templates.clone(),
         )
         .await;
 
@@ -15885,6 +15956,218 @@ ORDER BY "source"."str0" ASC
             "{}",
             "float division must not use expressions/int_division template, got: {sql}"
         );
+
+        // Filtered measures, scalar subqueries and join conditions
+        for query in [
+            "SELECT customer_gender, SUM(CASE WHEN CAST(taxful_total_price AS INT) / 2 = 1 THEN sumPrice END) FROM KibanaSampleDataEcommerce GROUP BY 1",
+            "SELECT MEASURE(count) FROM KibanaSampleDataEcommerce WHERE taxful_total_price > (SELECT COUNT(*) FROM KibanaSampleDataEcommerce) / 2",
+            "SELECT k.customer_gender, COUNT(*) FROM KibanaSampleDataEcommerce k JOIN (SELECT customer_gender, COUNT(*) AS cnt FROM KibanaSampleDataEcommerce GROUP BY 1) f ON k.taxful_total_price = f.cnt / 2 GROUP BY 1",
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                int_division_templates.clone(),
+            )
+            .await;
+            let wrapped_sql = query_plan.as_logical_plan().find_cube_scan_wrapped_sql();
+            let rendered = format!("{} {:?}", wrapped_sql.wrapped_sql.sql, wrapped_sql.request);
+            assert!(
+                rendered.contains("CAST(TRUNC("),
+                "{} must use expressions/int_division: {}",
+                query,
+                rendered
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_timestamp_interval_template() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        let timestamp_interval_templates = vec![(
+            "expressions/timestamp_interval".to_string(),
+            "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+        )];
+
+        // BigQuery rejects `TIMESTAMP ± INTERVAL` with a month part, so timestamp ± interval
+        // arithmetic goes through the dialect's template, whatever the interval expression
+        let query_plan = convert_select_to_query_plan_customized(
+            "
+            SELECT
+                DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months,
+                DATE_TRUNC('month', order_date) - INTERVAL '1 year' AS minus_year,
+                INTERVAL '3 months' + DATE_TRUNC('month', order_date) AS interval_first,
+                DATE_TRUNC('month', order_date) + CAST(taxful_total_price AS INT) * INTERVAL '1 year' AS scaled,
+                COUNT(*) AS cnt
+            FROM KibanaSampleDataEcommerce
+            WHERE LOWER(customer_gender) = 'test'
+              AND order_date > DATE_TRUNC('month', order_date) + INTERVAL '2 months'
+            GROUP BY 1, 2, 3, 4
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+            timestamp_interval_templates.clone(),
+        )
+        .await;
+
+        let logical_plan = query_plan.as_logical_plan();
+        let sql = logical_plan.find_cube_scan_wrapped_sql().wrapped_sql.sql;
+        for expected in [
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '6 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} - INTERVAL '12 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '3 MONTH')",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + (CAST(",
+            "TS_INTERVAL(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '2 MONTH')",
+        ] {
+            assert!(sql.contains(expected), "missing {:?} in: {}", expected, sql);
+        }
+        assert_eq!(
+            sql.matches("TS_INTERVAL(").count(),
+            5,
+            "every timestamp ± interval must use expressions/timestamp_interval: {}",
+            sql
+        );
+
+        // Projection, window and ORDER BY use the template; chains that start from a date do not
+        for (query, expected_count) in [
+            (
+                "
+                SELECT
+                    customer_gender,
+                    MAX(order_date) + INTERVAL '1 month' AS next_month,
+                    LAG(COUNT(*)) OVER (ORDER BY MAX(order_date) - INTERVAL '2 months') AS prev
+                FROM KibanaSampleDataEcommerce
+                WHERE LOWER(customer_gender) = 'test'
+                GROUP BY 1
+                ORDER BY MAX(order_date) + INTERVAL '3 months'
+                ",
+                3,
+            ),
+            (
+                "
+                SELECT customer_gender, COUNT(*)
+                FROM KibanaSampleDataEcommerce
+                WHERE order_date::date BETWEEN CURRENT_DATE - INTERVAL '30 days' - INTERVAL '1 year'
+                    AND INTERVAL '1 year' + (CURRENT_DATE - INTERVAL '30 days')
+                GROUP BY 1
+                ",
+                0,
+            ),
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                timestamp_interval_templates.clone(),
+            )
+            .await;
+            let sql = query_plan
+                .as_logical_plan()
+                .find_cube_scan_wrapped_sql()
+                .wrapped_sql
+                .sql;
+            assert!(sql.contains("INTERVAL '"), "no interval in: {}", sql);
+            assert_eq!(
+                sql.matches("TS_INTERVAL(").count(),
+                expected_count,
+                "unexpected expressions/timestamp_interval usage: {}",
+                sql
+            );
+        }
+
+        // Without the template the arithmetic stays a plain binary expression
+        let query_plan = convert_select_to_query_plan(
+            "
+            SELECT DATE_TRUNC('month', order_date) + INTERVAL '6 months' AS plus_months, COUNT(*)
+            FROM KibanaSampleDataEcommerce
+            WHERE LOWER(customer_gender) = 'test'
+            GROUP BY 1
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+        )
+        .await;
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        assert!(
+            sql.contains("(${KibanaSampleDataEcommerce.order_date.month} + INTERVAL '6 MONTH')"),
+            "without expressions/timestamp_interval the binary template must be used: {}",
+            sql
+        );
+    }
+
+    #[tokio::test]
+    async fn test_timestamp_interval_template_in_join_conditions() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        let query_plan = convert_select_to_query_plan_customized(
+            "
+            SELECT k.customer_gender, COUNT(*) AS cnt
+            FROM KibanaSampleDataEcommerce k
+            JOIN (
+                SELECT customer_gender, MIN(order_date) AS first_date
+                FROM KibanaSampleDataEcommerce
+                GROUP BY 1
+            ) f ON DATE_TRUNC('month', k.order_date) = f.first_date + INTERVAL '6 months'
+            GROUP BY 1
+            "
+            .to_string(),
+            DatabaseProtocol::PostgreSQL,
+            vec![(
+                "expressions/timestamp_interval".to_string(),
+                "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+            )],
+        )
+        .await;
+        let sql = query_plan
+            .as_logical_plan()
+            .find_cube_scan_wrapped_sql()
+            .wrapped_sql
+            .sql;
+        assert!(
+            sql.contains("= TS_INTERVAL("),
+            "join condition must use expressions/timestamp_interval: {}",
+            sql
+        );
+    }
+
+    #[tokio::test]
+    async fn test_timestamp_interval_template_in_patch_measures_and_subqueries() {
+        if !Rewriter::sql_push_down_enabled() {
+            return;
+        }
+        init_testing_logger();
+
+        for query in [
+            "SELECT customer_gender, SUM(CASE WHEN order_date >= DATE_TRUNC('year', CURRENT_DATE) - INTERVAL '1 year' THEN sumPrice END) FROM KibanaSampleDataEcommerce GROUP BY 1",
+            "SELECT MEASURE(count) FROM KibanaSampleDataEcommerce WHERE order_date >= (SELECT MAX(order_date) FROM KibanaSampleDataEcommerce) - INTERVAL '1 month'",
+        ] {
+            let query_plan = convert_select_to_query_plan_customized(
+                query.to_string(),
+                DatabaseProtocol::PostgreSQL,
+                vec![(
+                    "expressions/timestamp_interval".to_string(),
+                    "TS_INTERVAL({{ timestamp }} {{ op }} {{ interval }})".to_string(),
+                )],
+            )
+            .await;
+            let wrapped_sql = query_plan.as_logical_plan().find_cube_scan_wrapped_sql();
+            let rendered = format!("{} {:?}", wrapped_sql.wrapped_sql.sql, wrapped_sql.request);
+            assert!(
+                rendered.contains("TS_INTERVAL("),
+                "{} must use expressions/timestamp_interval: {}",
+                query,
+                rendered
+            );
+        }
     }
 
     #[tokio::test]
@@ -17774,6 +18057,26 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
     }
 
     #[tokio::test]
+    async fn test_array_agg_distinct() -> Result<(), CubeError> {
+        insta::assert_snapshot!(
+            "array_agg_distinct",
+            execute_query(
+                r#"
+                SELECT k, ARRAY_AGG(DISTINCT v) AS v
+                FROM (VALUES ('a', 1.5), ('a', 1.5), ('b', 2.0)) AS t(k, v)
+                GROUP BY k
+                ORDER BY k
+                "#
+                .to_string(),
+                DatabaseProtocol::PostgreSQL
+            )
+            .await?
+        );
+
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn test_format_function() -> Result<(), CubeError> {
         // Test: Basic usage with a single string
         let result = execute_query(
@@ -18289,11 +18592,8 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         .await
         .as_logical_plan();
 
-        let request = logical_plan.find_cube_scan_wrapped_sql().request;
-        assert_eq!(
-            member_expression_sql(&request.dimensions),
-            ["${Logs.id}", "${Logs.id}"]
-        );
+        let request = logical_plan.find_cube_scan().request;
+        assert_eq!(request.dimensions, Some(vec!["Logs.id".to_string()]));
         assert_eq!(
             request.join_hints,
             Some(vec![
@@ -18306,10 +18606,49 @@ LIMIT {{ limit }}{% endif %}"#.to_string(),
         assert_eq!(
             request.order,
             Some(vec![
-                vec!["id".to_string(), "asc".to_string()],
-                vec!["id".to_string(), "asc".to_string()],
+                vec!["Logs.id".to_string(), "asc".to_string()],
+                vec!["Logs.id".to_string(), "asc".to_string()],
             ])
         );
+    }
+
+    #[tokio::test]
+    async fn test_self_join_aliases() {
+        init_testing_logger();
+
+        // Both aliases are the one Logs join of the data model, but each column must keep
+        // its own alias instead of being read as the first one
+        for (select, group_by, fields) in [
+            ("q2.id, q3.id", "", vec!["q2.id", "q3.id"]),
+            ("q2.id, q3.id", "GROUP BY 1, 2", vec!["q2.id", "q3.id"]),
+            ("q3.id", "GROUP BY 1", vec!["q3.id"]),
+        ] {
+            let logical_plan = convert_select_to_query_plan(
+                format!(
+                    "SELECT {select}
+                    FROM KibanaSampleDataEcommerce q1
+                    LEFT JOIN Logs q2 ON q1.__cubeJoinField = q2.__cubeJoinField
+                    LEFT JOIN Logs q3 ON q1.__cubeJoinField = q3.__cubeJoinField
+                    {group_by}"
+                ),
+                DatabaseProtocol::PostgreSQL,
+            )
+            .await
+            .as_logical_plan();
+
+            assert_eq!(
+                logical_plan
+                    .schema()
+                    .fields()
+                    .iter()
+                    .map(|f| f.qualified_name())
+                    .collect::<Vec<_>>(),
+                fields,
+                "{select} {group_by}"
+            );
+            let request = logical_plan.find_cube_scan().request;
+            assert_eq!(request.dimensions, Some(vec!["Logs.id".to_string()]));
+        }
     }
 
     #[tokio::test]

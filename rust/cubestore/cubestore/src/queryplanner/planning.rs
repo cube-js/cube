@@ -16,6 +16,7 @@
 //!
 //!       At this point we also optimize the physical plan to ensure we do as much work as possible
 //!       on the workers, see [CubeQueryPlanner] for details.
+use crate::queryplanner::AsAnyCompat;
 use std::collections::hash_map::RandomState;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -33,6 +34,7 @@ use std::any::Any;
 use std::fmt::Formatter;
 
 use crate::cluster::{Cluster, PlanningFlags};
+use crate::config::select_plans_without_import_locations;
 use crate::metastore::multi_index::MultiPartition;
 use crate::metastore::table::{Table, TablePath};
 use crate::metastore::{
@@ -47,7 +49,7 @@ use crate::queryplanner::providers::InfoSchemaQueryCacheTableProvider;
 use crate::queryplanner::query_executor::{
     dedup_safe_unique_key_filter, ClusterSendExec, CubeTable, InlineTableProvider,
 };
-use crate::queryplanner::rolling::RollingWindowAggregateSerialized;
+use crate::queryplanner::rolling::{RollingWindowAggregate, RollingWindowAggregateSerialized};
 use crate::queryplanner::serialized_plan::PreSerializedPlan;
 use crate::queryplanner::serialized_plan::{IndexSnapshot, InlineSnapshot, PartitionSnapshot};
 use crate::queryplanner::topk::{
@@ -62,7 +64,7 @@ use datafusion::common;
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion, TreeNodeVisitor};
 use datafusion::common::DFSchemaRef;
 use datafusion::datasource::DefaultTableSource;
-use datafusion::execution::{SessionState, TaskContext};
+use datafusion::execution::TaskContext;
 use datafusion::logical_expr::expr::Alias;
 use datafusion::logical_expr::utils::expr_to_columns;
 use datafusion::logical_expr::{
@@ -630,6 +632,16 @@ impl PlanRewriter for CollectConstraints {
                     None
                 }
             }
+            // The rolling window sorts its input itself, so an order required above it (by a
+            // join, say) does not constrain the index of the tables below it.
+            LogicalPlan::Extension(Extension { node })
+                if node
+                    .as_any()
+                    .downcast_ref::<RollingWindowAggregate>()
+                    .is_some() =>
+            {
+                Some(ConstraintsContext::default())
+            }
             LogicalPlan::Filter(Filter { predicate, .. }) => {
                 let mut sort_on = Vec::new();
                 if single_value_filter_columns(predicate, &mut sort_on) {
@@ -817,7 +829,7 @@ fn single_value_filter_columns<'a>(expr: &'a Expr, columns: &mut Vec<&'a common:
                 _ => false,
             }
         }
-        Expr::Literal(_) => true,
+        Expr::Literal(..) => true,
         Expr::BinaryExpr(BinaryExpr { left, op, right }) => match op {
             Operator::Eq => {
                 single_value_filter_columns(left, columns)
@@ -1575,6 +1587,11 @@ fn pick_index(
     }
 
     let schema = Arc::new(schema);
+    let table = if select_plans_without_import_locations() {
+        IdRow::new(table.get_id(), table.get_row().without_import_locations())
+    } else {
+        table
+    };
     let create_snapshot = |index: &IdRow<Index>| {
         // An empty join `on` (a cross/range join, as rolling-window queries produce) yields an
         // empty `sort_on`. Normalize it to `None` here so every consumer of `IndexSnapshot::sort_on`
@@ -1834,7 +1851,7 @@ impl UserDefinedLogicalNode for ClusterSendNode {
         self.input.schema()
     }
 
-    fn check_invariants(&self, _check: InvariantLevel, _plan: &LogicalPlan) -> common::Result<()> {
+    fn check_invariants(&self, _check: InvariantLevel) -> common::Result<()> {
         Ok(())
     }
 
@@ -2058,7 +2075,8 @@ impl ExtensionPlanner for CubeExtensionPlanner {
         node: &dyn UserDefinedLogicalNode,
         logical_inputs: &[&LogicalPlan],
         physical_inputs: &[Arc<dyn ExecutionPlan>],
-        state: &SessionState,
+        state: &dyn datafusion::catalog::Session,
+        planning_ctx: &datafusion::logical_expr::physical_planning_context::PhysicalPlanningContext,
     ) -> Result<Option<Arc<dyn ExecutionPlan>>, DataFusionError> {
         let inputs = physical_inputs;
         if let Some(cs) = node.as_any().downcast_ref::<ClusterSendNode>() {
@@ -2149,6 +2167,7 @@ impl ExtensionPlanner for CubeExtensionPlanner {
                 lower_node,
                 lower_input.clone(),
                 state,
+                planning_ctx,
             )?))
         } else if let Some(_) = node.as_any().downcast_ref::<PanicWorkerNode>() {
             assert_eq!(inputs.len(), 0);
@@ -2219,7 +2238,7 @@ pub struct WorkerExec {
     pub limit_and_reverse: Option<(usize, bool)>,
     pub required_input_ordering: Option<LexRequirement>,
     pub worker_sort_and_limit: Option<WorkerSortAndLimit>,
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
 }
 
 impl WorkerExec {
@@ -2253,10 +2272,6 @@ impl DisplayAs for WorkerExec {
 
 #[async_trait]
 impl ExecutionPlan for WorkerExec {
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![&self.input]
     }
@@ -2267,7 +2282,7 @@ impl ExecutionPlan for WorkerExec {
     ) -> Result<Arc<dyn ExecutionPlan>, DataFusionError> {
         assert_eq!(children.len(), 1);
         let input = children.into_iter().next().unwrap();
-        let properties: PlanProperties = ClusterSendExec::compute_properties(
+        let properties = ClusterSendExec::compute_properties(
             input.properties(),
             self.properties.output_partitioning().partition_count(),
         );
@@ -2293,16 +2308,32 @@ impl ExecutionPlan for WorkerExec {
         "WorkerExec"
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
+    }
+
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
     }
 
     fn required_input_distribution(&self) -> Vec<Distribution> {
         vec![Distribution::SinglePartition; self.children().len()]
     }
 
-    fn required_input_ordering(&self) -> Vec<Option<LexRequirement>> {
-        vec![self.required_input_ordering.clone()]
+    fn required_input_ordering(
+        &self,
+    ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
+        vec![self
+            .required_input_ordering
+            .clone()
+            .map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {
@@ -2343,7 +2374,7 @@ pub mod tests {
     use itertools::Itertools;
     use pretty_assertions::assert_eq;
 
-    use crate::config::Config;
+    use crate::config::{select_plans_without_import_locations, Config};
     use crate::metastore::multi_index::MultiPartition;
     use crate::metastore::table::{Table, TablePath};
     use crate::metastore::{Chunk, Column, ColumnType, IdRow, Index, Partition, Schema};
@@ -2360,12 +2391,12 @@ pub mod tests {
     use crate::table::{Row, TableValue};
     use crate::CubeError;
     use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
+    use datafusion::common::TableReference;
     use datafusion::config::ConfigOptions;
     use datafusion::error::DataFusionError;
     use datafusion::execution::{SessionState, SessionStateBuilder};
     use datafusion::logical_expr::{AggregateUDF, LogicalPlan, ScalarUDF, TableSource, WindowUDF};
     use datafusion::prelude::SessionConfig;
-    use datafusion::sql::TableReference;
     use std::collections::HashMap;
     use std::iter::FromIterator;
 
@@ -2396,7 +2427,7 @@ pub mod tests {
         let plan = initial_plan(sql, &indices);
         assert_eq!(
             pretty_printers::pp_plan(&plan),
-            "Union, schema: fields:[s.Orders.order_id], metadata:{}\
+            "Union, schema: fields:[order_id], metadata:{}\
             \n  Scan s.Orders, source: CubeTableLogical, fields: [order_id]\
             \n  Projection, [order_id]\
             \n    Empty\
@@ -2498,12 +2529,49 @@ pub mod tests {
             pretty_printers::pp_plan(&plan),
             "Aggregate\
             \n  SubqueryAlias\
-            \n    Union, schema: fields:[o.order_customer, o.order_amount], metadata:{}\
+            \n    Union, schema: fields:[order_customer, order_amount], metadata:{}\
             \n      SubqueryAlias\
             \n        Scan s.Orders, source: CubeTableLogical, fields: [order_customer, order_amount]\
             \n      SubqueryAlias\
             \n        Scan s.Orders, source: CubeTableLogical, fields: [order_customer, order_amount]"
         );
+    }
+
+    #[tokio::test]
+    pub async fn test_index_snapshots_omit_import_locations() {
+        let mut indices = TestIndices::new();
+        indices.add_table(Table::new(
+            "Imported".to_string(),
+            0,
+            int_columns(&["id", "amount"]),
+            Some(vec![
+                "https://bucket.example/export/part-0.csv.gz".to_string(),
+                "https://bucket.example/export/part-1.csv.gz".to_string(),
+            ]),
+            None,
+            true,
+            None,
+            None,
+            None,
+            None,
+            None,
+            None,
+            Vec::new(),
+            None,
+            None,
+            None,
+        ));
+        let plan = initial_plan(
+            "SELECT id, sum(amount) FROM s.Imported GROUP BY 1",
+            &indices,
+        );
+        let (_, meta) = choose_index(plan, &indices).await.unwrap();
+
+        assert!(!meta.indices.is_empty());
+        for snapshot in &meta.indices {
+            let locations = snapshot.table_path.table.get_row().locations();
+            assert_eq!(locations.is_none(), select_plans_without_import_locations());
+        }
     }
 
     #[tokio::test]
@@ -3808,6 +3876,17 @@ pub mod tests {
             // Note that this is missing HLL functions.
             let name = name_param.to_ascii_lowercase();
             self.session_state.aggregate_functions().get(&name).cloned()
+        }
+
+        fn get_higher_order_meta(
+            &self,
+            _name: &str,
+        ) -> Option<Arc<datafusion::logical_expr::HigherOrderUDF>> {
+            None
+        }
+
+        fn higher_order_function_names(&self) -> Vec<String> {
+            Vec::new()
         }
 
         fn get_window_meta(&self, name: &str) -> Option<Arc<WindowUDF>> {

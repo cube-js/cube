@@ -10,7 +10,7 @@ use crate::physical_plan::{
     SelectBuilder, SingleAliasedSource, SingleSource, Union,
 };
 use crate::physical_plan_builder::PhysicalPlanBuilder;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::planner::SqlJoinCondition;
 use cubenativeutils::CubeError;
 use std::rc::Rc;
@@ -33,7 +33,7 @@ impl PreAggregationProcessor<'_> {
             Some(idx) => format!("{}__usage_{}", base_table_name, idx),
             None => base_table_name,
         };
-        let alias = PlanSqlTemplates::member_alias_name(&table.cube_name, &name, &None);
+        let alias = naming::member_alias_name(&table.cube_name, &name, &None);
         let res = SingleAliasedSource::new_from_table_reference(
             table_name,
             Rc::new(Schema::empty()),
@@ -156,11 +156,8 @@ impl PreAggregationProcessor<'_> {
 
         let plan = QueryPlan::Union(Rc::new(Union::new(union_sources)));
         let source = SingleSource::new_subquery(Rc::new(plan));
-        let alias = PlanSqlTemplates::member_alias_name(
-            pre_aggregation.cube_name(),
-            pre_aggregation.name(),
-            &None,
-        );
+        let alias =
+            naming::member_alias_name(pre_aggregation.cube_name(), pre_aggregation.name(), &None);
         let aliased_source = SingleAliasedSource { source, alias };
         let from = From::new(FromSource::Single(aliased_source));
         Ok(from)

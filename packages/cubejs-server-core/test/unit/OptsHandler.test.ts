@@ -64,6 +64,7 @@ describe('OptsHandler class', () => {
     // so a case using a schema an earlier one pinned would silently stop testing itself
     dropPreAggregationsSchemaPin();
     delete process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA;
+    delete process.env.CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA;
   });
 
   test('must throw if CreateOptions.dbType is specified', () => {
@@ -368,6 +369,54 @@ describe('OptsHandler class', () => {
     expect(core.options.externalDbType).toEqual('cubestore');
   });
 
+  test('must not let devServer: true override an explicit CUBEJS_DEV_MODE=false', async () => {
+    process.env.CUBEJS_DEV_MODE = 'false';
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+
+    const core = new CubejsServerCoreExposed({
+      ...conf,
+      devServer: true,
+      driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+    });
+
+    expect(core.options.devServer).toBe(false);
+    expect(core.options.preAggregationsSchema).toEqual('prod_pre_aggregations');
+  });
+
+  test('must pick the production logger with redaction when CUBEJS_DEV_MODE=false overrides devServer: true', async () => {
+    // The core chooses its logger before OptsHandler runs, so the case above doesn't cover it
+    process.env.CUBEJS_DEV_MODE = 'false';
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+
+    const { logger: _logger, ...confWithoutLogger } = conf;
+    const output: string[] = [];
+    const consoleLog = jest.spyOn(console, 'log').mockImplementation((...args: unknown[]) => {
+      output.push(args.join(' '));
+    });
+
+    try {
+      const core = new CubejsServerCoreExposed({
+        ...confWithoutLogger,
+        devServer: true,
+        driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+      });
+
+      output.length = 0;
+      core.logger('Query failed', {
+        error: 'boom',
+        query: 'SELECT * FROM t WHERE a = ?',
+        values: ['secret-value'],
+      });
+    } finally {
+      consoleLog.mockRestore();
+    }
+
+    expect(output).toHaveLength(1);
+    // JSON lines from the production logger, with the statement's values redacted
+    expect(JSON.parse(output[0]).message).toEqual('Query failed');
+    expect(output[0]).not.toContain('secret-value');
+  });
+
   test('must not treat an explicit devServer: false as dev mode', async () => {
     process.env.CUBEJS_DEV_MODE = 'true';
     process.env.CUBEJS_DB_TYPE = 'postgres';
@@ -429,6 +478,42 @@ describe('OptsHandler class', () => {
     // its own CUBEJS_DEV_MODE reading. Pinning any one tenant's schema would be worse
     expect(typeof core.options.preAggregationsSchema).toEqual('function');
     expect(process.env.CUBEJS_PRE_AGGREGATIONS_SCHEMA).toBeUndefined();
+  });
+
+  test('must reject one Cube Store schema for per-tenant pre-aggregation schemas', async () => {
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+    process.env.CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA = 'cs_pre_aggregations';
+
+    expect(() => new CubejsServerCoreExposed({
+      ...conf,
+      preAggregationsSchema: (ctx) => `preaggs_${ctx.securityContext?.tenantId}`,
+      driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+    })).toThrow(/cubeStorePreAggregationsSchema must be one too/);
+  });
+
+  test('must accept a per-tenant Cube Store schema', async () => {
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+
+    const core = new CubejsServerCoreExposed({
+      ...conf,
+      preAggregationsSchema: (ctx) => `preaggs_${ctx.securityContext?.tenantId}`,
+      cubeStorePreAggregationsSchema: (ctx) => `cs_preaggs_${ctx.securityContext?.tenantId}`,
+      driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+    });
+
+    expect(typeof core.options.cubeStorePreAggregationsSchema).toEqual('function');
+  });
+
+  test('must read the Cube Store schema from its variable', async () => {
+    process.env.CUBEJS_DB_TYPE = 'postgres';
+    process.env.CUBEJS_CUBESTORE_PRE_AGGREGATIONS_SCHEMA = 'cs_pre_aggregations';
+
+    const core = new CubejsServerCoreExposed({
+      ...conf,
+      driverFactory: () => ({ type: <DatabaseType>'postgres' }),
+    });
+
+    expect(core.options.cubeStorePreAggregationsSchema).toEqual('cs_pre_aggregations');
   });
 
   test('must not pin for a construction that throws', async () => {

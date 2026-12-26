@@ -134,7 +134,6 @@ export class MssqlQuery extends BaseQuery {
   /**
    * Returns SQL for source expression floored to timestamps aligned with
    * intervals relative to the origin timestamp point.
-   * The formula operates with seconds diffs, so it won't produce human-expected dates aligned with offset date parts.
    */
   public dateBin(interval: string, source: string, origin: string): string {
     // Both source and origin are now DATETIME2 in the query timezone (naive timestamps),
@@ -142,11 +141,16 @@ export class MssqlQuery extends BaseQuery {
     const originAligned = this.dateTimeCast(`'${origin}'`);
     const beginOfTime = this.dateTimeCast('DATEFROMPARTS(1970, 1, 1)');
     const timeUnit = this.diffTimeUnitForInterval(interval);
+    // DATEDIFF counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `DATEDIFF(${timeUnit}, ${originAligned}, ${source})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+          CASE WHEN DATEADD(${timeUnit}, ${boundariesCrossed}, ${originAligned}) > ${source} THEN 1 ELSE 0 END)`;
 
     // Need to explicitly cast one argument of floor to float to trigger correct sign logic
     return `DATEADD(${timeUnit},
         FLOOR(
-          CAST(DATEDIFF(${timeUnit}, ${originAligned}, ${source}) AS FLOAT) /
+          CAST(${wholeUnitsElapsed} AS FLOAT) /
           DATEDIFF(${timeUnit}, ${beginOfTime}, ${this.addInterval(beginOfTime, interval)})
         ) * DATEDIFF(${timeUnit}, ${beginOfTime}, ${this.addInterval(beginOfTime, interval)}),
         ${originAligned}

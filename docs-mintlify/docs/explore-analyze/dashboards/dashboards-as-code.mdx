@@ -95,7 +95,7 @@ otherwise it is created with that `publicId`.
 ```bash
 curl -X PUT \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/reports/by-public-id/revqZ1x8Kp0a" \
-  -H "Authorization: $CUBE_API_TOKEN" \
+  -H "Authorization: Bearer $CUBE_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d @report-revenue-by-month.json
 ```
@@ -116,7 +116,7 @@ is **merged** into the existing metadata rather than replacing it. The
 ```bash
 curl -X PUT \
   "$CUBE_API_URL/api/v1/deployments/$DEPLOYMENT_ID/workbooks/by-slug/revenue-overview" \
-  -H "Authorization: $CUBE_API_TOKEN" \
+  -H "Authorization: Bearer $CUBE_API_TOKEN" \
   -H "Content-Type: application/json" \
   -d '{
     "name": "Revenue Overview",
@@ -201,4 +201,4 @@ don't rely on a synthesized id — assign a `publicId` you chose and key on that
 [ref-update-report]: /api-reference/reports/update-a-report
 [ref-get-report]: /api-reference/reports/get-report
 [ref-get-workbook]: /api-reference/workbooks/get-workbook
-[ref-publish]: /api-reference/workbooks/publish-dashboard
+[ref-publish]: /api-reference/workbooks/publish-a-dashboard

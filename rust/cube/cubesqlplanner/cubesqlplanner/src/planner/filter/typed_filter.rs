@@ -380,6 +380,15 @@ impl TypedFilterBuilder {
             .unwrap_or_default())
     }
 
+    fn time_series_name(values: &[FilterValue], at: usize) -> Result<String, CubeError> {
+        values
+            .get(at)
+            .and_then(|v| v.to_param_string())
+            .ok_or_else(|| {
+                CubeError::internal("Rolling window filter has no time series".to_string())
+            })
+    }
+
     /// Scan span a rolling-window filter carries from `at` onwards, as written
     /// by the planner. Absent where the span was not derivable while planning.
     fn series_span(values: &[FilterValue], at: usize) -> Option<SeriesSpan> {
@@ -499,9 +508,13 @@ impl TypedFilterBuilder {
                 FilterOperator::RegularRollingWindowDateRange => {
                     let trailing = values.get(2).and_then(|v| v.to_param_string());
                     let leading = values.get(3).and_then(|v| v.to_param_string());
-                    let scan_range = Self::series_span(&values, 4);
+                    let time_series = Self::time_series_name(&values, 4)?;
+                    let scan_range = Self::series_span(&values, 5);
                     FilterOp::RegularRollingWindow(RegularRollingWindowOp::new(
-                        trailing, leading, scan_range,
+                        trailing,
+                        leading,
+                        time_series,
+                        scan_range,
                     ))
                 }
                 FilterOperator::RollingWindowOffsetDateRange => {
@@ -555,9 +568,11 @@ impl TypedFilterBuilder {
                         ))
                     })?;
 
-                    let window_range = Self::series_span(&values, 3);
+                    let time_series = Self::time_series_name(&values, 3)?;
+                    let window_range = Self::series_span(&values, 4);
                     FilterOp::ToDateRollingWindow(ToDateRollingWindowOp::new(
                         granularity_obj,
+                        time_series,
                         window_range,
                     ))
                 }

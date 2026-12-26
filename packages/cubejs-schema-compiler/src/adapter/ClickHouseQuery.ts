@@ -109,10 +109,15 @@ export class ClickHouseQuery extends BaseQuery {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.diffTimeUnitForInterval(interval);
     const beginOfTime = 'fromUnixTimestamp(0)';
+    // date_diff counts unit boundaries crossed: one too many when the origin sits
+    // later within its unit than the source does.
+    const boundariesCrossed = `date_diff(${timeUnit}, ${originAligned}, ${source})`;
+    const wholeUnitsElapsed = `(${boundariesCrossed} -
+          if(date_add(${timeUnit}, ${boundariesCrossed}, ${originAligned}) > ${source}, 1, 0))`;
 
     return `date_add(${timeUnit},
         FLOOR(
-          date_diff(${timeUnit}, ${originAligned}, ${source}) /
+          ${wholeUnitsElapsed} /
           date_diff(${timeUnit}, ${beginOfTime}, ${beginOfTime} + ${intervalFormatted})
         ) * date_diff(${timeUnit}, ${beginOfTime}, ${beginOfTime} + ${intervalFormatted}),
         ${originAligned}

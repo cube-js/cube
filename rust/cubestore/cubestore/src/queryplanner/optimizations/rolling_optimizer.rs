@@ -1,9 +1,9 @@
 use crate::queryplanner::rolling::RollingWindowAggregate;
 use datafusion::arrow::array::Array;
-use datafusion::arrow::datatypes::DataType;
+use datafusion::arrow::datatypes::{DataType, Field};
 use datafusion::common::tree_node::Transformed;
 use datafusion::common::{
-    Column, DFSchema, DataFusionError, JoinType, ScalarValue, TableReference,
+    Column, DFSchema, DataFusionError, ExprSchema, JoinType, ScalarValue, TableReference,
 };
 use datafusion::functions::datetime::date_part::DatePartFunc;
 use datafusion::functions::datetime::date_trunc::DateTruncFunc;
@@ -70,6 +70,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_rolling_window_aggregate(input)?;
                 Some(RollingWindowProjectionExtractorResult {
                     input,
@@ -79,9 +81,10 @@ impl RollingOptimizerRule {
                             expr,
                             relation: _,
                             name,
+                            metadata: _,
                         }) => match expr.as_ref() {
                             Expr::Column(col)
-                                if &col.name == &from_col.name || &col.name == &to_col.name =>
+                                if Self::is_series_column(col, &from_col, to_col.as_ref()) =>
                             {
                                 Some(name.clone())
                             }
@@ -106,6 +109,7 @@ impl RollingOptimizerRule {
                                     expr,
                                     relation: _,
                                     name,
+                                    metadata: _,
                                 }) => match expr.as_ref() {
                                     Expr::Column(col) if col.name == agg_name => Some(name.clone()),
                                     _ => None,
@@ -121,6 +125,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 })
             }
             // TODO it might be we better handle Aggregate but it conflicts with extract_rolling_window_aggregate extraction due to apply order
@@ -202,7 +208,7 @@ impl RollingOptimizerRule {
                             // answer a different question.
                             if *distinct
                                 || filter.is_some()
-                                || order_by.is_some()
+                                || !order_by.is_empty()
                                 || null_treatment.is_some()
                             {
                                 return None;
@@ -213,7 +219,7 @@ impl RollingOptimizerRule {
                                     args: args.clone(),
                                     distinct: false,
                                     filter: None,
-                                    order_by: None,
+                                    order_by: vec![],
                                     null_treatment: None,
                                 },
                             }))
@@ -255,13 +261,15 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_rolling_window_join(input)?;
 
                 let partition_by = group_expr
                     .iter()
                     .map(|e| match e {
                         Expr::Column(col)
-                            if &col.name != &from_col.name && &col.name != &to_col.name =>
+                            if !Self::is_series_column(col, &from_col, to_col.as_ref()) =>
                         {
                             Some(vec![col.clone()])
                         }
@@ -287,6 +295,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                     partition_by,
                 })
             }
@@ -315,10 +325,13 @@ impl RollingOptimizerRule {
                     upper_bound,
                     dimension,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 } = Self::extract_dimension_and_bounds(
                     filter.as_ref()?,
                     &left_series.from_col,
-                    &left_series.to_col,
+                    left_series.to_col.as_ref(),
+                    right.schema(),
                 )?;
 
                 Some(RollingWindowJoinExtractorResult {
@@ -334,6 +347,8 @@ impl RollingOptimizerRule {
                     lower_bound,
                     upper_bound,
                     offset_to_end,
+                    lower_bound_exclusive,
+                    upper_bound_exclusive,
                 })
             }
             LogicalPlan::Projection(Projection { expr: _, input, .. }) => {
@@ -343,32 +358,56 @@ impl RollingOptimizerRule {
         }
     }
 
+    /// Bounds relative to `date_to` are always inclusive: the executor compares against the last
+    /// point of the interval, so `> date_to` and `>= date_to` select the same rows.
     pub fn extract_dimension_and_bounds(
         expr: &Expr,
         from_col: &Column,
-        to_col: &Column,
+        to_col: Option<&Column>,
+        input_schema: &DFSchema,
     ) -> Option<RollingWindowBoundsExtractorResult> {
         match expr {
             Expr::BinaryExpr(BinaryExpr { left, op, right }) => match op {
                 Operator::And => {
-                    let left_bounds = Self::extract_dimension_and_bounds(left, from_col, to_col)?;
-                    let right_bounds = Self::extract_dimension_and_bounds(right, from_col, to_col)?;
+                    let left_bounds =
+                        Self::extract_dimension_and_bounds(left, from_col, to_col, input_schema)?;
+                    let right_bounds =
+                        Self::extract_dimension_and_bounds(right, from_col, to_col, input_schema)?;
                     if left_bounds.dimension != right_bounds.dimension {
                         return None;
                     }
                     if left_bounds.offset_to_end != right_bounds.offset_to_end {
                         return None;
                     }
+                    let lower_bound_exclusive = if left_bounds.lower_bound.is_some() {
+                        left_bounds.lower_bound_exclusive
+                    } else {
+                        right_bounds.lower_bound_exclusive
+                    };
+                    let upper_bound_exclusive = if left_bounds.upper_bound.is_some() {
+                        left_bounds.upper_bound_exclusive
+                    } else {
+                        right_bounds.upper_bound_exclusive
+                    };
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: left_bounds.lower_bound.or(right_bounds.lower_bound),
                         upper_bound: left_bounds.upper_bound.or(right_bounds.upper_bound),
                         dimension: left_bounds.dimension.or(right_bounds.dimension),
                         offset_to_end: left_bounds.offset_to_end || right_bounds.offset_to_end,
+                        lower_bound_exclusive,
+                        upper_bound_exclusive,
                     })
                 }
                 Operator::Gt | Operator::GtEq => {
                     let (dimension, bound, is_left_dimension, offset_to_end) =
-                        Self::extract_bound_and_dimension(left, right, from_col, to_col)?;
+                        Self::extract_bound_and_dimension(
+                            left,
+                            right,
+                            from_col,
+                            to_col,
+                            input_schema,
+                        )?;
+                    let exclusive = *op == Operator::Gt && !offset_to_end;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             Some(bound.clone())
@@ -378,11 +417,20 @@ impl RollingOptimizerRule {
                         upper_bound: if is_left_dimension { None } else { Some(bound) },
                         dimension: Some(dimension.clone()),
                         offset_to_end,
+                        lower_bound_exclusive: exclusive && is_left_dimension,
+                        upper_bound_exclusive: exclusive && !is_left_dimension,
                     })
                 }
                 Operator::Lt | Operator::LtEq => {
                     let (dimension, bound, is_left_dimension, offset_to_end) =
-                        Self::extract_bound_and_dimension(left, right, from_col, to_col)?;
+                        Self::extract_bound_and_dimension(
+                            left,
+                            right,
+                            from_col,
+                            to_col,
+                            input_schema,
+                        )?;
+                    let exclusive = *op == Operator::Lt && !offset_to_end;
                     Some(RollingWindowBoundsExtractorResult {
                         lower_bound: if is_left_dimension {
                             None
@@ -392,6 +440,8 @@ impl RollingOptimizerRule {
                         upper_bound: if is_left_dimension { Some(bound) } else { None },
                         dimension: Some(dimension.clone()),
                         offset_to_end,
+                        lower_bound_exclusive: exclusive && !is_left_dimension,
+                        upper_bound_exclusive: exclusive && is_left_dimension,
                     })
                 }
                 _ => None,
@@ -404,19 +454,37 @@ impl RollingOptimizerRule {
         left: &'a Expr,
         right: &'a Expr,
         from_col: &'a Column,
-        to_col: &'a Column,
+        to_col: Option<&'a Column>,
+        input_schema: &DFSchema,
     ) -> Option<(&'a Column, Expr, bool, bool)> {
-        if let Some(dimension) = match left {
-            Expr::Column(col) if col != from_col && col != to_col => Some(col),
-            _ => None,
-        } {
+        // Only a lossless timestamp widening may be dropped, since the exec casts the raw column to
+        // the series type itself. Any other cast, e.g. to `DATE`, changes which rows match.
+        let dimension_column = |expr: &'a Expr| -> Option<&'a Column> {
+            let (col, cast_to) = match expr {
+                Expr::Column(col) => (col, None),
+                Expr::Cast(Cast { expr, field }) => match expr.as_ref() {
+                    Expr::Column(col) => (col, Some(field.data_type())),
+                    _ => return None,
+                },
+                _ => return None,
+            };
+            if col == from_col || Some(col) == to_col {
+                return None;
+            }
+            if let Some(cast_to) = cast_to {
+                match (input_schema.data_type(col).ok()?, cast_to) {
+                    (DataType::Timestamp(from, from_tz), DataType::Timestamp(to, to_tz))
+                        if from <= to && from_tz == to_tz => {}
+                    _ => return None,
+                }
+            }
+            Some(col)
+        };
+        if let Some(dimension) = dimension_column(left) {
             let (bound, offset_to_end) =
                 Self::extract_bound_scalar_and_offset_to_end(right, from_col, to_col)?;
             Some((dimension, bound, true, offset_to_end))
-        } else if let Some(dimension) = match right {
-            Expr::Column(col) if col != from_col && col != to_col => Some(col),
-            _ => None,
-        } {
+        } else if let Some(dimension) = dimension_column(right) {
             let (bound, offset_to_end) =
                 Self::extract_bound_scalar_and_offset_to_end(left, from_col, to_col)?;
             Some((dimension, bound, false, offset_to_end))
@@ -425,27 +493,34 @@ impl RollingOptimizerRule {
         }
     }
 
+    fn is_end_column(col: &Column, to_col: Option<&Column>) -> bool {
+        to_col.is_some_and(|to_col| col.name == to_col.name)
+    }
+
+    fn is_series_column(col: &Column, from_col: &Column, to_col: Option<&Column>) -> bool {
+        col.name == from_col.name || Self::is_end_column(col, to_col)
+    }
+
     pub fn extract_bound_scalar_and_offset_to_end<'a>(
         expr: &'a Expr,
         from_col: &'a Column,
-        to_col: &'a Column,
+        to_col: Option<&'a Column>,
     ) -> Option<(Expr, bool)> {
         match expr {
             Expr::BinaryExpr(BinaryExpr { left, op, right }) => match op {
                 Operator::Plus => {
                     match left.as_ref() {
-                        Expr::Column(col)
-                            if col.name == from_col.name || col.name == to_col.name =>
-                        {
-                            return Some((right.as_ref().clone(), col.name == to_col.name));
+                        Expr::Column(col) if Self::is_series_column(col, from_col, to_col) => {
+                            return Some((
+                                right.as_ref().clone(),
+                                Self::is_end_column(col, to_col),
+                            ));
                         }
                         _ => {}
                     }
                     match right.as_ref() {
-                        Expr::Column(col)
-                            if col.name == from_col.name || col.name == to_col.name =>
-                        {
-                            return Some((left.as_ref().clone(), col.name == to_col.name));
+                        Expr::Column(col) if Self::is_series_column(col, from_col, to_col) => {
+                            return Some((left.as_ref().clone(), Self::is_end_column(col, to_col)));
                         }
                         _ => {}
                     }
@@ -453,14 +528,12 @@ impl RollingOptimizerRule {
                 }
                 Operator::Minus => {
                     match left.as_ref() {
-                        Expr::Column(col)
-                            if col.name == from_col.name || col.name == to_col.name =>
-                        {
+                        Expr::Column(col) if Self::is_series_column(col, from_col, to_col) => {
                             match right.as_ref() {
-                                Expr::Literal(value) => {
+                                Expr::Literal(value, _) => {
                                     return Some((
-                                        Expr::Literal(value.arithmetic_negate().ok()?),
-                                        col.name == to_col.name,
+                                        Expr::Literal(value.arithmetic_negate().ok()?, None),
+                                        Self::is_end_column(col, to_col),
                                     ));
                                 }
                                 _ => {}
@@ -475,7 +548,10 @@ impl RollingOptimizerRule {
             Expr::Cast(Cast { expr, .. }) => {
                 Self::extract_bound_scalar_and_offset_to_end(expr, from_col, to_col)
             }
-            Expr::Column(col) => Some((Expr::Literal(ScalarValue::Null), col.name == to_col.name)),
+            Expr::Column(col) => Some((
+                Expr::Literal(ScalarValue::Null, None),
+                Self::is_end_column(col, to_col),
+            )),
             _ => None,
         }
     }
@@ -491,9 +567,12 @@ impl RollingOptimizerRule {
                 let second_series = series.iter().nth(1)?;
                 let last_series = series.iter().nth(series.len() - 1)?;
                 Some(RollingWindowSeriesExtractorResult {
-                    from: Expr::Literal(first_series.from.clone()),
-                    to: Expr::Literal(last_series.from.clone()),
-                    every: Expr::Literal(month_aware_sub(&first_series.from, &second_series.from)?),
+                    from: Expr::Literal(first_series.from.clone(), None),
+                    to: Expr::Literal(last_series.from.clone(), None),
+                    every: Expr::Literal(
+                        month_aware_sub(&first_series.from, &second_series.from)?,
+                        None,
+                    ),
                     from_col: first_series.from_col.clone(),
                     to_col: first_series.to_col.clone(),
                 })
@@ -501,7 +580,9 @@ impl RollingOptimizerRule {
             LogicalPlan::SubqueryAlias(SubqueryAlias { input, alias, .. }) => {
                 let series = Self::extract_series_union(input)?;
                 let from_col = Self::subquery_alias_rename(alias, series.from_col);
-                let to_col = Self::subquery_alias_rename(alias, series.to_col);
+                let to_col = series
+                    .to_col
+                    .map(|col| Self::subquery_alias_rename(alias, col));
                 Some(RollingWindowSeriesExtractorResult {
                     from: series.from,
                     to: series.to,
@@ -529,8 +610,9 @@ impl RollingOptimizerRule {
                             expr,
                             relation,
                             name,
+                            metadata: _,
                         }) => match expr.as_ref() {
-                            Expr::Literal(v) => Some((Column::new(relation.clone(), name), v)),
+                            Expr::Literal(v, _) => Some((Column::new(relation.clone(), name), v)),
                             _ => None,
                         },
                         _ => None,
@@ -541,16 +623,15 @@ impl RollingOptimizerRule {
                     .find_position(|(c, _)| c.name == "date_from")
                     .map(|(i, _)| i)
                     .unwrap_or(0);
-                let to_index = from_to
+                // `date_to` is optimized out when the query doesn't use it.
+                let to_col = from_to
                     .iter()
-                    .find_position(|(c, _)| c.name == "date_to")
-                    .map(|(i, _)| i)
-                    .unwrap_or(0);
+                    .find(|(c, _)| c.name == "date_to")
+                    .map(|(c, _)| c.clone());
                 Some(RollingWindowSeriesProjectionResult {
                     from: from_to[from_index].1.clone(),
-                    to: from_to[to_index].1.clone(),
                     from_col: from_to[from_index].0.clone(),
-                    to_col: from_to[to_index].0.clone(),
+                    to_col,
                 })
             }
             _ => None,
@@ -570,6 +651,7 @@ impl RollingOptimizerRule {
                             expr,
                             relation,
                             name,
+                            metadata: _,
                         }) => match expr.as_ref() {
                             Expr::BinaryExpr(BinaryExpr { left, op, right: _ }) => {
                                 if op == &Operator::Plus {
@@ -588,10 +670,9 @@ impl RollingOptimizerRule {
                         _ => None,
                     })
                     // It means to column isn't used and was optimized out
-                    .unwrap_or(series.to_col);
+                    .or(series.to_col);
                 let from_col = Self::projection_rename(expr, series.from_col);
 
-                // let to_col = Self::projection_rename(expr, series.to_col);
                 Some(RollingWindowSeriesExtractorResult {
                     from: series.from,
                     to: series.to,
@@ -603,7 +684,9 @@ impl RollingOptimizerRule {
             LogicalPlan::SubqueryAlias(SubqueryAlias { input, alias, .. }) => {
                 let series = Self::extract_series_projection(input)?;
                 let from_col = Self::subquery_alias_rename(alias, series.from_col);
-                let to_col = Self::subquery_alias_rename(alias, series.to_col);
+                let to_col = series
+                    .to_col
+                    .map(|col| Self::subquery_alias_rename(alias, col));
                 Some(RollingWindowSeriesExtractorResult {
                     from: series.from,
                     to: series.to,
@@ -621,7 +704,7 @@ impl RollingOptimizerRule {
             LogicalPlan::Projection(Projection { expr, input, .. }) => {
                 let series = Self::extract_series(input)?;
                 let from_col = Self::projection_rename(expr, series.from_col);
-                let to_col = Self::projection_rename(expr, series.to_col);
+                let to_col = series.to_col.map(|col| Self::projection_rename(expr, col));
                 Some(RollingWindowSeriesExtractorResult {
                     from: series.from,
                     to: series.to,
@@ -633,7 +716,9 @@ impl RollingOptimizerRule {
             LogicalPlan::SubqueryAlias(SubqueryAlias { input, alias, .. }) => {
                 let series = Self::extract_series(input)?;
                 let from_col = Self::subquery_alias_rename(alias, series.from_col);
-                let to_col = Self::subquery_alias_rename(alias, series.to_col);
+                let to_col = series
+                    .to_col
+                    .map(|col| Self::subquery_alias_rename(alias, col));
                 Some(RollingWindowSeriesExtractorResult {
                     from: series.from,
                     to: series.to,
@@ -653,7 +738,6 @@ impl RollingOptimizerRule {
                 let col = schema.field(0).name();
                 series.map(|mut series| {
                     series.from_col = Column::from_name(col);
-                    series.to_col = series.from_col.clone();
                     series
                 })
             }
@@ -674,6 +758,7 @@ impl RollingOptimizerRule {
                             expr,
                             relation: _,
                             name,
+                            metadata: _,
                         }) if name == &series_column.name => match expr.as_ref() {
                             Expr::ScalarFunction(ScalarFunction { func, args })
                                 if func.name() == "generate_series" =>
@@ -685,11 +770,11 @@ impl RollingOptimizerRule {
                                     from,
                                     to,
                                     every,
-                                    from_col: series_column.clone(),
-                                    to_col: series_column,
+                                    from_col: series_column,
+                                    to_col: None,
                                 });
                             }
-                            Expr::Literal(ScalarValue::List(list)) => {
+                            Expr::Literal(ScalarValue::List(list), _) => {
                                 // TODO why does first element holds the array? Is it always the case?
                                 let array = list.iter().next().as_ref().cloned()??;
                                 let from = ScalarValue::try_from_array(&array, 0).ok()?;
@@ -700,11 +785,11 @@ impl RollingOptimizerRule {
                                 let every = month_aware_sub(&from, &index_1)?;
 
                                 return Some(RollingWindowSeriesExtractorResult {
-                                    from: Expr::Literal(from),
-                                    to: Expr::Literal(to),
-                                    every: Expr::Literal(every),
-                                    from_col: series_column.clone(),
-                                    to_col: series_column,
+                                    from: Expr::Literal(from, None),
+                                    to: Expr::Literal(to, None),
+                                    every: Expr::Literal(every, None),
+                                    from_col: series_column,
+                                    to_col: None,
                                 });
                             }
                             _ => {}
@@ -725,6 +810,7 @@ impl RollingOptimizerRule {
                     expr,
                     relation,
                     name,
+                    metadata: _,
                 }) => match expr.as_ref() {
                     Expr::Column(col) if col == &column => {
                         Some(Column::new(relation.clone(), name))
@@ -739,7 +825,8 @@ impl RollingOptimizerRule {
     }
 
     fn subquery_alias_rename(alias: &TableReference, column: Column) -> Column {
-        Column::new(Some(alias.table()), column.name)
+        // Keep the alias as a reference: a string would be parsed, splitting `a.b` in two.
+        Column::new(Some(alias.clone()), column.name)
     }
 }
 
@@ -760,24 +847,22 @@ pub fn month_aware_sub(from: &ScalarValue, to: &ScalarValue) -> Option<ScalarVal
             // TODO lookup from registry?
             let date_trunc = DateTruncFunc::new();
             let from_trunc = date_trunc
-                .invoke_with_args(ScalarFunctionArgs {
-                    args: vec![
+                .invoke_with_args(scalar_function_args(
+                    vec![
                         ColumnarValue::Scalar(ScalarValue::Utf8(Some("month".to_string()))),
                         ColumnarValue::Scalar(from.clone()),
                     ],
-                    number_rows: 1,
-                    return_type: &from_type,
-                })
+                    &from_type,
+                ))
                 .ok()?;
             let to_trunc = date_trunc
-                .invoke_with_args(ScalarFunctionArgs {
-                    args: vec![
+                .invoke_with_args(scalar_function_args(
+                    vec![
                         ColumnarValue::Scalar(ScalarValue::Utf8(Some("month".to_string()))),
                         ColumnarValue::Scalar(to.clone()),
                     ],
-                    number_rows: 1,
-                    return_type: &to_type,
-                })
+                    &to_type,
+                ))
                 .ok()?;
             match (from_trunc, to_trunc) {
                 (ColumnarValue::Scalar(from_trunc), ColumnarValue::Scalar(to_trunc)) => {
@@ -786,52 +871,48 @@ pub fn month_aware_sub(from: &ScalarValue, to: &ScalarValue) -> Option<ScalarVal
 
                     if from.sub(from_trunc.clone()).ok() == to.sub(to_trunc.clone()).ok() {
                         let from_month = date_part
-                            .invoke_with_args(ScalarFunctionArgs {
-                                args: vec![
+                            .invoke_with_args(scalar_function_args(
+                                vec![
                                     ColumnarValue::Scalar(ScalarValue::Utf8(Some(
                                         "month".to_string(),
                                     ))),
                                     ColumnarValue::Scalar(from_trunc.clone()),
                                 ],
-                                number_rows: 1,
-                                return_type: &DataType::Int32,
-                            })
+                                &DataType::Int32,
+                            ))
                             .ok()?;
                         let from_year = date_part
-                            .invoke_with_args(ScalarFunctionArgs {
-                                args: vec![
+                            .invoke_with_args(scalar_function_args(
+                                vec![
                                     ColumnarValue::Scalar(ScalarValue::Utf8(Some(
                                         "year".to_string(),
                                     ))),
                                     ColumnarValue::Scalar(from_trunc.clone()),
                                 ],
-                                number_rows: 1,
-                                return_type: &DataType::Int32,
-                            })
+                                &DataType::Int32,
+                            ))
                             .ok()?;
                         let to_month = date_part
-                            .invoke_with_args(ScalarFunctionArgs {
-                                args: vec![
+                            .invoke_with_args(scalar_function_args(
+                                vec![
                                     ColumnarValue::Scalar(ScalarValue::Utf8(Some(
                                         "month".to_string(),
                                     ))),
                                     ColumnarValue::Scalar(to_trunc.clone()),
                                 ],
-                                number_rows: 1,
-                                return_type: &DataType::Int32,
-                            })
+                                &DataType::Int32,
+                            ))
                             .ok()?;
                         let to_year = date_part
-                            .invoke_with_args(ScalarFunctionArgs {
-                                args: vec![
+                            .invoke_with_args(scalar_function_args(
+                                vec![
                                     ColumnarValue::Scalar(ScalarValue::Utf8(Some(
                                         "year".to_string(),
                                     ))),
                                     ColumnarValue::Scalar(to_trunc.clone()),
                                 ],
-                                number_rows: 1,
-                                return_type: &DataType::Int32,
-                            })
+                                &DataType::Int32,
+                            ))
                             .ok()?;
 
                         match (from_month, from_year, to_month, to_year) {
@@ -911,6 +992,8 @@ impl OptimizerRule for RollingOptimizerRule {
                 lower_bound: rolling.lower_bound,
                 upper_bound: rolling.upper_bound,
                 offset_to_end: rolling.offset_to_end,
+                lower_bound_exclusive: rolling.lower_bound_exclusive,
+                upper_bound_exclusive: rolling.upper_bound_exclusive,
             };
             let rolling_output = Self::output_columns(&rolling_window.schema);
             let rolling_plan = LogicalPlan::Extension(Extension {
@@ -966,6 +1049,8 @@ pub struct RollingWindowProjectionExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowAggregateExtractorResult {
@@ -973,7 +1058,7 @@ pub struct RollingWindowAggregateExtractorResult {
     pub dimension: Column,
     pub from_col: Column,
     pub from: Expr,
-    pub to_col: Column,
+    pub to_col: Option<Column>,
     pub to: Expr,
     pub every: Expr,
     pub partition_by: Vec<Column>,
@@ -983,6 +1068,8 @@ pub struct RollingWindowAggregateExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowJoinExtractorResult {
@@ -990,7 +1077,7 @@ pub struct RollingWindowJoinExtractorResult {
     pub dimension: Column,
     pub from_col: Column,
     pub from: Expr,
-    pub to_col: Column,
+    pub to_col: Option<Column>,
     pub to: Expr,
     pub every: Expr,
     pub group_by_dimension: Option<Expr>,
@@ -998,6 +1085,8 @@ pub struct RollingWindowJoinExtractorResult {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 pub struct RollingWindowBoundsExtractorResult {
@@ -1005,6 +1094,8 @@ pub struct RollingWindowBoundsExtractorResult {
     pub upper_bound: Option<Expr>,
     pub dimension: Option<Column>,
     pub offset_to_end: bool,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
 }
 
 #[derive(Debug)]
@@ -1013,24 +1104,25 @@ pub struct RollingWindowSeriesExtractorResult {
     pub to: Expr,
     pub every: Expr,
     pub from_col: Column,
-    pub to_col: Column,
+    pub to_col: Option<Column>,
 }
 
 pub struct RollingWindowSeriesProjectionResult {
     pub from: ScalarValue,
-    pub to: ScalarValue,
     pub from_col: Column,
-    pub to_col: Column,
+    pub to_col: Option<Column>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use datafusion::arrow::datatypes::Field;
+    use datafusion::arrow::datatypes::{Field, TimeUnit};
     use datafusion::common::DFSchema;
     use datafusion::functions_aggregate::sum::sum_udaf;
     use datafusion::logical_expr::expr::AggregateFunctionParams;
-    use datafusion::logical_expr::{build_join_schema, col, lit, EmptyRelation, JoinConstraint};
+    use datafusion::logical_expr::{
+        build_join_schema, cast, col, lit, EmptyRelation, JoinConstraint,
+    };
     use datafusion::optimizer::OptimizerContext;
     use std::collections::HashMap;
 
@@ -1085,7 +1177,7 @@ mod tests {
                 args: vec![col(Column::new(Some(TableReference::bare("rs")), column))],
                 distinct,
                 filter: filter.map(Box::new),
-                order_by: None,
+                order_by: vec![],
                 null_treatment: None,
             },
         })
@@ -1119,7 +1211,8 @@ mod tests {
             join_type: JoinType::Left,
             join_constraint: JoinConstraint::On,
             schema: Arc::new(join_schema),
-            null_equals_null: false,
+            null_equality: datafusion::common::NullEquality::NullEqualsNothing,
+            null_aware: false,
         });
         let aggregate =
             Aggregate::try_new(Arc::new(join), group_by, aggs).map(LogicalPlan::Aggregate);
@@ -1233,6 +1326,38 @@ mod tests {
     }
 
     #[test]
+    fn drops_only_lossless_timestamp_casts_of_the_dimension() {
+        let timestamp = |unit| DataType::Timestamp(unit, None);
+        let utc = |unit| DataType::Timestamp(unit, Some("UTC".into()));
+        let accepts = |column_type: DataType, cast_to: DataType| {
+            let ts = Column::new(Some(TableReference::bare("rs")), "ts");
+            let field = Arc::new(Field::new("ts", column_type, true));
+            let schema =
+                DFSchema::new_with_metadata(vec![(ts.relation.clone(), field)], HashMap::new())
+                    .unwrap();
+            let from = Column::new(Some(TableReference::bare("s0")), "date_from");
+            let to = Column::new(Some(TableReference::bare("s0")), "date_to");
+            let dimension = cast(col(ts.clone()), cast_to);
+            let bound = col(from.clone()) - lit(1);
+            let extracted = RollingOptimizerRule::extract_bound_and_dimension(
+                &dimension,
+                &bound,
+                &from,
+                Some(&to),
+                &schema,
+            );
+            extracted.is_some_and(|(column, ..)| *column == ts)
+        };
+        let (micros, nanos) = (TimeUnit::Microsecond, TimeUnit::Nanosecond);
+
+        assert!(accepts(timestamp(micros), timestamp(nanos)));
+        assert!(accepts(timestamp(micros), timestamp(micros)));
+        assert!(!accepts(timestamp(nanos), timestamp(micros)));
+        assert!(!accepts(timestamp(micros), utc(nanos)));
+        assert!(!accepts(timestamp(micros), DataType::Date32));
+    }
+
+    #[test]
     fn declines_more_than_one_rolling_aggregate() {
         // The executor shares one group counter across the aggregates, so the second one reads
         // empty slots and answers null. Two aggregates also make the shape where positional and
@@ -1262,5 +1387,21 @@ mod tests {
             vec![date_from().alias("mon"), win()],
         );
         assert!(!rewrite(plan).transformed);
+    }
+}
+
+/// Builds the `ScalarFunctionArgs` for invoking a scalar function on scalar arguments.
+fn scalar_function_args(args: Vec<ColumnarValue>, return_type: &DataType) -> ScalarFunctionArgs {
+    let arg_fields = args
+        .iter()
+        .enumerate()
+        .map(|(i, a)| Arc::new(Field::new(format!("arg{i}"), a.data_type(), true)))
+        .collect();
+    ScalarFunctionArgs {
+        args,
+        arg_fields,
+        number_rows: 1,
+        return_field: Arc::new(Field::new("result", return_type.clone(), true)),
+        config_options: Arc::new(datafusion::config::ConfigOptions::default()),
     }
 }

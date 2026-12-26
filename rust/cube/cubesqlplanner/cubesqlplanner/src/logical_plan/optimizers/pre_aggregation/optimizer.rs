@@ -2,7 +2,10 @@ use super::PreAggregationsCompiler;
 use super::*;
 use crate::logical_plan::visitor::{LogicalPlanRewriter, NodeRewriteResult};
 use crate::logical_plan::*;
-use crate::planner::collectors::{collect_cube_names_from_symbols, has_multi_stage_members};
+use crate::planner::collectors::{
+    collect_cube_names_from_symbols, collect_join_hints, has_multi_stage_members,
+};
+use crate::planner::dimension_remap::{are_remaps_applied, has_remaps, has_remaps_for};
 use crate::planner::filter::operators::date_range::DateRangeKind;
 use crate::planner::filter::typed_filter::resolve_base_symbol;
 use crate::planner::filter::FilterItem;
@@ -12,11 +15,12 @@ use crate::planner::multi_fact_join_groups::{MeasuresJoinHints, MultiFactJoinGro
 use crate::planner::planners::multi_stage::TimeShiftState;
 use crate::planner::planners::CommonUtils;
 use crate::planner::state::State;
-use crate::planner::symbols::{MeasureKind, MeasureTimeShifts};
+use crate::planner::symbols::MeasureTimeShifts;
 use crate::planner::time_dimension::{QueryDateTime, QueryDateTimeHelper};
 use crate::planner::JoinTree;
 use crate::planner::{CubeId, InputId, MemberId, MemberSymbol};
 use cubenativeutils::CubeError;
+use itertools::Itertools;
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::rc::Rc;
@@ -93,6 +97,8 @@ pub struct PreAggregationOptimizer {
     /// Resolved primary-key names per cube. Every candidate pre-aggregation asks
     /// for the same cubes, and resolving them crosses the JS bridge.
     primary_keys_cache: RefCell<HashMap<CubeId, Vec<MemberId>>>,
+    /// The pre-aggregation was asked for by id: the query is its own refresh query.
+    requested_by_id: bool,
 }
 
 impl PreAggregationOptimizer {
@@ -108,6 +114,7 @@ impl PreAggregationOptimizer {
             usages: Vec::new(),
             usage_counter: 0,
             primary_keys_cache: RefCell::new(HashMap::new()),
+            requested_by_id: false,
         }
     }
 
@@ -120,6 +127,7 @@ impl PreAggregationOptimizer {
         let cube_names = collect_cube_names_from_node(&plan)?;
         let mut compiler = PreAggregationsCompiler::try_new(self.query_tools.clone(), &cube_names)?;
 
+        self.requested_by_id = pre_aggregation_id.is_some();
         let compiled_pre_aggregations = if let Some(id) = pre_aggregation_id {
             compiler.compile_requested_pre_aggregation(id, disable_external_pre_aggregations)?
         } else {
@@ -181,7 +189,7 @@ impl PreAggregationOptimizer {
             measure
                 .peel_refs()
                 .as_measure()
-                .map_or(true, |measure| !measure.is_additive())
+                .map_or(true, |measure| !measure.is_rollup_additive())
         })
     }
 
@@ -234,6 +242,25 @@ impl PreAggregationOptimizer {
         items
             .iter()
             .map(|item| (&item.table.cube_name, &item.table.name))
+    }
+
+    // A leg of view measures, planned on its own and merged with the other
+    // legs: under remaps, or of a view's own measure. Under its
+    // own evaluation context its inputs would not be matched alike.
+    fn is_view_measures_leg(query: &Query) -> bool {
+        let schema = query.schema();
+        let plain_context = query
+            .evaluation_context()
+            .as_ref()
+            .is_none_or(|context| context.time_shifts.is_empty() && !context.measure_for_ungrouped);
+        let view_measures = !schema.measures.is_empty()
+            && schema.measures.iter().all(|measure| {
+                measure
+                    .as_ref_symbol()
+                    .is_ok_and(|reference| !reference.is_terminal())
+            });
+        let dimensions = schema.all_dimensions().cloned().collect::<Vec<_>>();
+        plain_context && (view_measures || has_remaps_for(&schema.measures, &dimensions))
     }
 
     fn try_rewrite_simple_query(
@@ -450,6 +477,11 @@ impl PreAggregationOptimizer {
                             if let Some(rewritten) = rewritten {
                                 let new_member = member.with_body(SubqueryBody::Query(rewritten));
                                 NodeRewriteResult::rewritten(new_member.as_plan_node())
+                            } else if leaf.from().as_merge().is_some()
+                                && Self::is_view_measures_leg(leaf)
+                            {
+                                // Not a leaf: it merges subqueries matched on their own.
+                                NodeRewriteResult::pass()
                             } else {
                                 has_unrewritten_leaf = true;
                                 NodeRewriteResult::stop()
@@ -887,16 +919,35 @@ impl PreAggregationOptimizer {
         row_grain: RowGrain,
     ) -> Result<Option<PreAggregationMatch>, CubeError> {
         let helper = OptimizerHelper::new();
+        let all_measures = helper.all_measures(schema, filters);
+
+        if all_measures.iter().any(has_remaps) {
+            let mut dimensions = schema.all_dimensions().cloned().collect::<Vec<_>>();
+            for item in filters
+                .dimensions_filters
+                .iter()
+                .chain(filters.time_dimensions_filters.iter())
+                .chain(filters.segments.iter())
+            {
+                item.find_all_member_evaluators(&mut dimensions);
+            }
+            if !are_remaps_applied(&all_measures, &dimensions) {
+                return Ok(None);
+            }
+        }
 
         let (match_state, read_time_dimensions) =
             self.match_dimensions(schema, filters, pre_aggregation)?;
 
-        let all_measures = helper.all_measures(schema, filters);
         if match_state == MatchState::NotMatched {
             return Ok(None);
         }
 
         if !self.are_masks_renderable(schema, filters, &all_measures, pre_aggregation)? {
+            return Ok(None);
+        }
+
+        if self.reads_filtered_sub_query_dimension() {
             return Ok(None);
         }
 
@@ -906,9 +957,21 @@ impl PreAggregationOptimizer {
             }
         }
 
-        // The query's join groups answer both the multiplicativity gate
-        // and the join-path comparison below, so build them once.
-        let query_groups = self.query_join_groups(schema, filters, &all_measures)?;
+        // A refresh query lists the rollup's own members, but not in the order they
+        // are declared in. Where cubes join each other both ways the order picks the
+        // join root, so its own join could differ from the rollup's.
+        let query_groups = if self.requested_by_id
+            && match_state == MatchState::Full
+            && self.is_built_over_own_join(pre_aggregation)?
+        {
+            pre_aggregation.multi_fact_join_groups.clone()
+        } else {
+            // No single join (a view measure over unrelated facts): served per leg.
+            let Ok(query_groups) = self.query_join_groups(schema, filters, &all_measures)? else {
+                return Ok(None);
+            };
+            query_groups
+        };
 
         // A measure sitting under a row-multiplying join can't be rolled
         // up from a partially matching pre-aggregation.
@@ -941,10 +1004,7 @@ impl PreAggregationOptimizer {
                 .iter()
                 .filter_map(|measure| {
                     let measure = measure.peel_refs();
-                    let is_state = matches!(
-                        measure.as_measure().ok()?.kind(),
-                        MeasureKind::AggregatedState(_)
-                    );
+                    let is_state = measure.as_measure().ok()?.kind().is_state_form();
                     is_state.then(|| measure.id().clone())
                 })
                 .collect::<HashSet<_>>();
@@ -1205,7 +1265,7 @@ impl PreAggregationOptimizer {
         schema: &Rc<LogicalSchema>,
         filters: &Rc<LogicalFilter>,
         measures: &[Rc<MemberSymbol>],
-    ) -> Result<MultiFactJoinGroups, CubeError> {
+    ) -> Result<Result<MultiFactJoinGroups, CubeError>, CubeError> {
         // The query is planned with its filters: their members' join hints pick
         // the path to a cube, can multiply measures, or be the only link between cubes.
         let hints = MeasuresJoinHints::builder(&self.query_join_hints)
@@ -1215,7 +1275,65 @@ impl PreAggregationOptimizer {
             .add_filters(&filters.time_dimensions_filters)
             .add_filters(&filters.segments)
             .build(measures)?;
-        MultiFactJoinGroups::try_new(self.query_tools.clone(), hints)
+        MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
+    }
+
+    /// The member order must mirror `rollupPreAggregationQuery` (by kind, sorted by
+    /// name, explicit join paths first): it picks the join of the build SQL, and a
+    /// rollup built over another join holds rows its queries don't expect.
+    fn is_built_over_own_join(
+        &self,
+        pre_aggregation: &CompiledPreAggregation,
+    ) -> Result<bool, CubeError> {
+        // Joins and lambdas have no SQL of their own: other rollups make them up.
+        if !matches!(
+            pre_aggregation.source.as_ref(),
+            PreAggregationSource::Single(_)
+        ) {
+            return Ok(false);
+        }
+        let by_name = |members: &[Rc<MemberSymbol>]| {
+            members
+                .iter()
+                .cloned()
+                .sorted_by_cached_key(|member| {
+                    format!("{}.{}", member.path().iter().join("."), member.name())
+                })
+                .collect_vec()
+        };
+        let (with_path, bare): (Vec<_>, Vec<_>) = by_name(&pre_aggregation.measures)
+            .into_iter()
+            .chain(by_name(&pre_aggregation.dimensions))
+            .chain(by_name(&pre_aggregation.segments))
+            .chain(pre_aggregation.time_dimensions.iter().cloned())
+            .partition(|member| member.path().len() > 1);
+
+        let mut hints = JoinHints::new();
+        for member in with_path.iter().chain(bare.iter()) {
+            hints.extend(&collect_join_hints(member)?);
+        }
+        let build_hints = MeasuresJoinHints::builder(&hints).build(&pre_aggregation.measures)?;
+        let Ok(build_groups) =
+            MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), build_hints)?
+        else {
+            return Ok(false);
+        };
+
+        let own_groups = &pre_aggregation.multi_fact_join_groups;
+        let same_dimension_paths = pre_aggregation
+            .dimensions
+            .iter()
+            .chain(pre_aggregation.time_dimensions.iter())
+            .chain(pre_aggregation.segments.iter())
+            .all(|member| {
+                own_groups.resolve_join_path_for_dimension(member)
+                    == build_groups.resolve_join_path_for_dimension(member)
+            });
+        let same_measure_paths = pre_aggregation.measures.iter().all(|measure| {
+            own_groups.resolve_join_path_for_measure(measure)
+                == build_groups.resolve_join_path_for_measure(measure)
+        });
+        Ok(same_dimension_paths && same_measure_paths)
     }
 
     fn are_join_paths_matching(
@@ -1306,6 +1424,13 @@ impl PreAggregationOptimizer {
                 .chain(all_measures.iter())
                 .chain(filter_members.iter()),
         )
+    }
+
+    // A rollup stores a sub-query dimension computed over all rows, so it can't
+    // serve one whose sub-query has to apply a filter of its own. Only the
+    // dimensions a query reaches get such a filter, wherever it reaches them from.
+    fn reads_filtered_sub_query_dimension(&self) -> bool {
+        self.query_tools.query_tools().has_sub_query_filters()
     }
 
     fn match_dimensions(

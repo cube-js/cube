@@ -1,6 +1,6 @@
 ---
 title: SQLite
-description: The driver for SQLite is community-supported and is not maintained by Cube or the database vendor.
+description: Connect Cube to a SQLite database file by setting its path.
 ---
 
 <Warning>
@@ -9,29 +9,32 @@ The driver for SQLite is community-supported and is not maintained by Cube or th
 
 </Warning>
 
+Connect Cube to a [SQLite][sqlite] database file to query its tables from
+your data model.
+
 ## Prerequisites
+
+- A SQLite database file that the Cube process can read
 
 ## Setup
 
-### Manual
+Cube's connection form doesn't offer SQLite.
+
+### Cube Core
 
 Add the following to a `.env` file in your Cube project:
 
 ```dotenv
 CUBEJS_DB_TYPE=sqlite
-CUBEJS_DB_NAME=my_sqlite_database
+CUBEJS_DB_NAME=data/my_database.sqlite
 ```
 
-## Environment Variables
+## Environment variables
 
-| Environment Variable | Description                                                                         | Possible Values       | Required |
-| -------------------- | ----------------------------------------------------------------------------------- | --------------------- | :------: |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name)     | The name of the database to connect to                                              | A valid database name |    ✅    |
-| [`CUBEJS_DB_MAX_POOL`](/reference/configuration/environment-variables#cubejs_db_max_pool) | The maximum number of concurrent database connections to pool. Default is `8`       | A valid number        |    ❌    |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number |    ❌    |
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The path to the database file, absolute or relative to the directory Cube runs in. If no file exists at the path, Cube creates an empty database there. | A valid file path | ✅ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `2`. | A valid number | ❌ |
 
+[sqlite]: https://www.sqlite.org/
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-## SSL
-
-SQLite does not support SSL connections.
-

@@ -1,0 +1,307 @@
+---
+title: Review change requests
+description: Review the data model changes that automations propose, then merge them into production or close them.
+---
+
+An automation never edits your production data model directly. When a run
+changes the data model, it commits the changes to the branch of a change
+request, which proposes merging that branch into the deploy branch. By
+default, each run opens its own request, so one automation can have several
+open at once, up to [its limit](#limit-how-many-requests-an-automation-opens).
+You review the changes, check that the data model compiles, and decide
+whether they go into production.
+
+The **Speed up slow queries**, **Fill missing descriptions** and **Clean up
+the data model** templates propose changes this way. So does any automation
+whose [instructions](/docs/explore-analyze/automations/create#write-instructions-for-an-agent-run)
+ask the agent to change the data model.
+
+## Prerequisites
+
+- To open **Change requests** in the **Model** section of the sidebar, you
+  need **View data model** on the deployment.
+- You see the change requests of the automations you own. Admins, and roles
+  with **Manage all automations**, see every automation's change requests.
+- To merge, close or reopen a change request, you need **Edit data model**.
+  Without it, the request has no **Merge** button or status menu.
+- To use **Ask about these changes** or **Resolve conflicts**, you need the
+  same access as to [ask about a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run).
+  **Resolve conflicts** also needs **Edit data model**.
+- To change an automation's instructions, or its **Fix merge conflicts** or
+  **Open change requests** setting, you need to own the automation.
+
+Administrators grant these permissions in
+[custom roles](/admin/users-and-permissions/custom-roles).
+
+## Find a change request
+
+Open **Change requests** in the **Model** section of the sidebar. The list
+starts on **Open** change requests. Switch to **Merged**, **Closed** or
+**All** to see the others. To see one automation's requests, pick it in
+place of **Any automation**.
+
+**Created by** names the automation that proposed each request, and
+**Changes** shows how many lines it adds and removes. A request that
+conflicts with the deploy branch is tagged **Conflicts with** and the branch
+name. Click a column header to sort by it.
+
+Click a row to review the request. From a row's menu, you can also open its
+branch with **Open in IDE** or **Close** it. To close several requests at
+once, select their rows and use **Close** above the list.
+
+{/* TODO: screenshot — Change requests list with the Open / Merged / Closed / All switch, the Any automation filter, and the row menu with Open in IDE and Close */}
+
+You can also open a change request from the
+[run](/docs/explore-analyze/automations/monitor-runs#inspect-a-run) that
+proposed it. It opens on **Files changed**, with **Show changes from** set to
+that run's commit.
+
+A run can also finish without opening a request. Before a run changes the data
+model, it reads the automation's open requests. If one of them already makes
+the change, the run commits nothing, and its answer names that request.
+
+## Review the changes
+
+Before you merge, check what the request changes and whether the data model
+still compiles. From the list, a change request opens on its **Overview** tab.
+Above the tabs, use **Copy branch name** next to the source branch to find the
+branch in the IDE or in your Git repository.
+
+{/* TODO: screenshot — Overview tab with the summary card, the compile check, the No conflicts row, and the files changed row with Review changes */}
+
+The request has three tabs.
+
+**Overview** starts with the latest commit's message, leaving out the merges
+that runs make to [resolve conflicts](#resolve-conflicts). When the agent
+made that commit, the message is its summary of the changes. Below it, see
+whether the latest commit compiles, with its first error if it doesn't, and
+whether the request conflicts with the deploy branch. If a later commit
+fixed an earlier error, **Show error** displays that error. Use **Review
+changes** to go to the changed files.
+
+**Commits** lists every commit, made by a run of the automation or by a
+person, with its compile check. Use **View changes** on a commit to see only
+what that commit changed. On a merge that a run made to resolve conflicts, it
+shows [how the run resolved them](#resolve-conflicts) instead.
+
+{/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
+
+**Files changed** shows the diff. Use **Show changes from** above it to pick
+**All commits**, which is everything since the deploy branch, or a single
+commit under **Commits**. The diff works like the
+[Changes view in the IDE](/docs/data-modeling/data-model-ide#reviewing-changes).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/904913df-94a3-4b49-a943-d1a0bca619fc/-/format/auto/-/quality/smart/change-request-files-changed-light.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a328f549-3cd1-4634-8ece-7f3a3f35f60a/-/format/auto/-/quality/smart/change-request-files-changed-dark.png" alt="Change request on the Files changed tab, with Copy branch name, a side-by-side model diff, and the Merge button" />
+</Frame>
+
+To ask the agent about a change, or to have it change the proposal, use
+**Ask about these changes**. It opens a chat about a run that committed to
+the request: the one you last followed up on, otherwise the latest.
+
+To change the proposal yourself, use **Open in IDE**. It opens the request's
+branch in the [IDE](/docs/data-modeling/data-model-ide#development-mode).
+Each commit you make on the branch becomes a commit of the request, and Cube
+compiles the data model again.
+
+## Merge a change request
+
+Select **Merge** to merge the request into the deploy branch. Cube squashes
+its commits into one and deletes the request's branch.
+
+When **Merge** is unavailable, hover over it to see why. These are the
+usual reasons:
+
+- The latest commit doesn't compile. Fix the data model on the branch with
+  **Open in IDE**, or ask the agent to fix it with **Ask about these
+  changes**.
+- The request conflicts with the deploy branch. See
+  [Resolve conflicts](#resolve-conflicts).
+- **Files changed** shows a single commit that isn't the latest. **Merge**
+  merges the branch as of its latest commit, so switch **Show changes from**
+  to **All commits** and review the full diff first.
+
+Other reasons show only after you select **Merge**: Cube refuses the merge
+and says why.
+
+- A new commit landed on the branch while you reviewed, or the deploy branch
+  changed after the conflict check. Review the request again, then merge.
+- The deploy branch takes changes only [through a pull
+  request](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request). Use
+  **Copy branch name**, then open a pull request from that branch to the
+  deploy branch in your Git repository.
+
+If someone merges the request's branch into the deploy branch from the IDE,
+the request shows as **Merged** as well.
+
+## Resolve conflicts
+
+A request conflicts when its branch and the deploy branch changed the same
+lines, and you can't merge it until the conflicts are resolved. Cube checks
+for conflicts each time either branch changes.
+
+By default, the automation resolves conflicts on its own. When a change to
+the deploy branch conflicts with one of its open requests, a run merges the
+deploy branch in and resolves the conflict. This happens even when people
+have committed to the request. While that run works, the request shows
+**Fixing conflicts** instead of **Merge**. If no run is fixing the
+conflicts, you can see on the **Overview** tab whether automatic fixing is on.
+
+Each fix counts as a run of the automation. When you open one from the
+automation's **Runs**, it starts with **Fix the merge conflicts with** and
+the deploy branch's name, in place of the automation's instructions.
+
+The run keeps both sides' changes where it can. Otherwise, it keeps the side
+that it can tell should win, and drops the other side's change. When it can't
+tell, it [leaves the conflicts to you](#when-conflicts-are-left-to-you).
+
+To check how a run resolved the conflicts, open **Files changed** and pick
+the merge under **Show changes from** › **Commits**. The merge is a commit
+of its own, named after the two branches: with `main` as the deploy branch,
+it's **Merge main into** followed by the request's branch. Its diff shows
+only the files that conflicted, compared with the deploy branch, so you see
+what the request still changes in them. If the diff undoes a change made on
+the deploy branch, the run dropped that change. An empty diff means that the
+run kept the deploy branch's version of those files and dropped the
+request's changes to them. The merge doesn't change the request's title or
+summary, so they can still describe changes that the run dropped.
+
+{/* TODO: screenshot — Files changed on a merge commit, with the Conflicts resolved · compared with main note and one resolved file */}
+
+To resolve conflicts yourself instead, turn off **Fix merge conflicts** in
+the automation's [**Settings**](/docs/explore-analyze/automations/create#set-run-limits).
+From code, set `limits.fixMergeConflicts` to `false` with
+[Update an automation](/api-reference/automations/update-an-automation)
+and [send its other limits along](#limit-how-many-requests-an-automation-opens).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/edc53423-b611-447d-82bb-9a0680c284ff/-/format/auto/-/quality/smart/automations-limits-light.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/710c50d2-f703-45c0-8810-4341f74f1a95/-/format/auto/-/quality/smart/automations-limits-dark.png" alt="Settings section of the automation form with Run time, AI usage per run, Open change requests and Fix merge conflicts" />
+</Frame>
+
+### When conflicts are left to you
+
+Even with **Fix merge conflicts** on, conflicts are left to you in these
+cases:
+
+- **No run started.** Only a change to the deploy branch starts a fix, so a
+  conflict that comes from a commit to the request's branch stays until the
+  deploy branch changes again. No fix starts while the automation is paused,
+  or after its scheduled run if you scheduled it for a single date and time.
+  The same happens once the automation has had 50 runs in 24 hours, or fewer
+  if you lowered its [**Runs per day**](/docs/explore-analyze/automations/create#set-run-limits).
+- **The two sides want incompatible things.** When the run can't keep both
+  changes or tell which one should win, it commits nothing. Its answer names
+  the file and the reason. To find the run, open the automation's
+  [**Runs**](/docs/explore-analyze/automations/monitor-runs#inspect-a-run)
+  and select the ones from after the deploy branch changed, until you see one
+  that starts with **Fix the merge conflicts with**. When several requests
+  conflict, pick the run whose answer names a file that your request changes.
+- **Too many files conflict.** The agent can't resolve more than 100
+  conflicted files, or more than 5 MB of their text, in a run or in a chat.
+  Use **Open in IDE** and pull from the deploy branch instead.
+- **The run didn't finish.** It failed, someone stopped it, or it reached its
+  [time or cost limit](/docs/explore-analyze/automations/create#set-run-limits).
+
+When no run is fixing the conflicts, the request shows **Resolve
+conflicts**. It opens a chat about the latest run that committed to the
+request, where you can ask the agent to resolve them. To resolve them
+yourself, use **Open in IDE**,
+[pull from the deploy branch](/docs/data-modeling/dev-mode#updating-the-branch),
+then [edit the conflicting files and commit the result](/docs/data-modeling/dev-mode#resolve-conflicts).
+
+{/* TODO: screenshot — Overview tab of a conflicting change request, with the conflict row and the Resolve conflicts button */}
+
+## Close or reopen a change request
+
+To decline a proposal, open the **Open** status menu next to **Merge** and
+select **Close change request**. In **Why? (optional)**, tell the automation
+what was wrong, so that its later runs can avoid it. Each run reads the
+notes of the automation's three most recently closed requests. The note also
+shows on the request's **Overview** tab. Closing keeps the branch.
+
+{/* TODO: screenshot — status menu next to Merge with Close change request, and the close dialog with the Why? (optional) field */}
+
+To put a closed request back into review, select **Reopen change request**
+in the **Closed** status menu. You can't reopen a request whose branch was
+deleted, or one whose branch already has another open request.
+
+Cube also closes a request for you when its branch is deleted, and when a
+run finishes and leaves the request with no changes.
+
+## Keep one change request up to date
+
+By default, a run opens a new request even when an open one changes the same
+part of the data model. To have runs add their commits to one open request
+instead, say so in the automation's
+[instructions](/docs/explore-analyze/automations/create#write-instructions-for-an-agent-run),
+for example:
+
+> Keep one change request up to date. If one is open, add your changes to it
+> instead of opening another.
+
+If the automation uses a
+[template](/docs/explore-analyze/automations/create#start-from-a-template),
+select **Edit instructions** in its form first.
+
+{/* TODO: screenshot — automation form with a data model template and Edit instructions */}
+
+To hold the automation to one request even when its instructions don't say
+so, set **Open change requests** to 1 in its
+[Settings](#limit-how-many-requests-an-automation-opens). Runs that work at
+the same time can still [exceed that limit](#limitations).
+
+No run can commit to a merged or closed request, not even the run that opened
+it. To have runs continue a closed request,
+[reopen it](#close-or-reopen-a-change-request).
+
+## Limit how many requests an automation opens
+
+When an automation reaches its limit of open change requests, its runs add
+commits to the open ones instead of opening new ones. Close or merge requests
+to let the automation open new ones. Runs that work at the same time can
+still [exceed the limit](#limitations).
+
+**Open change requests** sets that limit. To change it, edit the automation,
+open **Settings** in the form and select **Configure** (see
+[Set run limits](/docs/explore-analyze/automations/create#set-run-limits)).
+By default, it's your account's limit, which is 5 unless an admin changed
+it. You can set a lower number for one automation.
+
+To set it from code, send `limits.maxOpenChangeRequests` with
+[Update an automation](/api-reference/automations/update-an-automation).
+`limits` replaces all of the automation's own limits, `fixMergeConflicts`
+included, so read the current ones with
+[Get an automation](/api-reference/automations/get-an-automation) first and
+send them back along with the new value.
+
+Admins can raise or lower the account's limit, up to 20, with
+[Update automation settings](/api-reference/automation-settings/update-automation-settings).
+That request replaces all of the account's automation limits, so read the
+current ones with
+[Get automation settings](/api-reference/automation-settings/get-automation-settings)
+first and send them back along with the new limit.
+
+## Manage change requests from code
+
+Use the [Change Requests API](/api-reference/change-requests/list-change-requests)
+to [list](/api-reference/change-requests/list-change-requests),
+[count](/api-reference/change-requests/count-change-requests) and
+[get](/api-reference/change-requests/get-a-change-request) change requests,
+and to [close](/api-reference/change-requests/close-a-change-request) or
+[reopen](/api-reference/change-requests/reopen-a-change-request) them. To
+merge one, use
+[Approve and merge a change request](/api-reference/change-request-merging/approve-and-merge-a-change-request).
+A successful response can leave the request `open`: that page explains what it
+waits for and how to follow it. To stop a merge that still waits,
+[cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
+To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
+then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
+with the deploy branch and your resolutions.
+
+## Limitations
+
+- Cube checks the limit of open change requests when a run commits. Runs
+  that work at the same time can each open a request and leave the
+  automation over its limit. Close the requests you don't need.

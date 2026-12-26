@@ -41,8 +41,8 @@ class FreshnessAdapterApiMock extends AdapterApiMock {
   }
 }
 
-function createGateway(adapterApi: any) {
-  return new ApiGateway('secret', compilerApi, async () => adapterApi, testLogger, {
+function createGateway(adapterApi: any, compilerApiFactory: any = compilerApi) {
+  return new ApiGateway('secret', compilerApiFactory, async () => adapterApi, testLogger, {
     standalone: true,
     dataSourceStorage: new DataSourceStorageMock(),
     basePath: '/cubejs-api',
@@ -55,16 +55,17 @@ async function sqlApiLoad(
   sqlQuery?: [string, any[]],
   signedWithPlaygroundAuthSecret = false,
   request: Record<string, any> = {},
+  compilerApiFactory: any = compilerApi,
 ) {
-  const apiGateway = createGateway(adapterApi);
+  const apiGateway = createGateway(adapterApi, compilerApiFactory);
 
   let response: any;
 
   await apiGateway.sqlApiLoad({
     query: { measures: ['Foo.bar'] },
     sqlQuery,
-    ...request,
     streaming: false,
+    ...request,
     memberExpressions: true,
     context: {
       requestId: 'sql-api-load-test',
@@ -246,16 +247,292 @@ describe('sqlApiLoad over Cube Store pre-aggregations', () => {
 
   test('sqlQuery without external runs on the data source', async () => {
     const adapterApi = new FreshnessAdapterApiMock();
-    await sqlApiLoad(
-      adapterApi,
-      ['SELECT 1', []],
-      false,
-      { preAggregations: [PRE_AGGREGATION] },
-    );
+    await sqlApiLoad(adapterApi, ['SELECT 1', []]);
 
     const [executed] = adapterApi.executedQueries;
     expect(executed.external).toBeFalsy();
-    expect(executed.preAggregations).toBeUndefined();
+    expect(executed.preAggregations).toEqual([]);
+  });
+});
+
+describe('sqlApiLoad in stream mode', () => {
+  class StreamAdapterApiMock extends FreshnessAdapterApiMock {
+    public streamedQueries: any[] = [];
+
+    public async streamQuery(query: any) {
+      this.streamedQueries.push(query);
+      return { pipe: () => undefined };
+    }
+  }
+
+  async function load(streaming: boolean, sqlQuery?: [string, any[]]) {
+    const getSql = jest.fn(async (query: any) => ({
+      sql: ['SELECT * FROM test', []],
+      external: !query.disableExternalPreAggregations,
+      aliasNameToMember: { foo__bar: 'Foo.bar' },
+      order: [],
+      dataSource: 'default',
+    }));
+    const adapterApi = new StreamAdapterApiMock();
+    const apiGateway = new ApiGateway('secret', jest.fn().mockImplementation(async () => ({
+      ...(await compilerApi()),
+      getSql,
+    })), async () => adapterApi, testLogger, {
+      standalone: true,
+      dataSourceStorage: new DataSourceStorageMock(),
+      basePath: '/cubejs-api',
+      refreshScheduler: {},
+    });
+
+    await apiGateway.sqlApiLoad({
+      query: { measures: ['Foo.bar'] },
+      sqlQuery,
+      streaming,
+      memberExpressions: true,
+      context: { requestId: 'sql-api-stream-test', securityContext: {} } as any,
+      res: () => undefined,
+      apiType: 'sql',
+    } as any);
+
+    return { disabled: getSql.mock.calls[0][0].disableExternalPreAggregations, adapterApi };
+  }
+
+  test('streamed query reads the data source', async () => {
+    for (const sqlQuery of [undefined, ['SELECT 1', []] as [string, any[]]]) {
+      const { disabled, adapterApi } = await load(true, sqlQuery);
+
+      expect(disabled).toBe(true);
+      expect(adapterApi.streamedQueries).toHaveLength(1);
+      expect(adapterApi.streamedQueries[0].external).toBe(false);
+    }
+  });
+
+  test('non-streamed query still reads Cube Store pre-aggregations', async () => {
+    const { disabled, adapterApi } = await load(false);
+
+    expect(disabled).toBe(false);
+    expect(adapterApi.streamedQueries).toHaveLength(0);
+    expect(adapterApi.executedQueries[0].external).toBe(true);
+  });
+});
+
+describe('sqlApiLoad over source database pre-aggregations', () => {
+  const OUTER_PRE_AGGREGATION = {
+    tableName: 'dev_pre_aggregations.orders_main',
+    external: false,
+    matchedTimeDimensionDateRange: ['2024-01-01T00:00:00.000', '2024-01-31T23:59:59.999'],
+  };
+
+  const SUB_QUERY_PRE_AGGREGATION = {
+    tableName: 'dev_pre_aggregations.logs_main',
+    external: false,
+  };
+
+  function compilerApiWithOuterRollup(outerPreAggregation: Record<string, any> = OUTER_PRE_AGGREGATION) {
+    return jest.fn().mockImplementation(async (...args: any[]) => {
+      const api = await (compilerApi as any)(...args);
+      return {
+        ...api,
+        async getSql(...sqlArgs: any[]) {
+          return {
+            ...(await api.getSql(...sqlArgs)),
+            preAggregations: [outerPreAggregation],
+          };
+        },
+      };
+    });
+  }
+
+  async function sqlApiLoadWithOuterRollup(
+    adapterApi: any,
+    request: Record<string, any>,
+    outerPreAggregation: Record<string, any> = OUTER_PRE_AGGREGATION,
+  ) {
+    await sqlApiLoad(
+      adapterApi,
+      ['SELECT * FROM dev_pre_aggregations.orders_main JOIN dev_pre_aggregations.logs_main', []],
+      false,
+      request,
+      compilerApiWithOuterRollup(outerPreAggregation),
+    );
+    return adapterApi.executedQueries[0];
+  }
+
+  // A sub-query join reads a rollup the outer cube query doesn't describe: unless it
+  // comes along, it is neither built nor swapped for its versioned table
+  test('sqlQuery on the data source loads the rollups of its sub-queries', async () => {
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      { preAggregations: [SUB_QUERY_PRE_AGGREGATION, OUTER_PRE_AGGREGATION] },
+    );
+
+    expect(executed.external).toBeFalsy();
+    // cubesql echoes the outer rollup too: the same description keeps its date range
+    expect(executed.preAggregations).toEqual([OUTER_PRE_AGGREGATION, SUB_QUERY_PRE_AGGREGATION]);
+  });
+
+  test('sqlQuery on the data source keeps its own rollups without sub-queries', async () => {
+    const executed = await sqlApiLoadWithOuterRollup(new FreshnessAdapterApiMock(), {});
+
+    expect(executed.external).toBeFalsy();
+    expect(executed.preAggregations).toEqual([OUTER_PRE_AGGREGATION]);
+    expect(executed.sourceFallbackError).toBeUndefined();
+  });
+
+  // The orchestrator can't run SQL built over cube queries on the data source: outside the build
+  // range of a rollup that falls back it fails the query with this reason, rather than miss rows
+  test('sqlQuery over a rollup that falls back to the source can\'t run on the source', async () => {
+    const executed = await sqlApiLoadWithOuterRollup(
+      new FreshnessAdapterApiMock(),
+      { preAggregations: [{ ...SUB_QUERY_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true }] },
+    );
+
+    expect(executed.sourceFallbackQuery).toBeUndefined();
+    expect(executed.sourceFallbackError).toBe('the SQL API can\'t run pushed-down SQL on the data source');
+  });
+
+  // Scans of a rollup are merged as the schema compiler merges usages: checked against the build
+  // range as one read when every scan may fall back, and read whatever is built otherwise
+  const FALLBACK_ROLLUP = { ...OUTER_PRE_AGGREGATION, fallbackToSourceOutsideBuildRange: true };
+
+  async function mergedRollup(outer: Record<string, any>, ...scans: Record<string, any>[]) {
+    const executed = await sqlApiLoadWithOuterRollup(new FreshnessAdapterApiMock(), { preAggregations: scans }, outer);
+    expect(executed.preAggregations).toHaveLength(1);
+    return executed.preAggregations[0];
+  }
+
+  test('sqlQuery over two dated scans of a rollup that falls back keeps the range both read', async () => {
+    const merged = await mergedRollup(
+      FALLBACK_ROLLUP,
+      { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2023-06-30T23:59:59.999'] },
+    );
+
+    expect(merged).toEqual({
+      ...FALLBACK_ROLLUP,
+      matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2024-01-31T23:59:59.999'],
+    });
+  });
+
+  test('sqlQuery over a dated and an undated scan of a rollup that falls back may read outside it', async () => {
+    const merged = await mergedRollup(FALLBACK_ROLLUP, { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined });
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBe(true);
+    expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+  });
+
+  test('sqlQuery over a scan without a resolved range of a rollup that falls back may read outside it', async () => {
+    const merged = await mergedRollup(
+      FALLBACK_ROLLUP,
+      { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined, dateRangeUnresolved: true },
+    );
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBe(true);
+  });
+
+  test('sqlQuery over two undated scans of a rollup that falls back reads what is built', async () => {
+    const undated = { ...FALLBACK_ROLLUP, matchedTimeDimensionDateRange: undefined };
+    const merged = await mergedRollup(undated, { ...undated, usageMapping: { other: {} } });
+
+    expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    expect(merged.dateRangeUnresolved).toBeUndefined();
+    expect(merged.fallbackToSourceOutsideBuildRange).toBe(true);
+  });
+
+  // A rollup join or lambda leg reads the rollup without the flag, in either order
+  test('sqlQuery over a scan of a rollup that falls back and one that may not doesn\'t fall back', async () => {
+    for (const [outer, scan] of [[FALLBACK_ROLLUP, OUTER_PRE_AGGREGATION], [OUTER_PRE_AGGREGATION, FALLBACK_ROLLUP]]) {
+      const merged = await mergedRollup(
+        outer,
+        { ...scan, matchedTimeDimensionDateRange: ['2023-06-01T00:00:00.000', '2023-06-30T23:59:59.999'] },
+      );
+
+      expect(merged.fallbackToSourceOutsideBuildRange).toBeUndefined();
+      expect(merged.dateRangeUnresolved).toBeUndefined();
+      expect(merged.matchedTimeDimensionDateRange).toBeUndefined();
+    }
+  });
+});
+
+describe('sqlApiLoad watermarks', () => {
+  // The pushed-down SQL can be built over cube queries of several refresh groups,
+  // and its WATERMARKS params read each group's watermark
+  test('sqlQuery carries the watermarks of every cube query it is built over', async () => {
+    const watermarks = [
+      { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] },
+      { 'returns.etl': ['SELECT max(loaded_at) FROM returns_loads', []] },
+    ];
+    let call = 0;
+    const compilerApiWithWatermarks = jest.fn().mockImplementation(async (...args: any[]) => {
+      const api = await (compilerApi as any)(...args);
+      return {
+        ...api,
+        async getSql(...sqlArgs: any[]) {
+          const index = call++;
+          return {
+            ...(await api.getSql(...sqlArgs)),
+            watermarks: watermarks[index],
+            watermarkScope: { timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' },
+          };
+        },
+      };
+    });
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    await sqlApiLoad(
+      adapterApi,
+      ['SELECT * FROM orders JOIN returns', []],
+      false,
+      { query: [0, 1].map(() => ({ measures: ['Foo.bar'], timeDimensions: [{ dimension: 'Foo.time', granularity: 'day' }] })) },
+      compilerApiWithWatermarks,
+    );
+
+    expect(adapterApi.executedQueries[0].watermarks).toEqual({ ...watermarks[0], ...watermarks[1] });
+    // ...and the scope of the snapshots their watermarks are read from
+    expect(adapterApi.executedQueries[0].watermarkScope).toEqual({ timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' });
+  });
+
+  test('sqlQuery with a watermark param no cube query renders is refused', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    const response = await sqlApiLoad(adapterApi, ['SELECT ?', ['__cube_watermark__:payroll.load']]);
+
+    expect(adapterApi.executedQueries).toHaveLength(0);
+    expect(JSON.stringify(response)).toContain('The SQL query holds a watermark param no cube query renders');
+  });
+
+  // cubesql renders a pushed-down subquery with its own SQL generation and hands its watermarks over with the load
+  test('sqlQuery with a watermark param only a subquery renders runs with that watermark', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+    const subqueryWatermarks = { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] };
+    const watermarkScope = { timezone: 'UTC', preAggregationsSchema: 'stb_pre_aggregations' };
+
+    await sqlApiLoad(
+      adapterApi,
+      ['SELECT ?', ['__cube_watermark__:orders.etl']],
+      false,
+      { watermarks: subqueryWatermarks, watermarkScope },
+    );
+
+    expect(adapterApi.executedQueries).toHaveLength(1);
+    expect(adapterApi.executedQueries[0].watermarks).toEqual(subqueryWatermarks);
+    // ...read from the record of the snapshots the subquery's rollups are served from
+    expect(adapterApi.executedQueries[0].watermarkScope).toEqual(watermarkScope);
+  });
+
+  test('sqlQuery with a watermark param of a group other than the subqueries render is refused', async () => {
+    const adapterApi = new FreshnessAdapterApiMock();
+
+    const response = await sqlApiLoad(
+      adapterApi,
+      ['SELECT ?', ['__cube_watermark__:payroll.load']],
+      false,
+      { watermarks: { 'orders.etl': ['SELECT max(loaded_at) FROM loads', []] } },
+    );
+
+    expect(adapterApi.executedQueries).toHaveLength(0);
+    expect(JSON.stringify(response)).toContain('The SQL query holds a watermark param no cube query renders');
   });
 });
 
@@ -310,5 +587,26 @@ describe('preAggregationMatch', () => {
       expect(query.disableExternalPreAggregations).toBe(false);
       expect(options).toEqual({ preAggregationsOnly: true });
     }
+  });
+
+  // The pushed-down SQL can't swap in the query without rollups outside the build range
+  test('a rollup that falls back to the source outside its build range serves no pushed-down SQL', async () => {
+    const getSql = jest.fn(async (query: any) => ({
+      external: true,
+      sql: null,
+      preAggregations: [{
+        tableName: 'foo_rollup',
+        fallbackToSourceOutsideBuildRange: query.measures.includes('Foo.bar'),
+      }],
+      dataSource: 'default',
+      order: [],
+    }));
+
+    const response = await preAggregationMatch(getSql, [
+      { measures: ['Foo.bar'] },
+      { measures: ['Foo.baz'] },
+    ]);
+
+    expect(response).toEqual({ matches: [false, true] });
   });
 });

@@ -47,6 +47,8 @@ pub mod test_cube_join_views;
 #[cfg(test)]
 pub mod test_cube_scan;
 #[cfg(test)]
+pub mod test_database_meta;
+#[cfg(test)]
 pub mod test_df_execution;
 #[cfg(test)]
 pub mod test_extended_protocol;
@@ -1734,10 +1736,10 @@ impl TestContext {
                     let batches = df.collect().await?;
                     let frame = batches_to_dataframe(&df.schema().into(), batches)?;
 
-                    output.push(frame.print());
+                    output.push(frame.print()?);
                 }
                 QueryPlan::MetaTabular(flags, frame) => {
-                    output.push(frame.print());
+                    output.push(frame.print()?);
                     output_flags = flags;
                 }
                 QueryPlan::CreateTempTable(_, _, _, _, _)

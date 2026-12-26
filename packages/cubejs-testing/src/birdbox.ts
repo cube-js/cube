@@ -23,6 +23,8 @@ import { uniq } from 'ramda';
 import internal from 'stream';
 import { REQUIRED_ENV_VARS } from './REQUIRED_ENV_VARS';
 
+export const PLAYGROUND_AUTH_SECRET = 'mysupersecret';
+
 /**
  * Logging options defined in CLI.
  */
@@ -35,7 +37,6 @@ enum Log {
  * Birdbox modes defined in CLI.
  */
 enum Mode {
-  CLI = 'cli',
   LOCAL = 'local',
   DOCKER = 'docker',
 }
@@ -64,12 +65,11 @@ export interface ContainerOptions {
 }
 
 /**
- * Birdbox options for local/cli mode.
+ * Birdbox options for local mode.
  */
 export interface LocalOptions extends ContainerOptions {
   schemaDir?: string
   cubejsConfig?: string
-  useCubejsServerBinary?: boolean
 }
 
 type RequiredEnv = {
@@ -443,7 +443,7 @@ export async function startBirdBoxFromContainer(
 }
 
 /**
- * Returns Birdbox in cli/local mode.
+ * Returns Birdbox in local mode.
  */
 export async function startBirdBoxFromCli(
   options: LocalOptions
@@ -508,13 +508,6 @@ export async function startBirdBoxFromCli(
 
   const testDir = path.join(process.cwd(), 'birdbox-test-project');
 
-  if (!options.useCubejsServerBinary) {
-    // cli mode, using a project created via cli
-    if (!fs.existsSync(testDir)) {
-      execInDir('.', 'npx cubejs-cli create birdbox-test-project -d postgres');
-    }
-  }
-
   // Do not remove whole dir as it contains node_modules
   if (fs.existsSync(path.join(testDir, '.env'))) {
     fs.unlinkSync(path.join(testDir, '.env'));
@@ -568,7 +561,7 @@ export async function startBirdBoxFromCli(
     CUBEJS_DEV_MODE: 'true',
     CUBEJS_API_SECRET: 'mysupersecret',
     CUBEJS_WEB_SOCKETS: 'true',
-    CUBEJS_PLAYGROUND_AUTH_SECRET: 'mysupersecret',
+    CUBEJS_PLAYGROUND_AUTH_SECRET: PLAYGROUND_AUTH_SECRET,
     CUBEJS_TELEMETRY: 'false',
     CUBEJS_CACHE_AND_QUEUE_DRIVER: 'memory',
     ...(options.env?.CUBEJS_DB_HOST
@@ -590,12 +583,8 @@ export async function startBirdBoxFromCli(
 
   try {
     cli = spawn(
-      options.useCubejsServerBinary
-        ? path.resolve(process.cwd(), '../cubejs-server/bin/server')
-        : 'npm',
-      options.useCubejsServerBinary
-        ? []
-        : ['run', 'dev'],
+      path.resolve(process.cwd(), '../cubejs-server/bin/server'),
+      [],
       {
         cwd: testDir,
         shell: true,
@@ -707,7 +696,6 @@ export async function getBirdbox(
       mode: {
         describe: 'Determines Birdbox mode.',
         choices: [
-          Mode.CLI,
           Mode.LOCAL,
           Mode.DOCKER,
         ],
@@ -755,7 +743,6 @@ export async function getBirdbox(
 
   try {
     switch (mode) {
-      case Mode.CLI:
       case Mode.LOCAL: {
         birdbox = await startBirdBoxFromCli({
           type: type === 'postgres' ? 'postgresql' : type,
@@ -763,7 +750,6 @@ export async function getBirdbox(
           log,
           cubejsConfig: options.cubejsConfig,
           schemaDir: options.schemaDir,
-          useCubejsServerBinary: mode === Mode.LOCAL,
           schemas: options?.schemas,
         });
         break;

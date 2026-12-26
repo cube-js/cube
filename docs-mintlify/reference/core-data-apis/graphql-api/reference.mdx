@@ -44,11 +44,11 @@ In addition to the `data` field, the GraphQL response includes an `extensions`
 object with query metadata:
 
 - `annotation` — metadata for the query members (titles, types), the same as the
-  `annotation` field of the [REST API][ref-rest-api] response.
+  `annotation` field of the [REST (JSON) API][ref-rest-api] response.
 - `lastRefreshTime` — an ISO 8601 timestamp indicating when the data was last
   refreshed.
 - `usedPreAggregations` — the pre-aggregations the result was served from, the
-  same as the `usedPreAggregations` field of the [REST API][ref-rest-api]
+  same as the `usedPreAggregations` field of the [REST (JSON) API][ref-rest-api]
   response. Absent when the query hit no pre-aggregation.
 
 ## `CubeQueryArgs`
@@ -138,7 +138,7 @@ format, e.g., `America/Los_Angeles`.
 `asc` | `desc`
 
 [ref-graphql-api]: /reference/core-data-apis/graphql-api
-[ref-rest-api]: /reference/core-data-apis/rest-api/reference
+[ref-rest-api]: /api-reference/data/json-query
 [ref-mls]: /docs/data-modeling/access-control/member-level-security
 [ref-row-limit]: /reference/core-data-apis/queries#row-limit
 [ref-time-zone]: /reference/core-data-apis/queries#time-zone

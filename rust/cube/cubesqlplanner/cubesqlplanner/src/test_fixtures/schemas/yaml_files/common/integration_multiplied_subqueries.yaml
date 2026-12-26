@@ -43,6 +43,10 @@ cubes:
           - name: total_ltv
             type: sum
             sql: lifetime_value
+          # Counts the rows where the SQL is not null, not its distinct values.
+          - name: region_count
+            type: count
+            sql: "{CUBE}.region_id"
           # Multi-stage aggregate: under an ungrouped query its leaf evaluates
           # at row grain.
           - name: total_ltv_stage

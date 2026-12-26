@@ -99,6 +99,12 @@ const PLANNING_STACK: usize = 32 * 1024 * 1024;
 
 fn on_a_planning_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
+        .name(
+            std::thread::current()
+                .name()
+                .unwrap_or_default()
+                .to_string(),
+        )
         .stack_size(PLANNING_STACK)
         .spawn(f)
         .unwrap()

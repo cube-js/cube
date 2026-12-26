@@ -25,6 +25,10 @@ echo "::group::Postgres"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:postgres
 echo "::endgroup::"
 
+echo "::group::Cube Store pre-aggregations schema"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:cubestore-schema
+echo "::endgroup::"
+
 echo "::group::QuestDB"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:questdb
 echo "::endgroup::"
@@ -47,6 +51,10 @@ echo "::endgroup::"
 
 echo "::group::Trino"
 yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino
+echo "::endgroup::"
+
+echo "::group::Trino Iceberg"
+yarn lerna run --concurrency 1 --stream --no-prefix smoke:trino-iceberg
 echo "::endgroup::"
 
 echo "::group::MS SQL"

@@ -1,0 +1,349 @@
+---
+title: Test and monitor runs
+description: Start an automation on demand, inspect its runs and outputs, get notified when it fails, and recover from failures.
+---
+
+Open an automation from **Automations** to see its runs. To try it, select
+**Run now**. While a run is queued or running, the button changes to
+[**Stop run**](#stop-a-run). A run you start sends notifications and delivers
+files like any other run, so check the recipients first. To test a webhook,
+[send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
+
+You can start a run if you own the automation or have **Manage all
+automations**. You also need:
+
+- The built-in Explorer, Developer or Admin role, or a custom role with a
+  [Base role](/admin/users-and-permissions/custom-roles#base-role) of Explorer
+  or Developer.
+- **Access AI agents**, if the automation runs an agent.
+
+The same applies when you
+[start a run through the Platform API](/api-reference/automations/run-an-automation-now).
+Runs you start use your data access.
+
+## Inspect a run
+
+Select a run in **Runs** to see what it did. Hover over a run that failed or
+stopped at a limit to see why. A run that hasn't finished, or didn't succeed,
+shows its status:
+
+| Status | What happened |
+| --- | --- |
+| **Queued** | The run is waiting to start. |
+| **Running** | The run is in progress. |
+| **Failed** | The run stopped with an error. |
+| **Stopped at its time limit** | The run took longer than its **Run time**. |
+| **Stopped at its cost limit** | The run spent its **AI usage per run**. |
+| **Stopped** | Someone [stopped the run](#stop-a-run). |
+| **Skipped** | The run didn't start: the owner's account was deactivated, or the dashboard it refreshes or the report it writes to Google Sheets was deleted or can't be opened by the person it runs as. |
+
+An agent run shows the instructions and the agent's answer. The side panel
+lists its **Artifacts**, such as a **Summary** or a file, which you can
+**Download** if you have **Download data**. A run that writes to Google Sheets
+lists the sheet under **Sources**, with **Open in Google Sheets**. The run's
+details show who started it, how long the agent worked, and what the run cost.
+A data model run can also open a
+[change request](/docs/explore-analyze/automations/review-changes).
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-light.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
+</Frame>
+
+A run can succeed but skip a step, because its automation
+[limits which tools it can use](/docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use).
+The agent's answer says which step it skipped. To allow the step, the owner
+selects its group or MCP connector under **Tools** in the automation's form.
+Some actions, such as changing who has access to content, belong to no group.
+They need **Use all tools**.
+
+With only **View all automations**, you see the list of runs of someone else's
+automation but can't open them.
+
+The agent's conversation in a run belongs to the person whose data access the
+run used. For a run that a schedule, event or webhook started, that's the
+automation's owner at the time. For a run started with **Run now** or the
+Platform API, it's the person who started it. Anyone else needs **Access chat
+history** to read it, unless that person [shares the
+chat](/docs/explore-analyze/analytics-chat#sharing) with them. Owning the
+automation or having **Manage all automations** isn't enough: on the run's
+page, you then see its details and files, but not its instructions, the
+conversation or the **Summary**.
+
+Through the API, you can read the same details. On someone else's automation,
+you need **Manage all automations** for everything except the list of runs. As
+the `runUuid`, use the `run` parameter from the run's link in Cube.
+
+- [List an automation's runs](/api-reference/automations/list-an-automations-runs).
+- [Get a run](/api-reference/automations/get-an-automation-run), with its status
+  and error.
+- [Read a run's final answer](/api-reference/automations/read-an-automation-runs-final-answer),
+  or [its transcript](/api-reference/automations/read-an-automation-runs-transcript)
+  to see each step the agent took. For a run that used someone else's access,
+  you need **Access chat history**. If that person shares the chat with you,
+  you can read the final answer without it, but not the transcript.
+- [List a run's files](/api-reference/automation-run-files/list-an-automation-runs-files)
+  and [download one](/api-reference/automation-run-files/download-an-automation-runs-file).
+
+### Find out who got an email
+
+When a run's agent emails people, check whom the email missed, so that you can
+follow up with them. For up to 20 people, read the agent's answer: the agent
+learns right away whose copy wasn't sent.
+
+For more than 20 people, Cube sends the copies in the background, and the run
+can finish before they're all out. The agent can say only that the email is on
+its way, and the run's page doesn't show who got it.
+[Get the run](/api-reference/automations/get-an-automation-run) through the API
+instead, and read `emailDeliveries`. As the `runUuid`, use the `run` parameter
+from the run's link in Cube. You need to own the automation or have **Manage
+all automations**.
+
+`emailDeliveries` lists each email that the agent sent to more than 20 people,
+with its `status`:
+
+| Status | What happened |
+| --- | --- |
+| `sending` | Copies are still going out. `pendingCount` says how many are left. |
+| `delivered` | Every copy was sent. |
+| `partial` | Some copies were sent. `sentCount` says how many. |
+| `failed` | No copy is known to have been sent. |
+
+A copy counts as sent when the mail provider accepts it, even if it bounces
+later.
+
+Once the status is `partial` or `failed`, three lists hold the user IDs of
+everyone else:
+
+- `failedUserIds`: their copy wasn't sent. Email only these people. Running the
+  automation again can email everyone.
+- `unconfirmedUserIds`: they may or may not have the email, because the send
+  was interrupted. Cube doesn't send to them again, so that nobody gets the
+  email twice. Ask them before you resend it.
+- `skippedUserIds`: their account was no longer active when their copy was due.
+
+To match an ID to a person,
+[list the users](/reference/cli/users-and-access#users-list):
+
+```bash
+cube users list
+```
+
+```text
+ID  EMAIL              NAME
+42  alice@example.com  Alice
+```
+
+The command prints one page of users. If an ID isn't there,
+[page through the rest](/reference/cli#pagination). The list leaves out
+deactivated users. An admin can look those up at `/admin/users/<ID>` in Cube.
+
+## Stop a run
+
+Stop a run that's doing the wrong thing, or one you started by mistake,
+before it spends more AI usage. Select **Stop run** in the automation's header,
+or the stop icon next to the run in **Runs**. You need to own the automation or
+have **Manage all automations**.
+
+{/* TODO: screenshot — Runs list with a running run's stop icon, and Stop run in the header */}
+
+If the agent already started an email to more than 20 people, stopping the run
+doesn't stop the email: the remaining copies still go out. You can
+[find out who got it](#find-out-who-got-an-email).
+
+The run ends as **Stopped**, with the name of the person who stopped it. The
+AI usage it spent before you stopped it still counts toward your account's AI
+usage. A stopped run isn't a failure: it sends no
+[failure notice](#get-notified-when-it-fails) and doesn't count toward **Pause
+the automation after**.
+
+Through the API,
+[stop a run](/api-reference/automations/stop-an-automation-run).
+
+## Ask about a run
+
+On a finished agent run, ask a follow-up question in the box under the
+agent's answer, such as which data the agent used to reach a conclusion. The
+follow-up is your own chat. To start one, you need the same
+[access](/docs/explore-analyze/automations#access-to-automations) as to start
+the run yourself, including **Access AI agents**. To ask in Cube rather than
+through the API, you also need
+[**Use AI chat in the UI**](/admin/users-and-permissions/custom-roles#global-permissions).
+If the run's conversation belongs to someone else, you also need **Access chat
+history**, even if that person shares the chat with you.
+
+If the run used your data access, you can also ask the follow-up to send you a
+file by email or Slack, for example "Email me the dashboard as a PDF". Sending
+email also needs the agent's
+[email permissions](/admin/users-and-permissions/roles-and-permissions#what-the-agent-can-do-for-a-user).
+To make or attach a file, you need **Download data**, and downloads must be
+[allowed for the account](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
+If you can't make files, the follow-up can still send an email or a Slack
+message, with no file.
+
+Through the API,
+[start a follow-up](/api-reference/automations/start-a-new-chat-about-a-completed-automation-run).
+
+## Get notified when it fails
+
+By default, an automation notifies the person who created it, in Inbox and by
+email, when it starts failing, and again when it works. Each notice opens the
+run that caused it on the automation's page. To change who hears about it and
+how, open **If it fails** in the automation's form and select **Configure**:
+
+- **Notify** the people and Slack channels who should hear about it. A person
+  gets notices only while they can
+  [open the automation](/docs/explore-analyze/automations#access-to-automations).
+- **By** picks how those people hear about it: **Inbox**, **Email**, or
+  **Slack DM**. **Email** also puts the notice in their [inbox](/docs/inbox),
+  and each person can turn off these emails in their
+  [Preferences](/docs/preferences#notifications). **By** doesn't apply to Slack
+  channels: each one gets one post.
+- **Also tell them when it works again** sends a notice after the next run
+  that succeeds.
+- **Pause the automation after** a number of failures in a row pauses it and
+  sends a notice. The automation stays paused until someone unpauses it.
+  Unpausing doesn't reset the count, so until a run succeeds, the next failure
+  pauses it again. This option is off by default.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ef2e201a-5da1-4b94-95b7-fc0682b4dac7/-/format/auto/-/quality/smart/automations-failure-dark.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
+</Frame>
+
+To notify by Slack, an admin first
+[connects Slack](/docs/integrations/slack#setup) to the Cube account. Until
+then, you can't pick **Slack DM** or add a Slack channel. An admin can get to
+**Admin → Integrations** from this form: select **Add** next to **By**, then
+**Slack DM** under **Not connected**. If Slack is disconnected later, Cube
+skips the Slack notices and still sends the ones in Inbox and by email.
+
+Failure notices and **Pause the automation after** count runs with the status
+**Failed**, **Stopped at its time limit** or **Stopped at its cost limit**.
+Some runs that Cube couldn't start also show **Failed** in **Runs**, but they
+don't count and send no notice. Copies of an agent's email that weren't sent
+don't make a run fail, so nobody is notified about them:
+[find out who got the email](#find-out-who-got-an-email) yourself.
+
+Through the API, set `onFailure` when you
+[create](/api-reference/automations/create-an-automation) or
+[update](/api-reference/automations/update-an-automation) an automation. An
+automation created through the API without `onFailure` notifies nobody.
+
+## Recover from a failed run
+
+Open the failed run and read why it failed, then fix the cause:
+
+| What the run says | What to do |
+| --- | --- |
+| The owner's Google account needs to be reconnected. | The owner [reconnects the Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account). |
+| The owner's Google account can't edit this spreadsheet. | Ask the spreadsheet's owner for edit access. |
+| The tab no longer exists, or the range was removed or moved. | Pick the tab and start cell again in the automation's form. |
+| The results would overwrite cells that already have data. | Clear those cells, or pick another tab or start cell. |
+| The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
+| The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
+| An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
+| An MCP integration was disconnected or removed. | Reconnect the MCP connector, allow its tools or clear it from the automation, depending on [what happened to it](#mcp-integration-disconnected). |
+| The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
+| The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
+| The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
+| The report's query failed, or some of the dashboard's queries failed. | Open the report or dashboard to see which query failed and why. |
+| The run finished, but its results couldn't be sent. | Check that the dashboard is published and that the person whose data access the run used can open it. Then check the recipients and Slack channels. |
+| The AI usage limit was reached. | Your account used up its AI usage. Ask an administrator. |
+| The run couldn't start. | Run it again. |
+
+For an agent run that stops at a limit, narrow the instructions so the run
+has less work to do. If the automation's **Run time** or **AI usage per run** in
+[Settings](/docs/explore-analyze/automations/create#set-run-limits) is below
+what your account allows, you can raise it there instead. Then select **Run
+now** to check the fix.
+
+To stop automatic runs while you investigate, select **Pause** in the
+automation's form or in its row in the list. You can still start a run with
+**Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
+endpoint returns `409` while the automation is paused. When the fix works,
+select **Unpause** on the automation's page, or **Resume** in the list.
+
+Through the API, [pause](/api-reference/automations/pause-an-automation) or
+[resume](/api-reference/automations/resume-an-automation) an automation.
+
+Cube also stops an automation's automatic runs:
+
+- **After a number of failed runs in a row**, when
+  [Pause the automation after](#get-notified-when-it-fails) is on. Its form
+  shows **Paused by Cube**.
+- **When its owner's account is deactivated.** Runs that its schedule, a webhook
+  or an event starts show **Skipped** until the account is active again or
+  someone [takes over the automation](#take-over-an-automation). For **Review
+  requested** and **Dashboard published**, there may be no run at all, because
+  the owner can't open the dashboard.
+- **When its owner's account is deleted.** No runs start until someone takes over
+  the automation.
+
+{/* TODO: screenshot — Automation form showing Paused by Cube with the date and number of failed runs, and the Run now and Unpause buttons */}
+
+### An MCP integration was disconnected or removed {#mcp-integration-disconnected}
+
+First, the automation's owner opens
+[**Tools**](/docs/explore-analyze/automations/create#choose-mcp-connectors) in the
+automation's form. If it shows **Removed integration**, someone deleted the
+connector. The owner clears that entry and, if an admin added the connector
+again, selects the new one.
+
+Otherwise, an admin finds the connector in the list on the
+[**MCP connectors** page](/admin/ai/mcp-connectors#manage-connectors). What to do
+next depends on what the list shows:
+
+- **Not connected:** the admin selects **Connect** in its row menu.
+- **Connected, with no allowed tools:** the admin
+  [allows the tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available)
+  that the automation needs.
+- **Connected, with allowed tools:** the service rejected the organization's
+  credentials. The admin reconnects a directory connector from its card in the
+  directory. For a custom connector, the admin selects **Disconnect** and then
+  **Connect** in its row menu, and signs in or enters the credentials again.
+
+**Connect** allows all of the connector's tools, so the admin then reviews its
+[allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available). For
+an OAuth 2.0 connector, it also turns on
+[**Use as organization service account**](/admin/ai/mcp-connectors#credentials).
+If the admin turns that off, the person whose data access the run uses
+[connects their own account](/admin/ai/mcp-connectors#connect-your-own-account).
+
+{/* TODO: screenshot — Tools section of the automation form with Use all integrations off, a selected connector and a Removed integration entry */}
+
+## Take over an automation
+
+Take over someone else's automation to edit it, or to keep it running after its
+owner leaves. Select **Take over** on the automation's page. You need **Manage
+all automations**. From then on, runs started by a schedule, an event in Cube or
+a webhook use your data access, and the previous owner can no longer edit the
+automation. Taking over doesn't give you the agent's conversations in earlier
+runs: [Inspect a run](#inspect-a-run) says who can read them.
+
+{/* TODO: screenshot — Page of someone else's automation with Take over in the header */}
+
+Taking over changes only the owner. After you take over:
+
+- **Add yourself under [Notify](#get-notified-when-it-fails).** By default, only
+  the person who created the automation is on that list. If that's the previous
+  owner, their notices stop unless they can still open the automation.
+- **Check that you can open the dashboard it refreshes or delivers, or the
+  report it writes to Google Sheets.** If you can't, a dashboard delivery fails.
+  A refresh or a Google Sheets run is skipped, and nobody is told.
+- **Check that you can open the dashboards it reacts to**, if it runs on
+  [**Review requested** or **Dashboard published**](/docs/explore-analyze/automations/create#choose-a-trigger).
+  An event on a dashboard you can't open doesn't start a run.
+- **Check that you have Access AI agents** if the automation runs an agent.
+- **Connect your Google account** if the automation writes to Google Sheets.
+  Every run uses the
+  [owner's Google account](/docs/explore-analyze/report-deliveries#connect-a-google-account),
+  which needs edit access to the spreadsheet.
+- **Connect your account to each MCP connector it uses**, if the connector
+  [works with each user's own account](/admin/ai/mcp-connectors#connect-your-own-account).
+  If the automation can use only some connectors, they're selected under
+  [**Tools**](/docs/explore-analyze/automations/create#choose-mcp-connectors) in its
+  form.
+
+Through the API,
+[take over an automation](/api-reference/automations/take-over-an-automation).

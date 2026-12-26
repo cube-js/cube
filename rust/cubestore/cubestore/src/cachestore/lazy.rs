@@ -5,8 +5,8 @@ use crate::cachestore::cache_rocksstore::{
 };
 use crate::cachestore::queue_item::QueueRetrieveResponse;
 use crate::cachestore::{
-    CacheItem, CacheStore, QueueCancelResponse, QueueItem, QueueItemStatus, QueueKey, QueueResult,
-    QueueResultResponse, RocksCacheStore,
+    CacheItem, CacheRemoveKey, CacheStore, QueueCancelResponse, QueueItem, QueueItemStatus,
+    QueueKey, QueueResult, QueueResultResponse, RocksCacheStore,
 };
 use crate::config::ConfigObj;
 use crate::metastore::{IdRow, MetaStoreEvent, MetaStoreFs, RocksPropertyRow};
@@ -259,8 +259,8 @@ impl CacheStore for LazyRocksCacheStore {
         self.init().await?.truncate().await
     }
 
-    async fn cache_delete(&self, key: String) -> Result<(), CubeError> {
-        self.init().await?.cache_delete(key).await
+    async fn cache_delete(&self, identifier: CacheRemoveKey) -> Result<u64, CubeError> {
+        self.init().await?.cache_delete(identifier).await
     }
 
     async fn cache_get(&self, key: String) -> Result<Option<IdRow<CacheItem>>, CubeError> {

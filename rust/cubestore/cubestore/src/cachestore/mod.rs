@@ -13,7 +13,7 @@ mod ttl_buffer;
 pub use cache_eviction_manager::{
     CacheEvictionManager, CacheEvictionPolicy, EvictionFinishedResult, EvictionResult, LFU_INIT_VAL,
 };
-pub use cache_item::CacheItem;
+pub use cache_item::{CacheItem, CacheRemoveKey};
 pub use cache_rocksstore::{
     CacheStore, CacheStoreRpcClient, CachestoreInfo, ClusterCacheStoreClient,
     QueueAddAndRetrievePayload, QueueAddAndRetrieveResponse, QueueAddPayload, QueueAddResponse,

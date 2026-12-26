@@ -12,11 +12,15 @@
 //
 // The spec is generated in cubejs-enterprise/packages/ai-engineer via
 // `yarn generate:open-api:spec`.
+//
+// chat.yaml carries hand edits the source spec lacks; --overwrite only once they are upstream.
 const fs = require('fs');
 const path = require('path');
 const yaml = require('js-yaml');
 
-const srcArg = process.argv[2] || process.env.SRC_SPEC;
+const args = process.argv.slice(2);
+const OVERWRITE = args.includes('--overwrite');
+const srcArg = args.find((a) => !a.startsWith('--')) || process.env.SRC_SPEC;
 if (!srcArg) {
   console.error(
     'No source spec provided. Set the SRC_SPEC env var (or pass a path arg):\n' +
@@ -24,6 +28,13 @@ if (!srcArg) {
       '  node scripts/extract-chat.js /path/to/ai-engineer/open-api-spec.yaml\n\n' +
       'The spec is generated in cubejs-enterprise/packages/ai-engineer via\n' +
       '`yarn generate:open-api:spec` and is not committed to this repo.'
+  );
+  process.exit(1);
+}
+if (!OVERWRITE) {
+  console.error(
+    'Refusing to replace api-reference/chat.yaml: it carries hand edits the source spec lacks, and\n' +
+      'nothing else holds them. Carry them into the source spec first, then rerun with --overwrite.'
   );
   process.exit(1);
 }

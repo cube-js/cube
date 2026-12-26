@@ -7,7 +7,7 @@ import { ExtendedRequestContext, ContextAcceptorFn } from '../interfaces';
 import { CubejsHandlerError } from '../cubejs-handler-error';
 import {
   authMessageSchema,
-  unsubscribeMessageSchema,
+  rewriteLegacyUnsubscribe,
   methodMessageSchema,
   validateMessageId,
   WsMessage,
@@ -94,16 +94,7 @@ export class SubscriptionServer {
       return result.data;
     }
 
-    if ('unsubscribe' in message) {
-      const result = unsubscribeMessageSchema.safeParse(message);
-      if (!result.success) {
-        throw new CubejsHandlerError(400, 'Invalid unsubscribe message format', this.mapZodError(result.error));
-      }
-
-      return result.data;
-    }
-
-    const result = methodMessageSchema.safeParse(message);
+    const result = methodMessageSchema.safeParse(rewriteLegacyUnsubscribe(message));
     if (!result.success) {
       throw new CubejsHandlerError(400, 'Invalid message format', this.mapZodError(result.error));
     }
@@ -160,13 +151,17 @@ export class SubscriptionServer {
         return;
       }
 
-      if ('unsubscribe' in message) {
-        await this.subscriptionStore.unsubscribe(connectionId, message.unsubscribe);
-        return;
-      }
-
       if (!message.messageId) {
         throw new UserError('messageId is required');
+      }
+
+      // Stored synchronously, before the first await, so that an unsubscribe sent right after always finds it.
+      // The client sends a subscription again on every heartbeat, which must not reset the stored one.
+      if (
+        !isSubscription && message.method === 'subscribe' && connection.authContext &&
+        !connection.subscriptions.has(message.messageId)
+      ) {
+        this.subscriptionStore.subscribe(connectionId, message.messageId, { message, state: undefined, isActive: false });
       }
 
       authContext = await this.subscriptionStore.getAuthContext(connectionId);
@@ -242,11 +237,12 @@ export class SubscriptionServer {
           const subscription = await this.subscriptionStore.getSubscription(connectionId, subscriptionId);
           return subscription && subscription.state;
         },
-        subscribe: async (state) => this.subscriptionStore.subscribe(connectionId, subscriptionId, {
-          message,
-          state
-        }),
-        unsubscribe: async () => this.subscriptionStore.unsubscribe(connectionId, subscriptionId)
+        subscribe: async (state) => {
+          this.subscriptionStore.updateSubscription(connectionId, subscriptionId, state);
+        },
+        unsubscribe: async () => {
+          this.subscriptionStore.unsubscribe(connectionId, subscriptionId);
+        },
       });
 
       await this.sendMessage(connectionId, { messageProcessedId: message.messageId });

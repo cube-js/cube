@@ -41,6 +41,7 @@ enum TokenKind {
     CastOp,
     Operator,
     Placeholder { kind: PlaceholderKind, index: usize },
+    Param,
     OpaqueBraces,
     Unknown,
 }
@@ -153,6 +154,9 @@ impl<'a> Tokenizer<'a> {
             b'"' => return Some(self.read_quoted(offset, b'"', true, TokenKind::QuotedIdent)),
             b'`' => return Some(self.read_quoted(offset, b'`', false, TokenKind::QuotedIdent)),
             b'$' => {
+                if let Some(tok) = self.try_read_param(offset) {
+                    return Some(tok);
+                }
                 if let Some(tok) = self.try_read_dollar_quoted(offset) {
                     return Some(tok);
                 }
@@ -336,32 +340,53 @@ impl<'a> Tokenizer<'a> {
         }
     }
 
+    /// Reads a query param marker: `$_N_$` of the planner's allocator or `$N$`
+    /// of the JS one. Both have the shape of a dollar-quote opener, and read as
+    /// one they would swallow the SQL up to the next marker of the same param.
+    fn try_read_param(&mut self, offset: usize) -> Option<Token<'a>> {
+        let rest = &self.src[self.pos..];
+        let (open, close) = if rest.starts_with("$_") {
+            ("$_", "_$")
+        } else {
+            ("$", "$")
+        };
+        let digits = rest[open.len()..]
+            .bytes()
+            .take_while(u8::is_ascii_digit)
+            .count();
+        if digits == 0 || !rest[open.len() + digits..].starts_with(close) {
+            return None;
+        }
+        self.pos += open.len() + digits + close.len();
+        Some(Token {
+            kind: TokenKind::Param,
+            text: &self.src[offset..self.pos],
+            depth: self.depth,
+        })
+    }
+
     fn try_read_dollar_quoted(&mut self, offset: usize) -> Option<Token<'a>> {
-        // $[tag]$...$[tag]$ where tag is optional alnum/_ run.
+        // $[tag]$...$[tag]$ where tag is an optional identifier: an alnum/_ run
+        // that does not start with a digit.
         let mut tag_end = self.pos + 1;
-        while tag_end < self.bytes.len()
-            && (self.bytes[tag_end] == b'_' || self.bytes[tag_end].is_ascii_alphanumeric())
+        if self.bytes.get(tag_end).is_some_and(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        while self
+            .bytes
+            .get(tag_end)
+            .is_some_and(|b| *b == b'_' || b.is_ascii_alphanumeric())
         {
             tag_end += 1;
         }
-        if tag_end >= self.bytes.len() || self.bytes[tag_end] != b'$' {
+        if self.bytes.get(tag_end) != Some(&b'$') {
             return None;
         }
-        let delim_len = tag_end - self.pos + 1;
-        let delim = self.src[self.pos..self.pos + delim_len].to_string();
-        self.pos += delim_len;
-        while self.pos + delim_len <= self.bytes.len() {
-            if self.src[self.pos..self.pos + delim_len] == delim {
-                self.pos += delim_len;
-                return Some(Token {
-                    kind: TokenKind::StringLit,
-                    text: &self.src[offset..self.pos],
-                    depth: self.depth,
-                });
-            }
-            self.pos += 1;
-        }
-        self.pos = self.bytes.len();
+        let delim = &self.src[self.pos..=tag_end];
+        let body_start = tag_end + 1;
+        self.pos = self.src[body_start..]
+            .find(delim)
+            .map_or(self.src.len(), |found| body_start + found + delim.len());
         Some(Token {
             kind: TokenKind::StringLit,
             text: &self.src[offset..self.pos],
@@ -457,8 +482,10 @@ fn is_ident_start(b: u8) -> bool {
     b == b'_' || b.is_ascii_alphabetic() || b >= 0x80
 }
 
+// `$` continues an identifier on most dialects, and never opens a dollar-quoted
+// string from inside one.
 fn is_ident_cont(b: u8) -> bool {
-    b == b'_' || b.is_ascii_alphanumeric() || b >= 0x80
+    b == b'_' || b == b'$' || b.is_ascii_alphanumeric() || b >= 0x80
 }
 
 fn is_operator_byte(b: u8) -> bool {
@@ -588,6 +615,96 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     let mut tokenizer = Tokenizer::new(sql);
     while tokenizer.next_token().is_some() {}
     tokenizer.open_line_comment
+}
+
+/// Returns `true` if a `SqlCall` template reads nothing but its placeholders, so
+/// it can be evaluated where no table column is in scope. Any word that is not a
+/// keyword, a type name or a call over a dependency is taken for a column.
+pub fn template_reads_only_placeholders(template: &str) -> bool {
+    const KEYWORDS: &[&str] = &["NULL", "TRUE", "FALSE", "DISTINCT", "INTERVAL"];
+    let tokens = tokenize_all(template);
+    let kind_at = |i: usize| tokens.get(i).map(|t| t.kind);
+    let mut i = 0;
+    while i < tokens.len() {
+        let tok = &tokens[i];
+        match tok.kind {
+            // The type of `CAST(x AS <words>)`: the words must close the call.
+            TokenKind::Word if tok.text.eq_ignore_ascii_case("AS") => {
+                let mut end = i + 1;
+                while kind_at(end) == Some(TokenKind::Word) {
+                    end += 1;
+                }
+                if end == i + 1 || kind_at(end) != Some(TokenKind::Close(')')) {
+                    return false;
+                }
+                i = end;
+                continue;
+            }
+            TokenKind::Word => {
+                let is_call = kind_at(i + 1) == Some(TokenKind::Open('('))
+                    && call_reads_a_dependency(&tokens, i + 1);
+                if !(is_call
+                    || is_operator_keyword(tok.text)
+                    || is_case_keyword(tok.text)
+                    || matches_any_keyword(tok.text, KEYWORDS))
+                {
+                    return false;
+                }
+            }
+            // The type of `x::<word>`.
+            TokenKind::CastOp => {
+                if kind_at(i + 1) != Some(TokenKind::Word) {
+                    return false;
+                }
+                i += 1;
+            }
+            TokenKind::QuotedIdent
+            | TokenKind::Dot
+            | TokenKind::Semicolon
+            | TokenKind::OpaqueBraces
+            | TokenKind::Unknown => return false,
+            TokenKind::Placeholder { kind, .. } => {
+                if matches!(
+                    kind,
+                    PlaceholderKind::FilterParam | PlaceholderKind::FilterGroup
+                ) {
+                    return false;
+                }
+            }
+            TokenKind::Number
+            | TokenKind::StringLit
+            | TokenKind::Param
+            | TokenKind::Open(_)
+            | TokenKind::Close(_)
+            | TokenKind::Comma
+            | TokenKind::Operator => {}
+        }
+        i += 1;
+    }
+    true
+}
+
+// A call with no dependency among its arguments, such as `COUNT(*)`, reads the
+// rows it is evaluated over rather than the values it is given.
+fn call_reads_a_dependency(tokens: &[Token<'_>], open: usize) -> bool {
+    let mut depth = 0usize;
+    for tok in &tokens[open..] {
+        match tok.kind {
+            TokenKind::Open(_) => depth += 1,
+            TokenKind::Close(_) => {
+                depth -= 1;
+                if depth == 0 {
+                    return false;
+                }
+            }
+            TokenKind::Placeholder {
+                kind: PlaceholderKind::Arg,
+                ..
+            } => return true,
+            _ => {}
+        }
+    }
+    false
 }
 
 // ---------- Template analyzer: compile-time placeholder contexts ----------
@@ -724,6 +841,19 @@ fn find_right_boundary(tokens: &[Token<'_>], idx: usize, depth: usize) -> Option
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::planner::params_allocator::{
+        ParamsAllocator, NATIVE_PARAMS_MATCH_RE, PARAMS_MATCH_RE,
+    };
+    use regex::Regex;
+
+    fn is_single_param_token(sql: &str) -> bool {
+        let tokens = tokenize_all(sql);
+        tokens.len() == 1 && tokens[0].kind == TokenKind::Param
+    }
+
+    fn matches_whole(re: &Regex, text: &str) -> bool {
+        re.find(text).is_some_and(|m| m.range() == (0..text.len()))
+    }
 
     // ----- is_top_level_compound -----
 
@@ -856,6 +986,177 @@ mod tests {
     }
 
     #[test]
+    fn dollar_quoted_strings_with_multi_byte_text() {
+        assert!(!is_top_level_compound("$$导入期 + 成熟期$$"));
+        assert!(!is_top_level_compound("$tag$导 + 入$tag$"));
+        // A tag is ASCII: this one opens no string.
+        assert!(is_top_level_compound("$导$ + 1"));
+        assert!(is_top_level_compound("$tag$导入期$tag$ || x"));
+        // The closing delimiter right after, and one byte short of, a
+        // multi-byte character.
+        assert!(!is_top_level_compound("$a$é$a$"));
+        assert!(!is_top_level_compound("$a$😀$a"));
+    }
+
+    #[test]
+    fn unterminated_dollar_quoted_string_runs_to_the_end() {
+        assert!(!is_top_level_compound("$$a + b"));
+        assert!(!is_top_level_compound("$tag$导入期 + 成熟期"));
+        assert!(!is_top_level_compound("$tag$a + b$ta"));
+        assert!(!is_top_level_compound("$$"));
+        assert!(!is_top_level_compound("$tag$"));
+    }
+
+    #[test]
+    fn dollar_quote_tag_is_an_identifier() {
+        // A tag cannot start with a digit, so these are not strings.
+        assert!(is_top_level_compound("$1a$ + $1a$"));
+        // `$` inside an identifier does not open a string either.
+        assert!(is_top_level_compound("a$b$ + c$b$"));
+        assert!(is_top_level_compound("col$ + col$"));
+        assert!(!is_top_level_compound("sys.v$session"));
+    }
+
+    #[test]
+    fn lone_dollars_are_not_strings() {
+        assert!(!is_top_level_compound("$"));
+        assert!(!is_top_level_compound("$1"));
+        assert!(is_top_level_compound("$1 + $2"));
+        assert!(is_top_level_compound("$ + $"));
+        assert!(!is_top_level_compound("$导"));
+    }
+
+    // ----- query param markers -----
+
+    #[test]
+    fn param_markers_are_atomic() {
+        assert!(!is_top_level_compound("$_0_$"));
+        assert!(!is_top_level_compound("$0$"));
+        assert!(!is_top_level_compound("$_12_$::timestamptz"));
+        assert!(!is_top_level_compound("CAST($_0_$ AS TIMESTAMP)"));
+        assert!(!is_top_level_compound("$_99999999999999999999999_$"));
+    }
+
+    // The marker shape is defined by the allocator; the tokenizer has to follow it.
+    #[test]
+    fn allocator_markers_are_param_tokens() {
+        let allocator = ParamsAllocator::new(false);
+        for index in [0, 7, 12345, usize::MAX] {
+            let marker = allocator.make_placeholder(index);
+            assert!(matches_whole(&PARAMS_MATCH_RE, &marker), "{}", marker);
+            assert!(is_single_param_token(&marker), "{}", marker);
+
+            let native_marker = format!("${}$", index);
+            assert!(
+                matches_whole(&NATIVE_PARAMS_MATCH_RE, &native_marker),
+                "{}",
+                native_marker
+            );
+            assert!(is_single_param_token(&native_marker), "{}", native_marker);
+        }
+    }
+
+    #[test]
+    fn param_markers_do_not_open_a_dollar_quoted_string() {
+        assert!(is_top_level_compound("$_0_$ + $_0_$"));
+        assert!(is_top_level_compound("$_0_$ + $_1_$"));
+        assert!(is_top_level_compound("$0$ + $0$"));
+        assert!(is_top_level_compound("a >= $_0_$ AND a <= $_0_$"));
+        assert!(is_top_level_compound("$_0_$, $_0_$"));
+        assert!(is_top_level_compound("$_0_$$_0_$ + 1"));
+    }
+
+    // https://github.com/cube-js/cube/issues/13458
+    #[test]
+    fn param_marker_before_multi_byte_text() {
+        assert!(!is_top_level_compound(
+            "CASE WHEN t.event_date >= $_0_$::timestamptz THEN '导入期' ELSE '成熟期' END"
+        ));
+        assert!(!is_top_level_compound(
+            "CASE WHEN t.event_date >= $0$ THEN '导入期' ELSE '成熟期' END"
+        ));
+        assert!(is_top_level_compound("x >= $_0_$ OR y = '导入期'"));
+        assert!(is_top_level_compound("$_0_$ || '导'"));
+        assert!(!is_top_level_compound("$_0_$导"));
+        assert!(!ends_in_line_comment("$_0_$ '导入期'"));
+    }
+
+    #[test]
+    fn malformed_param_markers_are_not_params() {
+        // Read as dollar-quoted strings with the tags `_0`, `_` and `_0_1`.
+        assert!(!is_top_level_compound("$_0$ + $_0$"));
+        assert!(!is_top_level_compound("$_$ + $_$"));
+        assert!(!is_top_level_compound("$_0_1$ + $_0_1$"));
+        // No closing `$` at all.
+        assert!(is_top_level_compound("$_0_ + 1"));
+        assert!(is_top_level_compound("$0 + 1"));
+    }
+
+    #[test]
+    fn param_markers_inside_strings_and_comments_stay_text() {
+        assert!(!is_top_level_compound("'$_0_$ + $_0_$'"));
+        assert!(!is_top_level_compound("\"cap$_0_$\""));
+        assert!(!is_top_level_compound("a -- $_0_$ + $_0_$"));
+        assert!(!is_top_level_compound("$tag$ $_0_$ + $_0_$ $tag$"));
+    }
+
+    #[test]
+    fn line_comment_between_param_markers() {
+        assert!(ends_in_line_comment("$_0_$ -- note $_0_$"));
+        assert!(!ends_in_line_comment("$_0_$ -- note\n + $_0_$"));
+        assert!(is_top_level_compound("$_0_$ -- note\n + $_0_$"));
+    }
+
+    // Every string over an alphabet of the bytes the tokenizer branches on,
+    // multi-byte characters included: scanning must not panic, and the tokens
+    // must be non-empty slices of the input in order.
+    #[test]
+    fn tokenizer_survives_any_input() {
+        const ALPHABET: [&str; 16] = [
+            "$", "_", "0", "a", "导", "é", "'", "\"", "\\", "{", "}", ":", " ", "-", "/", "*",
+        ];
+        const MAX_LEN: usize = 5;
+
+        fn check(src: &str) {
+            let base = src.as_ptr() as usize;
+            let mut covered = 0;
+            for tok in tokenize_all(src) {
+                let start = tok.text.as_ptr() as usize - base;
+                assert!(!tok.text.is_empty(), "empty token in {:?}", src);
+                assert!(start >= covered, "overlapping tokens in {:?}", src);
+                covered = start + tok.text.len();
+                if tok.kind == TokenKind::Param {
+                    assert!(
+                        matches_whole(&PARAMS_MATCH_RE, tok.text)
+                            || matches_whole(&NATIVE_PARAMS_MATCH_RE, tok.text),
+                        "param token {:?} in {:?} is not an allocator marker",
+                        tok.text,
+                        src
+                    );
+                }
+            }
+            assert!(covered <= src.len());
+            is_top_level_compound(src);
+            ends_in_line_comment(src);
+            analyze_template_arg_contexts(src);
+        }
+
+        fn extend(src: &mut String, left: usize) {
+            check(src);
+            if left == 0 {
+                return;
+            }
+            for part in ALPHABET {
+                src.push_str(part);
+                extend(src, left - 1);
+                src.truncate(src.len() - part.len());
+            }
+        }
+
+        extend(&mut String::new(), MAX_LEN);
+    }
+
+    #[test]
     fn triple_quoted_strings() {
         assert!(!is_top_level_compound("'''a + b'''"));
         assert!(!is_top_level_compound("\"\"\"a + b\"\"\""));
@@ -978,8 +1279,59 @@ mod tests {
     }
 
     #[test]
+    fn param_markers_do_not_hide_placeholders() {
+        assert!(is_unsafe("$_0_$ + {arg:0} + $_0_$", 0));
+        assert!(!is_unsafe("FN($_0_$, {arg:0}, $_0_$)", 0));
+    }
+
+    #[test]
     fn multiple_occurrences_merge_with_or() {
         // One occurrence safe, another unsafe — overall must be unsafe.
         assert!(is_unsafe("FN({arg:0}) + {arg:0}", 0));
+    }
+
+    #[test]
+    fn reads_only_placeholders() {
+        assert!(template_reads_only_placeholders(
+            "{arg:0} / NULLIF({arg:1}, 0)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "ROUND(100.0 * {arg:0} / NULLIF({arg:1}, 0), 2)"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CASE WHEN {arg:0} IS NULL THEN 'none' ELSE {arg:1} END"
+        ));
+        assert!(template_reads_only_placeholders(
+            "CAST({arg:0} AS DOUBLE PRECISION) / {arg:1}::numeric"
+        ));
+    }
+
+    #[test]
+    fn reads_columns() {
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(MAX(amount), 0)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "COUNT(*) FILTER (WHERE answered)"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / {arg:1}.amount"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} + \"amount\""));
+        assert!(!template_reads_only_placeholders("{arg:0} + {fp:0}"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0}::boolean AND answered"
+        ));
+        assert!(!template_reads_only_placeholders(
+            "CAST({arg:0} AS INT) + CAST(amount AS INT)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} AS amount"));
+        assert!(!template_reads_only_placeholders(
+            "{arg:0} / NULLIF(COUNT(*), 0)"
+        ));
+        assert!(!template_reads_only_placeholders("{arg:0} / SUM(1)"));
+        assert!(!template_reads_only_placeholders(
+            "ROUND({arg:0} / COUNT(1), 2)"
+        ));
     }
 }

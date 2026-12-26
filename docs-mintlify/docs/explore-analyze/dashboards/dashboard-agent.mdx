@@ -32,8 +32,14 @@ never saved to the dashboard — see
 
 <Frame>
   <img
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/a50f87dd.png"
-    alt="Dashboard Agent panel docked alongside a published dashboard"
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-light.png"
+    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-panel-dark.png"
+    alt="Published dashboard with the Dashboard agent panel docked on the right, answering a question about orders by state"
   />
 </Frame>
 
@@ -72,6 +78,19 @@ and choose an **Agent** on the **Editing** tab. The first item follows the
 deployment's [default agent][ref-default-agent], or the **Auto** agent when no
 default is set.
 
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-picker-light.png"
+    alt="Editing tab of the dashboard options with the Agent picker open, its first item marked deployment default"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/dashboard-agent-picker-dark.png"
+    alt="Editing tab of the dashboard options with the Agent picker open, its first item marked deployment default"
+  />
+</Frame>
+
 A chart can have its own agent: open the chart's settings menu, choose
 **Agent**, and pick one. A chart without its own agent uses the dashboard's.
 [Analysis][ref-analysis] widgets work the same way, with the agent picker next
@@ -102,6 +121,11 @@ choose **Ask a follow up question**. This starts a new chat with that chart
 
 The attached chart appears as a **removable chip** in the chat input. To drop
 the chart's focus, remove the chip.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-light.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/dashboard-agent/follow-up-chip-dark.png" alt="Published dashboard with the Dashboard agent panel open and the Orders by state chart attached as a chip above a question in the chat input" />
+</Frame>
 
 When a chart is attached, the agent receives a read-only snapshot of it — the
 underlying SQL, the data, and the chart spec — along with the dashboard's
@@ -150,7 +174,20 @@ How it works and what to expect:
   added it yourself. Where neither is the case, the agent leaves that field as
   it is and tells you it couldn't change it, while the rest of your request
   still applies. A control whose [visibility][ref-control-visibility] is
-  **Disabled** also can't be changed.
+  **Disabled** or **Hidden** also can't be changed. On a field with several
+  filters, the agent can change the field when any of them is **Visible**. The
+  value then lands on the field's enabled filters whose condition, such as `is`
+  or `contains`, matches the one the agent applies, Hidden ones included, or on
+  the first enabled filter when none matches. When those filters' **Allowed
+  values** keep none of it, the value also lands on the first other enabled
+  filter on the field that keeps it, [as a link's does][ref-several-filters].
+- **A control in a tab changes that tab's charts only.** The agent changes the
+  controls on the tabs you have open, never one in a tab you haven't opened,
+  and when it changes only controls [placed in a tab][ref-controls-in-a-tab],
+  it tells you which tab's charts changed. A field whose only control is in a
+  tab you haven't opened counts as a field with no control, as described above.
+  Where the agent can't add one, it tells you the control is on a tab you
+  haven't opened: open that tab and ask again.
 - **Time granularity stays within the control's allowed granularities.** If a
   time-granularity control restricts which granularities viewers can pick, the
   agent only chooses from that set, the
@@ -158,6 +195,14 @@ How it works and what to expect:
   to *"show it by fiscal year"*, it sets the control to **Fiscal Year**. It
   never applies a granularity the data model
   [no longer defines][ref-granularities-no-longer-defined].
+- **A filter stays within its allowed operators.** If a time filter's
+  [**Allowed operators**](/docs/explore-analyze/dashboards/widgets/filters#allowed-operators)
+  leave out the operator your request needs, such as `between` for a range, the
+  agent leaves the filter as it is and tells you which operators it allows.
+- **A required filter keeps a value.** Asked to clear the filters, the agent
+  clears the others and leaves each [required filter][ref-required-filters] on
+  its value, together with any filter on the same field. It tells you which it
+  kept, and that you can switch a required filter to another value.
 - **A field switcher can only be set to one of its offered
   members.** The agent picks from the same
   [**Alternatives**][ref-field-switcher] a viewer could pick from by hand.
@@ -169,17 +214,32 @@ How it works and what to expect:
   chart's [cross-filter][ref-cross-filtering], or remove every cross-filter,
   only on a dashboard with cross-filtering on; otherwise it tells you it's off.
   Removing one chart's cross-filter leaves the other charts' cross-filters and
-  the controls as they are.
+  the controls as they are. A cross-filter it sets from a chart in a
+  [tab][ref-cross-filter-tabs] filters only that tab's charts, as one you set by
+  hand does, and the agent tells you which tab's charts changed. From a chart
+  alone in its tab it sets none, since that chart has no other chart to filter,
+  and offers only what the dashboard has instead, such as a chart outside the
+  tabs as the source.
 - **Changes apply to your session only.** They're applied the same way as
   changing a control by hand: reflected in the dashboard's URL — so you can
   share or bookmark the filtered view — but **not** saved to the dashboard. They
   don't affect what other viewers see, and the author's saved defaults are left
-  untouched. A preset you ask it to save is kept, for you alone; see [Your own
-  presets](#your-own-presets).
+  untouched. A filter the agent clears is recorded in the URL as cleared, as
+  one you clear yourself is. Reloading the page keeps it empty instead of
+  bringing back its default, except in the case listed under
+  [Limitations](/docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations).
+  A preset you ask it to save is kept, for you
+  alone; see [Your own presets](#your-own-presets). The controls you added, and
+  your own presets, can also be put into the dashboard's draft for all viewers;
+  see [Publishing your controls and presets for all
+  viewers](#promoting-the-controls-you-added).
 
 This works the same way on both published dashboards and
 [embedded][ref-embedding] dashboards, except your own presets, which only
-published dashboards have.
+published dashboards have, and publishing the controls you added for all
+viewers, which a dashboard embedded on its own doesn't offer. In [Creator
+Mode][ref-creator-mode], the agent does it wherever **Publish for all
+viewers** shows.
 
 ### Your own presets {#your-own-presets}
 
@@ -197,10 +257,33 @@ presets the same way. It can also save and rename them:
   renames your parent control or one of its presets, as **Save** in its
   settings would, and a reload shows the new name.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+</Frame>
+
 It can't delete a preset or a parent control, since that can't be undone: use
 the parent control's ⚙ menu. Asked to save to or rename a parent control the
 dashboard's author placed, it changes nothing and tells you only your own
 presets can be changed.
+
+### Publishing your controls and presets for all viewers {#promoting-the-controls-you-added}
+
+If you can edit the dashboard's [workbook][ref-workbooks] and have added
+controls to its [Dynamic controls][ref-dynamic-controls] widget, or have
+[presets of your own](#your-own-presets), ask the agent to _"Publish my preset
+for all viewers"_ or _"Publish the controls I added for all viewers"_. It
+does what the [**Publish for all viewers**][ref-promote-added-controls] button
+does: the controls you added go into the dashboard's draft as placed controls,
+each with the value it holds on screen as its default, each of your parent
+controls goes in as a parent control of the dashboard, and the page opens the
+dashboard builder on that draft. The chat shows _Asked to publish your controls
+and presets for all viewers_, or _Asked to publish your controls for all
+viewers_ when you have no parent control of your own. Nothing is published:
+other viewers get them once you publish the draft from the builder.
+
+The agent does this only where that button shows. Elsewhere it changes nothing
+and tells you it can't do that there.
 
 ## Changing the dashboard
 
@@ -219,8 +302,11 @@ controls — depends on your access to the dashboard's
   you're an [Explorer][ref-roles] with **Can view** access). The agent makes you
   your own copy of the dashboard, named _Copy of …_, and changes the copy. The
   original dashboard stays as it is. The chat shows **Copy created** with an
-  **Open copy in builder** button. In the same chat, later changes go to the
-  same copy.
+  **Open in builder** button. In the same chat, later changes go to the
+  same copy. You can also ask for a copy that keeps the controls you added
+  to the [Dynamic controls][ref-dynamic-controls] widget: the copy holds
+  them as controls of its own, placed as
+  [Duplicate][ref-duplicate-added-controls] places them.
 - **You can do neither.** The agent is read-only: it answers questions and
   changes your own view of the controls, and it tells you that it can't change
   the dashboard.
@@ -235,7 +321,11 @@ controls — depends on your access to the dashboard's
   allowFullScreen
 />
 
-The agent on an [embedded][ref-embedding] dashboard is always read-only.
+The agent on an [embedded][ref-embedding] dashboard is read-only: it can't
+edit or duplicate the dashboard. In [Creator Mode][ref-creator-mode], it can
+still [put the controls you added into the
+draft](#promoting-the-controls-you-added) wherever **Publish for all viewers**
+shows.
 
 ## Attachments
 
@@ -264,6 +354,9 @@ contents — text, PDF, ZIP, and image files are supported.
 - Save the values on screen as a preset of your own parent control, and rename
   your own parent controls and presets (see [Your own
   presets](#your-own-presets))
+- Put the controls you added and your own presets into the dashboard's draft
+  for all viewers, when you can edit the dashboard (see [Publishing your
+  controls and presets for all viewers](#promoting-the-controls-you-added))
 - Explain how a metric or dimension is defined
 - Look up the values available for a dimension
 - Read the contents of [attachments](#attachments) you add to the chat
@@ -271,7 +364,9 @@ contents — text, PDF, ZIP, and image files are supported.
 **It can't:**
 
 - Save its control changes to the dashboard — they apply to your session only
-  and never change what other viewers see
+  and never change what other viewers see; controls it
+  [puts into the draft](#promoting-the-controls-you-added) reach them only
+  once you publish the draft
 - Delete your own presets or parent controls
 - Send email, set up scheduled tasks, search the web, or run Python analysis
 
@@ -292,9 +387,10 @@ read-only.
   on the dashboard, or add a filter, time granularity switcher or field switcher
   where the dashboard's [Dynamic controls][ref-dynamic-controls] widget allows
   it. Either way, the change applies to your session only — it is never saved to
-  the dashboard. If you ask it to change something with no control on the
-  dashboard, and none it can add, it tells you it couldn't make that change
-  instead of applying it.
+  the dashboard, short of [putting the controls you added into its
+  draft](#promoting-the-controls-you-added). If you ask it to change something
+  with no control on the dashboard, and none it can add, it tells you it
+  couldn't make that change instead of applying it.
 - **Read-only agent: no authoring.** For a viewer who can neither edit the
   dashboard's workbook nor create workbooks, and on embedded dashboards, the
   agent can't create reports, edit the saved dashboard, or change the data
@@ -309,16 +405,23 @@ read-only.
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/controls#field-switcher
-[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/controls#parent
-[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/controls#viewer-parent-controls
+[ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
+[ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
+[ref-required-filters]: /docs/explore-analyze/dashboards/widgets/filters#required-filters
+[ref-parent-control]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/controls#dynamic-controls
+[ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
+[ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
 [ref-embedding]: /embedding/iframe/dashboards
+[ref-creator-mode]: /embedding/iframe/creator-mode
 [ref-multi-agent]: /admin/ai/multi-agent
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
-[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/controls#allowed-granularities
-[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/controls#granularities-no-longer-defined
+[ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
+[ref-allowed-granularities]: /docs/explore-analyze/dashboards/widgets/switchers#allowed-granularities
+[ref-granularities-no-longer-defined]: /docs/explore-analyze/dashboards/widgets/switchers#granularities-no-longer-defined

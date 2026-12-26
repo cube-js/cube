@@ -7059,16 +7059,11 @@ mod tests {
             .meta_store
             .create_schema("foo1".to_string(), false)
             .await?;
-        rocks_meta_store.run_upload().await?;
-        services
-            .meta_store
-            .create_schema("foo".to_string(), false)
-            .await?;
+        // The first upload has no snapshot to add a log to, so it uploads the snapshot itself.
         rocks_meta_store.run_upload().await?;
         let uploaded = remote_fs.list("metastore-".to_string()).await?;
-        assert!(uploaded.is_empty());
-
-        rocks_meta_store.upload_check_point().await?;
+        assert!(uploaded.contains(&"metastore-current".to_string()));
+        assert!(!uploaded.iter().any(|n| n.contains("-logs")));
 
         services
             .meta_store

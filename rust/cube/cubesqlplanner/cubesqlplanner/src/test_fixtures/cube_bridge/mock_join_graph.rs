@@ -2,7 +2,7 @@ use crate::cube_bridge::evaluator::CubeEvaluator;
 use crate::cube_bridge::join_definition::JoinDefinition;
 use crate::cube_bridge::join_graph::JoinGraph;
 use crate::cube_bridge::join_hints::JoinHintItem;
-use crate::planner::sql_templates::PlanSqlTemplates;
+use crate::planner::naming;
 use crate::test_fixtures::cube_bridge::{MockJoinDefinition, MockJoinItemDefinition};
 use cubenativeutils::CubeError;
 use std::any::Any;
@@ -180,12 +180,12 @@ impl MockJoinGraph {
                 )));
             }
             if let Some(alias) = &join.alias {
-                let sql_name = PlanSqlTemplates::alias_name(alias);
+                let sql_name = naming::alias_name(alias);
                 if alias.contains("__")
                     || statics[i + 1..].iter().any(|j| {
                         j.alias
                             .as_ref()
-                            .is_some_and(|other| PlanSqlTemplates::alias_name(other) == sql_name)
+                            .is_some_and(|other| naming::alias_name(other) == sql_name)
                     })
                 {
                     return Err(CubeError::user(format!(

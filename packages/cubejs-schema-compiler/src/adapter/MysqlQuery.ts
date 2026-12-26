@@ -96,10 +96,17 @@ export class MysqlQuery extends BaseQuery {
   public dateBin(interval: string, source: string, origin: string): string {
     const intervalFormatted = this.formatInterval(interval);
     const timeUnit = this.isIntervalYM(interval) ? 'MONTH' : 'SECOND';
+    const originTs = this.dateTimeCast(`'${origin}'`);
+    // TIMESTAMPDIFF truncates toward zero and ignores month-end clamping, so it can be
+    // one off either way; check the steps on both sides of it.
+    const unitsDiff = `TIMESTAMPDIFF(${timeUnit}, ${originTs}, ${source})`;
+    const wholeUnitsElapsed = `(${unitsDiff} -
+          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff}, ${originTs}) > ${source}, 1, 0) +
+          IF(TIMESTAMPADD(${timeUnit}, ${unitsDiff} + 1, ${originTs}) <= ${source}, 1, 0))`;
 
     return `TIMESTAMPADD(${timeUnit},
         FLOOR(
-          TIMESTAMPDIFF(${timeUnit}, ${this.dateTimeCast(`'${origin}'`)}, ${source}) /
+          ${wholeUnitsElapsed} /
           TIMESTAMPDIFF(${timeUnit}, '1970-01-01 00:00:00', '1970-01-01 00:00:00' + INTERVAL ${intervalFormatted})
         ) * TIMESTAMPDIFF(${timeUnit}, '1970-01-01 00:00:00', '1970-01-01 00:00:00' + INTERVAL ${intervalFormatted}),
         ${this.dateTimeCast(`'${origin}'`)}
@@ -195,8 +202,10 @@ export class MysqlQuery extends BaseQuery {
 
   public preAggregationTableName(cube: string, preAggregationName: string, skipSchema: boolean): string {
     const name = super.preAggregationTableName(cube, preAggregationName, skipSchema);
-    if (name.length > 64) {
-      throw new UserError(`MySQL can not work with table names that longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${name}.`);
+    // The limit is the data source's, so it applies to the name there, whatever Cube Store's is
+    const sourceName = this.sourcePreAggregationTableName(cube, preAggregationName, skipSchema);
+    if (sourceName.length > 64) {
+      throw new UserError(`MySQL can not work with table names that longer than 64 symbols. Consider using the 'sqlAlias' attribute in your cube and in your pre-aggregation definition for ${sourceName}.`);
     }
     return name;
   }

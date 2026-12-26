@@ -280,7 +280,9 @@ describe('pre-aggregation build jobs', () => {
         queryKey,
         'test-token',
       );
-      return status !== 'processing';
+      // A build that imports files has neither a table nor a record until it's complete. The jobs
+      // API asks the queue first, so while it runs this is what's left to tell it apart
+      return status !== 'processing' && status !== 'missing_partition';
     });
 
     return status;
@@ -495,6 +497,76 @@ describe('pre-aggregation build jobs', () => {
     );
 
     expect(status).toEqual('done');
+  });
+
+  // Cube Store publishes a table imported from files only once the import succeeds, so the
+  // table speaks for itself and a successful build records nothing.
+  test('a build that imports files records nothing when it succeeds', async () => {
+    jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
+    const setBuildStatus = jest.spyOn(orchestrator.getPreAggregations(), 'setPreAggregationBuildStatus');
+
+    const [{ targetTableName, queryKey }] = await orchestrator.fetchQuery(jobQuery('file import job query'));
+
+    expect(await pollUntilSettled('file import job query', targetTableName, queryKey)).toEqual('done');
+    expect(setBuildStatus).not.toHaveBeenCalled();
+  });
+
+  // The queue result expires and another waiter on the same query key can consume it first,
+  // so the failure is recorded for the jobs API too.
+  test('a failed build that imports files records its failure', async () => {
+    jest.spyOn(mockDriver, 'downloadTable').mockResolvedValue({ csvFile: ['s3://bucket/orders.csv.gz'] } as never);
+    externalMockDriver.importBehavior = 'fail';
+
+    const [{ targetTableName, queryKey }] = await orchestrator.fetchQuery(jobQuery('failed file import job query'));
+    await waitFor(() => externalMockDriver.droppedTables.includes(targetTableName));
+
+    let status = '';
+    await waitFor(async () => {
+      [, status] = await orchestrator.isPartitionExist(
+        'failed file import job query',
+        true,
+        'default',
+        'stb_pre_aggregations',
+        targetTableName,
+        queryKey,
+        'test-token',
+      );
+      return status !== 'missing_partition';
+    });
+
+    expect(status).toEqual('failure: Import into Cube Store failed after CREATE TABLE');
+    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName)).toMatchObject({
+      status: 'failure',
+      error: 'Import into Cube Store failed after CREATE TABLE',
+    });
+  });
+
+  test('a build that inserts rows records itself until they land', async () => {
+    externalMockDriver.importBehavior = 'hang';
+
+    const [{ targetTableName }] = await orchestrator.fetchQuery(jobQuery('insert job query'));
+    await externalMockDriver.importStarted;
+
+    expect(await orchestrator.getPreAggregations().getPreAggregationBuildStatus(targetTableName))
+      .toMatchObject({ status: 'building' });
+  });
+
+  // `CREATE TABLE ... AS SELECT` isn't atomic in every data source, so a table that stays there,
+  // as an `originalSql` one does, can be listed before its rows land
+  test('a build that stays in the data source records itself until its rows land', async () => {
+    const preAggregations = orchestrator.getPreAggregations();
+    const setBuildStatus = jest.spyOn(preAggregations, 'setPreAggregationBuildStatus');
+    const removeBuildStatus = jest.spyOn(preAggregations, 'removePreAggregationBuildStatus');
+
+    const [{ targetTableName }] = await orchestrator.fetchQuery(
+      jobQuery('in-source job query', { preAggregation: { ...PRE_AGGREGATION, external: false } })
+    );
+
+    await waitFor(() => removeBuildStatus.mock.calls.length > 0);
+    expect(mockDriver.tables).toContain(targetTableName);
+    expect(setBuildStatus).toHaveBeenCalledWith(targetTableName, expect.objectContaining({ status: 'building' }));
+    expect(removeBuildStatus).toHaveBeenCalledWith(targetTableName);
+    expect(await preAggregations.getPreAggregationBuildStatus(targetTableName)).toBeNull();
   });
 
   describe('without force', () => {

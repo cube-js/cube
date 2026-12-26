@@ -1,16 +1,55 @@
+import { useEffect, useState } from 'react';
 import { Card, Layout, Space, Tabs, Typography, Table, Col, Row } from 'antd';
 import { CodeSnippet } from '../../atoms';
 import { Content, Header } from '../components/Ui';
 import { CopiableInput } from '../../components/CopiableInput';
+import { useAppContext, useCubejsApi } from '../../hooks';
+import { getPlaygroundEndpoints } from '../../shared/api-endpoints';
+import {
+  graphqlCurl,
+  initCubeApi,
+  loadResultSet,
+  pickSnippetQuery,
+  PLACEHOLDER_TOKEN,
+  reactResultSet,
+  restCurl,
+  SnippetQuery,
+} from './snippets';
 
 const { Paragraph, Link, Title } = Typography;
 
 export function FrontendIntegrationsPage() {
-  const token = 'token';
-  const apiUrl = 'http://localhost:4000/cubejs-api';
-  const restUrl = `${apiUrl}/v1/load`;
-  const wsUrl = 'ws://localhost:4000/';
-  const graphqlUrl = `${apiUrl}/graphql`;
+  const { playgroundContext } = useAppContext();
+  const { basePath, cubejsToken } = playgroundContext;
+  const token = cubejsToken || PLACEHOLDER_TOKEN;
+  const { apiUrl, restUrl, graphqlUrl, wsUrl } = getPlaygroundEndpoints(window.location.href, basePath);
+  const cubeApi = useCubejsApi(apiUrl, cubejsToken || null);
+
+  const [query, setQuery] = useState<SnippetQuery>(() => pickSnippetQuery(null));
+
+  useEffect(() => {
+    if (!cubeApi) {
+      return undefined;
+    }
+
+    let cancelled = false;
+
+    cubeApi
+      .meta()
+      .then((meta) => {
+        if (!cancelled) {
+          setQuery(pickSnippetQuery(meta.meta.cubes));
+        }
+      })
+      // The snippets keep the placeholder member when the model can't be loaded
+      .catch(() => undefined);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [cubeApi]);
+
+  const initCode = initCubeApi({ token, apiUrl });
 
   const dataSource = [
     {
@@ -26,7 +65,7 @@ export function FrontendIntegrationsPage() {
       docsUrl: 'https://docs.cube.dev/recipes/core-data-api/real-time-data-fetch',
     },
     {
-      key: '2',
+      key: '3',
       name: 'GraphQL Endpoint',
       url: graphqlUrl,
       docsUrl: 'https://docs.cube.dev/reference/core-data-apis/graphql-api',
@@ -85,21 +124,15 @@ export function FrontendIntegrationsPage() {
             </Paragraph>
           </Col>
           <Col span={12}>
-            <Tabs defaultActiveKey="1" size="small">
+            <Tabs defaultActiveKey="terminal" size="small">
               <Tabs.TabPane key="terminal" tab="Terminal">
-                <Space direction="vertical" size="large">
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <Card>
                     <Paragraph>REST API</Paragraph>
 
                     <CodeSnippet
                       theme="light"
-                      code={`curl \\ 
-  -H "Authorization: ${token}" \\ 
-  -G \\ 
-  --data-urlencode 'query={"measures":["LineItems.count"]}' \\ 
-  ${apiUrl}/v1/load
-
-`}
+                      code={restCurl({ token, restUrl, query })}
                     />
                   </Card>
 
@@ -108,30 +141,20 @@ export function FrontendIntegrationsPage() {
 
                     <CodeSnippet
                       theme="light"
-                      code={`curl \\ 
-  -H "Authorization: ${token}" \\ 
-  -G \\ 
-  --data-urlencode 'query={"measures":["LineItems.count"]}' \\ 
-  ${apiUrl}/v1/graphql
-
-`}
+                      code={graphqlCurl({ token, graphqlUrl, query })}
                     />
                   </Card>
                 </Space>
               </Tabs.TabPane>
 
               <Tabs.TabPane key="vanilla-js" tab="Vanilla JS">
-                <Space direction="vertical" size="large">
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <div>
                     <Paragraph>Init Cube API</Paragraph>
 
                     <CodeSnippet
                       theme="light"
-                      code={`import cube from '@cubejs-client/core';
-const cubeApi = cube(
-  '${token}',
-  { apiUrl: '${apiUrl}/v1' }
-);`}
+                      code={initCode}
                     />
                   </div>
 
@@ -140,26 +163,20 @@ const cubeApi = cube(
 
                     <CodeSnippet
                       theme="light"
-                      code={`const resultSet = await cubejsApi.load({
-  "measures":["LineItems.count"]
-});`}
+                      code={loadResultSet(query)}
                     />
                   </div>
                 </Space>
               </Tabs.TabPane>
 
               <Tabs.TabPane key="react" tab="React">
-                <Space direction="vertical" size="large">
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <div>
                     <Paragraph>Init Cube API</Paragraph>
 
                     <CodeSnippet
                       theme="light"
-                      code={`import cube from '@cubejs-client/core';
-const cubeApi = cube(
-  '${token}',
-  { apiUrl: '${apiUrl}/v1' }
-);`}
+                      code={initCode}
                     />
                   </div>
 
@@ -170,7 +187,7 @@ const cubeApi = cube(
                       theme="light"
                       code={`import { CubeProvider } from '@cubejs-client/react';
 // ...
-<CubeProvider cubejsApi={cubejsApi}>...`}
+<CubeProvider cubeApi={cubeApi}>...`}
                     />
                   </div>
 
@@ -179,27 +196,23 @@ const cubeApi = cube(
 
                     <CodeSnippet
                       theme="light"
-                      code={`import { useCubeQuery } from '@cubejs-client/react'; 
-// ... 
-const { resultSet, isLoading, error, progress } = useCubeQuery({ 
-  "measures":["LineItems.count"] 
-});`}
+                      code={reactResultSet(query)}
                     />
                   </div>
                 </Space>
               </Tabs.TabPane>
 
               <Tabs.TabPane key="angular" tab="Angular">
-                <Space direction="vertical" size="large">
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <div>
                     <Paragraph>Set Cube options</Paragraph>
 
                     <CodeSnippet
                       theme="light"
-                      code={`const cubejsOptions = { 
-  token: '${token}', 
-  options: { apiUrl: '${apiUrl}/v1' } 
-}; `}
+                      code={`const cubejsOptions = {
+  token: '${token}',
+  options: { apiUrl: '${apiUrl}' }
+};`}
                     />
                   </div>
 
@@ -217,24 +230,20 @@ const { resultSet, isLoading, error, progress } = useCubeQuery({
               </Tabs.TabPane>
 
               <Tabs.TabPane key="vue" tab="Vue">
-                <Space direction="vertical" size="large">
+                <Space direction="vertical" size="large" style={{ width: '100%' }}>
                   <div>
                     <Paragraph>Init Cube API</Paragraph>
 
                     <CodeSnippet
                       theme="light"
-                      code={`import cube from '@cubejs-client/core';
-const cubeApi = cube(
-  '${token}',
-  { apiUrl: '${apiUrl}/v1' }
-);`}
+                      code={initCode}
                     />
                   </div>
 
                   <Paragraph>
-                    You can find full Angular tutorial and examples in{' '}
+                    You can find full Vue tutorial and examples in{' '}
                     <Link
-                      href="https://docs.cube.dev/reference/javascript-sdk/angular"
+                      href="https://docs.cube.dev/reference/javascript-sdk/vue"
                       target="_blank"
                     >
                       this documentation guide

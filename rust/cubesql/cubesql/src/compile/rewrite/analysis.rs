@@ -65,6 +65,8 @@ pub struct LogicalPlanData {
     pub joins_subqueries: bool,
     /// A `CubeScanMembers` list still holding every member of a cube (`AllMembers`).
     pub all_members: bool,
+    /// Wrapped selects nested through `from` in the e-class, 0 for none; merged by min.
+    pub select_depth: u16,
 }
 
 #[derive(Debug, Clone)]
@@ -75,8 +77,8 @@ pub enum OriginalExpr {
 
 #[derive(Clone, Debug)]
 pub struct MemberNamesToExpr {
-    /// List of MemberNameToExpr.
-    pub list: Vec<MemberNameToExpr>,
+    /// List of MemberNameToExpr, shared with the lists it was collected from.
+    pub list: Vec<Arc<MemberNameToExpr>>,
     /// Results of lookup_member_by_column_name represented as indexes into `list`.
     // Note that using Vec<(String, usize)> had nearly identical performance the last time that was
     // benchmarked.
@@ -258,6 +260,9 @@ pub struct LogicalPlanAnalysis {
     /// Debug info, used with egraph-debug
     /// Will be filled by special hook in Runner
     pub debug_states: Vec<EGraphDebugState>,
+    /// Longest chain of plan nodes in the query, which bounds how deep wrapped selects nest;
+    /// 0 when unknown
+    pub plan_height: usize,
     cube_context: Arc<CubeContext>,
     planner: Arc<DefaultPhysicalPlanner>,
 }
@@ -291,6 +296,7 @@ impl LogicalPlanAnalysis {
         Self {
             iteration_timestamp: 0,
             debug_states: vec![],
+            plan_height: 0,
             cube_context,
             planner,
         }
@@ -491,14 +497,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let measure_name = var_iter!(egraph[params[0]], MeasureName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(measure_name.to_string()),
                         Member::Measure {
                             name: measure_name.clone(),
                             expr: expr.clone(),
                         },
                         expr.clone(),
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -509,14 +515,14 @@ impl LogicalPlanAnalysis {
                     let expr = original_expr(params[1])?;
                     let dimension_name =
                         var_iter!(egraph[params[0]], DimensionName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(dimension_name.to_string()),
                         Member::Dimension {
                             name: dimension_name.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -526,14 +532,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let segment_name = var_iter!(egraph[params[0]], SegmentName).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(segment_name.to_string()),
                         Member::Segment {
                             name: segment_name.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -543,14 +549,14 @@ impl LogicalPlanAnalysis {
                 if let Some(_) = column_name(params[1]) {
                     let expr = original_expr(params[1])?;
                     let cube = var_iter!(egraph[params[0]], ChangeUserCube).next().unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.__user", cube)),
                         Member::ChangeUser {
                             cube: cube.clone(),
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -565,7 +571,7 @@ impl LogicalPlanAnalysis {
                         .next()
                         .unwrap();
                     let expr = original_expr(params[2])?;
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{cube}.{field_name}")),
                         Member::VirtualField {
                             name: field_name.to_string(),
@@ -573,7 +579,7 @@ impl LogicalPlanAnalysis {
                             expr: expr.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -590,7 +596,7 @@ impl LogicalPlanAnalysis {
                         .meta
                         .find_cube_with_name(&cube)?;
                     for measure in cube.measures.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(measure.name.clone()),
                             Member::Measure {
                                 name: measure.name.clone(),
@@ -603,10 +609,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: measure.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
                     for dimension in cube.dimensions.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(dimension.name.clone()),
                             Member::Dimension {
                                 name: dimension.name.clone(),
@@ -619,10 +625,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: dimension.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
                     for segment in cube.segments.iter() {
-                        map.push((
+                        map.push(Arc::new((
                             Some(segment.name.clone()),
                             Member::Segment {
                                 name: segment.name.clone(),
@@ -635,10 +641,10 @@ impl LogicalPlanAnalysis {
                                 relation: Some(alias.to_string()),
                                 name: segment.get_real_name(),
                             }),
-                        ));
+                        )));
                     }
 
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.{}", cube.name, "__user")),
                         Member::ChangeUser {
                             cube: cube.name.clone(),
@@ -651,9 +657,9 @@ impl LogicalPlanAnalysis {
                             relation: Some(alias.to_string()),
                             name: "__user".to_string(),
                         }),
-                    ));
+                    )));
 
-                    map.push((
+                    map.push(Arc::new((
                         Some(format!("{}.{}", cube.name, "__cubeJoinField")),
                         Member::VirtualField {
                             name: "__cubeJoinField".to_string(),
@@ -667,7 +673,7 @@ impl LogicalPlanAnalysis {
                             relation: Some(alias.to_string()),
                             name: "__cubeJoinField".to_string(),
                         }),
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -687,7 +693,7 @@ impl LogicalPlanAnalysis {
                         var_iter!(egraph[params[2]], TimeDimensionDateRange)
                             .next()
                             .unwrap();
-                    map.push((
+                    map.push(Arc::new((
                         Some(time_dimension_name.to_string()),
                         Member::TimeDimension {
                             name: time_dimension_name.clone(),
@@ -696,7 +702,7 @@ impl LogicalPlanAnalysis {
                             date_range: time_dimension_date_range.clone(),
                         },
                         expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -713,7 +719,7 @@ impl LogicalPlanAnalysis {
                         relation: relation.clone(),
                         name,
                     });
-                    map.push((
+                    map.push(Arc::new((
                         None,
                         Member::LiteralMember {
                             value: scalar_value.clone(),
@@ -721,7 +727,7 @@ impl LogicalPlanAnalysis {
                             relation: relation.clone(),
                         },
                         column_expr,
-                    ));
+                    )));
                     Some(map)
                 } else {
                     None
@@ -1315,6 +1321,20 @@ impl LogicalPlanAnalysis {
         }
     }
 
+    fn make_select_depth(
+        egraph: &EGraph<LogicalPlanLanguage, Self>,
+        enode: &LogicalPlanLanguage,
+    ) -> u16 {
+        match enode {
+            LogicalPlanLanguage::WrappedSelect(params) => egraph
+                .index(params[WRAPPED_SELECT_FROM])
+                .data
+                .select_depth
+                .saturating_add(1),
+            _ => 0,
+        }
+    }
+
     fn make_all_members(
         egraph: &EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
@@ -1391,6 +1411,20 @@ impl LogicalPlanAnalysis {
         res
     }
 
+    /// Merges a depth where 0 means none: the shallowest representation bounds the class,
+    /// so a class only ever gets shallower.
+    #[inline]
+    fn merge_min_nonzero_field(&mut self, a: &mut u16, b: u16) -> DidMerge {
+        let merged = match (*a, b) {
+            (0, b) => b,
+            (a, 0) => a,
+            (a, b) => a.min(b),
+        };
+        let res = DidMerge(merged != *a, merged != b);
+        *a = merged;
+        res
+    }
+
     /// Merges a fact that only ever goes from false to true: an e-class only gains
     /// representations, so one that holds makes the fact hold for the whole class.
     #[inline]
@@ -1414,13 +1448,14 @@ impl LogicalPlanAnalysis {
 }
 
 impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
-    type Data = LogicalPlanData;
+    // Boxed: egg keeps the data inline in the table of classes, empty buckets included
+    type Data = Box<LogicalPlanData>;
 
     fn make(
         egraph: &mut EGraph<LogicalPlanLanguage, Self>,
         enode: &LogicalPlanLanguage,
     ) -> Self::Data {
-        LogicalPlanData {
+        Box::new(LogicalPlanData {
             iteration_timestamp: egraph.analysis.iteration_timestamp,
             original_expr: Self::make_original_expr(egraph, enode),
             member_name_to_expr: Self::make_member_name_to_expr(egraph, enode),
@@ -1438,7 +1473,8 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
             non_aggregate_select_type: Self::make_non_aggregate_select_type(enode),
             joins_subqueries: Self::make_joins_subqueries(egraph, enode),
             all_members: Self::make_all_members(egraph, enode),
-        }
+            select_depth: Self::make_select_depth(egraph, enode),
+        })
     }
 
     fn merge(&mut self, a: &mut Self::Data, b: Self::Data) -> DidMerge {
@@ -1463,6 +1499,7 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
         );
         let joins_subqueries = self.merge_or_field(&mut a.joins_subqueries, b.joins_subqueries);
         let all_members = self.merge_or_field(&mut a.all_members, b.all_members);
+        let select_depth = self.merge_min_nonzero_field(&mut a.select_depth, b.select_depth);
         original_expr
             | member_name_to_expr
             | trivial_push_down
@@ -1479,6 +1516,7 @@ impl Analysis<LogicalPlanLanguage> for LogicalPlanAnalysis {
             | non_aggregate_select_type
             | joins_subqueries
             | all_members
+            | select_depth
             | self.merge_max_field(&mut a.iteration_timestamp, b.iteration_timestamp)
     }
 

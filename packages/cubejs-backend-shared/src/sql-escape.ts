@@ -27,6 +27,13 @@ export interface SqlDialectEscapeRules {
   readonly backslashContinuesLineComment: boolean;
   /** ClickHouse heredoc: `$tag$ ... $tag$` is a string literal with no escapes inside. */
   readonly dollarQuotedStrings: boolean;
+  /**
+   * When `true`, `"..."` delimits an identifier, so backslashes inside it follow
+   * `backslashInQuotedIdentifiers`. MySQL and Spark read it as a string literal.
+   */
+  readonly doubleQuotedIdentifiers: boolean;
+  /** Postgres `E'...'`: the backslash escapes there, whatever `escapeBackslash` says about `'...'`. */
+  readonly escapeStringConstants?: boolean;
 }
 
 const AnsiSqlDialect: SqlDialectEscapeRules = {
@@ -41,6 +48,14 @@ const AnsiSqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: true,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: true,
+};
+
+const PostgresDialect: SqlDialectEscapeRules = {
+  ...AnsiSqlDialect,
+  nestedBlockComments: true,
+  dollarQuotedStrings: true,
+  escapeStringConstants: true,
 };
 
 const MySqlDialect: SqlDialectEscapeRules = {
@@ -55,6 +70,7 @@ const MySqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: false,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: false,
 };
 
 /** `ClickHouseQuery` emits a column named ``a`b`` as `` `a\`b` ``. */
@@ -70,6 +86,7 @@ const ClickHouseDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: false,
   backslashContinuesLineComment: false,
   dollarQuotedStrings: true,
+  doubleQuotedIdentifiers: true,
 };
 
 /**
@@ -90,6 +107,26 @@ const SparkSqlDialect: SqlDialectEscapeRules = {
   carriageReturnEndsLineComment: true,
   backslashContinuesLineComment: true,
   dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: false,
+};
+
+/**
+ * Cube Store (`MySqlDialectWithBackTicks` over sqlparser). String literals are MySQL-like, but
+ * `"..."` is an identifier closed by the first lone `"`, `--` needs no whitespace and `#` is an operator.
+ */
+const CubeStoreDialect: SqlDialectEscapeRules = {
+  stringQuoteChar: '\'',
+  doubleQuoteToEscape: true,
+  escapeBackslash: true,
+  identifierQuoteChar: '`',
+  hashLineComments: false,
+  backslashInQuotedIdentifiers: false,
+  dashCommentNeedsSpace: false,
+  nestedBlockComments: false,
+  carriageReturnEndsLineComment: false,
+  backslashContinuesLineComment: false,
+  dollarQuotedStrings: false,
+  doubleQuotedIdentifiers: true,
 };
 
 class SqlEscaper {
@@ -271,9 +308,14 @@ class SqlEscaper {
       return close === -1 ? sql.length : close + opener.length;
     }
 
-    const { escapeBackslash, backslashInQuotedIdentifiers } = this.rules;
+    if (opener === '\'' && this.rules.escapeStringConstants && SqlEscaper.hasEscapePrefix(sql, start)) {
+      return SqlEscaper.skipEscapeStringConstant(sql, start);
+    }
 
-    if (!escapeBackslash || (opener === '`' && !backslashInQuotedIdentifiers)) {
+    const { escapeBackslash, backslashInQuotedIdentifiers, doubleQuotedIdentifiers } = this.rules;
+    const isIdentifier = opener === '`' || (opener === '"' && doubleQuotedIdentifiers);
+
+    if (!escapeBackslash || (isIdentifier && !backslashInQuotedIdentifiers)) {
       const close = sql.indexOf(opener, start + 1);
       return close === -1 ? sql.length : close + 1;
     }
@@ -285,6 +327,29 @@ class SqlEscaper {
       }
 
       i += sql[i] === '\\' ? 2 : 1;
+    }
+
+    return sql.length;
+  }
+
+  // The `e` must be a token of its own: in `type'...'` it ends a longer word.
+  protected static hasEscapePrefix(sql: string, quote: number): boolean {
+    return /(?:^|[^\w$\u0080-\uffff])e$/i.test(sql.slice(Math.max(0, quote - 2), quote));
+  }
+
+  protected static skipEscapeStringConstant(sql: string, start: number): number {
+    let i = start + 1;
+    while (i < sql.length) {
+      if (sql[i] === '\\') {
+        i += 2;
+      } else if (sql[i] !== '\'') {
+        i += 1;
+      } else if (sql[i + 1] === '\'') {
+        // A doubled quote must not end the scan: the rest would be read as a plain `'...'`.
+        i += 2;
+      } else {
+        return i + 1;
+      }
     }
 
     return sql.length;
@@ -355,17 +420,21 @@ class SqlEscaper {
 /**
  * Escaping dialect of the target engine:
  *   - `ansi`  — standard SQL: Presto, Trino, Athena, Dremio, ksqlDB, Pinot, ...
+ *   - `postgres` — Postgres: standard SQL plus `E'...'` and `$$...$$` literals
  *   - `mysql` — MySQL / MariaDB: quotes doubled, backslash is an escape char
  *   - `clickhouse` — ClickHouse: quotes doubled, backslash escapes in literals and identifiers
  *   - `spark` — Spark SQL / Hive / Databricks: backslash escapes only
+ *   - `cubestore` — Cube Store: MySQL string literals, `"` and `` ` `` identifiers without backslash escapes
  */
-export type EscapeDialect = 'ansi' | 'mysql' | 'clickhouse' | 'spark';
+export type EscapeDialect = 'ansi' | 'postgres' | 'mysql' | 'clickhouse' | 'spark' | 'cubestore';
 
 const Dialects: Record<EscapeDialect, SqlDialectEscapeRules> = {
   ansi: AnsiSqlDialect,
+  postgres: PostgresDialect,
   mysql: MySqlDialect,
   clickhouse: ClickHouseDialect,
   spark: SparkSqlDialect,
+  cubestore: CubeStoreDialect,
 };
 
 /**
@@ -384,6 +453,10 @@ export function formatAnsi(sql: string, values?: unknown): string {
   return format('ansi', sql, values);
 }
 
+export function formatPostgres(sql: string, values?: unknown): string {
+  return format('postgres', sql, values);
+}
+
 /**
  * Format a query for MySQL / MariaDB: `?` -> escaped value, `??` -> escaped
  * identifier.
@@ -394,6 +467,10 @@ export function formatMySql(sql: string, values?: unknown): string {
 
 export function formatClickHouse(sql: string, values?: unknown): string {
   return format('clickhouse', sql, values);
+}
+
+export function formatCubeStore(sql: string, values?: unknown): string {
+  return format('cubestore', sql, values);
 }
 
 /**

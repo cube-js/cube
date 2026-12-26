@@ -1,0 +1,247 @@
+---
+title: Billing
+description: Upgrade or cancel your plan, keep a payment method on file, pay invoices, and see what each deployment and service costs.
+---
+
+The **Billing** pages are where admins manage the account's subscription,
+payment method and invoices, and see what the account costs. Use them to move to
+a paid plan, settle an unpaid invoice, see when prepaid credits run out, or find
+which deployment drove up this month's bill.
+
+To open them, click **Admin** in the sidebar, or **Account** if you aren't an
+admin, then **Billing**. **Overview** holds your plan, credits and payments.
+**Cost and usage** breaks down what you spend.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e0f4463c-a9cc-444e-bc3c-386c2914af53/-/format/auto/-/quality/smart/billing-overview-light.png" alt="Billing overview on a paid plan, with the Current plan section and the AI token budgets under Credits and limits" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7bec3517-196b-47fb-9385-b678bd776bd9/-/format/auto/-/quality/smart/billing-overview-dark.png" alt="Billing overview on a paid plan, with the Current plan section and the AI token budgets under Credits and limits" />
+</Frame>
+
+Users with the **View billing** [permission][ref-custom-roles] can see both
+pages. Only admins can change the plan, the payment method, or anything else on
+them, except [budgets][ref-manage-budgets], which a
+custom role can also let a user manage.
+
+## Upgrade to a paid plan {#upgrade}
+
+On the Free plan, click **Upgrade** under **Current plan**, or **Upgrade to
+&lt;plan&gt;** on a feature that Starter or Premium adds. Then:
+
+1. Pick a plan and click **Upgrade** on its card.
+2. Under **Payment details**, enter a card, or keep the card already on file.
+3. Click **Upgrade to &lt;plan&gt;**. The subscription starts right away.
+
+{/* TODO: screenshot — plan picker with the plan cards and their Upgrade buttons */}
+
+On the Starter plan, click **Upgrade to Premium** under **Current plan** to move
+to the Premium plan. Cube invoices your Starter plan up to that moment, and the
+Premium plan starts right away. [Plans][ref-pricing-plans] lists the plans and
+what each includes.
+
+To move to the Enterprise plan, [contact us][link-contact]. On the on-demand
+payment plan, you can also click **Contact us about Enterprise pricing** at the
+bottom of **Current plan**.
+
+## See what your subscription includes {#subscription}
+
+<Warning>
+
+The subscription breakdown is currently in preview. Reach out to the [Cube
+support team][ref-support] to activate it for your account.
+
+</Warning>
+
+**Subscription** lists each item you pay for, such as each seat type, with its
+price and what it includes, for example the AI token allowance per user
+per month.
+
+{/* TODO: screenshot — Subscription section with the subscription items, their inclusions and prices */}
+
+## Cancel your subscription {#cancel}
+
+On the on-demand payment plan, click **Cancel subscription** under **Current
+plan** and confirm. The cancellation takes effect immediately, and the usage up
+to that moment is invoiced right away. Seats already billed for the current
+period aren't refunded. See [Cancellation][ref-cancellation] for
+subscriptions created before December 2024 and for what happens to your
+deployments.
+
+{/* TODO: screenshot — Current plan section of a paid plan with the Upgrade to <plan> and Cancel subscription buttons */}
+
+## Keep a payment method on file {#payment-method}
+
+Your subscription, AI token purchases and unpaid invoices are charged to the
+payment method on file: a card, or [Stripe Link][link-stripe-link], which can
+also pay from a bank account. To add or replace it, click **Add payment method**
+or **Edit payment method** under **Payment method**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9f587664-57e3-4f9f-8915-2b12c2d7bcc2/-/format/auto/-/quality/smart/billing-payment-method-light.png" alt="Payment method section with the Add payment method button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/da3f6373-a849-47c0-bfb1-fdba55bfdc8b/-/format/auto/-/quality/smart/billing-payment-method-dark.png" alt="Payment method section with the Add payment method button" />
+</Frame>
+
+Contract customers don't have this section: they change the card they pay
+invoices with through their account team or the [support team][ref-support].
+
+## Pay invoices {#invoices}
+
+**Invoices** lists every invoice with its date, amount, status and due date.
+Click the download icon on a row to get the invoice as a PDF, or search by date,
+status or amount.
+
+To pay an unpaid invoice now instead of waiting for the next automatic retry,
+click **Pay all unpaid invoices**. If a card was declined, [replace
+it](#payment-method) first. Cube charges the open invoices to the payment method
+on file, oldest first, and stops at the first one that is declined. If there is
+no payment method on file, you add one first.
+
+{/* TODO: screenshot — Invoices section with an unpaid invoice and the Pay all unpaid invoices button */}
+
+## Track credits and control AI spend {#credits-and-limits}
+
+**Credits and limits** shows what you've prepaid, what pays for AI features and
+how far AI spend can go:
+
+- Your plan's AI token allowance.
+- On the on-demand payment plan, the AI token balance with **Buy more** and
+  **Automatic top-up**.
+- On a contract, your [credit packages](#credit-packages).
+- The AI token budgets that pause AI usage.
+
+See [AI tokens][ref-ai-tokens] for the allowance, the balance and the budgets.
+
+### See when your credits run out {#credit-packages}
+
+On a contract, **Credit packages** shows the US dollars left in each package, the
+date the package ends, and an estimate of when it runs out. Use it to plan a
+renewal with your account team, or to [slow your usage down][ref-cost-controls]
+before the credits run out.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+</Frame>
+
+The estimate assumes that you keep spending at your recent average, which covers
+up to the last 30 full days, in UTC:
+
+- **Runs out around** a date: you use up the credits before the package ends.
+- **Lasts until** a date: the package ends before you use up the credits. Your
+  order form says what happens to the credits that are left.
+
+If a package has no estimate, see [Troubleshooting](#no-credit-estimate) and, for
+**Professional services**, [Limitations](#limitations).
+
+Each type of package pays for its own usage:
+
+- **CCU package** holds the CCUs in your contract. It pays for usage measured in
+  [CCUs][ref-ccu], such as deployments.
+- **AI tokens** pays for AI usage. See [Token packages][ref-token-packages].
+- **Professional services** pays for work that Cube's team does for you.
+
+If you have several packages of one type, Cube uses the one added to your
+account first, even if another one ends sooner. The next one starts paying when
+the older ones are used up or end. Its estimate takes that into account and can
+start with **Used after your older credits**.
+
+### What happens when your credits run out {#credits-run-out}
+
+A package stops paying when it's used up or when it ends, even if it still has
+credits left. When no package of a type is left to pay for usage:
+
+- **CCU packages:** Cube bills further usage as your order form says. If you don't
+  pay for that usage, services may degrade or be suspended until you do. See
+  [Terms][ref-terms].
+- **AI token packages:** when the AI token allowance in your order form is used up
+  too, AI requests of seat users fail with [Token limit
+  exceeded][ref-token-limit-exceeded].
+
+## See what you spend {#cost-and-usage}
+
+**Cost and usage** has a tab for each way to look at your spend:
+
+- **Cost explorer** charts spend over time by deployment or service.
+- **Statements** itemizes one month.
+- **AI usage** and **AI requests** show AI usage at the model provider's
+  price. **Cost explorer** can show less, because it leaves out usage that your
+  seats' AI token allowance covers. See [Track AI usage][ref-ai-tracking].
+- **Budgets** notifies you in your [inbox][ref-inbox] and by email when spend
+  passes the amounts you set, without stopping usage. See [Budgets][ref-budgets].
+
+On a contract, chips above the tabs show how much is left in each active [credit
+package](#credit-packages) and when it ends.
+
+{/* TODO: screenshot — Cost and usage with the credit package chips above the tabs */}
+
+### Explore spend over time {#cost-explorer}
+
+Use **Cost explorer** to find what drives your spend. Choose a **Period** and a
+**Granularity** (**Daily** or **Monthly**), then **Group by** **Deployments**
+or **Services** to split the chart and the table. Narrow it down to some deployments or services
+under **Filters**. If your invoices show usage in CCUs, switch between **USD**
+and **CCU**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/04e48788-04a4-483a-9ae6-63720a1f7be0/-/format/auto/-/quality/smart/billing-cost-explorer-light.png" alt="Cost explorer tab with usage in CCUs by service over time and the Period, Granularity and Group by controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/987d0748-b681-4097-853d-47024cf1b986/-/format/auto/-/quality/smart/billing-cost-explorer-dark.png" alt="Cost explorer tab with usage in CCUs by service over time and the Period, Granularity and Group by controls" />
+</Frame>
+
+For example, to find a deployment that never suspends, group by deployments
+with a daily granularity: its spend stays the same every day, weekends
+included.
+
+### Read a monthly statement {#statements}
+
+**Statements** itemizes one month, which you choose under **Select period**.
+Each row is a resource, such as a deployment or a Cube Store worker, with its
+usage, rate and amount. **Deployments** groups the rows by deployment, and
+**Tenant** holds what the whole account shares, such as Audit Log.
+Click **Expand all** to open every group, or **Export CSV** to work with the
+statement in a spreadsheet.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0cf704f-548d-45a9-9328-1e7e69e2b439/-/format/auto/-/quality/smart/billing-statements-light.png" alt="Statements tab with the month picker, Expand all and Export CSV, and the Deployments and Tenant groups" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac411ad6-9804-4cad-bcce-57f1f802c4c7/-/format/auto/-/quality/smart/billing-statements-dark.png" alt="Statements tab with the month picker, Expand all and Export CSV, and the Deployments and Tenant groups" />
+</Frame>
+
+## Troubleshooting
+
+### A credit package has no estimate {#no-credit-estimate}
+
+Only a package that is active and has credits left shows [when it runs
+out](#credit-packages). One that starts later has no estimate until its start
+date.
+
+If an active CCU or AI token package has no estimate, the usual reasons are:
+
+- **Too little recent usage.** The estimate appears once your packages of that
+  type have paid for usage on at least 7 of the last 30 days. Usage your order
+  form includes doesn't count, because no package pays for it. The count restarts
+  after any day when you used more than your credits covered.
+- **It would end unused.** At your recent average, the package ends before Cube
+  starts using it, because older packages of that type are used first. Talk to
+  your account team.
+- **A limited package.** One of your packages of that type pays only for some
+  services, such as deployments but not Query History. The page doesn't show this
+  limit, so ask your account team.
+
+## Limitations
+
+- **Professional services** packages don't show an estimate of when they run out.
+
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-pricing-plans]: /admin/account-billing/pricing#product-tiers
+[ref-cancellation]: /admin/account-billing/pricing#cancellation
+[ref-support]: /admin/account-billing/support
+[ref-ccu]: /admin/account-billing/pricing#cube-consumption-unit
+[ref-cost-controls]: /admin/account-billing/pricing#cost-controls
+[ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-token-packages]: /admin/account-billing/ai-tokens#token-packages
+[ref-token-limit-exceeded]: /admin/account-billing/ai-tokens#token-limit-exceeded
+[ref-terms]: /admin/account-billing/pricing#terms
+[ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
+[ref-budgets]: /admin/account-billing/budgets
+[ref-inbox]: /docs/inbox
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
+[link-stripe-link]: https://link.com
+[link-contact]: https://cube.dev/contact

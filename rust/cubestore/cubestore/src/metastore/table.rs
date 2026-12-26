@@ -200,6 +200,16 @@ impl TablePath {
 }
 
 impl Table {
+    /// The row without its import sources. A select plan copies its tables into every scan
+    /// and every worker's message, and import URLs can be most of their size.
+    pub fn without_import_locations(&self) -> Table {
+        Table {
+            locations: None,
+            location_download_sizes: None,
+            ..self.clone()
+        }
+    }
+
     pub fn new(
         table_name: String,
         schema_id: u64,

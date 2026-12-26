@@ -1,0 +1,7 @@
+---
+source: cubesqlplanner/cubesqlplanner/src/tests/integration/view_dimension_remap_default_filters.rs
+expression: result
+---
+biz_2026__purchases_count | biz_2026__cancellations_cancellations | biz_2026__carts_count
+--------------------------+---------------------------------------+----------------------
+2                         | 2                                     | 2

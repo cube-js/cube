@@ -458,10 +458,16 @@ impl MockCubeBuilder {
     }
 }
 
+#[derive(Default)]
 pub struct ViewCube {
     pub join_path: String,
     pub includes: Vec<String>,
+    /// `(member, alias)` pairs, added on top of `includes`.
+    pub aliased_includes: Vec<(String, String)>,
     pub prefix: bool,
+    /// Prefix of the members when `prefix` is set; defaults to the last segment of `join_path`.
+    pub alias: Option<String>,
+    pub dimension_remap: Option<HashMap<String, String>>,
 }
 
 pub struct MockViewBuilder {
@@ -490,26 +496,38 @@ impl MockViewBuilder {
         self
     }
 
-    pub fn include_cube(mut self, join_path: impl Into<String>, includes: Vec<String>) -> Self {
-        self.view_cubes.push(ViewCube {
-            join_path: join_path.into(),
-            includes,
-            prefix: false,
-        });
-        self
+    pub fn include_cube(self, join_path: impl Into<String>, includes: Vec<String>) -> Self {
+        self.include_cube_with_prefix(join_path, includes, false)
     }
 
     pub fn include_cube_with_prefix(
+        self,
+        join_path: impl Into<String>,
+        includes: Vec<String>,
+        prefix: bool,
+    ) -> Self {
+        self.include_cube_with_aliases(join_path, includes, vec![], prefix)
+    }
+
+    pub fn include_cube_with_aliases(
         mut self,
         join_path: impl Into<String>,
         includes: Vec<String>,
+        aliased_includes: Vec<(String, String)>,
         prefix: bool,
     ) -> Self {
         self.view_cubes.push(ViewCube {
             join_path: join_path.into(),
             includes,
+            aliased_includes,
             prefix,
+            ..Default::default()
         });
+        self
+    }
+
+    pub fn include_view_cube(mut self, view_cube: ViewCube) -> Self {
+        self.view_cubes.push(view_cube);
         self
     }
 
@@ -578,6 +596,52 @@ impl MockViewBuilder {
         let mut all_segments = self.segments;
         let mut all_granularities = self.granularities;
 
+        // Like the schema compiler, a shared dimension takes the type of the
+        // first include's remap and the granularities every remap has.
+        let shared_names = all_dimensions
+            .iter()
+            .filter(|(_, d)| d.static_data().shared == Some(true))
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>();
+        for name in shared_names {
+            let targets = self
+                .view_cubes
+                .iter()
+                .filter_map(|view_cube| view_cube.dimension_remap.as_ref()?.get(&name).cloned())
+                .map(|path| {
+                    let parts = path.split('.').collect::<Vec<_>>();
+                    let (member, cube_path) = parts.split_last().unwrap();
+                    let cube_name =
+                        Self::join_path_target(&self.schema_builder.cubes, cube_path).unwrap();
+                    let cube = &self.schema_builder.cubes[&cube_name];
+                    let dimension = cube.dimensions[*member].clone();
+                    let granularities =
+                        cube.granularities.get(*member).cloned().unwrap_or_default();
+                    (path, dimension, granularities)
+                })
+                .collect::<Vec<_>>();
+            let (_, dimension, granularities) = targets
+                .first()
+                .unwrap_or_else(|| panic!("Shared dimension '{}' is remapped by no include", name));
+            let common = granularities
+                .iter()
+                .filter(|(g, _)| targets.iter().all(|(_, _, gs)| gs.contains_key(*g)))
+                .map(|(g, d)| (g.clone(), d.clone()))
+                .collect::<HashMap<_, _>>();
+            if !common.is_empty() {
+                all_granularities.insert(name.clone(), common);
+            }
+            all_dimensions.insert(
+                name,
+                Rc::new(
+                    MockDimensionDefinition::builder()
+                        .dimension_type(dimension.static_data().dimension_type.clone())
+                        .shared(Some(true))
+                        .build(),
+                ),
+            );
+        }
+
         for view_cube in &self.view_cubes {
             let join_path_parts: Vec<&str> = view_cube.join_path.split('.').collect();
             let target_cube_name = join_path_parts.last().unwrap();
@@ -588,31 +652,46 @@ impl MockViewBuilder {
                 .as_ref()
                 .and_then(|name| self.schema_builder.cubes.get(name))
             {
-                let members_to_include: Vec<String> = if view_cube.includes.is_empty() {
-                    let mut all_members = Vec::new();
-                    all_members.extend(source_cube.dimensions.keys().cloned());
-                    all_members.extend(source_cube.measures.keys().cloned());
-                    all_members.extend(source_cube.segments.keys().cloned());
-                    all_members
-                } else {
-                    view_cube.includes.clone()
-                };
+                let plain_includes: Vec<String> =
+                    if view_cube.includes.is_empty() && view_cube.aliased_includes.is_empty() {
+                        let mut all_members = Vec::new();
+                        all_members.extend(source_cube.dimensions.keys().cloned());
+                        all_members.extend(source_cube.measures.keys().cloned());
+                        all_members.extend(source_cube.segments.keys().cloned());
+                        all_members
+                    } else {
+                        view_cube.includes.clone()
+                    };
 
+                let member_prefix = view_cube.alias.as_deref().unwrap_or(target_cube_name);
                 let make_view_name = |member_name: &str| -> String {
                     if view_cube.prefix {
-                        format!("{}_{}", target_cube_name, member_name)
+                        format!("{}_{}", member_prefix, member_name)
                     } else {
                         member_name.to_string()
                     }
                 };
 
-                for member_name in &members_to_include {
+                let members_to_include: Vec<(String, String)> = plain_includes
+                    .into_iter()
+                    .map(|member| {
+                        let view_name = make_view_name(&member);
+                        (member, view_name)
+                    })
+                    .chain(
+                        view_cube
+                            .aliased_includes
+                            .iter()
+                            .map(|(member, alias)| (member.clone(), make_view_name(alias))),
+                    )
+                    .collect();
+
+                for (member_name, view_name) in &members_to_include {
                     if let Some(dimension) = source_cube.dimensions.get(member_name) {
                         let view_member_sql =
                             format!("{{{}.{}}}", view_cube.join_path, member_name);
-                        let view_name = make_view_name(member_name);
 
-                        if all_dimensions.contains_key(&view_name) {
+                        if all_dimensions.contains_key(view_name) {
                             panic!(
                                 "Duplicate member '{}' in view '{}'. Members must be unique.",
                                 view_name, self.view_name
@@ -625,26 +704,26 @@ impl MockViewBuilder {
                             all_granularities.insert(view_name.clone(), granularities.clone());
                         }
                         all_dimensions.insert(
-                            view_name,
+                            view_name.clone(),
                             Rc::new(
                                 MockDimensionDefinition::builder()
                                     .dimension_type(dimension.static_data().dimension_type.clone())
                                     .sql(view_member_sql)
                                     .resolved_mask_sql_opt(dimension.raw_mask_sql())
                                     .included(Some(true))
+                                    .dimension_remap(view_cube.dimension_remap.clone())
                                     .build(),
                             ),
                         );
                     }
                 }
 
-                for member_name in &members_to_include {
+                for (member_name, view_name) in &members_to_include {
                     if let Some(measure) = source_cube.measures.get(member_name) {
                         let view_member_sql =
                             format!("{{{}.{}}}", view_cube.join_path, member_name);
-                        let view_name = make_view_name(member_name);
 
-                        if all_measures.contains_key(&view_name) {
+                        if all_measures.contains_key(view_name) {
                             panic!(
                                 "Duplicate member '{}' in view '{}'. Members must be unique.",
                                 view_name, self.view_name
@@ -662,7 +741,7 @@ impl MockViewBuilder {
                         // referenced members may be absent), matching how view
                         // members are materialized in the schema compiler.
                         all_measures.insert(
-                            view_name,
+                            view_name.clone(),
                             Rc::new(
                                 MockMeasureDefinition::builder()
                                     .measure_type(view_type)
@@ -671,19 +750,19 @@ impl MockViewBuilder {
                                     .order_by(measure.raw_order_by())
                                     .resolved_mask_sql_opt(measure.raw_mask_sql())
                                     .included(Some(true))
+                                    .dimension_remap(view_cube.dimension_remap.clone())
                                     .build(),
                             ),
                         );
                     }
                 }
 
-                for member_name in &members_to_include {
+                for (member_name, view_name) in &members_to_include {
                     if source_cube.segments.contains_key(member_name) {
                         let view_member_sql =
                             format!("{{{}.{}}}", view_cube.join_path, member_name);
-                        let view_name = make_view_name(member_name);
 
-                        if all_segments.contains_key(&view_name) {
+                        if all_segments.contains_key(view_name) {
                             panic!(
                                 "Duplicate member '{}' in view '{}'. Members must be unique.",
                                 view_name, self.view_name
@@ -691,7 +770,7 @@ impl MockViewBuilder {
                         }
 
                         all_segments.insert(
-                            view_name,
+                            view_name.clone(),
                             Rc::new(
                                 MockSegmentDefinition::builder()
                                     .sql(view_member_sql)

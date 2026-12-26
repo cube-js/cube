@@ -1,39 +1,29 @@
 ---
-title: Dedicated Infrastructure on Azure
+title: Single-tenant infrastructure and BYOC on Azure
 sidebarTitle: Azure
-description: Connect Cube's Dedicated Infrastructure on Azure to your VNets and corporate networks, or deploy the entire data plane inside your own Azure subscription via BYOC.
+description: Connect Cube to your Azure VNets privately with Azure Private Link, or run Cube in your own Azure subscription with BYOC.
 ---
 
-On Azure, Cube offers single-tenant Dedicated Infrastructure operated by Cube,
-and Bring Your Own Cloud (BYOC) operated inside your own Azure subscription.
-Both options support private network connectivity to your data sources.
+On Azure, Cube runs in a single-tenant region in an Azure subscription that
+Cube operates, or in your own Azure subscription with BYOC. Either way, you can
+connect it to your VNets privately. See
+[Single-tenant infrastructure and BYOC][ref-dedicated] for what each option
+includes.
 
-## Backend connectivity (Cube → your network)
+- **Let Cube reach your data sources privately.** Cube connects to your
+  databases, warehouses and other services, or to a provider such as Snowflake,
+  over [Azure Private Link][ref-private-link]. This is
+  [backend connectivity][ref-backend-frontend].
+- **Reach Cube's APIs from your network privately.** Private API connectivity
+  on Azure is available on request: [contact us](https://cube.dev/contact), and
+  Cube sets it up with you. [Private API connectivity on AWS][ref-aws-private-api]
+  shows how it works. This is [frontend connectivity][ref-backend-frontend].
+- **Run Cube in your own Azure subscription.** With [BYOC on Azure][ref-byoc],
+  every Cube component that works with your data runs in your subscription,
+  and Cube operates it remotely.
 
-Use this option to give Cube private access to your data sources, auth
-providers, BI APIs targeted by Semantic Layer Sync, and anything else Cube
-needs to query. See [Backend and frontend connectivity][backend-frontend] for
-the full picture.
-
-- [**Azure Private Link**][azure-private-link] — connect to data sources
-  exposed through Azure Private Link Services without routing traffic over
-  the public internet.
-
-## Frontend connectivity (your clients → Cube)
-
-Expose Cube's APIs to your applications, browsers, BI tools, embedded
-analytics clients, and Semantic Layer Sync-generated configs over a private
-network. The pattern mirrors the AWS implementation documented in
-[Private API Connectivity on AWS][aws-private-api-connectivity];
-[contact us](https://cube.dev/contact) to enable the equivalent on Azure for
-your tenant.
-
-## Bring Your Own Cloud
-
-If you'd like the entire Cube data plane to live inside your own Azure
-subscription, see [Bring Your Own Cloud on Azure][azure-byoc].
-
-[azure-private-link]: /admin/deployment/dedicated/azure/private-link
-[azure-byoc]: /admin/deployment/dedicated/azure/byoc
-[aws-private-api-connectivity]: /admin/deployment/dedicated/aws/private-api-connectivity
-[backend-frontend]: /admin/deployment/dedicated#backend-and-frontend-connectivity
+[ref-dedicated]: /admin/deployment/dedicated
+[ref-backend-frontend]: /admin/deployment/dedicated#backend-and-frontend-connectivity
+[ref-private-link]: /admin/deployment/dedicated/azure/private-link
+[ref-aws-private-api]: /admin/deployment/dedicated/aws/private-api-connectivity
+[ref-byoc]: /admin/deployment/dedicated/azure/byoc

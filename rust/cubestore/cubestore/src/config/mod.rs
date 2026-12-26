@@ -613,6 +613,9 @@ pub trait ConfigObj: DIService {
 
     fn cachestore_queue_results_expire(&self) -> u64;
 
+    /// Pending items one queue (prefix) may hold before `QUEUE ADD` refuses a new one, 0 is no limit
+    fn cachestore_queue_max_size(&self) -> u64;
+
     fn cachestore_metrics_interval(&self) -> u64;
 
     fn download_concurrency(&self) -> u64;
@@ -626,6 +629,9 @@ pub trait ConfigObj: DIService {
     fn server_name(&self) -> &String;
 
     fn max_ingestion_data_frames(&self) -> usize;
+
+    /// Bytes of working memory that concurrent import index builds may use; 0 means unbounded.
+    fn import_index_memory_budget(&self) -> usize;
 
     fn upload_to_remote(&self) -> bool;
 
@@ -751,6 +757,9 @@ pub trait ConfigObj: DIService {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64;
 
+    /// Total size of undelivered websocket results kept for reconnecting clients; 0 is unlimited.
+    fn ws_complete_messages_max_size(&self) -> usize;
+
     fn skip_kafka_parsing_errors(&self) -> bool;
 
     fn dump_dir(&self) -> &Option<PathBuf>;
@@ -859,6 +868,7 @@ pub struct ConfigObjImpl {
     pub cachestore_cache_compaction_trigger_size: u64,
     pub cachestore_cache_threshold_to_force_eviction: u8,
     pub cachestore_queue_results_expire: u64,
+    pub cachestore_queue_max_size: u64,
     pub cachestore_metrics_interval: u64,
     pub cachestore_cache_max_keys: u32,
     pub cachestore_cache_policy: CacheEvictionPolicy,
@@ -877,6 +887,7 @@ pub struct ConfigObjImpl {
     pub connection_timeout: u64,
     pub server_name: String,
     pub max_ingestion_data_frames: usize,
+    pub import_index_memory_budget: usize,
     pub upload_to_remote: bool,
     pub location_allow_local_fs: bool,
     pub location_allow_hosts: Vec<String>,
@@ -914,6 +925,7 @@ pub struct ConfigObjImpl {
     pub max_ws_connections_per_user: usize,
     pub drop_ws_processing_messages_after_secs: u64,
     pub drop_ws_complete_messages_after_secs: u64,
+    pub ws_complete_messages_max_size: usize,
     pub skip_kafka_parsing_errors: bool,
     pub snapshots_deletion_batch_size: u64,
     pub minimum_metastore_snapshots_count: u64,
@@ -1208,6 +1220,10 @@ impl ConfigObj for ConfigObjImpl {
         self.cachestore_queue_results_expire
     }
 
+    fn cachestore_queue_max_size(&self) -> u64 {
+        self.cachestore_queue_max_size
+    }
+
     fn cachestore_metrics_interval(&self) -> u64 {
         self.cachestore_metrics_interval
     }
@@ -1233,6 +1249,9 @@ impl ConfigObj for ConfigObjImpl {
     }
     fn max_ingestion_data_frames(&self) -> usize {
         self.max_ingestion_data_frames
+    }
+    fn import_index_memory_budget(&self) -> usize {
+        self.import_index_memory_budget
     }
     fn upload_to_remote(&self) -> bool {
         self.upload_to_remote
@@ -1351,6 +1370,10 @@ impl ConfigObj for ConfigObjImpl {
 
     fn drop_ws_complete_messages_after_secs(&self) -> u64 {
         self.drop_ws_complete_messages_after_secs
+    }
+
+    fn ws_complete_messages_max_size(&self) -> usize {
+        self.ws_complete_messages_max_size
     }
 
     fn skip_kafka_parsing_errors(&self) -> bool {
@@ -1612,6 +1635,32 @@ fn env_flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Whether nodes send select plans' bytes as one byte string. Cube Store versions without this
+/// flag can't read that, so it stays off until every node of a cluster can.
+pub fn slim_select_plans() -> bool {
+    static SLIM_SELECT_PLANS: std::sync::LazyLock<bool> =
+        std::sync::LazyLock::new(|| env_strict_flag("CUBESTORE_SLIM_SELECT_PLANS", false));
+    *SLIM_SELECT_PLANS
+}
+
+/// Whether select plans carry tables without their import locations, which queries never read.
+pub fn select_plans_without_import_locations() -> bool {
+    static WITHOUT_IMPORT_LOCATIONS: std::sync::LazyLock<bool> = std::sync::LazyLock::new(|| {
+        env_strict_flag("CUBESTORE_SELECT_PLANS_WITHOUT_IMPORT_LOCATIONS", true)
+    });
+    *WITHOUT_IMPORT_LOCATIONS
+}
+
+/// A boolean env read that panics on a value [`parse_flag`] does not recognize, for switches where
+/// falling back to the default could send nodes data they can't read.
+fn env_strict_flag(name: &str, default: bool) -> bool {
+    match env::var(name) {
+        Err(_) => default,
+        Ok(v) => parse_flag(&v)
+            .unwrap_or_else(|| panic!("expected a boolean for '{}', found '{}'", name, v)),
+    }
+}
+
 pub fn env_parse<T>(name: &str, default: T) -> T
 where
     T: FromStr,
@@ -1704,6 +1753,25 @@ where
     };
 
     n
+}
+
+/// Like [env_parse_lenient] for human-readable byte sizes such as `512M`.
+pub fn env_parse_size_lenient(name: &str, default: usize) -> usize {
+    match env::var(name) {
+        Ok(v) => match parse_size::parse_size(v.trim()) {
+            Ok(n) => n as usize,
+            Err(e) => {
+                log::warn!(
+                    "Ignoring environment variable '{}' with '{}' value: {}; using default",
+                    name,
+                    v,
+                    e
+                );
+                default
+            }
+        },
+        Err(_) => default,
+    }
 }
 
 pub fn env_parse_size(name: &str, default: usize, max: Option<usize>, min: Option<usize>) -> usize {
@@ -1906,6 +1974,9 @@ impl Config {
     }
 
     pub fn default() -> Config {
+        // Read now so a malformed value stops the node at startup, not on its first select.
+        slim_select_plans();
+        select_plans_without_import_locations();
         let query_timeout = env_parse("CUBESTORE_QUERY_TIMEOUT", 120);
         let query_cache_stale_while_revalidate_secs: u64 =
             env_parse("CUBESTORE_QUERY_CACHE_STALE_WHILE_REVALIDATE", 0);
@@ -2137,6 +2208,7 @@ impl Config {
                     Some(60 * 5),
                     Some(1),
                 ),
+                cachestore_queue_max_size: env_parse("CUBESTORE_QUEUE_MAX_SIZE", 0),
                 cachestore_metrics_interval: env_parse_duration(
                     "CUBESTORE_CACHESTORE_METRICS_LOOP",
                     15,
@@ -2189,6 +2261,10 @@ impl Config {
                 upload_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_UPLOADS", 4),
                 download_concurrency: env_parse("CUBESTORE_MAX_ACTIVE_DOWNLOADS", 8),
                 max_ingestion_data_frames: env_parse("CUBESTORE_MAX_DATA_FRAMES", 4),
+                import_index_memory_budget: env_parse_size_lenient(
+                    "CUBESTORE_IMPORT_INDEX_MEMORY_BUDGET",
+                    0,
+                ),
                 wal_split_threshold: env_parse("CUBESTORE_WAL_SPLIT_THRESHOLD", 1048576 / 2),
                 wal_split_size_threshold_bytes: env_parse_optional_size(
                     "CUBESTORE_WAL_SPLIT_SIZE_THRESHOLD",
@@ -2312,6 +2388,12 @@ impl Config {
                 drop_ws_complete_messages_after_secs: env_parse(
                     "CUBESTORE_DROP_WS_COMPLETE_MESSAGES_AFTER",
                     10 * 60,
+                ),
+                ws_complete_messages_max_size: env_parse_size(
+                    "CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE",
+                    1024 << 20,
+                    None,
+                    None,
                 ),
                 skip_kafka_parsing_errors: env_parse("CUBESTORE_SKIP_KAFKA_PARSING_ERRORS", false),
                 // Presently, not useful to make more than upload_concurrency times constant
@@ -2493,6 +2575,7 @@ impl Config {
                 cachestore_cache_compaction_trigger_size: 4096 * 2 << 20,
                 cachestore_cache_threshold_to_force_eviction: 25,
                 cachestore_queue_results_expire: 90,
+                cachestore_queue_max_size: 0,
                 cachestore_metrics_interval: 15,
                 cachestore_cache_max_keys: 100_000,
                 cachestore_cache_policy: CacheEvictionPolicy::SampledLru,
@@ -2509,6 +2592,7 @@ impl Config {
                 upload_concurrency: 4,
                 download_concurrency: 8,
                 max_ingestion_data_frames: 4,
+                import_index_memory_budget: 0,
                 wal_split_threshold: 262144,
                 wal_split_size_threshold_bytes: None,
                 connection_timeout: 60,
@@ -2557,6 +2641,7 @@ impl Config {
                 max_ws_connections_per_user: 0,
                 drop_ws_processing_messages_after_secs: 60,
                 drop_ws_complete_messages_after_secs: 10,
+                ws_complete_messages_max_size: 1024 << 20,
                 skip_kafka_parsing_errors: false,
                 snapshots_deletion_batch_size: 80,
                 minimum_metastore_snapshots_count: 3,
@@ -2841,8 +2926,17 @@ impl Config {
                 let sub_path = sub_path.clone();
                 self.injector
                     .register("original_remote_fs", async move |_| {
-                        let arc: Arc<dyn DIService> =
-                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path).unwrap();
+                        // Startup retries obtaining credentials with sleeps; keep them off the runtime workers.
+                        let fs = cube_ext::spawn_blocking(move || {
+                            S3RemoteFs::new(data_dir, region, bucket_name, sub_path)
+                        })
+                        .await;
+                        let arc: Arc<dyn DIService> = match fs {
+                            Ok(Ok(fs)) => fs,
+                            Ok(Err(e)) => panic!("Failed to initialize S3 remote fs: {}", e),
+                            Err(e) if e.is_panic() => std::panic::resume_unwind(e.into_panic()),
+                            Err(e) => panic!("S3 remote fs initialization was cancelled: {}", e),
+                        };
                         arc
                     })
                     .await;
@@ -3343,6 +3437,7 @@ impl Config {
                         Duration::from_secs(config.check_ws_orphaned_messages_interval_secs()),
                         Duration::from_secs(config.drop_ws_processing_messages_after_secs()),
                         Duration::from_secs(config.drop_ws_complete_messages_after_secs()),
+                        config.ws_complete_messages_max_size(),
                         config.transport_max_message_size(),
                         config.transport_max_frame_size(),
                         config.max_ws_connections_per_user(),

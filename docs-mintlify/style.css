@@ -171,3 +171,6 @@ svg[id^="mermaid-"] .node img.on-dark, html.dark svg[id^="mermaid-"] .node img.o
 html.dark svg[id^="mermaid-"] .node.hub img.on-dark { display: block !important; }
 html.dark svg[id^="mermaid-"] .node.tile img.on-dark { display: inline-block !important; }
 svg[id^="mermaid-"] .node.hub .nodeLabel { display: block; padding: 14px 18px; }
+/* Subgraphs: an outlined box with the title in ink */
+svg[id^="mermaid-"] .cluster rect { fill: none !important; stroke: var(--d-line) !important; stroke-width: 1px !important; rx: 12px; ry: 12px; }
+svg[id^="mermaid-"] .cluster-label :is(span, p, div) { color: var(--d-ink) !important; font-weight: 700; }

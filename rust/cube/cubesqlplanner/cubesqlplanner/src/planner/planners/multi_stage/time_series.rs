@@ -40,10 +40,7 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             return Ok(stage.clone());
         }
         let id = scope.next_input_id();
-        let alias = match registry.date_range_query_count() {
-            0 => "time_series_get_range".to_string(),
-            count => format!("time_series_get_range_{}", count),
-        };
+        let alias = scope.next_date_range_query_name();
         let stage = StageRef::new(id, alias.clone(), &state, &time_dimension, false, &[]);
         let subquery =
             self.plan_time_series_get_range_query(id, alias, time_dimension.clone(), scope)?;
@@ -106,7 +103,6 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             }
             return Ok(registry.time_series()[index].stage.clone());
         }
-        let series_count = registry.time_series().len();
         let get_range_query = if time_dimension
             .as_time_dimension()?
             .date_range_vec()
@@ -122,11 +118,7 @@ impl<'a> TimeSeriesStagePlanner<'a> {
             )?)
         };
         let id = scope.next_input_id();
-        let alias = if series_count == 0 {
-            "time_series".to_string()
-        } else {
-            format!("time_series_{}", series_count)
-        };
+        let alias = scope.next_time_series_name();
         let series = TimeSeriesEntry {
             stage: StageRef::new(id, alias, &state, &time_dimension, false, &[]),
             time_dimension: time_dimension.clone(),

@@ -7,7 +7,7 @@ use datafusion::{
             Aggregate, Analyze, CrossJoin, Distinct, Explain, Filter, Join, Limit, Projection,
             Repartition, Sort, Subquery, TableUDFs, Union, Window,
         },
-        Column, DFSchema, Expr, Like, LogicalPlan,
+        Column, DFSchema, Expr, Like, LogicalPlan, Operator,
     },
     physical_plan::functions::Volatility,
 };
@@ -17,6 +17,21 @@ use datafusion::{
     arrow::datatypes::{DataType, Field, Schema},
     logical_plan::LogicalPlanBuilder,
 };
+
+/// Recursively splits filter predicate from binary AND expressions into a flat vec of predicates.
+pub fn split_predicates(predicate: &Expr) -> Vec<Expr> {
+    match predicate {
+        Expr::BinaryExpr {
+            left,
+            op: Operator::And,
+            right,
+        } => split_predicates(left)
+            .into_iter()
+            .chain(split_predicates(right))
+            .collect(),
+        expr => vec![expr.clone()],
+    }
+}
 
 /// Recursively rewrites an expression using the provided rewrite map. If the expression is explicitly
 /// marked as non-rewrittable (maps to `None`), returns `None`, otherwise returns the expression.

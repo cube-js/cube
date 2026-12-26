@@ -7,7 +7,7 @@ import { QueryRenderer } from './QueryRenderer.tsx';
 import { ChartType, Config } from './types';
 
 function App() {
-  const { apiUrl, apiToken, query, pivotConfig, chartType, useWebSockets, useSubscription } = extractHashConfig(
+  const { apiUrl, apiToken, query, pivotConfig, chartType, useWebSockets, useSubscription } = extractHashConfig<Config>(
     {
       apiUrl: import.meta.env.VITE_CUBE_API_URL || '',
       apiToken: import.meta.env.VITE_CUBE_API_TOKEN || '',
@@ -16,15 +16,18 @@ function App() {
         import.meta.env.VITE_CUBE_PIVOT_CONFIG || '{}'
       ) as PivotConfig,
       chartType: import.meta.env.VITE_CHART_TYPE as ChartType,
-      websockets: import.meta.env.VITE_CUBE_API_USE_WEBSOCKETS === 'true',
-      subscription: import.meta.env.VITE_CUBE_API_USE_SUBSCRIPTION === 'true',
-    } as Config
+      useWebSockets: import.meta.env.VITE_CUBE_API_USE_WEBSOCKETS === 'true',
+      useSubscription: import.meta.env.VITE_CUBE_API_USE_SUBSCRIPTION === 'true',
+    }
   );
 
   let transport = undefined;
 
   if (useWebSockets) {
-    transport = new WebSocketTransport({ authorization: apiToken, apiUrl });
+    transport = new WebSocketTransport({
+      authorization: apiToken,
+      apiUrl: apiUrl.replace(/^http/, 'ws'),
+    });
   }
 
   const cubeApi = cube(apiToken, { apiUrl, transport });

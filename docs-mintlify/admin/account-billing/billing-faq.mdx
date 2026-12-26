@@ -1,78 +1,117 @@
 ---
 title: Billing FAQ
 sidebarTitle: Billing FAQ
-description: Frequently asked questions about Cube billing, pricing, payments, and invoices.
+description: Answers to common questions about how Cube bills seats and usage, how to pay, and what happens when a payment fails.
 ---
 
-## Billing basics
+These answers cover how Cube bills seats and usage, how to pay and update your
+payment details, and what happens when a payment fails, when you cancel, or
+when an account stays inactive.
 
-### How does the billing structure work?
+## How does the billing structure work?
 
-#### On-demand customers
+### On-demand customers
 
-On-demand customers are billed monthly. The payment method on file is
-automatically charged through Stripe upon invoice generation.
+On-demand customers are billed monthly. The payment method on file is charged
+through Stripe when each monthly invoice is issued.
 
-- Invoices bill active seats in advance for the upcoming period
-- Any seat count changes made during a previously billed period are charged in
-  arrears on a prorated basis on the next invoice, as well as billed in advance
-  on all subsequent invoices until the customer makes further adjustments
+- Each invoice bills active seats in advance for the upcoming period.
+- A seat change during a period that was already billed is charged on the next
+  invoice, prorated for the rest of that period. From then on, the new seat
+  count is billed in advance on every invoice until it changes again.
 
-#### Contract customers
+### Contract customers
 
-**Contract customers** are billed annually and upfront according to the terms
-in their contract.
+Contract customers are billed on the schedule their contract sets:
 
-- Committed seats are billed annually
-- Overages for uncommitted seats and usage are billed in arrears separately on a
-  basis specified in the contract
-- Standard payment terms are **Net 30**, unless otherwise specified in the agreement
+- Committed seats are billed annually.
+- Uncommitted seats and usage beyond the commit are billed in arrears.
+- Standard payment terms are **Net 30**, unless the contract says otherwise.
 
-### What payment methods does Cube accept?
+## How are seats counted? {#how-are-seats-counted}
 
-#### On-demand customers
+Each active user counts as one seat, at their [license tier][ref-license-tier]:
+the highest Base role (Developer, Explorer or Viewer) among all of their roles,
+including roles they get through a group. Admins, and users whose role grants
+every permission, count as Developer seats. To lower what you pay for seats,
+deactivate users who no longer need access, or remove the roles that put them
+in a higher tier.
+
+Cube records each tier's seat count throughout the day and bills the day's
+highest count. A user you add or move to a higher tier counts from that day. A
+user you deactivate or move to a lower tier stops counting from the next day.
+
+These users aren't seats:
+
+- [deactivated users][ref-deactivate];
+- external users of [embedded analytics][ref-embedding], the ones signed
+  embedding or the Chat API identifies by `externalId`. Users embedded as Cube
+  users, with `internalId` or private embedding, are seats.
+
+## What payment methods does Cube accept?
+
+### On-demand customers
 
 On-demand subscriptions are paid through Stripe, by credit card or with Stripe
-Link. With Stripe Link, you can pay with a card or from a bank account. Your
-payment method is automatically charged on a recurring subscription basis at the
-start of each billing cycle.
+Link, which can also pay from a bank account. Cube doesn't accept direct ACH or
+wire transfers on the on-demand payment plan.
 
-<Info>
-Cube does **not** support direct ACH or wire transfer payments for on-demand
-payment plans. To pay from a bank account, use Stripe Link.
-</Info>
+### Contract customers
 
-#### Contract customers
+Contract customers pay their invoices on the payment terms in their contract,
+such as Net 30, by:
 
-Contract customers can pay via:
+- **ACH or wire transfer** — the bank details are on the invoice. If you need
+  them confirmed, contact [support@cube.dev](mailto:support@cube.dev).
+- **Credit card** — through Stripe.
 
-- **Invoice billing** (e.g., Net 30 terms) — Payment terms are defined in your
-  contract and reflected on your invoice.
-- **ACH / wire transfer** — Bank details (Stripe-managed virtual accounts) are
-  listed directly on the invoice. Please reach out to
-  [support@cube.dev](mailto:support@cube.dev) if you require validation.
-- **Credit card** (via Stripe) — Contract customers may also pay by credit card.
+## How can I update my payment information?
 
-### How can I update my payment information?
+On the on-demand payment plan, admins update the card under **Payment method**
+on the [Billing][ref-billing-payment-method] overview.
 
-To update your payment information, log in to your Cube account and navigate to
-the billing settings page.
+Contract customers don't have that section. To change the card you pay invoices
+with, contact your account team or the [support team][ref-support].
 
-If you need assistance confirming or updating your account email, please reach
-out to [support@cube.dev](mailto:support@cube.dev).
+To confirm or change your account's billing email, contact
+[support@cube.dev](mailto:support@cube.dev).
 
-### What happens if my payment fails?
+## What happens if my payment fails?
 
-If your payment fails:
+On the on-demand payment plan:
 
-1. **We automatically retry the charge** — Stripe will automatically retry the
-   payment using the payment method on file. Sometimes failures are temporary
-   (e.g., insufficient funds, bank block, expired card).
-2. **You may receive an email notification** — If the payment continues to fail,
-   you'll receive an email prompting you to update your payment method.
-3. **Update your payment method** — You can update your payment method through
-   the billing settings page. Once updated, the system will automatically retry
-   the charge.
-4. **Continued failed payments** — If payment isn't resolved after multiple
-   attempts, your account may be restricted or suspended until the outstanding
-   balance is paid.
+1. **Stripe retries the charge** automatically with the payment method on file.
+   Some failures are temporary, such as a bank block.
+2. **You get an email** asking you to update your payment method if the payment
+   keeps failing.
+3. **Update your payment method** on the [Billing][ref-billing-payment-method]
+   overview. The next retry uses the new one. To pay right away instead, click
+   [**Pay all unpaid invoices**][ref-billing-invoices].
+4. **If the payment isn't resolved,** services may be degraded or suspended
+   until the balance is paid.
+
+## Can I cancel my subscription at any time?
+
+On the on-demand payment plan, yes. Admins cancel under **Current plan** on the
+[Billing][ref-billing-cancel] overview. See [Cancellation][ref-cancellation] for
+when it takes effect, what is invoiced and what happens to your deployments. A
+contract runs for the term it sets.
+
+## What happens to an inactive account? {#inactive-accounts}
+
+Cube deletes accounts that have had no activity for a long period. Activity is
+signing in to Cube, or queries to the account's deployments.
+
+Before it deletes an account, Cube emails all of its users. The first notice
+gives the deletion date, 30 days ahead, and reminders follow 15 days and 1 day
+before it. To keep the account, sign in to Cube before the deletion date: any
+activity cancels the deletion.
+
+[ref-deactivate]: /admin/users-and-permissions/manage-users#deactivating-and-reactivating-users
+[ref-embedding]: /embedding
+[ref-license-tier]: /admin/users-and-permissions/custom-roles#base-role
+[ref-billing-payment-method]: /admin/account-billing/billing#payment-method
+[ref-billing-invoices]: /admin/account-billing/billing#invoices
+[ref-billing-cancel]: /admin/account-billing/billing#cancel
+[ref-support]: /admin/account-billing/support
+[ref-cancellation]: /admin/account-billing/pricing#cancellation

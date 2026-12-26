@@ -47,6 +47,8 @@ pub trait MetaStoreFs: Send + Sync {
         rocks_store: &Arc<RocksStore>,
     ) -> Result<(), CubeError>;
     async fn get_snapshots_list(&self) -> Result<Vec<SnapshotInfo>, CubeError>;
+    /// Id of the snapshot that a restart would restore, read from the remote storage.
+    async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError>;
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError>;
 }
 
@@ -497,7 +499,11 @@ impl MetaStoreFs for BaseRocksStoreFs {
 
         self.write_metastore_current(&remote_path).await?;
 
-        self.delete_old_snapshots().await?;
+        // The new snapshot is already current. Failing here would make the caller treat it as not
+        // uploaded and upload a full snapshot again; the next checkpoint repeats the cleanup.
+        if let Err(e) = self.delete_old_snapshots().await {
+            error!("Error deleting old {} snapshots: {}", self.name, e);
+        }
 
         Ok(())
     }
@@ -567,6 +573,9 @@ impl MetaStoreFs for BaseRocksStoreFs {
             .collect::<Vec<_>>();
         Ok(res)
     }
+    async fn get_current_snapshot_id(&self) -> Result<Option<u128>, CubeError> {
+        self.load_current_snapshot_id().await
+    }
     async fn write_metastore_current(&self, remote_path: &str) -> Result<(), CubeError> {
         let uploads_dir = self.remote_fs.uploads_dir().await?;
         let prefix = format!("{}-current", self.name);
@@ -578,8 +587,11 @@ impl MetaStoreFs for BaseRocksStoreFs {
         .await??
         .into_parts();
 
-        tokio::io::AsyncWriteExt::write_all(&mut fs::File::from_std(file), remote_path.as_bytes())
-            .await?;
+        let mut file = fs::File::from_std(file);
+        tokio::io::AsyncWriteExt::write_all(&mut file, remote_path.as_bytes()).await?;
+        // `write_all` returns before the data is in the file, and an upload would read it empty.
+        tokio::io::AsyncWriteExt::flush(&mut file).await?;
+        drop(file);
 
         self.remote_fs
             .upload_file(

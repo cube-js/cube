@@ -1,1 +1,1 @@
-import 'monaco-editor/esm/vs/language/typescript/ts.worker';
+import 'monaco-editor/language/typescript/ts.worker';

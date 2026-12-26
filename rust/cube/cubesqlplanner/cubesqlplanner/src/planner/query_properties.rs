@@ -165,6 +165,47 @@ impl QueryProperties {
         Ok(Rc::new(result))
     }
 
+    /// This query with its dimensions, time dimensions, their filters, segments
+    /// and the dimensions it orders by replaced by `f`. Measures are left alone.
+    pub(crate) fn map_dimension_symbols<F>(&self, f: &F) -> Result<Rc<QueryProperties>, CubeError>
+    where
+        F: Fn(&Rc<MemberSymbol>) -> Result<Rc<MemberSymbol>, CubeError>,
+    {
+        let mut result = self.clone();
+        result.dimensions = self.dimensions.iter().map(f).collect::<Result<_, _>>()?;
+        result.time_dimensions = self
+            .time_dimensions
+            .iter()
+            .map(f)
+            .collect::<Result<_, _>>()?;
+        result.dimensions_filters = map_filter_items(&self.dimensions_filters, f)?;
+        result.time_dimensions_filters = map_filter_items(&self.time_dimensions_filters, f)?;
+        result.segments = map_filter_items(&self.segments, f)?;
+        for order_item in result.order_by.iter_mut() {
+            if order_item
+                .member_evaluator
+                .peel_refs()
+                .as_measure()
+                .is_err()
+            {
+                order_item.member_evaluator = f(&order_item.member_evaluator)?;
+            }
+        }
+        Ok(Rc::new(result))
+    }
+
+    /// The part of this query that computes `measures` only, to be merged with
+    /// the others: measure filters, order and limit apply over the merge.
+    pub(crate) fn leg_for_measures(&self, measures: Vec<Rc<MemberSymbol>>) -> Rc<QueryProperties> {
+        let mut result = self.clone();
+        result.measures = measures;
+        result.measures_filters = vec![];
+        result.order_by = vec![];
+        result.row_limit = None;
+        result.offset = None;
+        Rc::new(result)
+    }
+
     pub(crate) fn extract_dimensions_from_order(&self) -> Vec<Rc<MemberSymbol>> {
         self.order_by
             .iter()
@@ -718,19 +759,21 @@ impl QueryProperties {
 
     /// Rewrite the `InDateRange` filter on `member_name` into a regular
     /// rolling-window filter. The filter carries
-    /// `[from, to, trailing, leading]`, followed by the span the base scan
-    /// reads when that is known at plan time.
+    /// `[from, to, trailing, leading, time_series]`, followed by the span the
+    /// base scan reads when that is known at plan time.
     pub fn replace_regular_date_range_filter(
         &mut self,
         member_name: &MemberId,
         left_interval: Option<String>,
         right_interval: Option<String>,
+        time_series: String,
         scan_range: Option<SeriesSpan>,
     ) -> Result<(), CubeError> {
         let operator = FilterOperator::RegularRollingWindowDateRange;
         let mut values = vec![
             FilterValue::from(left_interval),
             FilterValue::from(right_interval),
+            FilterValue::Str(time_series),
         ];
         values.extend(series_span_values(scan_range));
         self.time_dimensions_filters = self.change_date_range_filter_impl(
@@ -745,16 +788,21 @@ impl QueryProperties {
     }
 
     /// Rewrite the `InDateRange` filter on `member_name` into a `to_date`
-    /// rolling-window filter. The filter carries `[from, to, granularity]`,
-    /// followed by the span the window reads when that is known at plan time.
+    /// rolling-window filter. The filter carries
+    /// `[from, to, granularity, time_series]`, followed by the span the window
+    /// reads when that is known at plan time.
     pub fn replace_to_date_date_range_filter(
         &mut self,
         member_name: &MemberId,
         granularity: &String,
+        time_series: String,
         window_range: Option<SeriesSpan>,
     ) -> Result<(), CubeError> {
         let operator = FilterOperator::ToDateRollingWindowDateRange;
-        let mut values = vec![FilterValue::Str(granularity.clone())];
+        let mut values = vec![
+            FilterValue::Str(granularity.clone()),
+            FilterValue::Str(time_series),
+        ];
         values.extend(series_span_values(window_range));
         self.time_dimensions_filters = self.change_date_range_filter_impl(
             member_name,

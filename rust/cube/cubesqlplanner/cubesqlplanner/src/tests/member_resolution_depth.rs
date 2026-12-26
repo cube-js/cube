@@ -76,6 +76,12 @@ fn measure_query(measure: &str, limit: Option<usize>) -> String {
 /// are what run out first; give the thread the stack a debug build needs to hold the chain.
 fn on_a_big_stack<T: Send + 'static>(f: impl FnOnce() -> T + Send + 'static) -> T {
     std::thread::Builder::new()
+        .name(
+            std::thread::current()
+                .name()
+                .unwrap_or_default()
+                .to_string(),
+        )
         .stack_size(64 * 1024 * 1024)
         .spawn(f)
         .unwrap()

@@ -2,13 +2,12 @@ use super::leaf::LeafStagePlanner;
 use super::time_series::TimeSeriesStagePlanner;
 use super::{MultiStageQueryPlanner, PlanningScope, StageRef, StageRegistry};
 use crate::cube_bridge::base_query_options::FilterValue;
-use crate::cube_bridge::measure_definition::RollingWindow;
 use crate::logical_plan::*;
-use crate::planner::collectors::member_childs;
 use crate::planner::filter::FilterItem;
 use crate::planner::filter::FilterOperator;
 use crate::planner::state::State;
 use crate::planner::symbols::transforms;
+use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::TimeDimensionSymbol;
 use crate::planner::GranularityHelper;
 use crate::planner::InputId;
@@ -132,17 +131,11 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 let rolling_window = if let Some(rolling_window) = measure.rolling_window() {
                     rolling_window.clone()
                 } else {
-                    RollingWindow {
-                        trailing: None,
-                        leading: None,
-                        offset: None,
-                        rolling_type: None,
-                        granularity: None,
-                    }
+                    RollingWindow::default()
                 };
 
                 if !measure.is_multi_stage() {
-                    let childs = member_childs(&member, true)?;
+                    let childs = member.child_members(true);
                     let measures = childs
                         .iter()
                         .filter(|s| s.as_measure().is_ok())
@@ -164,7 +157,10 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     .unwrap_or_default();
                 let grain_include = grain.include.clone().unwrap_or_default();
 
-                let ungrouped = measure.is_rolling_window() && !measure.is_additive();
+                // The window node recomputes a kind whose partials do not merge,
+                // so it needs the base rows, not per-bucket aggregates.
+                let ungrouped =
+                    measure.is_rolling_window() && measure.kind().partial_merge().is_none();
 
                 let mut time_dimensions = state
                     .time_dimensions()
@@ -183,11 +179,12 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 if time_dimensions.is_empty() {
                     let base_state =
                         self.replace_date_range_for_rolling_window(&rolling_window, state.clone())?;
+                    // No stage merges on top of this leaf, so it must return
+                    // the final value, not a mergeable state.
                     let rolling_base = if !measure.is_multi_stage() {
-                        LeafStagePlanner::new(self.planner).plan_rolling_window_base(
+                        LeafStagePlanner::new(self.planner).plan(
                             base_member,
                             base_state,
-                            false,
                             registry,
                             scope,
                         )?
@@ -268,9 +265,23 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     )));
                 }
 
+                let calendar_period_granularity = self
+                    .planner
+                    .bounds()
+                    .calendar_to_date_granularity(&rolling_window, &time_dimension)?;
+
+                let time_series = TimeSeriesStagePlanner::new(self.planner).plan(
+                    time_dimension.clone(),
+                    calendar_period_granularity,
+                    state.clone(),
+                    registry,
+                    scope,
+                )?;
+
                 let (base_rolling_state, base_time_dimension) = self.make_rolling_base_state(
                     time_dimension.clone(),
                     &rolling_window,
+                    time_series.name(),
                     state.clone(),
                 )?;
 
@@ -285,19 +296,6 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     extended.add_dimensions(grain_include);
                     Rc::new(extended)
                 };
-
-                let calendar_period_granularity = self
-                    .planner
-                    .bounds()
-                    .calendar_to_date_granularity(&rolling_window, &time_dimension)?;
-
-                let time_series = TimeSeriesStagePlanner::new(self.planner).plan(
-                    time_dimension.clone(),
-                    calendar_period_granularity,
-                    state.clone(),
-                    registry,
-                    scope,
-                )?;
 
                 let rolling_base = if !measure.is_multi_stage() {
                     LeafStagePlanner::new(self.planner).plan_rolling_window_base(
@@ -414,6 +412,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
         &self,
         time_dimension: Rc<MemberSymbol>,
         rolling_window: &RollingWindow,
+        time_series: &str,
         state: Rc<QueryProperties>,
     ) -> Result<(Rc<QueryProperties>, Rc<MemberSymbol>), CubeError> {
         let time_dimension_symbol = time_dimension.as_time_dimension()?;
@@ -463,8 +462,14 @@ impl<'a> RollingWindowStagePlanner<'a> {
             &period_granularity,
         )?;
 
-        let new_time_dimension_symbol = time_dimension_symbol
-            .change_granularity(self.query_tools.clone(), result_granularity.clone())?;
+        let result_granularity_obj = GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension_symbol.base_symbol(),
+            result_granularity,
+        )?;
+        let new_time_dimension_symbol =
+            time_dimension_symbol.with_granularity(result_granularity_obj);
         let new_time_dimension = MemberSymbol::new_time_dimension(new_time_dimension_symbol);
         //We keep only one time_dimension in the leaf query because, even if time_dimension values have different granularity, in the leaf query we need to group by the lowest granularity.
         new_state.set_time_dimensions(vec![new_time_dimension.clone()]);
@@ -493,6 +498,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
             new_state.replace_to_date_date_range_filter(
                 &time_dimension_base_id,
                 granularity,
+                time_series.to_string(),
                 window_bounds,
             )?;
         } else {
@@ -500,6 +506,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                 &time_dimension_base_id,
                 rolling_window.trailing.clone(),
                 rolling_window.leading.clone(),
+                time_series.to_string(),
                 self.planner
                     .bounds()
                     .regular_scan_span(&time_dimension_symbol, rolling_window)?,

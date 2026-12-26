@@ -149,6 +149,24 @@ cubes:
       { orders__category: 'electronics', orders__total_amount: '200', orders__amount_exclude_status: '275' },
     ], compilers));
 
+    // An OR group holding the excluded member is true as a whole, so the leaf
+    // spans every status instead of narrowing to the group's other branch.
+    it('exclude: drops an OR group holding the excluded member', async () => dbRunner.runQueryTest({
+      measures: ['orders.total_amount', 'orders.amount_exclude_status'],
+      dimensions: ['orders.category'],
+      filters: [{
+        or: [
+          { member: 'orders.status', operator: 'equals', values: ['completed'] },
+          { member: 'orders.category', operator: 'equals', values: ['books'] },
+        ],
+      }],
+      order: [{ id: 'orders.category' }],
+      timezone: 'UTC',
+    }, [
+      { orders__category: 'books', orders__total_amount: '180', orders__amount_exclude_status: '180' },
+      { orders__category: 'electronics', orders__total_amount: '200', orders__amount_exclude_status: '275' },
+    ], compilers));
+
     it('mode: fixed in chain diverges from relative', async () => dbRunner.runQueryTest({
       measures: ['orders.t_chain_relative', 'orders.t_chain_fixed'],
       dimensions: ['orders.category'],
@@ -161,6 +179,7 @@ cubes:
     // These tests rely on Tesseract; v1 planner does not implement the directive.
     test.skip('include: simple dim filter', () => { expect(1).toBe(1); });
     test.skip('exclude: drops query filter at leaf', () => { expect(1).toBe(1); });
+    test.skip('exclude: drops an OR group holding the excluded member', () => { expect(1).toBe(1); });
     test.skip('mode: fixed in chain diverges from relative', () => { expect(1).toBe(1); });
   }
 });

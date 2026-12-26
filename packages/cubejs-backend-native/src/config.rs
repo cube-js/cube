@@ -112,9 +112,8 @@ pub struct NodeConfigurationImpl {
 pub struct NodeConfigurationFactoryOptions {
     pub gateway_port: Option<u16>,
     pub pg_port: Option<u16>,
-    /// Development mode as server-core resolved it, which CUBEJS_DEV_MODE alone cannot
-    /// express: CreateOptions.devServer wins over the variable and never reaches an
-    /// environment read. Absent when the embedder did not supply one.
+    /// Dev mode as `resolveDevMode` decided it; CUBEJS_DEV_MODE alone can't express that, so
+    /// pass it through rather than re-derive it. Absent when the embedder did not supply one.
     pub dev_mode: Option<bool>,
 }
 

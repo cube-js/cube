@@ -1,14 +1,21 @@
-use crate::cachestore::{QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN};
-use crate::config::env_parse_positive_lenient;
-use crate::sql::{QueryParameter, QueryParameters};
-use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, HiveDistributionStyle, Ident, ObjectName, Query,
-    SqlOption, Statement as SQLStatement, Value,
+use crate::cachestore::{
+    CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
+use crate::config::env_parse_positive_lenient;
+use crate::sql::{QueryParameter, QueryParameters, SqlDialect};
+use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
+use sqlparser::ast::{
+    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
+    FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem, SetExpr, SetOperator,
+    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
+    VisitorMut,
+};
+use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;
-use sqlparser::dialect::Dialect;
+use sqlparser::dialect::{Dialect, PostgreSqlDialect};
 use sqlparser::parser::{Parser, ParserError};
 use sqlparser::tokenizer::{Span, Token, Tokenizer};
+use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
@@ -92,7 +99,7 @@ pub enum CacheCommand {
         prefix: Ident,
     },
     Remove {
-        key: Ident,
+        identifier: CacheRemoveKey,
     },
     Clear {},
     Incr {
@@ -243,6 +250,7 @@ pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
     placeholder_index: usize,
+    dialect: SqlDialect,
 }
 
 macro_rules! parse_sql_options {
@@ -287,23 +295,341 @@ pub(crate) fn sql_parser_recursion_limit() -> usize {
     })
 }
 
+// Shorter time series keep the shape the parser gave them.
+const BALANCED_TIME_SERIES_MIN_POINTS: usize = 64;
+
+// Rebuilds the left-deep `UNION ALL` chain of a generated time series into a tree of logarithmic
+// depth: every walk of the chain after parsing recurses once per branch and overflows the stack.
+struct BalanceTimeSeries;
+
+impl VisitorMut for BalanceTimeSeries {
+    type Break = ();
+
+    // The walk visits a query's body only after this returns, so it never descends the chain.
+    fn pre_visit_query(&mut self, query: &mut Query) -> ControlFlow<()> {
+        if is_time_series(&query.body) {
+            balance_union_all(&mut query.body);
+        }
+        ControlFlow::Continue(())
+    }
+}
+
+fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
+    *op == SetOperator::Union && *quantifier == SetQuantifier::All
+}
+
+// Whether `body` is a long `UNION ALL` of `SELECT to_timestamp('...'), ...` points. Every column
+// of such a union is a timestamp, so regrouping it cannot change how the branches are coerced.
+fn is_time_series(mut body: &SetExpr) -> bool {
+    let mut points = Vec::new();
+    while let SetExpr::SetOperation {
+        op,
+        set_quantifier,
+        left,
+        right,
+    } = body
+    {
+        if !is_union_all(op, set_quantifier) {
+            return false;
+        }
+        points.push(right.as_ref());
+        body = left;
+    }
+    points.push(body);
+    if points.len() < BALANCED_TIME_SERIES_MIN_POINTS {
+        return false;
+    }
+    let width = time_series_point_width(body);
+    width.is_some()
+        && points
+            .iter()
+            .all(|point| time_series_point_width(point) == width)
+}
+
+fn time_series_point_width(point: &SetExpr) -> Option<usize> {
+    let SetExpr::Select(select) = point else {
+        return None;
+    };
+    if !select.from.is_empty() || select.projection.is_empty() {
+        return None;
+    }
+    select
+        .projection
+        .iter()
+        .all(|item| match item {
+            SelectItem::UnnamedExpr(expr) | SelectItem::ExprWithAlias { expr, .. } => {
+                is_timestamp_literal(expr)
+            }
+            _ => false,
+        })
+        .then_some(select.projection.len())
+}
+
+fn is_timestamp_literal(expr: &Expr) -> bool {
+    let Expr::Function(Function {
+        name,
+        args: FunctionArguments::List(list),
+        parameters: FunctionArguments::None,
+        filter: None,
+        null_treatment: None,
+        over: None,
+        within_group,
+        ..
+    }) = expr
+    else {
+        return false;
+    };
+    let is_to_timestamp = matches!(name.0.as_slice(), [ObjectNamePart::Identifier(ident)] if ident.value.eq_ignore_ascii_case("to_timestamp"));
+    is_to_timestamp
+        && within_group.is_empty()
+        && list.duplicate_treatment.is_none()
+        && list.clauses.is_empty()
+        && matches!(
+            list.args.as_slice(),
+            [FunctionArg::Unnamed(FunctionArgExpr::Expr(Expr::Value(
+                ValueWithSpan {
+                    value: Value::SingleQuotedString(_),
+                    ..
+                }
+            )))]
+        )
+}
+
+fn balance_union_all(body: &mut SetExpr) {
+    let mut branches = Vec::new();
+    let mut spine = std::mem::replace(
+        body,
+        SetExpr::Values(Values {
+            explicit_row: false,
+            value_keyword: false,
+            rows: Vec::new(),
+        }),
+    );
+    loop {
+        match spine {
+            SetExpr::SetOperation {
+                op,
+                set_quantifier,
+                left,
+                right,
+            } if is_union_all(&op, &set_quantifier) => {
+                branches.push(*right);
+                spine = *left;
+            }
+            first => {
+                branches.push(first);
+                break;
+            }
+        }
+    }
+    branches.reverse();
+    *body = union_all_of(branches);
+}
+
+// Keeps the branches in order, so the first one still names the columns.
+fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
+    if branches.len() == 1 {
+        return branches.pop().unwrap();
+    }
+    let right = branches.split_off(branches.len() / 2);
+    SetExpr::SetOperation {
+        op: SetOperator::Union,
+        set_quantifier: SetQuantifier::All,
+        left: Box::new(union_all_of(branches)),
+        right: Box::new(union_all_of(right)),
+    }
+}
+
+// Names are compared case-sensitively downstream, so unquoted ones are folded here, as in the SQL
+// API. Statement handlers match on `SingleQuotedString` only; the tokenizer has already resolved
+// the escapes of the other literals.
+fn normalize_postgres_tokens(tokens: &mut [Token]) {
+    for token in tokens {
+        let value = match token {
+            Token::Word(word) if word.quote_style.is_none() => {
+                word.value.make_ascii_lowercase();
+                continue;
+            }
+            Token::EscapedStringLiteral(value) | Token::UnicodeStringLiteral(value) => {
+                std::mem::take(value)
+            }
+            Token::DollarQuotedString(literal) => std::mem::take(&mut literal.value),
+            _ => continue,
+        };
+        *token = Token::SingleQuotedString(value);
+    }
+}
+
+// `CACHE` and `QUEUE` read their parameters while parsing, where the expected type is known.
+fn is_cachestore_command(tokens: &[Token]) -> bool {
+    tokens
+        .iter()
+        .find(|token| !matches!(token, Token::Whitespace(_)))
+        .is_some_and(|token| {
+            matches!(token, Token::Word(w) if w.value.eq_ignore_ascii_case("cache")
+                || w.value.eq_ignore_ascii_case("queue"))
+        })
+}
+
+// Replaces every `$n` with its value as a literal. A value stays one token, so it cannot change
+// the structure of the statement. Done before parsing rather than on the AST: walking a wide
+// `UNION ALL` before `BalanceTimeSeries` has regrouped it overflows the stack.
+fn bind_parameters(
+    tokens: Vec<Token>,
+    parameters: &[QueryParameterHolder],
+) -> Result<Vec<Token>, ParserError> {
+    if !tokens.iter().any(|t| matches!(t, Token::Placeholder(_))) {
+        return Ok(tokens);
+    }
+
+    let mut bound = Vec::with_capacity(tokens.len());
+    for token in tokens {
+        let Token::Placeholder(placeholder) = &token else {
+            bound.push(token);
+            continue;
+        };
+        let previous = bound
+            .iter()
+            .rev()
+            .find(|token| !matches!(token, Token::Whitespace(_)));
+
+        let literal = match numbered_parameter(parameters, placeholder)? {
+            QueryParameter::Null => Token::make_keyword("NULL"),
+            QueryParameter::BoolValue(true) => Token::make_keyword("TRUE"),
+            QueryParameter::BoolValue(false) => Token::make_keyword("FALSE"),
+            QueryParameter::Int64Value(v) => Token::Number(v.to_string(), false),
+            QueryParameter::Float64Value(v) => {
+                let mut number = v.to_string();
+                // Without a fraction it would be read as an integer
+                if v.is_finite() && !number.contains('.') {
+                    number.push_str(".0");
+                }
+                Token::Number(number, false)
+            }
+            QueryParameter::BinaryValue(v) => Token::HexStringLiteral(hex::encode(v)),
+            // The SQL API accepts numbers sent as strings here
+            QueryParameter::StringValue(v)
+                if is_row_count_position(previous) && v.parse::<i64>().is_ok() =>
+            {
+                Token::Number(v, false)
+            }
+            QueryParameter::StringValue(v) => Token::SingleQuotedString(v),
+        };
+        // `-$1` with a negative value has to be `-(-1)`: `--1` is not a number
+        let is_nested = previous == Some(&Token::Minus)
+            && matches!(&literal, Token::Number(number, _) if number.starts_with('-'));
+        if is_nested {
+            bound.extend([Token::LParen, literal, Token::RParen]);
+        } else {
+            bound.push(literal);
+        }
+    }
+    Ok(bound)
+}
+
+fn is_row_count_position(previous: Option<&Token>) -> bool {
+    matches!(previous, Some(Token::Word(w)) if matches!(
+        w.keyword,
+        Keyword::LIMIT | Keyword::OFFSET | Keyword::FIRST | Keyword::NEXT
+    ))
+}
+
+// Cloned rather than taken: `$1` may appear more than once in a statement.
+fn numbered_parameter(
+    parameters: &[QueryParameterHolder],
+    placeholder: &str,
+) -> Result<QueryParameter, ParserError> {
+    let number = placeholder
+        .strip_prefix('$')
+        .and_then(|n| n.parse::<usize>().ok())
+        .filter(|n| *n > 0)
+        .ok_or_else(|| {
+            ParserError::ParserError(format!(
+                "Unsupported placeholder: {}, please use $1, $2, ...",
+                placeholder
+            ))
+        })?;
+
+    parameters
+        .get(number - 1)
+        .cloned()
+        .flatten()
+        .ok_or_else(|| {
+            ParserError::ParserError(format!(
+                "Placeholder index is out of bound, actual: {}, parameters length: {}",
+                placeholder,
+                parameters.len()
+            ))
+        })
+}
+
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let dialect = &MySqlDialectWithBackTicks {};
-        let mut tokenizer = Tokenizer::new(dialect, sql);
-        let tokens = tokenizer.tokenize()?;
+        Self::new_with_dialect(sql, parameters, SqlDialect::Legacy)
+    }
+
+    pub fn new_with_dialect(
+        sql: &str,
+        parameters: Option<QueryParameters>,
+        dialect: SqlDialect,
+    ) -> Result<Self, ParserError> {
+        let parser_dialect: &'static dyn Dialect = match dialect {
+            SqlDialect::Legacy => &MySqlDialectWithBackTicks {},
+            SqlDialect::Postgres => &PostgreSqlDialect {},
+        };
+        let mut tokens = Tokenizer::new(parser_dialect, sql).tokenize()?;
+        let parameters: Option<Vec<QueryParameterHolder>> =
+            parameters.map(|parameters| parameters.into_iter().map(Some).collect());
+        if dialect == SqlDialect::Postgres {
+            normalize_postgres_tokens(&mut tokens);
+            if !is_cachestore_command(&tokens) {
+                tokens = bind_parameters(tokens, parameters.as_deref().unwrap_or_default())?;
+            }
+        }
 
         Ok(CubeStoreParser {
-            parser: Parser::new(dialect)
+            parser: Parser::new(parser_dialect)
                 .with_recursion_limit(sql_parser_recursion_limit())
                 .with_tokens(tokens),
-            parameters: parameters
-                .map(|parameters| parameters.into_iter().map(|p| Some(p)).collect()),
+            parameters,
             placeholder_index: 0,
+            dialect,
         })
     }
 
+    /// The parameters no `?` has consumed.
+    pub fn into_parameters(self) -> Option<QueryParameters> {
+        self.parameters
+            .map(|parameters| parameters.into_iter().flatten().collect())
+    }
+
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        let statement = self.parse_any_statement()?;
+        // `Legacy` ignores whatever follows the statement, which clients may rely on
+        if self.dialect == SqlDialect::Postgres {
+            self.expect_end_of_query()?;
+        }
+        Ok(statement)
+    }
+
+    fn expect_end_of_query(&mut self) -> Result<(), ParserError> {
+        let mut is_terminated = false;
+        while self.parser.consume_token(&Token::SemiColon) {
+            is_terminated = true;
+        }
+        match self.parser.peek_token().token {
+            Token::EOF => Ok(()),
+            _ if is_terminated => Err(ParserError::ParserError(
+                "Multiple statements in one query are not supported".to_string(),
+            )),
+            token => Err(ParserError::ParserError(format!(
+                "Expected: end of statement, found: {}",
+                token
+            ))),
+        }
+    }
+
+    fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
@@ -324,7 +650,7 @@ impl<'a> CubeStoreParser<'a> {
                 }
                 _ if w.value.eq_ignore_ascii_case("dump") => {
                     self.parser.next_token();
-                    let s = self.parser.parse_statement()?;
+                    let s = self.parse_sql_statement()?;
                     let q = match s {
                         SQLStatement::Query(q) => q,
                         _ => {
@@ -339,14 +665,29 @@ impl<'a> CubeStoreParser<'a> {
                     self.parser.next_token(); // EXPLAIN
                     self.parser.next_token(); // ANALYZE
                     self.parser.next_token(); // DETAILED
-                    Ok(Statement::ExplainAnalyzeDetailed(
-                        self.parser.parse_query()?,
-                    ))
+                    Ok(Statement::ExplainAnalyzeDetailed(self.parse_sql_query()?))
                 }
-                _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+                _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
             },
-            _ => Ok(Statement::Statement(self.parser.parse_statement()?)),
+            _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
         }
+    }
+
+    fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {
+        let mut statement = self.parser.parse_statement()?;
+        // A bulk `INSERT ... VALUES` holds no series, and walking it costs a pass over every row.
+        let inserts_values = matches!(&statement, SQLStatement::Insert(insert)
+            if insert.source.as_ref().is_some_and(|query| matches!(*query.body, SetExpr::Values(_))));
+        if !inserts_values {
+            let _ = statement.visit(&mut BalanceTimeSeries);
+        }
+        Ok(statement)
+    }
+
+    fn parse_sql_query(&mut self) -> Result<Box<Query>, ParserError> {
+        let mut query = self.parser.parse_query()?;
+        let _ = query.visit(&mut BalanceTimeSeries);
+        Ok(query)
     }
 
     fn is_explain_analyze_detailed(&self) -> bool {
@@ -407,14 +748,9 @@ impl<'a> CubeStoreParser<'a> {
 
     pub fn parse_streaming_source_table(&mut self) -> Result<Vec<ColumnDef>, ParserError> {
         if self.parser.parse_keyword(Keyword::CREATE) && self.parser.parse_keyword(Keyword::TABLE) {
-            let statement = self.parser.parse_create_table(false, false, None, false)?;
-            if let SQLStatement::CreateTable(CreateTable { columns, .. }) = statement {
-                Ok(columns)
-            } else {
-                Err(ParserError::ParserError(
-                    "source_table param should be CREATE TABLE statement".to_string(),
-                ))
-            }
+            let CreateTable { columns, .. } =
+                self.parser.parse_create_table(false, false, None, false)?;
+            Ok(columns)
         } else {
             Err(ParserError::ParserError(
                 "source_table param should be CREATE TABLE statement".to_string(),
@@ -423,6 +759,10 @@ impl<'a> CubeStoreParser<'a> {
     }
 
     fn unwrap_placeholder(&mut self, placeholder: &str) -> Result<QueryParameter, ParserError> {
+        if self.dialect == SqlDialect::Postgres {
+            return numbered_parameter(self.parameters.as_deref().unwrap_or_default(), placeholder);
+        }
+
         let parameters = if let Some(parameters) = self.parameters.as_mut() {
             parameters
         } else {
@@ -545,7 +885,8 @@ impl<'a> CubeStoreParser<'a> {
                 path: self.parse_identifier()?,
             },
             "remove" => CacheCommand::Remove {
-                key: self.parse_identifier()?,
+                identifier: CacheRemoveKey::parse(self.parse_identifier()?.value)
+                    .map_err(|e| ParserError::ParserError(e.message))?,
             },
             "clear" => CacheCommand::Clear {},
             other => {
@@ -594,7 +935,7 @@ impl<'a> CubeStoreParser<'a> {
             _ => false,
         };
 
-        match self.parser.parse_number_value()? {
+        match self.parser.parse_number_value()?.value {
             Value::Number(var, false) => {
                 let value = if is_negative {
                     "-".to_string() + &var
@@ -935,7 +1276,7 @@ impl<'a> CubeStoreParser<'a> {
 
         // Parse optional `AS ( query )`
         let query = if self.parser.parse_keyword(Keyword::AS) {
-            Some(self.parser.parse_query()?)
+            Some(self.parse_sql_query()?)
         } else {
             None
         };
@@ -1007,51 +1348,29 @@ impl<'a> CubeStoreParser<'a> {
         };
 
         Ok(Statement::CreateTable {
-            create_table: SQLStatement::CreateTable(CreateTable {
-                or_replace: false,
-                name,
-                columns,
-                constraints,
-                hive_distribution: HiveDistributionStyle::NONE,
-                hive_formats: None,
-                table_properties,
-                with_options,
-                if_not_exists,
-                transient: false,
-                external: locations.is_some(),
-                file_format: None,
-                location: None,
-                query,
-                without_rowid,
-                temporary: false,
-                like,
-                clone: None,
-                engine: None,
-                comment: None,
-                auto_increment_offset: None,
-                default_charset: None,
-                collation: None,
-                on_commit: None,
-                on_cluster: None,
-                primary_key: None,
-                order_by: None,
-                partition_by: None,
-                cluster_by: None,
-                clustered_by: None,
-                options: None,
-                strict: false,
-                copy_grants: false,
-                enable_schema_evolution: None,
-                change_tracking: None,
-                data_retention_time_in_days: None,
-                max_data_extension_time_in_days: None,
-                default_ddl_collation: None,
-                with_aggregation_policy: None,
-                with_row_access_policy: None,
-                global: None,
-                volatile: false,
-                with_tags: None,
-            }),
+            create_table: SQLStatement::CreateTable(
+                CreateTableBuilder::new(name)
+                    .columns(columns)
+                    .constraints(constraints)
+                    .table_options(if !with_options.is_empty() {
+                        CreateTableOptions::With(with_options)
+                    } else if !table_properties.is_empty() {
+                        CreateTableOptions::TableProperties(table_properties)
+                    } else {
+                        CreateTableOptions::None
+                    })
+                    .if_not_exists(if_not_exists)
+                    .external(locations.is_some())
+                    .query(query)
+                    .without_rowid(without_rowid)
+                    .like(like.map(|name| {
+                        CreateTableLikeKind::Plain(CreateTableLike {
+                            name,
+                            defaults: None,
+                        })
+                    }))
+                    .build(),
+            ),
             indexes,
             aggregates,
             partitioned_index,
@@ -1076,7 +1395,13 @@ impl<'a> CubeStoreParser<'a> {
             name: Some(index_name),
             table_name,
             using: None,
-            columns,
+            columns: columns
+                .into_iter()
+                .map(|column| IndexColumn {
+                    column,
+                    operator_class: None,
+                })
+                .collect(),
             unique: is_aggregate,
             concurrently: false,
             if_not_exists: false,
@@ -1084,6 +1409,8 @@ impl<'a> CubeStoreParser<'a> {
             nulls_distinct: None,
             with: vec![],
             predicate: None,
+            index_options: vec![],
+            alter_options: vec![],
         }))
     }
 
@@ -1125,6 +1452,146 @@ mod tests {
         Ok(parser.parse_statement()?)
     }
 
+    fn parse_postgres(
+        query: &str,
+        parameters: Option<QueryParameters>,
+    ) -> Result<Statement, CubeError> {
+        let mut parser =
+            CubeStoreParser::new_with_dialect(query, parameters, SqlDialect::Postgres)?;
+        Ok(parser.parse_statement()?)
+    }
+
+    #[test]
+    fn postgres_string_literals() -> Result<(), CubeError> {
+        for (literal, expected) in [
+            (r"'a\b'", r"a\b"),
+            (r"'a\'", r"a\"),
+            ("'it''s'", "it's"),
+            (r"E'a\nb\'c'", "a\nb'c"),
+            (r"U&'\0061b'", "ab"),
+            ("$$it's$$", "it's"),
+            ("$tag$a$$b$tag$", "a$$b"),
+        ] {
+            match parse_postgres(&format!("CACHE SET 'key' {}", literal), None)? {
+                Statement::Cache(CacheCommand::Set { value, .. }) => assert_eq!(value, expected),
+                s => panic!("Expected CACHE SET, got {:?}", s),
+            }
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_identifiers() -> Result<(), CubeError> {
+        // Quoted names mean the same in both dialects.
+        let query = r#"SELECT "a" FROM "s"."t""#;
+        assert_eq!(parse_postgres(query, None)?, parse_stmt(query)?);
+        assert!(parse_postgres("SELECT `a` FROM t", None).is_err());
+        assert!(parse_stmt("SELECT `a` FROM t").is_ok());
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_folds_unquoted_identifiers() -> Result<(), CubeError> {
+        let folded = parse_stmt(r#"SELECT t.a AS b, "C" FROM s.t WHERE x = 'Text'"#)?;
+        let query = r#"SELECT T.A AS B, "C" FROM S.T WHERE X = 'Text'"#;
+        assert_eq!(parse_postgres(query, None)?, folded);
+        assert_ne!(parse_stmt(query)?, folded);
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_rejects_text_after_the_statement() -> Result<(), CubeError> {
+        assert!(parse_postgres("SELECT 1;", None).is_ok());
+        assert!(parse_postgres("CACHE GET 'a';", None).is_ok());
+        for query in [
+            "SELECT 1; SELECT 2",
+            "SELECT 1 FROM t )",
+            "CACHE GET 'a' 'b'",
+        ] {
+            assert!(parse_postgres(query, None).is_err(), "{}", query);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_binds_parameters_in_statements() -> Result<(), CubeError> {
+        let parameters = || {
+            Some(vec![
+                QueryParameter::StringValue("it's $2; --".to_string()),
+                QueryParameter::Int64Value(-5),
+                QueryParameter::Float64Value(4.0),
+                QueryParameter::BoolValue(true),
+                QueryParameter::Null,
+                QueryParameter::StringValue("10".to_string()),
+                QueryParameter::BinaryValue(vec![0, 255]),
+            ])
+        };
+        for (query, expected) in [
+            ("SELECT $1, $1", "SELECT 'it''s $2; --', 'it''s $2; --'"),
+            ("SELECT 1 - $2, - $2", "SELECT 1 - (-5), -(-5)"),
+            ("SELECT a / $3 WHERE $4", "SELECT a / 4.0 WHERE true"),
+            ("SELECT DATE $1, $7", "SELECT DATE 'it''s $2; --', X'00ff'"),
+            (
+                "SELECT a IN ($5, $6) LIMIT $6 OFFSET $6",
+                "SELECT a IN (NULL, '10') LIMIT 10 OFFSET 10",
+            ),
+            (
+                "INSERT INTO s.t (a) VALUES ($1), ($5)",
+                "INSERT INTO s.t (a) VALUES ('it''s $2; --'), (NULL)",
+            ),
+            ("EXPLAIN SELECT '$1', $4", "EXPLAIN SELECT '$1', true"),
+        ] {
+            match parse_postgres(query, parameters())? {
+                Statement::Statement(statement) => assert_eq!(statement.to_string(), expected),
+                other => panic!("Expected an SQL statement, got {:?}", other),
+            }
+        }
+
+        for query in ["SELECT $0", "SELECT $8", "SELECT $a", "SELECT ?"] {
+            assert!(parse_postgres(query, parameters()).is_err(), "{}", query);
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn postgres_numbered_placeholders() -> Result<(), CubeError> {
+        let parameters = || {
+            Some(vec![
+                QueryParameter::StringValue("value".to_string()),
+                QueryParameter::Int64Value(60),
+                QueryParameter::StringValue("key".to_string()),
+            ])
+        };
+
+        match parse_postgres("CACHE SET TTL $2 $3 $1", parameters())? {
+            Statement::Cache(CacheCommand::Set {
+                key, value, ttl, ..
+            }) => {
+                assert_eq!(key.value, "key");
+                assert_eq!(value, "value");
+                assert_eq!(ttl, Some(60));
+            }
+            s => panic!("Expected CACHE SET, got {:?}", s),
+        }
+        match parse_postgres("CACHE SET $1 $1", parameters())? {
+            Statement::Cache(CacheCommand::Set { key, value, .. }) => {
+                assert_eq!((key.value.as_str(), value.as_str()), ("value", "value"));
+            }
+            s => panic!("Expected CACHE SET, got {:?}", s),
+        }
+
+        for query in [
+            "CACHE GET $0",
+            "CACHE GET $4",
+            "CACHE GET $a",
+            "CACHE GET ?",
+        ] {
+            assert!(parse_postgres(query, parameters()).is_err(), "{}", query);
+        }
+        assert!(parse_postgres("CACHE GET $1", None).is_err());
+        Ok(())
+    }
+
     #[test]
     fn parse_truncate_and_clear_commands() -> Result<(), CubeError> {
         // New low-level whole-store wipes.
@@ -1150,6 +1617,26 @@ mod tests {
         // The old keywords must no longer parse.
         assert!(parse_stmt("CACHE TRUNCATE").is_err());
         assert!(parse_stmt("QUEUE TRUNCATE").is_err());
+
+        Ok(())
+    }
+
+    #[test]
+    fn parse_cache_remove() -> Result<(), CubeError> {
+        let parse = |key: &str| match parse_stmt(&format!("CACHE REMOVE '{}'", key)) {
+            Ok(Statement::Cache(CacheCommand::Remove { identifier })) => identifier,
+            s => panic!("Expected CACHE REMOVE, got {:?}", s),
+        };
+
+        assert_eq!(parse("a:b:*"), CacheRemoveKey::ByPrefix("a:b".to_string()));
+
+        for key in ["a:b", "a:", "a"] {
+            assert_eq!(parse(key), CacheRemoveKey::Key(key.to_string()));
+        }
+
+        for key in ["a*", ":*"] {
+            assert!(parse_stmt(&format!("CACHE REMOVE '{}'", key)).is_err());
+        }
 
         Ok(())
     }
@@ -1575,5 +2062,121 @@ mod tests {
             crate::CubeErrorCauseType::User,
             "a query the user has to flatten is not an internal error"
         );
+    }
+
+    fn time_series_point(i: usize) -> String {
+        format!(
+            "SELECT to_timestamp('2017-01-01T00:{:02}:{:02}.000') date_from, \
+             to_timestamp('2017-01-01T00:{:02}:{:02}.999') date_to",
+            i / 60,
+            i % 60,
+            i / 60,
+            i % 60
+        )
+    }
+
+    fn time_series(points: usize) -> Vec<String> {
+        (0..points).map(time_series_point).collect()
+    }
+
+    fn query_body(statement: Statement) -> SetExpr {
+        match statement {
+            Statement::Statement(SQLStatement::Query(query)) => *query.body,
+            other => panic!("expected a query, got {:?}", other),
+        }
+    }
+
+    fn set_operation_depth(body: &SetExpr) -> usize {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                1 + set_operation_depth(left).max(set_operation_depth(right))
+            }
+            _ => 0,
+        }
+    }
+
+    fn depth_of(query: &str) -> usize {
+        set_operation_depth(&query_body(parse_stmt(query).unwrap()))
+    }
+
+    fn branches_in_order(body: &SetExpr, out: &mut Vec<String>) {
+        match body {
+            SetExpr::SetOperation { left, right, .. } => {
+                branches_in_order(left, out);
+                branches_in_order(right, out);
+            }
+            branch => out.push(branch.to_string()),
+        }
+    }
+
+    // Cloning or printing a 4,000-branch chain as the parser builds it overflows a 4 MiB stack.
+    #[test]
+    fn parse_wide_time_series_into_a_shallow_tree() {
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(|| {
+                let points = time_series(4000);
+                let body = query_body(parse_stmt(&points.join(" UNION ALL ")).unwrap());
+                assert!(set_operation_depth(&body) <= 12);
+
+                let mut in_order = Vec::new();
+                branches_in_order(&body, &mut in_order);
+                let expected = points
+                    .iter()
+                    .map(|p| query_body(parse_stmt(p).unwrap()).to_string())
+                    .collect::<Vec<_>>();
+                assert_eq!(in_order, expected);
+
+                let _ = body.clone().to_string();
+            })
+            .unwrap()
+            .join()
+            .unwrap();
+    }
+
+    #[test]
+    fn parse_insert_of_a_wide_time_series_into_a_shallow_tree() {
+        let query = format!(
+            "INSERT INTO s.series (date_from, date_to) {}",
+            time_series(100).join(" UNION ALL ")
+        );
+        match parse_stmt(&query).unwrap() {
+            Statement::Statement(SQLStatement::Insert(insert)) => {
+                assert!(set_operation_depth(&insert.source.unwrap().body) <= 7)
+            }
+            other => panic!("expected an insert, got {:?}", other),
+        }
+    }
+
+    #[test]
+    fn parse_short_time_series_keeps_its_shape() {
+        assert_eq!(depth_of(&time_series(63).join(" UNION ALL ")), 62);
+    }
+
+    // Regrouping is safe only where every column is a timestamp: branches of different types are
+    // coerced pairwise, so their grouping decides the result type of each value.
+    #[test]
+    fn parse_wide_union_all_of_other_values_keeps_its_shape() {
+        let numbers = (0..100)
+            .map(|i| format!("SELECT {} AS n", i))
+            .collect::<Vec<_>>();
+        assert_eq!(depth_of(&numbers.join(" UNION ALL ")), 99);
+
+        let mut with_a_number = time_series(99);
+        with_a_number.push(
+            "SELECT to_timestamp('2017-01-02T00:00:00.000') date_from, 1 date_to".to_string(),
+        );
+        assert_eq!(depth_of(&with_a_number.join(" UNION ALL ")), 99);
+
+        let mut with_a_table = time_series(99);
+        with_a_table.push("SELECT date_from, date_to FROM s.series".to_string());
+        assert_eq!(depth_of(&with_a_table.join(" UNION ALL ")), 99);
+
+        let distinct = format!(
+            "{} UNION {}",
+            time_series(99).join(" UNION ALL "),
+            time_series_point(99)
+        );
+        assert_eq!(depth_of(&distinct), 99);
     }
 }

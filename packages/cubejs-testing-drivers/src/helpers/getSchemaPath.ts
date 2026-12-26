@@ -55,14 +55,20 @@ export function getSchemaPath(type: string, suf?: string): [path: string, file: 
           }
           pa.scheduled_refresh = false;
 
-          const ext = { ...pa };
-          ext.external = true;
-          ext.name = `${pa.name}External`;
-          pre_aggregations.push(ext);
+          // Without an external copy, which would win matching, queries read
+          // the rollup stored in the source database.
+          const { internal_only, ...rollup } = pa;
 
-          const int = { ...pa };
+          if (!internal_only) {
+            const ext = { ...rollup };
+            ext.external = true;
+            ext.name = `${rollup.name}External`;
+            pre_aggregations.push(ext);
+          }
+
+          const int = { ...rollup };
           int.external = false;
-          int.name = `${pa.name}Internal`;
+          int.name = `${rollup.name}Internal`;
           pre_aggregations.push(int);
         });
         cube.pre_aggregations = pre_aggregations;

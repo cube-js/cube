@@ -38,8 +38,11 @@ Supported python versions: `3.12`, `3.11`, `3.10`, `3.9`.
 |          | `linux-gnu` | `linux-musl` | `darwin` | `win32` |
 |----------|:-----------:|:------------:|:--------:|:-------:|
 | `x86`    |     N/A     |     N/A      |   N/A    |   N/A   |
-| `x86_64` |      ✅      |     N/A      |    ✅     |    ✅    |
+| `x86_64` |      ✅      |     N/A      |   N/A    |    ✅    |
 | `arm64`  |      ✅      |     N/A      |    ✅     |         |
+
+`darwin-x86_64` (Intel Macs) is no longer supported: GitHub deprecated its Intel macOS runners and Apple
+has dropped Intel Macs from new macOS releases. Use an Apple Silicon Mac or the Docker image.
 
 ### License
 

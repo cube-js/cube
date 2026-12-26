@@ -26,6 +26,8 @@ pub struct RequestOptions {
     // Multi-stage stages one multi-stage planning may produce before it refuses the query.
     max_multi_stage_stages: usize,
     disable_external_pre_aggregations: bool,
+    // No rollup is matched: the query reads the cubes' own SQL.
+    disable_rollup_pre_aggregations: bool,
     pre_aggregation_id: Option<String>,
     cubestore_support_multistage: bool,
 }
@@ -43,6 +45,7 @@ impl Default for RequestOptions {
             max_multi_stage_depth: DEFAULT_MAX_MULTI_STAGE_DEPTH,
             max_multi_stage_stages: DEFAULT_MAX_MULTI_STAGE_STAGES,
             disable_external_pre_aggregations: false,
+            disable_rollup_pre_aggregations: false,
             pre_aggregation_id: None,
             cubestore_support_multistage: false,
         }
@@ -79,6 +82,9 @@ impl RequestOptions {
                 .max_multi_stage_stages
                 .unwrap_or(default.max_multi_stage_stages),
             disable_external_pre_aggregations: static_data.disable_external_pre_aggregations,
+            disable_rollup_pre_aggregations: static_data
+                .disable_rollup_pre_aggregations
+                .unwrap_or(default.disable_rollup_pre_aggregations),
             pre_aggregation_id: static_data.pre_aggregation_id.clone(),
             cubestore_support_multistage: static_data
                 .cubestore_support_multistage
@@ -130,6 +136,10 @@ impl RequestOptions {
 
     pub fn disable_external_pre_aggregations(&self) -> bool {
         self.disable_external_pre_aggregations
+    }
+
+    pub fn disable_rollup_pre_aggregations(&self) -> bool {
+        self.disable_rollup_pre_aggregations
     }
 
     pub fn pre_aggregation_id(&self) -> Option<&str> {

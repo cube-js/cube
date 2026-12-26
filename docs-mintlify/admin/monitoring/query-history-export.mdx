@@ -1,24 +1,20 @@
 ---
 title: Analyzing data from Query History export
 sidebarTitle: Query History export
-description: Walk through exporting Query History to Amazon S3 with Vector and analyzing the files with DuckDB inside Cube.
+description: Export Query History to Amazon S3 with Vector and analyze it in Cube with DuckDB, for longer retention and your own reports.
 ---
 
-You can use [Query History export][ref-query-history-export] to bring [Query
-History][ref-query-history] data to an external monitoring solution for further
-analysis.
+## Use case
 
-In this recipe, we will show you how to export Query History data to Amazon S3, and then
-analyze it using Cube by reading the data from S3 using DuckDB.
+[Query History][ref-query-history] keeps requests for as long as the deployment's
+tier allows, and shows them one by one or as top queries. To keep them longer, or
+to build your own reports, export them with [Query History
+export][ref-query-history-export] and query the files in Cube. For example, you
+can report the share of requests that pre-aggregations served, errors by API, or
+usage per user.
 
-<Warning>
-
-Before you start, check that the **Monitoring Integrations Tier** of your deployment is
-set to **Medium (Up to 50 GB/mo)**. On a lower tier, [Query History
-export][ref-query-history-export] fails silently — no events reach any sink and no error
-is logged.
-
-</Warning>
+This recipe exports Query History to an Amazon S3 bucket and reads the files back
+with DuckDB.
 
 <iframe
   width="100%"
@@ -30,13 +26,30 @@ is logged.
   allowFullScreen
 />
 
+## Prerequisites
+
+- [Monitoring Integrations][ref-monitoring-integrations], available on the
+  [Enterprise plan](https://cube.dev/pricing), turned on with **Enable Vector**
+  under **Settings → Monitoring integrations** of the deployment.
+- **Monitoring Integrations Tier** set to **Medium (Up to 50 GB/mo)** on the same
+  page. On a lower tier, Query History export sends nothing to any sink and logs
+  no error. If **Medium** isn't offered, ask the [Cube support team][ref-support]
+  to set it.
+- An S3 bucket and an access key that can write to it and read from it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-light.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/monitoring/monitoring-integrations/index/monitoring-integrations-dark.png" alt="Configuration card with the Enable Vector toggle, the Monitoring Integrations Tier picker, and the Redact filter values in Query History Export toggle" />
+</Frame>
+
 ## Configuration
 
-[Vector configuration][ref-vector-configuration] for exporting Query History to Amazon S3
-and also outputting it to the console of the Vector agent in your Cube Cloud deployment.
-
-In the example below, we are using the `aws_s3` sink to export the `cube-query-history-export-demo`
-bucket in Amazon S3, but you can use any other storage solution that Vector supports.
+Add a sink with the `query-history` input to the [`vector.toml`
+file][ref-vector-configuration] and commit it to the main branch of the
+deployment. The `aws_s3` sink below writes gzipped JSON files to the
+`cube-query-history-export-demo` bucket. The `my_console` sink prints each record
+to the Vector agent's standard output, so you can check the export before files
+arrive. Any other storage that Vector supports works too.
 
 ```toml
 [sinks.aws_s3]
@@ -47,17 +60,16 @@ inputs = [
 bucket = "cube-query-history-export-demo"
 region = "us-east-2"
 compression = "gzip"
- 
+
 [sinks.aws_s3.auth]
 access_key_id = "$CUBE_CLOUD_MONITORING_AWS_ACCESS_KEY_ID"
 secret_access_key = "$CUBE_CLOUD_MONITORING_AWS_SECRET_ACCESS_KEY"
- 
+
 [sinks.aws_s3.encoding]
 codec = "json"
- 
+
 [sinks.aws_s3.healthcheck]
 enabled = false
-
 
 [sinks.my_console]
 type = "console"
@@ -68,8 +80,10 @@ target = "stdout"
 encoding = { codec = "json" }
 ```
 
-You'd also need to set the following environment variables in the **Settings → Environment
-variables** page of your Cube Cloud deployment:
+Then set these variables under **Settings → Environment variables** of the
+deployment. The `CUBE_CLOUD_MONITORING_` pair lets Vector write to the bucket,
+and the `CUBEJS_DB_DUCKDB_S3_` ones let the [DuckDB data source][ref-duckdb] read
+the files back:
 
 ```bash
 CUBE_CLOUD_MONITORING_AWS_ACCESS_KEY_ID=your-access-key-id
@@ -80,27 +94,27 @@ CUBEJS_DB_DUCKDB_S3_SECRET_ACCESS_KEY=your-secret-access-key
 CUBEJS_DB_DUCKDB_S3_REGION=us-east-2
 ```
 
-<Note>
+If DuckDB isn't the deployment's data source, add it as [another data
+source][ref-multiple-data-sources], name its variables
+`CUBEJS_DS_<NAME>_DB_DUCKDB_S3_ACCESS_KEY_ID` and so on, and add
+`data_source: <name>` to the `requests` cube.
 
-The `aws_s3` sink can also authenticate with the deployment's OIDC identity
-instead of an access key pair — the credentials apply to the whole Vector agent.
-See [Keyless authentication][ref-keyless-auth].
+Vector can also write with the deployment's OIDC identity instead of the
+`CUBE_CLOUD_MONITORING_AWS_*` pair (see [Keyless
+authentication][ref-keyless-auth]). DuckDB still needs its own variables.
 
-This replaces the `CUBE_CLOUD_MONITORING_AWS_*` pair above, which is Vector's
-**write** path only. The `CUBEJS_DB_DUCKDB_S3_*` variables are separate — they
-belong to the DuckDB data source that reads the exported files back in
-[Data modeling](#data-modeling), and are still required.
-
-</Note>
+To keep filter values out of the exported queries, turn on **Redact filter
+values in Query History Export** under **Settings → Monitoring integrations**.
+Queries in `api_query` then carry no filter values or SQL literals.
+`security_context` and `error_message` are exported as is, and an error message
+from your data source can quote a filter value.
 
 ## Data modeling
 
-Example data model for analyzing data from Query History export that is brought to a
-bucket in Amazon S3. The data is accessed directly from S3 using DuckDB.
-
-With this data model, you can run queries that aggregate data by dimensions such as
-`status`, `environment_name`, `api_type`, etc. and also calculate metrics like
-`count`, `total_duration`, or `avg_duration`:
+The `requests` cube reads every exported file from the bucket. Each row is one
+API request that read data and got a response. Durations are converted to seconds, and timestamps
+to `time` dimensions. `user_email` is the email of the Cube user who made the
+request. It is `NULL` for requests made with an API key or a custom token.
 
 ```yaml
 cubes:
@@ -112,7 +126,7 @@ cubes:
         EPOCH_MS(start_time_unix_ms) AS start_time,
         EPOCH_MS(end_time_unix_ms) AS end_time
       FROM read_json_auto('s3://cube-query-history-export-demo/**/*.log.gz')
-    
+
     dimensions:
       - name: trace_id
         sql: trace_id
@@ -131,12 +145,20 @@ cubes:
         sql: api_type
         type: string
 
+      - name: request_source
+        sql: request_source
+        type: string
+
       - name: api_query
         sql: api_query
         type: string
 
       - name: security_context
-        sql: security_context
+        sql: "security_context::JSON::VARCHAR"
+        type: string
+
+      - name: user_email
+        sql: "json_extract_string(security_context::JSON, '$.cubeCloud.userAttributes.email')"
         type: string
 
       - name: cache_type
@@ -163,10 +185,6 @@ cubes:
         sql: error_message
         type: string
 
-      - name: user_name
-        sql: "SUBSTRING(security_context::JSON ->> 'user', 3, LENGTH(security_context::JSON ->> 'user') - 4)"
-        type: string
-
     segments:
       - name: production_environment
         sql: "{environment_name} IS NULL"
@@ -179,9 +197,7 @@ cubes:
         type: count
 
       - name: count_non_production
-        description: |
-          Counts all non-production environments.
-          See for details: https://docs.cube.dev/admin/deployment/environments
+        description: Requests to environments other than production
         type: count
         filters:
           - sql: "{environment_name} IS NOT NULL"
@@ -189,7 +205,7 @@ cubes:
       - name: total_duration
         type: sum
         sql: "{duration}"
-        
+
       - name: avg_duration
         type: number
         sql: "{total_duration} / {count}"
@@ -205,7 +221,7 @@ cubes:
       - name: max_duration
         type: max
         sql: "{duration}"
-        
+
     pre_aggregations:
       - name: count_and_durations_by_status_and_start_date
         measures:
@@ -220,15 +236,17 @@ cubes:
         refresh_key:
           sql: SELECT MAX(end_time) FROM {requests.sql()}
           every: 10 minutes
-
 ```
 
-## Result
+The pre-aggregation keeps counts and durations by status and hour, so charts of
+errors and response times over time don't scan the bucket. Its refresh key
+rebuilds it when new records arrive, checking every 10 minutes.
 
-Once the model is deployed, query the `requests` cube like any other cube, in
-[Explore][ref-explore] or via the [SQL API][ref-sql-api]. For example, this
-query shows the number of requests and their average duration by API type,
-cache type, and status:
+## Query
+
+Query the `requests` cube like any other, in [Explore][ref-explore] or through
+the [SQL API][ref-sql-api]. This query counts requests and their average
+duration by API, cache type and status:
 
 ```sql
 SELECT
@@ -242,21 +260,27 @@ GROUP BY 1, 2, 3
 ORDER BY 5 DESC;
 ```
 
-<Tip>
+## Result
 
-Enable [query tracing][ref-query-tracing] to also attach `trace_id` to the
-queries Cube sends to your data source, so exported requests can be joined to
-your data source's own query history.
+The query returns one row per API, cache type and status, slowest first. A high
+count in a `no_cache` row means many requests reached your data source. To see
+which queries they were, filter on `cache_type = 'no_cache'` and group by
+`api_query`, then add [pre-aggregations][ref-preaggs] for the most frequent ones.
+Group by `user_email` or `request_source` instead to see who sends the requests.
 
-</Tip>
-
-
-
+To join an exported request to your data source's own query history, turn on
+[query tracing][ref-query-tracing]: Cube then attaches the request's `trace_id`
+to the queries it sends to the data source.
 
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
+[ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
 [ref-query-tracing]: /admin/connect-to-data/query-tracing
 [ref-explore]: /docs/explore-analyze/explore
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-query-history]: /admin/monitoring/query-history
 [ref-vector-configuration]: /admin/monitoring/monitoring-integrations#configuration
 [ref-keyless-auth]: /admin/monitoring/monitoring-integrations/cloudwatch#keyless-authentication
+[ref-duckdb]: /admin/connect-to-data/data-sources/duckdb
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-support]: /admin/account-billing/support
+[ref-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations

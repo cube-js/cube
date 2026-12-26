@@ -13,7 +13,7 @@ describe('LocalSubscriptionStore', () => {
     const store = new TestSubscriptionStore();
     store.connect('conn-1');
 
-    await store.subscribe('conn-1', 'sub-1', {
+    store.subscribe('conn-1', 'sub-1', {
       message: { method: 'load' },
       state: { foo: 'bar' }
     });
@@ -30,7 +30,7 @@ describe('LocalSubscriptionStore', () => {
     const store = new TestSubscriptionStore();
     store.connect('conn-1');
 
-    await store.subscribe('conn-1', '123', {
+    store.subscribe('conn-1', '123', {
       message: { method: 'load' },
       state: { answer: true }
     });
@@ -53,7 +53,7 @@ describe('LocalSubscriptionStore', () => {
   it('does not create a connection when unsubscribing unknown connection', async () => {
     const store = new TestSubscriptionStore();
 
-    await store.unsubscribe('unknown-conn', 'sub-1');
+    store.unsubscribe('unknown-conn', 'sub-1');
 
     expect(store.connectionIds()).toEqual([]);
   });
@@ -61,7 +61,7 @@ describe('LocalSubscriptionStore', () => {
   it('does not create a connection when subscribing unknown connection', async () => {
     const store = new TestSubscriptionStore();
 
-    await store.subscribe('unknown-conn', 'sub-1', {
+    store.subscribe('unknown-conn', 'sub-1', {
       message: { method: 'load' },
       state: {}
     });
@@ -103,12 +103,12 @@ describe('LocalSubscriptionStore', () => {
     const store = new TestSubscriptionStore();
     store.connect('conn-1');
 
-    await store.subscribe('conn-1', 'sub-1', {
+    store.subscribe('conn-1', 'sub-1', {
       message: { method: 'load' },
       state: {}
     });
 
-    await store.unsubscribe('conn-1', 'sub-1');
+    store.unsubscribe('conn-1', 'sub-1');
 
     const subscription = await store.getSubscription('conn-1', 'sub-1');
     expect(subscription).toBeUndefined();
@@ -119,11 +119,11 @@ describe('LocalSubscriptionStore', () => {
     store.connect('conn-1');
     store.connect('conn-2');
 
-    await store.subscribe('conn-1', 'sub-1', {
+    store.subscribe('conn-1', 'sub-1', {
       message: { method: 'load' },
       state: { a: 1 }
     });
-    await store.subscribe('conn-2', 'sub-2', {
+    store.subscribe('conn-2', 'sub-2', {
       message: { method: 'subscribe' },
       state: { b: 2 }
     });
@@ -149,11 +149,11 @@ describe('LocalSubscriptionStore', () => {
     const store = new TestSubscriptionStore({ heartBeatInterval: 1 });
     store.connect('conn-1');
 
-    await store.subscribe('conn-1', 'stale', {
+    store.subscribe('conn-1', 'stale', {
       message: { method: 'load' },
       state: {}
     });
-    await store.subscribe('conn-1', 'active', {
+    store.subscribe('conn-1', 'active', {
       message: { method: 'load' },
       state: {}
     });
@@ -189,7 +189,7 @@ describe('LocalSubscriptionStore', () => {
     const store = new TestSubscriptionStore();
     store.connect('conn-1');
 
-    await store.subscribe('conn-1', 'sub-1', {
+    store.subscribe('conn-1', 'sub-1', {
       message: { method: 'load' },
       state: {}
     });
@@ -204,11 +204,11 @@ describe('LocalSubscriptionStore', () => {
     store.connect('conn-1');
     store.connect('conn-2');
 
-    await store.subscribe('conn-1', 'sub-1', {
+    store.subscribe('conn-1', 'sub-1', {
       message: { method: 'load' },
       state: {}
     });
-    await store.subscribe('conn-2', 'sub-2', {
+    store.subscribe('conn-2', 'sub-2', {
       message: { method: 'subscribe' },
       state: {}
     });

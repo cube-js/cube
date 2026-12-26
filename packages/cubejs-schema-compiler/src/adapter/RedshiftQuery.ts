@@ -56,25 +56,19 @@ export class RedshiftQuery extends PostgresQuery {
       throw new Error(`Complex intervals like "${interval}" are not supported. Please use Year to Month or Day to second intervals`);
     }
 
-    if (intervalParsed.year || intervalParsed.month || intervalParsed.quarter) {
-      let totalMonths = 0;
-
-      if (intervalParsed.year) {
-        totalMonths += intervalParsed.year * 12;
-      }
-
-      if (intervalParsed.quarter) {
-        totalMonths += intervalParsed.quarter * 3;
-      }
-
-      if (intervalParsed.month) {
-        totalMonths += intervalParsed.month;
-      }
+    const totalMonths = this.monthsInInterval(interval);
+    if (totalMonths !== null) {
+      const originTs = this.dateTimeCast(`'${origin}'`);
+      // DATEDIFF counts month boundaries crossed: one too many when the origin sits
+      // later within its month than the source does.
+      const monthsCrossed = `DATEDIFF(month, ${originTs}, ${source})`;
+      const wholeMonthsElapsed = `(${monthsCrossed} -
+        CASE WHEN DATEADD(month, ${monthsCrossed}, ${originTs}) > ${source} THEN 1 ELSE 0 END)`;
 
       return `DATEADD(
       month,
-      (FLOOR(DATEDIFF(month, ${this.dateTimeCast(`'${origin}'`)}, ${source}) / ${totalMonths}) * ${totalMonths})::int,
-      ${this.dateTimeCast(`'${origin}'`)}
+      (FLOOR(${wholeMonthsElapsed}::float / ${totalMonths}) * ${totalMonths})::int,
+      ${originTs}
     )`;
     }
 

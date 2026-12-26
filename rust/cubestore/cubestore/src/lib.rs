@@ -1,4 +1,4 @@
-#![feature(box_patterns)]
+#![feature(deref_patterns)]
 #![feature(hash_set_entry)]
 
 // trace_macros!(true);

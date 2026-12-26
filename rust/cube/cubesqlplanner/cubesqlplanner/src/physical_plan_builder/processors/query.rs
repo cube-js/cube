@@ -35,6 +35,17 @@ impl QueryProcessor<'_> {
             let mut pending = on_sql.get_dependencies();
             while let Some(symbol) = pending.pop() {
                 if seen.insert(symbol.id().clone()) {
+                    // `{cube.date.day}` reads `cube.date`, which is what time shifts key on;
+                    // a granularity with its own calendar SQL reads only what that SQL does.
+                    if let MemberSymbol::TimeDimension(time_dimension) = symbol.as_ref() {
+                        let reads_base = time_dimension
+                            .granularity_obj()
+                            .as_ref()
+                            .is_none_or(|granularity| granularity.calendar_sql().is_none());
+                        if reads_base {
+                            pending.push(time_dimension.base_symbol().clone());
+                        }
+                    }
                     pending.extend(symbol.get_dependencies());
                 }
             }
@@ -95,6 +106,10 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
                 }),
             }
         }
+        let joined_calc_groups: Vec<_> = calc_groups_to_join
+            .iter()
+            .map(|item| item.symbol.clone())
+            .collect();
         let from = if calc_groups_to_join.is_empty() {
             from
         } else {
@@ -104,6 +119,16 @@ impl<'a> LogicalNodeProcessor<'a, Query> for QueryProcessor<'a> {
         let mut schema = logical_plan.schema().clone();
         let references_builder = ReferencesBuilder::new(from.clone());
         let mut substitutions = calc_group_literals;
+        // A joined calc group is read from its values subquery wherever this
+        // select mentions it, filters included: its bare name can clash with a
+        // same-named column of the source tables.
+        for calc_group in joined_calc_groups {
+            references_builder.collect_substitutions_for_member(
+                calc_group,
+                &None,
+                &mut substitutions,
+            )?;
+        }
 
         if let Some(pre_aggregation) = from_source.as_pre_aggregation() {
             // A rollup stores time dimensions already timezone-converted,
