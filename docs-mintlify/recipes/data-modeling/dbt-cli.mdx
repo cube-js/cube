@@ -97,17 +97,30 @@ If your data model lives in your own Git repository, let your CI commit the cube
 instead of Cube. `cube dbt generate` converts a manifest and writes the files into your
 working copy; it creates no Cube branch and commits nothing.
 
-`generate` never deletes files, so clear each project's folder first. That folder holds
-only generated cubes, so clearing it is safe, and it removes the cube of a deleted dbt
-model:
+`generate` never deletes files, so the cube of a deleted dbt model stays behind. After
+each run, delete the files in the project's folder that the run didn't generate. That
+folder holds only generated cubes, so this is safe. Delete them after `generate`, not
+before: `generate` stops if a file it would overwrite has a measure for a dbt metric
+that the run skips, and it can only check a file that is still there.
 
 ```bash
 set -euo pipefail
 
+# Generate cubes into FOLDER, then delete the files directly in FOLDER that the run
+# didn't generate: the cubes of deleted dbt models. Needs jq.
+regenerate() {
+  local folder=$1 result
+  shift
+  result=$(mktemp)
+  cube dbt generate "$DEPLOYMENT_ID" --out . --json "$@" > "$result"
+  comm -23 <(find "$folder" -maxdepth 1 -type f | sort) \
+    <(jq -r '.files[]' "$result" | sort) |
+    while IFS= read -r stale; do rm -- "$stale"; done
+}
+
 # One manifest per project, e.g. downloaded from each dbt pipeline's artifacts.
 for project in sales finance; do
-  rm -rf "model/cubes/dbt/$project"
-  cube dbt generate "$DEPLOYMENT_ID" --manifest "/tmp/manifests/$project.json" --out . \
+  regenerate "model/cubes/dbt/$project" --manifest "/tmp/manifests/$project.json" \
     --output-path "model/cubes/dbt/$project" --name-prefix "${project}_"
 done
 
@@ -127,26 +140,26 @@ Run it from the root of your data model repository: `--out .` is the project roo
 `--output-path` is relative to it.
 
 For the dbt project that uses the deployment's saved **Path**
-(`model/cubes/dbt` here), leave out `--output-path` and `--name-prefix`. Clear only
-the files directly in that folder, as a pull does, so the subfolders of other projects
-survive:
+(`model/cubes/dbt` here), leave out `--output-path` and `--name-prefix`. `regenerate`
+deletes only files directly in that folder, as a pull does, so the subfolders of other
+projects survive:
 
 ```bash
-find model/cubes/dbt -maxdepth 1 -type f -delete
-cube dbt generate "$DEPLOYMENT_ID" --manifest target/manifest.json --out .
+regenerate model/cubes/dbt --manifest target/manifest.json
 ```
 
 ## Gate pull requests on generated cubes
 
 To fail a pull request whose committed cubes no longer match its dbt project,
-regenerate them in the checkout and fail if anything changed:
+regenerate them in the checkout with `regenerate` from
+[Commit through your own pull requests](#commit-through-your-own-pull-requests), and
+fail if anything changed:
 
 ```bash
 set -euo pipefail
 
 for project in sales finance; do
-  rm -rf "model/cubes/dbt/$project"
-  cube dbt generate "$DEPLOYMENT_ID" --manifest "/tmp/manifests/$project.json" --out . \
+  regenerate "model/cubes/dbt/$project" --manifest "/tmp/manifests/$project.json" \
     --output-path "model/cubes/dbt/$project" --name-prefix "${project}_"
 done
 
@@ -157,8 +170,8 @@ if [ -n "$(git status --porcelain -- model/cubes/dbt)" ]; then
 fi
 ```
 
-Clearing the folder first is what makes this catch a cube left behind by a deleted dbt
-model. [`generate --check`](/reference/cli/dbt#generate-cubes-without-committing-them)
+Deleting the files the run didn't generate is what makes this catch a cube left behind
+by a deleted dbt model. [`generate --check`](/reference/cli/dbt#generate-cubes-without-committing-them)
 writes nothing, but it only compares the files the run generated, so it misses those.
 
 ## CLI-mode deployments
@@ -171,14 +184,15 @@ deployment to CLI deploy mode once:
 cube deployments update "$DEPLOYMENT_ID" -d '{"deployMode":"cli"}'
 ```
 
-Then, on every run, regenerate the cubes in your project directory and deploy it:
+Then, on every run, regenerate the cubes in your project directory with `regenerate`
+from [Commit through your own pull requests](#commit-through-your-own-pull-requests),
+and deploy it:
 
 ```bash
 set -euo pipefail
 
 for project in sales finance; do
-  rm -rf "model/cubes/dbt/$project"
-  cube dbt generate "$DEPLOYMENT_ID" --manifest "/tmp/manifests/$project.json" --out . \
+  regenerate "model/cubes/dbt/$project" --manifest "/tmp/manifests/$project.json" \
     --output-path "model/cubes/dbt/$project" --name-prefix "${project}_"
 done
 
