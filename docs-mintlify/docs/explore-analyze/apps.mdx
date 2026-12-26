@@ -12,8 +12,7 @@ A workbook shows either a standard dashboard or an app, and you can convert
 between the two. An app has no widgets, so dashboard controls, cross-filtering
 and alerts don't apply to it, and its charts can't start a
 [drill-through][ref-drill-through]. An app can be a drill-through's target: the
-clicked values filter every report it reads, though an app converted from a
-dashboard can [ignore them](#preview-limitations).
+clicked values filter every report it reads.
 
 <iframe
   width="100%"
@@ -404,8 +403,7 @@ the same saved result.
 [`cube:action:set-filter`][ref-action-set-filter] and
 [filter parameters in the embed URL][ref-url-filters] filter every report that
 the app reads, with no code in the app; see
-[Filters from the embedding page][ref-host-filters]. An app converted from a
-dashboard can [ignore them](#preview-limitations). For the events an app
+[Filters from the embedding page][ref-host-filters]. For the events an app
 emits, see [Events][ref-events].
 
 To let viewers present a [slide deck](#present-a-slide-deck) full screen, the
@@ -502,23 +500,18 @@ app, ask its author to do this.
   dashboard, so it can't watch a chart in an app.
 - A PDF or PNG holds up to 14,400 pixels of the app's height: about 18 slides of
   a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
-- An app converted from a dashboard takes a filter from a
-  [drill-through][ref-drill-through] or [the embedding page][ref-host-filters]
-  only if that dashboard [could take it][ref-applies-values]: it has a filter on
-  the same field, or its [Dynamic controls][ref-dynamic-controls] widget allows
-  one. Otherwise, you see "Unable to filter by" and the app shows unfiltered
-  data.
 - A downloaded file leaves out filters from a drill-through or the embedding
   page, so it can hold more data than the screen shows. The exception is an app
   converted from a dashboard: with **Control values** on **Current**, its file
-  keeps the filters that the app took.
+  keeps such a filter if that dashboard has a [filter][ref-filter] on the same
+  field.
 - An app converted from a dashboard ignores that dashboard's filters on the
   screen, but a download can apply them to every report. A report that can't
   take one fails to load in the file. Under **Control values**:
   - **Current**, the default, applies them in a published app's file, but not in
     a draft's.
-  - **Default** leaves them out, along with the filters that the app took from a
-    drill-through or the embedding page.
+  - **Default** leaves them out, along with the filters from a drill-through or
+    the embedding page.
   - **Custom** applies only the values you set.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
@@ -551,10 +544,9 @@ app, ask its author to do this.
 [ref-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-data-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-filter]: /docs/explore-analyze/dashboards/widgets/filters
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
-[ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-app-theme]: /admin/customization/app-theme#apps
