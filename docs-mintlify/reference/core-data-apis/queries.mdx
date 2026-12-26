@@ -273,7 +273,7 @@ WHERE
   )
   AND (
     `orders__created_at_day` >= to_timestamp('2020-01-01T00:00:00.000')
-    AND `orders__created_at_day` <= to_timestamp('2021-01-01T23:59:59.999')
+    AND `orders__created_at_day` < to_timestamp('2021-01-02T00:00:00.000')
   )
 GROUP BY 1, 2, 3
 LIMIT 10;
