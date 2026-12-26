@@ -32,7 +32,7 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-When a chart's query can't take a control, the chart skips controls of that type and shows a warning icon. In the builder, hover over the icon to see why, and click it to remap the control or turn it off for the chart in **Controls mapping**. A field switcher leaves a chart it can't be applied to as it was built. See [When a chart can't take the switch](/docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch). See [Incompatible controls][ref-incompatible-controls] for which controls a chart skips.
+If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. When a chart's query can't take a control, the chart shows its data without it, usually with a warning icon. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. For what each icon means, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
@@ -51,20 +51,22 @@ Sort a table chart on the dashboard to change which rows it shows and in what or
 
 Some tables sort only the rows they have already fetched, and a table with grouped rows can't be sorted on the dashboard. See [Limitations](#limitations).
 
-## Inspect, discuss or edit a published chart {#chart-menu}
+## Explore, download or edit a published chart {#chart-menu}
 
-Open a chart's menu (`⋮`) on a published dashboard to look into the chart, discuss it, or change it:
+Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file. Exploring needs the Explorer, Developer or Admin [role][ref-roles], and downloading needs the **Download data** permission.
+
+Open the chart's menu (`⋮`), next to these buttons, to look into the chart, discuss it, or change it:
 
 - **Inspect** shows the chart's query and its lineage. See [Inspect a chart's query](#inspecting-a-charts-query).
 - **Ask a follow up question** starts a [chat][ref-chart-follow-up] about the chart.
 - **Comment on this chart** opens the [comments][ref-comments] panel with only this chart's threads.
 - **Edit in workbook** opens the chart's tab in the workbook. See [Change a chart](#updating-charts).
 
-You see only the items your role allows. When it allows none, the chart has no `⋮`.
+The menu has only the items your role allows. When it allows none, the chart has no `⋮`.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/794de43f-14dc-4347-a502-d0014da3d12c/-/format/auto/-/quality/smart/chart-menu-light.png" alt="Chart menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e43593d-fafe-451f-bcc4-d986925015fe/-/format/auto/-/quality/smart/chart-menu-dark.png" alt="Chart menu on a published dashboard with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/794de43f-14dc-4347-a502-d0014da3d12c/-/format/auto/-/quality/smart/chart-menu-light.png" alt="Explore and Download buttons of a chart on a published dashboard, and its open menu with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e43593d-fafe-451f-bcc4-d986925015fe/-/format/auto/-/quality/smart/chart-menu-dark.png" alt="Explore and Download buttons of a chart on a published dashboard, and its open menu with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
 </Frame>
 
 To hear when a chart's metric changes, [set up a metric alert](/docs/explore-analyze/automations/create#set-up-a-metric-alert).
@@ -77,12 +79,12 @@ To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a pub
 
 ### See a chart's numbers in the workbook {#filters-carried-into-the-workbook}
 
-When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] come with it. The tab shows the same slice of data as the chart, so the numbers match.
+When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] and [cross-filters][ref-cross-filtering] come with it. The tab shows the same slice of data as the chart, so you can check its numbers there. The slice is different when a cross-filter on several periods of a date [becomes one range][ref-cross-filters-carried], or when a filter [isn't carried](#limitations).
 
 The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
 
 - They apply to the results on screen and aren't saved to the tab. Publishing the dashboard again doesn't add them to the chart.
-- You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the dashboard's control and open the chart again.
+- You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the control or cross-filter on the dashboard and open the chart again.
 - **Clear filter** on a carried filter removes it for the rest of the session. Opening the chart from the dashboard again brings the current values back.
 
 <Frame>
@@ -92,7 +94,7 @@ The carried filters show in the tab's filter bar, but they aren't the tab's own 
 
 When the tab already filters the same field, both filters apply, as they do on the dashboard. A carried filter that repeats one of the tab's filters exactly isn't shown.
 
-Only filters are carried. A tab opened this way keeps its own time granularity and fields, whatever the dashboard's [time granularity switchers and field switchers][ref-switchers] are set to.
+Only filters and cross-filters are carried. A tab opened this way keeps its own time granularity and fields, whatever the dashboard's [time granularity switchers and field switchers][ref-switchers] are set to.
 
 ## Inspect a chart's query {#inspecting-a-charts-query}
 
@@ -188,6 +190,7 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 
   To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard.
+- **Edit in workbook** doesn't carry a filter that [fills a SQL parameter][ref-parameter-filters], or any filter on a chart built on an [advanced semantic query][ref-advanced-queries]. When two filters, or a filter and a cross-filter, apply to the same field of a chart, it carries only one of them. To see the chart's numbers with all its filters, open it with [**Explore**][ref-explore-chart] instead.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
@@ -199,12 +202,14 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-switchers]: /docs/explore-analyze/dashboards/widgets/switchers
 [ref-controls-mapping]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping
 [ref-incompatible-controls]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#incompatible-controls
+[ref-cant-take-switch]: /docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
 [ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
+[ref-cross-filters-carried]: /docs/explore-analyze/dashboards/cross-filtering#sharing-and-the-other-dashboard-features
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-pivoting]: /docs/explore-analyze/workbooks/querying-data#pivoting
@@ -215,6 +220,9 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-embedding]: /embedding
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-explore-chart]: /docs/explore-analyze/explore#from-a-published-dashboard
+[ref-download-chart]: /docs/explore-analyze/dashboards/downloads#download-a-single-chart
 [ref-content-validator]: /docs/data-modeling/content-validator
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-row-limit]: /docs/explore-analyze/workbooks/querying-data#limiting
