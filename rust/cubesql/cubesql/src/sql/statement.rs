@@ -1382,7 +1382,9 @@ impl<'ast> Visitor<'ast, ConnectionError> for CastReplacer {
 
                         *data_type = ast::DataType::Boolean;
                     }
-                    "timestamptz" => {
+                    // `timestamp_tz` and `timestamp_ltz` are Snowflake's spellings, which clients
+                    // that know the warehouse write (`timestamp_ntz` parses as `TimestampNtz`)
+                    "timestamptz" | "timestamp_tz" | "timestamp_ltz" => {
                         self.visit_expr(&mut *cast_expr)?;
 
                         *data_type = ast::DataType::Timestamp(None, ast::TimezoneInfo::None);
@@ -1398,7 +1400,8 @@ impl<'ast> Visitor<'ast, ConnectionError> for CastReplacer {
                 // Postgres `timestamptz` now parses as a built-in `Timestamp(_, Tz)`
                 // (not a `Custom` type as in sqlparser 0.16); drop the timezone so DataFusion
                 // casts to a plain timestamp.
-                ast::DataType::Timestamp(_, ast::TimezoneInfo::Tz) => {
+                ast::DataType::Timestamp(_, ast::TimezoneInfo::Tz)
+                | ast::DataType::TimestampNtz(_) => {
                     self.visit_expr(&mut *cast_expr)?;
 
                     *data_type = ast::DataType::Timestamp(None, ast::TimezoneInfo::None);
