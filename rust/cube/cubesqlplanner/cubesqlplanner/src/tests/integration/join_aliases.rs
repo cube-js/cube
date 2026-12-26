@@ -296,6 +296,28 @@ async fn test_masked_calendar_alias_to_date_reads_no_raw_dates() {
     }
 }
 
+// A mask on a member the calendar granularity reads is keyed by the alias path
+// too, so the series stays on the alias, where the mask applies.
+#[test]
+fn test_masked_granularity_dependency_through_an_alias_stays_masked() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - orders.count_retail_quarter_to_date
+        time_dimensions:
+          - dimension: orders.calendar_created.date_val
+            granularity: day
+            dateRange:
+              - "2025-01-18"
+              - "2025-01-22"
+        maskedMembers:
+          - member: orders.calendar_created.quarter_begin
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains("(NULL)"), "{sql}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calendar_shift_through_an_alias() {
     let ctx = create_context();

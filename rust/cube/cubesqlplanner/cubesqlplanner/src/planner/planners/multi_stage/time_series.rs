@@ -201,20 +201,32 @@ impl<'a> TimeSeriesStagePlanner<'a> {
         scope: &mut PlanningScope,
     ) -> Result<Rc<Subquery>, CubeError> {
         let time_dimension = time_series.time_dimension.clone();
-        let period_dimensions = self.calendar_period_dimensions(time_series)?;
-        let calendar_source = if period_dimensions.is_empty() {
-            None
+        let queried_periods = self.calendar_period_dimensions(time_series, false)?;
+        let (calendar_source, period_dimensions) = if queried_periods.is_empty() {
+            (None, queried_periods)
+        } else if std::iter::once(&time_dimension)
+            .chain(queried_periods.iter())
+            .any(|symbol| self.reads_masked_member(symbol))
+        {
+            let source =
+                self.plan_calendar_period_source(&time_dimension, &queried_periods, scope)?;
+            (
+                Some(CalendarSource::new(source, time_dimension.clone())),
+                queried_periods,
+            )
         } else {
-            let calendar_time_dimension = self.calendar_time_dimension(
+            let series_dimension = self.time_dimension_at(
                 &time_dimension,
                 time_dimension.as_time_dimension()?.granularity().clone(),
+                true,
             )?;
-            let source = self.plan_calendar_period_source(
-                &calendar_time_dimension,
-                &period_dimensions,
-                scope,
-            )?;
-            Some(CalendarSource::new(source, calendar_time_dimension))
+            let period_dimensions = self.calendar_period_dimensions(time_series, true)?;
+            let source =
+                self.plan_calendar_period_source(&series_dimension, &period_dimensions, scope)?;
+            (
+                Some(CalendarSource::new(source, series_dimension)),
+                period_dimensions,
+            )
         };
         let result = MultiStageTimeSeries::builder()
             .name(time_series.stage.name().clone())
@@ -236,48 +248,53 @@ impl<'a> TimeSeriesStagePlanner<'a> {
     fn calendar_period_dimensions(
         &self,
         time_series: &TimeSeriesEntry,
+        on_calendar_cube: bool,
     ) -> Result<Vec<Rc<MemberSymbol>>, CubeError> {
         time_series
             .calendar_period_granularities
             .iter()
             .map(|granularity| {
-                self.calendar_time_dimension(&time_series.time_dimension, Some(granularity.clone()))
+                self.time_dimension_at(
+                    &time_series.time_dimension,
+                    Some(granularity.clone()),
+                    on_calendar_cube,
+                )
             })
             .collect()
     }
 
-    /// `time_dimension` at `granularity` on the calendar cube itself. Reached
-    /// through a view or a join, the calendar would be read joined to the fact
-    /// cube, and the series would lose every date without facts. A masked
-    /// member stays as queried: its mask is keyed by the name it was queried by.
-    fn calendar_time_dimension(
+    /// `time_dimension` at `granularity`, either as queried or on the calendar
+    /// cube itself: through a view or a join, the calendar is read joined to
+    /// the fact cube and the series loses every date without facts.
+    fn time_dimension_at(
         &self,
         time_dimension: &Rc<MemberSymbol>,
         granularity: Option<String>,
+        on_calendar_cube: bool,
     ) -> Result<Rc<MemberSymbol>, CubeError> {
         let time_dimension = time_dimension.as_time_dimension()?;
         let base_symbol = time_dimension.base_symbol();
 
         let evaluator_compiler_cell = self.query_tools.compiler().clone();
         let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
-        let calendar_member = if self.is_masked_up_to_owner(base_symbol) {
-            base_symbol.clone()
-        } else {
+        let member = if on_calendar_cube {
             let owner = GranularityHelper::granularity_owner(base_symbol);
             evaluator_compiler.add_dimension_evaluator(format!(
                 "{}.{}",
                 owner.cube_id().target(),
                 owner.name()
             ))?
+        } else {
+            base_symbol.clone()
         };
         let granularity_obj = GranularityHelper::make_granularity_obj(
             self.query_tools.cube_evaluator().clone(),
             &mut evaluator_compiler,
-            &calendar_member,
+            &member,
             granularity.clone(),
         )?;
         Ok(MemberSymbol::new_time_dimension(TimeDimensionSymbol::new(
-            calendar_member,
+            member,
             granularity,
             granularity_obj,
             time_dimension
@@ -286,19 +303,18 @@ impl<'a> TimeSeriesStagePlanner<'a> {
         )))
     }
 
-    fn is_masked_up_to_owner(&self, base_symbol: &Rc<MemberSymbol>) -> bool {
-        let mut current = base_symbol.clone();
-        loop {
-            if self.query_tools.is_member_masked(&current.full_name()) {
-                return true;
-            }
-            let next = match current.as_ref() {
-                MemberSymbol::Ref(reference) => reference.referenced_member().clone(),
-                MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol().clone(),
-                _ => return false,
-            };
-            current = next;
-        }
+    /// Whether `symbol` or anything it reads is masked. Masks are keyed by the
+    /// name a member is queried by, which recompiling on the calendar cube loses.
+    fn reads_masked_member(&self, symbol: &Rc<MemberSymbol>) -> bool {
+        let member = match symbol.as_ref() {
+            MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol(),
+            _ => symbol,
+        };
+        self.query_tools.is_member_masked(&member.full_name())
+            || symbol
+                .get_dependencies()
+                .iter()
+                .any(|dependency| self.reads_masked_member(dependency))
     }
 
     /// A query over the calendar cube pairing every point of the series with
