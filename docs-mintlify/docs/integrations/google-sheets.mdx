@@ -369,6 +369,23 @@ The cells you cleared stay empty until you [refresh](#refresh-an-exploration) it
 **Refresh** writes to the same cells as before, so first copy anything you typed there
 since and want to keep.
 
+### Move or detach explorations of a deleted sheet
+
+When someone deletes a sheet in Google Sheets, the home keeps its explorations under the
+**Missing sheet** heading. You can't refresh them there. To keep one in this
+spreadsheet, [move it](#move-an-exploration) to another sheet. If you can't edit it,
+[place it again](#find-and-place-an-exploration) there instead.
+
+To remove the rest, choose **Detach all explorations** from the **⋮** menu next to
+**Missing sheet**. Saved explorations stay saved, but unsaved ones are discarded for
+good, so first save any you want to keep. To remove only one, open the **⋮** menu on
+its row and choose **Detach**, or **Delete** if it's unsaved.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0c086ada-b222-40da-b697-f046d92f63d3/-/format/auto/-/quality/smart/addin-missing-sheet-light.png" alt="Spreadsheet home of the Cube for Sheets pane with two saved explorations and an unsaved one of a deleted sheet under the Missing sheet heading" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5156b988-e08c-49ca-8ea4-1d398ffc8d7f/-/format/auto/-/quality/smart/addin-missing-sheet-dark.png" alt="Spreadsheet home of the Cube for Sheets pane with two saved explorations and an unsaved one of a deleted sheet under the Missing sheet heading" />
+</Frame>
+
 ## Change add-on settings
 
 To change how the add-on behaves for you, open the menu at the top left of the
@@ -376,8 +393,10 @@ pane and click **Settings**. Your settings apply in every spreadsheet.
 
 - **Open exploration from the sheet:** selecting a cell in a placement opens its
   exploration in the pane. On by default.
-- **Go to the sheet when opening an exploration:** opening an exploration from the
-  pane selects its data on the sheet. On by default.
+- **Go to the sheet when opening an exploration:** clicking an exploration in the
+  home's list, or in the picker at the top of the pane, selects the first cell of its
+  results on the sheet. Opening one from the search or **Browse all explorations**
+  doesn't. On by default.
 - **Show applied filters in reports:** overrides the admin's
   [default](#show-applied-filters-on-the-sheet). Click **Reset** to follow the
   admin's default again.
