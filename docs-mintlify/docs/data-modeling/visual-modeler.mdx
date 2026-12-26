@@ -248,9 +248,8 @@ Read each relationship from the cube that defines the join. For example, the joi
 
 To change a join that another cube defines, click **Open** in its row and edit it on
 that cube's **Relationships** tab. Save your edits to the current cube first: opening
-another cube discards them once you confirm. If Visual Model can't edit the other cube,
-such as one in a JavaScript file, change the join in the IDE instead (see
-[Limitations](#limitations)).
+another cube discards them once you confirm. If Visual Model can't edit that cube or
+join, change the join in the IDE instead (see [Limitations](#limitations)).
 
 ## Add or edit a view
 
@@ -335,9 +334,9 @@ several groups combine, see [How policies combine][ref-dap-evaluation].
 
 The cube, view and relationship dialogs can show what you're editing as YAML, in the
 [data model syntax][ref-yaml-syntax]. In YAML, you can set every option of the cube,
-view or join, including the ones the form doesn't show (see
-[Limitations](#limitations)). To add a member in YAML, use **Add with YAML** (see
-[Add a member](#add-a-member)).
+view or join, including the ones the form doesn't show. Some cubes and views with Jinja
+can't be saved from YAML (see [Limitations](#limitations)). To add a member in YAML, use
+**Add with YAML** (see [Add a member](#add-a-member)).
 
 To switch, click **Edit with YAML**. In the cube and view dialogs, the button is
 unavailable until you set the name and fix any errors in the form. To drop your YAML
@@ -381,10 +380,12 @@ your personal development branch to the branch you're working on. Confirm with
   - Those with [Jinja][ref-jinja] in their `name`.
   - All those in a `.yml` or `.yaml` file that is valid YAML only after Cube renders its
     Jinja. For example, the file has a `{% for %}` loop that generates dimensions, or a
-    value that starts with Jinja and goes on after it, such as
-    `sql_table: {{ schema | safe }}.orders`. If such a value is the only cause, put it in
-    quotes to edit the file in Visual Model: `sql_table: "{{ schema | safe }}.orders"`.
-    Inside the quotes, apply the `safe` filter to every string that Jinja inserts (see
+    value without quotes that starts with Jinja and either goes on after it, such as
+    `{{ schema | safe }}.orders`, or has an index in it, such as
+    `{{ tables['orders'] }}`. If the only cause is a value that renders to text, not to a
+    list, put it in quotes to edit the file in Visual Model:
+    `sql_table: "{{ schema | safe }}.orders"`. Inside the quotes, use only single quotes,
+    and apply the `safe` filter to every string that Jinja inserts (see
     [Insert strings without quotes][ref-jinja-safe]).
 - The forms in the dialogs don't edit [`meta`][ref-meta], [segments][ref-segments],
   [hierarchies][ref-hierarchies], [refresh keys][ref-refresh-keys],
@@ -406,9 +407,29 @@ your personal development branch to the branch you're working on. Confirm with
     not a list, such as `values: "{ securityContext.cities }"`. In the dialog, you can
     only delete it. If the expression gives one value, not several, write it as a list
     to edit the filter in the dialog: `values: ["{ securityContext.city }"]`.
-- If a whole value in a policy's conditions, member-level access or row-level access is
-  Jinja without quotes, such as `member: {{ name }}`, the access policy dialog shows
-  that part as read-only. Edit it in the IDE.
+- In a file that is valid YAML, a whole value can still be Jinja without quotes, such as
+  `title: {{ title }}`. The forms in the dialogs show it as read-only. Edit it in the IDE,
+  or in [YAML](#yaml-mode) if YAML can save the cube or view (see the next item). You can
+  edit the rest of the cube or view in the forms, with these exceptions for what the
+  Jinja stands for:
+  - **A list**, such as `measures: {{ common_measures() }}`: you can't add to it.
+  - **A whole item of a list**, such as `- {{ common_dimension() }}`: edit the cube or view
+    in the IDE, not in its dialog. You can still [add a member](#add-a-member) to the cube
+    from its sidebar.
+  - **The `name`, `relationship` or `sql` of a join**: you can only delete the join.
+  - **The `join_path`, `includes` or `excludes` of a cube in a view**: you can't pick the
+    members that the view takes from this cube. If it's the `join_path` of the base cube,
+    you also can't add cubes to the view or change the join paths of its other cubes.
+  - **A value in the conditions, member-level access or row-level access of a policy**:
+    you can't edit that part of the policy.
+  - **The `group` of a policy**: edit the policy in the IDE. If it's `groups`, or the
+    whole `access_policy` list, add and edit all policies of the cube or view there.
+- The [YAML](#yaml-mode) of the cube and view dialogs can't save a cube or view that has
+  Jinja without quotes as the whole value of most options, such as `title` or `measures`.
+  The save fails with "Invalid YAML content", so use the form or the IDE. YAML works if
+  the only such values are in `sql`, `sql_table`, `join_path` or `meta`. **Add with YAML**
+  and the YAML of the relationship dialog check only the member or join you write, so
+  Jinja in another option, such as the cube's `title`, doesn't stop them.
 - You can't delete a cube or view in Visual Model. Delete its file, or its entry in
   the file, in the IDE.
 - In a data model with more than 200 members, the canvas shows only the dimensions
