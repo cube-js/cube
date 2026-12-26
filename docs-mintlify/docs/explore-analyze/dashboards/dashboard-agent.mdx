@@ -26,9 +26,10 @@ To build reports and dashboards inside a [workbook][ref-workbooks], use the
 
 ## Opening the agent
 
-On a published dashboard, click **Open dashboard agent**, the round button in
-the bottom-right corner. The chat docks on the right; drag its edge to make it
-wider or narrower. To start a fresh conversation, click **New chat**.
+On a published or embedded dashboard, click **Open dashboard agent**, the round
+button in the bottom-right corner. The chat docks on the right; drag its edge to
+make it wider or narrower. To start a fresh conversation, click **New chat**. To
+reopen an earlier one, click [**Chat history**][ref-chat-history].
 
 <Frame>
   <img
@@ -45,10 +46,10 @@ wider or narrower. To start a fresh conversation, click **New chat**.
 
 On a page narrower than 920 pixels, the chat opens as a tray at the bottom of
 the page. Click **Expand chat** to make it fill the screen, and **Collapse
-chat** to shrink it back. **Close** keeps your conversation and any unsent
+chat** to shrink it back. **Close chat** keeps your conversation and any unsent
 message, so you can continue where you stopped.
 
-{/* TODO: screenshot — the chat as a tray on a narrow page, with Expand chat and Close in its toolbar */}
+{/* TODO: screenshot — the chat as a tray on a narrow page, with Expand chat and Close chat in its toolbar */}
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4bcde245-f334-438a-a69f-3572b990f3a5/-/format/auto/-/quality/smart/dashboard-agent-tray-light.png" alt="Published dashboard on a narrow page with the Dashboard Agent chat open as a tray at the bottom, with chat history, New chat, Expand chat and Close in its toolbar" />
@@ -123,8 +124,10 @@ change the dashboard's controls.
 
 Ask the agent to filter the dashboard, change a time granularity, switch a
 field or pick a preset, and it changes the controls in front of you, as if you
-had changed them by hand. The changes apply to your view only: other viewers
-keep seeing the author's defaults, and nothing is saved to the dashboard.
+had changed them by hand. The changes apply to your view only: other viewers'
+views stay as they are, and nothing is saved to the dashboard. To give all
+viewers the controls you added, [publish
+them](#promoting-the-controls-you-added).
 
 For example:
 
@@ -135,7 +138,7 @@ For example:
 - _"Set the region picker to EMEA."_ (a [parent control][ref-parent-control])
 - _"Filter the other charts to completed orders from the status chart."_ (a
   [cross-filter][ref-cross-filtering])
-- _"Reset the filters."_
+- _"Clear the filters."_
 
 <iframe
   width="100%"
@@ -149,20 +152,24 @@ For example:
 
 On a published dashboard, the values go into the page's URL, as with controls
 you change by hand. You can bookmark or share the filtered view, and a reload
-keeps it, cleared filters included.
+keeps it. Cleared filters stay cleared too, with [one
+exception][ref-link-limitations].
 
 The agent changes controls the same way on [embedded][ref-embedding]
 dashboards, with the two exceptions noted in [Your own
-presets](#your-own-presets) and [Promoting the controls you
-added](#promoting-the-controls-you-added).
+presets](#your-own-presets) and [Publishing your controls and presets for all
+viewers](#promoting-the-controls-you-added).
 
 ### Which controls the agent can change
 
-The agent changes a filter, time granularity switcher, field switcher or parent
-control that the dashboard has for the field. If the dashboard has no control
-for a field, the agent adds one to the [Dynamic controls][ref-dynamic-controls]
-widget, provided the widget offers that field. Otherwise it tells you it left
-the field as it is, and applies the rest of your request.
+The agent changes the filters, time granularity switchers, field switchers and
+parent controls that the dashboard has.
+
+If a field has no control of the type your request needs, the agent adds one to
+the [Dynamic controls][ref-dynamic-controls] widget. It can add a filter, a time
+granularity switcher or a field switcher, but only where the widget allows that
+type on that field. Otherwise it tells you it left the field as it is, and
+applies the rest of your request.
 
 The agent can't change a control whose [visibility][ref-control-visibility] is
 **Disabled** or **Hidden**. If at least one of a field's filters is
@@ -186,12 +193,13 @@ The agent picks only values a viewer could pick by hand:
   _"show it by fiscal year"_, the agent picks **Fiscal Year**. It never picks a
   granularity the data model [no longer
   defines][ref-granularities-no-longer-defined].
-- A filter takes only its [allowed operators][ref-allowed-operators].
+- A time filter takes only its [allowed operators][ref-allowed-operators].
   When your request needs another one, such as `between` for a range, the agent
   leaves the filter as it is and tells you which operators it allows.
 - A field switcher takes only one of its
   [**Alternatives**][ref-field-switcher].
-- A parent control that the author placed takes only one of its presets.
+- A parent control takes only one of its presets. The agent can add presets only
+  to [your own](#your-own-presets) parent controls.
 
 ### Clearing filters
 
@@ -217,30 +225,45 @@ On a published dashboard, the agent can use your own [parent
 controls][ref-viewer-parent-controls] as well as the author's, and can save and
 rename them. Embedded dashboards don't have your own parent controls.
 
-- _"Save these filters as a preset."_ The agent saves the values on screen as a
-  preset with the name you ask for. It adds the preset to the parent control of
+- _"Save these filters as a preset called EMEA."_ The agent saves the values on
+  screen as a preset with that name. It adds the preset to the parent control of
   yours that you name, or to a new one. If a preset with that name exists, the
-  agent adds a number to the name. It doesn't save values that are already the
-  defaults or already saved, and tells you so.
+  new one gets a number after its name. If the values are already the defaults or
+  already saved, nothing is saved, and a message on the dashboard says why.
 - _"Rename Preset 2 to Q3."_ The agent renames one of your parent controls or
   presets, as **Save** in its settings would.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
+</Frame>
 
 To delete a preset or a parent control, use the parent control's ⚙ menu. The
 agent doesn't delete them, since deleting can't be undone. It also doesn't save
 to or rename a parent control the author placed.
 
-### Promoting the controls you added {#promoting-the-controls-you-added}
+### Publishing your controls and presets for all viewers {#promoting-the-controls-you-added}
 
 If you can edit the dashboard's [workbook][ref-workbooks], you can ask the agent
-to _"promote the controls I added to the dashboard"_. It does what **Promote to
-dashboard** in the [Dynamic controls][ref-promote-added-controls] widget does:
-the controls you added go into the dashboard's draft, each with its current
-value as its default, and the dashboard builder opens on the draft. Nothing is
-published until you publish the draft.
+to give all viewers the controls you added to the [Dynamic
+controls][ref-dynamic-controls] widget and [your own
+presets](#your-own-presets):
 
-The agent can promote the controls only where the widget shows **Promote to
-dashboard**. On an [embedded][ref-embedding] dashboard, that is only in
-[Creator Mode][ref-creator-mode].
+- _"Publish my preset for all viewers."_
+- _"Publish the controls I added for all viewers."_
+
+Other viewers get them only once you publish the dashboard's draft. Either
+request does what the [**Publish for all viewers**][ref-promote-added-controls]
+button does:
+
+- The controls you added go into the draft, each with its current value as its
+  default.
+- Your own parent controls go into the draft too, with their presets.
+- The dashboard builder opens on the draft, so you can review and publish it.
+
+The agent can do this only where the dashboard shows **Publish for all
+viewers**. On an [embedded][ref-embedding] dashboard, that is only in [Creator
+Mode][ref-creator-mode].
 
 ## Changing the dashboard
 
@@ -264,6 +287,11 @@ access to the dashboard's [workbook][ref-workbooks]:
 - **You can do neither.** The agent answers questions and changes your view of
   the controls. It tells you it can't change the dashboard.
 
+In the first two cases, the agent can also create reports in the workbook. If
+you have access to the data model, it can change the data model too.
+
+{/* TODO: screenshot — Dashboard Agent chat with the Open in builder button above the chat input after the agent changed the draft */}
+
 <iframe
   width="100%"
   height="400"
@@ -275,7 +303,9 @@ access to the dashboard's [workbook][ref-workbooks]:
 />
 
 On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
-dashboard.
+dashboard. The one exception is in [Creator Mode][ref-creator-mode], where it
+can [put the controls you added into the
+draft](#promoting-the-controls-you-added).
 
 ## Attachments
 
@@ -289,8 +319,9 @@ for the keyboard shortcut and the limits on size and number.
 
 ## Limitations
 
-- The agent can't send email, set up scheduled tasks, search the web, or run
-  Python.
+- The agent can't run Python analysis. Use the [Workbook
+  Agent][ref-workbook-agent] instead.
+- The agent can't send email, set up scheduled tasks, or search the web.
 - When the agent searches for existing reports, it finds only published ones.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -307,6 +338,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-viewer-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls
 [ref-control-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-several-filters]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field
+[ref-link-limitations]: /docs/explore-analyze/dashboards/widgets/control-values-in-links#limitations
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-promote-added-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls
 [ref-duplicate-added-controls]: /docs/explore-analyze/workbooks#duplicating-with-added-controls
@@ -316,6 +348,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
+[ref-chat-history]: /docs/explore-analyze/analytics-chat#history
 [ref-attaching-files]: /docs/explore-analyze/analytics-chat#attaching-files
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-cross-filter-tabs]: /docs/explore-analyze/dashboards/cross-filtering#charts-in-tabs
