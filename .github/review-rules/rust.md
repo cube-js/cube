@@ -24,6 +24,10 @@ Flag a memory, quota or timeout check that runs after a command has written and 
 
 Flag a `tokio::fs::File` that is written with `write_all` and then dropped, uploaded or reopened without `flush().await`. `write_all` returns while a background thread is still writing, so the reader can see an empty file, and a write error is lost.
 
+### A query plan changes and its version doesn't
+
+Flag a DataFusion upgrade, or a change to what Cube Store nodes send in `SerializedPlan` or plan extension nodes, that older nodes fail on or ignore with other results, when `SERIALIZED_PLAN_VERSION` isn't bumped. Mixed clusters then run the wrong plans.
+
 ## performance
 
 ### An object storage retry waits a flat or uncapped time
