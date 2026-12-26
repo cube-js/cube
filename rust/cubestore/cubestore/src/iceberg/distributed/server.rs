@@ -1,5 +1,6 @@
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
+use crate::iceberg::distributed::connector::{NodeStream, ServedStream, WorkerConnector};
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::queryplanner::QueryPlannerImpl;
 use crate::CubeError;
@@ -8,7 +9,6 @@ use datafusion::execution::runtime_env::RuntimeEnv;
 use datafusion_distributed::{DistributedExt, Worker, WorkerQueryContext};
 use std::sync::Arc;
 use std::time::Duration;
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 use tokio_stream::wrappers::ReceiverStream;
 use tonic::transport::Server;
@@ -20,7 +20,7 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// Runs the parts of queries that routers and other workers ask this node for.
 pub struct WorkerServer {
-    connections: mpsc::Sender<std::io::Result<TcpStream>>,
+    connections: mpsc::Sender<std::io::Result<ServedStream>>,
 }
 
 impl WorkerServer {
@@ -30,8 +30,9 @@ impl WorkerServer {
         storage: Arc<IcebergStorageFactory>,
         runtime: iceberg::Runtime,
         batch_size: usize,
+        connector: Arc<dyn WorkerConnector>,
     ) -> Self {
-        let channels = Channels::default();
+        let channels = Channels::new(connector);
         let worker = Worker::from_session_builder(move |context: WorkerQueryContext| {
             let codec = IcebergCodec::new(storage.clone(), runtime.clone());
             let channels = channels.clone();
@@ -66,10 +67,9 @@ impl WorkerServer {
         Self { connections }
     }
 
-    pub async fn serve(&self, connection: TcpStream) -> Result<(), CubeError> {
-        connection.set_nodelay(true)?;
+    pub async fn serve(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError> {
         self.connections
-            .send(Ok(connection))
+            .send(Ok(ServedStream(connection)))
             .await
             .map_err(|_| CubeError::internal("Iceberg worker server is stopped".to_string()))
     }

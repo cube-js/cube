@@ -1,11 +1,13 @@
+use crate::iceberg::distributed::connector::WorkerConnector;
 use async_trait::async_trait;
 use datafusion::error::{DataFusionError, Result};
 use datafusion_distributed::grpc::{create_worker_client, BoxCloneSyncChannel};
 use datafusion_distributed::{ChannelResolver, WorkerChannel};
+use hyper_util::rt::TokioIo;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-use tonic::transport::Channel;
+use tonic::transport::{Channel, Endpoint, Uri};
 use url::Url;
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -16,20 +18,24 @@ const KEEPALIVE_TIMEOUT: Duration = Duration::from_secs(20);
 /// Connections to workers. One that breaks is opened again by the next request.
 #[derive(Clone)]
 pub struct Channels {
+    connector: Arc<dyn WorkerConnector>,
     open: Arc<Mutex<HashMap<Url, Channel>>>,
     keepalive_interval: Duration,
     keepalive_timeout: Duration,
 }
 
-impl Default for Channels {
-    fn default() -> Self {
-        Self::new(KEEPALIVE_INTERVAL, KEEPALIVE_TIMEOUT)
-    }
-}
-
 impl Channels {
-    fn new(keepalive_interval: Duration, keepalive_timeout: Duration) -> Self {
+    pub fn new(connector: Arc<dyn WorkerConnector>) -> Self {
+        Self::with_keepalive(connector, KEEPALIVE_INTERVAL, KEEPALIVE_TIMEOUT)
+    }
+
+    fn with_keepalive(
+        connector: Arc<dyn WorkerConnector>,
+        keepalive_interval: Duration,
+        keepalive_timeout: Duration,
+    ) -> Self {
         Self {
+            connector,
             open: Default::default(),
             keepalive_interval,
             keepalive_timeout,
@@ -41,13 +47,20 @@ impl Channels {
         if let Some(channel) = channels.get(url) {
             return Ok(channel.clone());
         }
-        let channel = Channel::from_shared(url.to_string())
+        let connector = self.connector.clone();
+        let connect = tower::service_fn(move |uri: Uri| {
+            let connector = connector.clone();
+            async move {
+                let worker = uri.authority().map_or("", |a| a.as_str());
+                connector.connect(worker).await.map(TokioIo::new)
+            }
+        });
+        let channel = Endpoint::from_shared(url.to_string())
             .map_err(|e| DataFusionError::External(Box::new(e)))?
             .connect_timeout(CONNECT_TIMEOUT)
-            .tcp_nodelay(true)
             .http2_keep_alive_interval(self.keepalive_interval)
             .keep_alive_timeout(self.keepalive_timeout)
-            .connect_lazy();
+            .connect_with_connector_lazy(connect);
         channels.insert(url.clone(), channel.clone());
         Ok(channel)
     }
@@ -64,6 +77,7 @@ impl ChannelResolver for Channels {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::distributed::TcpWorkerConnector;
     use datafusion_distributed::GetWorkerInfoRequest;
     use tokio::net::TcpListener;
 
@@ -79,7 +93,11 @@ mod tests {
             }
         });
         let url = Url::parse(&format!("http://{}", address)).unwrap();
-        let channels = Channels::new(Duration::from_millis(50), Duration::from_millis(50));
+        let channels = Channels::with_keepalive(
+            TcpWorkerConnector::new(),
+            Duration::from_millis(50),
+            Duration::from_millis(50),
+        );
         let mut worker = channels.get_worker_client_for_url(&url).await.unwrap();
         let request = worker.get_worker_info(GetWorkerInfoRequest {});
         let result = tokio::time::timeout(Duration::from_secs(10), request).await;

@@ -27,6 +27,7 @@ use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
+pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -83,7 +84,6 @@ use std::num::NonZeroUsize;
 use std::ops::ControlFlow;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
-use tokio::net::TcpStream;
 use tokio::sync::{mpsc, OnceCell};
 use tokio::time::Instant;
 use tokio_util::task::AbortOnDropHandle;
@@ -142,7 +142,7 @@ pub trait IcebergService: DIService + Send + Sync {
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError>;
 
     /// Answers a node that runs a query and needs this worker for a part of it.
-    async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError>;
+    async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError>;
 }
 
 /// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
@@ -179,6 +179,7 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
 pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
+    connector: Arc<dyn WorkerConnector>,
     /// Started by the first query: most deployments have no Iceberg source.
     engine: OnceCell<Engine>,
 }
@@ -192,6 +193,7 @@ struct Engine {
     runtime: QueryRuntime,
     storage: Arc<IcebergStorageFactory>,
     workers: Workers,
+    connector: Arc<dyn WorkerConnector>,
     server: OnceLock<WorkerServer>,
     target_partitions: usize,
     task_size: usize,
@@ -251,7 +253,11 @@ impl Drop for QueryRuntime {
 }
 
 impl Engine {
-    fn new(meta_store: Arc<dyn MetaStore>, config: &dyn ConfigObj) -> Result<Self, CubeError> {
+    fn new(
+        meta_store: Arc<dyn MetaStore>,
+        config: &dyn ConfigObj,
+        connector: Arc<dyn WorkerConnector>,
+    ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
             Some(dir) => SpillDir::create(dir)?,
@@ -282,7 +288,8 @@ impl Engine {
             _spill_dir: spill_dir,
             runtime,
             storage,
-            workers: Workers::new(config.select_workers()),
+            workers: Workers::new(config.select_workers(), connector.clone()),
+            connector,
             server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
             task_size: settings.task_size,
@@ -301,6 +308,7 @@ impl Engine {
                 self.storage.clone(),
                 iceberg::Runtime::new(runtime),
                 BATCH_SIZE,
+                self.connector.clone(),
             )
         }))
     }
@@ -368,17 +376,28 @@ impl PlannedQuery {
 }
 
 impl IcebergServiceImpl {
-    pub fn new(meta_store: Arc<dyn MetaStore>, config: Arc<dyn ConfigObj>) -> Arc<Self> {
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        config: Arc<dyn ConfigObj>,
+        connector: Arc<dyn WorkerConnector>,
+    ) -> Arc<Self> {
         Arc::new(Self {
             meta_store,
             config,
+            connector,
             engine: OnceCell::new(),
         })
     }
 
     async fn engine(&self) -> Result<&Engine, CubeError> {
         self.engine
-            .get_or_try_init(async || Engine::new(self.meta_store.clone(), self.config.as_ref()))
+            .get_or_try_init(async || {
+                Engine::new(
+                    self.meta_store.clone(),
+                    self.config.as_ref(),
+                    self.connector.clone(),
+                )
+            })
             .await
     }
 
@@ -1200,7 +1219,7 @@ impl IcebergService for IcebergServiceImpl {
         catalog::check_source(&host_filter(self.config.as_ref())?, settings)
     }
 
-    async fn serve_worker(&self, connection: TcpStream) -> Result<(), CubeError> {
+    async fn serve_worker(&self, connection: Box<dyn NodeStream>) -> Result<(), CubeError> {
         self.engine().await?.server()?.serve(connection).await
     }
 }

@@ -1127,7 +1127,7 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
     assert_eq!(query(service, &sql).await, first);
 
-    let is_cluster = service.prefix() == "cluster";
+    let is_cluster = matches!(service.prefix(), "cluster" | "cloud");
     let distributed = plan(service, &sql).await;
     assert_eq!(distributed.contains("NetworkShuffleExec"), is_cluster);
     assert_eq!(scanned(&distributed, "files"), FILES as usize);
