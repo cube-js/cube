@@ -96,10 +96,12 @@ in the automation's form and select **Configure**:
 - **By** picks how people hear about it: **Inbox**, **Email**, or **Slack DM**.
   Each Slack channel gets one post.
 - **Also tell them when it works again** sends a notice after the next run
-  that succeeds. If the automation is still paused, the email and Slack
-  notices say so and ask to unpause it.
-- **Pause the automation after** a number of failures in a row pauses it until
-  someone unpauses it, and sends a notice when it does. It's off by default.
+  that succeeds. If someone started that run with **Run now** and the
+  automation is still paused, the email and Slack notices include a reminder
+  to unpause it.
+- **Pause the automation after** a number of failures in a row pauses it and
+  sends a notice. The automation stays paused until someone unpauses it. This
+  option is off by default.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
