@@ -63,12 +63,12 @@ To give people access to your account:
   />
 </Frame>
 
-When you invite one person, Cube emails them an invitation link and also shows
-it to you, so you can send it another way. The person follows the link to sign
-up, and their status changes from **Invited** to **Active**. Cube skips an
-address that already belongs to a user in your account. When you invite several
-people at once, send each of them their link: see
-[Limitations](#limitations).
+Cube emails an invitation link to each new address and skips any address that
+already belongs to a user in your account. When you invite one person, Cube also
+shows you the link, so you can send it another way. After you invite several
+people, you can copy each person's link from their row: see
+[Resend an invitation](#resending-invitations). The person follows the link to
+sign up, and their status changes from **Invited** to **Active**.
 
 {/* TODO: screenshot — invitation link dialog after inviting one user, with the link and its copy button */}
 
@@ -516,11 +516,6 @@ change it. So do users that SAML creates on their first sign-in, when **Auto-pro
 new users** is on. You change the default role, and give some groups another
 role with **Map roles by group**, in the [Advanced settings][ref-sso-advanced]
 of the SAML section.
-
-## Limitations
-
-- Inviting several people at once adds them without sending invitation emails.
-  Send each of them their link with **Resend invitation**.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-role-ids]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
