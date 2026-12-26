@@ -262,7 +262,8 @@ available. Workers read and write the files directly, so:
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
 
-`EXPLAIN ANALYZE` shows whether workers took part: its plan then contains
+To see whether workers took part, run the query with `EXPLAIN ANALYZE`. It returns one
+row, for the router, in either case. If workers took part, the plan in that row contains
 `DistributedExec`.
 
 If a worker stops while it runs its part, the query fails. Repeat it. Before you repeat

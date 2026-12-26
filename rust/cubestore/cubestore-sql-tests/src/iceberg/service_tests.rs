@@ -210,7 +210,8 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
     name: &str,
     port: u16,
     addresses: Vec<String>,
-    update_config: impl FnOnce(&mut ConfigObjImpl),
+    update_router: impl FnOnce(&mut ConfigObjImpl),
+    update_worker: impl FnOnce(&mut ConfigObjImpl),
     test: impl FnOnce(Arc<dyn SqlService>) -> T + Send,
 ) {
     let meta = format!("localhost:{}", port);
@@ -218,13 +219,14 @@ async fn with_worker<T: Future<Output = TestResult> + Send>(
         c.server_name = meta.clone();
         c.metastore_bind_address = Some(meta.clone());
         c.select_workers = addresses;
-        update_config(&mut c);
+        update_router(&mut c);
         c
     });
     let worker = Config::test(&format!("{}_1", name)).update_config(|mut c| {
         c.server_name = format!("localhost:{}", port + 1);
         c.worker_bind_address = Some(c.server_name.clone());
         c.metastore_remote_address = Some(meta.clone());
+        update_worker(&mut c);
         c
     });
     let test = |services: CubeServices| async move {
@@ -260,7 +262,15 @@ async fn a_lost_worker_is_replaced() {
         assert!(shared.contains("DistributedExec"), "{}", shared);
         Ok(())
     };
-    with_worker("iceberg_lost_worker", 52411, addresses, |_| {}, test).await;
+    with_worker(
+        "iceberg_lost_worker",
+        52411,
+        addresses,
+        |_| {},
+        |_| {},
+        test,
+    )
+    .await;
 }
 
 /// Whether a query of a few small files goes to workers.
@@ -277,7 +287,7 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
         Ok(())
     };
     let config = |c: &mut ConfigObjImpl| c.iceberg.task_size = task_size;
-    with_worker(name, port, addresses, config, test).await;
+    with_worker(name, port, addresses, config, |_| {}, test).await;
     shared.load(Ordering::Relaxed)
 }
 
@@ -285,4 +295,24 @@ async fn is_shared(name: &str, port: u16, task_size: usize) -> bool {
 async fn small_scans_stay_on_the_router() {
     assert!(!is_shared("iceberg_small_scan", 52421, 1 << 20).await);
     assert!(is_shared("iceberg_shared_scan", 52431, 100).await);
+}
+
+#[tokio::test]
+async fn workers_check_locations_by_their_own_settings() {
+    let addresses = vec!["localhost:52452".to_string(); 2];
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+        let message = query_error(&service, CITIES).await;
+        let setting = "CUBESTORE_LOCATION_ALLOW_LOCAL_FS";
+        assert!(message.contains(setting), "{}", message);
+        // The router itself may read the files.
+        let ids = "SELECT city FROM lake.db.orders WHERE id = 3";
+        assert_eq!(query(&service, ids).await.len(), 1);
+        Ok(())
+    };
+    let deny = |c: &mut ConfigObjImpl| c.location_allow_local_fs = false;
+    let name = "iceberg_worker_locations";
+    with_worker(name, 52451, addresses, |_| {}, deny, test).await;
 }
