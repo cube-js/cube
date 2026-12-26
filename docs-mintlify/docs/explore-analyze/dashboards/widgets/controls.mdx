@@ -19,7 +19,7 @@ In the [dashboard builder][ref-workbooks], add a control from the **Controls** m
 
 A [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget goes one step further: instead of placing a control yourself, you let viewers add their own filters, time granularity switchers and field switchers on the published dashboard. Viewers can also save the values they pick as presets of [parent controls of their own](/docs/explore-analyze/dashboards/widgets/parent-controls#viewer-parent-controls).
 
-The first three each target a member from your semantic model, and apply the viewer's choice to every [chart][ref-charts] on the dashboard built on that member's semantic view, or, for a control placed in a tab, to every such chart in that tab ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). Filters and time granularity switchers change how a member is queried — which rows come back, which buckets they fall into. A field switcher goes further and changes which member is queried at all. A parent control works one level up: it targets no member of its own and drives other controls instead. A filter can also [fill a parameter](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
+The first three each target a member from your semantic model, and apply the viewer's choice to [charts][ref-charts] built on that member's semantic view. A filter applies to every such chart, and a switcher only to those whose query has a member it can change. A control placed in a tab applies only to the charts in that tab ([Controls in a tab](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab)). Filters and time granularity switchers change how a member is queried — which rows come back, which buckets they fall into. A field switcher goes further and changes which member is queried at all. A parent control works one level up: it targets no member of its own and drives other controls instead. A filter can also [fill a parameter](/docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters) instead of targeting a member; it then reaches charts through their SQL.
 
 ## Filter
 
@@ -254,9 +254,11 @@ tabs][ref-filters-in-different-tabs].
 
 ## Interaction with charts
 
-A control applies to every chart built on the same semantic view as its member,
-and you can change that per chart. See [Controls and charts][ref-controls-and-charts]
-to choose which charts a control reaches and to fix a chart it doesn't.
+A filter applies to every chart built on the same semantic view as its member. A
+switcher applies only to those whose query has a member it can change. You can
+turn a control off or remap it for one chart. See [Controls and
+charts][ref-controls-and-charts] to choose which charts a control reaches and to
+fix a chart it doesn't.
 
 ### Controls in a tab {#controls-in-a-tab}
 
