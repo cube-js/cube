@@ -214,24 +214,29 @@ Cube also stops an automation's automatic runs:
 
 ### An MCP integration was disconnected or removed {#mcp-integration-disconnected}
 
-An admin finds the connector in the list on the
+First, the automation's owner opens **Tools** in the automation's form. If it
+shows **Removed integration**, someone deleted the connector. The owner clears
+that entry and, if an admin added the connector again, selects the new one.
+
+Otherwise, an admin finds the connector in the list on the
 [**MCP connectors** page](/admin/ai/mcp-connectors#manage-connectors). What to do
 next depends on what the list shows:
 
-- **Not connected:** the admin
-  [connects it again](/admin/ai/mcp-connectors#manage-connectors), then reviews
-  its [allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available)
-  and [credentials setting](/admin/ai/mcp-connectors#credentials), because
-  connecting resets both.
-- **Connected, with no allowed tools:** the admin allows the tools that the
-  automation needs.
+- **Not connected:** the admin selects **Connect** in its row menu.
+- **Connected, with no allowed tools:** the admin
+  [allows the tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available)
+  that the automation needs.
 - **Connected, with allowed tools:** the service rejected the organization's
-  credentials. The admin
-  [reconnects the connector](/admin/ai/mcp-connectors#manage-connectors), then
-  checks both settings, because reconnecting can reset them.
-- **Not in the list:** someone deleted the connector. The automation's owner
-  opens **Tools** in the automation's form and clears **Removed integration**.
-  If an admin added the connector again, the owner selects the new one there.
+  credentials. The admin reconnects a directory connector from its card in the
+  directory. For a custom connector, the admin selects **Disconnect** and then
+  **Connect** in its row menu, and signs in or enters the credentials again.
+
+**Connect** allows all of the connector's tools, so the admin then reviews its
+[allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available). For
+an OAuth 2.0 connector, it also turns on
+[**Use as organization service account**](/admin/ai/mcp-connectors#credentials).
+If the admin turns that off, the person whose data access the run uses
+[connects their own account](/admin/ai/mcp-connectors#connect-your-own-account).
 
 {/* TODO: screenshot — Tools section of the automation form with Use all integrations off, a selected connector and a Removed integration entry */}
 
