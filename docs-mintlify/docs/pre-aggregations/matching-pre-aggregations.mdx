@@ -7,8 +7,8 @@ When a query arrives, Cube looks for a rollup pre-aggregation that can answer
 it and reads the result from that rollup instead of the data source. A rollup
 stores measures already aggregated by its dimensions, so Cube uses it only when
 the stored values give the same result as the source would. Knowing the rules
-lets you design rollups that your queries hit, and find out why a query misses
-one.
+lets you design rollups that your queries hit, and
+[find out why a query misses one](#finding-out-why-a-query-misses-a-rollup).
 
 If no rollup matches, Cube queries the data source, or an
 [`original_sql` pre-aggregation](#eligible-pre-aggregations) in place of the
@@ -507,9 +507,55 @@ History][ref-query-history] and check its **Pre-Aggregation** tab:
 In the [REST (JSON) API][ref-rest-load], the `usedPreAggregations` field of the
 response lists the pre-aggregations that served the query.
 
-If a query misses a rollup, remove measures, dimensions and filters from it
-until it matches. The last part you removed is what prevents the match: check it
-against the [matching algorithm](#matching-algorithm) and the pitfalls below.
+### Finding out why a query misses a rollup
+
+On the Cube cloud platform, ask the agent in [Analytics Chat][ref-analytics-chat]
+why a query, a report or a dashboard misses a pre-aggregation. Ask in your own
+words, or pick **Diagnose a pre-aggregation miss** from the
+[slash menu][ref-slash-menu] and add the query or the name of the report or
+dashboard. You need the **Admin** or **Developer** [role][ref-roles], or a custom
+role with these [permissions][ref-deployment-permissions]: **Access deployment**,
+**Access AI agents**, and either **Edit data model** or **Edit data model on dev
+branches**.
+
+{/* TODO: video — asking the agent why a query misses a pre-aggregation (GTM-440) */}
+
+The agent runs the query and checks whether a pre-aggregation served it. For a
+miss, it names the rule that failed and proposes a change to the query, a change
+to a rollup, or a new rollup. It warns you when the change would alter the
+results, e.g., by making a distinct count approximate.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4d58e183-60b0-48fe-a5df-2769a57e15a9/-/format/auto/-/quality/smart/preagg-diagnose-miss-light.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ee728b43-5ccb-4ae7-b3a0-7a076e383d7a/-/format/auto/-/quality/smart/preagg-diagnose-miss-dark.png" alt="Chat where the agent explains that a query misses the orders_by_month rollup because it doesn't store status, and proposes adding status to it" />
+</Frame>
+
+The answer says what the agent confirmed by running the query and what it only
+read from the data model, so you know what to test. The agent changes the data
+model only if you ask it to.
+
+In Cube Core, or without these permissions, find the cause by hand. Start with a
+query that the rollup serves, and turn it into yours one change at a time. After
+each change, check whether a rollup still serves the query. The first change after
+which none does is the cause.
+
+1. Query every dimension and segment that the rollup stores, its time dimension at
+   the rollup's granularity, and the measures that both the rollup and your query
+   have. If no rollup serves even this query, check that it uses the [cube that
+   defines the rollup](#eligible-pre-aggregations). Also check that no [access
+   policy][ref-access-policies] or [`query_rewrite`][ref-query-rewrite] adds a
+   filter by a member that the rollup doesn't store.
+2. Add what only your query has: measures, dimensions, time dimensions, segments
+   and filters. If your query is [ungrouped](#matching-ungrouped-queries), make
+   this one ungrouped too.
+3. Set the time dimension to your query's granularity, then to its date range.
+   Remove the dimensions, segments and time dimension that your query doesn't use.
+   If the query misses after a removal or at a coarser granularity, one of its
+   measures usually isn't [additive][ref-measure-additivity].
+
+Check the cause against the [matching algorithm](#matching-algorithm) and the
+pitfalls below. A query can break more than one rule, so once you fix the cause,
+go on with the remaining changes.
 
 ### Common pitfalls
 
@@ -533,6 +579,7 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   [`scheduled_refresh_time_zones`][ref-conf-scheduled-refresh-time-zones].
 - **A multi-fact or multi-stage query misses all rollups.** One of its
   subqueries has no matching rollup (see [above](#matching-multi-fact-and-multi-stage-queries)).
+  For a multi-fact query, look for the cause separately for each fact's measures.
 
 ## Limitations
 
@@ -572,6 +619,12 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 [ref-filters]: /reference/data-modeling/measures#filters
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
+[ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-slash-menu]: /docs/explore-analyze/skills#slash-menu
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
 [ref-query-history]: /admin/monitoring/query-history#pre-aggregation
 [ref-rest-load]: /api-reference/data/json-query
+[ref-access-policies]: /docs/data-modeling/data-access-policies
+[ref-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-non-additive-recipe]: /recipes/pre-aggregations/non-additivity
