@@ -435,6 +435,49 @@ async fn queries_run_again_without_a_lost_worker() {
 }
 
 #[tokio::test]
+async fn finished_tasks_do_not_run_again() {
+    const WORKER: &str = "localhost:52512";
+    const PROXIES: [&str; 3] = ["localhost:52513", "localhost:52514", "localhost:52515"];
+    const ROWS: i64 = 4000;
+    // The join of the two results is slow. NOW() is the same in all of its attempts.
+    const SQL: &str = "SELECT count(a.t), sum(a.n * b.n) \
+        FROM (SELECT n, max(now()) t FROM lake.db.numbers GROUP BY n) a \
+        JOIN (SELECT n, count(*) FROM lake.db.numbers GROUP BY n) b ON a.n + b.n > 0";
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        lake.create_table("numbers", vec![("n", long())], None)
+            .await;
+        for _ in 0..3 {
+            lake.append("numbers", vec![longs(1..=ROWS)]).await;
+        }
+        let _first = proxy(PROXIES[0], WORKER).await;
+        let second = proxy(PROXIES[1], WORKER).await;
+        let _third = proxy(PROXIES[2], WORKER).await;
+        let kept_files = || {
+            let files = std::fs::read_dir("iceberg_tasks-upstream/iceberg-stages");
+            files.into_iter().flatten().count()
+        };
+        let mut run = pin!(service.exec_query(SQL));
+        // All stages below the join.
+        while kept_files() < 9 {
+            let early = tokio::time::timeout(Duration::from_millis(10), &mut run).await;
+            assert!(early.is_err(), "ended before the worker was lost");
+        }
+        drop(second);
+        let rows = run.await?;
+        let sum = ROWS * (ROWS + 1) / 2;
+        let expected = [ROWS * ROWS, sum * sum].map(TableValue::Int);
+        assert_eq!(rows.get_rows(), &vec![Row::new(expected.to_vec())]);
+        // Tasks that run again would add their files.
+        assert!(kept_files() <= 12, "{}", kept_files());
+        Ok(())
+    };
+    with_worker("iceberg_tasks", 52511, addresses, |_| {}, |_| {}, test).await;
+}
+
+#[tokio::test]
 async fn queries_run_without_workers_that_lose_each_other() {
     const PROXIES: [&str; 2] = ["localhost:52463", "localhost:52464"];
     let addresses = PROXIES.map(|p| p.to_string()).to_vec();
@@ -465,8 +508,9 @@ async fn results_are_not_cut_short_by_a_lost_worker() {
     let test = |service: Arc<dyn SqlService>| async move {
         let client = client(&service);
         let lake = Lake::connect(&client).await;
-        create_wide(&lake, 4).await;
-        let limit = 5 << 20;
+        create_wide(&lake, 8).await;
+        // More than the router gathers before it returns the first rows.
+        let limit = 20 << 20;
         let _first = breaking_proxy(PROXIES[0], "localhost:52472", limit).await;
         let _second = breaking_proxy(PROXIES[1], "localhost:52472", limit).await;
         // Starts before it loses the workers, so it can't run again.
@@ -599,6 +643,23 @@ async fn queries_run_without_kept_results_that_are_gone() {
                 }
                 assert_eq!(query(&service, sql).await, expected);
             }
+        }
+
+        // One task returns its rows while the file of another one is broken.
+        let sql = "SELECT id, count(*) FROM lake.db.orders GROUP BY id";
+        let sorted = async || {
+            let rows = query(&service, sql).await;
+            let mut rows = rows.iter().map(|r| format!("{:?}", r)).collect::<Vec<_>>();
+            rows.sort();
+            rows
+        };
+        let expected = sorted().await;
+        keep_stages(&service, sql).await;
+        for file in kept_files() {
+            let mut file = std::fs::File::options().write(true).open(file)?;
+            std::io::Write::write_all(&mut file, &[0; 64])?;
+            assert_eq!(sorted().await, expected);
+            keep_stages(&service, sql).await;
         }
         Ok(())
     };

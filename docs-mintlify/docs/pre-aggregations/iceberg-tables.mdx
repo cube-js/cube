@@ -250,8 +250,8 @@ paths. While there is one, keep all directories that start with its name.
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files from one
-of its tables, 64 MiB by default. The router runs smaller queries itself, and all queries unless at least two
-workers are available. It also runs [queries that read metadata tables](#limitations).
+of its tables, 64 MiB by default. The router runs smaller queries itself, and all queries
+that start while fewer than two workers are available. It also runs [queries that read metadata tables](#limitations).
 Workers read and write the files directly, so:
 
 - Give each worker the same access to storage as the router. Set the same values of
@@ -269,13 +269,14 @@ row, for the router, in either case. If workers took part, the plan in that row 
 `DistributedExec`.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
-times. It uses the workers that are still available, or runs the query itself if fewer
-than two are. If the first repeat fails because workers answer the router but can't reach
-each other, the router runs the second repeat itself. An insert that runs again still
+times. The workers that are still available take over that part. If none is available, or
+if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
+the router runs the query itself. A repeat on workers can reuse the finished parts whose
+results Cube Store [kept](#reuse-results-between-queries). An insert that runs again still
 adds its rows once.
 
-The query fails if it loses a worker during the second repeat, or after it began to
-return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
+The query fails if it loses a worker during the second repeat, or after workers returned
+more than 16 MiB of its result. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
 
 ## Reuse results between queries
@@ -283,22 +284,21 @@ return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, 
 When [workers share a query](#run-queries-on-workers), Cube Store can keep intermediate
 results and reuse them in later queries, so a dashboard that repeats its queries gets
 faster. Added or deleted rows never lead to stale results, because Cube Store reuses a
-result only for the same data files and delete files. Queries that the router runs alone don't keep or
-reuse results.
+result only for the same data files and delete files.
 
 Workers run a query in stages: for example, one that reads and aggregates files, and one
-that joins the results. If a worker's part of a stage took at least
-[`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time], one second by
-default, Cube Store copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
+that joins the results. If a worker's part of a stage took long enough, Cube Store
+copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 A later query reads that result, on any worker, if its files are divided between workers
 in the same way. Cube Store can divide them differently after you add or remove a worker,
 or when it picks other workers for a query that doesn't need all of them. It then runs
 the affected parts again.
 
-A stage that uses `now()` runs again in every query, and so does each stage that reads
-from it, because the value of `now()` is different every time. To reuse their results,
-filter by a fixed timestamp instead.
+A stage that uses the exact value of `now()` can't reuse results of earlier queries, and
+neither can a stage that reads from it, because that value is different in each query. To
+reuse results, round the value. For example, `created_at >= date_trunc('day', now())`
+stays the same for a day.
 
 Cube Store does this on its own. To control what it keeps, set these variables to the
 same values on the router and every worker:
@@ -308,8 +308,9 @@ same values on the router and every worker:
   rows of Iceberg tables must not be copied to the storage of Cube Store.
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
   result stays, one day by default.
-- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how short
-  the parts can be whose results are kept. Lower it if short queries repeat often.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how long a
+  part has to run for its result to be kept, one second by default. Lower it if short
+  queries repeat often.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
 `MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`.
@@ -369,6 +370,15 @@ same limit applies to queries over pre-aggregations. Inserts have
 [their own limit](#create-tables-and-insert-rows).
 
 ## Troubleshooting
+
+### Queries run on the router after a worker error
+
+If workers answer the router but can't connect to each other, a query fails on the
+workers. The router tries the workers once more, then runs the query alone, which takes
+longer and needs more memory on the router. For each failed attempt, the router logs a
+warning that starts with `Running an Iceberg query again` and ends with the error. Make
+sure that each worker can connect to every other worker at its address in
+`CUBESTORE_WORKERS`.
 
 ### Tables of the built-in catalog are gone
 

@@ -85,6 +85,22 @@ async fn has_file(
     Ok(files.any(|file| size.is_none_or(|size| file.file_size == size)))
 }
 
+async fn note_uses(
+    meta_store: &dyn MetaStore,
+    used: Vec<u64>,
+    now: DateTime<Utc>,
+    missing: Vec<u64>,
+) -> Result<(), CubeError> {
+    if !missing.is_empty() {
+        log::warn!("Files of {} Iceberg stages are gone", missing.len());
+        meta_store.delete_iceberg_stages(missing).await?;
+    }
+    if !used.is_empty() {
+        meta_store.use_iceberg_stages(used, now).await?;
+    }
+    Ok(())
+}
+
 fn remote_path(run_id: &str) -> String {
     format!("{}/{}{}", DIRECTORY, run_id, EXTENSION)
 }
@@ -167,18 +183,17 @@ impl StageStore {
                     Err(e) => log::warn!("Can't look for the result of an Iceberg stage: {}", e),
                 }
             }
-            if !missing.is_empty() {
-                log::warn!("Files of {} Iceberg stages are gone", missing.len());
-                meta_store.delete_iceberg_stages(missing).await?;
-            }
             let now = Utc::now();
             let used = found
                 .iter()
                 .filter(|stage| age(stage.get_row().used_at(), &now) > USE_INTERVAL);
             let used = used.map(|stage| stage.get_id()).collect::<Vec<_>>();
-            if !used.is_empty() {
-                meta_store.use_iceberg_stages(used, now).await?;
-            }
+            // The query doesn't wait for other changes of the metastore.
+            tokio::spawn(async move {
+                if let Err(e) = note_uses(meta_store.as_ref(), used, now, missing).await {
+                    log::warn!("Can't note the use of Iceberg stages: {}", e);
+                }
+            });
             Ok(found)
         };
         let found = self.on_service(find).await?.into_iter();
@@ -456,7 +471,10 @@ mod tests {
             assert_eq!(kept.find(key()).await?.len(), 1);
             remote_fs.delete_file(remote_path("r")).await?;
             assert!(kept.find(key()).await?.is_empty());
-            assert!(services.meta_store.iceberg_stages().await?.is_empty());
+            // The query doesn't wait for this.
+            while !services.meta_store.iceberg_stages().await?.is_empty() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
             Ok(())
         };
         Config::test("iceberg_stage_store").start_test(test).await;

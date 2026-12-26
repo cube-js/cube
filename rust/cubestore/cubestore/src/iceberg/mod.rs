@@ -100,6 +100,8 @@ const DEFAULT_SCHEMA: &str = "inline";
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
+/// Rows of workers to gather before anyone sees them, because until then a query can run again.
+const GATHERED_SIZE: usize = 16 << 20;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
 /// Time to undo a write that failed.
@@ -525,7 +527,7 @@ impl IcebergServiceImpl {
         let workers = if reads_metadata_tables(&statement) {
             None
         } else {
-            self.query_workers(&text).await?
+            self.query_workers(&text, None).await?
         };
         let state = engine.session(Arc::new(catalogs), workers)?;
         let task = engine.runtime.spawn(async move {
@@ -544,6 +546,7 @@ impl IcebergServiceImpl {
     async fn query_workers(
         &self,
         query: &Arc<str>,
+        previous: Option<Arc<QueryWorkers>>,
     ) -> Result<Option<Arc<QueryWorkers>>, CubeError> {
         let engine = self.engine().await?;
         if engine.workers.is_empty() {
@@ -554,7 +557,7 @@ impl IcebergServiceImpl {
         // Connections belong to the threads that open them.
         let task = engine
             .runtime
-            .spawn(async move { service.for_query(&query).await })?;
+            .spawn(async move { service.for_query(&query, previous.as_deref()).await })?;
         Ok(task.await?)
     }
 
@@ -618,9 +621,12 @@ impl IcebergServiceImpl {
             let workers = if lost == Lost::Connection && attempt == MAX_ATTEMPTS {
                 None
             } else {
-                self.query_workers(&query.text).await?
+                self.query_workers(&query.text, query.workers()).await?
             };
+            let started_at = query.state.execution_props().query_execution_start_time;
             query.state = engine.session(query.state.catalog_list().clone(), workers)?;
+            // NOW() is a part of what identifies the results of the tasks that were done.
+            query.state.execution_props_mut().query_execution_start_time = started_at;
         }
     }
 
@@ -1009,7 +1015,9 @@ fn query_error(error: DataFusionError) -> CubeError {
 /// A query whose first rows are there.
 struct StartedQuery {
     context: Arc<TaskContext>,
-    first: Option<RecordBatch>,
+    first: Vec<RecordBatch>,
+    /// Memory of the first batches.
+    held: MemoryReservation,
     batches: SendableRecordBatchStream,
 }
 
@@ -1018,16 +1026,28 @@ impl StartedQuery {
         plan: Arc<dyn ExecutionPlan>,
         context: Arc<TaskContext>,
     ) -> datafusion::error::Result<Self> {
-        let mut batches = execute_stream(plan, context.clone())?;
-        let first = loop {
-            match batches.next().await.transpose()? {
-                Some(batch) if batch.num_rows() == 0 => {}
-                first => break first,
-            }
+        let limit = if plan.is::<DistributedExec>() {
+            GATHERED_SIZE
+        } else {
+            0
         };
+        let mut batches = execute_stream(plan, context.clone())?;
+        let held = MemoryConsumer::new("first rows of a result").register(context.memory_pool());
+        let mut first = Vec::new();
+        while let Some(batch) = batches.next().await.transpose()? {
+            if batch.num_rows() == 0 {
+                continue;
+            }
+            let is_held = held.try_grow(batch_size(&batch)).is_ok();
+            first.push(batch);
+            if !is_held || held.size() >= limit {
+                break;
+            }
+        }
         Ok(Self {
             context,
             first,
+            held,
             batches,
         })
     }
@@ -1118,10 +1138,14 @@ impl IcebergService for IcebergServiceImpl {
         let task = self.engine().await?.runtime.spawn(async move {
             let _admitted = admitted;
             let run = async {
-                let first = futures::stream::iter(started.first.map(Ok));
+                let first = futures::stream::iter(started.first.into_iter().map(Ok));
                 let mut batches = first.chain(started.batches);
                 while let Some(batch) = batches.next().await {
-                    let batch = output.convert(&batch.map_err(query_error)?)?;
+                    let batch = batch.map_err(query_error)?;
+                    // Counted again below. Later batches find nothing left here.
+                    let gathered = started.held.size().min(batch_size(&batch));
+                    started.held.shrink(gathered);
+                    let batch = output.convert(&batch)?;
                     held.try_grow(batch_size(&batch)).map_err(query_error)?;
                     if sender.send(Ok(batch)).await.is_err() {
                         break;
