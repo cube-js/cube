@@ -609,11 +609,21 @@ class CubeApi {
         });
       }
 
-      if (response.results[0].query.responseFormat &&
-        response.results[0].query.responseFormat === 'compact') {
-        response.results.forEach((result, j) => {
+      // Read the data by its shape, not by `query.responseFormat`: Cube answers an array
+      // of queries with rows even when each query asks for compact or columnar
+      response.results.forEach((result) => {
+        if (!result.data || Array.isArray(result.data)) {
+          return;
+        }
+
+        const { dataset, columns, members } = result.data as unknown as {
+          dataset?: any[][];
+          columns?: any[][];
+          members: string[];
+        };
+
+        if (dataset) {
           const data: Record<string, any>[] = [];
-          const { dataset, members } = result.data as unknown as { dataset: any[]; members: string[] };
           dataset.forEach((r) => {
             const row: Record<string, any> = {};
             members.forEach((m, i) => {
@@ -621,12 +631,8 @@ class CubeApi {
             });
             data.push(row);
           });
-          response.results[j].data = data;
-        });
-      } else if (response.results[0].query.responseFormat &&
-        response.results[0].query.responseFormat === 'columnar') {
-        response.results.forEach((result, j) => {
-          const { columns, members } = result.data as unknown as { columns: any[][]; members: string[] };
+          result.data = data;
+        } else if (columns) {
           const rowCount = columns[0]?.length ?? 0;
           const data: Record<string, any>[] = [];
           for (let i = 0; i < rowCount; i++) {
@@ -636,9 +642,9 @@ class CubeApi {
             });
             data.push(row);
           }
-          response.results[j].data = data;
-        });
-      }
+          result.data = data;
+        }
+      });
     }
 
     return new ResultSet(response, {

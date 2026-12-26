@@ -164,25 +164,111 @@ describe('CubeApi Load', () => {
     expect(requestSpy).toHaveBeenCalled();
     expect(requestSpy.mock.calls[0]?.[1]?.cache).toBe('must-revalidate');
   });
+});
 
-  test('2 queries + compact response format', async () => {
-    // Create a spy on the request method
-    vi.spyOn(HttpTransport.prototype, 'request').mockImplementation(() => ({
+describe('CubeApi Load with an array of queries and a compact or columnar response format', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  const baseResult = DescriptiveQueryResponse.results[0];
+  const rows: Record<string, any>[] = baseResult.data;
+  const members = Object.keys(rows[0]);
+
+  const dataIn = (format?: string) => {
+    if (format === 'compact') {
+      return { members, dataset: rows.map((row) => members.map((m) => row[m])) };
+    }
+    if (format === 'columnar') {
+      return { members, columns: members.map((m) => rows.map((row) => row[m])) };
+    }
+    return rows;
+  };
+
+  // Answers the way the API gateway does: each result echoes its query with `responseFormat`,
+  // but only a single query gets its data in that format; an array of queries gets rows.
+  // `resultCount` answers a single query with several results, as for a compare date range query
+  const mockGateway = (resultCount = 1) => vi.spyOn(HttpTransport.prototype, 'request').mockImplementation((_method, { query }: any) => {
+    const queries = Array.isArray(query) ? query : Array(resultCount).fill(query);
+    const body = {
+      ...DescriptiveQueryResponse,
+      queryType: Array.isArray(query) ? 'blendingQuery' : (resultCount > 1 ? 'compareDateRangeQuery' : 'regularQuery'),
+      results: queries.map((q) => ({
+        ...baseResult,
+        query: { ...baseResult.query, responseFormat: q.responseFormat },
+        data: dataIn(Array.isArray(query) ? undefined : q.responseFormat),
+      })),
+    };
+    return {
       subscribe: (cb) => Promise.resolve(cb({
         status: 200,
-        text: () => Promise.resolve(JSON.stringify(DescriptiveQueryResponse)),
-        json: () => Promise.resolve(DescriptiveQueryResponse)
+        text: () => Promise.resolve(JSON.stringify(body)),
+        json: () => Promise.resolve(body)
       } as any,
-      async () => undefined as any))
-    }));
+      async () => undefined as any)),
+      // Without it, a subscription's `subscribeNext` polls `next()` on a 5s timer that outlives the test
+      unsubscribe: async () => undefined,
+    };
+  });
 
-    const cubeApi = new CubeApi('token', {
-      apiUrl: 'http://localhost:4000/cubejs-api/v1',
+  const cubeApi = () => new CubeApi('token', {
+    apiUrl: 'http://localhost:4000/cubejs-api/v1',
+  });
+
+  const query = DescriptiveQueryRequest as Query;
+
+  test.each([
+    { format: 'compact', castNumerics: false, expected: rows },
+    { format: 'compact', castNumerics: true, expected: NumericCastedData },
+    { format: 'columnar', castNumerics: false, expected: rows },
+    { format: 'columnar', castNumerics: true, expected: NumericCastedData },
+  ] as const)('load: 2 queries, $format format, castNumerics: $castNumerics', async ({ format, castNumerics, expected }) => {
+    const requestSpy = mockGateway();
+
+    const resultSet = await cubeApi().load([query, query], { castNumerics }, undefined, format);
+
+    expect(requestSpy.mock.calls[0][1].query.map((q: Query) => q.responseFormat)).toEqual([format, format]);
+    const results = resultSet.decompose();
+    expect(results).toHaveLength(2);
+    results.forEach((result) => expect(result.rawData()).toEqual(expected));
+  });
+
+  test.each(['compact', 'columnar'] as const)('subscribe: 2 queries, %s format', async (format) => {
+    mockGateway();
+
+    const resultSet = await new Promise<ResultSet<any>>((resolve, reject) => {
+      const subscription = cubeApi().subscribe([query, query], null, (error, result) => {
+        subscription.unsubscribe();
+        if (error) {
+          reject(error);
+        } else {
+          resolve(result!);
+        }
+      }, format);
     });
 
-    const res = await cubeApi.load([DescriptiveQueryRequestCompact as Query, DescriptiveQueryRequestCompact as Query], undefined, undefined, 'compact');
-    expect(res).toBeInstanceOf(ResultSet);
-    expect(res.rawData()).toEqual(DescriptiveQueryResponse.results[0].data);
+    const results = resultSet.decompose();
+    expect(results).toHaveLength(2);
+    results.forEach((result) => expect(result.rawData()).toEqual(rows));
+  });
+
+  test.each(['compact', 'columnar'] as const)('load: 1 query, %s format', async (format) => {
+    const requestSpy = mockGateway();
+
+    const resultSet = await cubeApi().load(query, undefined, undefined, format);
+
+    expect(requestSpy.mock.calls[0][1].query.responseFormat).toBe(format);
+    expect(resultSet.rawData()).toEqual(rows);
+  });
+
+  test.each(['compact', 'columnar'] as const)('load: 1 query with 2 results, %s format', async (format) => {
+    mockGateway(2);
+
+    const resultSet = await cubeApi().load(query, undefined, undefined, format);
+
+    const results = resultSet.decompose();
+    expect(results).toHaveLength(2);
+    results.forEach((result) => expect(result.rawData()).toEqual(rows));
   });
 });
 
