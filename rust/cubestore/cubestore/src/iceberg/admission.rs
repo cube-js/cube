@@ -189,16 +189,19 @@ mod tests {
     #[tokio::test]
     async fn queries_wait_for_memory_in_order() {
         let admission = Admission::new(LIMIT);
-        let all = acquire(&admission.shares, SHARES).await.unwrap();
+        let running = acquire(&admission.shares, SHARES - MIN_SHARES);
+        let running = running.await.unwrap();
+        let mut large = Box::pin(acquire(&admission.shares, MAX_SHARES));
+        assert!((&mut large).now_or_never().is_none());
+        // Would fit, but came later.
         let plan = small();
-        let mut first = Box::pin(admission.admit(&plan, false));
-        let mut second = Box::pin(admission.admit(&plan, false));
-        assert!((&mut first).now_or_never().is_none());
-        assert!((&mut second).now_or_never().is_none());
-        drop(all);
-        let first = first.await.unwrap();
-        second.await.unwrap();
-        drop(first);
+        let mut small = Box::pin(admission.admit(&plan, false));
+        assert!((&mut small).now_or_never().is_none());
+        drop(running);
+        let large = large.now_or_never().unwrap().unwrap();
+        let small = small.now_or_never().unwrap();
+        assert!(small.is_ok());
+        drop((large, small));
         assert_eq!(admission.shares.available_permits(), SHARES as usize);
     }
 

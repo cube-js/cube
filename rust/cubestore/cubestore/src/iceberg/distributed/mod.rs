@@ -309,7 +309,10 @@ fn worker_of_task(workers: &[Url], task: usize) -> Option<&Url> {
 /// Whether an error is from the connection to a worker and not from the query that runs there.
 pub fn is_disconnected(error: &DataFusionError) -> bool {
     match error.find_root() {
-        DataFusionError::External(e) => e.is::<tonic::Status>(),
+        // A worker that loses another one sends the text of the status only.
+        DataFusionError::External(e) => {
+            e.is::<tonic::Status>() || e.to_string().starts_with("code: '")
+        }
         _ => false,
     }
 }
@@ -337,7 +340,9 @@ mod tests {
     #[test]
     fn only_broken_connections_are_disconnected() {
         let external = |e: Box<dyn std::error::Error + Send + Sync>| DataFusionError::External(e);
-        let broken = external(Box::new(tonic::Status::unknown("h2 protocol error")));
+        let status = tonic::Status::unknown("h2 protocol error");
+        assert!(is_disconnected(&external(status.to_string().into())));
+        let broken = external(Box::new(status));
         assert!(is_disconnected(&broken));
         assert!(is_disconnected(&DataFusionError::Shared(Arc::new(broken))));
         // As a worker sends errors of its storage.
