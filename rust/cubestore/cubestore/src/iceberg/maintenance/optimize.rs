@@ -1,0 +1,530 @@
+//! Merges small data files of a table into larger Parquet files, and applies deleted rows to the files that
+//! have them.
+//!
+//! It works in steps. Each one takes as many files as the nodes can rewrite at once and commits
+//! the result, so that a statement which stops early hasn't worked for nothing.
+
+use crate::iceberg::commit::{current_manifests, read_manifests, CommitError, TableChange};
+use crate::iceberg::maintenance::files::FileSet;
+use crate::iceberg::maintenance::options::OptimizeOptions;
+use crate::iceberg::maintenance::{delete_files, Metrics};
+use crate::iceberg::splits::IcebergSplits;
+use crate::iceberg::table::IcebergTable;
+use crate::iceberg::write::PartitionValuesExec;
+use crate::iceberg::{
+    inline_catalog, maintenance_error, IcebergServiceImpl, PlannedQuery, WrittenFiles,
+    DEFAULT_CATALOG,
+};
+use crate::CubeError;
+use async_trait::async_trait;
+use datafusion::arrow::array::{Array, LargeBinaryArray, RecordBatch};
+use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::catalog::{CatalogProviderList, MemoryCatalogProviderList, Session};
+use datafusion::datasource::{provider_as_source, TableProvider, TableType};
+use datafusion::error::{DataFusionError, Result};
+use datafusion::logical_expr::dml::InsertOp;
+use datafusion::logical_expr::{Expr, LogicalPlan, LogicalPlanBuilder};
+use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
+use datafusion::physical_plan::ExecutionPlan;
+use futures::TryStreamExt;
+use iceberg::scan::FileScanTask;
+use iceberg::spec::{
+    read_data_files_from_avro, DataFile, FormatVersion, ManifestContentType, Operation, Struct,
+};
+use iceberg::table::Table;
+use iceberg::{Catalog, Error, ErrorKind, TableIdent};
+use iceberg_datafusion::to_datafusion_error;
+use iceberg_datafusion::write::{IcebergCommitExec, IcebergWriteExec, PartitionExpr};
+use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
+
+/// Files to merge for one new file, in percent of the size that the table wants. A file that gets
+/// a little larger than what it's made of is not cut then.
+const FILL_PERCENT: u64 = 90;
+/// Unfinished new files of a partition that may take one more file.
+const OPEN_BINS: usize = 8;
+/// New files that one writer makes one after the other, if they are small.
+const MAX_BINS_IN_LANE: usize = 64;
+/// How often a step is made again in a row because others changed the same files.
+const MAX_CONFLICTS: usize = 5;
+
+/// Files to merge into one.
+type Bin = Vec<FileScanTask>;
+
+/// What is done, and what is left to later statements.
+struct Progress {
+    /// Data that was added after the statement started has larger numbers.
+    last_sequence_number: i64,
+    written: FileSet,
+    rewritten_files: usize,
+    added_files: usize,
+    removed_delete_files: usize,
+}
+
+impl Progress {
+    fn metrics(&self) -> Metrics {
+        vec![
+            ("rewritten_data_files_count", self.rewritten_files),
+            ("added_data_files_count", self.added_files),
+            ("removed_delete_files_count", self.removed_delete_files),
+        ]
+    }
+}
+
+impl IcebergServiceImpl {
+    pub(in crate::iceberg) async fn optimize(
+        &self,
+        catalog: Arc<dyn Catalog>,
+        ident: TableIdent,
+        options: OptimizeOptions,
+    ) -> std::result::Result<Metrics, CubeError> {
+        let engine = self.engine().await?;
+        let mut progress = None;
+        let mut conflicts = 0;
+        loop {
+            let text: Arc<str> = format!("optimize {}", ident).into();
+            let workers = self.query_workers(&text, None).await?;
+            let nodes = workers.as_ref().map_or(1, |w| w.urls().len().max(1));
+            let lanes = engine.target_partitions * nodes;
+
+            let (from, name, options) = (catalog.clone(), ident.clone(), options.clone());
+            let planning = engine.runtime.spawn(async move {
+                let table = from.load_table(&name).await?;
+                check_table(&table)?;
+                let progress = progress.unwrap_or_else(|| Progress::new(&table));
+                let rewrite = Rewrite::plan(table, &options, &progress, lanes).await?;
+                Ok::<_, Error>((rewrite, progress))
+            })?;
+            let (rewrite, mut now) = planning.await?.map_err(maintenance_error)?;
+            let Some(rewrite) = rewrite else {
+                return Ok(now.metrics());
+            };
+
+            let written = if rewrite.lanes.is_empty() {
+                Vec::new()
+            } else {
+                let catalogs = MemoryCatalogProviderList::new();
+                catalogs
+                    .register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(&Vec::new())?);
+                let query = PlannedQuery {
+                    text,
+                    state: engine.session(Arc::new(catalogs), workers)?,
+                    logical: rewrite.logical_plan(catalog.clone())?,
+                    is_write: true,
+                };
+                let (written, _admitted) = self.run(query, WrittenFiles::write).await?;
+                rewrite.read_written(&written.files)?
+            };
+
+            let to = catalog.clone();
+            let commit = engine.runtime.spawn(async move {
+                let result = rewrite.commit(to.as_ref(), written, &mut now).await;
+                (result, now)
+            })?;
+            let (result, now) = commit.await?;
+            match result {
+                Ok(()) => conflicts = 0,
+                Err(CommitError::Conflict(reason)) if conflicts < MAX_CONFLICTS => {
+                    conflicts += 1;
+                    log::info!(
+                        "Merging files of Iceberg table {} again, others changed it: {}",
+                        ident,
+                        reason
+                    );
+                }
+                Err(e) => return Err(CubeError::user(e.to_string())),
+            }
+            progress = Some(now);
+        }
+    }
+}
+
+/// Refuses tables whose files can't be written again without losing something.
+pub fn check_table(table: &Table) -> iceberg::Result<()> {
+    let refuse = |reason: &str| {
+        let message = format!(
+            "Files of {} can't be merged: {}",
+            table.identifier(),
+            reason
+        );
+        Err(Error::new(ErrorKind::FeatureUnsupported, message))
+    };
+    if table.metadata().format_version() > FormatVersion::V2 {
+        return refuse("the table has format version 3, whose rows have ids that would be lost");
+    }
+    if table.encryption_manager().is_some() {
+        return refuse("the table is encrypted");
+    }
+    Ok(())
+}
+
+impl Progress {
+    fn new(table: &Table) -> Self {
+        Self {
+            last_sequence_number: table.metadata().last_sequence_number(),
+            written: FileSet::default(),
+            rewritten_files: 0,
+            added_files: 0,
+            removed_delete_files: 0,
+        }
+    }
+}
+
+/// One step: the files that are replaced in one commit.
+struct Rewrite {
+    table: Table,
+    /// Each one is written by one writer, one after the other.
+    lanes: Vec<Vec<FileScanTask>>,
+    /// Whether rows of a partition are next to each other in each lane.
+    is_clustered: bool,
+    /// Full entries of the data files in `lanes`.
+    data_files: Vec<DataFile>,
+    /// Delete files that apply to no other data files.
+    delete_files: Vec<DataFile>,
+}
+
+impl Rewrite {
+    /// Returns nothing if there is nothing to do.
+    async fn plan(
+        table: Table,
+        options: &OptimizeOptions,
+        progress: &Progress,
+        max_lanes: usize,
+    ) -> iceberg::Result<Option<Self>> {
+        let files = table.scan().select_all().build()?.plan_files().await?;
+        let files = files.try_collect::<Vec<_>>().await?;
+        let properties = table.metadata().table_properties();
+        let target_size = properties.write_target_file_size_bytes()? as u64;
+
+        // How many data files each delete file is for.
+        let mut deletes = HashMap::<String, usize>::new();
+        for delete in files.iter().flat_map(|file| file.deletes()) {
+            *deletes.entry(delete.file_path().to_string()).or_default() += 1;
+        }
+        let candidates = files.into_iter().filter(|file| {
+            (file.length() < options.file_size_threshold || !file.deletes().is_empty())
+                && !progress.written.contains(file.data_file_path())
+                && file.data_sequence_number().unwrap_or(0) <= progress.last_sequence_number
+        });
+        let mut lanes = lanes(bins(candidates.collect(), target_size), target_size);
+        lanes.truncate(max_lanes.max(1));
+        for delete in lanes.iter().flatten().flat_map(|file| file.deletes()) {
+            if let Some(uses) = deletes.get_mut(delete.file_path()) {
+                *uses -= 1;
+            }
+        }
+        deletes.retain(|_, uses| *uses > 0);
+
+        let spec_id = table.metadata().default_partition_spec_id();
+        // Rows of files with other partitions than the table has now go to several ones.
+        let is_clustered = lanes.iter().flatten().all(|f| spec_of(f) == spec_id);
+        let (data_files, delete_files) = entries(&table, &lanes, &deletes).await?;
+        if lanes.is_empty() && delete_files.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some(Self {
+            is_clustered,
+            table,
+            lanes,
+            data_files,
+            delete_files,
+        }))
+    }
+
+    /// An insert of the rows of the files in the same table.
+    fn logical_plan(&self, catalog: Arc<dyn Catalog>) -> Result<LogicalPlan> {
+        let name = self.table.identifier().to_string();
+        let table = IcebergTable::try_new(catalog.clone(), self.table.clone())?;
+        let provider = provider_as_source(Arc::new(RewriteTable {
+            schema: table.schema(),
+            table,
+            catalog,
+            base: self.table.clone(),
+            lanes: self.lanes.clone(),
+            is_clustered: self.is_clustered,
+        }));
+        let rows = LogicalPlanBuilder::scan(name.clone(), provider.clone(), None)?.build()?;
+        LogicalPlanBuilder::insert_into(rows, name, provider, InsertOp::Append)?.build()
+    }
+
+    fn read_written(&self, batches: &[RecordBatch]) -> Result<Vec<DataFile>> {
+        let metadata = self.table.metadata();
+        let mut files = Vec::new();
+        for column in batches.iter().flat_map(|batch| batch.columns()) {
+            let lists = column.as_any().downcast_ref::<LargeBinaryArray>();
+            let lists = lists.ok_or_else(|| {
+                DataFusionError::Internal("A write returned no data files".to_string())
+            })?;
+            for mut list in lists.iter().flatten() {
+                files.extend(
+                    read_data_files_from_avro(
+                        &mut list,
+                        metadata.current_schema(),
+                        metadata.default_partition_spec_id(),
+                        metadata.default_partition_type(),
+                        metadata.format_version(),
+                    )
+                    .map_err(to_datafusion_error)?,
+                );
+            }
+        }
+        Ok(files)
+    }
+
+    async fn commit(
+        self,
+        catalog: &dyn Catalog,
+        written: Vec<DataFile>,
+        progress: &mut Progress,
+    ) -> std::result::Result<(), CommitError> {
+        let (rewritten, removed) = (self.data_files.len(), self.delete_files.len());
+        let paths = written.iter().map(|f| f.file_path().to_string());
+        let paths = paths.collect::<Vec<_>>();
+        let mut change = TableChange::new(self.table.clone(), Operation::Replace)
+            .remove_data_files(self.data_files)
+            .remove_delete_files(self.delete_files)
+            .add_data_files(written);
+        let metadata = self.table.metadata();
+        if let (Some(snapshot), true) = (
+            metadata.current_snapshot(),
+            metadata.format_version() >= FormatVersion::V2,
+        ) {
+            change = change.with_data_sequence_number(snapshot.sequence_number());
+        }
+        match change.commit(catalog).await {
+            Ok(_) => {
+                progress.rewritten_files += rewritten;
+                progress.removed_delete_files += removed;
+                progress.added_files += paths.len();
+                for path in &paths {
+                    progress.written.insert(path);
+                }
+                Ok(())
+            }
+            // They may be in the table.
+            Err(e @ CommitError::Unknown(_)) => Err(e),
+            Err(e) => {
+                // What stays is found by a later cleanup, and the log has the reason.
+                let _ = delete_files(self.table.file_io(), paths).await;
+                Err(e)
+            }
+        }
+    }
+}
+
+fn spec_of(file: &FileScanTask) -> i32 {
+    file.partition_spec().map_or(0, |spec| spec.spec_id())
+}
+
+/// Finds files of one partition to merge. The ones of a bin were added at about the same time, so
+/// that values which grow with it stay together.
+fn bins(mut files: Vec<FileScanTask>, target_size: u64) -> Vec<Bin> {
+    let order = |f: &FileScanTask| (f.data_sequence_number(), f.data_file_path().to_string());
+    files.sort_by_cached_key(order);
+    let mut partitions = HashMap::<(i32, Option<Struct>), usize>::new();
+    let mut by_partition = Vec::<Vec<Bin>>::new();
+    let size = target_size / 100 * FILL_PERCENT;
+    for file in files {
+        let partition = (spec_of(&file), file.partition().cloned());
+        let partition = *partitions.entry(partition).or_insert_with(|| {
+            by_partition.push(Vec::new());
+            by_partition.len() - 1
+        });
+        let bins = &mut by_partition[partition];
+        let first_open = bins.len().saturating_sub(OPEN_BINS);
+        let fits = |bin: &&mut Bin| total_size(bin) + file.length() <= size;
+        match bins[first_open..].iter_mut().find(fits) {
+            Some(bin) => bin.push(file),
+            None => bins.push(vec![file]),
+        }
+    }
+    let is_useful = |bin: &Bin| bin.len() > 1 || bin.iter().any(|f| !f.deletes().is_empty());
+    by_partition
+        .into_iter()
+        .flatten()
+        .filter(is_useful)
+        .collect()
+}
+
+fn total_size(files: &[FileScanTask]) -> u64 {
+    files.iter().map(|f| f.length()).sum()
+}
+
+/// Gives small bins to one writer, as each writer takes a place among those that run at once. The
+/// bins of a partition stay next to each other, because a writer can't go back to a partition.
+fn lanes(bins: Vec<Bin>, target_size: u64) -> Vec<Vec<FileScanTask>> {
+    let mut lanes = Vec::<Vec<FileScanTask>>::new();
+    let mut bins_in_lane = 0;
+    for bin in bins {
+        match lanes.last_mut() {
+            Some(lane)
+                if bins_in_lane < MAX_BINS_IN_LANE
+                    && total_size(lane) + total_size(&bin) <= target_size =>
+            {
+                lane.extend(bin);
+                bins_in_lane += 1;
+            }
+            _ => {
+                lanes.push(bin);
+                bins_in_lane = 1;
+            }
+        }
+    }
+    lanes
+}
+
+/// The entries of the files in `lanes`, and those of all delete files but the `needed` ones.
+async fn entries(
+    table: &Table,
+    lanes: &[Vec<FileScanTask>],
+    needed: &HashMap<String, usize>,
+) -> iceberg::Result<(Vec<DataFile>, Vec<DataFile>)> {
+    let paths = lanes.iter().flatten().map(|f| f.data_file_path());
+    let paths = paths.collect::<HashSet<_>>();
+    let specs = lanes.iter().flatten().map(spec_of).collect::<HashSet<_>>();
+    let manifests = current_manifests(table).await?.into_iter().filter(|m| {
+        m.content == ManifestContentType::Deletes || specs.contains(&m.partition_spec_id)
+    });
+    let mut manifests = read_manifests(table, manifests.collect());
+    let (mut data_files, mut delete_files) = (Vec::new(), Vec::new());
+    while let Some((file, manifest)) = manifests.try_next().await? {
+        let entries = manifest.entries().iter().filter(|e| e.is_alive());
+        for entry in entries {
+            if file.content == ManifestContentType::Deletes {
+                if !needed.contains_key(entry.file_path()) {
+                    delete_files.push(entry.data_file().clone());
+                }
+            } else if paths.contains(entry.file_path()) {
+                data_files.push(entry.data_file().clone());
+            }
+        }
+    }
+    if data_files.len() != paths.len() {
+        return Err(Error::new(
+            ErrorKind::DataInvalid,
+            format!(
+                "Table {} has {} entries for {} data files",
+                table.identifier(),
+                data_files.len(),
+                paths.len()
+            ),
+        ));
+    }
+    Ok((data_files, delete_files))
+}
+
+/// A table that is read from some of its files, and gets one new file or more from each lane.
+#[derive(Debug)]
+struct RewriteTable {
+    table: IcebergTable,
+    schema: SchemaRef,
+    catalog: Arc<dyn Catalog>,
+    base: Table,
+    lanes: Vec<Vec<FileScanTask>>,
+    is_clustered: bool,
+}
+
+#[async_trait]
+impl TableProvider for RewriteTable {
+    fn schema(&self) -> SchemaRef {
+        self.schema.clone()
+    }
+
+    fn table_type(&self) -> TableType {
+        TableType::Base
+    }
+
+    async fn scan(
+        &self,
+        state: &dyn Session,
+        projection: Option<&Vec<usize>>,
+        filters: &[Expr],
+        limit: Option<usize>,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        let is_whole =
+            projection.is_none_or(|p| p.iter().copied().eq(0..self.schema.fields().len()));
+        if !is_whole || !filters.is_empty() || limit.is_some() {
+            return Err(DataFusionError::Internal(
+                "Files to merge have to be read whole".to_string(),
+            ));
+        }
+        let splits = IcebergSplits::from_groups(self.lanes.clone()).with_kept_groups();
+        self.table
+            .scan_splits(state.config(), self.schema.clone(), splits, None)
+    }
+
+    async fn insert_into(
+        &self,
+        _state: &dyn Session,
+        mut input: Arc<dyn ExecutionPlan>,
+        _insert_op: InsertOp,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        let metadata = self.base.metadata();
+        let spec = metadata.default_partition_spec();
+        if !spec.is_unpartitioned() {
+            let partition =
+                PartitionExpr::try_new(spec.clone(), metadata.current_schema().clone())?;
+            let values = PartitionValuesExec::try_new(partition, input)?;
+            input = Arc::new(values.with_clustered_rows(self.is_clustered));
+        }
+        let write = Arc::new(IcebergWriteExec::new(self.base.clone(), input));
+        Ok(Arc::new(IcebergCommitExec::new(
+            self.base.clone(),
+            self.catalog.clone(),
+            Arc::new(CoalescePartitionsExec::new(write)),
+        )))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::iceberg::splits::tests::file;
+
+    const TARGET_SIZE: u64 = 1000;
+
+    fn files(sizes: &[u64]) -> Vec<FileScanTask> {
+        let files = sizes.iter().enumerate();
+        files
+            .map(|(i, size)| file(&format!("{:04}", i), *size, None))
+            .collect()
+    }
+
+    fn sizes(groups: &[Vec<FileScanTask>]) -> Vec<Vec<u64>> {
+        let sizes = |files: &Vec<FileScanTask>| files.iter().map(|f| f.length()).collect();
+        groups.iter().map(sizes).collect()
+    }
+
+    #[test]
+    fn bins_have_files_for_one_new_file() {
+        for (files_to_merge, expected) in [
+            (vec![], vec![]),
+            // Nothing to merge it with.
+            (vec![10], vec![]),
+            (vec![10, 20], vec![vec![10, 20]]),
+            // The new file wouldn't fit into one of the size that the table wants.
+            (vec![500, 401], vec![]),
+            (vec![500, 400], vec![vec![500, 400]]),
+            (
+                vec![600, 500, 300, 400],
+                vec![vec![600, 300], vec![500, 400]],
+            ),
+        ] {
+            let bins = bins(files(&files_to_merge), TARGET_SIZE);
+            assert_eq!(sizes(&bins), expected, "{:?}", files_to_merge);
+        }
+    }
+
+    #[test]
+    fn small_bins_share_a_writer() {
+        let bin = |size| files(&[size, size]);
+        let grouped = lanes(vec![bin(200), bin(300), bin(100), bin(450)], TARGET_SIZE);
+        assert_eq!(
+            sizes(&grouped),
+            [vec![200, 200, 300, 300], vec![100, 100], vec![450, 450]]
+        );
+        let many = lanes(vec![bin(1); MAX_BINS_IN_LANE + 1], TARGET_SIZE);
+        let lengths = many.iter().map(|lane| lane.len()).collect::<Vec<_>>();
+        assert_eq!(lengths, [2 * MAX_BINS_IN_LANE, 2]);
+    }
+}

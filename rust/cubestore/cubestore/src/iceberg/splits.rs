@@ -41,6 +41,8 @@ pub struct IcebergSplits {
     table_rows: Option<u64>,
     /// Tells tables of different sources apart. Not sent to workers either.
     source: Option<Arc<[u8]>>,
+    /// Whether each partition has to be read by one worker, because it makes files of its own.
+    keeps_groups: bool,
 }
 
 impl IcebergSplits {
@@ -73,6 +75,7 @@ impl IcebergSplits {
             columns: Vec::new(),
             table_rows: None,
             source: None,
+            keeps_groups: false,
         })
     }
 
@@ -121,6 +124,22 @@ impl IcebergSplits {
             columns: Vec::new(),
             table_rows: None,
             source: None,
+            keeps_groups: false,
+        }
+    }
+
+    /// Doesn't move files to other partitions when workers divide the scan.
+    pub fn with_kept_groups(mut self) -> Self {
+        self.keeps_groups = true;
+        self
+    }
+
+    /// How many workers can take part in the scan.
+    pub fn max_workers(&self) -> usize {
+        if self.keeps_groups {
+            self.groups.iter().filter(|g| !g.is_empty()).count()
+        } else {
+            self.len()
         }
     }
 
@@ -143,6 +162,12 @@ impl IcebergSplits {
 
     /// Divides the scan between workers. Each part has as many partitions as the whole.
     pub fn for_workers(&self, workers: &[Url]) -> Vec<Self> {
+        if self.keeps_groups {
+            return assign_groups(&self.groups, workers.len())
+                .into_iter()
+                .map(|groups| Self::from_groups(groups).with_kept_groups())
+                .collect();
+        }
         let splits = self.groups.iter().flatten().cloned().collect();
         assign_to_workers(splits, workers)
             .into_iter()
@@ -368,6 +393,24 @@ fn assign_to_workers(mut splits: Vec<FileScanTask>, workers: &[Url]) -> Vec<Vec<
     groups
 }
 
+/// Gives whole groups to the worker with the least to read. Each worker gets as many as there are,
+/// most of them empty.
+fn assign_groups(groups: &[Vec<FileScanTask>], workers: usize) -> Vec<Vec<Vec<FileScanTask>>> {
+    let cost = |group: &Vec<FileScanTask>| group.iter().map(split_cost).sum::<u64>();
+    let mut order = (0..groups.len()).collect::<Vec<_>>();
+    order.sort_by_key(|i| Reverse(cost(&groups[*i])));
+    let mut parts = vec![vec![Vec::new(); groups.len()]; workers];
+    let mut costs = vec![0u64; workers];
+    for i in order {
+        let Some(worker) = (0..workers).min_by_key(|w| costs[*w]) else {
+            break;
+        };
+        costs[worker] += cost(&groups[i]);
+        parts[worker][i] = groups[i].clone();
+    }
+    parts
+}
+
 fn affinity(split: &FileScanTask, worker: &Url) -> u64 {
     let mut hasher = DefaultHasher::new();
     // Not the start itself: the size of splits depends on the query and the number of workers.
@@ -443,13 +486,13 @@ impl FileScanTaskProvider for IcebergSplits {
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
     use iceberg::spec::Schema as IcebergSchema;
 
     const MB: u64 = 1 << 20;
 
-    fn file(path: &str, size: u64, rows: Option<u64>) -> FileScanTask {
+    pub fn file(path: &str, size: u64, rows: Option<u64>) -> FileScanTask {
         FileScanTask::builder()
             .with_file_size_in_bytes(size)
             .with_start(0)
@@ -544,6 +587,28 @@ mod tests {
         assert_eq!(sizes.iter().sum::<u64>(), 410 * MB);
         let (min, max) = (sizes.iter().min().unwrap(), sizes.iter().max().unwrap());
         assert!(max - min <= 52 * MB, "{:?}", sizes);
+    }
+
+    #[test]
+    fn kept_groups_go_to_one_worker_each() {
+        let groups = vec![
+            vec![file("a", 5, None), file("b", 5, None)],
+            vec![file("c", 7, None)],
+            vec![],
+            vec![file("d", 2, None), file("e", 2, None)],
+        ];
+        let splits = IcebergSplits::from_groups(groups).with_kept_groups();
+        assert_eq!(splits.max_workers(), 3);
+        let url = |name: &str| Url::parse(&format!("http://{}", name)).unwrap();
+        let parts = splits.for_workers(&[url("x"), url("y")]);
+        let names = |part: &IcebergSplits| {
+            let groups = part.groups().iter();
+            groups
+                .map(|g| g.iter().map(|f| f.data_file_path()).collect::<String>())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(names(&parts[0]), ["ab", "", "", ""]);
+        assert_eq!(names(&parts[1]), ["", "c", "", "de"]);
     }
 
     #[test]
