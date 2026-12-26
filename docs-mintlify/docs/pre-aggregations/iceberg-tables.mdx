@@ -372,9 +372,10 @@ behind, and a later insert can write another file with the same number.
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](#files-of-the-built-in-catalog).
-- An insert can fail if writing a single file takes longer than the credentials that a
-  REST catalog sent stay valid. Cube Store doesn't renew them for a file that it's
-  writing.
+- An insert can fail if Cube Store takes more than about 5 minutes to write a single file
+  with credentials that a REST catalog sent. They can expire in that time, and Cube Store
+  doesn't renew them for a file that it's writing. To avoid this, set your own
+  [keys for the storage](#storage) in the source.
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with

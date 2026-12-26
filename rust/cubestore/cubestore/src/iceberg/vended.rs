@@ -525,6 +525,7 @@ mod tests {
     use super::*;
     use crate::iceberg::rest_catalog::CubeRestCatalog;
     use crate::import::host_filter::LocationHostFilter;
+    use futures::StreamExt;
     use iceberg::io::FileIOBuilder;
     use iceberg::spec::{Schema, TableMetadataBuilder};
     use iceberg::{Catalog, TableCreation};
@@ -551,8 +552,11 @@ mod tests {
         }
     }
 
-    /// A catalog and the storage of its tables. The storage takes the latest token only.
+    /// A catalog and the storage of its tables. The storage takes the latest token only, and metadata
+    /// files have one of their own.
     struct Server {
+        /// Files that were written or deleted.
+        changes: Mutex<Vec<(Method, String)>>,
         issued: AtomicUsize,
         loads: AtomicUsize,
         refreshes: AtomicUsize,
@@ -566,6 +570,7 @@ mod tests {
     impl Server {
         fn start(has_endpoint: bool, lifetime: Duration) -> (Arc<Self>, String) {
             let server = Arc::new(Self {
+                changes: Mutex::default(),
                 issued: AtomicUsize::new(0),
                 loads: AtomicUsize::new(0),
                 refreshes: AtomicUsize::new(0),
@@ -579,13 +584,14 @@ mod tests {
             let address = Arc::new(Mutex::new((address, String::new())));
             let handler = server.clone();
             let request = warp::method().and(warp::path::full());
-            let route = request.and(warp::header::headers_cloned()).map(
-                move |method: Method, path: FullPath, headers: HeaderMap| {
+            let request = request.and(warp::header::headers_cloned());
+            let route = request.and(warp::body::bytes()).map(
+                move |method: Method, path: FullPath, headers: HeaderMap, body: Bytes| {
                     let mut url = address.lock();
                     if url.1.is_empty() {
                         url.1 = url.0.recv().unwrap();
                     }
-                    handler.reply(&url.1, &method, path.as_str(), &headers)
+                    handler.reply(&url.1, &method, path.as_str(), &headers, &body)
                 },
             );
             let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
@@ -609,7 +615,12 @@ mod tests {
             if self.has_endpoint {
                 config["client.refresh-credentials-endpoint"] = json!("v1/credentials");
             }
-            json!([{"prefix": LOCATION, "config": config}])
+            let mut metadata = config.clone();
+            metadata["s3.session-token"] = json!(format!("{}-metadata", token));
+            json!([
+                {"prefix": LOCATION, "config": config},
+                {"prefix": format!("{}/metadata/", LOCATION), "config": metadata},
+            ])
         }
 
         fn reply(
@@ -618,16 +629,46 @@ mod tests {
             method: &Method,
             path: &str,
             headers: &HeaderMap,
+            body: &[u8],
         ) -> Response<Vec<u8>> {
             let header = |name: &str| headers.get(name).map(|v| v.to_str().unwrap().to_string());
             let reply = |status: StatusCode, body: Vec<u8>| {
                 let response = Response::builder().status(status);
                 response.body(body).unwrap()
             };
-            if path.starts_with("/bucket/") {
+            if let Some(file) = path.strip_prefix("/bucket") {
+                let file = file.trim_start_matches('/');
+                // Several files are deleted with one request that lists them.
+                let body = String::from_utf8_lossy(body);
+                let files = match method == Method::POST {
+                    true => {
+                        let keys = body.split("<Key>").skip(1);
+                        keys.map(|k| k.split('<').next().unwrap()).collect()
+                    }
+                    false => vec![file],
+                };
                 let latest = self.issued.load(Ordering::SeqCst).to_string();
-                if header("x-amz-security-token") != Some(latest) {
-                    return reply(StatusCode::FORBIDDEN, Vec::new());
+                for file in &files {
+                    let token = match file.starts_with("t/metadata/") {
+                        true => format!("{}-metadata", latest),
+                        false => latest.clone(),
+                    };
+                    if header("x-amz-security-token") != Some(token) {
+                        return reply(StatusCode::FORBIDDEN, Vec::new());
+                    }
+                }
+                if [Method::PUT, Method::POST, Method::DELETE].contains(method) {
+                    let changes = files.iter().map(|f| (method.clone(), f.to_string()));
+                    self.changes.lock().extend(changes);
+                    if method == Method::DELETE {
+                        return reply(StatusCode::NO_CONTENT, Vec::new());
+                    }
+                    let deleted = files
+                        .iter()
+                        .map(|f| format!("<Deleted><Key>{}</Key></Deleted>", f));
+                    let deleted = deleted.collect::<String>();
+                    let body = format!("<DeleteResult>{}</DeleteResult>", deleted);
+                    return reply(StatusCode::OK, body.into_bytes());
                 }
                 let Some(range) = header("range") else {
                     return reply(StatusCode::OK, CONTENT.into());
@@ -746,6 +787,32 @@ mod tests {
             let err = file.read().await.unwrap_err().to_string();
             assert!(err.contains("have expired"), "{}", err);
         }
+    }
+
+    #[tokio::test]
+    async fn files_are_changed_with_their_own_credentials() {
+        let (server, url) = Server::start(true, Duration::from_secs(2));
+        let catalog = open(&url, HashMap::new()).await;
+        let loaded = catalog.load_table(&table()).await.unwrap();
+        let files = ["data/a", "metadata/b", "data/c"].map(|f| format!("{}/{}", LOCATION, f));
+        for refreshes in 0..2 {
+            for file in &files {
+                let output = loaded.file_io().new_output(file).unwrap();
+                output.write(CONTENT.into()).await.unwrap();
+            }
+            assert_eq!(server.refreshes.load(Ordering::SeqCst), refreshes);
+            let written = std::mem::take(&mut *server.changes.lock());
+            let expected = ["t/data/a", "t/metadata/b", "t/data/c"];
+            assert_eq!(written, expected.map(|f| (Method::PUT, f.to_string())));
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+        }
+        let paths = futures::stream::iter(files).boxed();
+        loaded.file_io().delete_stream(paths).await.unwrap();
+        let changes = server.changes.lock();
+        let mut deleted = changes.iter().map(|(_, f)| f.as_str()).collect::<Vec<_>>();
+        deleted.sort();
+        assert_eq!(deleted, ["t/data/a", "t/data/c", "t/metadata/b"]);
+        assert!(changes.iter().all(|(method, _)| *method != Method::PUT));
     }
 
     #[tokio::test]
