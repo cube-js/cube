@@ -90,12 +90,12 @@ The chart displays a warning icon to indicate the problem:
 
 Hover over the icon for details. Click it to open the chart's [Controls mapping](#controls-mapping) and fix the issue — remap the control to a compatible member or disable it for this chart. For a period comparison that isn't offered at the picked granularity, switch to the granularity the tooltip names. For a skipped `top` or `bottom` filter, remap it to the dimension of the chart's Top N field if that field ranks across the whole report. Otherwise, disable the filter for this chart, or change the Top N field so it [can run beside the filter](/docs/explore-analyze/dashboards/widgets/filters#top-n-and-bottom-n).
 
-A chart's query can also fail once the dashboard's filters are applied. The dashboard builder then shows the data without the filters that target a member, but a published chart shows an error. Fix the chart in the builder before you publish.
-
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-dark.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
 </Frame>
+
+Before you publish, set values in the dashboard's filters and look for the crossed-out filter icon in the builder. The icon also appears when the chart's query fails with a filter, and its tooltip gives the query's error. The builder usually still shows the chart's data, without the filters that target a member, but the published chart shows an error instead. To fix the chart, click the icon, then remap the filter that causes the error to a member of the same type or disable it for this chart.
 
 ## Controls mapping
 
