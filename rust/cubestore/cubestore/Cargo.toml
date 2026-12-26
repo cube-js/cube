@@ -40,6 +40,7 @@ iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b96267545
 iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-catalog-glue = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-storage-opendal = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["opendal-azdls", "opendal-gcs"] }
+datafusion-distributed = "5.0.0"
 iceberg-datafusion = { git = "https://github.com/apache/datafusion-iceberg", rev = "d6e7b80" }
 csv = "1.1.3"
 bytes = "1.6.0"
@@ -117,6 +118,9 @@ anyhow = "1.0"
 arc-swap = "1.7.1"
 object_store = "0.13.2"
 prost = { version = "0.14.1", features = ["no-recursion-limit"] }
+tonic = { version = "0.14.1", features = ["transport"] }
+rmp-serde = "1.3"
+zstd = "0.13"
 comfy-table = "7.2.2"
 typetag = "0.2"
 

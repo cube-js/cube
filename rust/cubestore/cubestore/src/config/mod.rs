@@ -2327,6 +2327,12 @@ impl Config {
                         "CUBESTORE_ICEBERG_TARGET_PARTITIONS",
                         IcebergConfig::default_target_partitions(),
                     ),
+                    task_size: env_parse_size(
+                        "CUBESTORE_ICEBERG_TASK_SIZE",
+                        64 << 20,
+                        None,
+                        Some(1),
+                    ),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
@@ -2649,6 +2655,7 @@ impl Config {
                     spill_dir: None,
                     max_spill_size: 10 << 30,
                     target_partitions: 4,
+                    task_size: 1,
                 },
                 enable_topk: true,
                 load_aware_import_placement_enabled: true,

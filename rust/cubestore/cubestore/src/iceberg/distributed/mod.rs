@@ -1,0 +1,302 @@
+//! Runs parts of a query on workers. `datafusion-distributed` cuts the plan into stages and moves
+//! data between them over gRPC. This module picks the workers and divides the files.
+
+mod codec;
+mod server;
+
+pub use codec::IcebergCodec;
+pub use server::WorkerServer;
+
+use crate::iceberg::distributed::codec::iceberg_scan;
+use async_trait::async_trait;
+use datafusion::datasource::source::DataSourceExec;
+use datafusion::error::Result;
+use datafusion::execution::SessionStateBuilder;
+use datafusion::physical_plan::ExecutionPlan;
+use datafusion_distributed::grpc::DefaultChannelResolver;
+use datafusion_distributed::{
+    ChannelResolver, DesiredTaskCountEvent, DesiredTaskCountEventResponse, DistributedExt,
+    DistributedLeafExec, GetWorkerInfoRequest, RouteTaskEvent, RouteTaskEventResponse,
+    RouteTaskHandler, ScaleUpLeafNodeEvent, ScaleUpLeafNodeEventResponse, SessionStateBuilderExt,
+    WorkerResolver,
+};
+use futures::future::join_all;
+use std::cmp::Reverse;
+use std::collections::{HashMap, HashSet};
+use std::hash::{DefaultHasher, Hash, Hasher};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+use tokio::time::Instant;
+use url::Url;
+
+/// How long a worker is trusted to stay as it was when it last answered, or did not.
+const CHECK_INTERVAL: Duration = Duration::from_secs(10);
+const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
+
+/// Workers this node sends parts of queries to.
+#[derive(Clone)]
+pub struct Workers {
+    urls: Vec<Url>,
+    channels: DefaultChannelResolver,
+    checks: Arc<tokio::sync::Mutex<HashMap<Url, Check>>>,
+    /// Queries that each worker takes part in now.
+    running: Arc<Mutex<HashMap<Url, usize>>>,
+}
+
+#[derive(Clone, Copy)]
+struct Check {
+    at: Instant,
+    is_available: bool,
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    // The counters behind it are valid after a panic at any point.
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Workers {
+    /// `addresses` are those of the select workers, `host:port`.
+    pub fn new(addresses: &[String]) -> Self {
+        let urls = addresses.iter().filter_map(|address| {
+            Url::parse(&format!("http://{}", address))
+                .inspect_err(|e| log::error!("Invalid worker address '{}': {}", address, e))
+                .ok()
+        });
+        Self {
+            urls: urls.collect(),
+            channels: DefaultChannelResolver::default(),
+            checks: Default::default(),
+            running: Default::default(),
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.urls.is_empty()
+    }
+
+    /// Picks the workers for a query. `None` if it has to run on this node alone.
+    pub async fn for_query(&self, query: &str) -> Option<Arc<QueryWorkers>> {
+        let mut urls = self.available().await;
+        if urls.is_empty() {
+            return None;
+        }
+        // Stages of fewer tasks than workers go to the first ones: the least busy, and the same
+        // for the same query.
+        let running = lock(&self.running).clone();
+        urls.sort_by_cached_key(|url| {
+            let mut hasher = DefaultHasher::new();
+            (query, url.as_str()).hash(&mut hasher);
+            let running = running.get(url).copied().unwrap_or(0);
+            (running, Reverse(hasher.finish()))
+        });
+        Some(Arc::new(QueryWorkers {
+            urls,
+            used: Default::default(),
+            running: self.running.clone(),
+        }))
+    }
+
+    /// Workers that answer and run the same version. Plans of other versions may not be readable.
+    async fn available(&self) -> Vec<Url> {
+        // Held during the checks, so that queries which come together wait for the same ones.
+        let mut checks = self.checks.lock().await;
+        let is_old = |url: &&Url| match checks.get(*url) {
+            Some(check) => check.at.elapsed() > CHECK_INTERVAL,
+            None => true,
+        };
+        let old = self.urls.iter().filter(is_old).collect::<Vec<_>>();
+        let results = join_all(old.iter().map(|url| self.check(url))).await;
+        for (url, result) in old.into_iter().zip(results) {
+            let check = Check {
+                at: Instant::now(),
+                is_available: result.is_ok(),
+            };
+            let previous = checks.insert(url.clone(), check);
+            match result {
+                Err(e) if previous.is_none_or(|p| p.is_available) => {
+                    log::warn!("Iceberg queries will not use worker {}: {}", url, e)
+                }
+                Ok(()) if previous.is_some_and(|p| !p.is_available) => {
+                    log::info!("Iceberg queries use worker {} again", url)
+                }
+                _ => {}
+            }
+        }
+        let is_available = |url: &&Url| checks.get(*url).is_some_and(|c| c.is_available);
+        self.urls.iter().filter(is_available).cloned().collect()
+    }
+
+    async fn check(&self, url: &Url) -> std::result::Result<(), String> {
+        let version = async {
+            let mut worker = self.channels.get_worker_client_for_url(url).await?;
+            worker.get_worker_info(GetWorkerInfoRequest {}).await
+        };
+        match tokio::time::timeout(CHECK_TIMEOUT, version).await {
+            Ok(Ok(info)) if info.version == crate::VERSION => Ok(()),
+            Ok(Ok(info)) => Err(format!("it runs version '{}'", info.version)),
+            Ok(Err(e)) => Err(e.to_string()),
+            Err(_) => Err("no answer in time".to_string()),
+        }
+    }
+
+    /// Makes a session run its queries on `workers`.
+    pub fn configure(
+        &self,
+        builder: SessionStateBuilder,
+        workers: Arc<QueryWorkers>,
+        codec: IcebergCodec,
+        task_size: usize,
+    ) -> SessionStateBuilder {
+        let for_scans = workers.clone();
+        let mut builder = builder
+            .with_distributed_planner()
+            .with_distributed_user_codec(codec)
+            .with_distributed_channel_resolver(self.channels.clone())
+            .with_distributed_worker_resolver(AvailableWorkers(workers.clone()))
+            .with_distributed_desired_task_count_handler(move |event: DesiredTaskCountEvent<'_>| {
+                desired_tasks(event, task_size)
+            })
+            .with_distributed_scale_up_leaf_node_handler(move |event: ScaleUpLeafNodeEvent<'_>| {
+                divide_scan(event, for_scans.urls())
+            })
+            .with_distributed_route_task_handler(TaskPlacement(workers.clone()));
+        builder
+            .config()
+            .get_or_insert_default()
+            .set_extension(workers);
+        builder
+    }
+}
+
+/// Workers of one query. Task `i` of every stage runs on worker `i`, which leaves on the node
+/// what a shuffle does not have to move.
+pub struct QueryWorkers {
+    urls: Vec<Url>,
+    used: Mutex<HashSet<Url>>,
+    running: Arc<Mutex<HashMap<Url, usize>>>,
+}
+
+impl QueryWorkers {
+    pub fn urls(&self) -> &[Url] {
+        &self.urls
+    }
+
+    fn count_use(&self, url: &Url) {
+        if lock(&self.used).insert(url.clone()) {
+            *lock(&self.running).entry(url.clone()).or_default() += 1;
+        }
+    }
+}
+
+impl Drop for QueryWorkers {
+    fn drop(&mut self) {
+        let mut running = lock(&self.running);
+        for url in lock(&self.used).drain() {
+            if let Some(count) = running.get_mut(&url) {
+                *count = count.saturating_sub(1);
+            }
+        }
+    }
+}
+
+struct AvailableWorkers(Arc<QueryWorkers>);
+
+impl WorkerResolver for AvailableWorkers {
+    fn get_urls(&self) -> Result<Vec<Url>> {
+        Ok(self.0.urls.clone())
+    }
+}
+
+/// A scan takes one task for every `task_size` bytes of files. The planner limits them to the
+/// number of workers and leaves a query of a single task on this node.
+fn desired_tasks(
+    event: DesiredTaskCountEvent<'_>,
+    task_size: usize,
+) -> Option<Result<DesiredTaskCountEventResponse>> {
+    let (_, splits) = iceberg_scan(event.plan.as_ref())?;
+    let tasks = splits.total_size() as f64 / task_size.max(1) as f64;
+    let tasks = tasks.min(splits.len() as f64);
+    Some(Ok(DesiredTaskCountEventResponse::soft(tasks)))
+}
+
+fn divide_scan(
+    event: ScaleUpLeafNodeEvent<'_>,
+    workers: &[Url],
+) -> Option<Result<ScaleUpLeafNodeEventResponse>> {
+    let (source, splits) = iceberg_scan(event.plan.as_ref())?;
+    if event.task_count <= 1 {
+        return None;
+    }
+    let divide = || {
+        let workers = (0..event.task_count).filter_map(|task| worker_of_task(workers, task));
+        let parts = splits
+            .for_workers(&workers.cloned().collect::<Vec<_>>())
+            .into_iter()
+            .map(|part| {
+                let part = source.with_file_scan_task_provider(Arc::new(part))?;
+                Ok(DataSourceExec::from_data_source(part) as Arc<dyn ExecutionPlan>)
+            })
+            .collect::<Result<Vec<_>>>()?;
+        let plan = DistributedLeafExec::try_new(event.plan.clone(), parts)?;
+        Ok(ScaleUpLeafNodeEventResponse::new(Arc::new(plan)))
+    };
+    Some(divide())
+}
+
+fn worker_of_task(workers: &[Url], task: usize) -> Option<&Url> {
+    workers.get(task.checked_rem(workers.len())?)
+}
+
+struct TaskPlacement(Arc<QueryWorkers>);
+
+#[async_trait]
+impl RouteTaskHandler for TaskPlacement {
+    async fn handle(&self, event: RouteTaskEvent<'_>) -> Option<Result<RouteTaskEventResponse>> {
+        let url = worker_of_task(&self.0.urls, event.task_key.task_number)?;
+        match event.dialer.dial(url.clone()).await {
+            Ok(response) => {
+                self.0.count_use(url);
+                Some(Ok(response))
+            }
+            Err(e) => {
+                // The next handler tries other workers, or returns the error if none can help.
+                log::warn!(
+                    "Unable to start a task of an Iceberg query on {}: {}",
+                    url,
+                    e
+                );
+                None
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn no_worker_answers() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let closed = listener.local_addr().unwrap().to_string();
+        drop(listener);
+        assert!(Workers::new(&[closed]).for_query("q").await.is_none());
+        assert!(Workers::new(&[]).for_query("q").await.is_none());
+    }
+
+    #[test]
+    fn busy_workers_are_counted_once_per_query() {
+        let url = Url::parse("http://a:1").unwrap();
+        let running = Arc::new(Mutex::new(HashMap::new()));
+        let query = QueryWorkers {
+            urls: vec![url.clone()],
+            used: Default::default(),
+            running: running.clone(),
+        };
+        query.count_use(&url);
+        query.count_use(&url);
+        assert_eq!(lock(&running)[&url], 1);
+        drop(query);
+        assert_eq!(lock(&running)[&url], 0);
+    }
+}

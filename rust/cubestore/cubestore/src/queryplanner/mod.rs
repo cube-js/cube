@@ -342,6 +342,12 @@ impl QueryPlannerImpl {
             .with_config(config)
             .with_runtime_env(runtime_env)
             .with_default_features();
+        Self::register_functions(&mut state_builder);
+        state_builder
+    }
+
+    /// Adds the functions that Cube Store has on top of DataFusion's.
+    pub fn register_functions(state_builder: &mut SessionStateBuilder) {
         state_builder
             .aggregate_functions()
             .get_or_insert_default()
@@ -350,7 +356,6 @@ impl QueryPlannerImpl {
             .scalar_functions()
             .get_or_insert_default()
             .extend(registerable_scalar_udfs_iter().map(Arc::new));
-        state_builder
     }
 
     const EXECUTION_BATCH_SIZE: usize = 4096;

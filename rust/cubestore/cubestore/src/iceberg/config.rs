@@ -12,6 +12,8 @@ pub struct IcebergConfig {
     pub max_spill_size: usize,
     /// Partitions a query runs in on one node.
     pub target_partitions: usize,
+    /// Bytes of table files that are worth a task on one more worker.
+    pub task_size: usize,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

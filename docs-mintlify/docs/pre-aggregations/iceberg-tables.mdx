@@ -242,9 +242,25 @@ each source. Cube Store has no statement that lists these tables, so keep every
 directory whose table you can't identify. A table that has never had rows returns no
 paths. While there is one, keep all directories that start with its name.
 
+## Run queries on workers
+
+In a [cluster][ref-cluster], workers share the work of a query that reads more than
+[`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files, 64 MiB by default. The
+router runs smaller queries itself. Workers read and write the files directly, so:
+
+- Give each worker the same access to storage as the router. This includes the
+  credentials in its environment, if your sources don't set any, and
+  `CUBESTORE_LOCATION_ALLOW_HOSTS`.
+- Run the same version of Cube Store on all nodes. The router leaves out workers with
+  another version, and workers that don't answer, and says so in its log.
+
+`EXPLAIN ANALYZE` shows whether workers took part: its plan then contains
+`DistributedExec`. If a worker stops while it runs its part, the query fails and you
+can repeat it.
+
 ## Set memory, disk and time limits
 
-Queries and inserts on Iceberg tables share a memory limit. When a sort, a join or an
+Queries and inserts on Iceberg tables share a memory limit on each node. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those with very large results.
@@ -326,8 +342,6 @@ behind, and a later insert can write another file with the same number.
   sets it for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
-- The router runs the whole query. Workers don't take part, so adding workers
-  doesn't make it faster.
 - Data files have to be in the Parquet format.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
@@ -342,6 +356,7 @@ behind, and a later insert can write another file with the same number.
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
-[ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
+[ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
+[ref-cluster]: /docs/pre-aggregations/cube-store-architecture
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
 [ref-spill-size]: /reference/configuration/environment-variables#cubestore_iceberg_max_spill_size

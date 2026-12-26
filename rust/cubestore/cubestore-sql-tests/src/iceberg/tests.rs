@@ -60,6 +60,16 @@ async fn plan(service: &dyn SqlClient, sql: &str) -> String {
     }
 }
 
+/// Files or splits that all scans of a plan read together, on any node.
+fn scanned(plan: &str, what: &str) -> usize {
+    let name = format!(" {}=", what);
+    plan.split(&name)
+        .skip(1)
+        .filter_map(|rest| rest.split(|c: char| !c.is_ascii_digit()).next())
+        .filter_map(|count| count.parse::<usize>().ok())
+        .sum()
+}
+
 /// `orders(id, city, amount)`, partitioned by city.
 pub(super) async fn create_orders(lake: &Lake) {
     lake.create_table(
@@ -206,7 +216,7 @@ pub async fn iceberg_pruning(service: Box<dyn SqlClient>) -> TestResult {
     create_orders(&lake).await;
 
     let sql = "SELECT sum(amount) FROM lake.db.orders";
-    assert!(plan(service, sql).await.contains("files=3,"));
+    assert_eq!(scanned(&plan(service, sql).await, "files"), 3);
     // By partition value, by column statistics, and by a filter on both.
     for (filter, files) in [
         ("city = 'Oslo'", 1),
@@ -215,21 +225,7 @@ pub async fn iceberg_pruning(service: Box<dyn SqlClient>) -> TestResult {
         ("city IN ('Oslo', 'Rome')", 2),
     ] {
         let plan = plan(service, &format!("{} WHERE {}", sql, filter)).await;
-        if files == 0 {
-            // The scan is gone from the plan or has nothing to read.
-            assert!(
-                !plan.contains("files=") || plan.contains("files=0,"),
-                "{}",
-                plan
-            );
-        } else {
-            assert!(
-                plan.contains(&format!("files={},", files)),
-                "{}: {}",
-                filter,
-                plan
-            );
-        }
+        assert_eq!(scanned(&plan, "files"), files, "{}: {}", filter, plan);
     }
 
     let logical = query(service, &format!("EXPLAIN {}", sql)).await;
@@ -257,7 +253,7 @@ pub async fn iceberg_large_files(service: Box<dyn SqlClient>) -> TestResult {
     let all = rows(&[(ROWS, ROWS * (ROWS - 1) / 2, 0, ROWS - 1)]);
     assert_eq!(query(service, sql).await, all);
     let plan = plan(service, sql).await;
-    assert!(plan.contains("files=1, splits=3"), "{}", plan);
+    assert_eq!(scanned(&plan, "splits"), 3, "{}", plan);
 
     // Positions count from the start of the file, not of the range.
     let last = ROWS - 1;
@@ -565,7 +561,10 @@ pub async fn iceberg_spilling(service: Box<dyn SqlClient>) -> TestResult {
     let total = ROWS * FILES;
     let sql = "SELECT count(*), sum(rn) FROM (SELECT n, row_number() OVER (ORDER BY text) rn FROM lake.db.wide) t WHERE n + 1 = rn";
     let plan = plan(service, sql).await;
-    assert!(spilled(&plan), "{}", plan);
+    // Workers of a cluster have a limit each, and sort less than that.
+    if !plan.contains("DistributedExec") {
+        assert!(spilled(&plan), "{}", plan);
+    }
     assert_eq!(
         query(service, sql).await,
         rows(&[(total, total * (total + 1) / 2)])
@@ -1031,5 +1030,78 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     )
     .await;
     assert!(message.contains("warehouse is required"), "{}", message);
+    Ok(())
+}
+
+/// On a cluster, workers run the scans, joins, aggregates and writes of these queries.
+pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
+    const ROWS: i64 = 100_000;
+    const FILES: i64 = 6;
+
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    for (table, files) in [("sales", FILES), ("clients", 2)] {
+        lake.create_table(table, vec![("id", long()), ("client", long())], None)
+            .await;
+        for file in 0..files {
+            let ids = (0..ROWS).map(|n| n * files + file);
+            let clients = ids.clone().map(|n| n % 1000);
+            lake.append(table, vec![longs(ids), longs(clients)]).await;
+        }
+    }
+
+    let per_client = "SELECT client, count(*) c, sum(id) s FROM lake.db.sales GROUP BY client";
+    let sql = format!("{} ORDER BY client LIMIT 2", per_client);
+    let total = ROWS * FILES;
+    let count = total / 1000;
+    let sum = |client| 1000 * (count * (count - 1) / 2) + client * count;
+    let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
+    assert_eq!(query(service, &sql).await, first);
+
+    let is_cluster = service.prefix() == "cluster";
+    let distributed = plan(service, &sql).await;
+    assert_eq!(distributed.contains("NetworkShuffleExec"), is_cluster);
+    assert_eq!(scanned(&distributed, "files"), FILES as usize);
+
+    // A scan of one small file is not worth a trip, whatever the size of a task.
+    let small = plan(service, "SELECT count(*) FROM lake.db.clients WHERE id = 0").await;
+    assert!(!small.contains("NetworkShuffleExec"), "{}", small);
+
+    // Every sale finds its row in the other table, and half of those rows have no sale.
+    let sql = "SELECT count(*), count(s.id), sum(c.id) FROM lake.db.clients c LEFT JOIN (SELECT id * 2 id FROM lake.db.sales) s ON s.id = c.id";
+    let clients = 2 * ROWS;
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[(clients, ROWS, clients * (clients - 1) / 2)])
+    );
+    // A function of Cube Store itself, a filter with a subquery and a union.
+    let sql = "SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.sales WHERE client = (SELECT min(client) + 1 FROM lake.db.clients) UNION ALL SELECT count(DISTINCT client) FROM lake.db.clients WHERE DATE_ADD(TIMESTAMP '2026-01-01T00:00:00Z', INTERVAL '1 day') > TIMESTAMP '2026-01-01T00:00:00Z' AND id < 500) t";
+    assert_eq!(query(service, sql).await, rows(&[count + 500]));
+
+    let sql = format!(
+        "CREATE TABLE lake.db.totals PARTITION BY (bucket(4, client)) AS {}",
+        per_client
+    );
+    service.exec_query(&sql).await?;
+    let sql = "SELECT count(*), sum(c), min(s) FROM lake.db.totals";
+    assert_eq!(query(service, sql).await, rows(&[(1000, total, sum(0))]));
+    let sql = "INSERT INTO lake.db.clients SELECT id + 1000000, client FROM lake.db.clients";
+    assert_eq!(query(service, sql).await, rows(&[clients]));
+    let sql = "SELECT count(*), count(DISTINCT id) FROM lake.db.clients";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[(2 * clients, 2 * clients)])
+    );
+
+    // Errors of workers reach the client.
+    service
+        .exec_query("CREATE TABLE lake.db.strict (id bigint NOT NULL)")
+        .await?;
+    let sql = "INSERT INTO lake.db.strict SELECT nullif(id, 7) FROM lake.db.sales";
+    let error = service.exec_query(sql).await.unwrap_err();
+    assert!(error.message.contains("can't be null"), "{}", error);
+    assert_eq!(error.cause, CubeErrorCauseType::User);
+    let message = query_error(service, "SELECT sum(1 / (client - 5)) FROM lake.db.sales").await;
+    assert!(message.contains("Divide by zero"), "{}", message);
     Ok(())
 }
