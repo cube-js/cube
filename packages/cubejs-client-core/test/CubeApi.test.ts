@@ -249,8 +249,9 @@ describe('CubeApi with a 200 response whose body cannot be read', () => {
     vi.restoreAllMocks();
   });
 
-  const cubeApi = () => new CubeApi('token', {
+  const cubeApi = (options: { fetchTimeout?: number } = {}) => new CubeApi('token', {
     apiUrl: 'http://localhost:4000/cubejs-api/v1',
+    ...options,
   });
 
   const calls: [string, () => Promise<any>][] = [
@@ -303,7 +304,7 @@ describe('CubeApi with a 200 response whose body cannot be read', () => {
   test.each([
     ['TimeoutError', 'timeout'],
     ['AbortError', 'aborted'],
-  ])('a %s while the body loads reads as "%s"', async (name, message) => {
+  ])('a %s while the body loads reads as "%s" without a signal', async (name, message) => {
     const response = new Response('', { status: 200 });
     vi.spyOn(response, 'text').mockRejectedValue(new DOMException('signal fired', name));
     vi.spyOn(globalThis, 'fetch').mockResolvedValue(response);
@@ -312,6 +313,47 @@ describe('CubeApi with a 200 response whose body cannot be read', () => {
 
     expect(error).toBeInstanceOf(RequestError);
     expect(error.message).toBe(message);
+  });
+
+  // Safari and Firefox throw an AbortError whatever the signal's reason is, Chrome and Node.js throw the reason
+  describe.each([
+    ['an AbortError', () => new DOMException('The operation was aborted.', 'AbortError')],
+    ['the reason', (signal: AbortSignal) => signal.reason],
+  ])('when an aborted body read throws %s', (_name, thrown) => {
+    beforeEach(() => {
+      vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
+        const response = new Response('', { status: 200 });
+        vi.spyOn(response, 'text').mockImplementation(() => new Promise((_resolve, reject) => {
+          const signal = init!.signal!;
+          if (signal.aborted) {
+            reject(thrown(signal));
+          }
+          signal.addEventListener('abort', () => reject(thrown(signal)));
+        }));
+        return response;
+      });
+    });
+
+    const query = { measures: ['Orders.count'] };
+    const abortSoon = (reason?: unknown) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(reason), 20);
+      return controller.signal;
+    };
+
+    test.each<[string, () => Promise<any>, string]>([
+      ['fetchTimeout', () => cubeApi({ fetchTimeout: 20 }).load(query), 'timeout'],
+      ['the timeout of cubeSql', () => cubeApi().cubeSql('SELECT 1', { timeout: 20 }), 'timeout'],
+      ['AbortSignal.timeout()', () => cubeApi().load(query, { signal: AbortSignal.timeout(20) }), 'timeout'],
+      ['abort()', () => cubeApi().load(query, { signal: abortSoon() }), 'aborted'],
+      ['abort() with a reason', () => cubeApi().load(query, { signal: abortSoon(new Error('user left')) }), 'aborted'],
+    ])('%s rejects with the right message', async (_source, call, message) => {
+      const error = await call().catch((e) => e);
+
+      expect(error).toBeInstanceOf(RequestError);
+      expect(error.message).toBe(message);
+      expect(error.status).toBe(200);
+    });
   });
 
   test('an empty body with an error status keeps the status', async () => {

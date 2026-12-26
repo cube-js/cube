@@ -242,18 +242,22 @@ const MUTEX_ERROR = 'Mutex has been changed';
 // error, when it is longer than a string can be (about 512 MB)
 const EMPTY_RESPONSE_MESSAGE = 'The response is empty or too large to read. If the result is large, limit the number of rows or select fewer columns.';
 
-/** The message for a `response.text()` that threw. */
-function readErrorMessage(error: any): string {
+/**
+ * The message for a `response.text()` that threw. `signal` is the one that cancels the request,
+ * if the transport exposes it.
+ */
+function readErrorMessage(error: any, signal?: AbortSignal): string {
   // Node.js throws where Chrome returns an empty string
   if (error?.code === 'ERR_STRING_TOO_LONG') {
     return EMPTY_RESPONSE_MESSAGE;
   }
 
-  if (error?.name === 'TimeoutError') {
+  // Safari and Firefox throw an `AbortError` whatever the signal's reason is. Chrome and Node.js throw the reason.
+  if (error?.name === 'TimeoutError' || signal?.reason?.name === 'TimeoutError') {
     return 'timeout';
   }
 
-  if (error?.name === 'AbortError') {
+  if (error?.name === 'AbortError' || signal?.aborted) {
     return 'aborted';
   }
 
@@ -487,7 +491,7 @@ class CubeApi {
           unreadable = EMPTY_RESPONSE_MESSAGE;
         }
       } catch (e) {
-        unreadable = readErrorMessage(e);
+        unreadable = readErrorMessage(e, requestInstance.signal);
       }
       try {
         body = JSON.parse(text);
