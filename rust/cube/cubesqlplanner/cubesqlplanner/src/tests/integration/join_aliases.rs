@@ -271,6 +271,31 @@ async fn test_calendar_to_date_through_an_alias_keeps_days_without_facts() {
     }
 }
 
+// A mask is keyed by the name a member was queried by, so a masked alias date
+// keeps its series on the alias and no raw calendar date reaches the result.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_masked_calendar_alias_to_date_reads_no_raw_dates() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - orders.count_retail_month_to_date
+        time_dimensions:
+          - dimension: orders.calendar_created.date_val
+            granularity: day
+            dateRange:
+              - "2025-01-18"
+              - "2025-01-22"
+        maskedMembers:
+          - member: orders.calendar_created.date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        assert!(!result.contains("2025-01"), "{result}");
+    }
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calendar_shift_through_an_alias() {
     let ctx = create_context();

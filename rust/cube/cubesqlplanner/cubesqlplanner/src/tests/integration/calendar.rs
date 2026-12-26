@@ -803,3 +803,28 @@ async fn test_view_week_and_month_to_date_share_one_series() {
         insta::assert_snapshot!(result);
     }
 }
+
+// A mask defined on the view member is keyed by the view name, so the series
+// stays on the view and no raw calendar date reaches the result.
+#[tokio::test(flavor = "multi_thread")]
+async fn test_masked_view_to_date_reads_no_raw_dates() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - calendar_orders_view.count_month_to_date
+        time_dimensions:
+          - dimension: calendar_orders_view.custom_calendar_date_val
+            granularity: day
+            dateRange:
+              - "2024-02-29"
+              - "2024-03-09"
+        maskedMembers:
+          - member: calendar_orders_view.custom_calendar_date_val
+    "#};
+
+    ctx.build_sql(query).unwrap();
+
+    if let Some(result) = ctx.try_execute_pg(query, SEED).await {
+        assert!(!result.contains("2024-0"), "{result}");
+    }
+}

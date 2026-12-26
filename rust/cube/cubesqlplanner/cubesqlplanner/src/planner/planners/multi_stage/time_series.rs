@@ -248,22 +248,28 @@ impl<'a> TimeSeriesStagePlanner<'a> {
 
     /// `time_dimension` at `granularity` on the calendar cube itself. Reached
     /// through a view or a join, the calendar would be read joined to the fact
-    /// cube, and the series would lose every date without facts.
+    /// cube, and the series would lose every date without facts. A masked
+    /// member stays as queried: its mask is keyed by the name it was queried by.
     fn calendar_time_dimension(
         &self,
         time_dimension: &Rc<MemberSymbol>,
         granularity: Option<String>,
     ) -> Result<Rc<MemberSymbol>, CubeError> {
         let time_dimension = time_dimension.as_time_dimension()?;
-        let owner = GranularityHelper::granularity_owner(time_dimension.base_symbol());
+        let base_symbol = time_dimension.base_symbol();
 
         let evaluator_compiler_cell = self.query_tools.compiler().clone();
         let mut evaluator_compiler = evaluator_compiler_cell.borrow_mut();
-        let calendar_member = evaluator_compiler.add_dimension_evaluator(format!(
-            "{}.{}",
-            owner.cube_id().target(),
-            owner.name()
-        ))?;
+        let calendar_member = if self.is_masked_up_to_owner(base_symbol) {
+            base_symbol.clone()
+        } else {
+            let owner = GranularityHelper::granularity_owner(base_symbol);
+            evaluator_compiler.add_dimension_evaluator(format!(
+                "{}.{}",
+                owner.cube_id().target(),
+                owner.name()
+            ))?
+        };
         let granularity_obj = GranularityHelper::make_granularity_obj(
             self.query_tools.cube_evaluator().clone(),
             &mut evaluator_compiler,
@@ -278,6 +284,21 @@ impl<'a> TimeSeriesStagePlanner<'a> {
                 .date_range_vec()
                 .map(|range| (range[0].clone(), range[1].clone())),
         )))
+    }
+
+    fn is_masked_up_to_owner(&self, base_symbol: &Rc<MemberSymbol>) -> bool {
+        let mut current = base_symbol.clone();
+        loop {
+            if self.query_tools.is_member_masked(&current.full_name()) {
+                return true;
+            }
+            let next = match current.as_ref() {
+                MemberSymbol::Ref(reference) => reference.referenced_member().clone(),
+                MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol().clone(),
+                _ => return false,
+            };
+            current = next;
+        }
     }
 
     /// A query over the calendar cube pairing every point of the series with
