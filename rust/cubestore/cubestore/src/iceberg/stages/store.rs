@@ -184,7 +184,8 @@ impl StageStore {
     }
 
     /// Notes that results are used. Doesn't look for their files, because that takes longer than
-    /// many queries. One whose file is gone makes the query run again without kept results.
+    /// many queries. If a file is gone, the query runs again without kept results, or fails if it
+    /// has returned rows already. Either way the result is forgotten, so the next query works.
     fn use_stages(&self, found: Vec<IdRow<IcebergStage>>) -> Vec<IcebergStage> {
         let now = Utc::now();
         let used = found
@@ -507,6 +508,8 @@ mod tests {
             kept.upload(task.clone(), path, size, vec![]).await?;
             assert_eq!(kept.find(key()).await?.len(), 1);
             remote_fs.delete_file(remote_path("r")).await?;
+            // Finding it reads only the metastore.
+            assert_eq!(kept.find(key()).await?.len(), 1);
             assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
             assert!(services.meta_store.iceberg_stages().await?.is_empty());
