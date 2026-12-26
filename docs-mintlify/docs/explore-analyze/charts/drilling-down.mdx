@@ -124,8 +124,10 @@ In the dialog's toolbar, you can:
 - **Chart it** on the **Chart** tab, if your role is Explorer or above: pick a
   [chart type](/docs/explore-analyze/charts), and click **Design** to change its settings.
   In an embed, [charting isn't available](#who-can-drill-down).
-- **Read its query** with **SQL**. If your role is Explorer or above, you can also edit the
-  Semantic SQL there, but [not in an embed](#who-can-drill-down).
+- **Read its query** with **SQL**; see
+  [Inspecting queries](/docs/explore-analyze/workbooks/semantic-sql#inspecting-queries). If
+  your role is Explorer or above, you can also edit the Semantic SQL there, but
+  [not in an embed](#who-can-drill-down).
 - **Download it** with the **Download** button: the rows as CSV, or the table or chart you're
   looking at as PNG or PDF. The settings are the same as when you
   [download a report's results](/docs/explore-analyze/workbooks/downloading-results).
@@ -160,7 +162,9 @@ your work there, click **Convert to workbook**.
 ## Who can drill down
 
 Anyone who can see a report can use **Drill down**, then sort the result, change its row limit
-and read its query. **Download** shows to anyone who
+and read its Semantic SQL. The **Generated SQL** tab needs the
+[**Query data sources with SQL**](/admin/users-and-permissions/custom-roles#deployment-permissions)
+permission, which Developers and Admins have. **Download** shows to anyone who
 [can download data](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 
 **Break out by**, charting the result, editing its Semantic SQL and **Explore** are for
@@ -178,7 +182,7 @@ In an [embed](/embedding/iframe/dashboards):
   the embed URL.
 - **SQL** shows what the account's
   [SQL visibility settings](/embedding/iframe/creator-mode#workspace-appearance-and-sql-visibility)
-  allow. Nobody can edit the Semantic SQL there, whatever their role.
+  allow, whatever the viewer's permissions. Nobody can edit the Semantic SQL there.
 - Seeing the rows behind a value and breaking out a value emit the
   [`cube:event:drilldown`](/embedding/iframe/events#cube-event-drilldown) event, so the host
   app can record them. Drilling into a finer period doesn't emit it.

@@ -236,8 +236,8 @@ A download from a [drill-down](/docs/explore-analyze/charts/drilling-down#workin
 of a dashboard widget emits it too. Its `target` is `"widget"`, and its `widgetId` is the
 widget the viewer drilled into.
 
-On a published dashboard, viewers can download only when the iframe URL has
-`allowExport=true` (see [Allow chart and dashboard
+Viewers can download a widget, the dashboard or the result of a drill-down only
+when the iframe URL has `allowExport=true` (see [Allow chart and dashboard
 export](/embedding/iframe/dashboards#allow-csv-export)). The event reports that
 the viewer asked for a file, not that the browser saved it: a [sandboxed
 iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
