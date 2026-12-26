@@ -4405,6 +4405,17 @@ subdirectory there and removes the subdirectories of processes that no longer ru
 | --------------- | -------------------------------------------- |
 | A path          | `iceberg-spill` in the Cube Store data directory |
 
+### `CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`
+
+How many milliseconds a part of an Iceberg query has to run on a worker before Cube Store
+[keeps its result][ref-cubestore-iceberg-stages]. Lower the value if short queries repeat
+often. Each kept result is a file in the remote storage. Set the variable on the router and
+every worker.
+
+| Possible values        | Default |
+| ---------------------- | ------- |
+| A non-negative integer | `1000`  |
+
 ### `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`
 
 The total size of the [results that Cube Store keeps][ref-cubestore-iceberg-stages] for

@@ -2363,7 +2363,10 @@ impl Config {
                         "CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS",
                         24 * 60 * 60,
                     )),
-                    stage_cache_min_time: Duration::from_secs(1),
+                    stage_cache_min_time: Duration::from_millis(env_parse(
+                        "CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS",
+                        1000,
+                    )),
                 },
                 enable_topk: env_bool("CUBESTORE_ENABLE_TOPK", true),
                 load_aware_import_placement_enabled: env_flag(
