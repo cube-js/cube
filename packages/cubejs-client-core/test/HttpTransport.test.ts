@@ -1,5 +1,5 @@
-import { vi, MockedFunction } from 'vitest';
-import HttpTransport from '../src/HttpTransport.js';
+import { vi, MockedFunction, expectTypeOf } from 'vitest';
+import HttpTransport, { TransportOptions } from '../src/HttpTransport.js';
 
 const mockedFetch = vi.fn() as MockedFunction<typeof fetch>;
 
@@ -104,6 +104,35 @@ describe('HttpTransport', () => {
     await req.subscribe(() => { console.log('subscribe cb'); });
     expect(mockedFetch).toHaveBeenCalledTimes(1);
     expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${apiUrl}/meta?onlyViews=true`);
+  });
+
+  test('it sends meta as GET when the transport method is POST', async () => {
+    const transport = new HttpTransport({
+      authorization: 'token',
+      apiUrl,
+      method: 'POST',
+    });
+    await transport.request('meta', { signal: undefined, baseRequestId: undefined, onlyViews: true }).subscribe(() => undefined);
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${apiUrl}/meta?onlyViews=true`);
+    expect(mockedFetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: null });
+    expect(mockedFetch.mock.calls[0]?.[1]?.headers).not.toHaveProperty('Content-Type');
+  });
+
+  test('it sends meta as GET even when the URL is 2000 characters or longer', async () => {
+    const longApiUrl = `http://localhost:3000/${'a'.repeat(2000)}/cubejs-api/v1`;
+    const transport = new HttpTransport({
+      authorization: 'token',
+      apiUrl: longApiUrl,
+    });
+    await transport.request('meta', {}).subscribe(() => undefined);
+    expect(mockedFetch).toHaveBeenCalledTimes(1);
+    expect(mockedFetch.mock.calls[0]?.[0]).toBe(`${longApiUrl}/meta`);
+    expect(mockedFetch.mock.calls[0]?.[1]).toMatchObject({ method: 'GET', body: null });
+  });
+
+  test('it accepts only GET and POST as the method', () => {
+    expectTypeOf<'GET' | 'POST' | undefined>().toEqualTypeOf<TransportOptions['method']>();
   });
 
   test('it serializes the query object and sends it in the body', async () => {
