@@ -287,9 +287,9 @@ result only for the same data files and delete files. Queries that the router ru
 reuse results.
 
 Workers run a query in stages: for example, one that reads and aggregates files, and one
-that joins the results. If a worker's part of a stage took at least a second, the default of
-[`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time], Cube Store copies
-its result to its remote storage, with [some exceptions][ref-stage-cache-size].
+that joins the results. If a worker's part of a stage took at least
+[`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time], one second by
+default, Cube Store copies its result to its remote storage, with [some exceptions][ref-stage-cache-size].
 
 A later query reads that result, on any worker, if its files are divided between workers
 in the same way. Cube Store can divide them differently after you add or remove a worker,
@@ -300,7 +300,7 @@ A stage that uses `now()` runs again in every query, and so does each stage that
 from it, because the value of `now()` is different every time. To reuse their results,
 filter by a fixed timestamp instead.
 
-Cube Store does this on its own. To limit how much it keeps, set these variables to the
+Cube Store does this on its own. To control what it keeps, set these variables to the
 same values on the router and every worker:
 
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] sets the size of all kept
@@ -308,9 +308,8 @@ same values on the router and every worker:
   rows of Iceberg tables must not be copied to the storage of Cube Store.
 - [`CUBESTORE_ICEBERG_STAGE_CACHE_TTL_SECS`][ref-stage-cache-ttl] sets how long an unused
   result stays, one day by default.
-- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how long a
-  worker's part of a stage has to run before Cube Store keeps its result, one second by
-  default. Lower it if short queries repeat often.
+- [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`][ref-stage-cache-min-time] sets how short
+  the parts can be whose results are kept. Lower it if short queries repeat often.
 
 To see whether a query used kept results, run it with `EXPLAIN ANALYZE`. The steps called
 `MaterializeExec` show how many of their tasks reused a result, as `reused_tasks`.
