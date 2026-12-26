@@ -194,6 +194,32 @@ fn passing_results(results: &Value) -> (usize, usize) {
     (passed, items.len())
 }
 
+/// Passed and total questions of a run. A failed run that graded any question counts against
+/// all its questions (`questionCount`), so a run that stopped partway can't read as passing.
+fn run_tally(run: &Value, results: &Value) -> (usize, usize) {
+    let (passed, graded) = passing_results(results);
+    let failed = util::status_of(run, "status").eq_ignore_ascii_case(FAILED);
+    let question_count = run
+        .get("questionCount")
+        .and_then(Value::as_u64)
+        .and_then(|count| usize::try_from(count).ok());
+    match question_count {
+        Some(count) if failed && graded > 0 => (passed, graded.max(count)),
+        _ => (passed, graded),
+    }
+}
+
+/// Why a failed run failed, as the API words it; `None` when it recorded no reason.
+fn failure_message(run: &Value) -> Option<String> {
+    if !util::status_of(run, "status").eq_ignore_ascii_case(FAILED) {
+        return None;
+    }
+    run.get("failureMessage")
+        .and_then(Value::as_str)
+        .map(util::one_cell)
+        .filter(|message| !message.is_empty())
+}
+
 fn print_results(json_output: bool, results: &Value) {
     if json_output {
         output::print_json(results);
@@ -277,10 +303,15 @@ async fn fetch_complete_results(
 
 fn ensure_passed(evaluation: i64, run: &Value, results: &Value) -> Result<()> {
     let status = util::status_of(run, "status").to_ascii_lowercase();
-    let (passed, total) = passing_results(results);
+    let (passed, total) = run_tally(run, results);
 
     if status == FAILED {
-        bail!("eval run {evaluation} failed ({passed}/{total} questions passed)");
+        match failure_message(run) {
+            Some(reason) => {
+                bail!("eval run {evaluation} failed: {reason} ({passed}/{total} questions passed)")
+            }
+            None => bail!("eval run {evaluation} failed ({passed}/{total} questions passed)"),
+        }
     }
     if total == 0 {
         bail!("eval run {evaluation} completed without any question results");
@@ -298,7 +329,7 @@ fn print_completed(json_output: bool, evaluation: i64, run: &Value, results: &Va
         return;
     }
 
-    let (passed, total) = passing_results(results);
+    let (passed, total) = run_tally(run, results);
     println!("Eval run {evaluation}: {passed}/{total} passed");
     print_results(false, results);
 }
@@ -321,6 +352,11 @@ async fn finish_wait(
                 "could not verify eval run {evaluation}; inspect available results with \
                  `cube evals results {deployment} {evaluation}`"
             )
+        })
+        // A failed run's reason matters more than why its results didn't load.
+        .map_err(|err| match failure_message(&run) {
+            Some(reason) => err.context(format!("eval run {evaluation} failed: {reason}")),
+            None => err,
         })?;
     print_completed(json_output, evaluation, &run, &results);
     ensure_passed(evaluation, &run, &results)
@@ -434,6 +470,9 @@ pub async fn command(args: Args, ctx: &Ctx) -> Result<()> {
                         util::one_cell(&output::field(&run, "agentName")),
                     ]],
                 );
+                if let Some(reason) = failure_message(&run) {
+                    println!("Failed: {reason}");
+                }
             }
             Ok(())
         }
@@ -588,6 +627,58 @@ mod tests {
             .to_string();
         assert!(error.contains("eval run 42 failed"), "got: {error}");
         assert!(error.contains("1/1"), "got: {error}");
+    }
+
+    #[test]
+    fn a_failed_run_names_its_reason_and_counts_all_its_questions() {
+        let failed = json!({
+            "id": 42,
+            "status": "failed",
+            "failureReason": "ai_token_limit",
+            "failureMessage": "The run reached an AI token limit or spend budget before it graded every question.",
+            "questionCount": 10
+        });
+        let results = json!({ "items": [{ "verdict": "pass" }, { "verdict": "pass" }] });
+        assert_eq!(run_tally(&failed, &results), (2, 10));
+        let error = ensure_passed(42, &failed, &results)
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            error,
+            "eval run 42 failed: The run reached an AI token limit or spend budget before it \
+             graded every question. (2/10 questions passed)"
+        );
+
+        // Past the cap nothing was graded, so the count is 0/0 rather than 0 of 612.
+        let capped = json!({
+            "status": "failed",
+            "failureMessage": "The run has 612 questions, more than the 500 a run can ask.",
+            "questionCount": 612
+        });
+        let error = ensure_passed(42, &capped, &json!({ "items": [] }))
+            .unwrap_err()
+            .to_string();
+        assert!(
+            error.contains("612 questions, more than the 500"),
+            "got: {error}"
+        );
+        assert!(error.contains("(0/0 questions passed)"), "got: {error}");
+    }
+
+    #[test]
+    fn runs_without_a_reason_keep_their_graded_count() {
+        // A completed run counts what was graded, whatever its question count.
+        let completed = json!({ "status": "completed", "questionCount": 40 });
+        let results = json!({ "items": [{ "verdict": "pass" }] });
+        assert_eq!(run_tally(&completed, &results), (1, 1));
+        assert_eq!(failure_message(&completed), None);
+
+        // A run from a server that stores no reason or count.
+        let older = json!({ "status": "failed" });
+        assert_eq!(run_tally(&older, &results), (1, 1));
+        assert_eq!(failure_message(&older), None);
+        let error = ensure_passed(42, &older, &results).unwrap_err().to_string();
+        assert_eq!(error, "eval run 42 failed (1/1 questions passed)");
     }
 
     #[test]
