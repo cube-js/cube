@@ -180,7 +180,10 @@ cube(`customers`, {
 Cube builds pre-aggregations from Cube Store tables with the
 [simple][ref-build-strategies] strategy: it loads the whole result of the query into memory,
 and uploads it to Cube Store as a new table. Batching and export buckets aren't supported, so
-a large pre-aggregation needs a lot of memory on the Cube instance.
+a large pre-aggregation needs a lot of memory on the Cube instance. The result of each build
+query must also fit in one message from Cube Store, 100 MiB by default (see
+[Message size limits][ref-message-size]). To make these results smaller, split the
+pre-aggregation into partitions with [`partition_granularity`][ref-partition-granularity].
 
 ## Limitations
 
@@ -205,4 +208,6 @@ a large pre-aggregation needs a lot of memory on the Cube instance.
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
+[ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-external]: /reference/data-modeling/pre-aggregations#external

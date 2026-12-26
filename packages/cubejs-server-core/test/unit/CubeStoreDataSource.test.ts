@@ -108,6 +108,13 @@ describe('Cube Store data source connection', () => {
     expect(await core.dataSourceDriver('default')).toBe(await core.externalDriver());
   });
 
+  test('is its own when env variables set a host without a type', async () => {
+    delete process.env.CUBEJS_DB_TYPE;
+    process.env.CUBEJS_DB_HOST = 'lake';
+
+    expect((await (await createCore()).dataSourceDriver('default')).baseUrl).toEqual('ws://lake:3030');
+  });
+
   test('is its own when pre-aggregations are not in Cube Store', async () => {
     const core = await createCore({ externalDbType: 'postgres' });
 
