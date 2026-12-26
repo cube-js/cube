@@ -912,9 +912,10 @@ cube(`orders`, {
 A partition stores only the rows with a time dimension value in its period, so
 rows where the value is `NULL` aren't stored.
 
-Partition an `original_sql` pre-aggregation by a time dimension that reads only
-its own cube. If you need one that takes a join, such as a dimension that reads
-another cube, filter the `sql` of the pre-aggregation's own cube by that
+Partition an `original_sql` pre-aggregation by a time dimension of the cube that
+defines it, and one that reads only that cube. If you need a time dimension that
+takes a join, such as a dimension of another cube or one that references another
+cube, filter the `sql` of the cube that defines the pre-aggregation by that
 dimension with [`FILTER_PARAMS`][ref-filter-params]. Join the other table in
 that `sql`, and pass `filter()` the same value that the dimension has: the
 joined table's column, or the whole expression if the dimension computes one.
