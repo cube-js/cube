@@ -475,6 +475,8 @@ queries][ref-inspecting-queries] on the Semantic SQL page.
 The **Generated SQL** tab shows which part of a query runs in a data source,
 in Cube Store or in Cube. See [Where each part runs][ref-where-each-part-runs].
 
+Manually refreshing a result served from a pre-aggregation (a chart's **Refresh**, a dashboard's **Refresh all**, or a workbook's **Run all**) reports what actually happened, since a pre-aggregation rebuild can take longer than the request itself waits for: **Refreshed successfully** once the rebuild is confirmed complete, **Refresh requested** when Cube can't yet confirm whether a rebuild finished, or a message noting the rebuild is still running if it takes more than a few minutes.
+
 ## Editing Semantic SQL by hand
 
 To change a query directly, or to write what the controls can't, such as a
