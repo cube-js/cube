@@ -782,6 +782,10 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         .exec_query("DROP TABLE IF EXISTS lake.\"a.b\".t")
         .await?;
     service.exec_query("DROP SCHEMA lake.\"a.b\"").await?;
+    service
+        .exec_query("DROP SCHEMA IF EXISTS lake.\"a.b\"")
+        .await?;
+    query_error(service, "DROP SCHEMA lake.\"a.b\"").await;
     query_error(service, "CREATE TABLE lake.\"a.b\".t (id int)").await;
     for sql in ["CREATE SCHEMA lake.a.b", "DROP SCHEMA lake.a.b"] {
         let message = query_error(service, sql).await;

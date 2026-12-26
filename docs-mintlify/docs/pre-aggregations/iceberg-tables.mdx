@@ -169,11 +169,11 @@ Other queries can find the new table before its rows are there. If the statement
 fails, Cube Store drops the table again, except in the case described in
 [Limitations](#limitations).
 
-Other queries see all rows of an insert at once, or none if it fails. Inserts and
+Other queries see either all rows of an insert or none of them. Inserts and
 `CREATE TABLE ... AS` stop after
-[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. When
-an insert runs out of time, check the table before you repeat it, because the rows
-may have been added.
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. An insert
+that ran out of time or got no answer from the catalog can still have added its rows,
+so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to ask the catalog to delete them too.
