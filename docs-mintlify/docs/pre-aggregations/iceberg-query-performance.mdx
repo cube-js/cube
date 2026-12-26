@@ -12,8 +12,8 @@ to activate them for your account.
 </Warning>
 
 Use this page to make queries over Iceberg tables faster: let workers share them, reuse
-their results and speed up their joins. You can also set how much memory and disk
-queries and inserts can use, and how long queries can run.
+their results and speed up their joins. You can also set how much memory, disk and time
+queries and inserts can use.
 
 To connect a catalog, or to query, create and fill tables, start with
 [Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
@@ -161,8 +161,13 @@ In a cluster, set these variables on the router and every worker:
 
 Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries need
 more than 120 seconds, the default. Cube Store stops a query that runs longer. The
-same limit applies to queries over pre-aggregations. Inserts have
-[their own limit](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows).
+same limit applies to queries over pre-aggregations.
+
+Raise [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout] on the router if an insert or a
+`CREATE TABLE ... AS` needs more than 10 minutes, the default. The same limit applies to
+jobs such as imports and compactions. Before you repeat an insert that timed out,
+[check the table](/docs/pre-aggregations/iceberg-tables#create-tables-and-insert-rows),
+because its rows can be there already.
 
 ## Troubleshooting
 
@@ -203,6 +208,7 @@ sure that each worker can connect to every other worker at its address in
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-stage-cache-min-time]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_min_time_ms
 [ref-stage-cache-size]: /reference/configuration/environment-variables#cubestore_iceberg_stage_cache_size
