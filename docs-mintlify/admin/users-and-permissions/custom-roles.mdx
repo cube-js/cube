@@ -22,8 +22,8 @@ A custom role has three parts:
 
 1. **Base role:** Viewer, Explorer or Developer. It sets the role's license tier,
    the kind of work the role licenses its holders for.
-2. **Global permissions:** account-wide capabilities, such as signing in to the
-   console, billing, customization and integrations.
+2. **Global permissions:** account-wide capabilities, such as signing in to
+   Cube, billing, customization and integrations.
 3. **Deployment permissions:** one or more policies, each granting actions on
    all deployments or on the ones you pick.
 
@@ -79,12 +79,12 @@ left, and grant permissions on the cards on the right. Then click **Create**.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/d5e70b09-51f2-4b3b-98b9-1937be22e973/-/format/auto/-/quality/smart/create-role-v2-light.png"
+    src="https://lgo0ecceic.ucarecd.net/a1d7bb01-471e-4364-8f2c-c40ac2bd2e9c/-/format/auto/-/quality/smart/create-role-light.png"
     alt="Create role page with the Role card and the Create button on the left, and the Global permissions card on the right"
   />
   <img
     className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/312aee29-f90e-477f-8baf-62436e4ded40/-/format/auto/-/quality/smart/create-role-v2-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/d5b782f4-b882-408d-a460-9e932d2ae8ea/-/format/auto/-/quality/smart/create-role-dark.png"
     alt="Create role page with the Role card and the Create button on the left, and the Global permissions card on the right"
   />
 </Frame>
@@ -182,19 +182,19 @@ role grants:
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/admin/custom-roles/global-permissions-email-light.png"
-    alt="Global permissions card of the role builder with Send email to yourself checked in the AI group"
+    src="https://lgo0ecceic.ucarecd.net/f7236ebe-5dec-4daa-8eaa-4f3eddf54fef/-/format/auto/-/quality/smart/global-permissions-light.png"
+    alt="Global permissions card of the role builder with Use AI chat in the UI and Send email to yourself checked in the AI group"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/admin/custom-roles/global-permissions-email-dark.png"
-    alt="Global permissions card of the role builder with Send email to yourself checked in the AI group"
+    src="https://lgo0ecceic.ucarecd.net/334aa997-ed8b-492e-a09b-f851b7d60c7f/-/format/auto/-/quality/smart/global-permissions-dark.png"
+    alt="Global permissions card of the role builder with Use AI chat in the UI and Send email to yourself checked in the AI group"
   />
 </Frame>
 
 | Group                                | Permission                          | What it grants                                            |
 | ------------------------------------ | ----------------------------------- | --------------------------------------------------------- |
-| Console access                       | Sign in to the console              | Sign in to Cube in a browser. See [Console access](#console-access). |
+| Cube Platform access                 | Sign in to Cube Platform            | Sign in to Cube in a browser. See [Cube Platform access](#console-access). |
 | Audit & billing                      | Manage audit log                    | Access and configure the audit log.                       |
 | Audit & billing                      | View billing                        | View invoices and usage.                                  |
 | Audit & billing                      | View Usage Analytics                | Open [Usage Analytics](/admin/monitoring/usage-analytics), build and publish dashboards there, and export its data. Billing data also needs **View billing**. |
@@ -204,8 +204,39 @@ role grants:
 | Integrations and network             | Issue OAuth tokens                  | Issue OAuth tokens for integrations.                      |
 | Integrations and network             | Manage MCP server and connectors    | Open the [MCP server][ref-mcp-server] page and edit its OAuth redirect URIs, and manage [MCP Connectors][ref-mcp-connectors]. Only admins can choose which deployments MCP clients can reach and which tools are disabled. |
 | Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account, and change, suspend and delete any of them, including their environment variables. |
+| AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Checked on a new role. Using the chat also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
+
+#### AI without the chat in Cube
+
+If your team asks its data questions in an MCP client or in your own app, you can
+hide the AI chat in Cube and keep AI available through the [MCP
+server][ref-mcp-server] and the [Chat API][ref-chat-api].
+
+{/* TODO: video — giving a role AI through MCP and the Chat API without the AI chat in Cube (GTM-421) */}
+
+1. Under **Global permissions**, uncheck **Use AI chat in the UI**. Keep **Sign
+   in to Cube Platform** checked, so that users can approve an MCP client.
+2. In the [deployment policy](#deployment-permissions), check **Access
+   deployment** and **Access AI agents**.
+3. After you assign the role, [remove the user's built-in
+   role][ref-replace-built-in-role]. The built-in roles show the chat, and a user
+   sees it if any of their roles does. Admins always see it.
+
+The chat is then hidden everywhere in Cube, such as on the home page, in the
+sidebar and in Explore, workbooks, dashboards and the IDE. A link to an existing
+chat opens it read-only.
+
+Nothing changes in [embedded dashboards and chats][ref-embedding] or in the Excel
+and Google Sheets add-ins. The agent also keeps [answering in
+Slack][ref-slack-agent], where **View in Cube** opens the chat read-only.
+
+This permission only hides the chat and isn't a security control. To stop the
+role's users from reaching the agent at all, uncheck **Access AI agents**, **Full
+access** and **Manage deployments (account-wide)**: any one of them gives access
+to the agent. Check the users' other roles too, because the built-in roles also
+grant it.
 
 #### Email permissions
 
@@ -229,9 +260,9 @@ team][ref-support].
   `skipped` field of the API response, tells you who was skipped. If you aren't
   among the recipients, nothing is sent.
 
-#### Console access
+#### Cube Platform access {#console-access}
 
-**Sign in to the console** is checked on a new role. Uncheck it for users who
+**Sign in to Cube Platform** is checked on a new role. Uncheck it for users who
 should reach Cube only programmatically, such as service accounts.
 
 It controls signing in to Cube in a browser: with a password, through SSO or a
@@ -289,7 +320,7 @@ adds later, or check the actions you need:
 | Data model  | Edit data model                     | Edit the data model on any branch, including the main branch: commit and merge to main, force-sync main, and start dev mode against main.                                  |
 | Data model  | Edit data model on dev branches     | Edit the data model only on branches other than main. Every write to the main branch, merging included, is refused.                                                       |
 | Data model  | Query data sources with SQL         | Query data sources directly with SQL, and see the SQL Cube generates for a query and the source tables behind it. See [Querying data sources with SQL](#querying-data-sources-with-sql). |
-| AI          | Access AI agents                    | Use the agent in Analytics Chat, workbooks, the IDE and dashboards. Also needed for an [automation run][ref-automation-runs] that uses the agent with your data access, and to ask about a run.                                                                                                       |
+| AI          | Access AI agents                    | Use the agent through the [MCP server][ref-mcp-server] and the [Chat API][ref-chat-api], and in Analytics Chat, workbooks, the IDE and dashboards. Chatting with it in Cube also needs [**Use AI chat in the UI**](#ai-without-the-chat-in-cube). Also needed for an [automation run][ref-automation-runs] that uses the agent with your data access, and to ask about a run. |
 | AI          | Create scheduled tasks              | Has no effect: scheduled tasks can't be created. Grant **Create automations** for recurring work. |
 | AI          | View all scheduled tasks            | See every scheduled task and [report delivery][ref-report-deliveries] in the deployment, whoever created it, with its run history. |
 | AI          | Manage all scheduled tasks          | Run, check, pause and delete existing scheduled tasks across the deployment. Also run, pause and delete [report deliveries][ref-report-deliveries-manage]. Each runs with its owner's access. |
@@ -351,7 +382,8 @@ uses:
 - **Starting a run or asking about one:** the user must own the automation or
   have **Manage all automations**, and needs the Explorer or Developer [Base
   role](#base-role). They also need **Access AI agents** to ask about a run, or
-  to start one if the automation runs an agent.
+  to start one if the automation runs an agent. Asking about a run in Cube also
+  needs **Use AI chat in the UI**.
 - **Whose access a run uses:** a run started by a schedule, an event in Cube or
   a webhook uses the owner's data access. A run started with **Run now** or the
   Platform API uses the access of the person who started it.
@@ -385,6 +417,10 @@ uses:
 [ref-mcp-server-pre-aggregations]: /docs/integrations/mcp-server/tools#pre-aggregations
 [ref-mcp-server]: /docs/integrations/mcp-server
 [ref-evals]: /admin/ai/evals
+[ref-chat-api]: /reference/embed-apis/chat-api
+[ref-embedding]: /embedding
+[ref-slack-agent]: /docs/integrations/slack#slack-agent
+[ref-replace-built-in-role]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed
 [ref-private-embedding]: /embedding/iframe/auth/private
@@ -533,7 +569,8 @@ the role.
 
 | Permission | A role saved before it existed |
 | --- | --- |
-| Sign in to the console | Holds it. |
+| Sign in to Cube Platform | Holds it. |
+| Use AI chat in the UI | Holds it. |
 | Send email to yourself | Holds it. |
 | Create automations, View all automations, Manage all automations | Holds none of them, so its holders can't create automations. |
 | View Usage Analytics | Doesn't hold it, unless the role grants every global action. |
