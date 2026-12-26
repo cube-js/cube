@@ -264,6 +264,7 @@ describe('Cube Store data source', () => {
     expect(await run(`
       SELECT
         created_at::date AS day,
+        created_at::date::text AS day_text,
         DATEDIFF(month, created_at, TIMESTAMP '2025-02-01') AS months,
         DATEDIFF(day, created_at, TIMESTAMP '2024-12-31') AS days,
         DATEDIFF(qtr, created_at, TIMESTAMP '2025-02-01') AS quarters,
@@ -275,7 +276,7 @@ describe('Cube Store data source', () => {
         GREATEST(amount_value, 50) AS at_least
       FROM orders WHERE LOWER(status) = 'cancelled'
     `)).toEqual([[
-      expect.stringContaining('2024-07-01'), '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
+      expect.stringContaining('2024-07-01'), '2024-07-01', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
     ]]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);

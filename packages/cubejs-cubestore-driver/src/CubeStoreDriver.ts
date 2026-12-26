@@ -139,12 +139,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
   /**
    * Whether the env variables of a data source point it to a Cube Store of its own, other than
-   * the one that keeps pre-aggregations. `driverFactory` can return this driver while the variables
-   * describe a database of another type, or with no type set in them at all.
+   * the one that keeps pre-aggregations. The type is checked, as `driverFactory` can return this
+   * driver while the variables describe another database.
    */
   public static hasDataSourceConnection(dataSource: string, preAggregations?: boolean): boolean {
     const key = { dataSource, preAggregations };
-    return [undefined, 'cubestore'].includes(getEnv('dbType', key)) &&
+    return getEnv('dbType', key) === 'cubestore' &&
       !!(getEnv('dbUrl', key) || getEnv('dbHost', key) || getEnv('dbPort', key));
   }
 

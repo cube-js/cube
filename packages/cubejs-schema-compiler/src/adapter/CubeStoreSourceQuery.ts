@@ -62,10 +62,15 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
    */
   public override sqlTemplates() {
     const templates = super.sqlTemplates();
-    // Midnight timestamps, as Cube Store can't return values of type DATE
-    templates.expressions.cast = '{% if data_type == \'DATE\' %}DATE_TRUNC(\'day\', {{ expr }})' +
+    // Midnight timestamps, as Cube Store can't return values of type DATE. Cast to text, they are
+    // dates again, without the time
+    const midnight = 'DATE_TRUNC(\'day\', ';
+    const date = `${midnight}CAST(`;
+    templates.expressions.cast = `{% if data_type == 'DATE' %}${date}{{ expr }} AS DATE))` +
+      `{% elif data_type == 'VARCHAR' and expr is startingwith("${date}") and expr is endingwith(" AS DATE))") %}` +
+      `CAST({{ expr[${midnight.length}:-1] }} AS VARCHAR)` +
       '{% else %}CAST({{ expr }} AS {{ data_type }}){% endif %}';
-    templates.functions.CURRENTDATE = 'DATE_TRUNC(\'day\', NOW())';
+    templates.functions.CURRENTDATE = `${date}NOW() AS DATE))`;
     templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
     templates.functions.LEAST = 'LEAST({{ args_concat }})';

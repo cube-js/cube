@@ -52,6 +52,10 @@ CUBEJS_DB_PORT=3030
 
 You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-router:3030`.
 
+Cube uses these variables only together with `CUBEJS_DB_TYPE=cubestore`. If
+[`driver_factory`][ref-driver-factory] sets the type instead, return the `host` and `port`
+from it too.
+
 ## Environment variables
 
 | Environment variable | Description | Possible values | Required |
@@ -195,7 +199,7 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 - A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
   `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
 - In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
-  instead of dates.
+  instead of dates. To get a date as text, use `created_at::date::text`.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 
@@ -210,4 +214,5 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
+[ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-external]: /reference/data-modeling/pre-aggregations#external
