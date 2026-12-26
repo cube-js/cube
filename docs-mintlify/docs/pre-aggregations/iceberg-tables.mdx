@@ -470,9 +470,13 @@ behind, and a later insert can write another file with the same number.
   on how much data the query reads, on the number of workers and on
   [`CUBESTORE_ICEBERG_TARGET_PARTITIONS`][ref-target-partitions]. A result for a range of
   one size can't be reused for another size.
-- If a worker's part of a query has more than 4,096 files and ranges of a table, or if
-  their results take more than 64 MiB together, Cube Store keeps only one result for all
-  of them. After you add or delete rows, the worker can read all of them again.
+- A repeated query reads a data file again if a new delete file applies to it, even if the
+  data file lost no rows. For example, an equality delete file applies to all older data
+  files of its partition, or of the whole table if the delete file isn't partitioned.
+- Cube Store keeps only one result for all files of a worker's part of a query if the part
+  has more than 4,096 files and ranges of a table, if the result of one file or range
+  takes more than 1 MiB, or if the results take more than 64 MiB together. After you add
+  or delete rows, the worker can read all of these files again.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.

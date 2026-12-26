@@ -24,6 +24,7 @@ use datafusion_proto::physical_plan::{
 use datafusion_proto::protobuf::{PhysicalExprNode, PhysicalPlanNode};
 use iceberg::scan::FileScanTask;
 use sha2::{Digest, Sha256};
+use std::cell::OnceCell;
 use std::sync::Arc;
 
 /// The steps of a stage without the files and the other stages that they read.
@@ -36,6 +37,8 @@ pub struct Steps {
 struct Scan {
     source: Vec<u8>,
     tasks: Vec<IcebergSplits>,
+    /// Keys of these splits, computed on first use.
+    keys: OnceCell<Vec<Vec<String>>>,
 }
 
 impl Steps {
@@ -101,12 +104,8 @@ impl Steps {
         let [scan] = self.scans.as_slice() else {
             return Ok(None);
         };
-        let tasks = scan.tasks.iter().map(|splits| {
-            let splits = splits.groups().iter().flatten();
-            splits.map(split_key).collect::<Result<Vec<_>>>()
-        });
         let steps = hash(&[b"parts", self.bytes.as_slice(), &scan.source]);
-        Ok(Some((steps, tasks.collect::<Result<Vec<_>>>()?)))
+        Ok(Some((steps, scan.keys()?.clone())))
     }
 
     /// Identifies what a task returns. `inputs` are the stages it reads.
@@ -118,13 +117,12 @@ impl Steps {
         }
         parts.extend(inputs.iter().map(|input| input.clone().into_bytes()));
         for scan in &self.scans {
-            let Some(splits) = scan.tasks.get(task) else {
+            let Some(keys) = scan.keys()?.get(task) else {
                 return Ok(None);
             };
             parts.push(scan.source.clone());
             // Which partition reads a split makes no difference.
-            let keys = splits.groups().iter().flatten().map(split_key);
-            let mut keys = keys.collect::<Result<Vec<_>>>()?;
+            let mut keys = keys.clone();
             keys.sort();
             parts.push(keys.concat().into_bytes());
         }
@@ -199,7 +197,21 @@ impl Scan {
         Ok(Some(Self {
             source: settings,
             tasks: scans.into_iter().map(|(_, s)| s.clone()).collect(),
+            keys: OnceCell::new(),
         }))
+    }
+
+    /// Keys of the splits of each task.
+    fn keys(&self) -> Result<&Vec<Vec<String>>> {
+        if let Some(keys) = self.keys.get() {
+            return Ok(keys);
+        }
+        let keys = self.tasks.iter().map(|splits| {
+            let splits = splits.groups().iter().flatten();
+            splits.map(split_key).collect::<Result<Vec<_>>>()
+        });
+        let keys = keys.collect::<Result<Vec<_>>>()?;
+        Ok(self.keys.get_or_init(|| keys))
     }
 }
 
