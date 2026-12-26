@@ -130,7 +130,7 @@ dashboard. They work only on `/embed/*` URLs.
 
 | Parameter | Effect | Surface |
 | --- | --- | --- |
-| `allowExport=true` | Allows downloads: each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, **Download** in the drill-down dialog and the Creator Mode report builder, and in AI chat answers, the CSV download and the tables that **Copy** includes. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. | All |
+| `allowExport=true` | [Allows downloads](/embedding/iframe/dashboards#allow-csv-export): each chart widget's **Download** button and **Download settings** dialog (CSV, PNG, PDF), the whole-dashboard **Download** button and its dialog, **Download** in the drill-down dialog and the Creator Mode report builder, and in AI chat answers, the CSV download and the tables that **Copy** includes. In the Creator Mode dashboard builder, the dashboard **Download** button downloads the draft. In a private embed, the viewer also needs the **Download data** permission: see [What hiding does and doesn't do](#what-hiding-does-and-does-not-do). | All |
 | `showDashboardExportMenu=false` | Hides the whole-dashboard **Download** button: in the Creator Mode dashboard header and dashboard builder, and in the row above a published-dashboard embed. Chart widgets keep their own **Download** buttons. It only hides: without `allowExport=true` there is nothing to download. | Dashboards, Creator Mode |
 | `showDashboardHeader=false` | Hides the whole dashboard header. | Creator Mode |
 | `showDashboardBackButton=false` | Hides the back button of the dashboard header. | Creator Mode |
@@ -143,12 +143,10 @@ dashboard. They work only on `/embed/*` URLs.
 | `theme=dark` | Sets the color scheme: `light`, `dark`, or `auto`, which follows the viewer's operating system or browser setting. See [Customization](/embedding/iframe/customization#color-scheme). | All |
 
 The dashboard header switches let you remove controls your own page already has,
-such as a second back button that goes somewhere else. They apply to a dashboard
-opened in Creator Mode. A published dashboard embedded on its own has no header,
-so only `showDashboardExportMenu` applies there. When you hide every control in
-the header, the header goes away too. The workbook header has only a back button
-switch, because the rest of it is for editing: the name, tabs, **Publish**, and
-**Share**.
+such as a second back button that goes somewhere else. When you hide every
+control in the header, the header goes away too. The workbook header has only a
+back button switch, because the rest of it is for editing: the name, tabs,
+**Publish**, and **Share**.
 
 To set a dashboard's filters, granularities, and tabs from the URL, see
 [Dashboards](/embedding/iframe/dashboards#pre-set-dashboard-filters-via-url). To
@@ -191,10 +189,8 @@ Most switches only remove an entry point from the UI. The exceptions and limits:
 - **Permissions still apply.** No switch grants more than the user's role
   allows, except `allowExport` in signed embedding, where the **Download data**
   permission doesn't apply. In private embedding, downloads need both.
-- **[`allowExport`](/embedding/iframe/dashboards#allow-csv-export) covers every
-  download:** charts, dashboards, drill-downs, reports, and AI chat answers. To
-  stop downloads for everyone in your account, turn off **Allow data downloads**
-  in [**Admin →
+- **Allow data downloads wins over `allowExport`.** To stop downloads for
+  everyone in your account, AI chat answers included, turn it off in [**Admin →
   Settings**](/admin/users-and-permissions/roles-and-permissions#restricting-data-downloads).
 - **Two session settings are enforced on the server.** With `allowAi: false`,
   the session can't get AI credentials, so it can't spend AI tokens. With
@@ -227,9 +223,9 @@ than the data model's member names:
 settings: { showWorkbookShare: false, showMemberNames: false }
 ```
 
-**Chart and dashboard downloads in one placement only.** Add `allowExport=true`
-to that iframe and omit it from the others. This sets what each placement
-offers, not what a viewer may do, because a viewer can edit the URL:
+**Downloads in one placement only.** Add `allowExport=true` to that iframe and
+omit it from the others. This sets what each placement offers, not what a viewer
+may do, because a viewer can edit the URL:
 
 ```text
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&allowExport=true
