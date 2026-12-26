@@ -189,6 +189,12 @@ impl Lake {
             &arrow_schema(&schema),
             vec![Arc::new(paths), Arc::new(Int64Array::from(positions))],
         );
+        let metadata = table.metadata();
+        let spec = metadata.default_partition_spec().as_ref().clone();
+        let partition = (!spec.is_unpartitioned()).then(|| {
+            let schema = metadata.current_schema().clone();
+            PartitionKey::new(spec, schema, file.partition().clone())
+        });
         let mut writer = PositionDeleteFileWriterBuilder::new(file_writer(
             &table,
             schema,
@@ -197,7 +203,7 @@ impl Lake {
                 .set_statistics_truncate_length(None)
                 .build(),
         ))
-        .build(None)
+        .build(partition)
         .await
         .unwrap();
         writer.write(batch).await.unwrap();
@@ -338,6 +344,15 @@ impl Lake {
             TableUpdate::SetCurrentSchema { schema_id: -1 },
         ];
         self.commit(&ident(name), updates).await;
+    }
+
+    /// Creates or moves a branch or a tag.
+    pub async fn set_ref(&self, name: &str, reference: &str, to: SnapshotReference) {
+        let update = TableUpdate::SetSnapshotRef {
+            ref_name: reference.to_string(),
+            reference: to,
+        };
+        self.commit(&ident(name), vec![update]).await;
     }
 
     async fn commit(&self, table: &TableIdent, updates: Vec<TableUpdate>) {

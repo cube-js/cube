@@ -123,7 +123,8 @@ ORDER BY 2 DESC;
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. Names are case-sensitive.
 
-Every query reads the latest snapshot of each table, and leaves out rows that
+A query reads the latest snapshot of each table, unless you
+[ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
 it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If the query
@@ -136,15 +137,85 @@ EXPLAIN ANALYZE
 SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
 
-To find out when a table changed, query its metadata. You can read
-`$snapshots`, `$history` and `$manifests` of any table:
-
-```sql
-SELECT committed_at, operation FROM lake.sales."orders$snapshots";
-```
-
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
+
+### Query an earlier version of a table
+
+Read a table as it was before a change, for example to repeat a report on the same data
+or to find rows that a bad load removed. Put the version after the name of the table and
+before its alias. To read the table as of a time:
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR TIMESTAMP AS OF '2026-01-01T00:00:00Z' AS o;
+```
+
+The time can be a date, a timestamp or an expression such as `now() - INTERVAL '1 day'`.
+It's in UTC unless it has an offset. The query reads the last snapshot that the table had at that
+time.
+
+To read a certain snapshot, give its id, which you can find in
+[`$snapshots`](#inspect-a-table):
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
+```
+
+To read a branch or a tag that another engine created, give its name:
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
+```
+
+You can use different versions of a table in one query. This one returns the orders that
+were removed during the last day:
+
+```sql
+SELECT was.*
+FROM lake.sales.orders FOR TIMESTAMP AS OF now() - INTERVAL '1 day' AS was
+LEFT JOIN lake.sales.orders AS current_orders ON current_orders.id = was.id
+WHERE current_orders.id IS NULL;
+```
+
+A version has the columns that the table had when the snapshot was written, not those it has
+now. The query fails if the snapshot has expired.
+
+### Inspect a table
+
+To find out when a table changed, or why queries read many files, query its metadata
+tables. Add the name of the metadata table to the name of the table, and quote both
+together:
+
+```sql
+SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
+```
+
+| Metadata table | Rows |
+| --- | --- |
+| `$snapshots` | Snapshots of the table, with the operation that made each one |
+| `$history` | Snapshots in the order in which they became the current one |
+| `$refs` | Branches and tags |
+| `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
+| `$properties` | Table properties |
+| `$partitions` | Partitions, with the number of rows and files, their size, and the range of values of each column |
+| `$files` | Data files and delete files of the current snapshot, with their partition, size and column statistics |
+| `$manifests` | Manifest files of the current snapshot |
+| `$entries` | Entries of these manifests, which also list the files that the last changes removed |
+| `$all_entries` | Entries of the manifests of all snapshots |
+
+In `$partitions`, `record_count` and the ranges don't take delete files into account. For
+example, find partitions with many small files, which make queries slower:
+
+```sql
+SELECT "partition", file_count, total_size / file_count AS average_size
+FROM lake.sales."orders$partitions"
+WHERE file_count > 0
+ORDER BY file_count DESC
+LIMIT 10;
+```
+
+`$files`, `$entries` and `$partitions` can also describe
+[an earlier version](#query-an-earlier-version-of-a-table) of the table.
 
 ## Create tables and insert rows
 

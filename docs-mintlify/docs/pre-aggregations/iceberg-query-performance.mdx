@@ -183,7 +183,8 @@ sure that each worker can connect to every other worker at its address in
 
 ## Limitations
 
-- A query that reads `$snapshots`, `$history` or `$manifests` runs on the router alone,
+- A query that reads a [metadata table](/docs/pre-aggregations/iceberg-tables#inspect-a-table),
+  such as `$snapshots` or `$files`, runs on the router alone,
   even if it also reads a large table. To let workers share the read of the large
   table, query the metadata in a separate statement.
 - A repeated query can read data files of more than 24 MiB again, even if they lost no

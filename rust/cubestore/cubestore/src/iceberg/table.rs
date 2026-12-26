@@ -17,20 +17,22 @@ use datafusion::physical_plan::ExecutionPlan;
 use futures::TryStreamExt;
 use iceberg::arrow::schema_to_arrow_schema;
 use iceberg::scan::FileScanTask;
-use iceberg::spec::{PrimitiveType, Type};
+use iceberg::spec::{PrimitiveType, Schema as IcebergSchema, SnapshotRef, Type};
 use iceberg::table::Table;
 use iceberg::Catalog;
 use iceberg_datafusion::read::{convert_filters_to_predicate, IcebergDataSource};
 use iceberg_datafusion::{to_datafusion_error, IcebergCatalogTableProvider};
 use std::sync::Arc;
 
-/// One snapshot of an Iceberg table. The table's metadata is not loaded again, so every scan of
-/// a query sees the same snapshot.
+/// One snapshot of an Iceberg table, the current one unless `at` picked another. The table's
+/// metadata is not loaded again, so every scan of a query sees the same snapshot.
 #[derive(Debug)]
 pub struct IcebergTable {
     catalog: Arc<dyn Catalog>,
     table: Table,
     schema: SchemaRef,
+    /// The snapshot that the query asked for, if not for the current state.
+    version: Option<SnapshotRef>,
     /// Tells kept results of this source from those of others.
     source: Option<Arc<[u8]>>,
 }
@@ -52,26 +54,30 @@ impl IcebergTable {
     }
 
     pub fn try_new(catalog: Arc<dyn Catalog>, table: Table) -> Result<Self> {
-        let iceberg_schema = table.metadata().current_schema();
-        let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
-        let fields = schema
-            .fields()
-            .iter()
-            .zip(iceberg_schema.as_struct().fields())
-            .map(|(field, from)| match from.field_type.as_ref() {
-                Type::Primitive(PrimitiveType::Fixed(_)) => {
-                    Arc::new(mark_fixed(field.as_ref().clone()))
-                }
-                _ => field.clone(),
-            })
-            .collect::<Vec<_>>();
-        let schema = Schema::new_with_metadata(fields, schema.metadata().clone());
+        let schema = arrow_schema(table.metadata().current_schema())?;
         Ok(Self {
             catalog,
             table,
-            schema: Arc::new(schema),
+            schema,
+            version: None,
             source: None,
         })
+    }
+
+    /// The table as it was at `snapshot`, with the columns it had.
+    pub fn at(&self, snapshot: SnapshotRef) -> Result<Self> {
+        let schema = snapshot.schema(self.table.metadata());
+        Ok(Self {
+            catalog: self.catalog.clone(),
+            table: self.table.clone(),
+            schema: arrow_schema(schema.map_err(to_datafusion_error)?.as_ref())?,
+            version: Some(snapshot),
+            source: self.source.clone(),
+        })
+    }
+
+    pub fn table(&self) -> &Table {
+        &self.table
     }
 
     pub fn with_source(mut self, source: Arc<[u8]>) -> Self {
@@ -80,7 +86,11 @@ impl IcebergTable {
     }
 
     fn field_ids(&self, projected: &Schema) -> Result<Vec<i32>> {
-        let schema = self.table.metadata().current_schema();
+        let metadata = self.table.metadata();
+        let schema = match &self.version {
+            Some(snapshot) => snapshot.schema(metadata).map_err(to_datafusion_error)?,
+            None => metadata.current_schema().clone(),
+        };
         let ids = projected.fields().iter().map(|field| {
             schema.field_id_by_name(field.name()).ok_or_else(|| {
                 DataFusionError::Internal(format!("Iceberg table lacks column {}", field.name()))
@@ -92,6 +102,9 @@ impl IcebergTable {
     async fn plan_files(&self, projected: &Schema, filters: &[Expr]) -> Result<Vec<FileScanTask>> {
         let columns = projected.fields().iter().map(|f| f.name());
         let mut scan = self.table.scan().select(columns);
+        if let Some(snapshot) = &self.version {
+            scan = scan.snapshot_id(snapshot.snapshot_id());
+        }
         if let Some(predicate) = convert_filters_to_predicate(filters) {
             scan = scan.with_filter(predicate);
         }
@@ -104,6 +117,23 @@ impl IcebergTable {
             .await
             .map_err(to_datafusion_error)
     }
+}
+
+fn arrow_schema(iceberg_schema: &IcebergSchema) -> Result<SchemaRef> {
+    let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
+    let fields = schema
+        .fields()
+        .iter()
+        .zip(iceberg_schema.as_struct().fields())
+        .map(|(field, from)| match from.field_type.as_ref() {
+            Type::Primitive(PrimitiveType::Fixed(_)) => {
+                Arc::new(mark_fixed(field.as_ref().clone()))
+            }
+            _ => field.clone(),
+        })
+        .collect::<Vec<_>>();
+    let schema = Schema::new_with_metadata(fields, schema.metadata().clone());
+    Ok(Arc::new(schema))
 }
 
 #[async_trait]
@@ -127,8 +157,9 @@ impl TableProvider for IcebergTable {
         let config = state.config();
         let cache = config.get_extension::<StatisticsCache>();
         let statistics = async {
-            match cache {
-                Some(cache) => cache.load(&self.table).await,
+            let current = self.table.metadata().current_snapshot();
+            match cache.zip(self.version.as_ref().or(current)) {
+                Some((cache, snapshot)) => cache.load(&self.table, snapshot).await,
                 None => Default::default(),
             }
         };
