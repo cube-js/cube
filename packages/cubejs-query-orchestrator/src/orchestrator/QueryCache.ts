@@ -35,6 +35,7 @@ import {
   getCacheHash,
   evaluateLocalRefreshKey,
   isValidLocalRefreshKey,
+  tableNamesRegExp,
 } from './utils';
 import { CacheAndQueryDriverType, MetadataOperationType } from './QueryOrchestrator';
 
@@ -664,12 +665,7 @@ export class QueryCache {
     const replacements = new Map(
       sorted.map(([tableName, { targetTableName }]) => [tableName, targetTableName])
     );
-    const replaceRegex = new RegExp(
-      sorted
-        .map(([tableName]) => tableName.replace(/([/,!\\^${}[\]().*+?|<>\-&])/g, '\\$&'))
-        .join('|'),
-      'g'
-    );
+    const replaceRegex = tableNamesRegExp(sorted.map(([tableName]) => tableName), 'g');
 
     return sql.replace(replaceRegex, (match) => replacements.get(match) as string);
   }
