@@ -150,6 +150,7 @@ impl TableChange {
 
     /// Gives added data files the sequence number of the snapshot whose rows they have. Equality
     /// deletes that others commit in the meantime apply to them then.
+    #[allow(dead_code)] // For compaction, which keeps the age of the rows.
     pub fn with_data_sequence_number(mut self, sequence_number: i64) -> Self {
         self.data_sequence_number = Some(sequence_number);
         self
@@ -564,10 +565,9 @@ impl<'a> RemovedFiles<'a> {
 
     fn contains(&self, file: &DataFile) -> bool {
         self.files.contains(&file_key(file))
-            || is_deletion_vector(file)
-                && file
-                    .referenced_data_file()
-                    .is_some_and(|data| self.data_files.contains(data.as_str()))
+            || file
+                .referenced_data_file()
+                .is_some_and(|data| self.data_files.contains(data.as_str()))
     }
 
     /// Writes a new version of a manifest if it has removed files.
@@ -846,7 +846,7 @@ fn is_ancestor(snapshot_id: Option<i64>, metadata: &TableMetadata) -> bool {
 }
 
 /// Whether a delete file can have deletes for rows of a data file that was there before.
-fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile) -> bool {
+pub fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile) -> bool {
     if deletes.content_type() == DataContentType::EqualityDeletes {
         let is_global = metadata
             .partition_spec_by_id(deletes.partition_spec_id())
@@ -856,8 +856,8 @@ fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile
                 && deletes.partition() == file.partition();
     }
     let path = file.file_path();
-    if is_deletion_vector(deletes) {
-        return deletes.referenced_data_file().map_or(true, |p| p == path);
+    if let Some(only) = deletes.referenced_data_file() {
+        return only == path;
     }
     // Bounds can be cut, but still have all paths between them.
     let bound = |bounds: &HashMap<i32, iceberg::spec::Datum>| {
@@ -873,7 +873,7 @@ fn may_delete_from(metadata: &TableMetadata, deletes: &DataFile, file: &DataFile
 }
 
 /// The newest schema with the columns of a partition spec: they may be dropped by now.
-fn schema_of_spec(metadata: &TableMetadata, spec: &PartitionSpec) -> SchemaRef {
+pub fn schema_of_spec(metadata: &TableMetadata, spec: &PartitionSpec) -> SchemaRef {
     let has_columns = |schema: &&SchemaRef| {
         let mut ids = spec.fields().iter().map(|f| f.source_id);
         ids.all(|id| schema.field_by_id(id).is_some())

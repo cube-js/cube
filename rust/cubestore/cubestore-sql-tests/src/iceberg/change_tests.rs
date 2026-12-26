@@ -1,0 +1,407 @@
+//! `DELETE`, `UPDATE` and `MERGE` of Iceberg tables.
+
+use super::lake::Lake;
+use super::tests::{
+    create_orders, is_cluster, long, longs, plan, query, query_error, scanned, TestResult,
+};
+use crate::rows::{rows, NULL};
+use crate::SqlClient;
+use cubestore::CubeErrorCauseType;
+use iceberg::spec::{DataContentType, DataFileFormat, FormatVersion};
+use pretty_assertions::assert_eq;
+use std::time::Duration;
+
+const ORDERS: &str = "SELECT id, city, amount FROM lake.db.orders ORDER BY id";
+
+pub async fn iceberg_delete_rows(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        let lake = Lake::connect(service).await;
+        create_orders(&lake).await;
+        // Deletes of version 2 stay in use after the change to version 3.
+        let sql = "DELETE FROM lake.db.orders WHERE id = 1";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        lake.upgrade("orders", version).await;
+        assert_eq!(
+            query(service, ORDERS).await,
+            rows(&[(2, "Paris", 20), (3, "Oslo", 30), (4, "Rome", 40)])
+        );
+        let sql = "INSERT INTO lake.db.orders VALUES (5, 'Rome', 50), (6, 'Rome', 60), (7, 'Rome', 70), (8, NULL, NULL)";
+        assert_eq!(query(service, sql).await, rows(&[4]));
+
+        // No rows, no snapshot.
+        let before = lake.snapshot("orders").await;
+        let sql = "DELETE FROM lake.db.orders WHERE id = 1 OR id > 100";
+        assert_eq!(query(service, sql).await, rows(&[0]));
+        assert_eq!(lake.snapshot("orders").await, before);
+
+        // Rows of several files, by a subquery that reads the same table.
+        let sql = "DELETE FROM lake.db.orders o WHERE o.amount > (SELECT avg(amount) FROM lake.db.orders) AND lake.db.orders.id <> 7";
+        // The name of the table isn't there next to its alias.
+        assert!(!query_error(service, sql).await.is_empty());
+        let sql = "DELETE FROM lake.db.orders o WHERE o.amount > (SELECT avg(amount) FROM lake.db.orders) AND o.id <> 7";
+        assert_eq!(query(service, sql).await, rows(&[2]));
+        // One more of a file that has deletes.
+        let sql = "DELETE FROM lake.db.orders WHERE lake.db.orders.id = 7 OR orders.city IS NULL";
+        assert_eq!(query(service, sql).await, rows(&[2]));
+        assert_eq!(
+            query(service, ORDERS).await,
+            rows(&[(2, "Paris", 20), (3, "Oslo", 30), (4, "Rome", 40)])
+        );
+
+        for file in lake.files("orders").await {
+            let is_deletes = file.content_type() == DataContentType::PositionDeletes;
+            assert_eq!(is_deletes, file.referenced_data_file().is_some());
+            if version == FormatVersion::V3 && is_deletes {
+                // The file with the rows 1 and 2 has not changed since.
+                let is_vector = file.file_format() == DataFileFormat::Puffin;
+                let of = file.referenced_data_file().unwrap();
+                assert_eq!(is_vector, !of.contains("Paris"), "{}", of);
+            }
+        }
+
+        // Files without rows go away, with their deletes.
+        let sql = "DELETE FROM lake.db.orders WHERE city = 'Paris'";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        let files = lake.files("orders").await;
+        let of_paris = files.iter().filter(|f| f.file_path().contains("Paris"));
+        assert_eq!(of_paris.count(), 0);
+        let sql = "DELETE FROM lake.db.orders";
+        assert_eq!(query(service, sql).await, rows(&[2]));
+        assert_eq!(query(service, ORDERS).await.len(), 0);
+        assert_eq!(query(service, sql).await, rows(&[0]));
+        let sql = "INSERT INTO lake.db.orders VALUES (9, 'Rome', 90)";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        assert_eq!(query(service, ORDERS).await, rows(&[(9, "Rome", 90)]));
+    }
+    Ok(())
+}
+
+pub async fn iceberg_update(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        let lake = Lake::connect(service).await;
+        create_orders(&lake).await;
+        lake.upgrade("orders", version).await;
+
+        // All values on the right are the old ones.
+        let sql = "UPDATE lake.db.orders SET amount = id, id = amount WHERE id IN (1, 3)";
+        assert_eq!(query(service, sql).await, rows(&[2]));
+        assert_eq!(
+            query(service, ORDERS).await,
+            rows(&[
+                (2, "Paris", 20),
+                (4, "Rome", 40),
+                (10, "Paris", 1),
+                (30, "Oslo", 3)
+            ])
+        );
+        // To another partition, with values of other types.
+        let sql = "UPDATE lake.db.orders AS o SET city = 'Bern', amount = '7' WHERE o.city = (SELECT max(city) FROM lake.db.orders)";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        // Again the same rows, and without a condition.
+        let sql = "UPDATE lake.db.orders SET amount = amount + 1";
+        assert_eq!(query(service, sql).await, rows(&[4]));
+        let sql = "UPDATE lake.db.orders SET city = NULL WHERE id = 10";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        assert_eq!(
+            query(service, "SELECT city, count(*), sum(amount) FROM lake.db.orders WHERE id > 0 GROUP BY city ORDER BY city").await[..3],
+            rows(&[("Bern", 1, 8), ("Oslo", 1, 4), ("Paris", 1, 21)])
+        );
+        assert_eq!(
+            query(
+                service,
+                "SELECT id, city, amount FROM lake.db.orders WHERE city IS NULL"
+            )
+            .await,
+            rows(&[(10, NULL, 2)])
+        );
+        let bern = "SELECT * FROM lake.db.orders WHERE city = 'Bern'";
+        assert!(plan(service, bern).await.contains("files=1,"));
+    }
+
+    let lake = Lake::connect(service).await;
+    service
+        .exec_query("CREATE TABLE lake.db.items (id bigint NOT NULL, name text, price decimal(10, 2), day date) PARTITION BY (month(day), bucket(4, id))")
+        .await?;
+    let sql = "INSERT INTO lake.db.items VALUES (1, 'a', 1.5, '2026-01-05'), (2, 'b', 2, '2026-02-05'), (3, 'c', 3.25, '2026-02-07')";
+    query(service, sql).await;
+    let sql = "UPDATE lake.db.items SET price = price * 2, day = '2026-03-01' WHERE price > 1.75";
+    assert_eq!(query(service, sql).await, rows(&[2]));
+    let items = "SELECT id, name, CAST(price AS VARCHAR), CAST(day AS VARCHAR) FROM lake.db.items ORDER BY id";
+    let expected = rows(&[
+        (1, "a", "1.50", "2026-01-05"),
+        (2, "b", "4.00", "2026-03-01"),
+        (3, "c", "6.50", "2026-03-01"),
+    ]);
+    assert_eq!(query(service, items).await, expected);
+
+    let files = lake.files("items").await.len();
+    for (sql, error) in [
+        (
+            "UPDATE lake.db.items SET id = NULL",
+            "Column 'id' of the iceberg table can't be null",
+        ),
+        (
+            "UPDATE lake.db.items SET nope = 1",
+            "doesn't have a column 'nope'",
+        ),
+        ("UPDATE lake.db.items SET name = 'a', name = 'b'", "name"),
+        ("UPDATE lake.db.items SET name = nope", "nope"),
+        (
+            "UPDATE lake.db.items SET name = 'x' WHERE id = 1 RETURNING id",
+            "RETURNING",
+        ),
+        ("UPDATE lake.db.missing SET name = 'x'", "not found"),
+        ("UPDATE lake.db.items SET price = 'x'", "x"),
+        ("DELETE FROM lake.db.missing", "not found"),
+        ("DELETE FROM lake.db.items LIMIT 1", "LIMIT"),
+        ("DELETE FROM missing.db.items", "missing"),
+        ("WITH x AS (SELECT 1) DELETE FROM lake.db.items", ""),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(error), "{}: {}", sql, message);
+    }
+    let sql = "UPDATE lake.db.items SET id = NULL";
+    let error = service.exec_query(sql).await.unwrap_err();
+    assert_eq!(error.cause, CubeErrorCauseType::User);
+    assert_eq!(query(service, items).await, expected);
+    assert_eq!(lake.files("items").await.len(), files);
+
+    lake.create_table("reserved", vec![("_pos", long())], None)
+        .await;
+    lake.append("reserved", vec![longs([1])]).await;
+    let message = query_error(service, "DELETE FROM lake.db.reserved").await;
+    assert!(message.contains("reserved name '_pos'"), "{}", message);
+    Ok(())
+}
+
+pub async fn iceberg_merge(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        let lake = Lake::connect(service).await;
+        create_orders(&lake).await;
+        lake.upgrade("orders", version).await;
+        service
+            .exec_query(
+                "CREATE TABLE lake.db.news (id bigint, city text, amount bigint, gone boolean)",
+            )
+            .await?;
+        let sql = "INSERT INTO lake.db.news VALUES (2, 'Bern', 200, false), (3, 'x', 0, true), (4, NULL, NULL, false), (5, 'Oslo', 500, false), (6, 'Oslo', 600, true)";
+        query(service, sql).await;
+
+        let merge = "MERGE INTO lake.db.orders o USING lake.db.news n ON o.id = n.id
+            WHEN MATCHED AND n.gone THEN DELETE
+            WHEN MATCHED AND n.amount IS NOT NULL THEN UPDATE SET amount = n.amount + o.amount, city = n.city
+            WHEN NOT MATCHED AND NOT n.gone THEN INSERT (id, amount) VALUES (n.id, n.amount)";
+        assert_eq!(query(service, merge).await, rows(&[3]));
+        let result = query(service, ORDERS).await;
+        assert_eq!(
+            result[..3],
+            rows(&[(1, "Paris", 10), (2, "Bern", 220), (4, "Rome", 40)])
+        );
+        assert_eq!(result[3..], rows(&[(5, NULL, 500)]));
+
+        // Rows that the source lacks, and a source that is a query.
+        let sql = "MERGE INTO lake.db.orders USING (SELECT id AS key, city FROM lake.db.news WHERE id < 5) AS s ON orders.id = s.key
+            WHEN NOT MATCHED BY SOURCE AND orders.city IS NULL THEN DELETE
+            WHEN NOT MATCHED BY SOURCE THEN UPDATE SET amount = 0
+            WHEN NOT MATCHED THEN INSERT VALUES (s.key, s.city, 1)";
+        assert_eq!(query(service, sql).await, rows(&[3]));
+        assert_eq!(
+            query(service, ORDERS).await,
+            rows(&[
+                (1, "Paris", 0),
+                (2, "Bern", 220),
+                (3, "x", 1),
+                (4, "Rome", 40)
+            ])
+        );
+
+        // Only new rows.
+        let sql = "MERGE INTO lake.db.orders o USING (VALUES (4, 'a'), (7, 'b'), (7, 'c')) AS s (id, city) ON o.id = s.id WHEN NOT MATCHED THEN INSERT (id, city) VALUES (s.id, s.city)";
+        assert_eq!(query(service, sql).await, rows(&[2]));
+        let sql = "SELECT city FROM lake.db.orders WHERE id = 7 ORDER BY city";
+        assert_eq!(query(service, sql).await, rows(&["b", "c"]));
+
+        // Which of two source rows a row gets isn't defined. It is, if only one has an action.
+        let expected = query(service, "SELECT count(*), sum(amount) FROM lake.db.orders").await;
+        for action in ["DELETE", "UPDATE SET amount = s.n"] {
+            let sql = format!("MERGE INTO lake.db.orders o USING (VALUES (1, 5), (1, 6)) AS s (id, n) ON o.id = s.id WHEN MATCHED THEN {}", action);
+            let message = query_error(service, &sql).await;
+            assert!(message.contains("more than one source row"), "{}", message);
+        }
+        assert_eq!(
+            query(service, "SELECT count(*), sum(amount) FROM lake.db.orders").await,
+            expected
+        );
+        let sql = "MERGE INTO lake.db.orders o USING (VALUES (1, 5), (1, 6)) AS s (id, n) ON o.id = s.id WHEN MATCHED AND s.n = 6 THEN UPDATE SET amount = s.n";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        let sql = "SELECT amount FROM lake.db.orders WHERE id = 1";
+        assert_eq!(query(service, sql).await, rows(&[6]));
+
+        for (sql, error) in [
+            ("MERGE INTO lake.db.orders o USING lake.db.news n ON o.id = n.id WHEN MATCHED AND random() < 0.5 THEN DELETE", "random"),
+            ("MERGE INTO lake.db.orders o USING lake.db.news n ON o.id = n.id WHEN NOT MATCHED THEN INSERT (id) VALUES (n.id, 1)", ""),
+            ("MERGE INTO lake.db.orders o USING lake.db.nope n ON o.id = n.id WHEN MATCHED THEN DELETE", "nope"),
+        ] {
+            let message = query_error(service, sql).await;
+            assert!(message.contains(error), "{}: {}", sql, message);
+        }
+    }
+    Ok(())
+}
+
+/// Statements that change the same table at the same time have the result of some order of them.
+pub async fn iceberg_concurrent_changes(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [FormatVersion::V2, FormatVersion::V3] {
+        let lake = Lake::connect(service).await;
+        create_orders(&lake).await;
+        lake.upgrade("orders", version).await;
+
+        // Commits wait for each other, so all start from the same snapshot.
+        lake.server.delay_commits(Duration::from_millis(300));
+        let (a, b, c) = tokio::join!(
+            query(
+                service,
+                "UPDATE lake.db.orders SET amount = amount + 1 WHERE city = 'Paris'"
+            ),
+            query(
+                service,
+                "UPDATE lake.db.orders SET amount = amount + 100 WHERE id = 1"
+            ),
+            query(
+                service,
+                "INSERT INTO lake.db.orders VALUES (5, 'Paris', 50)"
+            ),
+        );
+        let changed = a.clone();
+        assert!(changed == rows(&[2]) || changed == rows(&[3]), "{:?}", a);
+        assert_eq!((b, c), (rows(&[1]), rows(&[1])));
+        let new = 50 + (changed == rows(&[3])) as i64;
+        assert_eq!(
+            query(service, ORDERS).await,
+            rows(&[
+                (1, "Paris", 111),
+                (2, "Paris", 21),
+                (3, "Oslo", 30),
+                (4, "Rome", 40),
+                (5, "Paris", new)
+            ])
+        );
+
+        // A deleted row doesn't come back with an update.
+        let (_, deleted) = tokio::join!(
+            query(
+                service,
+                "UPDATE lake.db.orders SET amount = 0 WHERE city = 'Paris'"
+            ),
+            query(service, "DELETE FROM lake.db.orders WHERE id = 1"),
+        );
+        assert_eq!(deleted, rows(&[1]));
+        assert_eq!(
+            query(
+                service,
+                "SELECT id, amount FROM lake.db.orders WHERE id <> 3 ORDER BY id"
+            )
+            .await,
+            rows(&[(2, 0), (4, 40), (5, 0)])
+        );
+        lake.server.delay_commits(Duration::ZERO);
+        // A change of the metadata by others is no conflict.
+        lake.server.fail_commits(2);
+        let sql = "DELETE FROM lake.db.orders WHERE id = 4";
+        assert_eq!(query(service, sql).await, rows(&[1]));
+        let sql = "SELECT count(*) FROM lake.db.orders";
+        assert_eq!(query(service, sql).await, rows(&[3]));
+
+        if version == FormatVersion::V2 {
+            continue;
+        }
+        // Files of a statement that gives up are not left behind.
+        let (stored, snapshot) = (lake.stored_files("orders"), lake.snapshot("orders").await);
+        lake.server.fail_commits(1000);
+        let message = query_error(service, "UPDATE lake.db.orders SET amount = 1").await;
+        assert!(message.contains("repeat the statement"), "{}", message);
+        lake.server.fail_commits(0);
+        assert_eq!(lake.stored_files("orders"), stored);
+        assert_eq!(lake.snapshot("orders").await, snapshot);
+    }
+
+    // A table can leave alone what others add in the meantime.
+    let lake = Lake::connect(service).await;
+    for (isolation, left) in [("snapshot", 1), ("serializable", 0)] {
+        let sql = format!(
+            "CREATE TABLE lake.db.{0} (id bigint) WITH (\"write.delete.isolation-level\" = '{0}')",
+            isolation
+        );
+        service.exec_query(&sql).await?;
+        let insert = format!("INSERT INTO lake.db.{} VALUES (1), (2)", isolation);
+        query(service, &insert).await;
+        let sql = format!("DELETE FROM lake.db.{} WHERE id = 1", isolation);
+        lake.server.delay_commits(Duration::from_secs(1));
+        let commits = lake.server.delayed_commits();
+        let insert_later = async {
+            while lake.server.delayed_commits() == commits {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            lake.server.delay_commits(Duration::ZERO);
+            query(service, &insert).await
+        };
+        let (deleted, _) = tokio::join!(query(service, &sql), insert_later);
+        assert_eq!(deleted, rows(&[2 - left]));
+        let sql = format!("SELECT count(*) FROM lake.db.{} WHERE id = 1", isolation);
+        assert_eq!(query(service, &sql).await, rows(&[left]));
+    }
+    Ok(())
+}
+
+/// On a cluster, workers read, join and write the rows.
+pub async fn iceberg_distributed_changes(service: Box<dyn SqlClient>) -> TestResult {
+    const ROWS: i64 = 100_000;
+    const FILES: i64 = 6;
+
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("sales", vec![("id", long()), ("client", long())], None)
+        .await;
+    for file in 0..FILES {
+        let ids = (0..ROWS).map(|n| n * FILES + file);
+        let clients = ids.clone().map(|n| n % 1000);
+        lake.append("sales", vec![longs(ids), longs(clients)]).await;
+    }
+    let total = ROWS * FILES;
+    let all = "SELECT count(*), count(DISTINCT id), sum(id), sum(client) FROM lake.db.sales";
+    let id_sum = total * (total - 1) / 2;
+    let clients = total / 1000 * (999 * 1000 / 2);
+
+    let sql = "UPDATE lake.db.sales SET client = client + 1000 WHERE client < 500";
+    assert_eq!(query(service, sql).await, rows(&[total / 2]));
+    let added = total / 2 * 1000;
+    assert_eq!(
+        query(service, all).await,
+        rows(&[(total, total, id_sum, clients + added)])
+    );
+    // Every node writes files of its own, one for each of its four threads.
+    let sales = plan(service, "SELECT sum(id) FROM lake.db.sales").await;
+    let new_files = scanned(&sales, "files") - FILES as usize;
+    assert_eq!(new_files > 4, is_cluster(service), "{} files", new_files);
+
+    let sql = "DELETE FROM lake.db.sales WHERE client BETWEEN 1000 AND 1249";
+    assert_eq!(query(service, sql).await, rows(&[total / 4]));
+    let sql = "SELECT count(*), min(client) FROM lake.db.sales";
+    assert_eq!(query(service, sql).await, rows(&[(total / 4 * 3, 500)]));
+
+    // Brings back what was deleted, and changes what is there.
+    let sql = format!(
+        "MERGE INTO lake.db.sales t USING (SELECT unnest(generate_series(0, {})) id) s ON t.id = s.id WHEN MATCHED THEN UPDATE SET client = 0 WHEN NOT MATCHED THEN INSERT VALUES (s.id, 1)",
+        total - 1
+    );
+    assert_eq!(query(service, &sql).await, rows(&[total]));
+    assert_eq!(
+        query(service, all).await,
+        rows(&[(total, total, id_sum, total / 4)])
+    );
+    Ok(())
+}

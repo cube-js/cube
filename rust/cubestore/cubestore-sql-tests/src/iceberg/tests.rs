@@ -62,7 +62,7 @@ pub(super) async fn plan(service: &dyn SqlClient, sql: &str) -> String {
 }
 
 /// Files or splits that all scans of a plan read together, on any node.
-fn scanned(plan: &str, what: &str) -> usize {
+pub(super) fn scanned(plan: &str, what: &str) -> usize {
     let name = format!(" {}=", what);
     plan.split(&name)
         .skip(1)
@@ -705,6 +705,13 @@ pub async fn iceberg_insert_into_partitions(service: Box<dyn SqlClient>) -> Test
         rows(&[200])
     );
     assert_eq!(query(service, &read("by_id")).await, expected);
+
+    // New versions of rows are written in the same way.
+    for table in ["by_city", "by_id"] {
+        let sql = format!("UPDATE lake.db.{} SET city = city WHERE id >= 0", table);
+        assert_eq!(query(service, &sql).await, rows(&[200]));
+        assert_eq!(query(service, &read(table)).await, expected);
+    }
     Ok(())
 }
 
@@ -1031,6 +1038,13 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         rows(&[("Oslo", 1), ("Rome", 1)])
     );
 
+    let sql = "UPDATE own.sales.orders SET city = 'Bergen' WHERE id = 1";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+    let sql = "MERGE INTO own.sales.orders o USING (VALUES (1), (3)) s (id) ON o.id = s.id WHEN MATCHED THEN UPDATE SET city = 'Oslo' WHEN NOT MATCHED THEN INSERT (id) VALUES (s.id)";
+    assert_eq!(query(service, sql).await, rows(&[2]));
+    let sql = "DELETE FROM own.sales.orders WHERE city IS NULL";
+    assert_eq!(query(service, sql).await, rows(&[1]));
+
     // Commits that race for the same table all get in.
     tokio::try_join!(
         service.exec_query("INSERT INTO own.sales.orders VALUES (10, 'Bern')"),
@@ -1048,10 +1062,10 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
             "SELECT count(*) FROM own.sales.\"orders$snapshots\""
         )
         .await,
-        rows(&[5])
+        rows(&[8])
     );
     let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
-    assert_eq!(query(service, sql).await, rows(&[5]));
+    assert_eq!(query(service, sql).await, rows(&[8]));
 
     // A table that is written by others can be added by its metadata file.
     let lake = Lake::start().await;
@@ -1133,8 +1147,8 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     service
         .exec_query("DROP TABLE own.sales.orders PURGE")
         .await?;
-    // Two files of the first insert and one of each other.
-    assert_eq!(parquet_files(warehouse.path()), before - 6);
+    // Two files of the first insert, three of the changes and one of each other insert.
+    assert_eq!(parquet_files(warehouse.path()), before - 9);
     service.exec_query("DROP SCHEMA own.sales").await?;
 
     let message = query_error(
@@ -1177,7 +1191,7 @@ pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
 }
 
 /// Whether queries run on several nodes.
-fn is_cluster(service: &dyn SqlClient) -> bool {
+pub(super) fn is_cluster(service: &dyn SqlClient) -> bool {
     matches!(service.prefix(), "cluster" | "cloud")
 }
 

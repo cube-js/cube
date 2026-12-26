@@ -4,8 +4,7 @@
 
 mod admission;
 pub mod catalog;
-// Used by the statements that change rows, which come next.
-#[allow(dead_code)]
+mod changes;
 mod commit;
 pub mod config;
 mod cooperative_joins;
@@ -28,6 +27,8 @@ use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::catalog::IcebergCatalogs;
+use crate::iceberg::changes::{changed_table, is_volatile, Change, WrittenChanges, TARGET};
+use crate::iceberg::commit::CommitError;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
@@ -115,6 +116,8 @@ const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 const ASSUMED_ROW_SIZE: usize = 64;
 /// How often a query runs when it loses workers. The last time counts too.
 const MAX_ATTEMPTS: usize = 3;
+/// How often a statement that changes rows runs when others change the same ones.
+const MAX_CHANGE_ATTEMPTS: usize = 5;
 /// Before the second attempt, and as long again before each later one.
 const RETRY_INTERVAL: Duration = Duration::from_millis(500);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
@@ -131,8 +134,8 @@ pub trait IcebergService: DIService + Send + Sync {
     /// Shows the plan of a query. `analyze` runs it and adds what each step did.
     async fn explain(&self, query: Box<Query>, analyze: bool) -> Result<DataFrame, CubeError>;
 
-    /// Runs `INSERT`, `CREATE TABLE` or `DROP TABLE` on Iceberg tables. An insert returns the
-    /// number of rows it added.
+    /// Runs `INSERT`, `DELETE`, `UPDATE`, `MERGE`, `CREATE TABLE` or `DROP TABLE` on Iceberg
+    /// tables. The first four return the number of rows they added or changed.
     async fn write(
         &self,
         statement: Statement,
@@ -186,7 +189,7 @@ pub fn writes_iceberg(statement: &Statement) -> bool {
             names,
             ..
         } => names.iter().any(is_iceberg),
-        _ => false,
+        statement => changed_table(statement).is_some_and(is_iceberg),
     }
 }
 
@@ -516,8 +519,17 @@ impl IcebergServiceImpl {
         statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<PlannedQuery, CubeError> {
+        let catalogs = self.open_catalogs(source_names(&statement)?).await?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
+        self.plan_with(statement, Arc::new(catalogs)).await
+    }
+
+    async fn open_catalogs(
+        &self,
+        names: BTreeSet<String>,
+    ) -> Result<MemoryCatalogProviderList, CubeError> {
         let catalogs = MemoryCatalogProviderList::new();
-        for name in source_names(&statement)? {
+        for name in names {
             let settings = self.source_settings(&name).await?;
             let catalog = self.engine().await?.catalogs.get(&name, &settings).await?;
             // Only the hash goes on, because the settings have secrets.
@@ -525,8 +537,14 @@ impl IcebergServiceImpl {
             let catalog = QueryCatalog::new(name.clone(), key.into(), catalog);
             catalogs.register_catalog(name, Arc::new(catalog));
         }
-        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
+        Ok(catalogs)
+    }
 
+    async fn plan_with(
+        &self,
+        statement: Statement,
+        catalogs: Arc<dyn CatalogProviderList>,
+    ) -> Result<PlannedQuery, CubeError> {
         let engine = self.engine().await?;
         let text: Arc<str> = statement.to_string().into();
         let is_write = matches!(statement, Statement::Insert(_));
@@ -535,7 +553,7 @@ impl IcebergServiceImpl {
         } else {
             self.query_workers(&text, None).await?
         };
-        let state = engine.session(Arc::new(catalogs), workers)?;
+        let state = engine.session(catalogs, workers)?;
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
             let logical = state.statement_to_plan(statement).await?;
@@ -678,6 +696,66 @@ impl IcebergServiceImpl {
             .map(|batch| output.convert(batch))
             .collect::<Result<Vec<_>, _>>()?;
         batches_to_dataframe(batches)
+    }
+
+    /// Runs a statement that changes rows. Others can change the same rows in the meantime, and then
+    /// it runs again on what they left.
+    async fn change_rows(
+        &self,
+        statement: Statement,
+        inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError> {
+        let mut attempt = 1;
+        loop {
+            let (change, planned) = self.plan_change(statement.clone(), inline_tables).await?;
+            let (results, _admitted) = self
+                .run(planned, |plan, context| collect(plan, context))
+                .await?;
+            let commit = async move {
+                let changes = WrittenChanges::gather(&results).map_err(query_error)?;
+                Ok::<_, CubeError>(change.commit(changes).await)
+            };
+            match self.engine().await?.runtime.spawn(commit)?.await?? {
+                Ok(rows) => return Ok(count_of(rows)),
+                Err(CommitError::Conflict(reason)) if attempt < MAX_CHANGE_ATTEMPTS => {
+                    log::info!("Running a change of an Iceberg table again: {}", reason);
+                    tokio::time::sleep(jittered(RETRY_INTERVAL * attempt as u32)).await;
+                    attempt += 1;
+                }
+                Err(e) => return Err(CubeError::user(e.to_string())),
+            }
+        }
+    }
+
+    async fn plan_change(
+        &self,
+        statement: Statement,
+        inline_tables: &InlineTables,
+    ) -> Result<(Change, PlannedQuery), CubeError> {
+        let name = changed_table(&statement).cloned();
+        let name = name.ok_or_else(|| CubeError::internal("No table to change".to_string()))?;
+        let catalogs = self.open_catalogs(source_names(&statement)?).await?;
+        let target = find_table(&catalogs, &name).await?;
+        let state = self
+            .engine()
+            .await?
+            .session(Arc::new(MemoryCatalogProviderList::new()), None)?;
+        let (change, query) = Change::new(statement, target, |name| is_volatile(&state, name))?;
+        let inline = inline_catalog(inline_tables)?;
+        if let Some(schema) = inline.schema(DEFAULT_SCHEMA) {
+            schema.register_table(TARGET.to_string(), Arc::new(change.target().clone()))?;
+        }
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline);
+        let planned = self
+            .plan_with(Statement::Query(query), Arc::new(catalogs))
+            .await?;
+        let logical = change.plan(planned.logical).map_err(query_error)?;
+        let planned = PlannedQuery {
+            logical,
+            is_write: true,
+            ..planned
+        };
+        Ok((change, planned))
     }
 
     async fn create_table(
@@ -921,6 +999,44 @@ fn insert_into_new_table(
         is_write: true,
         ..query
     })
+}
+
+/// Loads the table that a statement changes. Other references to it see the same snapshot.
+async fn find_table(
+    catalogs: &dyn CatalogProviderList,
+    name: &ObjectName,
+) -> Result<IcebergTable, CubeError> {
+    let [source, namespace, table] = name.0.as_slice() else {
+        return Err(CubeError::user(format!(
+            "'{}' is not the name of an iceberg table",
+            name
+        )));
+    };
+    let table = identifier(table)?;
+    if is_metadata_table(&table) {
+        return Err(CubeError::user(format!("'{}' can't be changed", name)));
+    }
+    let namespace = identifier(namespace)?;
+    parse_namespace(&namespace)?;
+    let catalog = catalogs.catalog(&identifier(source)?);
+    let schema = catalog.and_then(|catalog| catalog.schema(&namespace));
+    let found = match schema {
+        Some(schema) => schema.table(&table).await.map_err(query_error)?,
+        None => None,
+    };
+    let found =
+        found.ok_or_else(|| CubeError::user(format!("Iceberg table '{}' is not found", name)))?;
+    let table = found.downcast_ref::<IcebergTable>();
+    table
+        .cloned()
+        .ok_or_else(|| CubeError::internal(format!("'{}' is not an iceberg table", name)))
+}
+
+/// The result of a statement that changes rows.
+fn count_of(rows: u64) -> DataFrame {
+    let column = metastore::Column::new("count".to_string(), metastore::ColumnType::Int, 0);
+    let rows = i64::try_from(rows).unwrap_or(i64::MAX);
+    DataFrame::new(vec![column], vec![Row::new(vec![TableValue::Int(rows)])])
 }
 
 fn identifier(part: &ObjectNamePart) -> Result<String, CubeError> {
@@ -1256,6 +1372,10 @@ impl IcebergService for IcebergServiceImpl {
                 ..
             } => {
                 self.write_until(deadline, self.drop_tables(names, if_exists, purge))
+                    .await
+            }
+            change @ (Statement::Delete(_) | Statement::Update(_) | Statement::Merge(_)) => {
+                self.write_until(deadline, self.change_rows(change, inline_tables))
                     .await
             }
             x => Err(CubeError::internal(format!(
