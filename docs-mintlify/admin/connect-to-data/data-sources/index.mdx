@@ -247,9 +247,10 @@ in Cube offers only the drivers that ship with Cube, so set `CUBEJS_DB_TYPE`
 and the connection variables on **Settings → Environment variables**. In Cube
 Core, run `npm install` in the Cube container.
 
-A third-party driver works only if it brings its own SQL dialect. The community
-packages for ArangoDB, CosmosDB and SAP HANA on npm don't, so queries through
-them fail.
+A third-party driver needs a SQL dialect: its own, or one that you set with
+[`dialectFactory`](/reference/configuration/config#dialectfactory) in `cube.js`.
+The community packages for ArangoDB, CosmosDB and SAP HANA on npm don't bring
+one, so queries through them fail unless you set it.
 
 ## Request or contribute a driver {#currently-unsupported-data-sources}
 
