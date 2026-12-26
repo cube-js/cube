@@ -355,8 +355,8 @@ Download a published app as a PNG or PDF file from **Download**, the same way
 you [download a dashboard][ref-download]. The file shows the whole app, not only
 the part on the screen, and can show more, such as every tab's content (see
 [Downloads and deliveries][ref-capture]). It leaves out the filters you picked in
-the app, and can leave out filters from a [drill-through][ref-drill-through] or
-[the embedding page][ref-host-filters], so check the data before you share it.
+the app. It can also leave out filters from a drill-through or the embedding
+page; see [Limitations](#preview-limitations).
 
 You need the **Download data** permission, and the button is hidden when an admin
 turns off **Allow data downloads** (see
@@ -376,12 +376,10 @@ downloads the app's draft the same way, once you run or discard your code edits.
   />
 </Frame>
 
-Apps have no print version, so **Download settings** has no **Layout** row. The
-**Control values** row shows only for an app converted from a dashboard with
-[controls][ref-controls]. In a published app's file, **Current** applies that
-dashboard's filters to every report, though the app on the screen ignores them,
-and a report that can't take one fails to load. To leave them out, pick
-**Default**.
+Apps have no print version, so **Download settings** has no **Layout** row. You
+see the **Control values** row only for an app converted from a dashboard with
+[controls][ref-controls]. For such an app, pick **Default**, so that the file
+doesn't apply that dashboard's filters (see [Limitations](#preview-limitations)).
 
 In a PDF, **Classic**, **Side filters** and **Story** apps are one tall page, and
 a slide deck has one page per slide, without the buttons under it. A PNG shows
@@ -400,7 +398,8 @@ the same saved result.
 [`cube:action:set-filter`][ref-action-set-filter] and
 [filter parameters in the embed URL][ref-url-filters] filter every report that
 the app reads, with no code in the app; see
-[Filters from the embedding page][ref-host-filters]. For the events an app
+[Filters from the embedding page][ref-host-filters]. An app converted from a
+dashboard can [ignore them](#preview-limitations). For the events an app
 emits, see [Events][ref-events].
 
 To let viewers present a [slide deck](#present-a-slide-deck) full screen, the
@@ -420,8 +419,10 @@ for what its code does with the data.
 
 ## Governed data access
 
-An app reads only the results of reports in its own workbook. Cube runs those
-reports with the viewer's permissions and passes the results to the app.
+An app reads the results of reports in its own workbook. For the lists in its
+filters, it can also read the values of any dimension that the viewer has access
+to, even one that no report uses. Cube runs both kinds of queries with the
+viewer's permissions and passes the results to the app.
 
 A [Python report][ref-python-analysis] is the exception: the app reads its last
 saved result, with the rows of whoever ran it. Have someone whose access matches
@@ -497,12 +498,27 @@ app, ask its author to do this.
   dashboard, so it can't watch a chart in an app.
 - A PDF or PNG holds up to 14,400 pixels of the app's height: about 18 slides of
   a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
+- An app converted from a dashboard takes a filter from a
+  [drill-through][ref-drill-through] or [the embedding page][ref-host-filters]
+  only if that dashboard has a filter on the same field, or its
+  [Dynamic controls][ref-dynamic-controls] widget allows one. Otherwise, you see
+  "Unable to filter by" and the app shows unfiltered data.
+- A downloaded file leaves out filters from a drill-through or the embedding
+  page, so it can hold more data than the screen shows. The exception is an app
+  converted from a dashboard: with **Control values** on **Current**, its file
+  keeps the filters that the app took.
+- An app converted from a dashboard ignores that dashboard's filters on the
+  screen, but a download can apply them to every report. A report that can't
+  take one fails to load in the file. Under **Control values**:
+  - **Current**, the default, applies them in a published app's file, but not in
+    a draft's.
+  - **Default** leaves them out.
+  - **Custom** applies the values you set.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
   zone. When the two time zones differ, the [current period][ref-current-period]
   can end a day early or late close to midnight.
-- An app can read the results of workbook reports but can't write data back to
-  a source.
+- An app can't write data back to a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-components]: /docs/explore-analyze/apps/components
@@ -529,6 +545,7 @@ app, ask its author to do this.
 [ref-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-data-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
+[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
