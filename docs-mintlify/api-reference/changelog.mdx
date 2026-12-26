@@ -76,21 +76,26 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 <Update label="2026-12-19" description="v0.39.0" tags={["Added","Changed"]}>
   ### Added
 
-  - Folder and team space members: [`GET /api/v1/deployments/{deploymentId}/folders/{folderId}/members`](/api-reference/folder-members/list-folder-members) lists the users and groups a folder is shared with, and their levels. [`PUT …/folders/{folderId}/members`](/api-reference/folder-members/add-or-change-a-folder-member) adds a user or a group, or changes their level. [`DELETE …/folders/{folderId}/members/users/{userId}`](/api-reference/folder-members/remove-a-user-from-a-folder) and [`DELETE …/folders/{folderId}/members/groups/{groupId}`](/api-reference/folder-members/remove-a-group-from-a-folder) remove a direct grant. New schemas: `FolderMember`, `FolderMemberDirectLevel`, `FolderMemberGroup`, `FolderMemberInheritedLevel`, `FolderMemberLevel`, `FolderMemberType`, `FolderMemberUser`, `FolderMembersListResponse`, `FolderRef`, `PutFolderMemberInput`, `PutFolderMemberInputLevel`.
-    - Each member has `level`, the highest level they hold; `directLevel`, the level granted on this folder; and `inheritedLevel`, the level from the folder above that `inheritedFrom` names. The owner has `isOwner: true`.
-    - `PUT` takes `userId` or `groupId` and a `level` (`VIEW`, `EDIT` or `FULL`), and is safe to repeat. A level below one inherited from a folder above answers `400`, naming that folder. A system group can only get `VIEW`.
-    - `DELETE` answers `204`, also when there is no direct grant and no access from a folder above. When the user or group inherits access from a folder above, it answers `400` naming that folder, with or without a direct grant. Removing the owner also answers `400`.
-    - Listing needs read access to the folder; adding, changing and removing members need Full access.
+  - Folder and team space members: [`GET /api/v1/deployments/{deploymentId}/folders/{folderId}/members`](/api-reference/folder-members/list-folder-members) lists who a folder is shared with, and at which level. [`PUT …/folders/{folderId}/members`](/api-reference/folder-members/add-or-change-a-folder-member) adds a user or a group, or changes their level. [`DELETE …/folders/{folderId}/members/users/{userId}`](/api-reference/folder-members/remove-a-user-from-a-folder) and [`DELETE …/folders/{folderId}/members/groups/{groupId}`](/api-reference/folder-members/remove-a-group-from-a-folder) remove a direct grant. New schemas: `FolderMember`, `FolderMemberDirectLevel`, `FolderMemberGroup`, `FolderMemberInheritedLevel`, `FolderMemberLevel`, `FolderMemberType`, `FolderMemberUser`, `FolderMembersListResponse`, `FolderRef`, `PutFolderMemberInput`, `PutFolderMemberInputLevel`.
+    - A level is `VIEW`, `EDIT` or `FULL`, shown in the app as **Can view**, **Can edit** and **Full access**. Older entries call them read, edit and manage access.
+    - A member's `type` is `user`, `group` or `organization`. When the folder has General access, which applies to every user in the organization, the list has one member with `type: organization` and that level. Its `user` and `group` are `null`, and these endpoints can't change it.
+    - Each member has `level`, the highest level they hold; `directLevel`, the level granted on this folder; and `inheritedLevel`, the highest level from any folder above, granted or from owning it, which `inheritedFrom` names. The owner has `isOwner: true`.
+    - `PUT` takes `userId` or `groupId` and a `level`, and is safe to repeat. A level below one inherited from a folder above answers `400`, naming that folder. Giving the owner less than `FULL` answers `400`. A system group can only get `VIEW`.
+    - `DELETE` removes the direct grant and answers `204`, even when the user or group also inherits access from a folder above. With no direct grant to remove, it answers:
+      - `204` when the user or group has no level of their own on this folder or a folder above, such as a user with access only through a group or General access;
+      - `400` when they get access from a folder above, with a message that names that folder;
+      - `400` for the folder's owner.
+    - Listing needs `VIEW` access to the folder. Adding, changing and removing members need `FULL` access. Embedded sessions can't use these endpoints.
   - `teamSpace` on [`GET /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/list-folders): `true` lists only team spaces, and without `parentId` every team space the caller can see, at any depth. `false` lists only plain folders.
-  - `isTeamSpace` and `description` on `CreateFolderInput` ([`POST /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/create-a-folder)): create a team space with an optional description of up to 1,000 characters. Only admins create team spaces at the workspace root. Directly inside a team space, admins with edit access to it and anyone with Full access to it create them.
-  - `isTeamSpace` and `description` on `UpdateFolderInput` ([`PUT /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/update-a-folder)): convert a folder to a team space or back, and set or clear its description. Converting changes nobody's access and needs Full access; at the workspace root, only admins convert.
+  - `isTeamSpace` and `description` on `CreateFolderInput` ([`POST /api/v1/deployments/{deploymentId}/folders`](/api-reference/folders/create-a-folder)): create a team space with an optional description of up to 1,000 characters. Only admins create team spaces at the workspace root. Directly inside a team space, an admin needs `EDIT` access to it. Anyone else needs `FULL` access to it, on top of the role that creating any folder needs.
+  - `isTeamSpace` and `description` on `UpdateFolderInput` ([`PUT /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/update-a-folder)): convert a folder to a team space or back, and set or clear a team space's description. Converting changes nobody's access. Converting and setting a description need `FULL` access to the folder. At the workspace root, only admins convert. Directly inside a team space, a non-admin also needs `FULL` access to that team space. A team space that holds team spaces can't be converted back: that answers `400`.
   - `icon` and `color` on `Folder` and `WorkspaceFolderPathEntry`: a team space's icon and color, or `null` when it has none. Both are read-only.
-  - `widgets` on `EmbedDashboardBySlugResponse` ([`GET /api/v1/embed/deployments/{deploymentId}/dashboards/by-slug/{slug}`](/api-reference/embed/find-an-embeddable-dashboard-by-slug)): the published dashboard's widgets, so a link into it can be checked before it's offered.
+  - `widgets` on `EmbedDashboardBySlugResponse` ([`GET /api/v1/embed/deployments/{deploymentId}/dashboards/by-slug/{slug}`](/api-reference/embed/find-an-embeddable-dashboard-by-slug)): the published dashboard's widgets, so a client can check that the dashboard has a filter for every dimension a drill-through sends before it offers that drill-through.
 
   ### Changed
 
-  - Renaming a team space with `PUT /api/v1/deployments/{deploymentId}/folders/{folderId}` needs Full access instead of edit access, and a blank name answers `400`. Renaming a plain folder is unchanged.
-  - [`POST /api/v1/deployments/{deploymentId}/workspace/move`](/api-reference/workspace/move-a-workspace-item): only admins move a team space to the workspace root, and a non-admin moving one into a team space needs Full access to that team space.
+  - Renaming a team space with `PUT /api/v1/deployments/{deploymentId}/folders/{folderId}` needs `FULL` access instead of `EDIT`, and answers `403` without it. A blank name answers `400`. Renaming a plain folder is unchanged.
+  - [`POST /api/v1/deployments/{deploymentId}/workspace/move`](/api-reference/workspace/move-a-workspace-item): only admins move a team space to the workspace root. A non-admin who moves a team space directly inside another team space needs `FULL` access to that team space. Either refusal answers `403`. Moving a team space into a plain folder answers `400`.
 </Update>
 
 <Update label="2026-12-18" description="v0.38.0" tags={["Added","Changed","Fixed"]}>
@@ -125,7 +130,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Changed
 
   - [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`](/api-reference/workspace/delete-workspace-items-in-bulk) with `trash: true` moves explorations to the Trash too, as it does workbooks. Workbook tabs and folders are still deleted permanently.
-  - Deleting an exploration, through `DELETE /api/v1/deployments/{deploymentId}/reports/{reportId}` or the bulk delete, needs full access to it. Edit access to its folder no longer lets someone delete it, and such a request answers `403`.
+  - Deleting an exploration, through `DELETE /api/v1/deployments/{deploymentId}/reports/{reportId}` or the bulk delete, needs `FULL` access to it. `EDIT` access to its folder no longer lets someone delete it, and such a request answers `403`.
   - **BREAKING (TypeScript):** `userId` is required on `UpdateResourceUserPolicyBody` (`PUT /api/v1/resource-policies/user`): send a user id, or `null` for General access, which applies to every user in the organization. A call that omits `userId` no longer compiles. A body without `userId` now answers `400` instead of `500`, and nothing is written.
   - [`DELETE /api/v1/deployments/{deploymentId}/folders/{folderId}`](/api-reference/folders/delete-a-folder) answers `403` when the folder holds an item the caller can't delete, such as a workbook their role can't edit, and nothing changes. The message names those items. Before, the folder was deleted and the items moved to the workspace root. In [`POST /api/v1/deployments/{deploymentId}/workspace/bulk-delete`](/api-reference/workspace/delete-workspace-items-in-bulk), such a folder lands in `failed` with the same `403`, and the other items are still deleted.
 
@@ -142,7 +147,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
     - a grant names neither or both of `userId` and `groupId`, or a grantee that doesn't exist;
     - a grant gives a system group more than `VIEW`;
     - the request would write more than 500 grants: items × grants, plus one per item for `organizationLevel`.
-  - `ownerIds` on [`GET /api/v1/deployments/{deploymentId}/workspace`](/api-reference/workspace/list-workspace-items): lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. [`GET …/shared-workspace`](/api-reference/workspace/list-shared-workspace-items) also accepts `ownerIds`, up to 100, but doesn't filter by it.
+  - `ownerIds` on [`GET /api/v1/deployments/{deploymentId}/workspace`](/api-reference/workspace/list-workspace-items): lists only the items these users own (folders they created, workbooks and reports they own), up to 100 ids. Repeat the parameter to pass several. [`GET …/shared-workspace`](/api-reference/workspace/list-shared-workspace-items) accepts `ownerIds`, up to 100, and ignores it, since that listing doesn't show owners.
   - The Automations API is out of preview: 37 operations to create, run and monitor automations and to review the change requests they open. They live under `/api/v1/deployments/{deploymentId}/automations`, `…/automation-runs`, `…/automation-templates`, `…/automation-triggers`, `…/automation-capabilities` and `…/change-requests`, plus `/api/v1/automation-settings` and `/build/api/v1/deployments/{deploymentId}/change-requests`. See [List automations](/api-reference/automations/list-automations) to start. Automations is on by default. On an account where it's turned off, these operations answer `404`: reach out to the Cube support team to turn it on.
 
   ### Changed
@@ -303,7 +308,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Changed
 
   - A dbt sync that commits to a branch now deletes stale cube files only directly inside the folder it writes its cubes into, and leaves that folder's subfolders alone, so another project's folder nested under it survives the sync. An output path written with a trailing slash, such as `/model/cubes/dbt/`, no longer skips that cleanup: files there that no longer match a dbt model are now deleted.
-  - [`POST /api/v1/deployments/{deploymentId}/dashboard-exports`](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf) now requires **read** access to the dashboard's workbook and the **download data** permission on the deployment, instead of **manage** access to the workbook. **Manage** access to the workbook still passes, so callers that were allowed before keep working.
+  - [`POST /api/v1/deployments/{deploymentId}/dashboard-exports`](/api-reference/dashboard-exports/export-a-dashboard-as-png-or-pdf) now requires read access to the dashboard's workbook and the `DownloadData` RBAC action on the deployment, instead of manage access to the workbook. Manage access to the workbook still passes, so callers that were allowed before keep working.
 </Update>
 
 <Update label="2026-10-20" description="v0.22.0" tags={["Added"]}>
@@ -335,7 +340,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
 
   - Searching workspace contents with `search` now also matches a workbook when a report inside it matches, so a dashboard can be found by the name of a chart on it.
   - Dashboard filter and time-grain inputs accept an empty value to render the control cleared: an empty `value` with no `operator`, or an empty `grain`.
-  - Moving a report to a different parent through [`PUT /api/v1/deployments/{deploymentId}/reports/{reportId}`](/api-reference/reports/update-a-report) or [`PUT …/reports/by-public-id/{publicId}`](/api-reference/reports/create-or-update-a-report-by-publicid) requires **manage** access to the report and **edit** access to the destination. Creating a workbook with a destination folder requires **edit** access to that folder.
+  - Moving a report to a different parent through [`PUT /api/v1/deployments/{deploymentId}/reports/{reportId}`](/api-reference/reports/update-a-report) or [`PUT …/reports/by-public-id/{publicId}`](/api-reference/reports/create-or-update-a-report-by-publicid) requires manage access to the report and edit access to the destination. Creating a workbook with a destination folder requires edit access to that folder.
   - API keys scoped to specific deployments now answer `403` on the role endpoints and on bulk user actions, which have no deployment to check them against.
 </Update>
 
@@ -681,27 +686,8 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   - **BREAKING:** removed the `GET /api/v1/ai-engineer/active-region` operation and the `ActiveAgentRegion` schema. Use `GET /api/v1/regions/` to discover regions.
 </Update>
 
-<Update label="2026-07-20" description="v0.2.1" tags={["Added","Changed"]}>
-  > **Never published to npm.** The publish job for this version failed, so `0.2.1`
-  > does not exist on the registry. Everything below shipped in `0.3.0`, which
-  > repeats these entries in its own section.
-
-  ### Added
-
-  - [`POST /api/v1/deployments/{deploymentId}/dbt-sync`](/api-reference/dbt-sync/start-a-dbt-sync-for-a-deployment) operation — starts a dbt sync for a deployment, optionally on a specific branch. New schemas: `StartDbtSyncInput` (`branchName`), `DbtSyncResponse` (`branchName`, `syncJobId`, `workflowId`).
-  - [`PUT /api/v1/deployments/{deploymentId}/reports/{reportId}/connect-workbook`](/api-reference/reports/connect-a-report-to-the-calling-spreadsheet) operation — links a report to the caller's own spreadsheet by recording its placement, and returns the updated `Report`. Requires only read access to the report. New schema: `ConnectReportToWorkbookInput` (`externalWorkbookId`, `resultLocation`, `endResultCell`).
-  - New `SecretsManage` and `DownloadData` RBAC actions, available across all policy action enums (`RoleWithAccess.actions`, the inherited/resource user & group policy actions, and the bodies of `PUT /api/v1/resource-policies/user` and `PUT /api/v1/resource-policies/group`).
-  - `AIEngineerSettings` now includes `chatThreadPolicies`. New schemas: `ChatThreadPolicy` (`actions`, `effect`, `resourceType`, `resources`), `ChatThreadPolicyEffect` (`allow` | `deny`), `ChatThreadPolicyResourceType`.
-  - [`GET /api/v1/deployments/{deploymentId}/reports`](/api-reference/reports/list-reports) accepts a new `search` query filter.
-  - `Report` now includes `canEdit`, `canManage`, and `externalWorkbookPlacements` — a report can be placed in multiple spreadsheets. New schema: `ReportPlacement` (`workbookId`, `resultLocation`, `endResultCell`).
-  - `ReportSnapshot` now includes `fillMissingRows`. New schema: `FillMissingRows` (`member`, `excludedDimensions`).
-  - `CreatorMode` now includes `showGeneratedSql` and `showSemanticSql` toggles.
-  - `Dashboard` now includes `restrictDataDownload` and `useBoardDashboards`.
-  - `UpdatePublishedAiWidgetThreadInput` accepts an optional `checksum`.
-
-  ### Changed
-
-  - `DashboardConfigInput.widgets` is now optional.
+<Update label="2026-07-20" description="v0.2.1">
+  Never published to npm: the publish job for this version failed. Its changes shipped in `0.3.0`.
 </Update>
 
 <Update label="2026-07-02" description="v0.2.0" tags={["Added","Changed","Removed"]}>
