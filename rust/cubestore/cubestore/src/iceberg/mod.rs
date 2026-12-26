@@ -36,6 +36,7 @@ use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpa
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
+use crate::iceberg::write::SortPartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
 use crate::metastore::MetaStore;
@@ -354,7 +355,8 @@ impl Engine {
         )
         .with_catalog_list(catalogs)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
-        .with_physical_optimizer_rule(Arc::new(CooperativeJoins));
+        .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
+        .with_physical_optimizer_rule(Arc::new(SortPartitionedWrites));
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
             let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
