@@ -3723,11 +3723,29 @@ in parallel. To make each batch of a CSV import smaller instead, set
 
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. Streaming
-imports have no timeout.
+imports have no timeout. `CREATE TABLE` fails with `Timeout during create
+table finalization` if the new table isn't ready within twice this value. Set
+the same value on the router and on every worker.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
 | A whole number of seconds | `600` (10 minutes) |
+
+### `CUBESTORE_JOB_ORDER_BY_TABLE`
+
+If `true`, Cube Store runs the jobs of tables that are still being created in
+the order the tables were created, ahead of other jobs queued since then, such
+as compactions of tables that are already ready. Tables created at the same time then become ready one
+after another, so when jobs run slowly the oldest tables finish within the
+`CREATE TABLE` deadline instead of all of them timing out together. A job of
+such a table goes ahead of an older job only if it was queued less than twice
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout) after the older
+job: 1,200 seconds with the default of `600`. This ordering never delays jobs
+of streaming tables. Set it on the router.
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
 
 ### `CUBESTORE_JOB_RUNNERS`
 
@@ -3908,6 +3926,8 @@ Store compacts the partition's chunks.
 Cube Store compacts a partition's persisted chunks once all of its chunks,
 in-memory ones included, hold more than this many rows. It also caps the rows
 one compaction takes in.
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
+caps a [deferred build](#cubestore_deferred_table_build) and the chunk merges before it instead.
 [`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
 scales this value.
 
@@ -3938,15 +3958,70 @@ its chunks reach
 
 If set, Cube Store marks a table that it loads from files as ready only when
 each of its partitions has at most this many chunks, so that queries don't
-read a table before compaction. It can't be lower than
+read a table before compaction. Streaming tables don't wait. With it set,
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](#cubestore_deferred_table_build) takes
+effect, so by default Cube Store compacts a new table's partitions only after
+all its imports finish. It can't be lower than
 [`CUBESTORE_CHUNKS_COUNT_THRESHOLD`](#cubestore_chunks_count_threshold): Cube
 Store then doesn't start. With
 [`CUBESTORE_COMPACTION_CHUNKS_THRESHOLD_MULTIPLIER`](#cubestore_compaction_chunks_threshold_multiplier)
-above `1`, set it to at least the multiplied count.
+above `1`, set it to at least the multiplied count. Set it on the router and on
+every worker.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
 | A non-negative integer | None    |
+
+### `CUBESTORE_DEFERRED_TABLE_BUILD`
+
+If `true` and
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](#cubestore_compaction_readiness_chunks_threshold)
+is set, Cube Store splits each partition of a new table loaded from files once,
+in a compaction after its last import (a deferred build), so rows of large imported tables aren't rewritten at each
+level of repeated splits. While imports run, it only merges chunks (see
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](#cubestore_deferred_table_build_max_fanin)).
+After the last import, it splits each partition with no 16-partition cap, into
+as many partitions as the rows and file size it reads need. Set it on the router and on every worker. See [partition
+splits][ref-cubestore-partition-splits].
+
+| Possible values | Default |
+| --------------- | ------- |
+| `true`, `false` | `true`  |
+
+### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`
+
+The maximum number of chunks that a partition reads in a
+[deferred build](#cubestore_deferred_table_build), and in each merge of its chunks before it. While imports
+run, Cube Store merges a partition's smallest chunks once this many chunks of
+at most [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold) rows
+pile up. After the last import, Cube Store merges a partition's smallest chunks
+until the partition has at most this many. Each merge takes up to
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](#cubestore_deferred_table_build_max_rows)
+rows. Larger
+values use more memory per compaction; values below `2` are raised to `2`. Set
+it on every worker. See [compaction][ref-cubestore-compaction].
+
+| Possible values        | Default |
+| ---------------------- | ------- |
+| A non-negative integer | `64`    |
+
+### `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`
+
+The maximum number of rows that a partition rewrites in a
+[deferred build](#cubestore_deferred_table_build), and in each merge of its chunks before it. These
+compactions have no limit on bytes. Chunks that the deferred build leaves out
+because of this cap are moved into the new partitions afterwards and compacted the
+regular way, which can split those partitions again. Lower it if these compactions
+time out: each one is cancelled after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout). Keep it at least
+twice [`CUBESTORE_WAL_SPLIT_THRESHOLD`](#cubestore_wal_split_threshold). Below
+that, two full imported chunks are over the cap, so Cube Store can't merge them, and
+the deferred build reads one chunk and leaves the rest to regular compaction.
+Set it on every worker. See [partition splits][ref-cubestore-partition-splits].
+
+| Possible values                                                         | Default     |
+| ----------------------------------------------------------------------- | ----------- |
+| A positive number of rows. Cube Store ignores `0` and uses the default | `250000000` |
 
 ### `CUBESTORE_IN_MEMORY_CHUNKS_COUNT_THRESHOLD`
 
@@ -4009,7 +4084,9 @@ and this value.
 ### `CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`
 
 The size of a partition's main file past which Cube Store splits the
-partition at its next compaction.
+partition at its next compaction. In a
+[deferred build](#cubestore_deferred_table_build), Cube Store also divides the size of the merged chunk files by this value to decide how many
+partitions to create.
 
 | Possible values           | Default  |
 | ------------------------- | -------- |

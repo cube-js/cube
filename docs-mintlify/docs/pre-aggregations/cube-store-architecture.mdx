@@ -134,9 +134,10 @@ Key space of an index sorted by (customer_id, created_at):
 #### Partition splits
 
 Every index starts as one partition that covers its whole key range.
-Partitions don't split while data is written. When Cube Store compacts a
-partition, it splits it into up to 16 partitions with narrower ranges once
-the partition has grown past either threshold:
+A write never splits a partition: Cube Store splits a partition only when it
+compacts it, and that can happen while a build is still loading files. When Cube
+Store compacts a partition that has grown past either threshold, it splits it into up to 16
+partitions with narrower ranges:
 
 - more rows, counting its pending chunks, than the table's row threshold;
 - a main file larger than
@@ -163,6 +164,24 @@ unit of parallel work: a small table is one partition on one worker, and a
 large table spreads across workers as it splits. Chunks written later to a
 split partition are moved into its new partitions (see
 [`CUBESTORE_REPARTITION_STRATEGY`](/reference/configuration/environment-variables#cubestore_repartition_strategy)).
+
+If you set
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold),
+a pre-aggregation build loaded from files finishes only once every partition of its
+new table has at most that many chunks, so the first queries don't read many
+unmerged chunks. Streaming tables don't wait.
+
+With that threshold set and
+[`CUBESTORE_DEFERRED_TABLE_BUILD`](/reference/configuration/environment-variables#cubestore_deferred_table_build)
+at its default of `true`, a new table's partitions split only after all its files
+are loaded. Each partition then splits once, with no 16-partition cap, so rows aren't
+rewritten at each level of repeated splits. This first split makes as many partitions
+as the larger of two numbers: the rows it merges divided by the table's row
+threshold, and the size of their chunk files divided by
+`CUBESTORE_PARTITION_SIZE_SPLIT_THRESHOLD`. Chunks that this first split leaves out because of
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
+(see [Compaction](#compaction-in-detail)) are moved into the new partitions afterwards
+and compacted the regular way, which can split those partitions again.
 
 ### Compaction {#compaction-in-detail}
 
@@ -219,6 +238,23 @@ flowchart TB
   SP -.->|<b class=yes>Yes</b> into several partitions| SW
   SP -.->|<b class=no>No</b> into one main file| SW
 ```
+
+With
+[`CUBESTORE_COMPACTION_READINESS_CHUNKS_THRESHOLD`](/reference/configuration/environment-variables#cubestore_compaction_readiness_chunks_threshold)
+set and `CUBESTORE_DEFERRED_TABLE_BUILD` on (see
+[Partition splits](#partition-splits)), Cube Store doesn't compact a new table's
+partitions while its files load. It only merges a partition's smallest chunks into one
+larger chunk once
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_fanin)
+chunks of at most
+[`CUBESTORE_WAL_SPLIT_THRESHOLD`](/reference/configuration/environment-variables#cubestore_wal_split_threshold)
+rows pile up in it. When the last file is loaded, Cube Store compacts every partition
+that has chunks, even if none of the three conditions at the start of this section
+holds. A partition with more than `CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks
+first has its smallest ones merged until it has at most that many. These merges and that compaction take up to
+`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_FANIN` chunks and
+[`CUBESTORE_DEFERRED_TABLE_BUILD_MAX_ROWS`](/reference/configuration/environment-variables#cubestore_deferred_table_build_max_rows)
+rows, with no byte limit, instead of the budget in step 1.
 
 ### Streaming data and unique keys
 
