@@ -303,6 +303,7 @@ mod tests {
                 inputs: String::new(),
                 kept,
                 is_wanted: false,
+                parts: None,
             });
             let stage = MaterializeExec::new(input.clone(), tasks.to_vec(), None);
             let order = PhysicalSortExpr::new_default(Arc::new(Column::new("n", 0)));

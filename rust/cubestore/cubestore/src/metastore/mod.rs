@@ -1248,7 +1248,12 @@ pub trait MetaStore: DIService + Send + Sync {
         &self,
         keys: Vec<String>,
     ) -> Result<Vec<IdRow<IcebergStage>>, CubeError>;
-    /// Keeps a stage instead of the one with the same key.
+    /// Finds the stages that have results of single splits of files for these steps.
+    async fn find_iceberg_stage_parts(
+        &self,
+        steps: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError>;
+    /// Keeps a stage instead of the one with the same key, and those whose parts it has too.
     async fn put_iceberg_stage(&self, stage: IcebergStage) -> Result<(), CubeError>;
     async fn use_iceberg_stages(
         &self,
@@ -1509,6 +1514,14 @@ fn find_iceberg_stage(
 ) -> Result<Option<IdRow<IcebergStage>>, CubeError> {
     let key = IcebergStageIndexKey::Key(key);
     stages.get_single_opt_row_by_index(&key, &IcebergStageRocksIndex::Key)
+}
+
+fn find_iceberg_stage_parts(
+    stages: &IcebergStageRocksTable<'_>,
+    steps: String,
+) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+    let steps = IcebergStageIndexKey::Steps(steps);
+    stages.get_rows_by_index(&steps, &IcebergStageRocksIndex::Steps)
 }
 
 fn find_iceberg_table_in(
@@ -5130,9 +5143,34 @@ impl MetaStore for RocksMetaStore {
     }
 
     #[tracing::instrument(level = "trace", skip_all)]
+    async fn find_iceberg_stage_parts(
+        &self,
+        steps: Vec<String>,
+    ) -> Result<Vec<IdRow<IcebergStage>>, CubeError> {
+        self.read_operation_out_of_queue("find_iceberg_stage_parts", move |db| {
+            let stages = IcebergStageRocksTable::new(db);
+            let mut found = Vec::new();
+            for steps in steps {
+                found.extend(find_iceberg_stage_parts(&stages, steps)?);
+            }
+            Ok(found)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn put_iceberg_stage(&self, stage: IcebergStage) -> Result<(), CubeError> {
         self.write_operation("put_iceberg_stage", move |db, batch| {
             let stages = IcebergStageRocksTable::new(db);
+            if let Some(steps) = stage.steps() {
+                let parts = stage.parts().iter().collect::<HashSet<_>>();
+                for old in find_iceberg_stage_parts(&stages, steps.clone())? {
+                    let is_covered = old.get_row().parts().iter().all(|p| parts.contains(p));
+                    if is_covered && old.get_row().key() != stage.key() {
+                        stages.delete(old.get_id(), batch)?;
+                    }
+                }
+            }
             match find_iceberg_stage(&stages, stage.key().clone())? {
                 Some(row) => stages.update_with_fn(row.get_id(), |_| stage.clone(), batch)?,
                 None => stages.insert(stage, batch)?,
@@ -7411,6 +7449,46 @@ mod tests {
                 Ok(())
             })
             .await
+    }
+
+    #[tokio::test]
+    async fn iceberg_stages_are_found_by_their_steps() -> Result<(), CubeError> {
+        let (_, meta_store) = RocksMetaStore::prepare_test_metastore("iceberg_stage_parts");
+        let stage = |key: &str, steps: &str, parts: &[&str]| {
+            let parts = parts.iter().map(|part| part.to_string()).collect();
+            IcebergStage::new(key.to_string(), key.to_string(), String::new(), 1)
+                .with_parts(steps.to_string(), parts)
+        };
+        let find = async |steps: &str| {
+            let found = meta_store.find_iceberg_stage_parts(vec![steps.to_string()]);
+            let found = found.await.unwrap().into_iter();
+            let mut keys = found.map(|s| s.get_row().key().clone()).collect::<Vec<_>>();
+            keys.sort();
+            keys
+        };
+        let whole = IcebergStage::new("w".to_string(), "w".to_string(), String::new(), 1);
+        meta_store.put_iceberg_stage(whole).await?;
+        for (key, steps, parts) in [
+            ("a", "s", &["1", "2"][..]),
+            ("b", "s", &["3"]),
+            ("c", "t", &["1"]),
+        ] {
+            meta_store
+                .put_iceberg_stage(stage(key, steps, parts))
+                .await?;
+        }
+        assert_eq!(find("s").await, ["a", "b"]);
+        assert_eq!(find("t").await, ["c"]);
+        assert!(find("").await.is_empty());
+        // Has all that the first one has.
+        let more = stage("d", "s", &["1", "2", "4"]);
+        meta_store.put_iceberg_stage(more.clone()).await?;
+        meta_store.put_iceberg_stage(more).await?;
+        assert_eq!(find("s").await, ["b", "d"]);
+        assert_eq!(find("t").await, ["c"]);
+        assert_eq!(meta_store.iceberg_stages().await?.len(), 4);
+        RocksMetaStore::cleanup_test_metastore("iceberg_stage_parts");
+        Ok(())
     }
 
     #[tokio::test]

@@ -1113,6 +1113,15 @@ pub(super) async fn stage_tasks(service: &dyn SqlClient, sql: &str) -> (usize, u
     )
 }
 
+/// How many splits of files a query aggregated apart, and how many such results it reused.
+pub(super) async fn stage_splits(service: &dyn SqlClient, sql: &str) -> (usize, usize) {
+    let plan = plan(service, sql).await;
+    (
+        scanned(&plan, "materialized_splits"),
+        scanned(&plan, "reused_splits"),
+    )
+}
+
 /// Runs a query until all it can use is kept. Files are uploaded after the query returns.
 pub(super) async fn keep_stages(service: &dyn SqlClient, sql: &str) {
     for _ in 0..100 {
@@ -1168,14 +1177,18 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
     append(FILES).await;
     let rows_now = visits + ROWS / 10 - 1;
     let all = rows(&[page_0(rows_now)]);
-    assert!(stage_tasks(service, sql).await.0 > 0);
+    // Only the new file is read.
+    let (read, reused) = stage_splits(service, sql).await;
+    assert!(read == 1 && reused > 0, "{} {}", read, reused);
     assert_eq!(query(service, sql).await, all);
     keep_stages(service, sql).await;
     assert_eq!(query(service, sql).await, all);
     lake.delete_positions("visits", &files[0], vec![10]).await;
     let (page, count, sum) = page_0(rows_now);
     let all = rows(&[(page, count - 1, sum - 10)]);
-    assert!(stage_tasks(service, sql).await.0 > 0);
+    // Only the file that lost a row is read again.
+    let (read, reused) = stage_splits(service, sql).await;
+    assert!(read == 1 && reused > 0, "{} {}", read, reused);
     assert_eq!(query(service, sql).await, all);
     keep_stages(service, sql).await;
     assert_eq!(query(service, sql).await, all);
@@ -1221,6 +1234,26 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
             let expected = bound.min(all_rows);
             assert_eq!(query(service, sql).await, rows(&[expected]));
         }
+    }
+
+    // Results with as many groups as rows are too large to keep them for each file.
+    const MANY: i64 = 250_000;
+    lake.create_table("many", vec![("id", long())], None).await;
+    let sql = "SELECT count(*), sum(n) FROM (SELECT id % 1000000000 AS k, count(*) AS n FROM lake.db.many GROUP BY 1) t";
+    let mut files = 0;
+    // Some partitions still have files to read once the first results turn out to be too large.
+    for new_files in [12, 1] {
+        for _ in 0..new_files {
+            let ids = (0..MANY).map(|n| n * 7919);
+            lake.append("many", vec![longs(ids)]).await;
+        }
+        files += new_files;
+        let (_, reused) = stage_splits(service, sql).await;
+        assert_eq!(reused, 0);
+        let expected = rows(&[(MANY, files * MANY)]);
+        assert_eq!(query(service, sql).await, expected);
+        keep_stages(service, sql).await;
+        assert_eq!(query(service, sql).await, expected);
     }
 
     // Stages that read other stages.

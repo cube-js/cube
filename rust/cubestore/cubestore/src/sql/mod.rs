@@ -4941,14 +4941,19 @@ LIMIT 10000"#,
                 .await?;
         }
 
-        // Wait until repartition jobs have drained every inactive parent partition.
+        // Wait until the partition has split and repartition jobs have drained every inactive
+        // parent partition. Right after quick inserts, the split hasn't started yet.
         let mut drained = false;
         for _ in 0..300 {
             let pending = services
                 .meta_store
                 .all_inactive_partitions_to_repartition()
                 .await?;
-            if pending.is_empty() {
+            let active = services
+                .meta_store
+                .get_active_partitions_by_index_id(1)
+                .await?;
+            if pending.is_empty() && active.len() > 1 {
                 drained = true;
                 break;
             }
@@ -5033,13 +5038,25 @@ LIMIT 10000"#,
                 .await?;
         }
 
+        let aggr_index = services
+            .meta_store
+            .get_table_indexes(1)
+            .await?
+            .into_iter()
+            .find(|i| i.get_row().get_name() == "byg")
+            .expect("aggregate index byg must exist");
+
         let mut drained = false;
         for _ in 0..300 {
             let pending = services
                 .meta_store
                 .all_inactive_partitions_to_repartition()
                 .await?;
-            if pending.is_empty() {
+            let active = services
+                .meta_store
+                .get_active_partitions_by_index_id(aggr_index.get_id())
+                .await?;
+            if pending.is_empty() && active.len() > 1 {
                 drained = true;
                 break;
             }
@@ -5051,13 +5068,6 @@ LIMIT 10000"#,
         );
 
         // The aggregate index must have actually split into more than one partition.
-        let aggr_index = services
-            .meta_store
-            .get_table_indexes(1)
-            .await?
-            .into_iter()
-            .find(|i| i.get_row().get_name() == "byg")
-            .expect("aggregate index byg must exist");
         let active = services
             .meta_store
             .get_active_partitions_by_index_id(aggr_index.get_id())

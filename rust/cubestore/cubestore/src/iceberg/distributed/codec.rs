@@ -244,11 +244,11 @@ impl PhysicalExtensionCodec for IcebergCodec {
             Step::Write(step) => self.decode_write(step, only_input(inputs)?),
             Step::PartitionValues(step) => decode_partition_values(step, only_input(inputs)?),
             Step::WriteInput(step) => decode_write_input(step, only_input(inputs)?),
-            Step::Materialize(tasks) => Ok(Arc::new(MaterializeExec::new(
-                only_input(inputs)?,
-                tasks,
-                self.stages.clone(),
-            ))),
+            Step::Materialize(tasks) => {
+                let input = only_input(inputs)?;
+                let stage = MaterializeExec::new(input, tasks, self.stages.clone());
+                Ok(Arc::new(stage.for_worker()?))
+            }
             Step::SpillingJoin => Ok(Arc::new(SpillingJoinExec::try_new(only_input(inputs)?)?)),
         }
     }

@@ -6,6 +6,8 @@ use datafusion::arrow::ipc::writer::{IpcWriteOptions, StreamWriter};
 use datafusion::arrow::ipc::CompressionType;
 use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::{SpillFile, SpillWriter, TaskContext};
+use serde_derive::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::fs::File;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -13,12 +15,20 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tokio::sync::watch;
 
-const MAGIC: &[u8; 8] = b"CSSTAGE1";
+const MAGIC: &[u8; 8] = b"CSSTAGE2";
 /// Batches in memory for each partition once the disk is full.
 const MAX_IN_MEMORY: usize = 2;
 
 /// Place of a batch in the file: offset and length.
-type Place = (u64, u64);
+pub type Place = (u64, u64);
+
+/// Where the batches of a file are.
+#[derive(Serialize, Deserialize)]
+struct Index {
+    partitions: Vec<Vec<Place>>,
+    /// Batches that belong to one split of a table each, by its key.
+    parts: HashMap<String, Vec<Place>>,
+}
 
 enum Chunk {
     File(Place),
@@ -132,23 +142,23 @@ impl Spool {
         self.output.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Returns false if there is no space left. The query can go on without it.
-    fn write_file(&self, partition: usize, batch: &RecordBatch) -> Result<bool> {
+    /// Returns `None` if there is no space left. The query can go on without it.
+    fn write_file(&self, partition: usize, batch: &RecordBatch) -> Result<Option<Place>> {
         if self.output().writer.is_none() {
-            return Ok(false);
+            return Ok(None);
         }
         let bytes = encode(batch)?;
         let mut output = self.output();
         // Without a writer until this is done, because a part of the bytes can be in the file.
         let Some(mut writer) = output.writer.take() else {
-            return Ok(false);
+            return Ok(None);
         };
         if !self.reserved.grow(bytes.len() as u64) {
-            return Ok(false);
+            return Ok(None);
         }
         if let Err(e) = writer.write_all(&bytes) {
             log::warn!("Can't store all of the result of an Iceberg stage: {}", e);
-            return Ok(false);
+            return Ok(None);
         }
         output.writer = Some(writer);
         let place = (output.size, bytes.len() as u64);
@@ -156,13 +166,13 @@ impl Spool {
         drop(output);
         self.state
             .send_modify(|s| s.partitions[partition].chunks.push(Chunk::File(place)));
-        Ok(true)
+        Ok(Some(place))
     }
 
-    /// Waits for the reader if the batch has to stay in memory.
-    pub async fn write(&self, partition: usize, batch: RecordBatch) -> Result<()> {
-        if self.write_file(partition, &batch)? {
-            return Ok(());
+    /// Returns the place in the file. Waits for the reader if the batch has to stay in memory.
+    pub async fn write(&self, partition: usize, batch: RecordBatch) -> Result<Option<Place>> {
+        if let Some(place) = self.write_file(partition, &batch)? {
+            return Ok(Some(place));
         }
         let mut state = self.state.subscribe();
         // Only fails if the sender is dropped, which `self` holds.
@@ -174,7 +184,7 @@ impl Spool {
             partition.in_memory += 1;
             partition.chunks.push(Chunk::Memory(Some(batch)));
         });
-        Ok(())
+        Ok(None)
     }
 
     pub fn finish(&self, partition: usize) {
@@ -189,8 +199,8 @@ impl Spool {
     }
 
     /// Completes the file. `None` if it lacks some of the rows.
-    pub fn complete(&self) -> Result<Option<CompleteFile>> {
-        let index = {
+    pub fn complete(&self, parts: HashMap<String, Vec<Place>>) -> Result<Option<CompleteFile>> {
+        let partitions = {
             let state = self.state.borrow();
             let partitions = state.partitions.iter().map(|p| {
                 let places = p.chunks.iter().map(|chunk| match chunk {
@@ -202,9 +212,10 @@ impl Spool {
             partitions.collect::<Option<Vec<_>>>()
         };
         let mut output = self.output();
-        let (Some(index), Some(mut writer)) = (index, output.writer.take()) else {
+        let (Some(partitions), Some(mut writer)) = (partitions, output.writer.take()) else {
             return Ok(None);
         };
+        let index = Index { partitions, parts };
         let mut end =
             serde_json::to_vec(&index).map_err(|e| DataFusionError::External(e.into()))?;
         end.extend((end.len() as u64).to_le_bytes());
@@ -278,7 +289,7 @@ impl SpoolReader {
 
 /// A complete file, which can be read any number of times.
 pub struct StageFile {
-    partitions: Vec<Vec<Place>>,
+    index: Index,
 }
 
 impl StageFile {
@@ -298,12 +309,18 @@ impl StageFile {
         }
         let index = read_bytes(&mut file, (start, length))?;
         Ok(Self {
-            partitions: serde_json::from_slice(&index).map_err(|_| broken())?,
+            index: serde_json::from_slice(&index).map_err(|_| broken())?,
         })
     }
 
     pub fn places(&self, partition: usize) -> Vec<Place> {
-        self.partitions.get(partition).cloned().unwrap_or_default()
+        let partitions = &self.index.partitions;
+        partitions.get(partition).cloned().unwrap_or_default()
+    }
+
+    /// `None` if the result of the split isn't apart from others in this file.
+    pub fn part(&self, split: &str) -> Option<&[Place]> {
+        self.index.parts.get(split).map(Vec::as_slice)
     }
 }
 
@@ -365,8 +382,8 @@ mod tests {
         first.write(0, batch(0)).await.unwrap();
         let size = space.used.load(Ordering::Relaxed);
         assert!(size > 0);
-        while first.write_file(0, &batch(0)).unwrap() {}
-        assert!(!second.write_file(0, &batch(0)).unwrap());
+        while first.write_file(0, &batch(0)).unwrap().is_some() {}
+        assert!(second.write_file(0, &batch(0)).unwrap().is_none());
         assert!(space.used.load(Ordering::Relaxed) <= space.limit);
 
         drop((first, second));
@@ -374,7 +391,7 @@ mod tests {
         let third = new();
         third.write(0, batch(0)).await.unwrap();
         // The file takes the space until it is stored elsewhere.
-        let file = third.complete().unwrap().unwrap();
+        let file = third.complete(HashMap::new()).unwrap().unwrap();
         drop(third);
         assert_eq!(space.used.load(Ordering::Relaxed), size);
         drop(file);
@@ -392,8 +409,10 @@ mod tests {
     #[tokio::test]
     async fn writes_ahead_of_readers() {
         let spool = spool(1 << 30);
+        let mut parts = HashMap::from([("empty".to_string(), vec![])]);
         for n in 0..10 {
-            spool.write(n as usize % 2, batch(n)).await.unwrap();
+            let place = spool.write(n as usize % 2, batch(n)).await.unwrap();
+            parts.insert(n.to_string(), vec![place.unwrap()]);
         }
         let mut early = spool.reader(0).unwrap();
         assert_eq!(early.next().await.unwrap(), Some(batch(0)));
@@ -401,7 +420,7 @@ mod tests {
         spool.finish(1);
         assert_eq!(read_all(early).await, [2, 4, 6, 8].map(batch));
 
-        let file = spool.complete().unwrap().unwrap();
+        let file = spool.complete(parts).unwrap().unwrap();
         let (path, size) = (file.path().unwrap(), file.size);
         assert_eq!(std::fs::metadata(path).unwrap().len(), size);
         let stage = StageFile::open(path).unwrap();
@@ -409,6 +428,10 @@ mod tests {
         let read = stage.places(1).into_iter();
         let read = read.map(|place| read_chunk(&mut opened, place).unwrap());
         assert_eq!(read.collect::<Vec<_>>(), [1, 3, 5, 7, 9].map(batch));
+        let place = stage.part("4").unwrap()[0];
+        assert_eq!(read_chunk(&mut opened, place).unwrap(), batch(4));
+        assert_eq!(stage.part("empty"), Some(&[][..]));
+        assert_eq!(stage.part("10"), None);
 
         let broken = File::options().write(true).open(path).unwrap();
         broken.set_len(size - 1).unwrap();
@@ -430,7 +453,7 @@ mod tests {
         let read = read_all(spool.reader(0).unwrap()).await;
         assert_eq!(read, (0..10).map(batch).collect::<Vec<_>>());
         written.await.unwrap();
-        assert!(spool.complete().unwrap().is_none());
+        assert!(spool.complete(HashMap::new()).unwrap().is_none());
     }
 
     #[tokio::test]

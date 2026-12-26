@@ -20,6 +20,13 @@ pub struct IcebergStage {
     inputs: String,
     file_size: u64,
     used_at: DateTime<Utc>,
+    /// Hash of what the task runs, without the files. Only if it aggregates each split of them
+    /// apart from the others, so that a query which reads some of them can use their results.
+    #[serde(default)]
+    steps: Option<String>,
+    /// The splits whose results the file has.
+    #[serde(default)]
+    parts: Vec<String>,
 }
 
 impl RocksEntity for IcebergStage {}
@@ -32,7 +39,25 @@ impl IcebergStage {
             inputs,
             file_size,
             used_at: Utc::now(),
+            steps: None,
+            parts: Vec::new(),
         }
+    }
+
+    pub fn with_parts(self, steps: String, parts: Vec<String>) -> Self {
+        Self {
+            steps: Some(steps),
+            parts,
+            ..self
+        }
+    }
+
+    pub fn steps(&self) -> &Option<String> {
+        &self.steps
+    }
+
+    pub fn parts(&self) -> &Vec<String> {
+        &self.parts
     }
 
     pub fn key(&self) -> &String {
@@ -66,6 +91,7 @@ impl IcebergStage {
 #[derive(Clone, Copy, Debug)]
 pub enum IcebergStageRocksIndex {
     Key = 1,
+    Steps = 2,
 }
 
 base_rocks_secondary_index!(IcebergStage, IcebergStageRocksIndex);
@@ -74,30 +100,47 @@ rocks_table_impl!(
     IcebergStage,
     IcebergStageRocksTable,
     TableId::IcebergStages,
-    { vec![Box::new(IcebergStageRocksIndex::Key)] }
+    {
+        vec![
+            Box::new(IcebergStageRocksIndex::Key),
+            Box::new(IcebergStageRocksIndex::Steps),
+        ]
+    }
 );
 
 #[derive(Hash, Clone, Debug)]
 pub enum IcebergStageIndexKey {
     Key(String),
+    Steps(String),
 }
 
 impl RocksSecondaryIndex<IcebergStage, IcebergStageIndexKey> for IcebergStageRocksIndex {
     fn typed_key_by(&self, row: &IcebergStage) -> IcebergStageIndexKey {
         match self {
             Self::Key => IcebergStageIndexKey::Key(row.key.clone()),
+            Self::Steps => IcebergStageIndexKey::Steps(row.steps.clone().unwrap_or_default()),
         }
     }
 
     fn key_to_bytes(&self, key: &IcebergStageIndexKey) -> Vec<u8> {
         match key {
-            IcebergStageIndexKey::Key(key) => key.as_bytes().to_vec(),
+            IcebergStageIndexKey::Key(key) | IcebergStageIndexKey::Steps(key) => {
+                key.as_bytes().to_vec()
+            }
         }
     }
 
     fn is_unique(&self) -> bool {
         match self {
             Self::Key => true,
+            Self::Steps => false,
+        }
+    }
+
+    fn should_index_row(&self, row: &IcebergStage) -> bool {
+        match self {
+            Self::Key => true,
+            Self::Steps => row.steps.is_some(),
         }
     }
 
