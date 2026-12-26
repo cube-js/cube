@@ -12,8 +12,8 @@ A workbook shows either a standard dashboard or an app, and you can convert
 between the two. An app has no widgets, so dashboard controls, cross-filtering
 and alerts don't apply to it, and its charts can't start a
 [drill-through][ref-drill-through]. An app can be a drill-through's target: the
-clicked values filter every report it reads. See
-[Limitations](#preview-limitations).
+clicked values filter every report it reads, though an app converted from a
+dashboard can [ignore them](#preview-limitations).
 
 <iframe
   width="100%"
@@ -27,10 +27,10 @@ clicked values filter every report it reads. See
 
 ## Prerequisites
 
-To create an app, or convert a dashboard into one, you must be able to chat with
-the agent in the workbook. Otherwise, for example when AI is off for your
-account, a new workbook starts as a dashboard and the **Design** button is
-hidden.
+To create an app, convert a dashboard into one or back, or change an app's
+format, you must be able to chat with the agent in the workbook. Otherwise, for
+example when AI is off for your account, a new workbook starts as a dashboard,
+and the dashboard builder and the app editor hide the **Design** button.
 
 ## Create an app
 
@@ -172,9 +172,10 @@ A filter changes only the charts that the agent connected to it. To see which
 ones, hover over the filter or tab to it: the charts it changes get an outline,
 and the others fade. A card that a filter doesn't change shows a filter icon
 with a line through it. Hover over the icon to see the filters that don't
-apply, for example _Not filtered by Region_. Some charts
-[don't show the icon](#preview-limitations). To make a chart follow a filter,
-ask the agent, for example "make every chart respond to the Region filter".
+apply, for example _Not filtered by Region_. For some charts, the fading or the
+icon is [missing or misleading](#preview-limitations). To make a chart follow a
+filter, ask the agent, for example "make every chart respond to the Region
+filter".
 
 {/* TODO: screenshot — app card with the filter icon and its "Not filtered by" tooltip */}
 
@@ -477,7 +478,7 @@ Your Cube environment has no domain set up for serving apps, so no app runs in
 it. An admin can't turn this on, so contact the [Cube support team][ref-support]
 to set it up.
 
-### A PDF of a slide deck shows only the first slide
+### A downloaded slide deck shows only the first slide
 
 The app's slide deck component is out of date. In the app editor, ask the agent
 to update it, then [publish](#publish-the-app) the app. If you can't edit the
@@ -503,9 +504,10 @@ app, ask its author to do this.
   a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
 - An app converted from a dashboard takes a filter from a
   [drill-through][ref-drill-through] or [the embedding page][ref-host-filters]
-  only if that dashboard has a filter on the same field, or its
-  [Dynamic controls][ref-dynamic-controls] widget allows one. Otherwise, you see
-  "Unable to filter by" and the app shows unfiltered data.
+  only if that dashboard [could take it][ref-applies-values]: it has a filter on
+  the same field, or its [Dynamic controls][ref-dynamic-controls] widget allows
+  one. Otherwise, you see "Unable to filter by" and the app shows unfiltered
+  data.
 - A downloaded file leaves out filters from a drill-through or the embedding
   page, so it can hold more data than the screen shows. The exception is an app
   converted from a dashboard: with **Control values** on **Current**, its file
@@ -515,12 +517,13 @@ app, ask its author to do this.
   take one fails to load in the file. Under **Control values**:
   - **Current**, the default, applies them in a published app's file, but not in
     a draft's.
-  - **Default** leaves them out.
-  - **Custom** applies the values you set.
+  - **Default** leaves them out, along with the filters that the app took from a
+    drill-through or the embedding page.
+  - **Custom** applies only the values you set.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
   zone. When the two time zones differ, the [current period][ref-current-period]
-  can end a day early or late close to midnight.
+  and the presets in a date range picker can be a day off close to midnight.
 - An app can't write data back to a source.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
@@ -551,6 +554,7 @@ app, ask its author to do this.
 [ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
+[ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-app-theme]: /admin/customization/app-theme#apps

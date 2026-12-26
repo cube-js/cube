@@ -186,8 +186,9 @@ before any data loads, so wait for this event to hide your own loader around
 the iframe.
 
 For an [app][ref-apps] embedded as a dashboard, it's emitted once the app is
-ready or shows an error. The payload doesn't say which, and `widgetCount` is
-`0` because an app has no widgets.
+ready or shows an error. The payload doesn't say which. Ignore `widgetCount` for
+an app: it's `0`, or the number of widgets on the dashboard that the app was
+converted from.
 
 | Field | Type | Description |
 | --- | --- | --- |
