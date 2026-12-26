@@ -7,7 +7,7 @@ A switcher lets viewers change how charts are built without leaving the dashboar
 
 ## Time granularity switcher
 
-A time granularity switcher lets viewers change the granularity of one time dimension, for example to see a revenue chart by day, week or month. The viewer's pick applies the [granularity][ref-granularities] to every chart that groups by that dimension.
+A time granularity switcher lets viewers change the granularity that charts group a time dimension by, for example to see a revenue chart by day, week or month. The viewer's pick applies the [granularity][ref-granularities] to the switcher's time dimension and to any other time dimension that a chart on the same semantic view groups by a granularity. See [Which charts a control applies to](/docs/explore-analyze/dashboards/widgets/controls-and-charts#which-charts-a-control-applies-to).
 
 {/* TODO: video — custom time granularities on dashboards (GTM-344) */}
 
@@ -240,9 +240,9 @@ The switcher, or a [parent control](/docs/explore-analyze/dashboards/widgets/par
 1. If charts are built on it, the [Content Validator](/docs/data-modeling/content-validator) lists their reports. Use the new member in each report's query.
 2. In the switcher, add the new member to **Alternatives**, unless the switcher already offers it, and save.
 3. In each preset that sets the missing member, pick the new one and save.
-4. If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**, and save. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member. A missing alternative needs no change, because the switcher no longer offers it.
+4. If the missing member is the one the switcher replaces, pick the new one in **Dimension to replace** or **Measure to replace**, and save. **Save** [stays unavailable](#settings-wont-save) while a preset still sets the missing member. A missing alternative needs no change. The switcher and its **Alternatives** list no longer show it, but the saved settings keep it, so a preset, the default, a user attribute or a dashboard link can still select it.
 5. If the dashboard opened on the missing member, pick the new one in the switcher in the dashboard builder, so that it becomes the [default](#field-switcher-default-option). If a [user attribute](#field-switcher-user-attribute-default) names the missing member, change its value to the new member's name.
-6. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do.
+6. [Publish the dashboard][ref-publishing] again. Viewers see the error until you do. A [dashboard link](/docs/explore-analyze/dashboards/widgets/control-values-in-links) that names a missing alternative still opens on the error, so share a new link.
 
 ## Limitations
 
