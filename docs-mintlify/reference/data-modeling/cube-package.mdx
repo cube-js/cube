@@ -90,12 +90,15 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
 In the REST (JSON) API, the response's `error` field contains
 `Python error: UserError: <message>`, then `\r\n` and the Python traceback.
 Show your user the text between `Python error: UserError: ` and the first
-`\r\n`, so keep the message to one line. In [Analytics Chat][ref-analytics-chat], everyone sees a
-`UserError`'s message. The message of any other exception that `query_rewrite`
-raises is shown only to users whose role can [edit the data
+`\r\n`, so keep the message to one line.
+
+In [Analytics Chat][ref-analytics-chat], and in the `chat` tool and [interactive
+views][ref-mcp-interactive-views] of the MCP server, everyone sees a `UserError`'s
+message. There, the message of any other exception that `query_rewrite` raises is
+shown only to users whose role can [edit the data
 model][ref-roles-and-permissions].
 
-Apps recognise it by its class name, so raise `UserError` itself. A subclass of
+Apps recognize it by its class name, so raise `UserError` itself. A subclass of
 it in `cube.py` stops Cube from starting with
 `TypeError: UserError cannot be subclassed`.
 
@@ -274,6 +277,7 @@ def table_name(name: str) -> SafeString:
 [ref-context-to-app-id]: /reference/configuration/config#context_to_app_id
 [ref-query-rewrite]: /reference/configuration/config#query_rewrite
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
+[ref-mcp-interactive-views]: /docs/integrations/mcp-server/tools#interactive-views
 [ref-roles-and-permissions]: /admin/users-and-permissions/roles-and-permissions
 [self-safe-string]: #safestring-class
 [ref-repository-factory]: /reference/configuration/config#repository_factory
