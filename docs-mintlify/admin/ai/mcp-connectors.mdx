@@ -291,10 +291,21 @@ remove it entirely, delete it. Both are in each row's menu on the **MCP connecto
 - **Disconnect** removes the organization's credentials, every user's own connection and
   the discovered tools, so you lose the connector's tool selection. You can connect it
   again, except a Basic Auth or Custom header connector (see [Limitations](#limitations)).
-- **Delete connector** removes the connector, its organization credentials and its tool
-  settings.
+- **Delete connector** removes the connector, its organization credentials, every user's
+  own connection and its tool selection.
 
-{/* TODO: screenshot — MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/9462071c-d2bc-4ecc-b78d-ff5371c5cdf2/-/format/auto/-/quality/smart/mcp-connectors-row-menu-light.png"
+    alt="MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/9e15140b-134e-4459-89c1-21983c6a837e/-/format/auto/-/quality/smart/mcp-connectors-row-menu-dark.png"
+    alt="MCP connectors page with a connected connector's row menu open, showing Manage, Disconnect and Delete connector"
+  />
+</Frame>
 
 The row menu also has **Connect**, for a connector that isn't connected, and **Manage**,
 which opens the connector's page. Selecting a row does the same: it opens a connected
