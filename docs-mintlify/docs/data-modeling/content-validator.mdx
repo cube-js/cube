@@ -81,8 +81,8 @@ To narrow the list, search by report, workbook, task, field or error, or pick
 
 If every reference resolves, the page shows *No broken references found*.
 
-The result doesn't cover content the Content Validator couldn't check. The
-page tells you about most of it (see [Limitations](#limitations)):
+Some content can still go unchecked. The page tells you about most of it (see
+[Limitations](#limitations)):
 
 - **Workbooks that fail to load:** a warning above the result says how many,
   and their reports aren't checked. Reload the page to validate again.
@@ -101,14 +101,16 @@ such links in a warning above the result, each as the dimension and the slug
 it points to.
 
 Dashboards in workbooks you can't open are checked too, so a link to one of them
-isn't listed as broken. A dashboard in the Trash doesn't count. If the check
-fails, a warning says the links couldn't be checked.
+isn't listed as broken. A link to a dashboard in the Trash is listed. If the
+check fails, a warning says the links couldn't be checked.
 
 {/* TODO: screenshot — the Content Validator with the warning about data model dashboard links whose slug no dashboard holds */}
 
 To fix one, open the target dashboard in the builder, fill **Slug** in the
 options sidebar and publish it, or change the link's `dashboard` value in the
-data model.
+data model. If the dashboard that has the link's slug is in the Trash,
+[restore it](/docs/organize-content/trash#restoring-items) instead: it keeps the
+slug.
 
 ## Comparing a branch with production {#comparing-with-production-in-dev-mode}
 
@@ -184,13 +186,13 @@ report is deleted, and validation runs again afterwards.
   parser can't fully read, such as a `WITH` clause, a join or a subquery. For
   these, the Content Validator checks only the views: every `FROM` and `JOIN`
   target that is neither a view nor a CTE of the query is flagged as a missing
-  view. It doesn't check their fields. A report with no missing view is counted
-  as not checked.
+  view. It doesn't check their fields. Such a report is counted as not checked,
+  unless it's flagged for a missing view.
 - The page counts the reports it couldn't check but doesn't say which ones they
   are. After a change that removes or renames members, open your reports with
   advanced semantic queries yourself.
-- If AI isn't turned on for your account, or you can't use the agent, the page
-  checks reports only and doesn't say that scheduled tasks were skipped.
+- If AI isn't turned on for your account, or you can't use the agent, scheduled
+  tasks aren't checked, and the page doesn't say so.
 
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
