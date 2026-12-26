@@ -4,22 +4,27 @@ sidebarTitle: Pricing
 description: Learn how Cube bills for resources, seats and AI tokens, what each plan includes, and the payment and cancellation terms.
 ---
 
-Cube bills for seats, for AI tokens, and for the resources your deployments
-consume, which are measured in [Cube Consumption Units](#cube-consumption-unit)
-in 5-minute intervals. Use this page
-to choose a [plan](#product-tiers) and a [payment plan](#payment-plans),
+Cube bills for [seats][ref-seats], for [AI tokens](#ai-tokens), and for the
+resources your deployments consume, which are measured in
+[Cube Consumption Units](#cube-consumption-unit) in 5-minute intervals. Use this
+page to choose a [plan](#product-tiers) and a [payment plan](#payment-plans),
 estimate what each resource costs, and look up the payment terms.
 
-_Last updated: December 23, 2026._
+_Last updated: December 26, 2026._
 
 ## Cube Consumption Unit
 
-_Cube Consumption Unit_ (CCU) is a way to measure resource consumption
-used to run Cube infrastructure and the [resources](#resources) within it.
+A _Cube Consumption Unit_ (CCU) measures the [resources](#resources) your
+deployments and account use. To estimate the cost of a resource, multiply its CCUs
+per hour by the hours it runs and by your price per CCU.
 
 The price of a CCU is determined by the [plan](#product-tiers) you're subscribed to.
-Each plan determines the features, scalability, availability, as well as
-the [speed and scope of support][ref-support] you may receive for your deployment.
+On the commit payment plan, find it in your contract. On the on-demand payment
+plan, it equals the price per hour of an additional API instance, because a Standard
+API instance consumes 1 CCU per hour. You can find that price for each plan in
+[pricing][cube-pricing]. For example, the Small [Query History
+tier](#query-history-tiers) consumes 2 CCUs per hour, so it costs twice that price
+per hour.
 
 ## Payment plans
 
@@ -50,10 +55,10 @@ You can review its [support terms][ref-free-tier-support] and [limits][ref-cloud
 
 **The Starter plan targets low-scale production that is not business-critical.**
 
-It offers a [Cluster deployment][ref-cloud-deployment-prod-cluster], the ability
-to use third-party packages from the npm registry, AWS, GCP, and Azure support in
-select regions, up to 150GB of [pre-aggregation storage per Cube Store
-worker][ref-preagg-storage], and auto-suspend controls.
+It offers [Cluster deployments][ref-cloud-deployment-prod-cluster], third-party
+packages from the npm registry, deployments on AWS, GCP, and Azure in select
+regions, up to 150 GB of [pre-aggregation storage per Cube Store
+worker][ref-preagg-storage], and [auto-suspension][ref-auto-suspension] controls.
 
 You can review its [pricing][cube-pricing], [support
 terms][ref-starter-tier-support], and [limits][ref-cloud-limits].
@@ -62,10 +67,10 @@ terms][ref-starter-tier-support], and [limits][ref-cloud-limits].
 
 **The Premium plan is designed for basic small-scale production deployments.**
 
-It offers everything in the [Starter plan](#starter) as well as enabling
-the use of [Multi-cluster deployments][ref-cloud-deployment-prod-multicluster],
-support for [custom domains][ref-cloud-custom-domains], AWS, GCP, and Azure
-support in all regions. Cube provides a 99.95% uptime SLA for this plan.
+It offers everything in the [Starter plan](#starter), plus [Multi-cluster
+deployments][ref-cloud-deployment-prod-multicluster], [custom
+domains][ref-cloud-custom-domains], and deployments on AWS, GCP, and Azure in all
+regions. Cube provides a 99.95% uptime SLA for this plan.
 
 You can review its [pricing][cube-pricing], [support
 terms][ref-premium-tier-support], and [limits][ref-cloud-limits].
@@ -76,11 +81,13 @@ terms][ref-premium-tier-support], and [limits][ref-cloud-limits].
 deployments with more significant security and compliance needs.**
 
 It offers everything in the [Premium plan](#premium) as well as SAML
-support for [single sign-on][ref-sso], [single-tenant
-infrastructure][ref-dedicated-infra], [private
-connectivity][ref-cloud-private-connectivity], [monitoring
-integrations][ref-monitoring-integrations], and [role-based access
-control][ref-cloud-acl]. Cube provides a 99.99% uptime SLA for this plan.
+support for [single sign-on][ref-sso], [monitoring
+integrations][ref-monitoring-integrations], and [custom
+roles][ref-cloud-acl]. Cube provides a 99.99% uptime SLA for this plan.
+
+[Single-tenant infrastructure][ref-dedicated-infra] and [Bring Your Own Cloud
+(BYOC)][ref-byoc] are available as add-ons. [Private
+connectivity][ref-cloud-private-connectivity] requires one of them.
 
 You can review its [pricing][cube-pricing], [support
 terms][ref-enterprise-tier-support], and [limits][ref-cloud-limits].
@@ -124,27 +131,26 @@ usage**, and set [Budgets](#cost-controls) to get notified as usage grows.
 
 ## Resources
 
-The following resource types incur CCU consumption and apply to _individual resources_
-of deployments within a Cube account.
+The following resources consume CCUs for each deployment that uses them:
 
 | Resource type | CCUs per hour | Notes |
 | --- | :---: | --- |
 | [Cluster deployment][ref-production-cluster] | <nobr>4..8</nobr> | Depends on a [chosen size](#deployment-tiers) |
+| [Multi-cluster deployment][ref-cloud-deployment-prod-multicluster] | <nobr>4..8</nobr> per cluster | Depends on a [chosen size](#deployment-tiers) and the number of clusters |
 | [Single-instance deployment][ref-development-instance] | <nobr>1..2</nobr> | Depends on a [chosen size](#deployment-tiers) |
 | Cube API Instance | <nobr>1..2</nobr> | Depends on a [chosen size](#deployment-tiers) |
 | Cube Store Worker | <nobr>1..32</nobr> | Depends on a [chosen size](#cube-store-worker-tiers) |
 | [Query History][ref-query-history] | <nobr>0..20</nobr> | Depends on a [chosen tier](#query-history-tiers) |
 | [Monitoring Integrations][ref-monitoring-integrations] | <nobr>1..4</nobr> | Depends on a [chosen tier](#monitoring-integrations-tiers) |
 
-The following resource types incur CCU consumption and apply to the _whole Cube
-account_:
+The following resources consume CCUs for the whole account:
 
 | Resource type | CCUs per hour | Notes |
 | --- | :---: | --- |
 | [Single-tenant infrastructure][ref-dedicated-infra] | 3 | — |
 | [Audit Log][ref-audit-log] | <nobr>4..6</nobr> | Depends on the [chosen tier](#audit-log-tiers) |
 
-The following resource types incur cost and apply to the _whole Cube account_:
+AI tokens are billed for the whole account by cost, not in CCUs:
 
 | Resource type | Cost per month | Notes |
 | --- | :---: | --- |
@@ -152,9 +158,9 @@ The following resource types incur cost and apply to the _whole Cube account_:
 
 ### Deployment sizes {#deployment-tiers}
 
-[Cluster deployments][ref-production-cluster] (including individual API instances)
-and [Single-instance deployments][ref-development-instance] are involved in serving
-requests through [APIs & integrations][ref-apis] in the following sizes:
+The size of a deployment sets the CPU and memory of its API instances, which serve
+requests through [APIs & integrations][ref-apis]. Choose Large for more
+throughput, or if you need the DAX API or MDX API:
 
 | Size | <nobr>CCUs per hour</nobr> | <nobr>CPU and memory</nobr> | Dependent features |
 | ---- | :--- | --- | --- |
@@ -165,9 +171,19 @@ The Cluster deployment rate includes 2 Cube API instances. Each additional
 instance, whether added in **Settings → Configuration** or by
 [auto-scaling][ref-scalability-api], consumes CCUs at the Cube API Instance rate for the deployment's size.
 
+Each cluster of a [Multi-cluster deployment][ref-cloud-deployment-prod-multicluster]
+is billed as a Cluster deployment, with its own 2 included Cube API instances.
+For example, 3 Standard clusters consume 12 CCUs per hour, plus the CCUs of any
+additional API instances and of the [Cube Store workers](#cube-store-worker-tiers),
+which the clusters share.
+
+Staging and development [environments][ref-environments] of any deployment consume
+CCUs at the Single-instance deployment rate for the deployment's size, only while
+they run.
+
 You can choose a size under **Deployment Size** in **Settings → Configuration**
 of your deployment. The Large size is only available on the
-[Enterprise][cube-pricing] plan.
+[Enterprise plan](#enterprise).
 
 ### Single-instance deployment hours {#shared-deployment-hours}
 
@@ -192,8 +208,8 @@ month: in a 31-day month, a Single-instance deployment that never suspends runs 
 
 ### Cube Store Worker sizes {#cube-store-worker-tiers}
 
-[Cube Store workers][ref-cube-store-architecture] are involved in building
-pre-aggregations and executing queries against them in the following sizes:
+[Cube Store workers][ref-cube-store-architecture] build pre-aggregations and run
+queries against them. They come in these sizes:
 
 | Size | <nobr>CCUs per hour</nobr> | Throughput | Dependent features |
 | ---- | :-----------: | ---------- | ------------------ |
@@ -204,15 +220,25 @@ pre-aggregations and executing queries against them in the following sizes:
 | 3X-Large | 16 | 1600% | Same as Large |
 | 4X-Large | 32 | 3200% | Same as Large |
 
-You can pick **Standard** or **Large** under **Cube Store Worker Size**
-in **Settings → Configuration** of your deployment. Larger sizes aren't
-available on every account; [contact us][link-contact-us] if you need one.
+A Single-instance deployment that uses pre-aggregations always runs 2 Cube Store
+workers. It has no settings for their number or size. The workers are Standard by
+default, whatever the deployment's size, and together consume 2 CCUs per hour while
+they run.
 
-A deployment that uses pre-aggregations runs at least 2 Cube Store workers. You
-can [set a higher number][ref-cube-store-sizing] in **Settings → Configuration**
-of your deployment. Idle workers hibernate after 10 minutes of inactivity and don't
-consume CCUs while they hibernate. They resume when a query should be accelerated
-by a pre-aggregation, or when a scheduled refresh runs.
+A Cluster or Multi-cluster deployment that uses pre-aggregations runs 8 Cube Store
+workers by default, and at least 2. In **Settings → Configuration**, you can
+[change the number][ref-cube-store-sizing], and pick **Standard** or **Large**
+under **Cube Store Worker Size**. Sizes above Large aren't available on every
+account; [contact us][link-contact-us] if you need one.
+
+The clusters of a Multi-cluster deployment share its workers, so adding clusters
+doesn't add workers. If you turn on [Multi-router Cube Store][ref-multi-router],
+the number applies to each Cube Store router instead, and the deployment can run
+more workers.
+
+Idle workers hibernate after 10 minutes of inactivity and don't consume CCUs while
+they hibernate. They resume when a query should be accelerated by a
+pre-aggregation, or when a scheduled refresh runs.
 
 ### Query History tiers
 
@@ -246,9 +272,10 @@ destinations under the following tiers:
 | Small | 2 | Up to 25 GB/month | — |
 | Medium | 4 | Up to 50 GB/month | [Query History export][ref-query-history-export], [chat history export][ref-chat-history-export], [pre-aggregation builds export][ref-pre-aggregation-builds-export] |
 
-Monitoring Integrations are available on the [Enterprise](#enterprise) plan.
-A deployment consumes CCUs for its tier only while it has a Vector agent, added with
-**Enable Vector** under **Settings → Monitoring Integrations**. You can upgrade to a chosen tier there as well.
+Monitoring Integrations are available on the [Enterprise plan](#enterprise), for
+Cluster and Multi-cluster deployments. To use them, turn on **Enable Vector** and
+choose a tier under **Settings → Monitoring integrations**. The tier consumes CCUs
+only while the deployment has a Vector agent, which **Enable Vector** adds.
 
 ### Audit Log tiers
 
@@ -259,6 +286,10 @@ under the following tiers:
 | --- | :---: | --- |
 | Small | 4 | — |
 | Medium | 6 | Audit Log data export |
+
+Audit Log is available on the [Enterprise plan](#enterprise). It consumes CCUs
+every hour while it's on. If you turn it off, it's billed until the end of the
+month.
 
 ### AI tokens
 
@@ -272,17 +303,23 @@ tokens][ref-ai-tokens] for how to buy tokens and cap AI spend.
 
 ## Cost controls
 
-Use these settings to keep your consumption within the amount you expect:
+Use these settings to track and limit what you spend:
 
 * **[Budgets][ref-cloud-budgets]** notify you when your account's usage exceeds a
-threshold that you set. They don't stop or limit usage.
-* **The maximum number of Cube API instances** caps how far a Cluster deployment
-[auto-scales][ref-api-instance-scaling]. Instances beyond the 2 included with
-each Cluster deployment consume CCUs, so the maximum also caps their
-consumption. Set the minimum and the maximum in **Settings → Configuration** of
-your deployment.
-* **The number of Cube Store workers** is set in **Settings → Configuration** of
-your deployment. See [Cube Store Worker sizes](#cube-store-worker-tiers).
+threshold that you set. They don't stop or limit usage. Budgets are available on
+[Premium and above plans](#premium).
+* **The maximum number of Cube API instances** caps how far a Cluster deployment, or
+each cluster of a Multi-cluster deployment, [auto-scales][ref-api-instance-scaling].
+The first 2 instances of each are included. The rest consume CCUs, so the maximum
+also caps their consumption. Set the minimum and the maximum in **Settings →
+Configuration** of your deployment.
+* **The number and size of Cube Store workers** cap what the workers of a Cluster
+or Multi-cluster deployment consume. Run fewer or smaller workers to spend less, at
+the cost of slower builds and queries. Fewer workers also store less pre-aggregated
+data, and builds fail when a worker exceeds its [storage cap][ref-preagg-storage].
+You can go down to 2 workers, but 4 is the recommended minimum. Set the number and
+the size in **Settings → Configuration**. See [Cube Store Worker
+sizes](#cube-store-worker-tiers).
 * **AI token budgets** pause AI usage at an amount you set: the AI token spend
 budget for the whole account, and the per-user AI token budget for each user.
 See [Cap AI spend][ref-ai-spend-budget].
@@ -291,12 +328,15 @@ See [Cap AI spend][ref-ai-spend-budget].
 
 ### Upgrades
 
-On the commit payment plan, you may upgrade your CCUs to a higher-level plan at any time by
-paying the difference in per-Cube Consumption Unit pricing, or by asking to convert
-the price paid for the remaining CCUs into CCUs for the higher plan
-at the CCU pricing for that plan (resulting in a lower number of available CCUs
-but upgraded to the higher plan). On the on-demand payment plan, you
-[upgrade on the **Billing** page][ref-billing-upgrade].
+On the commit payment plan, you can upgrade your CCUs to a higher plan at any
+time, in one of two ways:
+
+* Pay the difference in the price per CCU.
+* Ask to convert the price you paid for the remaining CCUs into CCUs at the higher
+  plan's price. You get fewer CCUs.
+
+On the on-demand payment plan, you [upgrade on the **Billing**
+page][ref-billing-upgrade].
 
 ### Terms
 
@@ -346,6 +386,7 @@ instead.
 [ref-performance-insights]: /admin/monitoring/performance
 [ref-audit-log]: /admin/monitoring/audit-log
 [ref-dedicated-infra]: /admin/deployment/infrastructure#dedicated-infrastructure
+[ref-byoc]: /admin/deployment/infrastructure#byoc
 [ref-sso]: /admin/sso
 [ref-production-cluster]: /admin/deployment/deployment-types#dedicated
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
@@ -354,6 +395,8 @@ instead.
 [ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-cube-store-architecture]: /docs/pre-aggregations/cube-store-architecture#router-and-workers
+[ref-environments]: /admin/deployment/environments
+[ref-multi-router]: /admin/deployment/deployment-types#multi-router-cube-store
 [ref-customer-managed-keys]: /admin/deployment/encryption-keys
 [ref-query-history-export]: /admin/monitoring/monitoring-integrations#query-history-export
 [ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export
@@ -366,6 +409,8 @@ instead.
 [ref-cloud-budgets]: /admin/account-billing/budgets
 [ref-billing-upgrade]: /admin/account-billing/billing#upgrade
 [ref-billing-cancel]: /admin/account-billing/billing#cancel
+[ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
+[ref-auto-suspension]: /admin/deployment/auto-suspension
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
 [ref-query-history-api]: /admin/monitoring/query-history#reading-query-history-programmatically
