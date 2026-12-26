@@ -41,12 +41,16 @@ pub fn statistics_registry() -> StatisticsRegistry {
 
 /// Rows of the largest table below a step, before any filter.
 #[derive(Debug, Clone, Copy)]
-struct TableRows(f64);
+struct TableRows {
+    rows: f64,
+    /// Whether the step returns the rows of a scan as they are.
+    is_scan: bool,
+}
 
 pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
     let rows = rows(statistics.base())?;
     let table = statistics.get_extension::<TableRows>();
-    Some(table.map_or(rows, |table| table.0.max(rows)))
+    Some(table.map_or(rows, |table| table.rows.max(rows)))
 }
 
 pub fn rows(statistics: &Statistics) -> Option<f64> {
@@ -86,13 +90,15 @@ impl StatisticsProvider for Estimates {
     ) -> Result<StatisticsResult> {
         let estimated = if let Some((_, splits)) = iceberg_scan(plan) {
             let scan = DefaultStatisticsProvider.compute_statistics(plan, inputs)?;
-            return Ok(with_table_rows(scan, splits.table_rows().map(|n| n as f64)));
+            let table = splits.table_rows().map(|n| TableRows {
+                rows: n as f64,
+                is_scan: true,
+            });
+            return Ok(with_table_rows(scan, table));
         } else if plan.is::<ProjectionExec>() {
             let projected = ProjectionStatisticsProvider.compute_statistics(plan, inputs)?;
-            return Ok(with_table_rows(
-                projected,
-                inputs.first().and_then(table_rows),
-            ));
+            let table = inputs.first().and_then(|i| i.get_extension::<TableRows>());
+            return Ok(with_table_rows(projected, table.copied()));
         } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
             filtered(filter, input)
         } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
@@ -104,10 +110,10 @@ impl StatisticsProvider for Estimates {
     }
 }
 
-fn with_table_rows(result: StatisticsResult, table_rows: Option<f64>) -> StatisticsResult {
-    match (result, table_rows) {
-        (StatisticsResult::Computed(mut statistics), Some(rows)) => {
-            statistics.set_extension(TableRows(rows));
+fn with_table_rows(result: StatisticsResult, table: Option<TableRows>) -> StatisticsResult {
+    match (result, table) {
+        (StatisticsResult::Computed(mut statistics), Some(table)) => {
+            statistics.set_extension(table);
             StatisticsResult::Computed(statistics)
         }
         (result, _) => result,
@@ -118,10 +124,11 @@ fn filtered(filter: &FilterExec, input: &ExtendedStatistics) -> Option<ExtendedS
     let input_rows = rows(input.base())?;
     // The scan may have skipped files by the same conditions, and statistics of columns are of the
     // whole table.
-    let table_rows = table_rows(input)?;
+    let table = input.get_extension::<TableRows>().filter(|t| t.is_scan);
+    let all_rows = table.map_or(input_rows, |table| table.rows.max(input_rows));
     let columns = &input.base().column_statistics;
     let kept = Kept::by(filter.predicate(), columns, Some(input_rows));
-    let num_rows = (table_rows * kept.rows).min(input_rows);
+    let num_rows = (all_rows * kept.rows).min(input_rows);
     let mut statistics = scale(input.base(), num_rows);
     for (index, part) in kept.values {
         if let Some(count) = columns.get(index).and_then(distinct) {
@@ -131,7 +138,10 @@ fn filtered(filter: &FilterExec, input: &ExtendedStatistics) -> Option<ExtendedS
     }
     let statistics = statistics.project(filter.projection().as_ref());
     let mut statistics = ExtendedStatistics::new(statistics);
-    statistics.set_extension(TableRows(table_rows));
+    statistics.set_extension(TableRows {
+        rows: table_rows(input)?,
+        is_scan: false,
+    });
     Some(statistics)
 }
 
@@ -270,7 +280,10 @@ fn joined(
         .sum::<f64>();
     statistics.total_byte_size = inexact(size);
     let mut statistics = ExtendedStatistics::new(statistics);
-    statistics.set_extension(TableRows(left_table.max(right_table)));
+    statistics.set_extension(TableRows {
+        rows: left_table.max(right_table),
+        is_scan: false,
+    });
     Some(statistics)
 }
 
@@ -613,7 +626,10 @@ mod tests {
         let filter = FilterExec::try_new(first.unwrap(), scan).unwrap();
         for (table, read, expected) in [(1000, 1000, 100), (1000, 120, 100), (1000, 50, 50)] {
             let mut scan = input(read, columns.clone());
-            scan.set_extension(TableRows(table as f64));
+            scan.set_extension(TableRows {
+                rows: table as f64,
+                is_scan: true,
+            });
             let filtered = filtered(&filter, &scan).unwrap();
             assert_eq!(filtered.base().num_rows, Precision::Inexact(expected));
             assert_eq!(table_rows(&filtered), Some(table as f64));
@@ -621,6 +637,34 @@ mod tests {
             let count = filtered.base().column_statistics[0].distinct_count;
             assert_eq!(count, Precision::Inexact(10));
         }
+    }
+
+    #[test]
+    fn filters_after_joins_keep_a_part_of_the_joined_rows() {
+        let side = |name| {
+            let schema = Schema::new(vec![Field::new(name, DataType::Int64, true)]);
+            Arc::new(EmptyExec::new(Arc::new(schema))) as Arc<dyn ExecutionPlan>
+        };
+        let (left, right) = (side("l"), side("r"));
+        let on = (
+            col("l", &left.schema()).unwrap(),
+            col("r", &right.schema()).unwrap(),
+        );
+        let join = HashJoinExecBuilder::new(left, right, vec![on], JoinType::Left).build();
+        let join = join.unwrap();
+        let count = |n| ColumnStatistics::new_unknown().with_distinct_count(Precision::Inexact(n));
+        let sales = input(10_000, vec![count(10_000)]);
+        let mut returns = input(1_000_000, vec![count(1_000_000)]);
+        returns.set_extension(TableRows {
+            rows: 1_000_000.0,
+            is_scan: true,
+        });
+        let joined = joined(&join, &sales, &returns).unwrap();
+        assert_eq!(joined.base().num_rows, Precision::Inexact(10_000));
+        let missing = Arc::new(IsNullExpr::new(col("r", &join.schema()).unwrap()));
+        let filter = FilterExec::try_new(missing, Arc::new(join)).unwrap();
+        let filtered = filtered(&filter, &joined).unwrap();
+        assert_eq!(filtered.base().num_rows, Precision::Inexact(1000));
     }
 
     #[test]

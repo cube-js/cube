@@ -6,7 +6,10 @@ use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
 use datafusion::common::{ColumnStatistics, JoinSide, JoinType, NullEquality};
 use datafusion::config::ConfigOptions;
 use datafusion::error::{DataFusionError, Result};
-use datafusion::physical_expr::expressions::Column;
+use datafusion::logical_expr::Operator;
+use datafusion::physical_expr::expressions::{
+    BinaryExpr, CastExpr, Column, IsNotNullExpr, IsNullExpr, Literal, NotExpr, TryCastExpr,
+};
 use datafusion::physical_expr::PhysicalExpr;
 use datafusion::physical_expr_common::physical_expr::is_volatile;
 use datafusion::physical_optimizer::{
@@ -107,7 +110,66 @@ fn movable_join(plan: &dyn ExecutionPlan) -> Option<&HashJoinExec> {
             && join.fetch().is_none()
             && !join.on().is_empty()
             && join.on().iter().all(|(l, r)| is_column(l) && is_column(r))
+            && join.filter().is_none_or(|filter| {
+                let sides = filter.column_indices().iter().map(|used| used.side);
+                // A filter of one side belongs to no step of another order.
+                sides.clone().any(|side| side == JoinSide::Left)
+                    && sides.clone().any(|side| side == JoinSide::Right)
+                    && can_move(filter.expression(), filter.schema())
+            })
     })
+}
+
+/// Whether an expression can see other rows than in the order of the query. It would fail the
+/// query if it fails for one that another join drops.
+fn can_move(expr: &Arc<dyn PhysicalExpr>, schema: &Schema) -> bool {
+    !is_volatile(expr) && never_fails(expr, schema)
+}
+
+fn never_fails(expr: &Arc<dyn PhysicalExpr>, schema: &Schema) -> bool {
+    let type_of = |expr: &Arc<dyn PhysicalExpr>| expr.data_type(schema);
+    let is_safe = if let Some(binary) = expr.downcast_ref::<BinaryExpr>() {
+        match binary.op() {
+            Operator::And | Operator::Or => true,
+            Operator::Eq | Operator::NotEq => true,
+            Operator::Lt | Operator::LtEq | Operator::Gt | Operator::GtEq => true,
+            Operator::IsDistinctFrom | Operator::IsNotDistinctFrom => true,
+            // These wrap around, unlike those of decimals.
+            Operator::Plus | Operator::Minus | Operator::Multiply => {
+                let is_plain =
+                    |expr| type_of(expr).is_ok_and(|t| t.is_integer() || t.is_floating());
+                is_plain(binary.left()) && is_plain(binary.right())
+            }
+            _ => false,
+        }
+    } else if let Some(cast) = expr.downcast_ref::<CastExpr>() {
+        cast.cast_options().safe
+            || type_of(cast.expr()).is_ok_and(|from| is_widening(&from, cast.cast_type()))
+    } else {
+        expr.is::<Column>()
+            || expr.is::<Literal>()
+            || expr.is::<TryCastExpr>()
+            || expr.is::<IsNullExpr>()
+            || expr.is::<IsNotNullExpr>()
+            || expr.is::<NotExpr>()
+    };
+    is_safe && expr.children().into_iter().all(|e| never_fails(e, schema))
+}
+
+/// Whether every value of a type has one in the other.
+fn is_widening(from: &DataType, to: &DataType) -> bool {
+    match (from, to) {
+        (DataType::Decimal128(p, s), DataType::Decimal128(to_p, to_s)) => {
+            let whole = |p: &u8, s: &i8| i16::from(*p) - i16::from(*s);
+            to_s >= s && whole(to_p, to_s) >= whole(p, s)
+        }
+        (DataType::Int32, DataType::Decimal128(p, s)) => i16::from(*p) - i16::from(*s) >= 10,
+        (DataType::Int64, DataType::Decimal128(p, s)) => i16::from(*p) - i16::from(*s) >= 19,
+        (DataType::Timestamp(_, None), DataType::Date32) => true,
+        (from, DataType::Float32 | DataType::Float64) if from.is_integer() => true,
+        (DataType::Float32, DataType::Float64) => true,
+        _ => CastExpr::check_bigger_cast(to, from),
+    }
 }
 
 /// A set of inputs, a bit for each.
@@ -227,7 +289,7 @@ impl Joins {
             let projected = projection
                 .expr()
                 .iter()
-                .map(|expr| self.compute(expr, &columns))
+                .map(|expr| self.compute(expr, &columns, &projection.input().schema()))
                 .collect::<Result<Option<Vec<_>>>>()?;
             if let Some(projected) = projected {
                 return Ok(Some((order, projected)));
@@ -257,16 +319,17 @@ impl Joins {
     }
 
     /// Finds a column of a projection, or adds it to the input that it is computed from. Returns
-    /// `None` if that isn't a single one.
+    /// `None` if that isn't a single one, or if the expression has to stay where it is.
     fn compute(
         &mut self,
         projected: &ProjectionExpr,
         columns: &[InputColumn],
+        schema: &Schema,
     ) -> Result<Option<InputColumn>> {
         if let Some(column) = projected.expr.downcast_ref::<Column>() {
             return Ok(columns.get(column.index()).copied());
         }
-        if is_volatile(&projected.expr) {
+        if !can_move(&projected.expr, schema) {
             return Ok(None);
         }
         let mut input = None;
@@ -761,8 +824,7 @@ mod tests {
     use datafusion::arrow::util::pretty::pretty_format_batches;
     use datafusion::datasource::memory::MemorySourceConfig;
     use datafusion::execution::TaskContext;
-    use datafusion::logical_expr::Operator;
-    use datafusion::physical_expr::expressions::{binary, lit};
+    use datafusion::physical_expr::expressions::{binary, cast, lit};
     use datafusion::physical_plan::collect;
     use datafusion::physical_plan::filter::FilterExec;
 
@@ -972,6 +1034,62 @@ mod tests {
         let plan = join(left.unwrap(), right, &[("s_id", "r_id")]).with_type(JoinType::Left);
         let plan = plan.build_exec().unwrap();
         assert_eq!(tables(&optimize(&plan)), ["s_id", "f_big", "b_id", "r_id"]);
+    }
+
+    #[test]
+    fn expressions_that_can_fail_stay_after_the_joins() {
+        let left = join(facts(), big(), &[("f_big", "b_id")]).build_exec();
+        let left = left.unwrap();
+        let schema = left.schema();
+        let number = col(&left, "f_n");
+        let ratio = |op| binary(lit(10i64), op, number.clone(), &schema).unwrap();
+        let text = cast(number.clone(), &schema, DataType::Utf8).unwrap();
+        for (key, moves) in [
+            (ratio(Operator::Minus), true),
+            (ratio(Operator::Divide), false),
+            (cast(text, &schema, DataType::Int64).unwrap(), false),
+        ] {
+            let key = ProjectionExpr {
+                expr: key,
+                alias: "key".to_string(),
+            };
+            let input = ProjectionExec::try_new(vec![key], left.clone()).unwrap();
+            let plan = join(Arc::new(input), filtered(), &[("key", "s_id")]).build_exec();
+            let plan = plan.unwrap();
+            assert_eq!(tables(&optimize(&plan)) != tables(&plan), moves);
+        }
+    }
+
+    #[test]
+    fn filters_that_can_not_move_keep_the_order() {
+        let fields = ["f_n", "s_n"].map(|name| Field::new(name, DataType::Int64, true));
+        let fields = Schema::new(fields.to_vec());
+        let [left, right] = [0, 1].map(|n| Arc::new(Column::new(fields.field(n).name(), n)) as _);
+        let ratio = binary(
+            Arc::clone(&left),
+            Operator::Divide,
+            Arc::clone(&right),
+            &fields,
+        );
+        let compare = |a: &Arc<dyn PhysicalExpr>, b: &Arc<dyn PhysicalExpr>| {
+            binary(a.clone(), Operator::Gt, b.clone(), &fields).unwrap()
+        };
+        for (condition, columns, moves) in [
+            (compare(&left, &right), (vec![2], vec![1]), true),
+            (compare(&ratio.unwrap(), &right), (vec![2], vec![1]), false),
+            (compare(&left, &right), (vec![2, 1], vec![]), false),
+        ] {
+            let (left, right) = columns;
+            let filter = JoinFilter::new(
+                condition,
+                JoinFilter::build_column_indices(left, right),
+                Arc::new(fields.clone()),
+            );
+            let left = join(facts(), big(), &[("f_big", "b_id")]).build_exec();
+            let plan = join(left.unwrap(), filtered(), &[("f_n", "s_id")]);
+            let plan = plan.with_filter(Some(filter)).build_exec().unwrap();
+            assert_eq!(tables(&optimize(&plan)) != tables(&plan), moves);
+        }
     }
 
     #[tokio::test]

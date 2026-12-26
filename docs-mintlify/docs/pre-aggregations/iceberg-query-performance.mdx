@@ -135,9 +135,7 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
 When a query joins three or more tables with inner joins on equal columns, Cube Store
 also picks the order of the joins. It starts with those that it estimates to leave the
 fewest rows, such as a join with the products of a single brand. So you can list the
-tables in any order. If a query is slow because an estimate is wrong, set
-[`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false`, and write the joins
-in the order that you want them to run.
+tables in any order.
 
 The estimates are better if the tables have the number of distinct values of the columns
 you join by and filter on. In Trino, the `ANALYZE` statement adds it. In Spark, the
@@ -145,6 +143,11 @@ you join by and filter on. In Trino, the `ANALYZE` statement adds it. In Spark, 
 changed a lot. Other engines can't connect to the built-in catalog, so they can't add the
 number to its tables. If you [add an existing table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to
 that catalog, add the number with the other engine first.
+
+If Cube Store still picks a slow order for a query, set
+[`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
+turns the reordering off for all queries over Iceberg tables, so write the joins of each
+query in the order that you want them to run.
 
 ## Set memory, disk and time limits
 

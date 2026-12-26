@@ -260,6 +260,25 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
             ]
         });
     assert_eq!(query(service, sql).await, expected.collect::<Vec<_>>());
+
+    // Text that isn't a number is only in rows that the first join drops.
+    lake.create_table("notes", vec![("country", long()), ("note", string())], None)
+        .await;
+    let notes = vec![
+        longs((0..5000).map(|n| n % 50)),
+        texts(0..5000, |n| match n % 50 {
+            3 => n.to_string(),
+            _ => format!("note {}", n),
+        }),
+    ];
+    lake.append("notes", notes).await;
+    let sql = "SELECT count(*), sum(p.product) FROM lake.db.notes t \
+        JOIN lake.db.countries n ON t.country = n.country \
+        JOIN lake.db.products p ON CAST(t.note AS bigint) = p.product \
+        WHERE n.name = 'country 3'";
+    let products = (0..1000).filter(|n| n % 50 == 3).collect::<Vec<i64>>();
+    let expected = rows(&[(products.len() as i64, products.iter().sum::<i64>())]);
+    assert_eq!(query(service, sql).await, expected);
     Ok(())
 }
 
