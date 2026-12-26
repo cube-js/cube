@@ -3758,7 +3758,9 @@ set in the source or sent by its catalog, and to Azure storage accounts, such as
 `myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
 AWS Glue, Amazon S3 and Google Cloud Storage. An entry can be:
 
-- `*` on its own allows every host.
+- `*` on its own allows every host, except those that
+  [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
+  refuses when it's on.
 - `files.example.com` matches that host on any port.
 - `files.example.com:8443` matches that port only.
 - `*` inside an entry stands for one domain label: `*.example.com` matches

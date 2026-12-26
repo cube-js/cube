@@ -155,7 +155,12 @@ fn check_region(name: &str, value: &str) -> Result<(), CubeError> {
 }
 
 /// Endpoints that REST catalogs may send as a path on the catalog itself.
-const PATH_ENDPOINTS: &[&str] = &["s3.signer.endpoint", "client.refresh-credentials-endpoint"];
+const PATH_ENDPOINTS: &[&str] = &[
+    "s3.signer.endpoint",
+    "client.refresh-credentials-endpoint",
+    "gcs.oauth2.refresh-credentials-endpoint",
+    "adls.refresh-credentials-endpoint",
+];
 
 /// The address a client will connect to because of this property. Endpoints may be written
 /// without a scheme, which clients take as `https`.
@@ -433,11 +438,15 @@ mod tests {
         check("scope", "https://storage.azure.com/.default").unwrap();
         check("s3.signer.endpoint", "v1/aws/s3/sign").unwrap();
         check("s3.signer.endpoint", "https://other.example.com/sign").unwrap_err();
-        check(
+        for name in [
             "client.refresh-credentials-endpoint",
-            "/v1/namespaces/db/tables/t/credentials",
-        )
-        .unwrap();
+            "gcs.oauth2.refresh-credentials-endpoint",
+            "adls.refresh-credentials-endpoint",
+        ] {
+            check(name, "v1/namespaces/db/tables/t/credentials").unwrap();
+            check(name, "/v1/namespaces/db/tables/t/credentials").unwrap();
+            check(name, "https://other.example.com/credentials").unwrap_err();
+        }
         for denied in [
             "http://other.example.com",
             "HTTP://169.254.169.254/",
