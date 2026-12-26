@@ -1051,7 +1051,9 @@ export class QueryQueue {
           addedToQueueTime: query.addedToQueueTime,
         });
       } catch (e: any) {
-        executionResult = {
+        // The reader of a stream gets the error from the stream itself. Nobody would take a stored one,
+        // so the next identical query would get it instead of running.
+        executionResult = query?.queryHandler === 'stream' ? { streamResult: true } : {
           error: (e.message || e).toString() // TODO error handling
         };
 
