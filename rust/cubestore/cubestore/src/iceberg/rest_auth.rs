@@ -494,3 +494,56 @@ impl reqsign_core::HttpSend for TokenClient {
         Ok(result)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn tokens<const N: usize>(properties: [(&str, &str); N]) -> GoogleTokens {
+        let properties = properties.into_iter();
+        GoogleTokens::new(
+            &properties
+                .map(|(name, value)| (name.to_string(), value.to_string()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn google_options() {
+        let default = tokens([]);
+        assert_eq!(default.key, None);
+        assert_eq!(default.scopes, GOOGLE_DEFAULT_SCOPE);
+        assert_eq!(tokens([(GOOGLE_SCOPES, "a, b,c")]).scopes, "a b c");
+
+        let storage = (GOOGLE_STORAGE_CREDENTIALS, "storage");
+        assert_eq!(tokens([storage]).key.as_deref(), Some("storage"));
+        let both = tokens([storage, (GOOGLE_AUTH_CREDENTIALS, "catalog")]);
+        assert_eq!(both.key.as_deref(), Some("catalog"));
+    }
+
+    #[tokio::test]
+    async fn google_tokens_are_sent_until_they_expire() {
+        let tokens = Arc::new(tokens([(GOOGLE_AUTH_CREDENTIALS, "not a key")]));
+        let session = GoogleSession {
+            tokens: tokens.clone(),
+        };
+        let request = || {
+            let client = reqwest_iceberg::Client::new();
+            HttpRequest::new(client.get("https://example.com/").build().unwrap())
+        };
+        let token = |left| Token {
+            access_token: "secret".to_string(),
+            expires_at: Some(Timestamp::now() + left),
+        };
+
+        *tokens.current.lock().await = Some(token(EXPIRY_MARGIN * 2));
+        let mut signed = request();
+        session.authenticate(&mut signed).await.unwrap();
+        assert_eq!(signed.headers()["authorization"], "Bearer secret");
+
+        // A new one is requested, for which the key is no good.
+        *tokens.current.lock().await = Some(token(EXPIRY_MARGIN / 2));
+        let err = session.authenticate(&mut request()).await.unwrap_err();
+        assert!(err.to_string().contains("Google credentials"), "{}", err);
+    }
+}

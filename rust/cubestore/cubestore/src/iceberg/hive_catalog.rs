@@ -322,7 +322,7 @@ impl Metastore {
         base: String,
         new: String,
         columns: Vec<FieldSchema>,
-        table_locks: bool,
+        table_locks: Option<bool>,
     ) -> std::result::Result<(), Refused> {
         let change = |table: &mut HiveTable| {
             let parameters = &mut table.parameters;
@@ -340,10 +340,11 @@ impl Metastore {
         database: &str,
         name: &str,
         base: Option<&String>,
-        table_locks: bool,
+        table_locks: Option<bool>,
         change: impl FnOnce(&mut HiveTable),
     ) -> std::result::Result<(), Refused> {
-        if !self.locks || !table_locks {
+        // As in Iceberg's own client, the setting of the table wins.
+        if !table_locks.unwrap_or(self.locks) {
             return self.alter_locked(database, name, base, false, change).await;
         }
         let lock_id = self.lock(database, name).await?;
@@ -788,7 +789,7 @@ impl Catalog for HiveCatalog {
                 table.db_name = new_database;
                 table.table_name = new_name;
             };
-            metastore.alter(&database, &name, None, true, rename).await
+            metastore.alter(&database, &name, None, None, rename).await
         };
         Ok(self.run(change).await??)
     }
@@ -805,7 +806,7 @@ impl Catalog for HiveCatalog {
         let current = self.load_table(&ident).await?;
         let staged = StagedCommit::write(commit, current, self.runtime.clone()).await?;
         let table_locks = staged.metadata().properties().get(TABLE_LOCK_ENABLED);
-        let table_locks = !table_locks.is_some_and(|v| v.eq_ignore_ascii_case("false"));
+        let table_locks = table_locks.map(|v| v.eq_ignore_ascii_case("true"));
         let metastore = self.metastore.clone();
         let (database, name) = (database.to_string(), name.to_string());
         let (base, new) = (

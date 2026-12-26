@@ -372,10 +372,26 @@ impl CubeRestCatalog {
     async fn with_access(&self, table: Table) -> Result<Table> {
         let ident = table.identifier();
         let Some(file_io) = self.file_ios.get(ident) else {
-            return self.load_table(ident).await;
+            return Ok(self.reloaded(table).await);
         };
         let location = table.metadata_location().map(|l| l.to_string());
         self.table(ident, file_io, table.metadata_ref(), location)
+    }
+
+    /// `table` is what the catalog has made or changed already, so it's returned as it is if it
+    /// can't be loaded. An error would make clients repeat the change.
+    pub(super) async fn reloaded(&self, table: Table) -> Table {
+        match self.load_table(table.identifier()).await {
+            Ok(loaded) => loaded,
+            Err(e) => {
+                log::warn!(
+                    "Can't load Iceberg table {} after it was changed: {}",
+                    table.identifier(),
+                    e
+                );
+                table
+            }
+        }
     }
 }
 
@@ -429,7 +445,7 @@ impl Catalog for CubeRestCatalog {
     ) -> Result<Table> {
         let catalog = &self.connection.catalog;
         let created = catalog.create_table(namespace, creation).await?;
-        self.load_table(created.identifier()).await
+        Ok(self.reloaded(created).await)
     }
 
     async fn load_table(&self, table: &TableIdent) -> Result<Table> {
@@ -485,8 +501,8 @@ impl Catalog for CubeRestCatalog {
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
         let catalog = &self.connection.catalog;
-        catalog.register_table(table, metadata_location).await?;
-        self.load_table(table).await
+        let registered = catalog.register_table(table, metadata_location).await?;
+        Ok(self.reloaded(registered).await)
     }
 
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {

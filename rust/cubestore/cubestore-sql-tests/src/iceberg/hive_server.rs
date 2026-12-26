@@ -189,6 +189,7 @@ struct State {
     last_lock: i64,
     waits: usize,
     unlocked_changes: usize,
+    is_overtaken: bool,
 }
 
 #[derive(Clone)]
@@ -225,6 +226,11 @@ impl HiveServer {
     /// How many times someone had to wait for a lock.
     pub fn waits(&self) -> usize {
         self.state.lock().unwrap().waits
+    }
+
+    /// The next change without a lock finds that another one was faster.
+    pub fn overtake_next(&self) {
+        self.state.lock().unwrap().is_overtaken = true;
     }
 
     pub fn held_locks(&self) -> usize {
@@ -441,7 +447,7 @@ impl State {
             return Err(Failure(1, format!("Table {} doesn't exist", key.1)));
         };
         if let Some((name, value)) = expected {
-            if parameter(old, &name) != Some(value) {
+            if std::mem::take(&mut self.is_overtaken) || parameter(old, &name) != Some(value) {
                 let message = format!(
                     "The table has been modified. The parameter value for key '{}' is different",
                     name

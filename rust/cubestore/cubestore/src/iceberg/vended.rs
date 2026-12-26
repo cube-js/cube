@@ -15,7 +15,6 @@ use std::fmt;
 use std::ops::Range;
 use std::sync::Arc;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tokio::sync::OnceCell;
 
 /// Property of storage clients with a `VendedAccess`. Everything that opens the files of a table,
 /// here or on a worker, gets its properties.
@@ -291,7 +290,6 @@ struct State {
     opened: Mutex<Option<Arc<Opened>>>,
     /// Held while new credentials are requested.
     refresh: tokio::sync::Mutex<()>,
-    connection: OnceCell<RestConnection>,
 }
 
 struct Opened {
@@ -305,8 +303,9 @@ struct Opened {
 
 impl Opened {
     fn needs_refresh(&self) -> bool {
-        self.lifetime
-            .is_some_and(|lifetime| SystemTime::now() >= lifetime.refresh_at)
+        let refresh_at = self.lifetime.map(|lifetime| lifetime.refresh_at);
+        // After a failure `refresh_at` can be later than the expiry.
+        self.is_expired() || refresh_at.is_some_and(|at| SystemTime::now() >= at)
     }
 
     fn is_expired(&self) -> bool {
@@ -427,15 +426,9 @@ impl VendedStorage {
     async fn request(&self) -> Result<StorageCredentials> {
         let access = &self.access;
         let filter = self.factory.filter()?;
-        let connection = self
-            .state
-            .connection
-            .get_or_try_init(|| {
-                let runtime = Runtime::try_current();
-                let filter = &filter;
-                async move { RestConnection::open("", &access.source, filter, None, runtime?).await }
-            })
-            .await?;
+        // Not kept, because the library doesn't renew the OAuth2 token of a connection.
+        let runtime = Runtime::try_current()?;
+        let connection = RestConnection::open("", &access.source, &filter, None, runtime).await?;
         let namespace = NamespaceIdent::from_vec(access.namespace.clone())?;
         let table = TableIdent::new(namespace, access.table.clone());
         let endpoint = access.refresh_endpoint.as_deref();
@@ -718,11 +711,29 @@ mod tests {
             let file = worker.new_input(&path).unwrap();
             assert_eq!(file.read().await.unwrap(), CONTENT);
 
+            // The catalog comes back between a failed attempt and the expiry.
+            tokio::time::sleep(Duration::from_millis(1200)).await;
+            server.is_down.store(true, Ordering::SeqCst);
+            assert_eq!(file.read().await.unwrap(), CONTENT);
+            server.is_down.store(false, Ordering::SeqCst);
+            tokio::time::sleep(Duration::from_millis(1000)).await;
+            assert_eq!(file.read().await.unwrap(), CONTENT);
+
             tokio::time::sleep(Duration::from_millis(2100)).await;
             server.is_down.store(true, Ordering::SeqCst);
             let err = file.read().await.unwrap_err().to_string();
             assert!(err.contains("have expired"), "{}", err);
         }
+    }
+
+    #[tokio::test]
+    async fn accepted_changes_are_not_reported_as_failed() {
+        let (server, url) = Server::start(true, Duration::from_secs(3600));
+        let catalog = open(&url, HashMap::new()).await;
+        let loaded = catalog.load_table(&table()).await.unwrap();
+        server.is_down.store(true, Ordering::SeqCst);
+        let kept = catalog.reloaded(loaded.clone()).await;
+        assert_eq!(kept.metadata_location(), loaded.metadata_location());
     }
 
     #[tokio::test]

@@ -107,7 +107,7 @@ the statement again with all of its options: they replace the previous ones.
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
 | `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
 | `rest.auth.type` | How to sign in to a REST catalog: `oauth2`, `sigv4` for services of AWS, `google` for services of Google Cloud, or `none`. By default, Cube Store uses OAuth2 if `token`, `credential` or `oauth2-server-uri` is set |
-| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `glue` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway |
+| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `glue` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway. The default region is `s3.region`, then the one of the AWS configuration in the environment |
 | `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
 | `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
 | `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
@@ -115,8 +115,8 @@ the statement again with all of its options: they replace the previous ones.
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name` | AWS region of the Glue catalog |
 | `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue, or to S3 Tables and the files of its tables. Without keys, Cube Store uses the AWS credentials of its environment |
-| `hive.metastore.username` | User that a Hive Metastore sees |
-| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` does this for one table |
+| `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Without it, Cube Store names no user, and takes locks as `cubestore` |
+| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
 | `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered` |
 | `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
 | `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
@@ -135,7 +135,8 @@ Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
-`s3.endpoint`, or that its catalog sends. With `rest.auth.type = 'google'`, a catalog
+`s3.endpoint`, or that its catalog sends. The same goes for the default endpoint of
+S3 Tables, such as `s3tables.us-east-1.amazonaws.com`. With `rest.auth.type = 'google'`, a catalog
 that isn't on `googleapis.com` has to be listed there by name, and `*` is not enough.
 
 A Hive Metastore creates the directories of namespaces and tables itself, so it needs
@@ -162,7 +163,9 @@ ORDER BY 2 DESC;
 ```
 
 If a namespace has several levels, put it in quotes:
-`lake."sales.europe".orders`. Names are case-sensitive.
+`lake."sales.europe".orders`. A Hive Metastore has no such namespaces. Names are
+case-sensitive, except in a Hive Metastore, which keeps the names of namespaces and
+tables in lower case.
 
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
@@ -349,7 +352,8 @@ behind, and a later insert can write another file with the same number.
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
 - A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
-  gone. If the table isn't in the catalog, delete the files in its location before you
+  gone. This doesn't apply to S3 Tables, which deletes the files with the table. With any
+  other catalog, if the table isn't in the catalog, delete the files in its location before you
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](#files-of-the-built-in-catalog).

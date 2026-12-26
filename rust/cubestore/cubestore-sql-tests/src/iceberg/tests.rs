@@ -1151,8 +1151,13 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         service.exec_query(&create).await?;
         let insert = "INSERT INTO hive.sales.free VALUES (1)";
         if version >= 4 {
+            server.overtake_next();
             query(service, insert).await;
-            assert_eq!(server.unlocked_changes(), 1);
+            assert_eq!(server.unlocked_changes(), 2);
+            let inserts = [insert; 4].map(|sql| service.exec_query(sql));
+            futures::future::try_join_all(inserts).await?;
+            let count = "SELECT count(*) FROM hive.sales.free";
+            assert_eq!(query(service, count).await, rows(&[5]));
         } else {
             let message = query_error(service, insert).await;
             assert!(message.contains("without a lock"), "{}", message);
