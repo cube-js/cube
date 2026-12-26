@@ -4,7 +4,6 @@ use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::symbols::{Case, CaseDefinition, CaseLabel, CaseSwitchDefinition};
 use crate::planner::{CaseSwitchItem, MemberSymbol};
-use crate::utils::sql_expression_scanner::{is_top_level_compound, parenthesize};
 use cubenativeutils::CubeError;
 use std::any::Any;
 use std::rc::Rc;
@@ -152,11 +151,7 @@ fn unresolved_context_case(node: &Rc<MemberSymbol>) -> CubeError {
 // A case value rendered without its `CASE … END` wrap loses that wrap's
 // isolation; measures have no parenthesizing node above this one to restore it.
 fn unwrapped_case_value(visitor: &SqlEvaluatorVisitor, sql: String) -> String {
-    if visitor.arg_needs_paren_safe() && is_top_level_compound(&sql) {
-        parenthesize(&sql)
-    } else {
-        sql
-    }
+    visitor.paren_safe(sql)
 }
 
 impl SqlNode for CaseSqlNode {

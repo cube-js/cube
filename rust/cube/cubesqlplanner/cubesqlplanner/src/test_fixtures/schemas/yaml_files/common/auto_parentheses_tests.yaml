@@ -105,6 +105,16 @@ cubes:
             type: time
             sql: "{ts_at_utc_commented}\n+ INTERVAL '1 day'"
 
+          - name: raw_ts
+            type: time
+            sql: "{CUBE}.ts"
+
+          # Consumer 13: a time dimension under a `::` cast → should WRAP when the
+          # dialect's timezone conversion is a bare `AT TIME ZONE`.
+          - name: cast_op_over_raw_ts
+            type: string
+            sql: "{raw_ts}::date"
+
       measures:
           - name: cnt
             type: count

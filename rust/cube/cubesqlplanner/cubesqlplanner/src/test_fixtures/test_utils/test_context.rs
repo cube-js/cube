@@ -85,6 +85,16 @@ impl TestContext {
         schema: MockSchema,
         base_tools: MockBaseTools,
     ) -> Result<Self, CubeError> {
+        Self::new_with_base_tools_and_raw_tz(schema, base_tools, false)
+    }
+
+    /// Like [`Self::new_with_base_tools`], and `convert_tz_for_raw_time_dimension`
+    /// says whether a time dimension without a granularity is converted too.
+    pub fn new_with_base_tools_and_raw_tz(
+        schema: MockSchema,
+        base_tools: MockBaseTools,
+        convert_tz_for_raw_time_dimension: bool,
+    ) -> Result<Self, CubeError> {
         use crate::cube_bridge::base_tools::BaseTools;
         let join_graph = Rc::new(schema.create_join_graph()?);
         let evaluator = schema.clone().create_evaluator();
@@ -101,7 +111,7 @@ impl TestContext {
             join_graph,
             Some(Tz::UTC.to_string()),
             false,
-            false,
+            convert_tz_for_raw_time_dimension,
             None,
             None,
             None,

@@ -4,7 +4,7 @@
 //! inspects the produced SQL for the presence or absence of parentheses
 //! around the substituted expression.
 
-use crate::test_fixtures::cube_bridge::MockSchema;
+use crate::test_fixtures::cube_bridge::{MockDriverTools, MockSchema};
 use crate::test_fixtures::test_utils::TestContext;
 
 fn ctx() -> TestContext {
@@ -135,6 +135,20 @@ fn at_time_zone_under_timezone_conversion_is_wrapped() {
         sql,
         "date_trunc('day', ((\"expr_cube\".ts AT TIME ZONE 'UTC')::timestamptz AT TIME ZONE 'UTC'))"
     );
+}
+
+#[test]
+fn bare_timezone_conversion_under_cast_op_is_wrapped() {
+    let schema = MockSchema::from_yaml_file("common/auto_parentheses_tests.yaml");
+    let driver = MockDriverTools::new().with_bare_convert_tz();
+    let base_tools = schema.create_base_tools_with_driver(driver).unwrap();
+    let ctx = TestContext::new_with_base_tools_and_raw_tz(schema, base_tools, true).unwrap();
+
+    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_raw_ts");
+    assert_eq!(sql, "(\"expr_cube\".ts AT TIME ZONE 'UTC')::date");
+    // On its own, the converted dimension isn't an operand.
+    let sql = dimension_sql(&ctx, "expr_cube.raw_ts");
+    assert_eq!(sql, "\"expr_cube\".ts AT TIME ZONE 'UTC'");
 }
 
 #[test]

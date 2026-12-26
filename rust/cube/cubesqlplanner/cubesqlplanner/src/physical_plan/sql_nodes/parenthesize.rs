@@ -3,7 +3,6 @@ use crate::physical_plan::SqlEvaluatorVisitor;
 use crate::planner::query_tools::QueryTools;
 use crate::planner::sql_templates::PlanSqlTemplates;
 use crate::planner::MemberSymbol;
-use crate::utils::sql_expression_scanner::{is_top_level_compound, parenthesize};
 use cubenativeutils::CubeError;
 use std::any::Any;
 use std::rc::Rc;
@@ -45,11 +44,7 @@ impl SqlNode for ParenthesizeSqlNode {
         let input_sql = self
             .input
             .to_sql(visitor, node, query_tools, node_processor, templates)?;
-        if visitor.arg_needs_paren_safe() && is_top_level_compound(&input_sql) {
-            Ok(parenthesize(&input_sql))
-        } else {
-            Ok(input_sql)
-        }
+        Ok(visitor.paren_safe(input_sql))
     }
 
     fn as_any(self: Rc<Self>) -> Rc<dyn Any> {
