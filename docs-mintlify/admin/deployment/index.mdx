@@ -159,12 +159,7 @@ created, enter the credentials in **Settings → Data sources**.
 </Frame>
 
 The wizard doesn't offer this for a starter project. Close the wizard instead,
-and [continue the draft][ref-continue-draft] when you have the credentials. If
-you need a running deployment before that, [create it from a
-script](#create-a-deployment-from-a-script) and add the data source in
-**Settings → Data sources** later. Such a deployment skips the **Generate data
-model** step, so you build the data model yourself in the [Semantic Model
-IDE][ref-data-model-ide].
+and [continue the draft][ref-continue-draft] when you have the credentials.
 
 </Step>
 
@@ -174,12 +169,22 @@ This step is only for a project you started with **Create**. Pick the tables and
 click **Generate**: Cube builds the first data model from them with AI. You can
 edit it later in the [Semantic Model IDE][ref-data-model-ide]. If AI features
 aren't turned on for your account, [build the first model without
-AI][ref-model-without-ai]. To deploy the starter project without generating a
-model, click **Skip & deploy**.
+AI][ref-model-without-ai].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-light.png" alt="Generate data model step of the deployment wizard with the list of tables and the Skip & deploy and Generate buttons" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-dark.png" alt="Generate data model step of the deployment wizard with the list of tables and the Skip & deploy and Generate buttons" />
+</Frame>
+
+To deploy the starter project without generating a model, click
+**Skip & deploy**. If AI features are turned on, the [onboarding
+chat][ref-onboarding-chat] still opens and starts building a model. To keep the
+starter project, answer or skip the question about what brings you to Cube, if
+you see it. Then click **Skip** in the chat and confirm.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/24128448-60c9-45f6-99af-232046701929/-/format/auto/-/quality/smart/onboarding-chat-light.png" alt="Onboarding chat with the agent building the model, and the Deployments and Skip buttons at the bottom" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/56e17296-4511-412a-ad10-456cd0d6efe4/-/format/auto/-/quality/smart/onboarding-chat-dark.png" alt="Onboarding chat with the agent building the model, and the Deployments and Skip buttons at the bottom" />
 </Frame>
 
 </Step>
@@ -202,8 +207,9 @@ Watch the walkthrough:
 
 To create a deployment from a script, pass its name and a region's `name`
 from the list of regions. The new deployment starts with the starter project and
-its first build. The CLI example also connects a data source and uploads your
-own project; to keep the starter project, stop after `deployments create`:
+its first build. Its APIs start only after you connect a data source, which the
+CLI example does with `variables set`. The example also uploads your own project;
+to keep the starter project, skip `deployments update` and `cube deploy`:
 
 <Tabs>
 <Tab title="CLI">
@@ -221,9 +227,8 @@ cube deploy DEPLOYMENT_ID --directory ./my-cube-project
 `cube regions` lists the regions you can use; pass a region's `NAME` to
 `--region`. `deployments create` prints the new deployment; use its `id`
 as `DEPLOYMENT_ID`. The `update` command switches the deployment to CLI deploy
-mode, so that `cube deploy` can upload your project to it. `variables set`
-connects a data source before the first deploy; see your [data source's
-page][ref-data-sources] for the variables it needs.
+mode, so that `cube deploy` can upload your project to it. See your [data
+source's page][ref-data-sources] for the variables to pass to `variables set`.
 
 </Tab>
 <Tab title="API">
@@ -245,7 +250,8 @@ The first request lists the regions you can use; pass a region's `name` as
 example: they create a deployment that Cube runs. The request needs
 `targetPlatform`, but for such a deployment Cube sets it from the region's
 `provider`, whatever value you pass. The response to the second request is
-the new deployment, with its `id`. See [List regions][ref-api-regions] and
+the new deployment, with its `id`. To connect a data source to it, [set its
+environment variables][ref-api-set-env]. See [List regions][ref-api-regions] and
 [Create a deployment][ref-api-create] in the API reference.
 
 </Tab>
@@ -607,6 +613,7 @@ flags][ref-settings-flags].
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
 [ref-continue-draft]: /docs/getting-started/connect-your-data#start-a-deployment
 [ref-model-without-ai]: /docs/getting-started/connect-your-data#build-the-first-model-without-ai
+[ref-onboarding-chat]: /docs/getting-started/connect-your-data#watch-the-agent-build-the-model
 [ref-data-model-ide]: /docs/data-modeling/data-model-ide
 [ref-playground]: /docs/explore-analyze/playground
 [ref-switch-deployments]: /docs/introduction#switch-deployments
@@ -629,4 +636,5 @@ flags][ref-settings-flags].
 [ref-api-get-deployments]: /api-reference/deployments/get-deployments
 [ref-api-delete]: /api-reference/deployments/delete-deployment
 [ref-api-regions]: /api-reference/regions/list-regions
+[ref-api-set-env]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
 [ref-api-create]: /api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build

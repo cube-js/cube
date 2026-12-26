@@ -179,7 +179,7 @@ share it.
 | **Dashboard Interactions** | What viewers do in a dashboard: filter changes, refreshes, exports, drill-ins, and opened chats. |
 | **Dashboard Inventory (Daily)** | A daily snapshot of all your dashboards, for trends over time. |
 | **Dashboard Usage** | Every dashboard in your account, including ones nobody has opened: views, viewers, where it was viewed, and when it was last viewed. It also has dashboards deleted in the last 30 days. `last_seen_date` is the last day the dashboard existed, not the last day someone viewed it: if it's before the latest `last_seen_date` in the view, the dashboard was deleted. |
-| **Data Model Usage** | How often each view and cube in your data models is queried, and by whom. It covers the REST (JSON), GraphQL and SQL APIs, including queries from workbooks, dashboards, Explore, the agent, embedded apps, and BI tools that use the SQL API. It doesn't cover the DAX or MDX API. See [Find unused views and cubes](#find-unused-views-and-cubes). |
+| **Data Model Usage** | How often each view and cube in your data models is queried, and by whom. It covers the REST (JSON), GraphQL and SQL APIs, including queries from workbooks, dashboards, Explore, the agent, embedded apps, and BI tools that use the SQL API. It doesn't cover the DAX or MDX API. It has data only if collection is turned on for your account. See [Find unused views and cubes](#find-unused-views-and-cubes). |
 | **Embed Tenant Users** | The users of each embed tenant, with when they were created and last logged in. They aren't in the **Users** view. |
 | **Invoices** | Your invoices, with amount, status, and due and payment dates. |
 | **Metered Usage** | Everything metered on your account per day, deployment, and usage dimension, before pricing is applied, including dimensions your plan doesn't bill for. |
@@ -210,8 +210,13 @@ the dashboard.
 To clean up your data model, build a report on **Data Model Usage** with the
 number of queries by view or cube over the last 90 days, and filter it to one
 deployment. Then compare it with that deployment's data model: what nobody
-queried isn't in the report. Queries from workbooks, dashboards, Explore, the
-agent and embedded apps count too.
+queried isn't in the report.
+
+**Data Model Usage** has data only if Cube collects it for your account, and
+collection is off by default. If the report is empty, [contact
+support](/admin/account-billing/support#contact-support) to check whether
+collection is on. Queries from before it was turned on aren't in the report, so
+check that the first day with data is early enough for the period you need.
 
 {/* TODO: screenshot — report on Data Model Usage with the number of queries by view and cube, filtered to one deployment */}
 
@@ -332,6 +337,9 @@ If the response is `{ "error": "Continue wait" }`, the query is still running.
 Send the same request again until it returns data. See [Continue
 wait](/reference/core-data-apis/rest-api#continue-wait).
 
+If the response has no rows, collection may be off for your account. See [Find
+unused views and cubes](#find-unused-views-and-cubes).
+
 ## Data freshness and isolation
 
 Usage data arrives with a delay, so today's numbers are always partial, and
@@ -340,10 +348,9 @@ delay depends on the view:
 
 | Data | Views | Typical delay |
 | --- | --- | --- |
-| AI runs, users and tokens | **AI Usage** | About 10 minutes |
+| AI runs, users and tokens, and votes on answers | **AI Usage**, **AI Feedback** | About 15 minutes |
 | Cost of LLM calls, and queries per view and cube | **AI Calls & Cost**, **Data Model Usage** | Up to an hour |
-| API requests and product events | **API Requests**, **Cloud Events** | Several hours |
-| Dashboard views, users, AI feedback, metered usage and spend | All other views | Up to a day |
+| API requests, product events, dashboard views, users, metered usage and spend | All other views | Up to a day, or two days for new users and dashboards |
 
 To inspect individual queries as they run, use [Query
 History](/admin/monitoring/query-history).
