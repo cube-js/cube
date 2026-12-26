@@ -1439,7 +1439,8 @@ Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if 
 need another data source.
 
 An `interval` with a quantity of 1 and a single unit, such as `1 week`, works with all
-of them. These data sources limit other intervals:
+of them. The exception is `1 quarter` on QuestDB: use `3 months` instead. These data
+sources limit other intervals:
 
 | Data source | Limits of `interval` |
 |---|---|
