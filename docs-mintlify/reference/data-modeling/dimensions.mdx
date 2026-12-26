@@ -1435,13 +1435,23 @@ references it.
 Custom granularities work with these [data sources][ref-data-sources]: Amazon
 Athena, Amazon Redshift, Apache Pinot, ClickHouse, Cube Store, Databricks, DuckDB,
 Google BigQuery, Microsoft SQL Server, MySQL, Oracle, Postgres, Presto, QuestDB,
-Snowflake and Trino. On Amazon Athena, Presto, QuestDB and Trino, `interval` can have
-only one unit, so `1 year 6 months` fails. On Amazon Redshift and Oracle, `interval`
-can't mix years, quarters or months with weeks, days or smaller units. With Cube Store,
-some intervals don't work: see its
-[Limitations](/admin/connect-to-data/data-sources/cube-store#limitations).
-[File an issue](https://github.com/cube-js/cube/issues) if you need another data
-source.
+Snowflake and Trino. [File an issue](https://github.com/cube-js/cube/issues) if you
+need another data source.
+
+An `interval` of one unit, such as `1 week`, works with all of them. These data sources
+don't accept every other `interval`:
+
+| Data source | Limits of `interval` |
+|---|---|
+| Amazon Athena, Presto, QuestDB, Trino | Only one unit: `1 year 6 months` fails. |
+| Amazon Redshift, Oracle | Can't mix years, quarters or months with weeks, days or smaller units. |
+| Cube Store | See its [Limitations](/admin/connect-to-data/data-sources/cube-store#limitations). |
+| Databricks | A number of years, months or days, years with months, or units next to each other from days to seconds, such as `1 day 12 hours`. Others, such as `15 minutes`, fail. Instead of `2 weeks`, use `14 days`, and instead of `2 quarters`, `6 months`. |
+| Google BigQuery | One unit, or units next to each other from years to seconds, without quarters and weeks: `1 week 2 days` and `1 month 6 hours` fail. |
+| MySQL | One unit, years with months, or units next to each other from days to seconds: `1 month 2 days` and `1 day 30 minutes` fail. |
+
+This example works with all of them except Databricks, which doesn't accept the
+interval of `quarter_hour`:
 
 <CodeGroup>
 
