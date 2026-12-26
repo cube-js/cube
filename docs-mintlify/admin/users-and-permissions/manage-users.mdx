@@ -333,10 +333,13 @@ Schedules they set up on other people's dashboards move paused, because the
 new owner may not be able to open those dashboards.
 
 Report deliveries can't change owner, so they stay with the user. A delivery
-becomes [orphaned][ref-delivery-statuses] and stops running once the user is
-deactivated or deleted, or can no longer open its report, for example because
-you cleared **Keep Full access**. Click **Open in Scheduled tasks** to find
-the user's deliveries. To keep one working, replace it with an
+stops running once the user is deactivated or deleted, or can no longer read
+its report, which can happen when you clear **Keep Full access**. If it has a
+schedule, it becomes [orphaned][ref-delivery-statuses]. **Open in Scheduled
+tasks** opens the list of deliveries in the deployment where the user owns the
+most. The list doesn't show owners, so use the
+[API](/api-reference/report-deliveries/list-report-deliveries) to filter a
+deployment's deliveries by `ownerUserId`. To keep one working, replace it with an
 [automation][ref-delivery-replace], then pause or delete the delivery, so both
 don't write to the spreadsheet.
 
@@ -441,8 +444,8 @@ a new owner or stays without one:
   You can [assign an owner][ref-assign-owner] to a workbook or a saved
   exploration later.
 
-Either way, the user's report deliveries become
-[orphaned][ref-delivery-statuses] and their automations stop running. To keep
+Either way, the user's report deliveries and automations stop running, and
+deliveries with a schedule become [orphaned][ref-delivery-statuses]. To keep
 an automation running, [take it over][ref-take-over] before you delete the
 user.
 

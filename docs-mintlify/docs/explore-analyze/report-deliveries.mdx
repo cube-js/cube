@@ -64,7 +64,7 @@ several rows to act on all of them:
 
 | Action | What it does |
 | --- | --- |
-| **Run now** | Writes the current results right away, even if the delivery is paused. On an [orphaned](#statuses) delivery, the run fails. |
+| **Run now** | Writes the current results right away, even if the delivery is paused. Fails if the owner was deleted, is deactivated, or can't read the report; see [**Orphaned**](#statuses). |
 | **Pause** | Stops scheduled runs. |
 | **Delete** | Stops future runs and deletes the run history. Cells already written stay in the spreadsheet. |
 
@@ -99,8 +99,9 @@ finish time, duration, rows and cells written, and error.
 
 While the exploration or the workbook a delivery uses is in the
 [Trash][ref-trash], the delivery doesn't run, and **Run now** doesn't run it
-either. Scheduled runs pick up again when you restore it. Moving a report to
-the Trash doesn't make its delivery **Orphaned**.
+either. Once you restore it, scheduled runs pick up again, unless the delivery
+is paused or [orphaned](#statuses). Moving the exploration or the workbook to
+the Trash doesn't make its deliveries **Orphaned**.
 
 ### Statuses
 
@@ -111,16 +112,20 @@ the Trash doesn't make its delivery **Orphaned**.
 | **Reconnect Google** | The owner's Google connection stopped working. Only the owner can [reconnect](#connect-a-google-account); otherwise, replace the delivery with an automation. |
 | **No spreadsheet access** | The owner's Google account can't open the spreadsheet: it was unshared, or the owner lost access. Give that account Editor access to the spreadsheet, and to the range the delivery writes to if that range is protected. |
 | **Orphaned** | The owner was deactivated or deleted, or can no longer read the report, for example because the workbook was unshared with them or their role changed. An admin can reactivate a deactivated owner. To fix lost access, [share][ref-sharing] the workbook or exploration with the owner again, or give them back a role that can open it. Otherwise, replace the delivery with an automation. |
-| **Paused** | Scheduled runs are stopped. |
+| **Paused** | Scheduled runs are stopped. The status stays **Paused** after **Run now**, whether that run succeeds or fails. |
 | **Pausing…** | Cube is stopping scheduled runs. The status changes to **Paused** on its own. |
 | **Running** | A run is in progress. A scheduled run that fires meanwhile is recorded as **Skipped**. |
 
 A **Failing**, **Reconnect Google**, or **No spreadsheet access** delivery
 keeps running on its schedule. A delivery turns **Orphaned** when its next
-scheduled run is due, and that run doesn't start. **Run now** on it fails. Once
-the owner is reactivated or can read the report again, the delivery runs as
-before. The next run that succeeds returns a delivery to **Active**, so after
-you fix the cause, select **Run now** to check.
+scheduled run is due, and that run doesn't start. It also turns **Orphaned**
+when **Run now** fails because the owner is deactivated or can't read the
+report. If the owner was deleted, **Run now** doesn't start a run, and a
+delivery without a schedule keeps its last status. Once the owner is
+reactivated or can read the report again, the delivery runs as before.
+
+After you fix the cause of any of these four statuses, select **Run now** to
+check. A run that succeeds returns the delivery to **Active**.
 
 ## Notifications
 
@@ -270,6 +275,8 @@ Common failures:
 | --- | --- |
 | The owner's Google account can't open the spreadsheet | See [**No spreadsheet access**](#statuses). |
 | Reconnect the delivery owner's Google account | The owner [reconnects](#connect-a-google-account) on **Connected accounts**. |
+| The delivery's owner is deactivated or can no longer read the report | See [**Orphaned**](#statuses). |
+| The delivered report was deleted | Delete the delivery, or replace it with an automation. |
 | Writing would overwrite filled cells | Clear the cells next to the block. |
 | The query no longer returns a column (picked or renamed columns) | Restore the column in the report. |
 | The report's columns no longer match the header (append) | Restore the report's previous columns. |
