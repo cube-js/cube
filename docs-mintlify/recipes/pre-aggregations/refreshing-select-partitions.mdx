@@ -140,12 +140,13 @@ shown with its parameters filled in:
 ```sql
 SELECT MAX(updated_at)
 FROM public.orders
-WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= '2021-08-31T23:59:59.999Z'::timestamptz))
+WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= '2021-08-31T23:59:59.999999Z'::timestamptz))
 ```
 
 Once an hour, as set by [`every`][ref-refresh-key-every], Cube runs this query
 for every partition and rebuilds the partitions whose result changed. Without
-`every`, it runs them every 10 seconds.
+`every`, the refresh worker runs the query for every partition on each of its
+runs, every 30 seconds by default (see [`sql`][ref-refresh-key-sql]).
 
 A refresh key with `sql` can't also be [`incremental`][ref-incremental], so
 Cube checks the partitions of past months too.

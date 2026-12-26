@@ -176,7 +176,7 @@ FROM (
   WITH filtered_orders AS (
     SELECT id, user_id, status, created_at
     FROM public.orders
-    WHERE (created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND created_at <= '2024-02-29T23:59:59.999Z'::timestamptz)
+    WHERE (created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND created_at <= '2024-02-29T23:59:59.999999Z'::timestamptz)
   )
   SELECT
     filtered_orders.*,
@@ -185,7 +185,7 @@ FROM (
   LEFT JOIN public.users AS users
     ON filtered_orders.user_id = users.id
 ) AS "orders_with_users"
-WHERE ("orders_with_users".created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND "orders_with_users".created_at <= '2024-02-29T23:59:59.999Z'::timestamptz)
+WHERE ("orders_with_users".created_at >= '2024-02-01T00:00:00.000Z'::timestamptz AND "orders_with_users".created_at <= '2024-02-29T23:59:59.999999Z'::timestamptz)
 GROUP BY 1, 2
 ```
 
