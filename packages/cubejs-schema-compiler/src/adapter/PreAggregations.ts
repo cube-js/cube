@@ -15,6 +15,7 @@ import type { FilterToWhere } from './QueryTypes';
 import {
   type DimensionDefinition,
   type MeasureDefinition,
+  type MemberSymbolDefinition,
   PreAggregationReferences,
   PreAggregationTimeDimensionReference
 } from '../compiler/CubeEvaluator';
@@ -509,13 +510,15 @@ export class PreAggregations {
 
   /**
    * The members that `members` are built from, themselves included. `collectMemberNamesFor()` alone doesn't
-   * follow a `case`, a sub-query dimension or a masked member, which some rows can still show unmasked.
+   * follow a `case`, a sub-query dimension or a masked member. Some rows can still show that one unmasked, so
+   * both its own SQL and the SQL of its mask count.
    */
   protected membersBehind(members: { getMembers(): unknown[] }[]): string[] {
     const { query } = this;
     const { cubeEvaluator } = query;
     const found = new Set<string>();
-    const pending: (() => void)[] = members.flatMap(member => member.getMembers())
+    // A filter group returns the members of its filters as nested arrays
+    const pending: (() => void)[] = R.flatten(members.map(member => member.getMembers()))
       .map(member => () => query.traverseSymbol(member));
 
     while (pending.length) {
@@ -527,7 +530,7 @@ export class PreAggregations {
         if (name && !found.has(name)) {
           found.add(name);
 
-          const member = cubeEvaluator.byPathAnyType(name) as Partial<MeasureDefinition & DimensionDefinition>;
+          const member = cubeEvaluator.byPathAnyType(name) as Partial<MeasureDefinition & DimensionDefinition & MemberSymbolDefinition>;
           const unseenSql = [
             member.case?.switch,
             ...(member.case?.when || []).flatMap(({ sql, label }) => [sql, typeof label === 'object' && label.sql]),
@@ -536,6 +539,13 @@ export class PreAggregations {
             member.subQuery && member.sql,
           ].filter(sql => typeof sql === 'function');
           pending.push(...unseenSql.map(sql => () => { query.evaluateSql(name.split('.')[0], sql); }));
+
+          const { mask } = member;
+          if (query.maskedMembers.has(name) && mask && typeof mask === 'object' && mask.sql) {
+            const maskSql = mask.sql;
+            // A view copies the mask, but its SQL refers to the members of the cube
+            pending.push(() => { query.evaluateSql((member.aliasMember || name).split('.')[0], maskSql); });
+          }
         }
       }
     }
@@ -557,8 +567,14 @@ export class PreAggregations {
       .some(path => behindPartition.includes(path));
 
     return this.membersBehind(this.query.allMembersConcat(false)).some(path => {
-      const { rollingWindow, multiStage, timeShiftReferences, filter } =
+      const { included, rollingWindow, multiStage, timeShiftReferences, filter } =
         cubeEvaluator.byPathAnyType(path) as Partial<MeasureDefinition>;
+
+      // A view copies the shift of a measure it includes but can rename or leave out the shift's dimension.
+      // The cube's measure is in this list too
+      if (included) {
+        return false;
+      }
 
       return !!rollingWindow || !!multiStage && (
         !!timeShiftReferences?.some(({ timeDimension }) => !timeDimension || isPartitionDimension(timeDimension)) ||

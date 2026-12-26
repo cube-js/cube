@@ -200,6 +200,31 @@ cubes:
           - interval: 1 month
             type: prior
 
+      - name: total_prior_paid_month
+        multi_stage: true
+        sql: "{total}"
+        type: number
+        time_shift:
+          - time_dimension: paid_at
+            interval: 1 month
+            type: prior
+
+      - name: total_prior_settlement_month
+        multi_stage: true
+        sql: "{total}"
+        type: number
+        time_shift:
+          - time_dimension: settled_at
+            interval: 1 month
+            type: prior
+
+      - name: total_masked_as_prior
+        multi_stage: true
+        sql: "{total}"
+        type: number
+        mask:
+          sql: "{total_prior_month}"
+
       - name: total_all_dates
         multi_stage: true
         sql: "{total}"
@@ -295,6 +320,24 @@ views:
     cubes:
       - join_path: payments
         includes: [total, total_prior_month, paid_at]
+
+    measures:
+      - name: own_total_prior_month
+        multi_stage: true
+        sql: "{payments.total}"
+        type: number
+        time_shift:
+          - interval: 1 month
+            type: prior
+
+  - name: renamed_view
+    cubes:
+      - join_path: payments
+        includes:
+          - total_prior_paid_month
+          - total_prior_settlement_month
+          - name: paid_at
+            alias: date
   `);
 
   const query = async (measure: string, options: Record<string, unknown> = {}, date = 'days.date') => {
@@ -315,6 +358,10 @@ views:
 
   // Grouped by month, the rows of the other months would be dropped from the result
   const withoutGranularity = { timeDimensions: [{ dimension: 'payments.paid_at', dateRange: ['2024-04-01', '2024-04-30'] }] };
+
+  const channelFilter = { member: 'payments.channel', operator: 'equals', values: ['web'] };
+  const idFilter = { member: 'payments.id', operator: 'equals', values: ['3'] };
+  const totalFilter = { member: 'payments.total', operator: 'gt', values: ['1'] };
 
   if (getEnv('nativeSqlPlanner')) {
     it('a time shift reads the shifted month', async () => {
@@ -341,6 +388,26 @@ views:
       expect(description.preAggregationId).toEqual('retail_days.retail_days_main');
       expect(description.matchedTimeDimensionDateRange).toEqual(['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999']);
       expect(await totalFor('sales.total_prior_retail_month', {}, 'retail_days.date')).toEqual(['10']);
+    });
+
+    it('a time shift of a measure that a view defines reads the shifted month', async () => {
+      expect(await totalFor('payments_view.own_total_prior_month', {}, 'payments_view.paid_at')).toEqual(['10']);
+    });
+
+    it('a time shift reads the shifted month through a view that renames its dimension', async () => {
+      expect(await totalFor('renamed_view.total_prior_paid_month', {}, 'renamed_view.date')).toEqual(['10']);
+    });
+
+    it('a time shift of a dimension that the view leaves out loads only the requested month', async () => {
+      const [description] = (await query('renamed_view.total_prior_settlement_month', {}, 'renamed_view.date'))
+        .preAggregations!.preAggregationsDescription();
+
+      expect(description.matchedTimeDimensionDateRange).toEqual(['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999']);
+    });
+
+    it('a measure masked with a shifted one reads the shifted month', async () => {
+      const options = { maskedMembers: [{ member: 'payments.total_masked_as_prior' }] };
+      expect(await totalFor('payments.total_masked_as_prior', options, 'payments.paid_at')).toEqual(['10']);
     });
 
     it('a time shift moves the dates of a plain filter', async () => {
@@ -388,6 +455,11 @@ views:
       expect(await totalFor('payments.growth', {}, 'payments.paid_at')).toEqual(['10']);
     });
 
+    it('a measure in a filter group reads every month', async () => {
+      const filter = { member: 'payments.total_all_dates', operator: 'gt', values: ['30'] };
+      expect(await totalFor('payments.total', { ...withoutGranularity, filters: [{ and: [filter, totalFilter] }] })).toEqual(['20']);
+    });
+
     it('a measure that keeps only another filter reads every month', async () => {
       expect(await totalFor('payments.total_only_channel_filters', withoutGranularity)).toEqual(['35']);
     });
@@ -410,6 +482,18 @@ views:
     expect(description.preAggregationId).toEqual('payments.payments_main');
     expect(description.matchedTimeDimensionDateRange).toEqual(['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999']);
     expect(await totalFor(measure, {}, date)).toEqual(['20']);
+  });
+
+  it.each([
+    ['dimensions', { or: [channelFilter, idFilter] }],
+    ['dimensions with a nested group', { or: [{ and: [channelFilter, idFilter] }, idFilter] }],
+    ['measures', { or: [totalFilter, totalFilter] }],
+  ])('a filter group of %s loads only the requested month', async (_, filter) => {
+    const options = { filters: [filter] };
+    const [description] = (await query('payments.total', options, 'payments.paid_at')).preAggregations!.preAggregationsDescription();
+
+    expect(description.matchedTimeDimensionDateRange).toEqual(['2024-04-01T00:00:00.000', '2024-04-30T23:59:59.999']);
+    expect(await totalFor('payments.total', options, 'payments.paid_at')).toEqual(['20']);
   });
 
   it('a measure that needs the security context gets it', async () => {
