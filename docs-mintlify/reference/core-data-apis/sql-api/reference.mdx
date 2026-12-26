@@ -25,8 +25,7 @@ Synopsis:
 ```sql
 SELECT select_expr [, ...]
   FROM from_item
-    CROSS JOIN join_item
-    ON join_criteria]*
+    [ CROSS JOIN join_item ]*
   [ WHERE where_condition ]
   [ GROUP BY grouping_expression ]
   [ HAVING having_expression ]
@@ -602,7 +601,7 @@ via the [REST (JSON) API][ref-rest-api]. (The [GraphQL API][ref-graphql-api] can
 address them by name either — its schema only exposes fields for the default
 granularities.) Using a custom granularity name results in an error:
 
-```
+```text
 Execution error: Unsupported date_trunc granularity: fiscal_quarter
 ```
 
@@ -745,7 +744,7 @@ not pushed down with the data sources below. With these data sources, such a
 function works as described in the *Without pushdown* column.
 
 Cube Store has two rows. The *pre-aggregations* row applies when a query reads a
-[pre-aggregation][ref-pre-aggs], whatever the data source. The *data source* row applies when
+[pre-aggregation][ref-pre-aggs] from Cube Store, whatever the data source. The *data source* row applies when
 a query reads tables of a [Cube Store data source][ref-ds-cube-store]. To check a data source
 that isn't listed, run the query with [`EXPLAIN`](#explain).
 

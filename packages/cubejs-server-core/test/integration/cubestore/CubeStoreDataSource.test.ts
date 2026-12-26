@@ -193,6 +193,23 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('rolling window over the time range of the data', async () => {
+    const { rows } = await load({
+      measures: ['orders.rolling_amount'],
+      timeDimensions: [{ dimension: 'orders.created_at', granularity: 'month' }],
+    });
+
+    expect(rows.map((r: any) => [r['orders.created_at.month'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', '30.75'],
+      ['2024-02-01T00:00:00.000', '35.85'],
+      ['2024-03-01T00:00:00.000', '142.85'],
+      ['2024-04-01T00:00:00.000', '112.1'],
+      ['2024-05-01T00:00:00.000', '107'],
+      ['2024-06-01T00:00:00.000', null],
+      ['2024-07-01T00:00:00.000', '1'],
+    ]);
+  });
+
   test('time shift', async () => {
     const { rows } = await load(byMonth('orders.prev_month_amount'));
 

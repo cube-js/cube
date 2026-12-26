@@ -144,7 +144,8 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
    */
   public static hasDataSourceConnection(dataSource: string, preAggregations?: boolean): boolean {
     const key = { dataSource, preAggregations };
-    return getEnv('dbType', key) === 'cubestore' && !!(getEnv('dbUrl', key) || getEnv('dbHost', key));
+    return getEnv('dbType', key) === 'cubestore' && 
+      !!(getEnv('dbUrl', key) || getEnv('dbHost', key) || getEnv('dbPort', key));
   }
 
   public constructor(options?: Partial<ConnectionConfig> & DataSourceOptions) {

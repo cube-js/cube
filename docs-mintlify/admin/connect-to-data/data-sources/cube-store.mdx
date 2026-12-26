@@ -56,7 +56,7 @@ You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-ro
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If neither it nor `CUBEJS_DB_URL` is set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it, `CUBEJS_DB_PORT` and `CUBEJS_DB_URL` aren't set, Cube uses the connection for pre-aggregations. If only the port is set, the host is `CUBEJS_CUBESTORE_HOST`. | A valid host name | ❌ |
 | [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. | A valid port number | ❌ |
 | [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The WebSocket URL of a Cube Store other than the one for pre-aggregations. It takes precedence over `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. | A valid URL | ❌ |
 | [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
@@ -66,6 +66,11 @@ You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-ro
 Cube Store joins two tables only if both have an index that starts with the columns of the
 join, or have those columns first. Otherwise, the query fails with
 `Can't find index to join table`.
+
+The tables you join to, such as `customers` below, must also be small. By default, they can
+have at most 4 Cube Store partitions in total, or the query fails with
+`Max number of joined partitions per batch limit is hit`. See
+[Distributed joins][ref-distributed-joins] for all the rules and how to raise the limit.
 
 Create the indexes together with the tables, because Cube Store can't add an index to a table
 that has data. If a table with data lacks the index, create the table again with the index and
@@ -80,6 +85,9 @@ CREATE TABLE shop.orders (id int, customer_id int, amount decimal(18, 4))
 
 CREATE TABLE shop.customers (id int, city varchar)
   INDEX by_id (id);
+
+INSERT INTO shop.orders (id, customer_id, amount) VALUES (1, 1, 10.5), (2, 1, 20);
+INSERT INTO shop.customers (id, city) VALUES (1, 'Berlin');
 ```
 
 You can then join the cubes as usual:
@@ -190,6 +198,7 @@ a large pre-aggregation needs a lot of memory on the Cube instance.
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
 [ref-pre-aggs]: /docs/pre-aggregations
 [ref-connecting]: /cube-core/running-in-production
+[ref-distributed-joins]: /docs/pre-aggregations/cube-store-architecture#distributed-joins
 [ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency

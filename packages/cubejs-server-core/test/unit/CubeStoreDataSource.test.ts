@@ -80,6 +80,15 @@ describe('Cube Store data source connection', () => {
     expect(source.baseUrl).toEqual('ws://lake:3031');
   });
 
+  test('is its own when only a port is set', async () => {
+    const byFactory = await createCore({ driverFactory: () => ({ type: 'cubestore', port: 3031 }) });
+    expect((await byFactory.dataSourceDriver('default')).baseUrl).toEqual('ws://127.0.0.1:3031');
+
+    process.env.CUBEJS_DB_TYPE = 'cubestore';
+    process.env.CUBEJS_DB_PORT = '3032';
+    expect((await (await createCore()).dataSourceDriver('default')).baseUrl).toEqual('ws://127.0.0.1:3032');
+  });
+
   test('is its own when env variables of the data source set a host', async () => {
     process.env.CUBEJS_DATASOURCES = 'default,lake';
     process.env.CUBEJS_DS_LAKE_DB_TYPE = 'cubestore';

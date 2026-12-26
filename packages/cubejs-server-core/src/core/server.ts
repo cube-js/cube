@@ -1094,11 +1094,11 @@ export class CubejsServerCore {
       return <BaseDriver>val;
     } else {
       const { type, ...rest } = <DriverConfig>val;
-      const { url, host } = rest as { url?: string, host?: string };
+      const { url, host, port, user, password } = rest as Record<string, unknown>;
       const preAggregations = context.preAggregations || false;
 
       if (
-        type === 'cubestore' && cubeStoreDriver && !url && !host &&
+        type === 'cubestore' && cubeStoreDriver && !(url || host || port || user || password) &&
         !CubeStoreDriver.hasDataSourceConnection(assertDataSource(context.dataSource), preAggregations)
       ) {
         return cubeStoreDriver();
