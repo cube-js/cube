@@ -4,6 +4,9 @@
 
 mod admission;
 pub mod catalog;
+// Used by the statements that change rows, which come next.
+#[allow(dead_code)]
+mod commit;
 pub mod config;
 mod cooperative_joins;
 mod ddl;
