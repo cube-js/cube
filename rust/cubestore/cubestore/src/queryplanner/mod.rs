@@ -35,7 +35,7 @@ pub mod metadata_cache;
 pub mod providers;
 mod rolling;
 #[cfg(test)]
-mod test_utils;
+pub(crate) mod test_utils;
 pub mod udf_xirr;
 pub mod udfs;
 

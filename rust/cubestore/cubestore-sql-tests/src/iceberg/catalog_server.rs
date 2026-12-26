@@ -50,6 +50,14 @@ impl Failure {
             format!("Table does not exist: {}.{}", key.0.join("."), key.1),
         )
     }
+
+    fn table_exists(key: &TableKey) -> Self {
+        Failure(
+            StatusCode::CONFLICT,
+            "AlreadyExistsException",
+            format!("Table already exists: {}.{}", key.0.join("."), key.1),
+        )
+    }
 }
 
 impl<E: std::error::Error> From<E> for Failure {
@@ -188,6 +196,9 @@ impl CatalogServer {
             ("POST", ["v1", "namespaces", namespace, "tables"]) => {
                 self.create_table(&mut state, levels(namespace), body)
             }
+            ("POST", ["v1", "namespaces", namespace, "register"]) => {
+                self.register_table(&mut state, levels(namespace), body)
+            }
             (method, ["v1", "namespaces", namespace, "tables", table]) => {
                 let key = (levels(namespace), table.to_string());
                 match method {
@@ -229,11 +240,7 @@ impl CatalogServer {
         let name = request["name"].as_str().unwrap_or_default().to_string();
         let key = (namespace, name.clone());
         if state.tables.contains_key(&key) {
-            return Err(Failure(
-                StatusCode::CONFLICT,
-                "AlreadyExistsException",
-                format!("Table already exists: {}", name),
-            ));
+            return Err(Failure::table_exists(&key));
         }
         let properties: HashMap<String, String> = match &request["properties"] {
             Value::Null => HashMap::new(),
@@ -256,6 +263,24 @@ impl CatalogServer {
             .build()?
             .metadata;
         let entry = new_entry(metadata, 0);
+        let reply = load_result(&entry);
+        state.tables.insert(key, entry);
+        Ok(reply)
+    }
+
+    fn register_table(&self, state: &mut State, namespace: Vec<String>, body: &[u8]) -> Reply {
+        let request: Value = serde_json::from_slice(body)?;
+        let text = |key: &str| request[key].as_str().unwrap_or_default().to_string();
+        let key = (namespace, text("name"));
+        if state.tables.contains_key(&key) {
+            return Err(Failure::table_exists(&key));
+        }
+        let metadata_location = text("metadata-location");
+        let path = metadata_location.trim_start_matches("file://");
+        let entry = Entry {
+            metadata: serde_json::from_slice(&std::fs::read(path)?)?,
+            metadata_location,
+        };
         let reply = load_result(&entry);
         state.tables.insert(key, entry);
         Ok(reply)

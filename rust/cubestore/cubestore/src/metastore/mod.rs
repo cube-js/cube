@@ -1,5 +1,6 @@
 mod chunk_metrics;
 pub mod chunks;
+pub mod iceberg;
 pub mod index;
 pub mod job;
 pub mod listener;
@@ -36,6 +37,11 @@ use std::{env, io::Cursor, sync::Arc};
 use crate::config::injection::DIService;
 use crate::config::{Config, ConfigObj};
 use crate::metastore::chunks::{ChunkIndexKey, ChunkRocksIndex};
+use crate::metastore::iceberg::{
+    IcebergCatalogError, IcebergCatalogResult, IcebergNamespace, IcebergNamespaceIndexKey,
+    IcebergNamespaceRocksIndex, IcebergNamespaceRocksTable, IcebergTable, IcebergTableIndexKey,
+    IcebergTableRocksIndex, IcebergTableRocksTable,
+};
 use crate::metastore::index::IndexIndexKey;
 use crate::metastore::job::{
     Job, JobIndexKey, JobRocksIndex, JobRocksTable, JobRunnerPool, JobStatus, JobType,
@@ -86,7 +92,7 @@ use regex::Regex;
 use schema::{SchemaRocksIndex, SchemaRocksTable};
 use smallvec::alloc::fmt::Formatter;
 use std::collections::hash_map::Entry;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt::{Debug, Display};
 use std::mem::take;
 
@@ -1162,6 +1168,75 @@ pub trait MetaStore: DIService + Send + Sync {
     async fn find_source_by_name(&self, name: String) -> Result<Option<IdRow<Source>>, CubeError>;
     async fn delete_source(&self, id: u64) -> Result<IdRow<Source>, CubeError>;
 
+    // The built-in Iceberg catalog. `catalog` is the name of its source.
+    async fn iceberg_namespaces(
+        &self,
+        catalog: String,
+    ) -> Result<Vec<IdRow<IcebergNamespace>>, CubeError>;
+    async fn iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError>;
+    async fn create_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError>;
+    async fn update_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError>;
+    async fn drop_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError>;
+    async fn iceberg_tables(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<Vec<IdRow<IcebergTable>>>, CubeError>;
+    async fn iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    async fn create_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    /// Replaces the metadata of a table if it still is `base_location`.
+    async fn commit_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        base_location: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    async fn rename_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        new_namespace: Vec<String>,
+        new_name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+    async fn drop_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError>;
+
     async fn create_replay_handle(
         &self,
         table_id: u64,
@@ -1251,6 +1326,12 @@ pub enum MetaStoreEvent {
 
     UpdateMultiPartition(IdRow<MultiPartition>, IdRow<MultiPartition>),
     DeleteMultiPartition(IdRow<MultiPartition>),
+
+    UpdateIcebergNamespace(IdRow<IcebergNamespace>, IdRow<IcebergNamespace>),
+    DeleteIcebergNamespace(IdRow<IcebergNamespace>),
+
+    UpdateIcebergTable(IdRow<IcebergTable>, IdRow<IcebergTable>),
+    DeleteIcebergTable(IdRow<IcebergTable>),
 
     // TODO: Split to CacheStoreEvent
     UpdateCacheItem(IdRow<CacheItem>, IdRow<CacheItem>),
@@ -1368,6 +1449,8 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
         SourceRocksTable::new(table_ref.clone()).migrate()?;
         MultiIndexRocksTable::new(table_ref.clone()).migrate()?;
         MultiPartitionRocksTable::new(table_ref.clone()).migrate()?;
+        IcebergNamespaceRocksTable::new(table_ref.clone()).migrate()?;
+        IcebergTableRocksTable::new(table_ref.clone()).migrate()?;
 
         Ok(())
     }
@@ -1379,6 +1462,47 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
     fn log_enabled(&self) -> bool {
         true
     }
+}
+
+/// Shorter than what the Iceberg module waits when it drops the table of a failed statement.
+const ICEBERG_CATALOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(20);
+
+fn find_iceberg_namespace(
+    db: &DbTableRef<'_>,
+    catalog: String,
+    namespace: Vec<String>,
+) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+    let row = IcebergNamespaceRocksTable::new(db.clone()).get_single_opt_row_by_index(
+        &IcebergNamespaceIndexKey::Name(catalog, namespace),
+        &IcebergNamespaceRocksIndex::Name,
+    )?;
+    Ok(row.ok_or(IcebergCatalogError::NamespaceNotFound))
+}
+
+fn find_iceberg_table_in(
+    tables: &IcebergTableRocksTable<'_>,
+    namespace_id: u64,
+    name: &str,
+) -> Result<Option<IdRow<IcebergTable>>, CubeError> {
+    tables.get_single_opt_row_by_index(
+        &IcebergTableIndexKey::Name(namespace_id, name.to_string()),
+        &IcebergTableRocksIndex::Name,
+    )
+}
+
+fn find_iceberg_table(
+    db: &DbTableRef<'_>,
+    catalog: String,
+    namespace: Vec<String>,
+    name: String,
+) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+    let namespace = match find_iceberg_namespace(db, catalog, namespace)? {
+        Ok(row) => row,
+        Err(e) => return Ok(Err(e)),
+    };
+    let tables = IcebergTableRocksTable::new(db.clone());
+    let row = find_iceberg_table_in(&tables, namespace.get_id(), &name)?;
+    Ok(row.ok_or(IcebergCatalogError::TableNotFound))
 }
 
 pub struct CachedTables {
@@ -1729,6 +1853,47 @@ impl RocksMetaStore {
 
     pub fn cleanup_test_metastore(test_name: &str) {
         RocksStore::cleanup_test_store(test_name)
+    }
+
+    /// Runs a change of the built-in Iceberg catalog and uploads it before it is reported as done.
+    /// Losing it later would lose rows that a client knows to be written.
+    async fn iceberg_catalog_change<F, R>(
+        &self,
+        op_name: &'static str,
+        f: F,
+    ) -> Result<IcebergCatalogResult<R>, CubeError>
+    where
+        F: for<'a> FnOnce(
+                DbTableRef<'a>,
+                &mut BatchPipe<'a, RocksMetaStore>,
+            ) -> Result<IcebergCatalogResult<R>, CubeError>
+            + Send
+            + Sync
+            + 'static,
+        R: Send + Sync + 'static,
+    {
+        let result = self.write_operation(op_name, f).await?;
+        if result.is_ok() {
+            let store = self.store.clone();
+            // A task of its own, because an upload must not stop halfway when the client leaves.
+            let upload = cube_ext::spawn(async move { store.persist_changes().await });
+            let error = match tokio::time::timeout(ICEBERG_CATALOG_UPLOAD_TIMEOUT, upload).await {
+                Ok(Ok(Ok(()))) => None,
+                Ok(Ok(Err(e))) => Some(e.to_string()),
+                Ok(Err(e)) => Some(e.to_string()),
+                Err(_) => Some("timed out".to_string()),
+            };
+            // The change is made, so an error would only make the client repeat it. The upload loop
+            // tries again.
+            if let Some(error) = error {
+                log::error!(
+                    "Change of the Iceberg catalog ({}) is not uploaded yet: {}",
+                    op_name,
+                    error
+                );
+            }
+        }
+        Ok(result)
     }
 
     pub async fn run_upload(&self) -> Result<(), CubeError> {
@@ -4667,6 +4832,248 @@ impl MetaStore for RocksMetaStore {
     }
 
     #[tracing::instrument(level = "trace", skip_all)]
+    async fn iceberg_namespaces(
+        &self,
+        catalog: String,
+    ) -> Result<Vec<IdRow<IcebergNamespace>>, CubeError> {
+        self.read_operation("iceberg_namespaces", move |db| {
+            IcebergNamespaceRocksTable::new(db).get_rows_by_index(
+                &IcebergNamespaceIndexKey::Catalog(catalog),
+                &IcebergNamespaceRocksIndex::Catalog,
+            )
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        self.read_operation("iceberg_namespace", move |db| {
+            find_iceberg_namespace(&db, catalog, namespace)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn create_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        self.iceberg_catalog_change("create_iceberg_namespace", move |db, batch| {
+            if find_iceberg_namespace(&db, catalog.clone(), namespace.clone())?.is_ok() {
+                return Ok(Err(IcebergCatalogError::NamespaceExists));
+            }
+            let row = IcebergNamespace::new(catalog, namespace, properties);
+            IcebergNamespaceRocksTable::new(db)
+                .insert(row, batch)
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn update_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        properties: BTreeMap<String, String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        self.iceberg_catalog_change("update_iceberg_namespace", move |db, batch| {
+            let row = match find_iceberg_namespace(&db, catalog, namespace)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            IcebergNamespaceRocksTable::new(db)
+                .update_with_fn(row.get_id(), |r| r.with_properties(properties), batch)
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn drop_iceberg_namespace(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergNamespace>>, CubeError> {
+        self.iceberg_catalog_change("drop_iceberg_namespace", move |db, batch| {
+            let row = match find_iceberg_namespace(&db, catalog.clone(), namespace.clone())? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            let namespaces = IcebergNamespaceRocksTable::new(db.clone());
+            let has_children = namespaces
+                .get_rows_by_index(
+                    &IcebergNamespaceIndexKey::Catalog(catalog),
+                    &IcebergNamespaceRocksIndex::Catalog,
+                )?
+                .iter()
+                .map(|other| other.get_row().levels())
+                .any(|other| other.len() > namespace.len() && other.starts_with(&namespace));
+            let tables = IcebergTableRocksTable::new(db).get_rows_by_index(
+                &IcebergTableIndexKey::NamespaceId(row.get_id()),
+                &IcebergTableRocksIndex::NamespaceId,
+            )?;
+            if has_children || !tables.is_empty() {
+                return Ok(Err(IcebergCatalogError::NamespaceNotEmpty));
+            }
+            namespaces.delete(row.get_id(), batch).map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn iceberg_tables(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+    ) -> Result<IcebergCatalogResult<Vec<IdRow<IcebergTable>>>, CubeError> {
+        self.read_operation("iceberg_tables", move |db| {
+            let namespace = match find_iceberg_namespace(&db, catalog, namespace)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            IcebergTableRocksTable::new(db)
+                .get_rows_by_index(
+                    &IcebergTableIndexKey::NamespaceId(namespace.get_id()),
+                    &IcebergTableRocksIndex::NamespaceId,
+                )
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.read_operation("iceberg_table", move |db| {
+            find_iceberg_table(&db, catalog, namespace, name)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn create_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.iceberg_catalog_change("create_iceberg_table", move |db, batch| {
+            let namespace = match find_iceberg_namespace(&db, catalog, namespace)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            let tables = IcebergTableRocksTable::new(db);
+            if let Some(row) = find_iceberg_table_in(&tables, namespace.get_id(), &name)? {
+                // The same request again, after its reply got lost.
+                if *row.get_row().metadata_location() == metadata_location {
+                    return Ok(Ok(row));
+                }
+                return Ok(Err(IcebergCatalogError::TableExists));
+            }
+            let row = IcebergTable::new(namespace.get_id(), name, metadata_location);
+            tables.insert(row, batch).map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn commit_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        base_location: String,
+        metadata_location: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.iceberg_catalog_change("commit_iceberg_table", move |db, batch| {
+            let row = match find_iceberg_table(&db, catalog, namespace, name)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            let current = row.get_row().metadata_location();
+            // The same request again, after its reply got lost.
+            if *current == metadata_location {
+                return Ok(Ok(row));
+            }
+            if *current != base_location {
+                return Ok(Err(IcebergCatalogError::CommitConflict));
+            }
+            IcebergTableRocksTable::new(db)
+                .update_with_fn(
+                    row.get_id(),
+                    |r| r.with_metadata_location(metadata_location),
+                    batch,
+                )
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn rename_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+        new_namespace: Vec<String>,
+        new_name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.iceberg_catalog_change("rename_iceberg_table", move |db, batch| {
+            let row = match find_iceberg_table(&db, catalog.clone(), namespace, name)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            let new_namespace = match find_iceberg_namespace(&db, catalog, new_namespace)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            let tables = IcebergTableRocksTable::new(db);
+            if find_iceberg_table_in(&tables, new_namespace.get_id(), &new_name)?.is_some() {
+                return Ok(Err(IcebergCatalogError::TableExists));
+            }
+            tables
+                .update_with_fn(
+                    row.get_id(),
+                    |r| r.renamed(new_namespace.get_id(), new_name),
+                    batch,
+                )
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
+    async fn drop_iceberg_table(
+        &self,
+        catalog: String,
+        namespace: Vec<String>,
+        name: String,
+    ) -> Result<IcebergCatalogResult<IdRow<IcebergTable>>, CubeError> {
+        self.iceberg_catalog_change("drop_iceberg_table", move |db, batch| {
+            let row = match find_iceberg_table(&db, catalog, namespace, name)? {
+                Ok(row) => row,
+                Err(e) => return Ok(Err(e)),
+            };
+            IcebergTableRocksTable::new(db)
+                .delete(row.get_id(), batch)
+                .map(Ok)
+        })
+        .await
+    }
+
+    #[tracing::instrument(level = "trace", skip_all)]
     async fn create_replay_handle(
         &self,
         table_id: u64,
@@ -6817,6 +7224,218 @@ mod tests {
             fs::remove_dir_all(config.remote_dir())?;
         }
 
+        Ok(())
+    }
+
+    /// Older versions meet the tables of newer ones after a downgrade. They must work as before and
+    /// leave those tables alone.
+    #[tokio::test]
+    async fn unknown_tables_are_ignored() -> Result<(), CubeError> {
+        const UNKNOWN_TABLE: u32 = 0x7F00;
+        let config = Config::test("unknown_tables_are_ignored");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+
+        let key = |prefix: u8, suffix: &[u8]| {
+            [&[prefix][..], &UNKNOWN_TABLE.to_be_bytes(), suffix].concat()
+        };
+        // Everything a table with one row and one index has.
+        let unknown = [
+            key(1, &[&[0; 8][..], &1u64.to_be_bytes()].concat()),
+            key(2, &[]),
+            key(3, &[&[7; 8][..], &1u64.to_be_bytes()].concat()),
+            key(4, &[]),
+            key(5, &[]),
+        ];
+        let services = config.configure().await;
+        let store = services.rocks_meta_store.as_ref().unwrap();
+        let mut batch = cuberockstore::rocksdb::WriteBatch::default();
+        for key in &unknown {
+            batch.put(key, b"unknown");
+        }
+        store.store.db.write(batch)?;
+        check_all_tables(store).await?;
+        // Goes to the snapshot, and the next change to its logs.
+        store.upload_check_point().await?;
+        store.store.db.put(&unknown[1], b"changed")?;
+        services
+            .meta_store
+            .create_schema("foo".to_string(), false)
+            .await?;
+        store.run_upload().await?;
+
+        let store = &restore_metastore(&config).await?;
+        check_all_tables(store).await?;
+        assert_eq!(store.get_schemas().await?.len(), 1);
+        for (i, key) in unknown.iter().enumerate() {
+            let expected: &[u8] = if i == 1 { b"changed" } else { b"unknown" };
+            assert_eq!(store.store.db.get(key)?.as_deref(), Some(expected));
+        }
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+        Ok(())
+    }
+
+    /// The metastore as a node with an empty disk finds it in remote storage.
+    async fn restore_metastore(config: &Config) -> Result<Arc<RocksMetaStore>, CubeError> {
+        let local_dir = config.local_dir().join("restored");
+        let remote_fs = LocalDirRemoteFs::new(Some(config.remote_dir().clone()), local_dir.clone());
+        RocksMetaStore::load_from_remote(
+            local_dir.join("metastore").to_str().unwrap(),
+            BaseRocksStoreFs::new_for_metastore(remote_fs, config.config_obj()),
+            config.config_obj(),
+        )
+        .await
+    }
+
+    async fn check_all_tables(store: &Arc<RocksMetaStore>) -> Result<(), CubeError> {
+        store.check_all_indexes().await?;
+        store
+            .read_operation("check_all_tables", |db| {
+                SchemaRocksTable::new(db.clone()).all_rows()?;
+                TableRocksTable::new(db.clone()).all_rows()?;
+                IndexRocksTable::new(db.clone()).all_rows()?;
+                PartitionRocksTable::new(db.clone()).all_rows()?;
+                ChunkRocksTable::new(db.clone()).all_rows()?;
+                WALRocksTable::new(db.clone()).all_rows()?;
+                JobRocksTable::new(db.clone()).all_rows()?;
+                SourceRocksTable::new(db.clone()).all_rows()?;
+                MultiIndexRocksTable::new(db.clone()).all_rows()?;
+                MultiPartitionRocksTable::new(db.clone()).all_rows()?;
+                ReplayHandleRocksTable::new(db.clone()).all_rows()?;
+                TraceObjectRocksTable::new(db.clone()).all_rows()?;
+                IcebergNamespaceRocksTable::new(db.clone()).all_rows()?;
+                IcebergTableRocksTable::new(db).all_rows()?;
+                Ok(())
+            })
+            .await
+    }
+
+    #[tokio::test]
+    async fn iceberg_catalog_changes() -> Result<(), CubeError> {
+        let (_, meta_store) = RocksMetaStore::prepare_test_metastore("iceberg_catalog_changes");
+        let store = meta_store.as_ref();
+        let lake = || "lake".to_string();
+        let db = || vec!["db".to_string()];
+        let name = |name: &str| name.to_string();
+        use IcebergCatalogError::*;
+
+        let created = store
+            .create_iceberg_table(lake(), db(), name("t"), name("v0"))
+            .await?;
+        assert_eq!(created.unwrap_err(), NamespaceNotFound);
+        let properties = BTreeMap::from([(name("location"), name("s3://a"))]);
+        store
+            .create_iceberg_namespace(lake(), db(), properties.clone())
+            .await?
+            .unwrap();
+        let again = store
+            .create_iceberg_namespace(lake(), db(), BTreeMap::new())
+            .await?;
+        assert_eq!(again.unwrap_err(), NamespaceExists);
+        let found = store.iceberg_namespace(lake(), db()).await?.unwrap();
+        assert_eq!(found.get_row().properties(), &properties);
+        let replaced = BTreeMap::from([(name("owner"), name("me"))]);
+        store
+            .update_iceberg_namespace(lake(), db(), replaced.clone())
+            .await?
+            .unwrap();
+        let found = store.iceberg_namespace(lake(), db()).await?.unwrap();
+        assert_eq!(found.get_row().properties(), &replaced);
+        let unknown = store
+            .update_iceberg_namespace(lake(), vec![name("x")], replaced)
+            .await?;
+        assert_eq!(unknown.unwrap_err(), NamespaceNotFound);
+        // Every source has names of its own.
+        let other = store.iceberg_namespace(name("other"), db()).await?;
+        assert_eq!(other.unwrap_err(), NamespaceNotFound);
+
+        for _ in 0..2 {
+            // The second request is a repetition of the first one.
+            store
+                .create_iceberg_table(lake(), db(), name("t"), name("v0"))
+                .await?
+                .unwrap();
+        }
+        let again = store
+            .create_iceberg_table(lake(), db(), name("t"), name("x0"))
+            .await?;
+        assert_eq!(again.unwrap_err(), TableExists);
+
+        for _ in 0..2 {
+            let committed = store
+                .commit_iceberg_table(lake(), db(), name("t"), name("v0"), name("v1"))
+                .await?
+                .unwrap()
+                .into_row();
+            assert_eq!(committed.metadata_location(), "v1");
+        }
+        let late = store
+            .commit_iceberg_table(lake(), db(), name("t"), name("v0"), name("x1"))
+            .await?;
+        assert_eq!(late.unwrap_err(), CommitConflict);
+
+        let dropped = store.drop_iceberg_namespace(lake(), db()).await?;
+        assert_eq!(dropped.unwrap_err(), NamespaceNotEmpty);
+        store
+            .rename_iceberg_table(lake(), db(), name("t"), db(), name("u"))
+            .await?
+            .unwrap();
+        let old = store.iceberg_table(lake(), db(), name("t")).await?;
+        assert_eq!(old.unwrap_err(), TableNotFound);
+        let tables = store.iceberg_tables(lake(), db()).await?.unwrap();
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].get_row().metadata_location(), "v1");
+        store
+            .drop_iceberg_table(lake(), db(), name("u"))
+            .await?
+            .unwrap();
+
+        let nested = vec![name("db"), name("inner")];
+        store
+            .create_iceberg_namespace(lake(), nested.clone(), BTreeMap::new())
+            .await?
+            .unwrap();
+        let dropped = store.drop_iceberg_namespace(lake(), db()).await?;
+        assert_eq!(dropped.unwrap_err(), NamespaceNotEmpty);
+        for namespace in [nested, db()] {
+            store
+                .drop_iceberg_namespace(lake(), namespace)
+                .await?
+                .unwrap();
+        }
+        assert!(store.iceberg_namespaces(lake()).await?.is_empty());
+
+        RocksMetaStore::cleanup_test_metastore("iceberg_catalog_changes");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn iceberg_catalog_survives_disk_loss() -> Result<(), CubeError> {
+        let config = Config::test("iceberg_catalog_survives_disk_loss");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
+        let db = || vec!["db".to_string()];
+        // Nothing uploads in the background, because the processing loops don't run.
+        let services = config.configure().await;
+        let store = &services.meta_store;
+        store
+            .create_iceberg_namespace("lake".to_string(), db(), BTreeMap::new())
+            .await?
+            .unwrap();
+        store
+            .create_iceberg_table("lake".to_string(), db(), "t".to_string(), "v0".to_string())
+            .await?
+            .unwrap();
+
+        let table = restore_metastore(&config)
+            .await?
+            .iceberg_table("lake".to_string(), db(), "t".to_string())
+            .await?
+            .unwrap();
+        assert_eq!(table.get_row().metadata_location(), "v0");
+        let _ = fs::remove_dir_all(config.local_dir());
+        let _ = fs::remove_dir_all(config.remote_dir());
         Ok(())
     }
 

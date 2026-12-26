@@ -31,11 +31,13 @@ pub trait MetaStoreFs: Send + Sync {
         seq_number: u64,
         serializer: WriteBatchContainer,
     ) -> Result<u64, CubeError>;
+    /// Uploads the files of a snapshot. `write_metastore_current` makes it the current one.
     async fn upload_checkpoint(
         &self,
         remote_path: String,
         checkpoint_path: PathBuf,
     ) -> Result<(), CubeError>;
+    async fn remove_old_snapshots(&self);
     async fn check_rocks_store(
         &self,
         rocks_store: Arc<RocksStore>,
@@ -496,17 +498,16 @@ impl MetaStoreFs for BaseRocksStoreFs {
     ) -> Result<(), CubeError> {
         self.upload_snapsots_files(&remote_path, &checkpoint_path)
             .await?;
+        Ok(())
+    }
 
-        self.write_metastore_current(&remote_path).await?;
-
-        // The new snapshot is already current. Failing here would make the caller treat it as not
-        // uploaded and upload a full snapshot again; the next checkpoint repeats the cleanup.
+    /// Not worth an error, because the next snapshot repeats it.
+    async fn remove_old_snapshots(&self) {
         if let Err(e) = self.delete_old_snapshots().await {
             error!("Error deleting old {} snapshots: {}", self.name, e);
         }
-
-        Ok(())
     }
+
     async fn load_metastore_logs(
         &self,
         snapshot: u128,

@@ -1,0 +1,49 @@
+use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode};
+use datafusion::config::ConfigOptions;
+use datafusion::error::Result;
+use datafusion::physical_optimizer::PhysicalOptimizerRule;
+use datafusion::physical_plan::coop::CooperativeExec;
+use datafusion::physical_plan::joins::{
+    CrossJoinExec, HashJoinExec, NestedLoopJoinExec, SortMergeJoinExec,
+};
+use datafusion::physical_plan::unnest::UnnestExec;
+use datafusion::physical_plan::ExecutionPlan;
+use std::sync::Arc;
+
+/// Lets a query stop inside a step that makes many rows of a few. DataFusion checks only where
+/// rows enter a plan, so a cancelled cross join would keep its thread until it is done.
+#[derive(Debug)]
+pub struct CooperativeJoins;
+
+impl PhysicalOptimizerRule for CooperativeJoins {
+    fn name(&self) -> &str {
+        "CooperativeJoins"
+    }
+
+    fn optimize(
+        &self,
+        plan: Arc<dyn ExecutionPlan>,
+        _config: &ConfigOptions,
+    ) -> Result<Arc<dyn ExecutionPlan>> {
+        plan.transform_up(|plan| {
+            if multiplies_rows(plan.as_ref()) {
+                Ok(Transformed::yes(Arc::new(CooperativeExec::new(plan)) as _))
+            } else {
+                Ok(Transformed::no(plan))
+            }
+        })
+        .data()
+    }
+
+    fn schema_check(&self) -> bool {
+        true
+    }
+}
+
+fn multiplies_rows(plan: &dyn ExecutionPlan) -> bool {
+    plan.is::<CrossJoinExec>()
+        || plan.is::<NestedLoopJoinExec>()
+        || plan.is::<HashJoinExec>()
+        || plan.is::<SortMergeJoinExec>()
+        || plan.is::<UnnestExec>()
+}

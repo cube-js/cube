@@ -14,7 +14,8 @@ to activate them for your account.
 Cube Store can read and write [Apache Iceberg][link-iceberg] tables straight in
 object storage. You can use it to query data that other engines, such as Spark or
 Trino, already write to your data lake, without loading a copy of it into
-Cube Store first, and to store results where those engines can read them.
+Cube Store first, and to store results in a catalog where those engines can read
+them.
 
 ## Connect a catalog
 
@@ -23,10 +24,24 @@ Run the statements on this page against Cube Store, as described in
 statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
 in SQL** to be on.
 
-Create a source with the address of your catalog. Cube Store keeps it under the
-name you choose, here `lake`:
+Create a source for the catalog that lists your tables. Cube Store keeps it under
+the name you choose, here `lake`. If you don't have a catalog, use the one that is
+built into Cube Store and tell it where to put the tables. Other engines can't
+connect to the built-in catalog, so use a REST or Glue catalog for tables that they
+have to look up or write to:
 
 <Tabs>
+<Tab title="Built-in catalog">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 's3://my-bucket/warehouse',
+  "s3.region" = 'us-east-1'
+);
+```
+
+</Tab>
 <Tab title="REST catalog">
 
 ```sql
@@ -59,9 +74,9 @@ the statement again with all of its options: they replace the previous ones.
 
 | Option | Description |
 | --- | --- |
-| `type` | `rest` or `glue`. Required |
+| `type` | `cubestore`, `rest` or `glue`. Required |
 | `uri` | Address of the catalog. Required for `rest`. For `glue`, set it only to use an endpoint other than the AWS default |
-| `warehouse` | Warehouse to use. For `glue`, the storage location for tables. Required for `glue` |
+| `warehouse` | Warehouse to use. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. Required for both |
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
@@ -83,6 +98,11 @@ local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
 `s3.endpoint`, or that its catalog sends.
+
+Tables of the built-in catalog belong to the name of the source: they stay when
+you change its options, but a source with another name doesn't have them. Cube Store
+keeps the built-in catalog in its metastore, so
+[`SYS METASTORE TRUNCATE`][ref-metastore] erases it.
 
 ## Query tables
 
@@ -178,8 +198,49 @@ that ran out of time or got no answer from the catalog can still have added its 
 so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to ask the catalog to delete them too.
+its files in storage. Add `PURGE` to have the catalog delete them too.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
+
+### Add a table that already exists
+
+To add a table that already exists in storage to a catalog, give its current
+metadata file instead of the columns:
+
+```sql
+CREATE TABLE lake.sales.orders
+WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json');
+```
+
+Take the address of the file from the catalog that has the table. In AWS Glue,
+it's the `metadata_location` parameter of the table. With an older metadata file, the
+table lacks the rows added after it. If the metastore was erased, see
+[Tables of the built-in catalog are gone](#tables-of-the-built-in-catalog-are-gone).
+
+Don't write to such a table through two catalogs: neither of them sees the
+commits of the other. While another catalog still has the table, drop it without
+`PURGE`, because `PURGE` deletes the files that both catalogs use.
+
+### Files of the built-in catalog
+
+The built-in catalog puts the files of a new table in
+`<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
+the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
+in these names. A table created with `location` has its files in that location
+instead, and a table added by its metadata file keeps them where they were.
+
+Several directories can start with the name of the same table, because a table
+dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
+find the one that a table uses now, look at the paths of its snapshots:
+
+```sql
+SELECT manifest_list FROM lake.sales."orders$snapshots";
+```
+
+Before you delete a directory, make sure that no table uses it. Sources with the same
+`warehouse` put their tables next to each other, so run the query for the tables of
+each source. Cube Store has no statement that lists these tables, so keep every
+directory whose table you can't identify. A table that has never had rows returns no
+paths. While there is one, keep all directories that start with its name.
 
 ## Set memory, disk and time limits
 
@@ -198,24 +259,71 @@ gets slower instead of running the node out of memory. Some queries can still
   longer. The same limit applies to queries over pre-aggregations. Inserts have
   [their own limit](#create-tables-and-insert-rows).
 
+## Troubleshooting
+
+### Tables of the built-in catalog are gone
+
+`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
+built-in catalog. They are also gone if Cube Store starts without its local data
+directory and with different
+[persistent storage](/cube-core/running-in-production#persistent-storage), such as
+another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+created after the state it restores. Older tables stay, but lack the rows inserted
+after that state. Neither statement deletes the files of the tables.
+
+`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
+state. If their files were deleted, for example by `PURGE`, queries to these
+tables fail. Drop them again without `PURGE`.
+
+If a table is still there but lacks rows, start at step 3, and drop the table without
+`PURGE` before step 4. To get a table back:
+
+1. [Create the source](#connect-a-catalog) again with the same `warehouse`.
+2. Create the namespace, for example
+   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
+3. Find the [directory of the table](#files-of-the-built-in-catalog) in storage. If
+   several start with its name, compare the dates and the columns in their metadata
+   files.
+4. In the `metadata` directory of the table, find the files that end with
+   `.metadata.json`. Take the one whose name has the highest number, and add the table:
+
+   ```sql
+   CREATE TABLE lake.sales.orders
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
+   ```
+
+5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
+   it without `PURGE` and add it from another file. Try the other files with the same
+   number first, then those with the next lower number.
+
+The file with the highest number isn't always the right one. An insert that failed, or
+that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
+behind, and a later insert can write another file with the same number.
+
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
-- Files that a failed insert wrote stay in storage. Remove them with the orphan
-  file cleanup of another engine, such as Spark. If a `CREATE TABLE ... AS` failed
-  and Cube Store dropped its table, there is no table to run the cleanup on. Delete
-  the files yourself before you repeat the statement. To know where they are, set
-  `location` in the `WITH` of the statement.
+- Files that a failed insert wrote stay in storage. If the table is in a REST or
+  Glue catalog, remove them with the orphan file cleanup of another engine, such as
+  Spark. There is no such cleanup for tables of the built-in catalog, so leave the
+  files there.
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
   attempt succeeds but adds no rows. Check the table before you drop it. If it's
   empty, drop it and repeat the statement. If it has rows, keep it: either the
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
+- A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
+  gone. If the table isn't in the catalog, delete the files in its location before you
+  repeat the statement. To know where they are, set `location` in the `WITH` of the
+  statement. In the built-in catalog, you can also look for the
+  [directory of the table](#files-of-the-built-in-catalog).
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
-  the engine that manages the table. Cube Store sets it for the tables it creates.
+  the engine that manages the table. If you add the table to the built-in catalog, set
+  the property first, because other engines can't change the table there. Cube Store
+  sets it for the partitioned tables it creates.
 - A statement can't use Cube Store tables and Iceberg tables together. For example,
   you can't insert rows from a pre-aggregation into an Iceberg table.
 - The router runs the whole query. Workers don't take part, so adding workers
@@ -230,6 +338,7 @@ gets slower instead of running the node out of memory. Some queries can still
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit

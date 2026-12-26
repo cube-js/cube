@@ -14,8 +14,10 @@ use datafusion::arrow::array::{
 use datafusion::arrow::datatypes::Int32Type;
 use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::spec::{ListType, NestedField, PrimitiveType, Transform, Type};
-use iceberg::NamespaceIdent;
+use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
+use std::path::Path;
+use std::str::FromStr;
 use std::sync::Arc;
 
 pub(super) type TestResult = Result<(), CubeError>;
@@ -862,5 +864,172 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         let message = query_error(service, sql).await;
         assert!(message.contains(error), "{}: {}", sql, message);
     }
+    Ok(())
+}
+
+fn parquet_files(dir: &Path) -> usize {
+    let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    entries
+        .map(|path| match path.is_dir() {
+            true => parquet_files(&path),
+            false => path.extension().is_some_and(|e| e == "parquet") as usize,
+        })
+        .sum()
+}
+
+pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    let create_source = |name: &str| {
+        format!(
+            "CREATE SOURCE OR UPDATE {} AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+            name,
+            warehouse.path().display()
+        )
+    };
+    service.exec_query(&create_source("own")).await?;
+    service.exec_query("CREATE SCHEMA own.sales").await?;
+    query_error(service, "CREATE SCHEMA own.sales").await;
+    service
+        .exec_query("CREATE SCHEMA IF NOT EXISTS own.sales")
+        .await?;
+
+    service
+        .exec_query("CREATE TABLE own.sales.orders (id bigint, city text) PARTITION BY (city)")
+        .await?;
+    service
+        .exec_query("CREATE TABLE IF NOT EXISTS own.sales.orders (id int)")
+        .await?;
+    let message = query_error(service, "CREATE TABLE own.sales.orders (id int)").await;
+    assert!(message.contains("already exists"), "{}", message);
+    query(
+        service,
+        "INSERT INTO own.sales.orders VALUES (1, 'Oslo'), (2, 'Rome')",
+    )
+    .await;
+    service
+        .exec_query("CREATE TABLE own.sales.\"by city/..\" AS SELECT city, count(*) AS n FROM own.sales.orders GROUP BY 1")
+        .await?;
+    assert_eq!(
+        query(
+            service,
+            "SELECT city, n FROM own.sales.\"by city/..\" ORDER BY 1"
+        )
+        .await,
+        rows(&[("Oslo", 1), ("Rome", 1)])
+    );
+
+    // Commits that race for the same table all get in.
+    tokio::try_join!(
+        service.exec_query("INSERT INTO own.sales.orders VALUES (10, 'Bern')"),
+        service.exec_query("INSERT INTO own.sales.orders VALUES (11, 'Bern')"),
+        service.exec_query("INSERT INTO own.sales.orders VALUES (12, 'Bern')"),
+        service.exec_query("INSERT INTO own.sales.orders VALUES (13, 'Bern')"),
+    )?;
+    assert_eq!(
+        query(service, "SELECT count(*), max(id) FROM own.sales.orders").await,
+        rows(&[(6, 13)])
+    );
+    assert_eq!(
+        query(
+            service,
+            "SELECT count(*) FROM own.sales.\"orders$snapshots\""
+        )
+        .await,
+        rows(&[5])
+    );
+    let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
+    assert_eq!(query(service, sql).await, rows(&[5]));
+
+    // A table that is written by others can be added by its metadata file.
+    let lake = Lake::start().await;
+    create_orders(&lake).await;
+    let table = lake.table("orders").await;
+    let metadata_location = table.metadata_location().unwrap();
+    // The catalog of the test doesn't write its metadata files.
+    let file = MetadataLocation::from_str(metadata_location).unwrap();
+    let written = table.metadata().write_to(table.file_io(), &file).await;
+    written.unwrap();
+    let add = format!(
+        "CREATE TABLE own.sales.added WITH (metadata_location = '{}')",
+        metadata_location
+    );
+    service.exec_query(&add).await?;
+    lake.create_source(service, "theirs").await;
+    let expected = query(service, "SELECT * FROM theirs.db.orders ORDER BY id").await;
+    assert_eq!(
+        query(service, "SELECT * FROM own.sales.added ORDER BY id").await,
+        expected
+    );
+    let message = query_error(service, &add).await;
+    assert!(message.contains("already exists"), "{}", message);
+    // Rows added here go into this table alone.
+    let sql = "INSERT INTO own.sales.added SELECT * FROM theirs.db.orders ORDER BY id LIMIT 1";
+    query(service, sql).await;
+    let mut more = expected.clone();
+    more.insert(0, expected[0].clone());
+    assert_eq!(
+        query(service, "SELECT * FROM own.sales.added ORDER BY id").await,
+        more
+    );
+
+    // Tables without a catalog have other names for these files.
+    let path = metadata_location.trim_start_matches("file://");
+    let without_catalog = Path::new(path).with_file_name("v3.metadata.json");
+    std::fs::copy(path, &without_catalog).unwrap();
+    let add_v3 = format!(
+        "CREATE TABLE own.sales.v3 WITH (metadata_location = 'file://{}')",
+        without_catalog.display()
+    );
+    service.exec_query(&add_v3).await?;
+    for _ in 0..2 {
+        query(service, &sql.replace("own.sales.added", "own.sales.v3")).await;
+    }
+    more.insert(0, expected[0].clone());
+    assert_eq!(
+        query(service, "SELECT * FROM own.sales.v3 ORDER BY id").await,
+        more
+    );
+    service.exec_query("DROP TABLE own.sales.v3").await?;
+
+    let add_there = add.replace("own.sales.added", "theirs.db.added");
+    service.exec_query(&add_there).await?;
+    assert_eq!(
+        query(service, "SELECT * FROM theirs.db.added ORDER BY id").await,
+        expected
+    );
+    let message = query_error(service, &add_there).await;
+    assert!(message.contains("already exists"), "{}", message);
+    let again = add_there.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS");
+    service.exec_query(&again).await?;
+    let shouted = add.replace("metadata_location", "METADATA_LOCATION");
+    let message = query_error(service, &shouted.replace("added", "added (id int)")).await;
+    assert!(message.contains("metadata_location"), "{}", message);
+
+    let message = query_error(service, "DROP SCHEMA own.sales").await;
+    assert!(message.contains("not empty"), "{}", message);
+    service.exec_query("DROP TABLE own.sales.added").await?;
+    assert_eq!(
+        query(service, "SELECT * FROM theirs.db.orders ORDER BY id").await,
+        expected
+    );
+    service
+        .exec_query("DROP TABLE own.sales.\"by city/..\"")
+        .await?;
+    // Without PURGE, files stay.
+    let before = parquet_files(warehouse.path());
+    service
+        .exec_query("DROP TABLE own.sales.orders PURGE")
+        .await?;
+    // Two files of the first insert and one of each other.
+    assert_eq!(parquet_files(warehouse.path()), before - 6);
+    service.exec_query("DROP SCHEMA own.sales").await?;
+
+    let message = query_error(
+        service,
+        "CREATE SOURCE OR UPDATE own AS 'iceberg' VALUES (type = 'cubestore')",
+    )
+    .await;
+    assert!(message.contains("warehouse is required"), "{}", message);
     Ok(())
 }

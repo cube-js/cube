@@ -16,12 +16,36 @@ use std::collections::HashMap;
 /// Option of `WITH (...)` that is not a table property.
 const LOCATION_OPTION: &str = "location";
 
+/// Option of `WITH (...)` with the metadata file of a table that already exists.
+const METADATA_LOCATION_OPTION: &str = "metadata_location";
+
 /// How Arrow tells UUIDs from other values of 16 bytes.
 const EXTENSION_KEY: &str = "ARROW:extension:name";
 const UUID_EXTENSION: &str = "arrow.uuid";
 
 /// Decimals without a precision, as Cube Store defines them.
 const DEFAULT_DECIMAL: (u32, u32) = (18, 5);
+
+/// The metadata file of the existing table that a `CREATE TABLE` adds to the catalog. Everything
+/// else about the table is in that file.
+pub fn metadata_location(statement: &CreateTable) -> Result<Option<String>, CubeError> {
+    let mut properties = table_properties(&statement.table_options)?;
+    let Some(location) = properties.remove(METADATA_LOCATION_OPTION) else {
+        return Ok(None);
+    };
+    let describes_table = !statement.columns.is_empty()
+        || !statement.constraints.is_empty()
+        || statement.like.is_some()
+        || statement.query.is_some()
+        || statement.partition_by.is_some();
+    if describes_table || !properties.is_empty() {
+        return Err(CubeError::user(format!(
+            "CREATE TABLE with {} takes everything else from that file. Remove the columns, AS, PARTITION BY and other options.",
+            METADATA_LOCATION_OPTION
+        )));
+    }
+    Ok(Some(location))
+}
 
 /// Describes the table of a `CREATE TABLE`, whose columns come from the statement or, for
 /// `CREATE TABLE ... AS`, from the query.
@@ -218,11 +242,10 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
     };
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
-        // An option of the statement and not a table property, whose names are case-sensitive.
-        if name.eq_ignore_ascii_case(LOCATION_OPTION) {
-            return Ok((LOCATION_OPTION.to_string(), value));
-        }
-        Ok((name, value))
+        // Options of the statement, unlike table properties, can be in any case.
+        let options = [LOCATION_OPTION, METADATA_LOCATION_OPTION];
+        let option = options.iter().find(|o| name.eq_ignore_ascii_case(o));
+        Ok((option.map_or(name.clone(), |o| o.to_string()), value))
     });
     unique_options(options)
 }

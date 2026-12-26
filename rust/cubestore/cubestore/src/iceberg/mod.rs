@@ -4,7 +4,9 @@
 
 pub mod catalog;
 pub mod config;
+mod cooperative_joins;
 mod ddl;
+mod metastore_catalog;
 mod output;
 mod schema;
 mod spill_dir;
@@ -15,6 +17,7 @@ mod write;
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
 use crate::iceberg::catalog::IcebergCatalogs;
+use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -206,7 +209,7 @@ impl Drop for QueryRuntime {
 }
 
 impl Engine {
-    fn new(config: &dyn ConfigObj) -> Result<Self, CubeError> {
+    fn new(meta_store: Arc<dyn MetaStore>, config: &dyn ConfigObj) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
             Some(dir) => SpillDir::create(dir)?,
@@ -226,6 +229,7 @@ impl Engine {
             config.location_deny_private_ips(),
         );
         let catalogs = IcebergCatalogs::new(
+            meta_store,
             Arc::new(storage),
             host_filter(config)?,
             iceberg::Runtime::new(runtime.get()?),
@@ -254,6 +258,7 @@ impl Engine {
         )
         .with_catalog_list(catalogs)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
+        .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
         .build();
         // The time that NOW() returns in the whole query.
         state.mark_start_execution();
@@ -284,7 +289,7 @@ impl IcebergServiceImpl {
 
     async fn engine(&self) -> Result<&Engine, CubeError> {
         self.engine
-            .get_or_try_init(async || Engine::new(self.config.as_ref()))
+            .get_or_try_init(async || Engine::new(self.meta_store.clone(), self.config.as_ref()))
             .await
     }
 
@@ -468,6 +473,15 @@ impl IcebergServiceImpl {
         }
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
             return Ok(None);
+        }
+        if let Some(metadata_location) = ddl::metadata_location(&statement)? {
+            let registered = catalog.register_table(&ident, metadata_location).await;
+            return match registered {
+                Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
+                    Ok(None)
+                }
+                registered => registered.map(|_| None).map_err(catalog_error),
+            };
         }
         let query = match statement.query.take() {
             Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
@@ -890,5 +904,38 @@ impl IcebergService for IcebergServiceImpl {
 
     fn check_source(&self, settings: &IcebergCatalogSettings) -> Result<(), CubeError> {
         catalog::check_source(&host_filter(self.config.as_ref())?, settings)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::config::Config;
+
+    #[tokio::test]
+    async fn create_table_as_leaves_nothing_after_a_timeout() {
+        let warehouse = tempfile::tempdir().unwrap();
+        let config = Config::test("iceberg_create_table_as_timeout").update_config(|mut c| {
+            c.import_job_timeout = 2;
+            c
+        });
+        config
+            .start_test(async |services| {
+                let sql = services.sql_service;
+                sql.exec_query(&format!(
+                    "CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+                    warehouse.path().display()
+                ))
+                .await?;
+                sql.exec_query("CREATE SCHEMA lake.db").await?;
+                sql.exec_query("CREATE TABLE lake.db.n AS SELECT * FROM generate_series(1, 100000) AS t(n)")
+                    .await?;
+                let slow = "CREATE TABLE lake.db.slow AS SELECT sum(sqrt(a.n * b.n)) s FROM lake.db.n a CROSS JOIN lake.db.n b";
+                let error = sql.exec_query(slow).await.unwrap_err();
+                assert!(error.message.contains("CUBESTORE_IMPORT_JOB_TIMEOUT"), "{}", error);
+                let error = sql.exec_query("SELECT * FROM lake.db.slow").await.unwrap_err();
+                assert!(error.message.contains("not found"), "{}", error);
+                Ok(())
+            })
+            .await
     }
 }
