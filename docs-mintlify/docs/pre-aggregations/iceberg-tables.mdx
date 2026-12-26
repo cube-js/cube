@@ -64,6 +64,8 @@ the statement again with all of its options: they replace the previous ones.
 | `credential` | OAuth client of a REST catalog, as `id:secret` |
 | `token` | Bearer token for a REST catalog, instead of `credential` |
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
+| `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
+| `rest.auth.type` | `oauth2` or `none`. By default, Cube Store uses OAuth2 if `token`, `credential` or `oauth2-server-uri` is set |
 | `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
 | `region_name`, `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue. Without keys, Cube Store uses the AWS credentials of its environment |
 | `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
