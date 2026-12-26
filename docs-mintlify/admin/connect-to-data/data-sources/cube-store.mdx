@@ -1,0 +1,132 @@
+---
+title: Cube Store
+description: Build a data model on tables that are in Cube Store, over the same connection that Cube uses for pre-aggregations.
+---
+
+[Cube Store][ref-cube-store] keeps [pre-aggregations][ref-pre-aggs] for Cube. It can also be
+a data source. Connect it to build cubes on tables that are already in Cube Store, with no
+second database to run. Cube can also build pre-aggregations from those cubes, in the same
+Cube Store.
+
+## Prerequisites
+
+- Cube Store of the same version as Cube, already
+  [set up for pre-aggregations][ref-connecting].
+- Tables to query in Cube Store.
+
+## Setup
+
+Add the following to the `.env` file of your Cube Core project:
+
+```dotenv
+CUBEJS_DB_TYPE=cubestore
+CUBEJS_CUBESTORE_HOST=cube-store-router
+CUBEJS_CUBESTORE_PORT=3030
+```
+
+Cube then queries your tables over the connection it already has for pre-aggregations.
+
+### Next to another data source
+
+If you have a data warehouse too, add Cube Store as one of
+[multiple data sources][ref-multiple-data-sources], and set `data_source` in the cubes
+that read from it:
+
+```dotenv
+CUBEJS_DATASOURCES=default,cubestore
+CUBEJS_DB_TYPE=postgres
+CUBEJS_DS_CUBESTORE_DB_TYPE=cubestore
+```
+
+### A separate Cube Store
+
+To query tables in another Cube Store than the one with your pre-aggregations, set its
+address with the variables of the data source:
+
+```dotenv
+CUBEJS_DB_TYPE=cubestore
+CUBEJS_DB_HOST=another-cube-store-router
+CUBEJS_DB_PORT=3030
+```
+
+## Environment variables
+
+| Environment variable | Description | Possible values | Required |
+| --- | --- | --- | :---: |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it isn't set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
+| [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. | A valid port number | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number | ❌ |
+
+## Join tables
+
+Cube Store joins two tables only if both have an index that starts with the columns of the
+join, or have those columns first. Otherwise, the query fails with
+`Can't find index to join table`. Create the indexes with the tables:
+
+```sql
+CREATE TABLE shop.orders (id int, customer_id int, amount decimal(18, 4))
+  INDEX by_customer (customer_id);
+
+CREATE TABLE shop.customers (id int, city varchar)
+  INDEX by_id (id);
+```
+
+You can then join the cubes as usual:
+
+```yaml
+cubes:
+  - name: orders
+    sql_table: shop.orders
+
+    joins:
+      - name: customers
+        sql: "{CUBE}.customer_id = {customers.id}"
+        relationship: many_to_one
+
+    measures:
+      - name: amount
+        sql: amount
+        type: sum
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+  - name: customers
+    sql_table: shop.customers
+
+    dimensions:
+      - name: id
+        sql: id
+        type: number
+        primary_key: true
+
+      - name: city
+        sql: city
+        type: string
+```
+
+## Pre-aggregation build strategies
+
+To build a pre-aggregation, Cube reads the rows of the query from Cube Store and uploads
+them back as a new table. It has no other
+[build strategy][ref-build-strategies] for this data source.
+
+## Limitations
+
+- Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
+  `CREATE TABLE AS SELECT`.
+- `count_distinct_approx` measures work in queries to your tables, but not in a
+  `rollup` pre-aggregation.
+- Date functions return midnight timestamps instead of dates. In the `sql` of a dimension,
+  use `DATE_TRUNC('day', created_at)`: a value of type `DATE` can't be returned.
+
+[ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
+[ref-pre-aggs]: /docs/pre-aggregations
+[ref-connecting]: /cube-core/running-in-production
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
+[ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-external]: /reference/data-modeling/pre-aggregations#external

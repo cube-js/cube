@@ -1,0 +1,92 @@
+import { CubeStoreQuery } from './CubeStoreQuery';
+
+/**
+ * Dialect of cubes whose data source is Cube Store. `CubeStoreQuery` is the dialect of queries to
+ * pre-aggregations, which have their time dimensions already converted to the query time zone and
+ * their approximate distinct counts stored as HLL sketches.
+ */
+export class CubeStoreSourceQuery extends CubeStoreQuery {
+  /**
+   * Unlike `CONVERT_TZ` with the current offset, takes daylight saving time of each value into account.
+   * Casts to microseconds, as nanoseconds don't fit dates after 2262.
+   */
+  public override convertTz(field: string) {
+    const utc = `arrow_cast(${field}, 'Timestamp(Microsecond, Some("UTC"))')`;
+    return `to_local_time(arrow_cast(${utc}, 'Timestamp(Microsecond, Some("${this.timezone}"))'))`;
+  }
+
+  public override subtractInterval(date: string, interval: string) {
+    return `${date} - INTERVAL ${this.intervalString(interval)}`;
+  }
+
+  public override addInterval(date: string, interval: string) {
+    return `${date} + INTERVAL ${this.intervalString(interval)}`;
+  }
+
+  public override neverUseSqlPlannerPreaggregation() {
+    return false;
+  }
+
+  public override supportGeneratedSeriesForCustomTd() {
+    return true;
+  }
+
+  /**
+   * The cast lets it count values of types `APPROX_DISTINCT` doesn't take, such as doubles and timestamps
+   */
+  public override countDistinctApprox(sql: string) {
+    return `APPROX_DISTINCT(CAST(${sql} AS VARCHAR))`;
+  }
+
+  /**
+   * Has more templates than `CubeStoreQuery`, which leaves what Cube Store before v1.6 fails on
+   * out: a deployment may keep its pre-aggregations in a Cube Store older than its Cube API.
+   */
+  public override sqlTemplates() {
+    const templates = super.sqlTemplates();
+    // Midnight timestamps, as Cube Store can't return values of type DATE
+    templates.expressions.cast = '{% if data_type == \'DATE\' %}DATE_TRUNC(\'day\', {{ expr }})' +
+      '{% else %}CAST({{ expr }} AS {{ data_type }}){% endif %}';
+    templates.functions.CURRENTDATE = 'DATE_TRUNC(\'day\', NOW())';
+    templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
+    templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
+    templates.functions.LEAST = 'LEAST({{ args_concat }})';
+    templates.functions.GREATEST = 'GREATEST({{ args_concat }})';
+    templates.functions.NOW = 'NOW()';
+    templates.functions.UTCTIMESTAMP = 'NOW()';
+    // DATEADD is being rewritten to DATE_ADD, which has no quarters
+    templates.functions.DATE_ADD = '({{ args[0] }} + INTERVAL \'{{ interval }} {{ date_part }}\')';
+    // Boundaries crossed, as in Redshift and Snowflake. Subtracting timestamps gives a duration
+    // that Cube Store can't return, so the difference is computed on numbers
+    templates.functions.DATEDIFF = '{% set part = date_part | lower %}' +
+      '{% if part in [\'year\', \'quarter\', \'month\'] %}' +
+      '{% set per_year = 1 if part == \'year\' else 4 if part == \'quarter\' else 12 %}' +
+      'CAST((DATE_PART(\'year\', {{ args[2] }}) - DATE_PART(\'year\', {{ args[1] }})) * {{ per_year }}' +
+      '{% if part != \'year\' %} + DATE_PART(\'{{ part }}\', {{ args[2] }}) - DATE_PART(\'{{ part }}\', {{ args[1] }}){% endif %}' +
+      ' AS BIGINT)' +
+      '{% else %}' +
+      '{% set seconds = {\'week\': 604800, \'day\': 86400, \'hour\': 3600, \'minute\': 60, \'second\': 1}[part] %}' +
+      'CAST((DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[2] }})) - ' +
+      'DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[1] }}))) / {{ seconds }} AS BIGINT)' +
+      '{% endif %}';
+    templates.expressions.extract = 'EXTRACT({{ date_part }} FROM {{ expr }})';
+    templates.expressions.interval = 'INTERVAL \'{{ interval }}\'';
+    templates.types.string = 'VARCHAR';
+    // Cube Store can't return 8-bit integers
+    templates.types.tinyint = 'SMALLINT';
+    templates.types.binary = 'BYTEA';
+    templates.functions.APPROXDISTINCT = 'APPROX_DISTINCT(CAST({{ args_concat }} AS VARCHAR))';
+    templates.statements.generated_time_series_select = 'SELECT {{ date_from }} AS "date_from",\n' +
+      '{{ date_to }} AS "date_to"\n' +
+      'FROM (\n' +
+      '  SELECT UNNEST(GENERATE_SERIES(to_timestamp({{ start }}), to_timestamp({{ end }}), INTERVAL {{ granularity }})) AS "d"\n' +
+      ') AS "series"';
+    templates.statements.generated_time_series_with_cte_range_source = 'SELECT "d" AS "date_from",\n' +
+      '"d" + INTERVAL {{ granularity }} - INTERVAL \'1 millisecond\' AS "date_to"\n' +
+      'FROM (\n' +
+      '  SELECT UNNEST(GENERATE_SERIES({{ min_name }}, {{ max_name }}, INTERVAL {{ granularity }})) AS "d"\n' +
+      '  FROM {{ range_source }}\n' +
+      ') AS "series"';
+    return templates;
+  }
+}

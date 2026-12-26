@@ -1,0 +1,252 @@
+// Cubes on top of Cube Store tables, with pre-aggregations kept in the same Cube Store. Runs
+// against the Cube Store at CUBEJS_CUBESTORE_HOST and CUBEJS_CUBESTORE_PORT, 127.0.0.1:3030 by default.
+import { createServer, Server } from 'http';
+import { AddressInfo } from 'net';
+import express from 'express';
+import { CubeStoreDriver } from '@cubejs-backend/cubestore-driver';
+import { CubejsServerCore } from '../../../src';
+
+const suffix = `${process.pid}_${Date.now()}`;
+const SCHEMA = `source_${suffix}`;
+
+const model = `
+cubes:
+  - name: customers
+    sql_table: ${SCHEMA}.customers
+    dimensions:
+      - { name: id, sql: id, type: number, primary_key: true }
+      - { name: city, sql: city, type: string }
+
+  - name: orders
+    sql_table: ${SCHEMA}.orders
+    joins:
+      - { name: customers, sql: "{CUBE}.customer_id = {customers.id}", relationship: many_to_one }
+    segments:
+      - { name: paid_only, sql: "{CUBE}.paid = true" }
+    dimensions:
+      - { name: id, sql: id, type: number, primary_key: true }
+      - { name: status, sql: status, type: string }
+      - { name: code, sql: code, type: string }
+      - { name: amount_value, sql: amount, type: number }
+      - { name: paid, sql: paid, type: boolean }
+      - name: created_at
+        sql: created_at
+        type: time
+        granularities:
+          - { name: fiscal_quarter, interval: 1 quarter, origin: "2024-02-01" }
+    measures:
+      - { name: count, type: count }
+      - { name: amount, sql: amount, type: sum }
+      - { name: rates, sql: rate, type: count_distinct_approx }
+      - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
+      - name: prev_month_amount
+        sql: "{amount}"
+        type: number
+        multi_stage: true
+        time_shift:
+          - { time_dimension: created_at, interval: 1 month, type: prior }
+
+  - name: orders_rollup
+    extends: orders
+    pre_aggregations:
+      - name: main
+        measures: [count, amount]
+        dimensions: [code, paid]
+        segments: [paid_only]
+        time_dimension: created_at
+        granularity: day
+        partition_granularity: month
+`;
+
+describe('Cube Store data source', () => {
+  jest.setTimeout(60 * 1000);
+
+  let cubeStore: CubeStoreDriver;
+  let core: CubejsServerCore;
+  let http: Server;
+  let apiUrl: string;
+
+  beforeAll(async () => {
+    cubeStore = new CubeStoreDriver({});
+
+    for (const statement of [
+      `CREATE SCHEMA ${SCHEMA}`,
+      `CREATE TABLE ${SCHEMA}.customers (id int, city varchar) INDEX by_id (id)`,
+      `CREATE TABLE ${SCHEMA}.orders (
+        id int, customer_id int, status varchar, code varchar, amount decimal(18, 4), rate double, paid boolean, created_at timestamp
+      ) INDEX by_customer (customer_id)`,
+      `INSERT INTO ${SCHEMA}.customers (id, city) VALUES (1, 'Berlin'), (2, 'Paris'), (3, 'Berlin')`,
+      `INSERT INTO ${SCHEMA}.orders (id, customer_id, status, code, amount, rate, paid, created_at) VALUES
+        (1, 1, 'new', '0012', 10.5, 0.5, true, '2024-01-01T03:00:00.000Z'),
+        (2, 1, 'done', '0012', 20.25, 1.5, false, '2024-01-15T12:00:00.000Z'),
+        (3, 2, 'done', '7', 5.1, 2.5, true, '2024-02-01T07:30:00.000Z'),
+        (4, 2, 'new', '0100', 7, 3.5, true, '2024-03-10T09:30:00.000Z'),
+        (5, 3, 'done', '0100', 100, 4.5, false, '2024-03-10T10:30:00.000Z'),
+        (6, 3, 'cancelled', '0100', 1, 4.5, true, '2024-07-01T06:30:00.000Z')`,
+    ]) {
+      await cubeStore.query(statement, []);
+    }
+
+    core = new CubejsServerCore({
+      apiSecret: 'secret',
+      checkAuth: async (req) => { req.securityContext = {}; },
+      devServer: false,
+      telemetry: false,
+      scheduledRefreshTimer: false,
+      driverFactory: () => ({ type: 'cubestore' }),
+      externalDbType: 'cubestore',
+      externalDriverFactory: () => new CubeStoreDriver({}),
+      cacheAndQueueDriver: 'memory',
+      preAggregationsSchema: `pre_aggs_${suffix}`,
+      orchestratorOptions: { preAggregationsOptions: { externalRefresh: false } },
+      repositoryFactory: () => ({
+        localPath: () => '',
+        dataSchemaFiles: async () => [{ fileName: 'orders.yml', content: model }],
+      }),
+    });
+
+    const app = express();
+    app.use(express.json());
+    await core.initApp(app);
+    await core.initSQLServer().init({});
+    http = createServer(app);
+    await new Promise<void>(resolve => { http.listen(0, '127.0.0.1', resolve); });
+    apiUrl = `http://127.0.0.1:${(http.address() as AddressInfo).port}/cubejs-api/v1`;
+  });
+
+  afterAll(async () => {
+    if (http) {
+      await new Promise(resolve => { http.close(resolve); });
+    }
+    await core?.releaseConnections();
+    await cubeStore?.release();
+  });
+
+  const post = (path: string, body: Record<string, unknown>) => fetch(`${apiUrl}/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+
+  const load = async (query: Record<string, unknown>) => {
+    for (;;) {
+      const result: any = await (await post('load', { query: { timezone: 'UTC', ...query } })).json();
+
+      if (result.error !== 'Continue wait') {
+        expect(result.error).toBeUndefined();
+        return { rows: result.data, preAggregations: Object.keys(result.usedPreAggregations || {}) };
+      }
+    }
+  };
+
+  const byMonth = (member: string, granularity = 'month') => ({
+    measures: [member],
+    timeDimensions: [{ dimension: 'orders.created_at', granularity, dateRange: ['2024-01-01', '2024-04-30'] }],
+  });
+
+  test('joins, segments and approximate distinct counts', async () => {
+    const { rows } = await load({
+      measures: ['orders.count', 'orders.amount', 'orders.rates'],
+      dimensions: ['customers.city'],
+      segments: ['orders.paid_only'],
+      order: { 'customers.city': 'asc' },
+    });
+
+    expect(rows).toEqual([
+      { 'customers.city': 'Berlin', 'orders.count': '2', 'orders.amount': '11.5', 'orders.rates': '2' },
+      { 'customers.city': 'Paris', 'orders.count': '2', 'orders.amount': '12.1', 'orders.rates': '2' },
+    ]);
+  });
+
+  test('time zones follow daylight saving time', async () => {
+    const { rows } = await load({
+      ...byMonth('orders.count', 'hour'),
+      timezone: 'America/Los_Angeles',
+    });
+
+    expect(rows.map((r: any) => r['orders.created_at.hour'])).toEqual([
+      // The first order is still in 2023 there
+      '2024-01-15T04:00:00.000',
+      '2024-01-31T23:00:00.000',
+      '2024-03-10T01:00:00.000',
+      '2024-03-10T03:00:00.000',
+    ]);
+  });
+
+  test('custom granularity in quarters', async () => {
+    const { rows } = await load(byMonth('orders.count', 'fiscal_quarter'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.fiscal_quarter'], r['orders.count']])).toEqual([
+      ['2023-11-01T00:00:00.000', '2'],
+      ['2024-02-01T00:00:00.000', '3'],
+    ]);
+  });
+
+  test('rolling window over a generated time series', async () => {
+    const { rows } = await load(byMonth('orders.rolling_amount'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.month'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', '30.75'],
+      ['2024-02-01T00:00:00.000', '35.85'],
+      ['2024-03-01T00:00:00.000', '142.85'],
+      ['2024-04-01T00:00:00.000', '112.1'],
+    ]);
+  });
+
+  test('time shift', async () => {
+    const { rows } = await load(byMonth('orders.prev_month_amount'));
+
+    expect(rows.map((r: any) => [r['orders.created_at.month'], r['orders.prev_month_amount']])).toEqual([
+      ['2024-02-01T00:00:00.000', '30.75'],
+      ['2024-03-01T00:00:00.000', '5.1'],
+      ['2024-04-01T00:00:00.000', '107'],
+    ]);
+  });
+
+  test('pre-aggregation is built from Cube Store with the types of its columns', async () => {
+    const { rows, preAggregations } = await load({
+      measures: ['orders_rollup.count', 'orders_rollup.amount'],
+      dimensions: ['orders_rollup.code', 'orders_rollup.paid'],
+      timeDimensions: [{ dimension: 'orders_rollup.created_at', dateRange: ['2024-01-01', '2024-04-30'] }],
+      order: { 'orders_rollup.code': 'asc', 'orders_rollup.paid': 'asc' },
+    });
+
+    expect(preAggregations).toEqual([expect.stringContaining('orders_rollup_main')]);
+    // A code read as a number would lose its zeros. April has no rows, so its types can't come from values
+    expect(rows).toEqual([
+      { 'orders_rollup.code': '0012', 'orders_rollup.paid': false, 'orders_rollup.count': '1', 'orders_rollup.amount': '20.25' },
+      { 'orders_rollup.code': '0012', 'orders_rollup.paid': true, 'orders_rollup.count': '1', 'orders_rollup.amount': '10.5' },
+      { 'orders_rollup.code': '0100', 'orders_rollup.paid': false, 'orders_rollup.count': '1', 'orders_rollup.amount': '100' },
+      { 'orders_rollup.code': '0100', 'orders_rollup.paid': true, 'orders_rollup.count': '1', 'orders_rollup.amount': '7' },
+      { 'orders_rollup.code': '7', 'orders_rollup.paid': true, 'orders_rollup.count': '1', 'orders_rollup.amount': '5.1' },
+    ]);
+  });
+
+  test('SQL API functions', async () => {
+    const run = async (query: string) => {
+      const response = await post('cubesql', { query });
+      // The first line is the schema, unless the query failed
+      const [schema, ...chunks] = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+      expect(schema).toHaveProperty('schema');
+      return chunks.flatMap(chunk => chunk.data);
+    };
+
+    expect(await run(`
+      SELECT
+        created_at::date AS day,
+        DATEDIFF(month, created_at, TIMESTAMP '2025-02-01') AS months,
+        DATEDIFF(day, created_at, TIMESTAMP '2024-12-31') AS days,
+        created_at + INTERVAL '1 month' AS next_month,
+        EXTRACT(year FROM created_at) AS year,
+        SIGN(amount_value) AS sign,
+        GREATEST(amount_value, 50) AS at_least
+      FROM orders WHERE LOWER(status) = 'cancelled'
+    `)).toEqual([[
+      expect.stringContaining('2024-07-01'), '7', '183', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
+    ]]);
+    expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
+      .toEqual([['0100']]);
+    expect(await run('SELECT APPROX_DISTINCT(amount_value) AS amounts FROM orders WHERE created_at < CURRENT_DATE'))
+      .toEqual([['6']]);
+  });
+});

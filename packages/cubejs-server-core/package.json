@@ -24,7 +24,8 @@
     "tsc": "tsc",
     "watch": "tsc -w",
     "test": "npm run unit",
-    "unit": "jest --runInBand --forceExit dist/test"
+    "integration:cubestore": "jest --runInBand --verbose --forceExit dist/test/integration/cubestore",
+    "unit": "jest --runInBand --forceExit dist/test --testPathIgnorePatterns dist/test/integration/cubestore"
   },
   "dependencies": {
     "@cubejs-backend/api-gateway": "1.8.47",

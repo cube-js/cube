@@ -74,6 +74,23 @@ export class CubeStoreQuery extends BaseQuery {
     return `DATE_ADD(${date}, INTERVAL ${this.formatInterval(interval)})`;
   }
 
+  public override intervalString(interval: string) {
+    if (!/quarter/i.test(interval)) {
+      return super.intervalString(interval);
+    }
+
+    const parsed = this.parseCubeStoreInterval(interval);
+    return `'${Object.entries(parsed).map(([unit, value]) => `${value} ${unit}`).join(' ')}'`;
+  }
+
+  /**
+   * Interval parts with quarters turned into months, as Cube Store has no `quarter` unit
+   */
+  protected parseCubeStoreInterval(interval: string): ReturnType<typeof parseSqlInterval> {
+    const { quarter, ...parsed }: ReturnType<typeof parseSqlInterval> & { quarter?: number } = parseSqlInterval(interval);
+    return quarter ? { ...parsed, month: (parsed.month || 0) + quarter * 3 } : parsed;
+  }
+
   public timeGroupedColumn(granularity: string, dimension: string) {
     return `date_trunc('${GRANULARITY_TO_INTERVAL[granularity]}', ${dimension})`;
   }
@@ -107,7 +124,7 @@ export class CubeStoreQuery extends BaseQuery {
    * will be converted to CubeStore (DataFusion) dialect.
    */
   private formatInterval(interval: string): string {
-    const intervalParsed = parseSqlInterval(interval);
+    const intervalParsed = this.parseCubeStoreInterval(interval);
     const parts = SQL_INTERVAL_UNITS
       .filter(unit => intervalParsed[unit])
       .map(unit => `${intervalParsed[unit]} ${unit.toUpperCase()}`);
@@ -139,7 +156,7 @@ export class CubeStoreQuery extends BaseQuery {
   }
 
   public wrapSegmentForDimensionSelect(sql: string) {
-    return `IF(${sql}, 1, 0)`;
+    return `CASE WHEN ${sql} THEN 1 ELSE 0 END`;
   }
 
   public hllMerge(sql: string) {
@@ -343,7 +360,8 @@ export class CubeStoreQuery extends BaseQuery {
     '{% if not loop.last %} UNION ALL\n{% endif %}' +
     '{% endfor %}';
     templates.operators.is_not_distinct_from = 'IS NOT DISTINCT FROM';
-    templates.expressions.wrap_segment_select = 'IF({{ expr }}, 1, 0)';
+    // Cube Store has no `IF` function
+    templates.expressions.wrap_segment_select = 'CASE WHEN {{ expr }} THEN 1 ELSE 0 END';
     templates.expressions.wrap_segment_filter = '{{ expr }} = 1';
     // CONCAT rather than `||`: Cube Store before v1.6 rejects `||` with "Unsupported SQL binary
     // operator StringConcat", and a deployment may run an older Cube Store than its Cube API.
@@ -357,7 +375,16 @@ export class CubeStoreQuery extends BaseQuery {
     delete templates.join_types.full;
     delete templates.join_types.right;
     templates.functions.SPLITPART = 'SPLIT_PART({{ args_concat }})';
+    templates.functions.SIGN = 'SIGNUM({{ args_concat }})';
+    templates.functions.DATE = 'DATE_TRUNC(\'day\', {{ args_concat }})';
+    // STRING_AGG returns a large string, which Cube Store can't send in a result
+    templates.functions.STRING_AGG = 'CAST(STRING_AGG({% if distinct %}DISTINCT {% endif %}{{ args_concat }}) AS VARCHAR)';
+    // Takes strftime patterns, so it would return a Postgres pattern as is
+    delete templates.functions.TO_CHAR;
+    delete templates.functions.DATEDIFF;
     delete templates.functions.WIDTH_BUCKET;
+    delete templates.expressions.rollup;
+    delete templates.expressions.cube;
     // Multi-stage results are combined as UNION ALL + GROUP BY instead of a keys
     // grid LEFT JOINed to every measure subquery: CTEs are inlined, so the grid
     // would read each of them twice. A bare NULL unifies with any column type.
