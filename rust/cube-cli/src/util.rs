@@ -184,8 +184,7 @@ const EMPTY_VALUE_REFUSED: &str = "an empty value";
 /// Reject a supplied-but-empty branch at parse time.
 ///
 /// On the declaration rather than in a match arm: written by hand it was added three
-/// times, each round missing an argument — last `github connect --branch`, which sends
-/// under the key `branch` and escaped a grep for `branchName`.
+/// times, each round missing an argument.
 ///
 /// It no longer guards every branch argument;
 /// `only_the_listed_branch_arguments_refuse_an_empty_value` holds the set it can see.
