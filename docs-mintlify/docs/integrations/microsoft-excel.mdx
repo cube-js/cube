@@ -109,11 +109,11 @@ Use the **Limit & Order** tab to sort the data and limit the number of rows.
   <img src="https://static.cube.dev/docs/integrations/microsoft-excel/limit-and-order-v2.png" alt="Limit & Order tab of the Cube for Excel pane with the row limit and Count sorted from 9 to 0, next to the re-sorted result on the sheet" />
 </Frame>
 
-The add-in runs the query and updates the sheet after every change. Until the
-first run, the exploration follows your selection, so you can still change where it
-starts. If the cells it would cover already hold content, the add-in asks before
-overwriting them. To make the sheet update faster, serve the view's queries from
-[pre-aggregations][ref-pre-aggs].
+With auto-run on, the add-in runs the query and updates the sheet after every
+change. Until the first run, the exploration follows your selection, so you can
+still change where it starts. If the cells it would cover already hold content,
+the add-in asks before overwriting them. To make the sheet update faster, serve
+the view's queries from [pre-aggregations][ref-pre-aggs].
 
 To move the exploration, select its new top-left cell, open the editor's **⋮**
 menu, and click **Move to selection**.
@@ -310,27 +310,32 @@ It doesn't show the exploration's title or data.
 
 ### Delete or detach an exploration
 
-To delete a saved exploration so that you can still restore it, select **Move to
-Trash** in its row menu (**⋮**) on the **Workspace** page
-([details][ref-move-to-trash]).
-
-In the add-in, **Delete** deletes a saved exploration permanently, for everyone who
-can see it. It doesn't go to the [Trash][ref-trash]. You'll find **Delete** in the
-editor's **⋮** menu and in the **⋮** menu on the exploration's row on the home.
+To delete a saved exploration, choose **Move to Trash** from the editor's **⋮** menu,
+or from the **⋮** menu on its row under **Browse all explorations**. This needs **Full
+access** to the exploration, and moves it to the [Trash][ref-trash] for everyone who
+can see it.
 
 To discard an exploration you haven't saved, choose **Delete exploration** from the
 editor's **⋮** menu.
 
-To take an exploration off this workbook but keep it saved, choose **Detach
-exploration** from the editor's **⋮** menu. You can
-[place it again](#find-and-place-an-exploration) later.
+To take a placement off this workbook but keep the exploration saved, open the
+placement from the home, then choose **Detach exploration** from the editor's **⋮**
+menu. You can [place it again](#find-and-place-an-exploration) later.
 
-{/* TODO: screenshot — the editor's ⋮ menu of a saved exploration with Delete and Detach exploration */}
+{/* TODO: screenshot — the editor's ⋮ menu of a saved exploration with Detach exploration and Move to Trash */}
 
-When you delete or detach an exploration in the add-in, it offers to clear the data
-the exploration wrote on the sheet.
+Deleting an exploration also clears the data it wrote anywhere in this workbook.
+Detaching clears only the placement you detach. To keep the data, turn off **Clear
+the data it wrote** when the add-in asks you to confirm. Data that a deleted
+exploration wrote in other workbooks stays there, but you can't refresh it while the
+exploration is in the Trash.
 
-{/* TODO: screenshot — the add-in's prompt offering to clear the data a deleted or detached exploration wrote on the sheet */}
+{/* TODO: screenshot — the add-in's Move exploration to Trash confirmation with the Clear the data it wrote checkbox */}
+
+To get an exploration back from the Trash, [restore it][ref-restore] in Cube.
+The cells you cleared stay empty until you [refresh](#refresh-an-exploration) it.
+**Refresh** writes to the same cells as before, so first copy anything you typed there
+since and want to keep.
 
 ## Change add-in settings
 
@@ -435,7 +440,7 @@ the main sidebar or in a chat panel's **Chat history**, but the
 [ref-workbook-totals]: /docs/explore-analyze/workbooks/querying-data#totals
 [ref-folders]: /docs/organize-content/folders
 [ref-trash]: /docs/organize-content/trash
-[ref-move-to-trash]: /docs/organize-content/trash#moving-to-the-trash
+[ref-restore]: /docs/organize-content/trash#restoring-items
 [ref-skills]: /docs/explore-analyze/skills
 [ref-deleting-folders]: /docs/organize-content/folders#deleting-folders
 [ref-folder-permissions]: /docs/organize-content/folders#folder-permissions
