@@ -12,8 +12,8 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 Visual Model shows your [data model][ref-data-modeling] as a diagram of cubes, views
 and the joins between them. You can use it to see how cubes connect, and to add or
 edit cubes, members, joins, views and access policies in dialogs instead of YAML, so
-people who don't write code can work on the data model too. For what the dialogs
-can't edit, use [YAML](#yaml-mode) or the [IDE][ref-ide] (see
+people who don't write code can work on the data model too. For what the forms in the
+dialogs can't edit, use [YAML](#yaml-mode) or the [IDE][ref-ide] (see
 [Limitations](#limitations)).
 
 To open it, go to **Model › Visual Model**.
@@ -329,6 +329,12 @@ your personal development branch to the branch you're working on. Confirm with
 
 - Visual Model shows these cubes and views, but you edit them in the IDE:
   - Those in JavaScript files.
+  - Those written as inline YAML: the cube or view itself is in braces, such as
+    `- { name: orders, sql_table: orders }`, or the file's top-level `cubes` or `views`
+    list is in brackets. To edit such a cube or view in Visual Model, first rewrite it
+    in the IDE without those braces and brackets: `- name: orders` on one line,
+    `sql_table: orders` on the next. Inline values inside it, such as
+    `meta: { a: 1 }`, can stay.
   - Those with [Jinja][ref-jinja] in their `name`.
   - All those in a YAML file that is valid YAML only after Cube renders its Jinja. For
     example, the file has a `{% for %}` loop that generates dimensions, or
@@ -336,11 +342,11 @@ your personal development branch to the branch you're working on. Confirm with
     quotes to edit the file in Visual Model: `sql_table: "{{ schema | safe }}.orders"`.
     Inside the quotes, apply the `safe` filter to every string that Jinja inserts (see
     [Insert strings without quotes][ref-jinja-safe]).
-- The dialogs don't edit [`meta`][ref-meta], [segments][ref-segments],
+- The forms in the dialogs don't edit [`meta`][ref-meta], [segments][ref-segments],
   [hierarchies][ref-hierarchies], [refresh keys][ref-refresh-keys],
   [pre-aggregations][ref-pre-aggregations], or [folders][ref-folders] of views. Use
   [YAML](#yaml-mode) or the IDE.
-- The dialogs can't add [subquery dimensions][ref-sub-query], time dimensions with
+- The forms can't add [subquery dimensions][ref-sub-query], time dimensions with
   [custom granularities][ref-granularities], [drill members][ref-drill-members],
   [rolling window][ref-rolling-window] measures or
   [multi-stage][ref-multi-stage] measures. Use [YAML](#yaml-mode) or the IDE.
@@ -356,9 +362,9 @@ your personal development branch to the branch you're working on. Confirm with
     filter**, and you can only delete it there. If the expression gives one value, not
     several, write it as a list to edit the filter in the dialog:
     `values: ["{ securityContext.city }"]`.
-- If a value in a policy's conditions, member-level access or row-level access starts
-  with Jinja and isn't in quotes, such as `member: {{ name }}`, the access policy dialog
-  can't edit that part of the policy. Edit it in the IDE.
+- If a whole value in a policy's conditions, member-level access or row-level access is
+  Jinja without quotes, such as `member: {{ name }}`, the access policy dialog can't
+  edit that part of the policy. Edit it in the IDE.
 - **Add › Access policy** is only for cubes. To add a policy to a view, use the view
   dialog's [YAML](#yaml-mode) or the IDE; you can then edit it in the access policy
   dialog.
