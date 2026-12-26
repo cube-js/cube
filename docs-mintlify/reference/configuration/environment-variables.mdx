@@ -4376,8 +4376,9 @@ Raise the limit that the query reached, or make the query read or return less.
 
 The router also uses its own value to decide how many Iceberg queries and writes run at
 the same time. Each takes a share of the limit, by an estimate of the memory it needs on
-one node: at least 1/64 of the limit, and at most half. It waits until its share is free,
-and can also wait behind one that arrived earlier and needs a larger share.
+one node: at least 1/64 of the limit, and at most half. So at most 64 run at once, however
+high the limit is. Each waits until its share is free, and can also wait behind one that
+arrived earlier and needs a larger share.
 Writes together take at most half of the limit. The time spent waiting counts towards
 [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for writes towards
 [`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).

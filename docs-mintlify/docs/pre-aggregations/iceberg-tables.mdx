@@ -309,11 +309,10 @@ In a cluster, set these variables on the router and every worker:
 
 - Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
   disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
-- Raise it too if queries or writes time out while they wait for others. The router makes
-  each one wait until its [share of the limit][ref-memory-limit] is free, and one that
-  needs little memory can wait behind one that needs a lot. A higher limit can let more
-  queries that sort, join or aggregate a lot of data run at the same time. When a query
-  or write starts to wait, the router's log says so.
+- Raise it too if queries or writes time out while they wait for ones that sort, join or
+  aggregate a lot of data. The router makes each one wait until its
+  [share of the limit][ref-memory-limit] is free. When a query or write starts to wait,
+  the router's log says so.
 - Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
   local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
   space that queries can take there.
