@@ -590,7 +590,7 @@ of the PostgreSQL documentation.
 | `CURRENT_TIMESTAMP` | Returns the current date and time **with** time zone | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ `WHERE`, outer query |
 | `DATE_ADD` or `DATEADD` | Add an interval to a timestamp with time zone | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Outer query |
 | `DATE_PART` | Retrieves subfields such as year or hour from date/time values, same as `EXTRACT` | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Anywhere |
-| `DATE_TRUNC` | Truncate a timestamp to specified precision. Only [default granularities][ref-default-granularities] are supported, see below | ✅ Anywhere | ✅ Anywhere |
+| `DATE_TRUNC` | Truncate a timestamp to specified precision. Only [default granularities][ref-default-granularities] are supported, see below | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Anywhere |
 | `DATEDIFF` | From [Redshift](https://docs.aws.amazon.com/redshift/latest/dg/r_DATEDIFF_function.html). Returns the difference between the date parts of two date or time expressions | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Outer query |
 | `EXTRACT` | Retrieves subfields such as year or hour from date/time values | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ Anywhere |
 | `LOCALTIMESTAMP` | Returns the current date and time **without** time zone | ✅ Anywhere, [by data source](#pushdown-by-data-source) | ✅ `WHERE`, outer query |
@@ -753,36 +753,39 @@ Cube Store has two rows. The *pre-aggregations* row applies when a query reads a
 a query reads tables of a [Cube Store data source][ref-ds-cube-store]. To check a data source
 that isn't listed, run the query with [`EXPLAIN`](#explain).
 
+`DATE_TRUNC` in the table is about its use on other expressions, such as a column of a
+subquery. On a time dimension, it's part of the query to every data source.
+
 | Data source | Functions that are not pushed down |
 | --- | --- |
 | [Amazon Athena][ref-ds-aws-athena] | `ILIKE`, `SPLIT_PART`, `NOW`, `GREATEST`, `LEAST`, `PERCENTILE_CONT` |
 | [Amazon Redshift][ref-ds-aws-redshift] | None |
 | [Apache Pinot][ref-ds-pinot] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `NOW`, `GREATEST`, `LEAST` |
 | [ClickHouse][ref-ds-clickhouse] | `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `PERCENTILE_CONT` |
-| [Cube Store][ref-cube-store], pre-aggregations | `WIDTH_BUCKET`, `TO_CHAR`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATEDIFF`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
+| [Cube Store][ref-cube-store], pre-aggregations | `WIDTH_BUCKET`, `TO_CHAR`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATEDIFF`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
 | [Cube Store][ref-ds-cube-store], data source | `WIDTH_BUCKET`, `TO_CHAR` |
 | [Databricks][ref-ds-databricks-jdbc] | `NOW` |
-| [Druid][ref-ds-druid] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
+| [Druid][ref-ds-druid] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
 | [DuckDB / MotherDuck][ref-ds-duckdb] | `WIDTH_BUCKET`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW` |
-| [Firebolt][ref-ds-firebolt] | `WIDTH_BUCKET`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST` |
+| [Firebolt][ref-ds-firebolt] | `WIDTH_BUCKET`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST` |
 | [Google BigQuery][ref-ds-google-bigquery] | `WIDTH_BUCKET`, `SPLIT_PART`, `TO_CHAR`, `NOW`, `GREATEST`, `LEAST`, `PERCENTILE_CONT` |
-| [Hive / SparkSQL][ref-ds-hive] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
-| [ksqlDB][ref-ds-ksqldb] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `STDDEV_POP`, `STDDEV_SAMP`, `VAR_POP`, `VAR_SAMP` |
+| [Hive / SparkSQL][ref-ds-hive] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
+| [ksqlDB][ref-ds-ksqldb] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `STDDEV_POP`, `STDDEV_SAMP`, `VAR_POP`, `VAR_SAMP` |
 | [Materialize][ref-ds-materialize] | `APPROX_DISTINCT` |
 | [Microsoft Fabric][ref-ds-ms-fabric] | `ILIKE`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `APPROX_DISTINCT`, `STRING_AGG`, `PERCENTILE_CONT` |
-| [Microsoft SQL Server][ref-ds-ms-sql] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `STRING_AGG`, `PERCENTILE_CONT`, `NTH_VALUE` |
-| [MongoDB][ref-ds-mongodb] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `PERCENTILE_CONT`, all window functions |
-| [MySQL][ref-ds-mysql] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `PERCENTILE_CONT` |
-| [Oracle][ref-ds-oracle] | `ILIKE`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST` |
+| [Microsoft SQL Server][ref-ds-ms-sql] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `NOW`, `STRING_AGG`, `PERCENTILE_CONT`, `NTH_VALUE` |
+| [MongoDB][ref-ds-mongodb] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `PERCENTILE_CONT`, all window functions |
+| [MySQL][ref-ds-mysql] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `PERCENTILE_CONT` |
+| [Oracle][ref-ds-oracle] | `ILIKE`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST` |
 | [Postgres][ref-ds-postgres] | `APPROX_DISTINCT` |
 | [Presto][ref-ds-presto] | `ILIKE`, `SPLIT_PART`, `NOW`, `GREATEST`, `LEAST`, `PERCENTILE_CONT` |
-| [QuestDB][ref-ds-questdb] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
+| [QuestDB][ref-ds-questdb] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
 | [RisingWave][ref-ds-risingwave] | `APPROX_DISTINCT` |
 | [SingleStore][ref-ds-singlestore] | `ILIKE`, `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `PERCENTILE_CONT` |
 | [Snowflake][ref-ds-snowflake] | `GREATEST`, `LEAST` |
-| [SQLite][ref-ds-sqlite] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `STDDEV_POP`, `STDDEV_SAMP`, `VAR_POP`, `VAR_SAMP` |
+| [SQLite][ref-ds-sqlite] | `WIDTH_BUCKET`, `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT`, `STDDEV_POP`, `STDDEV_SAMP`, `VAR_POP`, `VAR_SAMP` |
 | [Trino][ref-ds-trino] | `ILIKE`, `SPLIT_PART`, `NOW`, `GREATEST`, `LEAST`, `PERCENTILE_CONT` |
-| [Vertica][ref-ds-vertica] | `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
+| [Vertica][ref-ds-vertica] | `SPLIT_PART`, `+` or `-` with an `INTERVAL`, `DATE_ADD`, `DATE_TRUNC`, `DATE_PART`, `EXTRACT`, `CURRENT_TIMESTAMP`, `LOCALTIMESTAMP`, `NOW`, `GREATEST`, `LEAST`, `APPROX_DISTINCT` |
 
 
 ### Custom functions
