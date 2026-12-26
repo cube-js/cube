@@ -248,6 +248,44 @@ each source. Cube Store has no statement that lists these tables, so keep every
 directory whose table you can't identify. A table that has never had rows returns no
 paths. While there is one, keep all directories that start with its name.
 
+## Delete files that a table no longer needs
+
+Every insert adds a snapshot, and storage keeps the files of all snapshots until you
+delete them. Expire old snapshots regularly to use less storage and to keep the metadata
+of the table small. The statement also deletes the files that only these snapshots used:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
+```
+
+Writes that failed, or that ran again after they lost a worker, leave files that no
+snapshot has. Delete them with:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
+```
+
+You can't undo either statement. To see how many files `remove_orphan_files` would delete,
+run it with `dry_run => true` first. Both statements return what they did as rows with a
+`metric_name` and a `metric_value`.
+
+| Argument | Description |
+| --- | --- |
+| `retention_threshold` | How far back you need the table, as a number with the unit `d`, `h`, `m`, `s` or `ms`. `expire_snapshots` keeps all snapshots that were the current one at some time in this period. `remove_orphan_files` keeps files that are newer. The default is `7d`, and [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value |
+| `retain_last` | For `expire_snapshots`, how many of the latest snapshots to keep whatever their age. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+| `dry_run` | For `remove_orphan_files`, `true` to count the files without deleting them |
+
+`remove_orphan_files` looks only in the location of the table, and only at Parquet, ORC,
+Avro, Puffin and Iceberg metadata files. If it finds metadata files of another table
+there, or those of commits that the catalog doesn't know, it keeps all files that these
+need. `other_metadata_files_count` is the number of such metadata files. Don't run it if
+another table has its data in this location and its metadata elsewhere.
+
+If two catalogs have the same table, neither statement can see that a snapshot is still in
+use when the other catalog only reads it. Drop the table from one of them without `PURGE`
+before you run the statements, or turn them off for the table with the table property
+`gc.enabled` set to `false`.
+
 ## Troubleshooting
 
 ### Tables of the built-in catalog are gone
@@ -262,7 +300,9 @@ after that state. Neither statement deletes the files of the tables.
 
 `SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
 state. If their files were deleted, for example by `PURGE`, queries to these
-tables fail. Drop them again without `PURGE`.
+tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots`
+deleted files of the version of the table that it restores. Then add the table again from
+a newer metadata file, as described below.
 
 If a table is still there but lacks rows, start at step 3, and drop the table without
 `PURGE` before step 4. To get a table back:
@@ -294,10 +334,8 @@ behind, and a later insert can write another file with the same number.
 - You can add rows, but not update, delete or merge them.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
-  again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
-  Glue catalog, remove them with the orphan file cleanup of another engine, such as
-  Spark. There is no such cleanup for tables of the built-in catalog, so leave the
-  files there.
+  again and succeeds can leave files of its earlier attempts too. To delete them, use
+  [`remove_orphan_files`](#delete-files-that-a-table-no-longer-needs).
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
   attempt succeeds but adds no rows. Check the table before you drop it. If it's
@@ -327,6 +365,7 @@ behind, and a later insert can write another file with the same number.
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-min-retention]: /reference/configuration/environment-variables#cubestore_iceberg_min_retention_secs
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

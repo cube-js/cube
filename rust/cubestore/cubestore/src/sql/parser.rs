@@ -71,6 +71,12 @@ pub enum Statement {
         credentials: Vec<SqlOption>,
         or_update: bool,
     },
+    /// `ALTER TABLE table EXECUTE procedure(argument => value, ...)`
+    ExecuteProcedure {
+        table: ObjectName,
+        procedure: Ident,
+        arguments: Vec<(Ident, Value)>,
+    },
     Cache(CacheCommand),
     Queue(QueueCommand),
     System(SystemCommand),
@@ -313,6 +319,13 @@ impl VisitorMut for BalanceTimeSeries {
     }
 }
 
+fn parse_procedure_table(parser: &mut Parser) -> Result<ObjectName, ParserError> {
+    parser.expect_keywords(&[Keyword::ALTER, Keyword::TABLE])?;
+    let table = parser.parse_object_name(false)?;
+    parser.expect_keyword(Keyword::EXECUTE)?;
+    Ok(table)
+}
+
 fn is_union_all(op: &SetOperator, quantifier: &SetQuantifier) -> bool {
     *op == SetOperator::Union && *quantifier == SetQuantifier::All
 }
@@ -493,10 +506,39 @@ impl<'a> CubeStoreParser<'a> {
                     self.parser.next_token(); // DETAILED
                     Ok(Statement::ExplainAnalyzeDetailed(self.parse_sql_query()?))
                 }
+                Keyword::ALTER => match self.parser.maybe_parse(parse_procedure_table)? {
+                    Some(table) => self.parse_procedure(table),
+                    None => Ok(Statement::Statement(self.parse_sql_statement()?)),
+                },
                 _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
             },
             _ => Ok(Statement::Statement(self.parse_sql_statement()?)),
         }
+    }
+
+    /// Parses what follows `ALTER TABLE table EXECUTE`.
+    fn parse_procedure(&mut self, table: ObjectName) -> Result<Statement, ParserError> {
+        let procedure = self.parser.parse_identifier()?;
+        let mut arguments = Vec::new();
+        if self.parser.consume_token(&Token::LParen) && !self.parser.consume_token(&Token::RParen) {
+            arguments = self.parser.parse_comma_separated(|parser| {
+                let name = parser.parse_identifier()?;
+                parser.expect_token(&Token::RArrow)?;
+                Ok((name, parser.parse_value()?.value))
+            })?;
+            self.parser.expect_token(&Token::RParen)?;
+        }
+        let next = self.parser.peek_token();
+        if !matches!(next.token, Token::EOF | Token::SemiColon) {
+            return self
+                .parser
+                .expected("the end of ALTER TABLE ... EXECUTE", next);
+        }
+        Ok(Statement::ExecuteProcedure {
+            table,
+            procedure,
+            arguments,
+        })
     }
 
     fn parse_sql_statement(&mut self) -> Result<SQLStatement, ParserError> {

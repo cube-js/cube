@@ -8,6 +8,7 @@ pub mod config;
 mod cooperative_joins;
 mod ddl;
 mod distributed;
+mod maintenance;
 mod metastore_catalog;
 mod output;
 mod schema;
@@ -29,6 +30,7 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
+use crate::iceberg::maintenance::{metrics_to_dataframe, Maintenance, Procedure};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -78,8 +80,8 @@ use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
-    visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
-    TableObject,
+    visit_relations, CreateTable, Ident, Insert, ObjectName, ObjectNamePart, ObjectType, Query,
+    Statement, TableObject, Value,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -132,6 +134,14 @@ pub trait IcebergService: DIService + Send + Sync {
         &self,
         statement: Statement,
         inline_tables: &InlineTables,
+    ) -> Result<DataFrame, CubeError>;
+
+    /// Runs a procedure that maintains an Iceberg table, and returns what it did.
+    async fn maintain(
+        &self,
+        table: &ObjectName,
+        procedure: &Ident,
+        arguments: &[(Ident, Value)],
     ) -> Result<DataFrame, CubeError>;
 
     /// Creates `source.namespace`. Returns false if the first part is not an Iceberg source.
@@ -928,6 +938,10 @@ fn catalog_error(error: iceberg::Error) -> CubeError {
     CubeError::user(format!("Iceberg catalog error: {}", error))
 }
 
+fn maintenance_error(error: iceberg::Error) -> CubeError {
+    CubeError::user(format!("Iceberg maintenance failed: {}", error))
+}
+
 /// Sources a statement uses. Refuses names the engine does not resolve.
 fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
     let mut names = BTreeSet::new();
@@ -1257,6 +1271,39 @@ impl IcebergService for IcebergServiceImpl {
                 x
             ))),
         }
+    }
+
+    async fn maintain(
+        &self,
+        table: &ObjectName,
+        procedure: &Ident,
+        arguments: &[(Ident, Value)],
+    ) -> Result<DataFrame, CubeError> {
+        if table.0.len() < 3 {
+            return Err(CubeError::user(format!(
+                "Only iceberg tables, named source.namespace.table, have procedures. '{}' is not one",
+                table
+            )));
+        }
+        let min_retention = self.config.iceberg_config().min_retention;
+        let procedure = Procedure::parse(procedure, arguments, min_retention)?;
+        let deadline = Instant::now() + self.write_timeout();
+        self.write_until(deadline, async {
+            let (catalog, ident) = self.open_table_name(table).await?;
+            let engine = self.engine().await?;
+            let maintenance = Maintenance {
+                catalog,
+                ident,
+                storage: engine.storage.clone(),
+                runtime: iceberg::Runtime::new(engine.runtime.get()?),
+            };
+            let task = engine
+                .runtime
+                .spawn(async move { maintenance.run(procedure).await })?;
+            let metrics = task.await?.map_err(maintenance_error)?;
+            Ok(metrics_to_dataframe(metrics))
+        })
+        .await
     }
 
     async fn create_namespace(

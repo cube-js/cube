@@ -340,6 +340,17 @@ impl Lake {
         self.commit(&ident(name), updates).await;
     }
 
+    /// Makes the first snapshot the current one again.
+    pub async fn roll_back(&self, name: &str) {
+        let table = self.table(name).await;
+        let first = table.metadata().history()[0].snapshot_id;
+        let updates = vec![TableUpdate::SetSnapshotRef {
+            ref_name: MAIN_BRANCH.to_string(),
+            reference: SnapshotReference::new(first, SnapshotRetention::branch(None, None, None)),
+        }];
+        self.commit(table.identifier(), updates).await;
+    }
+
     async fn commit(&self, table: &TableIdent, updates: Vec<TableUpdate>) {
         let response = reqwest::Client::new()
             .post(format!(

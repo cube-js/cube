@@ -1,0 +1,294 @@
+//! Tests of procedures that delete files of tables.
+
+use super::lake::Lake;
+use super::tests::{long, longs, query, query_error, TestResult};
+use crate::rows::rows;
+use crate::SqlClient;
+use cubestore::table::TableValue;
+use pretty_assertions::assert_eq;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+/// What a procedure returns.
+async fn execute(service: &dyn SqlClient, table: &str, call: &str) -> Vec<(String, i64)> {
+    // Files and snapshots of the same millisecond are not older than a retention of 0.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    let metrics = query(service, &format!("ALTER TABLE {} EXECUTE {}", table, call)).await;
+    metrics
+        .iter()
+        .map(|row| match row.as_slice() {
+            [TableValue::String(name), TableValue::Int(value)] => (name.clone(), *value),
+            row => panic!("Unexpected metric: {:?}", row),
+        })
+        .collect()
+}
+
+fn metrics(expected: &[(&str, i64)]) -> Vec<(String, i64)> {
+    let expected = expected.iter();
+    expected.map(|(name, n)| (name.to_string(), *n)).collect()
+}
+
+fn expired(snapshots: i64, data: i64, manifests: i64, lists: i64) -> Vec<(String, i64)> {
+    metrics(&[
+        ("expired_snapshots_count", snapshots),
+        ("deleted_data_files_count", data),
+        ("deleted_manifests_count", manifests),
+        ("deleted_manifest_lists_count", lists),
+        ("deleted_statistics_files_count", 0),
+    ])
+}
+
+fn orphans(scanned: i64, orphans: i64, others: i64, deleted: i64) -> Vec<(String, i64)> {
+    metrics(&[
+        ("scanned_files_count", scanned),
+        ("orphan_files_count", orphans),
+        ("other_metadata_files_count", others),
+        ("deleted_files_count", deleted),
+    ])
+}
+
+fn files(dir: &Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
+    entries
+        .flat_map(|path| match path.is_dir() {
+            true => files(&path),
+            false => vec![path],
+        })
+        .collect()
+}
+
+async fn create_source(service: &dyn SqlClient, name: &str, warehouse: &Path) {
+    let sql = format!(
+        "CREATE SOURCE OR UPDATE {} AS 'iceberg' VALUES (type = 'cubestore', warehouse = 'file://{}')",
+        name,
+        warehouse.display()
+    );
+    query(service, &sql).await;
+    query(service, &format!("CREATE SCHEMA {}.db", name)).await;
+}
+
+pub async fn iceberg_expire_snapshots(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("numbers", vec![("n", long())], None)
+        .await;
+    let table = "lake.db.numbers";
+    assert_eq!(
+        execute(
+            service,
+            table,
+            "expire_snapshots(retention_threshold => '0s')"
+        )
+        .await,
+        expired(0, 0, 0, 0)
+    );
+    for n in 1..=3 {
+        lake.append("numbers", vec![longs([n])]).await;
+    }
+    lake.roll_back("numbers").await;
+    lake.append("numbers", vec![longs([4])]).await;
+    let sql = "SELECT n FROM lake.db.numbers ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 4]));
+
+    // All were replaced just now.
+    for call in [
+        "expire_snapshots",
+        "expire_snapshots(retention_threshold => '1h')",
+    ] {
+        assert_eq!(execute(service, table, call).await, expired(0, 0, 0, 0));
+    }
+
+    // Snapshots 2 and 3 are not in the history of the current one, which only needs the file of
+    // the first.
+    lake.server.fail_commits(1);
+    let directory = PathBuf::from(
+        lake.table("numbers")
+            .await
+            .metadata()
+            .location()
+            .trim_start_matches("file://"),
+    );
+    let before = files(&directory).len();
+    assert_eq!(
+        execute(
+            service,
+            table,
+            "expire_snapshots(retention_threshold => '0s', retain_last => 2)"
+        )
+        .await,
+        expired(2, 2, 2, 2)
+    );
+    assert_eq!(files(&directory).len(), before - 6);
+    assert_eq!(query(service, sql).await, rows(&[1, 4]));
+    let call = "expire_snapshots(retention_threshold => '0s')";
+    assert_eq!(execute(service, table, call).await, expired(1, 0, 0, 1));
+    assert_eq!(execute(service, table, call).await, expired(0, 0, 0, 0));
+    assert_eq!(query(service, sql).await, rows(&[1, 4]));
+
+    for (sql, error) in [
+        (
+            "ALTER TABLE lake.db.numbers EXECUTE vacuum",
+            "Unknown procedure",
+        ),
+        (
+            "ALTER TABLE lake.db.missing EXECUTE expire_snapshots",
+            "not",
+        ),
+        (
+            "ALTER TABLE db.numbers EXECUTE expire_snapshots",
+            "Only iceberg tables",
+        ),
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains(error), "{}: {}", sql, message);
+    }
+    Ok(())
+}
+
+pub async fn iceberg_remove_orphan_files(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "tidy", warehouse.path()).await;
+    let outer = warehouse.path().join("outer");
+    query(
+        service,
+        &format!(
+            "CREATE TABLE tidy.db.outer (n bigint) WITH (location = 'file://{}', \"write.metadata.previous-versions-max\" = 1)",
+            outer.display()
+        ),
+    )
+    .await;
+    // Has its files inside the location of the other table.
+    query(
+        service,
+        &format!(
+            "CREATE TABLE tidy.db.inner WITH (location = 'file://{}/inner') AS SELECT 10 AS n",
+            outer.display()
+        ),
+    )
+    .await;
+    for n in 1..=3 {
+        query(
+            service,
+            &format!("INSERT INTO tidy.db.outer VALUES ({})", n),
+        )
+        .await;
+    }
+    let check = async || {
+        let sql = "SELECT n FROM tidy.db.outer UNION ALL SELECT n FROM tidy.db.inner ORDER BY n";
+        assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 10]));
+    };
+    check().await;
+
+    for stray in [
+        "data/x.parquet",
+        "metadata/x.avro",
+        "data/x.csv",
+        "_tmp/x.parquet",
+    ] {
+        let path = outer.join(stray);
+        std::fs::create_dir_all(path.parent().unwrap())?;
+        std::fs::write(path, "x")?;
+    }
+    let all = files(&outer);
+    let count = all.len() as i64;
+    let table = "tidy.db.outer";
+    // Both versions of the metadata of the other table count.
+    for call in [
+        "remove_orphan_files",
+        "remove_orphan_files(retention_threshold => '1h')",
+    ] {
+        assert_eq!(execute(service, table, call).await, orphans(count, 0, 2, 0));
+    }
+    // The first two versions of the metadata aren't needed anymore either.
+    assert_eq!(
+        execute(
+            service,
+            table,
+            "remove_orphan_files(retention_threshold => '0s', dry_run => true)"
+        )
+        .await,
+        orphans(count, 4, 2, 0)
+    );
+    assert_eq!(files(&outer).len(), all.len());
+    let call = "remove_orphan_files(retention_threshold => '0s')";
+    assert_eq!(execute(service, table, call).await, orphans(count, 4, 2, 4));
+    let left = files(&outer);
+    assert_eq!(left.len(), all.len() - 4);
+    let has = |name: &str| left.contains(&outer.join(name));
+    assert!(!has("data/x.parquet") && !has("metadata/x.avro"));
+    assert!(has("data/x.csv") && has("_tmp/x.parquet"));
+    assert_eq!(
+        execute(service, table, call).await,
+        orphans(count - 4, 0, 2, 0)
+    );
+    check().await;
+
+    query(
+        service,
+        "CREATE TABLE tidy.db.kept (n bigint) WITH (\"gc.enabled\" = false)",
+    )
+    .await;
+    for call in ["expire_snapshots", "remove_orphan_files"] {
+        let sql = format!("ALTER TABLE tidy.db.kept EXECUTE {}", call);
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("gc.enabled"), "{}", message);
+    }
+    Ok(())
+}
+
+/// Two catalogs that have the same table write to it, and neither knows about the other.
+pub async fn iceberg_shared_files(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "ours", warehouse.path()).await;
+    create_source(service, "theirs", warehouse.path()).await;
+    let directory = warehouse.path().join("shared");
+    query(
+        service,
+        &format!(
+            "CREATE TABLE ours.db.t WITH (location = 'file://{}') AS SELECT 1 AS n",
+            directory.display()
+        ),
+    )
+    .await;
+    let mut metadata: Vec<_> = files(&directory)
+        .into_iter()
+        .filter(|path| path.to_str().unwrap().ends_with(".metadata.json"))
+        .collect();
+    metadata.sort();
+    query(
+        service,
+        &format!(
+            "CREATE TABLE theirs.db.t WITH (metadata_location = 'file://{}')",
+            metadata.last().unwrap().display()
+        ),
+    )
+    .await;
+    for (source, n) in [("ours", 2), ("theirs", 3), ("ours", 4), ("theirs", 5)] {
+        let sql = format!("INSERT INTO {}.db.t VALUES ({})", source, n);
+        query(service, &sql).await;
+    }
+
+    let check = async || {
+        for (source, expected) in [("ours", [1, 2, 4]), ("theirs", [1, 3, 5])] {
+            let sql = format!("SELECT n FROM {}.db.t ORDER BY n", source);
+            assert_eq!(query(service, &sql).await, rows(&expected), "{}", source);
+        }
+    };
+    check().await;
+    let count = files(&directory).len() as i64;
+    let call = "remove_orphan_files(retention_threshold => '0s')";
+    assert_eq!(
+        execute(service, "ours.db.t", call).await,
+        orphans(count, 0, 2, 0)
+    );
+    // The first snapshot stays in storage, because the other catalog has it too.
+    let call = "expire_snapshots(retention_threshold => '0s')";
+    assert_eq!(
+        execute(service, "ours.db.t", call).await,
+        expired(2, 0, 0, 1)
+    );
+    check().await;
+    Ok(())
+}

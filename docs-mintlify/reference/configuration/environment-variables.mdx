@@ -4330,7 +4330,8 @@ tables][ref-cubestore-iceberg], and how much memory and disk they can use. To ma
 queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
-[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size) and
+[`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
+[`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`](#cubestore_iceberg_min_retention_secs) and
 [`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the router uses.
 
 ### `CUBESTORE_ICEBERG_BROADCAST_SIZE`
@@ -4394,6 +4395,18 @@ Writes together take at most half of the limit. The time spent waiting counts to
 | Possible values                 | Default                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | A size in bytes, or like `8GiB` | On Linux, half of the memory available to the node. On macOS and Windows, `2GiB` |
+
+### `CUBESTORE_ICEBERG_MIN_RETENTION_SECS`
+
+The shortest `retention_threshold`, in seconds, that
+[`expire_snapshots` and `remove_orphan_files`][ref-cubestore-iceberg-maintain] accept. It
+protects files that running queries and writes still need, including writes of other
+engines. If you lower it, keep it longer than any query or write on your tables takes. Set
+the variable on the router.
+
+| Possible values        | Default               |
+| ---------------------- | --------------------- |
+| A non-negative integer | `604800` (seven days) |
 
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
@@ -4767,6 +4780,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cube-refresh-key]: /reference/data-modeling/cube#refresh_key
 [ref-cubestore-architecture]: /docs/pre-aggregations/cube-store-architecture
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
+[ref-cubestore-iceberg-maintain]: /docs/pre-aggregations/iceberg-tables#delete-files-that-a-table-no-longer-needs
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache

@@ -31,6 +31,12 @@ impl IcebergStorageFactory {
         }
     }
 
+    /// Refuses a path or settings for its storage that the node doesn't allow.
+    pub fn check(&self, config: &StorageConfig, path: &str) -> Result<()> {
+        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        self.check_path(path)
+    }
+
     fn filter(&self) -> Result<LocationHostFilter> {
         LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }

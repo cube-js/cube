@@ -1,4 +1,5 @@
 use crate::files::{serve_file, write_tmp_file};
+use crate::iceberg::maintenance_tests::*;
 use crate::iceberg::tests::*;
 use crate::rows::{rows, NULL};
 use crate::SqlClient;
@@ -424,6 +425,9 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_built_in_catalog", iceberg_built_in_catalog),
         t("iceberg_distributed", iceberg_distributed),
         t("iceberg_stage_cache", iceberg_stage_cache),
+        t("iceberg_expire_snapshots", iceberg_expire_snapshots),
+        t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
+        t("iceberg_shared_files", iceberg_shared_files),
     ];
 
     let test_list = if prefix == "migration" {
@@ -470,12 +474,15 @@ lazy_static::lazy_static! {
         "iceberg_built_in_catalog",
         "iceberg_deletes",
         "iceberg_distributed",
+        "iceberg_expire_snapshots",
         "iceberg_insert",
         "iceberg_joins",
         "iceberg_large_files",
         "iceberg_names",
         "iceberg_pruning",
+        "iceberg_remove_orphan_files",
         "iceberg_select",
+        "iceberg_shared_files",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",
