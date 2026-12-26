@@ -8,6 +8,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use warp::http::{Method, StatusCode};
+use warp::hyper::body::Bytes;
+use warp::path::FullPath;
 use warp::Filter;
 
 /// Separates the levels of a namespace in URLs.
@@ -81,20 +83,9 @@ impl CatalogServer {
             .and(warp::query::raw().or(warp::any().map(String::new)).unify())
             .and(warp::body::bytes())
             .then(
-                move |method: Method, path: warp::path::FullPath, query: String, body: warp::hyper::body::Bytes| {
+                move |method: Method, path: FullPath, query: String, body: Bytes| {
                     let handler = handler.clone();
-                    async move {
-                    handler.wait(&method, path.as_str()).await;
-                    let reply = handler.handle(&method, path.as_str(), &query, &body);
-                    let (status, body) = match reply {
-                        Ok(value) => (StatusCode::OK, value),
-                        Err(Failure(code, kind, message)) => (
-                            code,
-                            json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
-                        ),
-                    };
-                    warp::reply::with_status(warp::reply::json(&body), status)
-                    }
+                    async move { handler.reply(&method, path.as_str(), &query, &body).await }
                 },
             );
         let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
@@ -128,6 +119,24 @@ impl CatalogServer {
 
     pub fn delayed_commits(&self) -> usize {
         self.state.lock().unwrap().delayed_commits
+    }
+
+    async fn reply(
+        &self,
+        method: &Method,
+        path: &str,
+        query: &str,
+        body: &[u8],
+    ) -> impl warp::Reply + use<> {
+        self.wait(method, path).await;
+        let (status, body) = match self.handle(method, path, query, body) {
+            Ok(value) => (StatusCode::OK, value),
+            Err(Failure(code, kind, message)) => (
+                code,
+                json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
+            ),
+        };
+        warp::reply::with_status(warp::reply::json(&body), status)
     }
 
     /// Before the server takes a request, so that others go on in the meantime.

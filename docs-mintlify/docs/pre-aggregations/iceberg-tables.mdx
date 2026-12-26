@@ -125,7 +125,7 @@ structs and maps as JSON.
 Create a namespace if you need one, then a table in it:
 
 ```sql
-CREATE SCHEMA IF NOT EXISTS lake.reports
+CREATE SCHEMA IF NOT EXISTS lake.reports;
 ```
 
 ```sql
@@ -136,7 +136,7 @@ CREATE TABLE lake.reports.orders (
   created_at TIMESTAMP
 )
 WITH ("write.parquet.compression-codec" = 'zstd')
-PARTITION BY (country, month(created_at))
+PARTITION BY (country, month(created_at));
 ```
 
 Columns can be `BOOLEAN`, `INT` (32-bit), `BIGINT`, `REAL`, `DOUBLE`,
@@ -154,7 +154,9 @@ rows it added:
 
 ```sql
 INSERT INTO lake.reports.orders (id, country, amount, created_at)
-SELECT id, country, amount, created_at FROM lake.sales.orders
+SELECT o.id, c.country, o.amount, o.created_at
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id;
 ```
 
 To create a table with the result of a query in one step, use
@@ -162,7 +164,7 @@ To create a table with the result of a query in one step, use
 
 ```sql
 CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
-SELECT country, sum(amount) AS revenue FROM lake.sales.orders GROUP BY country
+SELECT country, sum(amount) AS revenue FROM lake.reports.orders GROUP BY country;
 ```
 
 Other queries can find the new table before its rows are there. If the statement
