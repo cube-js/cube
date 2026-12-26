@@ -5,6 +5,8 @@ import { CubeStoreQuery } from './CubeStoreQuery';
  */
 const DATE_PART_ALIASES: Record<string, string> = Object.fromEntries(
   Object.entries({
+    microsecond: ['microseconds', 'us', 'usec', 'usecs'],
+    millisecond: ['milliseconds', 'ms', 'msec', 'msecs'],
     second: ['seconds', 's', 'sec', 'secs'],
     minute: ['minutes', 'm', 'min', 'mins'],
     hour: ['hours', 'h', 'hr', 'hrs'],
@@ -82,9 +84,10 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
       '{% if part != \'year\' %} + DATE_PART(\'{{ part }}\', {{ args[2] }}) - DATE_PART(\'{{ part }}\', {{ args[1] }}){% endif %}' +
       ' AS BIGINT)' +
       '{% else %}' +
-      '{% set seconds = {\'week\': 604800, \'day\': 86400, \'hour\': 3600, \'minute\': 60, \'second\': 1}[part] %}' +
-      'CAST((DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[2] }})) - ' +
-      'DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[1] }}))) / {{ seconds }} AS BIGINT)' +
+      '{% set seconds = {\'week\': 604800, \'day\': 86400, \'hour\': 3600, \'minute\': 60, \'millisecond\': \'0.001\', \'microsecond\': \'0.000001\'}[part] or 1 %}' +
+      // DATE_TRUNC names an unknown part in its error
+      'CAST(ROUND((DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[2] }})) - ' +
+      'DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[1] }}))) / {{ seconds }}) AS BIGINT)' +
       '{% endif %}';
     templates.expressions.extract = 'EXTRACT({{ date_part }} FROM {{ expr }})';
     templates.expressions.interval = 'INTERVAL \'{{ interval }}\'';

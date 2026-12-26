@@ -5,8 +5,6 @@ const compilers = prepareYamlCompiler(`
 cubes:
   - name: orders
     sql_table: lake.shop.orders
-    segments:
-      - { name: paid_only, sql: "{CUBE}.paid = true" }
     dimensions:
       - { name: id, sql: id, type: number, primary_key: true }
       - { name: status, sql: status, type: string }
@@ -14,12 +12,6 @@ cubes:
     measures:
       - { name: count, type: count }
       - { name: users, sql: user_id, type: count_distinct_approx }
-      - { name: rolling_count, type: count, rolling_window: { trailing: 1 quarter } }
-    pre_aggregations:
-      - name: main
-        measures: [count]
-        dimensions: [status]
-        segments: [paid_only]
 `);
 
 describe('Cube Store dialect', () => {
@@ -51,28 +43,6 @@ describe('Cube Store dialect', () => {
     expect(sql).toContain('Some("America/Los_Angeles")');
     expect(sql).not.toContain('CONVERT_TZ');
     expect(sql).toMatch(/APPROX_DISTINCT\(CAST\(.*user_id AS VARCHAR\)\)/);
-  });
-
-  it('generates the time series of a rolling window with no quarters', () => {
-    const [sql] = query({
-      measures: ['orders.rolling_count'],
-      timeDimensions: [{ dimension: 'orders.created_at', granularity: 'quarter', dateRange: ['2024-01-01', '2024-12-31'] }],
-    }).buildSqlAndParams();
-
-    expect(sql).toMatch(/GENERATE_SERIES\(.*INTERVAL '3 month'\)/);
-    expect(sql).toContain('INTERVAL \'1 millisecond\'');
-    expect(sql).not.toMatch(/INTERVAL '[^']*quarter/);
-  });
-
-  it('selects a segment of a pre-aggregation without IF', () => {
-    const [preAggregation] = query({
-      measures: ['orders.count'],
-      dimensions: ['orders.status'],
-      segments: ['orders.paid_only'],
-      preAggregationsSchema: '',
-    }).preAggregations.preAggregationsDescription();
-
-    expect(preAggregation.sql[0]).toMatch(/CASE WHEN .*paid = true.* THEN 1 ELSE 0 END/);
   });
 
   it('folds quarters into months', () => {

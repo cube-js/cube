@@ -210,6 +210,19 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('rolling window by quarter', async () => {
+    const { rows } = await load({
+      measures: ['orders.rolling_amount'],
+      timeDimensions: [{ dimension: 'orders.created_at', granularity: 'quarter', dateRange: ['2024-01-01', '2024-09-30'] }],
+    });
+
+    expect(rows.map((r: any) => [r['orders.created_at.quarter'], r['orders.rolling_amount']])).toEqual([
+      ['2024-01-01T00:00:00.000', '142.85'],
+      ['2024-04-01T00:00:00.000', null],
+      ['2024-07-01T00:00:00.000', '1'],
+    ]);
+  });
+
   test('time shift', async () => {
     const { rows } = await load(byMonth('orders.prev_month_amount'));
 
@@ -255,17 +268,22 @@ describe('Cube Store data source', () => {
         DATEDIFF(day, created_at, TIMESTAMP '2024-12-31') AS days,
         DATEDIFF(qtr, created_at, TIMESTAMP '2025-02-01') AS quarters,
         DATEDIFF('hrs', created_at, TIMESTAMP '2024-07-01 09:00:00') AS hours,
+        DATEDIFF('millisecond', created_at, TIMESTAMP '2024-07-01 06:30:01.5') AS milliseconds,
         created_at + INTERVAL '1 month' AS next_month,
         EXTRACT(year FROM created_at) AS year,
         SIGN(amount_value) AS sign,
         GREATEST(amount_value, 50) AS at_least
       FROM orders WHERE LOWER(status) = 'cancelled'
     `)).toEqual([[
-      expect.stringContaining('2024-07-01'), '7', '183', '2', '3', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
+      expect.stringContaining('2024-07-01'), '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
     ]]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);
     expect(await run('SELECT APPROX_DISTINCT(amount_value) AS amounts FROM orders WHERE created_at < CURRENT_DATE'))
       .toEqual([['6']]);
+    expect(await run('SELECT PERCENTILE_CONT(0.5) WITHIN GROUP (ORDER BY amount_value) AS median FROM orders WHERE amount_value < 25'))
+      .toEqual([['7']]);
+    await expect(run("SELECT DATEDIFF('dayz', created_at, CURRENT_DATE) AS days FROM orders WHERE amount_value < 10"))
+      .rejects.toThrow(/dayz/);
   });
 });

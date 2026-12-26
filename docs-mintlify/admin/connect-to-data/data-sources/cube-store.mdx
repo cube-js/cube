@@ -194,6 +194,8 @@ a large pre-aggregation needs a lot of memory on the Cube instance.
   `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
 - In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
   instead of dates.
+- A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
+  quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
 [ref-pre-aggs]: /docs/pre-aggregations
@@ -203,4 +205,5 @@ a large pre-aggregation needs a lot of memory on the Cube instance.
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
+[ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-external]: /reference/data-modeling/pre-aggregations#external

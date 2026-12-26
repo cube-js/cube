@@ -1,6 +1,6 @@
 ---
 title: SQL API reference
-description: "SQL API supports the following commands as well as functions and operators."
+description: "Look up the SQL commands, functions and operators that the SQL API supports, and which functions are pushed down to each data source."
 ---
 
 [SQL API][ref-sql-api] supports the following [commands](#sql-commands) as well
@@ -25,10 +25,12 @@ Synopsis:
 ```sql
 SELECT select_expr [, ...]
   FROM from_item
-    [ CROSS JOIN join_item ]*
+    [ CROSS JOIN join_item
+      | [ INNER | LEFT | RIGHT | FULL ] JOIN join_item ON join_criteria ]*
   [ WHERE where_condition ]
   [ GROUP BY grouping_expression ]
   [ HAVING having_expression ]
+  [ ORDER BY order_expression [, ...] ]
   [ LIMIT number ] [ OFFSET number ];
 ```
 
