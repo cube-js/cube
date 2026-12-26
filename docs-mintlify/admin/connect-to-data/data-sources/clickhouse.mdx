@@ -309,12 +309,13 @@ WHERE query_id LIKE '<cube-query-id>%'
 ### Indexes
 
 Add at least one [index][ref-preaggs-indexes] to every
-[pre-aggregation][ref-preaggs] stored in ClickHouse: Cube uses the first
-index's columns as the table's sort key. Without one, the query fails with
+[pre-aggregation][ref-preaggs] stored in ClickHouse, with
+[`external`][ref-preaggs-external] set to `false`: Cube uses the first index's
+columns as the table's sort key. Without one, the query fails with
 `ClickHouse doesn't support pre-aggregations without indexes`.
 
-A pre-aggregation stored in Cube Store, the default for `rollup`, fails the
-same way without an index. See [Limitations](#limitations).
+A pre-aggregation stored in Cube Store, the default for `rollup`, doesn't
+need an index.
 
 ### `count_distinct_approx`
 
@@ -433,9 +434,6 @@ deployment. See
   named data source. Set the variable for each named data source in **Settings
   → Environment variables**. See [Query
   timeout](/docs/data-modeling/configuration#limitations).
-- Unlike with other data sources, a pre-aggregation built from ClickHouse and
-  stored in Cube Store also needs at least one [index][ref-preaggs-indexes], or
-  the query fails with the error under [Indexes](#indexes).
 
 [clickhouse-docs-users]: https://clickhouse.com/docs/en/operations/access-rights
 [clickhouse-readonly]: https://clickhouse.com/docs/en/operations/settings/permissions-for-queries#readonly
@@ -454,4 +452,5 @@ deployment. See
 [ref-dimension-type]: /reference/data-modeling/dimensions#type
 [ref-preaggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-preaggs-indexes]: /reference/data-modeling/pre-aggregations#indexes
+[ref-preaggs-external]: /reference/data-modeling/pre-aggregations#external
 [ref-preaggs-rollup-join]: /reference/data-modeling/pre-aggregations#rollup_join
