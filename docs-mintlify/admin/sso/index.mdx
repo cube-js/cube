@@ -139,7 +139,8 @@ Your identity provider needs two values from the **SAML** section:
 | **Audience (SP entity ID)** | Audience, Entity ID, or SP Entity ID |
 
 Cube checks the audience of each SAML response against **Audience (SP entity
-ID)**. It must exactly match the value configured in your identity provider.
+ID)**. It must exactly match the value configured in your identity provider. If
+the field is empty, Cube doesn't check the audience.
 
 Set **Audience (SP entity ID)** to the **Single sign-on URL**: Cube uses the
 **Single sign-on URL** as the issuer of its sign-in requests, and some identity
@@ -210,13 +211,25 @@ time they sign in with SAML, and work with only that role's permissions. You
 can use it to keep a person's duties apart, such as analyst work and data
 stewardship on the same data.
 
+{/* TODO: video — choosing a role at SAML sign-in, and switching roles from the user menu (GTM-420) */}
+
+Keep another sign-in method, such as **Password authentication**, on for admins:
+with this feature on, Cube [refuses some of their SAML
+sign-ins](#sign-in-fails-once-users-choose-a-role).
+
+#### Choose which roles to offer
+
 To list the roles a user may pick, add a SAML attribute named `role` in your
 identity provider, with one value per role. Each value is a custom role's name
 or description. At each sign-in:
 
-- Cube assigns the user each custom role whose name equals one of the values.
+- Cube assigns the user each role whose name equals one of the values. A value
+  can also be `Developer` or the [API name of a built-in
+  role][ref-built-in-roles], such as `AIBIUser` for Explorer. No value makes a
+  user an admin. The user keeps the role after your identity provider stops
+  sending the value, until you remove it in [Admin → Users][ref-manage-users].
 - Cube offers the user's custom roles whose name or description equals one of
-  the values.
+  the values. It doesn't offer built-in roles from this attribute.
 
 If your identity provider sends no `role` attribute and **Map roles by group**
 is on, Cube offers the user's roles that are mapped to their groups.
@@ -224,8 +237,7 @@ is on, Cube offers the user's roles that are mapped to their groups.
 After the identity provider signs them in, users pick a role on the **Choose
 your role** page. With the `role` attribute, the page appears even when only
 one role is offered. With **Map roles by group**, a user offered only one role
-skips the page and is signed in with that role. The user menu then shows the
-role in use. To switch to another role, sign out and sign in again with SAML.
+skips the page and is signed in with that role.
 
 <Frame>
   <img
@@ -240,13 +252,41 @@ role in use. To switch to another role, sign out and sign in again with SAML.
   />
 </Frame>
 
+#### Switch to another role
+
+Users can switch roles without signing out. They click their name at the bottom
+of the sidebar, open **Switch role**, and pick a role. Cube asks before
+discarding unsaved edits, then reloads the page with the new role's permissions.
+The new role applies at once wherever the user is signed in, but other open tabs
+show it only after a reload.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/a9d4b2ca-8d58-44f0-8bd0-69dcf2cc0c0e/-/format/auto/-/quality/smart/switch-role-light.png"
+    alt="User menu with Switch role open and two custom roles to pick from, the role in use highlighted"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/c835076f-ba82-42c0-ad0d-ca2f22bd4d0c/-/format/auto/-/quality/smart/switch-role-dark.png"
+    alt="User menu with Switch role open and two custom roles to pick from, the role in use highlighted"
+  />
+</Frame>
+
+**Switch role** lists only the roles offered at the current sign-in. To get a
+role that your identity provider granted later, users sign out and sign in with
+SAML again.
+
+If a user doesn't see **Switch role**, they were offered fewer than two roles or
+signed in another way, such as with a password. After signing in another way,
+they keep working with the last role they used. To change it, they sign in with
+SAML.
+
+#### When no role is offered
+
 When no role is offered, Cube assigns the saved **Default role** to the user,
 new or existing, and signs them in with it, except in the cases under
-[Troubleshooting](#sign-in-fails-once-users-choose-a-role).
-
-Admins can't sign in with SAML when no role is offered, or when their groups
-map to a role. Keep another sign-in method, such as **Password
-authentication**, on for them.
+[Troubleshooting](#troubleshooting).
 
 ## Connect an LDAP directory
 
@@ -258,11 +298,29 @@ takes their user attributes from it. See [LDAP][ref-ldap].
 
 ### SAML sign-in fails without a reason
 
-Turn on **SAML debug mode** in **Advanced settings** and sign in again: the
-error page then shows why sign-in failed, such as an audience that doesn't
-match. Turn it off once SAML sign-in works.
+Turn on **SAML debug mode** in **Advanced settings**, click **Apply**, and sign
+in again: the error page then shows why sign-in failed, such as an audience that
+doesn't match. Turn it off once SAML sign-in works.
+
+### Cube refuses the role a user picks
+
+Cube refuses a role without the [**Sign in to Cube
+Platform**][ref-console-access] permission, both on the **Choose your role** page
+and in **Switch role**. It also refuses a SAML sign-in when the user gets such a
+role without picking it: the only role offered through **Map roles by group**, or
+the **Default role**.
+
+Add the permission to the role. If the role is only for API access, stop using it
+for sign-in: remove it from the `role` attribute and from **Map roles by group**,
+and if it's the **Default role**, pick another one and click **Apply**. Cube then
+stops assigning it at sign-in, so assign it to new users in
+[Admin → Users][ref-manage-users].
 
 ### Sign-in fails once users choose a role
+
+If sign-in fails right after the user picks a role, or for none of the reasons
+below, see [Cube refuses the role a user
+picks](#cube-refuses-the-role-a-user-picks).
 
 With [Choose a role at sign-in](#choose-a-role-at-sign-in) on, Cube refuses a
 SAML sign-in when:
@@ -291,4 +349,6 @@ SAML sign-in when:
 [ref-entra-map-roles]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-built-in-roles]: /admin/users-and-permissions/roles-and-permissions#built-in-role-ids
+[ref-console-access]: /admin/users-and-permissions/custom-roles#console-access
 [ref-ldap]: /admin/sso/ldap
