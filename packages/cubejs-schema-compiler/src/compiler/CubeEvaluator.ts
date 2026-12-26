@@ -21,7 +21,8 @@ import {
   type SqlFn,
   type ToString,
   ViewDefaultValueFilter,
-  ViewIncludedMember
+  ViewIncludedMember,
+  syntheticMemberNames
 } from './CubeSymbols';
 import { UserError } from './UserError';
 import {
@@ -572,6 +573,24 @@ export class CubeEvaluator extends CubeSymbols {
     }
   }
 
+  /**
+   * A policy's member list, with the synthetic members of each listed member. For `excludes`,
+   * pass the matching `includes`: a synthetic member listed there stays included.
+   */
+  protected withSyntheticMembers(cube: any, specifier: string | string[], includes?: string | string[]): string[] {
+    const members = this.allMembersOrList(cube, specifier);
+    if (specifier === '*') {
+      return members;
+    }
+
+    const shortName = (member: string) => (member.startsWith(`${cube.name}.`) ? member.slice(cube.name.length + 1) : member);
+    const included = new Set(Array.isArray(includes) ? includes.map(shortName) : []);
+    const synthetic = members
+      .flatMap((member) => syntheticMemberNames(cube, shortName(member)))
+      .filter((name) => !included.has(name));
+    return members.concat(synthetic);
+  }
+
   private prepareAccessPolicy(cube: any, errorReporter: ErrorReporter) {
     if (!cube.accessPolicy) {
       return;
@@ -614,10 +633,11 @@ export class CubeEvaluator extends CubeSymbols {
           cube,
           policy.memberLevel.includes || '*'
         ).map(memberMapper('an includes member'));
-        policy.memberLevel.excludesMembers = this.allMembersOrList(
+        policy.memberLevel.excludesMembers = R.uniq(this.withSyntheticMembers(
           cube,
-          policy.memberLevel.excludes || []
-        ).map(memberMapper('an excludes member'));
+          policy.memberLevel.excludes || [],
+          policy.memberLevel.includes
+        ).map(memberMapper('an excludes member')));
       }
 
       if (policy.memberMasking) {
@@ -626,14 +646,16 @@ export class CubeEvaluator extends CubeSymbols {
             `accessPolicy for ${cube.name} defines memberMasking without memberLevel. memberLevel is required when memberMasking is used`
           );
         }
-        policy.memberMasking.includesMembers = this.allMembersOrList(
+        // A masked member's synthetic members are masked with it, so they never reveal its value
+        policy.memberMasking.includesMembers = R.uniq(this.withSyntheticMembers(
           cube,
           policy.memberMasking.includes || '*'
-        ).map(memberMapper('a masking includes member'));
-        policy.memberMasking.excludesMembers = this.allMembersOrList(
+        ).map(memberMapper('a masking includes member')));
+        policy.memberMasking.excludesMembers = R.uniq(this.withSyntheticMembers(
           cube,
-          policy.memberMasking.excludes || []
-        ).map(memberMapper('a masking excludes member'));
+          policy.memberMasking.excludes || [],
+          policy.memberMasking.includes
+        ).map(memberMapper('a masking excludes member')));
       }
     }
   }

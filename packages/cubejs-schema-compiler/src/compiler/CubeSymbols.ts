@@ -261,6 +261,24 @@ export type Folder = {
 /** Suffix of the synthetic measure evaluating the dynamic format of a measure. */
 export const SYNTHETIC_FORMAT_SUFFIX = '___format';
 
+const linkName = (link: any): string => (typeof link.name === 'function' ? link.name() : link.name);
+
+/** Name of the synthetic dimension evaluating the address of a dimension's link. */
+export const syntheticLinkDimensionName = (dimensionName: string, name: string) => `${dimensionName}___link_${name}_url`;
+
+/**
+ * Names of the synthetic members a cube or a view generates from one of its members: the link
+ * dimensions of a dimension and the format measure of a measure. Their values derive from the
+ * member's, so excluding the member excludes them too.
+ */
+export function syntheticMemberNames(cube: { dimensions?: Record<string, any>, measures?: Record<string, any> }, memberName: string): string[] {
+  const links: any[] = cube.dimensions?.[memberName]?.links || [];
+  return links
+    .map((link) => syntheticLinkDimensionName(memberName, linkName(link)))
+    .concat(`${memberName}${SYNTHETIC_FORMAT_SUFFIX}`)
+    .filter((name) => cube.dimensions?.[name]?.synthetic || cube.measures?.[name]?.synthetic);
+}
+
 // We can include by name and override some details
 export type ViewCubeIncludeMember = {
   name: string;
@@ -879,13 +897,13 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       const dimDef = dims[dimName];
       if (dimDef.links && Array.isArray(dimDef.links)) {
         for (const link of dimDef.links) {
-          const linkName = typeof link.name === 'function' ? link.name() : link.name;
-          if (!linkName) {
+          const name = linkName(link);
+          if (!name) {
             return;
           }
-          const syntheticName = `${dimName}___link_${linkName}_url`;
+          const syntheticName = syntheticLinkDimensionName(dimName, name);
           if (dims[syntheticName] && !dims[syntheticName].synthetic) {
-            throw new Error(`Link '${linkName}' on dimension '${dimName}' conflicts with existing dimension '${syntheticName}'`);
+            throw new Error(`Link '${name}' on dimension '${dimName}' conflicts with existing dimension '${syntheticName}'`);
           }
           if (!dims[syntheticName]) {
             let baseSql;
@@ -946,27 +964,35 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
   }
 
   /**
+   * Excludes the synthetic members of each excluded member: the link dimensions of a dimension
+   * and the format measure of a measure. One listed in `includes` stays included.
+   */
+  protected withSyntheticExcludes<T extends { includes?: unknown, excludes?: unknown }>(it: T, cubeObj: any): T {
+    const excludes = (it.excludes || []) as string[];
+    const included = Array.isArray(it.includes)
+      ? it.includes.map((include: string | ViewCubeIncludeMember) => (typeof include === 'object' ? include.name : include))
+      : [];
+    const listed = new Set(excludes.concat(included));
+    const syntheticExcludes = excludes
+      .flatMap((name) => syntheticMemberNames(cubeObj, name))
+      .filter((name) => !listed.has(name));
+
+    return syntheticExcludes.length
+      ? { ...it, excludes: excludes.concat(syntheticExcludes) }
+      : it;
+  }
+
+  /**
    * Auto-includes the synthetic format measures of the included measures with a dynamic format,
    * under the alias of the measure, if any. An include overriding the format with a static one
-   * drops the dynamic format, and excluding a measure excludes its format measure too.
+   * drops the dynamic format.
    */
-  protected withSyntheticFormatIncludes(it: any) {
-    const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
-    const cubeRef = this.resolveJoinPathTarget(fullPath.split('.'));
-    const measuresObj = this.symbols[cubeRef]?.cubeObj()?.measures || {};
-
-    const excludes: string[] = it.excludes || [];
-    const syntheticFormatExcludes = excludes
-      .filter((name) => (measuresObj[name] as any)?.format?.sql)
-      .map((name) => `${name}${SYNTHETIC_FORMAT_SUFFIX}`)
-      .filter((name) => !excludes.includes(name));
-    const withExcludes = syntheticFormatExcludes.length
-      ? { ...it, excludes: excludes.concat(syntheticFormatExcludes) }
-      : it;
-
+  protected withSyntheticFormatIncludes(it: any, cubeObj: any) {
     if (it.includes === '*') {
-      return withExcludes;
+      return it;
     }
+
+    const measuresObj = cubeObj.measures || {};
 
     const includes = it.includes as (string | ViewCubeIncludeMember)[];
     const includedNames = new Set(includes.map((include) => (typeof include === 'object' ? include.name : include)));
@@ -987,8 +1013,8 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
     });
 
     return syntheticFormatMembers.length
-      ? { ...withExcludes, includes: includes.concat(syntheticFormatMembers) }
-      : withExcludes;
+      ? { ...it, includes: includes.concat(syntheticFormatMembers) }
+      : it;
   }
 
   protected buildLinkSqlWithParams(cubeName: string, baseSql: any, params: Array<any>) {
@@ -1103,12 +1129,23 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
     const viewAllMembers: ViewResolvedMember[] = [];
 
+    // The cube each include reads, resolved once for the synthetic members of both member types
+    const includedCubeObjs: any[] = includedCubes.map((it) => {
+      const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true }) as string;
+      return this.symbols[this.resolveJoinPathTarget(fullPath.split('.'))]?.cubeObj() || {};
+    });
+
     for (const type of types) {
       let cubeIncludes: ViewResolvedMember[] = [];
 
+      // Before the auto-includes, so an excluded member's synthetic members aren't kept as listed
+      const cubesWithExcludes = type === 'dimensions' || type === 'measures'
+        ? includedCubes.map((it, index) => this.withSyntheticExcludes(it, includedCubeObjs[index]))
+        : includedCubes;
+
       // If the hierarchy is included all members from it should be included as well
       // Extend `includes` with members from hierarchies that should be auto-included
-      const cubes = type === 'dimensions' ? includedCubes.map((it) => {
+      const cubes = type === 'dimensions' ? cubesWithExcludes.map((it, index) => {
         const fullPath = this.evaluateReferences(null, it.joinPath, { collectJoinHints: true });
         const split = fullPath.split('.');
         const cubeRef = this.resolveJoinPathTarget(split);
@@ -1131,17 +1168,15 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
 
         // Auto-include synthetic link dimensions for included dimensions that have links
         const syntheticLinkMembers: string[] = [];
-        const membersObj = this.symbols[cubeRef]?.cubeObj()?.dimensions || {};
+        const membersObj = includedCubeObjs[index].dimensions || {};
 
         for (const include of (it.includes as (string | ViewCubeIncludeMember)[])) {
           const memberName = typeof include === 'object' ? include.name : include;
-          if (membersObj[memberName] && (membersObj[memberName] as any).links) {
-            for (const key of Object.keys(membersObj)) {
-              if (key.startsWith(`${memberName}___link_`) && key.endsWith('_url')) {
-                if (!(it.includes as (string | ViewCubeIncludeMember)[]).find((inc) => ((typeof inc === 'object' ? inc.name : inc)) === key)) {
-                  syntheticLinkMembers.push(key);
-                }
-              }
+
+          for (const link of (membersObj[memberName] as any)?.links || []) {
+            const key = syntheticLinkDimensionName(memberName, linkName(link));
+            if (membersObj[key] && !(it.includes as (string | ViewCubeIncludeMember)[]).find((inc) => ((typeof inc === 'object' ? inc.name : inc)) === key)) {
+              syntheticLinkMembers.push(key);
             }
           }
         }
@@ -1150,9 +1185,11 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
           ...it,
           includes: (it.includes as (string | ViewCubeIncludeMember)[]).concat(currentCubeAutoIncludeMembers).concat(syntheticLinkMembers),
         };
-      }) : includedCubes;
+      }) : cubesWithExcludes;
 
-      const cubesWithFormats = type === 'measures' ? cubes.map((it) => this.withSyntheticFormatIncludes(it)) : cubes;
+      const cubesWithFormats = type === 'measures'
+        ? cubes.map((it, index) => this.withSyntheticFormatIncludes(it, includedCubeObjs[index]))
+        : cubes;
       cubeIncludes = this.membersFromCubes(cube, cubesWithFormats, type, errorReporter, splitViews, memberSets, remaps) || [];
       viewAllMembers.push(...cubeIncludes);
 
