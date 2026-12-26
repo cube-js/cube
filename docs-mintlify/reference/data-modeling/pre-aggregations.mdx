@@ -1855,6 +1855,11 @@ when the database user can't create tables. Defaults to `false`. Some data
 sources build this way without it, or with an option in their configuration:
 see [pre-aggregation build strategies][ref-build-strategies].
 
+With `read_only: true`, Cube uses an [export bucket][ref-export-bucket] only on
+Amazon Athena, [ClickHouse](/admin/connect-to-data/data-sources/clickhouse#export-bucket)
+and Google BigQuery. On other data sources, it ignores the bucket and downloads
+the query result itself.
+
 On a ksqlDB data source, `read_only` changes how a streaming rollup is built:
 see [streaming pre-aggregations][ref-ksqldb-streaming].
 
@@ -2075,6 +2080,7 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
 
 [ref-aggregating-indexes]: /docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-lambda-preaggs]: /docs/pre-aggregations/lambda-pre-aggregations
 [ref-caching-lambda-preaggs-recent]: /docs/pre-aggregations/lambda-pre-aggregations#batch-and-recent-data
 [ref-caching-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning

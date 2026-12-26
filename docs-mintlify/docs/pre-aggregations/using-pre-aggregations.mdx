@@ -330,12 +330,14 @@ the joined rollup for partition pruning][ref-joining-pruning].
 
 When Cube builds a pre-aggregation in Cube Store, it moves the data from your
 data source in one of three ways. Cube uses an export bucket when you configure
-one, otherwise batching when the data source supports it, otherwise simple.
-The page of each [data source][ref-config-db] lists the strategies it supports,
-its default, and which ones work with a read-only database user. Some data
-sources first write the pre-aggregation to a temporary table in the data
-source, so their user needs permission to create tables. Amazon Redshift does
-this by default, as does Google BigQuery unless you turn on [read-only
+one, otherwise batching when the data source supports it, otherwise simple. With
+[`read_only: true`](/reference/data-modeling/pre-aggregations#read_only), an
+export bucket works only on some data sources. The page of each [data
+source][ref-config-db] lists the strategies it supports, its default, and which
+ones work with a read-only database user. Some data sources first write the
+pre-aggregation to a temporary table in the data source, so their user needs
+permission to create tables. Amazon Redshift does this by default, as does
+Google BigQuery unless you turn on [read-only
 mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode).
 Presto and Trino do it with an export bucket.
 
@@ -380,13 +382,9 @@ flowchart TB
 
 With an export bucket, the data source writes the pre-aggregation to files in a
 cloud storage bucket, and Cube Store loads them from there. The data doesn't
-pass through Cube, so this strategy suits large pre-aggregations. When a
-batched pre-aggregation has more than 100,000 rows and the data source supports
-an export bucket, Cube logs a warning that suggests one. It doesn't log this
-warning for a read-only build, such as a
-pre-aggregation with [`read_only: true`](/reference/data-modeling/pre-aggregations#read_only)
-or one on [BigQuery in read-only
-mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode).
+pass through Cube, so this strategy suits large pre-aggregations. Cube can log a
+warning that suggests an export bucket when a batched pre-aggregation has more
+than 100,000 rows.
 
 ```mermaid actions={false}
 flowchart TB

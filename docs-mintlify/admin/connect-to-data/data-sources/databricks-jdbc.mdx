@@ -145,15 +145,15 @@ sketch functions][databricks-docs-hll-sketch-agg].
 
 ## Pre-aggregation build strategies
 
-Cube builds pre-aggregations from Databricks with the simple strategy by
-default, which needs no configuration. For large pre-aggregations, use an
+Cube builds pre-aggregations from Databricks with batching by default, which
+needs no configuration. For large pre-aggregations, use an
 export bucket. To learn how the strategies differ, see [Pre-aggregation build
 strategies][ref-caching-using-preaggs-build-strats].
 
-| Feature       | Works with read-only mode? | Is default? |
-| ------------- | :------------------------: | :---------: |
-| Simple        |             ✅             |     ✅      |
-| Export bucket |             ✅             |     ❌      |
+| Feature       | Works with a read-only user? | Is default? |
+| ------------- | :--------------------------: | :---------: |
+| Batching      |              ✅              |     ✅      |
+| Export bucket |              ✅              |     ❌      |
 
 ### Export bucket
 
