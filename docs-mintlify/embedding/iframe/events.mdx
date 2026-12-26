@@ -186,8 +186,9 @@ before any data loads, so wait for this event to hide your own loader around
 the iframe.
 
 For an [app][ref-apps] embedded as a dashboard, it's emitted once the app is
-ready or shows an error. The payload doesn't say which, and `widgetCount` is
-`0` because an app has no widgets.
+ready or shows an error. The payload doesn't say which. Ignore `widgetCount` for
+an app: it's `0`, or the number of widgets on the dashboard that the app was
+converted from.
 
 | Field | Type | Description |
 | --- | --- | --- |
@@ -512,9 +513,11 @@ goes back to its default instead.
 
 The same action filters an [app][ref-apps] embedded as a dashboard. Cube applies
 the filters to every report that the app reads, and a report that cannot take a
-filter fails to load. Unlike other dashboards, an app keeps only the filters
-from the latest action, so a filter that the action leaves out is removed. Send
-an empty `filterUrlParameter` to remove them all.
+filter fails to load. An app converted from a dashboard can
+[ignore the filters](/docs/explore-analyze/apps#preview-limitations). Unlike
+other dashboards, an app keeps only the filters from the latest action, so a
+filter that the action leaves out is removed. Send an empty `filterUrlParameter`
+to remove them all.
 
 | Field | Type | Description |
 | --- | --- | --- |
