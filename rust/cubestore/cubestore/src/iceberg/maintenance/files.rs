@@ -8,7 +8,7 @@ use iceberg::spec::{Manifest, ManifestFile, SnapshotRef, TableMetadata};
 use iceberg::table::Table;
 use iceberg::{Error, ErrorKind, Result};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 /// Files that have to stay. Tables can have millions of files, so it keeps a hash of each. If two
 /// had the same one, a file would stay that could go, and never the other way round.
@@ -161,13 +161,45 @@ pub fn metadata_files(metadata: &TableMetadata) -> impl Iterator<Item = &str> {
         .chain(partition_statistics.map(|s| s.statistics_path.as_str()))
 }
 
+/// A metadata file with the id of the table to maintain.
+struct Version {
+    path: String,
+    /// The files of the versions before it, as far as it lists them.
+    previous: Vec<u128>,
+    /// Whether its current snapshot is not one of the table.
+    is_unknown: bool,
+}
+
+impl Version {
+    fn new(path: String, metadata: &TableMetadata, table: &TableMetadata) -> Self {
+        let log = metadata.metadata_log().iter();
+        let current = metadata.current_snapshot_id();
+        Self {
+            path,
+            previous: log.map(|log| FileSet::key(&log.metadata_file)).collect(),
+            is_unknown: current.is_some_and(|id| table.snapshot_by_id(id).is_none()),
+        }
+    }
+}
+
+/// Adds all versions to `own` that led to one which it has. A version lists only some of those
+/// before it.
+fn add_previous(versions: &[Version], own: &mut FileSet) {
+    let by_file: HashMap<_, _> = versions
+        .iter()
+        .map(|version| (FileSet::key(&version.path), &version.previous))
+        .collect();
+    let mut found: Vec<_> = own.0.iter().copied().collect();
+    while let Some(file) = found.pop() {
+        let previous = by_file.get(&file).into_iter().copied().flatten();
+        found.extend(previous.filter(|file| own.0.insert(**file)));
+    }
+}
+
 impl Maintenance {
-    /// Finds the metadata files that others wrote among `candidates`, and adds them to `files` with
-    /// everything they need. Returns how many there are.
-    ///
-    /// Several tables can have files in one place: a table that two catalogs have, or one inside
-    /// the location of another. Also, a commit that got no answer, or that the metastore lost,
-    /// leaves the only trace of its rows there.
+    /// Adds what the metadata files of others among `candidates` need, and returns their number.
+    /// They can be of a table in the same place, of another catalog that has this one too, or of a
+    /// commit whose answer was lost.
     pub async fn add_files_of_others(
         &self,
         table: &Table,
@@ -179,74 +211,76 @@ impl Maintenance {
         metadata_files(table.metadata()).for_each(|path| {
             own.insert(path);
         });
-        let candidates: Vec<_> = candidates
-            .into_iter()
-            .filter(|path| !own.contains(path))
-            .collect();
-        let mut others = stream::iter(candidates)
+        let mut candidates = stream::iter(candidates)
             .map(|path| {
                 async move {
-                    let other = self.open_other(table, &path).await;
-                    other.map_err(|e| {
-                        let message =
-                            format!("Unable to read {}, which may need files of the table", path);
-                        Error::new(e.kind(), message).with_source(e)
-                    })
+                    let metadata = read_metadata(table, &path).await;
+                    (path, metadata)
                 }
                 .boxed()
             })
             .buffer_unordered(CONCURRENCY);
+        let mut versions = Vec::new();
         let mut count = 0;
-        while let Some(other) = others.try_next().await? {
-            let Some(other) = other else {
+        while let Some((path, metadata)) = candidates.next().await {
+            let metadata = match metadata {
+                Err(_) if own.contains(&path) => continue,
+                metadata => metadata?,
+            };
+            let Some(metadata) = metadata else {
                 continue;
             };
-            count += 1;
-            files.insert(other.metadata_location_result()?);
-            metadata_files(other.metadata()).for_each(|path| {
-                files.insert(path);
-            });
-            Snapshots::that_may_lack_files(&other)
-                .add_files(other.metadata().snapshots().cloned().collect(), files)
-                .await?;
+            if metadata.uuid() == table.metadata().uuid() {
+                versions.push(Version::new(path, &metadata, table.metadata()));
+            } else {
+                self.add_other(table, &path, metadata, files).await?;
+                count += 1;
+            }
+        }
+
+        // Snapshots of earlier versions were expired, but this may have stopped before their files
+        // were deleted. The others have commits that this catalog doesn't know.
+        add_previous(&versions, &mut own);
+        for version in versions {
+            if !version.is_unknown || own.contains(&version.path) {
+                continue;
+            }
+            let Some(metadata) = read_metadata(table, &version.path).await? else {
+                continue;
+            };
+            let Some(current) = metadata.current_snapshot() else {
+                continue;
+            };
+            if table.file_io().exists(current.manifest_list()).await? {
+                self.add_other(table, &version.path, metadata, files)
+                    .await?;
+                count += 1;
+            }
         }
         Ok(count)
     }
 
-    /// Reads a metadata file. Returns nothing if it's an earlier version of `table`.
-    async fn open_other(&self, table: &Table, path: &str) -> Result<Option<Table>> {
-        let file_io = table.file_io();
-        let metadata = match TableMetadata::read_from(file_io, path).await {
-            Err(e) => {
-                // Catalogs delete old versions.
-                return match file_io.exists(path).await? {
-                    true => Err(e),
-                    false => Ok(None),
-                };
-            }
-            metadata => metadata?,
-        };
-        if metadata.uuid() == table.metadata().uuid() {
-            let Some(current) = metadata.current_snapshot() else {
-                return Ok(None);
-            };
-            let is_known = table
-                .metadata()
-                .snapshot_by_id(current.snapshot_id())
-                .is_some();
-            // Expired snapshots are unknown too, but their files are gone.
-            if is_known || !file_io.exists(current.manifest_list()).await? {
-                return Ok(None);
-            }
-        }
+    async fn add_other(
+        &self,
+        table: &Table,
+        path: &str,
+        metadata: TableMetadata,
+        files: &mut FileSet,
+    ) -> Result<()> {
+        files.insert(path);
+        metadata_files(&metadata).for_each(|path| {
+            files.insert(path);
+        });
         let other = Table::builder()
-            .file_io(file_io.clone())
+            .file_io(table.file_io().clone())
             .metadata_location(path)
             .metadata(metadata)
             .identifier(self.ident.clone())
             .runtime(self.runtime.clone())
             .build()?;
-        Ok(Some(other))
+        Snapshots::that_may_lack_files(&other)
+            .add_files(other.metadata().snapshots().cloned().collect(), files)
+            .await
     }
 
     /// The metadata files in the directory where the table has its own.
@@ -259,6 +293,20 @@ impl Maintenance {
             .try_collect()
             .await
     }
+}
+
+/// Reads a metadata file in the storage of `table`, if it still exists: catalogs delete old ones.
+async fn read_metadata(table: &Table, path: &str) -> Result<Option<TableMetadata>> {
+    let file_io = table.file_io();
+    let error = match TableMetadata::read_from(file_io, path).await {
+        Ok(metadata) => return Ok(Some(metadata)),
+        Err(e) => e,
+    };
+    if !file_io.exists(path).await? {
+        return Ok(None);
+    }
+    let message = format!("Unable to read {}, which may need files of the table", path);
+    Err(Error::new(error.kind(), message).with_source(error))
 }
 
 /// An error for a table whose files can't be told apart from others.
@@ -292,6 +340,29 @@ mod tests {
         ] {
             assert!(!files.contains(other), "{}", other);
         }
+    }
+
+    #[test]
+    fn earlier_versions() {
+        let version = |path: &str, previous: &[&str]| Version {
+            path: path.to_string(),
+            previous: previous.iter().map(|path| FileSet::key(path)).collect(),
+            is_unknown: true,
+        };
+        let versions = [
+            version("/t/1", &[]),
+            version("/t/2", &["/t/1"]),
+            version("/t/3", &["/t/2"]),
+            version("/t/4", &["/t/3"]),
+            // Another catalog went on from the second version.
+            version("/t/3b", &["/t/2", "/t/1"]),
+        ];
+        let mut own = FileSet::default();
+        own.insert("/t/4");
+        add_previous(&versions, &mut own);
+        let own = versions.iter().filter(|v| own.contains(&v.path));
+        let own: Vec<_> = own.map(|v| v.path.as_str()).collect();
+        assert_eq!(own, ["/t/1", "/t/2", "/t/3", "/t/4"]);
     }
 
     #[test]

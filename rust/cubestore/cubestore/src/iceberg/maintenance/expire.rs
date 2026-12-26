@@ -156,49 +156,10 @@ impl Expired {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use serde_json::json;
+    use crate::iceberg::maintenance::tests::table;
 
-    /// A table with snapshots that were committed at the given times, which are their ids too.
-    /// `history` has when each one became the current one.
-    fn table(snapshots: &[i64], history: &[(i64, i64)]) -> TableMetadata {
-        let current = history.last().unwrap();
-        let metadata = json!({
-            "format-version": 2,
-            "table-uuid": "9c12d441-03fe-4693-9a96-a0705ddf69c1",
-            "location": "s3://bucket/t",
-            "last-sequence-number": snapshots.len(),
-            "last-updated-ms": current.0,
-            "last-column-id": 1,
-            "current-schema-id": 0,
-            "schemas": [{
-                "type": "struct",
-                "schema-id": 0,
-                "fields": [{ "id": 1, "name": "a", "required": false, "type": "long" }]
-            }],
-            "default-spec-id": 0,
-            "partition-specs": [{ "spec-id": 0, "fields": [] }],
-            "last-partition-id": 999,
-            "default-sort-order-id": 0,
-            "sort-orders": [{ "order-id": 0, "fields": [] }],
-            "current-snapshot-id": current.1,
-            "snapshots": snapshots.iter().enumerate().map(|(i, time)| json!({
-                "snapshot-id": time,
-                "sequence-number": i + 1,
-                "timestamp-ms": time,
-                "manifest-list": format!("s3://bucket/t/metadata/{}.avro", time),
-                "summary": { "operation": "append" },
-                "schema-id": 0
-            })).collect::<Vec<_>>(),
-            "snapshot-log": history.iter().map(|(time, id)| json!({
-                "timestamp-ms": time,
-                "snapshot-id": id
-            })).collect::<Vec<_>>(),
-        });
-        serde_json::from_value(metadata).unwrap()
-    }
-
-    #[test]
-    fn age_counts_from_when_a_snapshot_was_replaced() {
+    #[tokio::test]
+    async fn age_counts_from_when_a_snapshot_was_replaced() {
         const DAY: i64 = 24 * 60 * 60 * 1000;
         let days = |days: &[i64]| days.iter().map(|day| day * DAY).collect::<Vec<_>>();
         for (snapshots, history, cutoff, expected) in [
@@ -216,7 +177,7 @@ mod tests {
         ] {
             let history = history.iter().map(|(time, id)| (time * DAY, id * DAY));
             let metadata = table(&days(snapshots), &history.collect::<Vec<_>>());
-            let found = replaced_before(&metadata, cutoff * DAY);
+            let found = replaced_before(metadata.metadata(), cutoff * DAY);
             assert_eq!(found, expected * DAY, "{:?} at {}", snapshots, cutoff);
         }
     }

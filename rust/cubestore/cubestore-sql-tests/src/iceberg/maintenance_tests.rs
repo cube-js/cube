@@ -118,7 +118,8 @@ pub async fn iceberg_expire_snapshots(service: Box<dyn SqlClient>) -> TestResult
         .await,
         expired(2, 2, 2, 2)
     );
-    assert_eq!(files(&directory).len(), before - 6);
+    // The new version of the metadata is a file too.
+    assert_eq!(files(&directory).len(), before + 1 - 6);
     assert_eq!(query(service, sql).await, rows(&[1, 4]));
     // As if another catalog had expired the first snapshot.
     let now = lake.table("numbers").await;
@@ -239,6 +240,62 @@ pub async fn iceberg_remove_orphan_files(service: Box<dyn SqlClient>) -> TestRes
         let message = query_error(service, &sql).await;
         assert!(message.contains("gc.enabled"), "{}", message);
     }
+    Ok(())
+}
+
+/// Files that stay after `expire_snapshots` or another writer stopped halfway.
+pub async fn iceberg_remove_leftovers(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    lake.create_table("numbers", vec![("n", long())], None)
+        .await;
+    lake.set_property("numbers", "write.metadata.previous-versions-max", "1")
+        .await;
+    for n in 1..=3 {
+        lake.append("numbers", vec![longs([n])]).await;
+    }
+    lake.forget_snapshots("numbers").await;
+    let location = lake
+        .table("numbers")
+        .await
+        .metadata()
+        .location()
+        .to_string();
+    let directory = PathBuf::from(location.trim_start_matches("file://"));
+    let before = files(&directory);
+
+    // It could be the only trace of another table.
+    let broken = directory.join("metadata/broken.metadata.json");
+    std::fs::write(&broken, "{")?;
+    let table = "lake.db.numbers";
+    for name in ["expire_snapshots", "remove_orphan_files"] {
+        lake.append("numbers", vec![longs([4])]).await;
+        let count = files(&directory).len();
+        let sql = format!(
+            "ALTER TABLE {} EXECUTE {}(retention_threshold => '0s')",
+            table, name
+        );
+        let message = query_error(service, &sql).await;
+        assert!(message.contains("broken.metadata.json"), "{}", message);
+        assert_eq!(files(&directory).len(), count);
+    }
+    std::fs::remove_file(&broken)?;
+    lake.forget_snapshots("numbers").await;
+
+    // Two manifest lists of the first commits, one more of the later ones, and all metadata files
+    // but the last two.
+    let is_metadata = |path: &&PathBuf| path.to_str().unwrap().ends_with(".metadata.json");
+    let now = files(&directory);
+    assert!(now.len() > before.len());
+    let old_versions = now.iter().filter(is_metadata).count() as i64 - 2;
+    let orphan_files = old_versions + 4;
+    let call = "remove_orphan_files(retention_threshold => '0s')";
+    assert_eq!(
+        execute(service, table, call).await,
+        orphans(now.len() as i64, orphan_files, 0, orphan_files)
+    );
+    let sql = "SELECT n FROM lake.db.numbers ORDER BY n";
+    assert_eq!(query(service, sql).await, rows(&[1, 2, 3, 4, 4]));
     Ok(())
 }
 

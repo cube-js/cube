@@ -3728,8 +3728,8 @@ in parallel. To make each batch of a CSV import smaller instead, set
 
 How long, in seconds, a job, such as an import, a compaction or a
 repartitioning, runs before Cube Store stops it and fails it. The same limit
-applies to statements that write to [Iceberg tables][ref-cubestore-iceberg]. For
-them, only the router's value counts. Streaming imports have no timeout.
+applies to statements that change [Iceberg tables][ref-cubestore-iceberg], including
+`expire_snapshots` and `remove_orphan_files`. For them, only the router's value counts. Streaming imports have no timeout.
 
 | Possible values           | Default            |
 | ------------------------- | ------------------ |
@@ -4326,7 +4326,8 @@ Set the same value on the router and every worker.
 ## Cube Store: Iceberg tables
 
 These variables set how Cube Store runs [queries and inserts on Iceberg
-tables][ref-cubestore-iceberg], and how much memory and disk they can use. To make slow
+tables][ref-cubestore-iceberg], how much memory and disk they can use, and how long Cube
+Store has to keep old files of these tables. To make slow
 queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except

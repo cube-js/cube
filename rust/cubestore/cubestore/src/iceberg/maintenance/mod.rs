@@ -118,6 +118,55 @@ fn files_are_left(error: Error) -> Error {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iceberg::spec::TableMetadata;
+    use serde_json::json;
+
+    /// A table with snapshots that were committed at the given times, which are their ids too.
+    /// `history` has when each one became the current one.
+    pub fn table(snapshots: &[i64], history: &[(i64, i64)]) -> Table {
+        let current = history.last().unwrap();
+        let metadata = json!({
+            "format-version": 2,
+            "table-uuid": "9c12d441-03fe-4693-9a96-a0705ddf69c1",
+            "location": "s3://bucket/t",
+            "last-sequence-number": snapshots.len(),
+            "last-updated-ms": current.0,
+            "last-column-id": 1,
+            "current-schema-id": 0,
+            "schemas": [{
+                "type": "struct",
+                "schema-id": 0,
+                "fields": [{ "id": 1, "name": "a", "required": false, "type": "long" }]
+            }],
+            "default-spec-id": 0,
+            "partition-specs": [{ "spec-id": 0, "fields": [] }],
+            "last-partition-id": 999,
+            "default-sort-order-id": 0,
+            "sort-orders": [{ "order-id": 0, "fields": [] }],
+            "current-snapshot-id": current.1,
+            "snapshots": snapshots.iter().enumerate().map(|(i, time)| json!({
+                "snapshot-id": time,
+                "sequence-number": i + 1,
+                "timestamp-ms": time,
+                "manifest-list": format!("s3://bucket/t/metadata/{}.avro", time),
+                "summary": { "operation": "append" },
+                "schema-id": 0
+            })).collect::<Vec<_>>(),
+            "snapshot-log": history.iter().map(|(time, id)| json!({
+                "timestamp-ms": time,
+                "snapshot-id": id
+            })).collect::<Vec<_>>(),
+        });
+        let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
+        Table::builder()
+            .metadata(metadata)
+            .metadata_location("s3://bucket/t/metadata/1.metadata.json")
+            .identifier(TableIdent::from_strs(["db", "t"]).unwrap())
+            .file_io(FileIO::new_with_fs())
+            .runtime(Runtime::current())
+            .build()
+            .unwrap()
+    }
 
     #[test]
     fn long_retention_keeps_everything() {

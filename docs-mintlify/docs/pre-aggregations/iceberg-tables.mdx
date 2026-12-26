@@ -267,8 +267,7 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 
 Both statements return what they did as rows with a `metric_name` and a `metric_value`. You
 can't undo either of them. To see how many files `remove_orphan_files` would delete, run it
-with `dry_run => true` first and look at `orphan_files_count`. In such a run,
-`deleted_files_count` is always 0.
+with `dry_run => true` first and look at `orphan_files_count`.
 
 Both statements stop after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10
 minutes by default. If `expire_snapshots` fails or runs out of time, it can leave files of
@@ -291,8 +290,9 @@ If two catalogs have the same table, neither statement can see that a snapshot i
 use when the other catalog only reads it. Drop the table from one of them without `PURGE`
 before you run the statements. If both catalogs have to keep the table, make Cube Store
 refuse the statements: set the table property `"gc.enabled"` to `false` before you add the
-table to the second catalog. Set it in the `WITH` of `CREATE TABLE`, or with the engine that
-manages the table. Cube Store can't change the properties of an existing table.
+table to the second catalog. Set it in the `WITH` of the `CREATE TABLE` that first creates
+the table, or with the engine that manages the table. You can't set it together with
+`metadata_location`, and Cube Store can't change the properties of an existing table.
 
 ## Troubleshooting
 

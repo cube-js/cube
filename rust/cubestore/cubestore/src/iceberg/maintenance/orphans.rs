@@ -135,6 +135,23 @@ fn is_iceberg_file(location: &str, path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::maintenance::tests::table;
+
+    #[tokio::test]
+    async fn the_listing_has_to_have_the_table() {
+        let now = table(&[1, 2], &[(1, 1), (2, 2)]);
+        let mut found = FileSet::default();
+        found.insert("s3://bucket/t/metadata/1.avro");
+        let error = check_listing(&now, &now, &found, false).unwrap_err();
+        assert!(error.to_string().contains("metadata/2.avro"), "{}", error);
+        // Nothing would be deleted.
+        check_listing(&now, &now, &found, true).unwrap();
+        // Another statement expired it during the listing.
+        let later = table(&[3], &[(3, 3)]);
+        check_listing(&now, &later, &found, false).unwrap();
+        found.insert("s3://bucket/t/metadata/2.avro");
+        check_listing(&now, &now, &found, false).unwrap();
+    }
 
     #[test]
     fn directories_with_similar_names() {
