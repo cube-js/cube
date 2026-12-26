@@ -13,8 +13,8 @@ admin, then **Billing**. **Overview** holds your plan, AI token balance and
 payments. **Cost and usage** breaks down what you spend.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3463bfa1-f3ff-450f-ba41-d5d57b34cc81/-/format/auto/-/quality/smart/billing-overview-light.png" alt="Billing overview with the Current plan section and its Upgrade button, and the Credits and limits section" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/017cf0a3-485e-4c51-9efa-103b056af591/-/format/auto/-/quality/smart/billing-overview-dark.png" alt="Billing overview with the Current plan section and its Upgrade button, and the Credits and limits section" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e0f4463c-a9cc-444e-bc3c-386c2914af53/-/format/auto/-/quality/smart/billing-overview-light.png" alt="Billing overview on a paid plan, with the Current plan section and the AI token budgets under Credits and limits" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7bec3517-196b-47fb-9385-b678bd776bd9/-/format/auto/-/quality/smart/billing-overview-dark.png" alt="Billing overview on a paid plan, with the Current plan section and the AI token budgets under Credits and limits" />
 </Frame>
 
 Users with the **View billing** [permission][ref-custom-roles] can see both
@@ -24,8 +24,8 @@ custom role can also let a user manage.
 
 ## Upgrade to a paid plan {#upgrade}
 
-On the Free plan, click **Upgrade** under **Current plan**, or an **Upgrade**
-button on any feature your plan doesn't include. Then:
+On the Free plan, click **Upgrade** under **Current plan**, or **Upgrade to
+&lt;plan&gt;** on a feature that Starter or Premium adds. Then:
 
 1. Pick a plan and click **Upgrade** on its card.
 2. Under **Payment details**, enter a card, or keep the card already on file.
@@ -36,8 +36,11 @@ button on any feature your plan doesn't include. Then:
 On the on-demand payment plan, **Upgrade to &lt;plan&gt;** under **Current
 plan** moves you to the next plan up. Cube invoices your current plan up to
 that moment, and the new plan starts right away. [Plans][ref-pricing-plans] lists the plans and what each
-includes. For the Enterprise plan, click the **Contact us about
-Enterprise pricing** link at the bottom of **Current plan**.
+includes.
+
+To move to the Enterprise plan, [contact us][link-contact]. On the on-demand
+payment plan, you can also click **Contact us about Enterprise pricing** at the
+bottom of **Current plan**.
 
 ## See what your subscription includes {#subscription}
 
@@ -108,10 +111,12 @@ tokens][ref-ai-tokens] for each of them.
 
 - **Cost explorer** charts spend over time by deployment or service.
 - **Statements** itemizes one month.
-- **AI usage** and **AI requests** show what AI features cost. See [Track AI
-  usage][ref-ai-tracking].
-- **Budgets** emails you when spend passes the amounts you set, without
-  stopping usage. See [Budgets][ref-budgets].
+- **AI usage** and **AI requests** show the full price of all AI usage. **Cost
+  explorer** counts only what you're charged, so its AI amounts can be lower. For
+  example, it leaves out usage that your seats' AI token allowance covers. See
+  [Track AI usage][ref-ai-tracking].
+- **Budgets** notifies you in your [inbox][ref-inbox] and by email when spend
+  passes the amounts you set, without stopping usage. See [Budgets][ref-budgets].
 
 On a paid plan, a chip above the tabs shows each credit package the account
 holds, such as committed CCUs or AI tokens, with its expiry and how much is
@@ -126,8 +131,8 @@ under **Filters**. If your invoices show usage in CCUs, switch between **USD**
 and **CCU**.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/31197acb-21b1-4c1c-9f20-d4d38ebd98f6/-/format/auto/-/quality/smart/billing-cost-explorer-light.png" alt="Cost explorer tab with spend by service over time and the Period, Granularity and Group by controls" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e3bc74fc-7b76-4843-a4e9-7e06c7e90013/-/format/auto/-/quality/smart/billing-cost-explorer-dark.png" alt="Cost explorer tab with spend by service over time and the Period, Granularity and Group by controls" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/04e48788-04a4-483a-9ae6-63720a1f7be0/-/format/auto/-/quality/smart/billing-cost-explorer-light.png" alt="Cost explorer tab with usage in CCUs by service over time and the Period, Granularity and Group by controls" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/987d0748-b681-4097-853d-47024cf1b986/-/format/auto/-/quality/smart/billing-cost-explorer-dark.png" alt="Cost explorer tab with usage in CCUs by service over time and the Period, Granularity and Group by controls" />
 </Frame>
 
 For example, to find a deployment that never suspends, group by deployments
@@ -138,13 +143,14 @@ included.
 
 **Statements** itemizes one month, which you choose under **Select period**.
 Each row is a resource, such as a deployment or a Cube Store worker, with its
-usage, rate and amount, grouped by deployment and by account-wide resources.
+usage, rate and amount. **Deployments** groups the rows by deployment, and
+**Tenant** holds what the whole account shares, such as Audit Log.
 Click **Expand all** to open every group, or **Export CSV** to work with the
 statement in a spreadsheet.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0cf704f-548d-45a9-9328-1e7e69e2b439/-/format/auto/-/quality/smart/billing-statements-light.png" alt="Statements tab with the month picker, Expand all and Export CSV, and rows for deployments and account-wide resources" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac411ad6-9804-4cad-bcce-57f1f802c4c7/-/format/auto/-/quality/smart/billing-statements-dark.png" alt="Statements tab with the month picker, Expand all and Export CSV, and rows for deployments and account-wide resources" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a0cf704f-548d-45a9-9328-1e7e69e2b439/-/format/auto/-/quality/smart/billing-statements-light.png" alt="Statements tab with the month picker, Expand all and Export CSV, and the Deployments and Tenant groups" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ac411ad6-9804-4cad-bcce-57f1f802c4c7/-/format/auto/-/quality/smart/billing-statements-dark.png" alt="Statements tab with the month picker, Expand all and Export CSV, and the Deployments and Tenant groups" />
 </Frame>
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
@@ -154,5 +160,7 @@ statement in a spreadsheet.
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
 [ref-budgets]: /admin/account-billing/budgets
+[ref-inbox]: /docs/inbox
 [ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
 [link-stripe-link]: https://link.com
+[link-contact]: https://cube.dev/contact
