@@ -142,7 +142,7 @@ impl Version {
         };
         snapshot.cloned().ok_or_else(|| {
             DataFusionError::Plan(format!(
-                "Iceberg table '{}' has no {}. It may have expired",
+                "Iceberg table '{}' has no {}, or it has expired",
                 table.identifier(),
                 what
             ))

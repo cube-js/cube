@@ -178,7 +178,8 @@ WHERE current_orders.id IS NULL;
 ```
 
 A version has the columns that the table had when the snapshot was written, not those it has
-now. The query fails if the snapshot has expired.
+now. The query fails if the snapshot has expired, or if the table had no snapshot yet at the
+time you give.
 
 ### Inspect a table
 
@@ -197,14 +198,24 @@ SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
 | `$refs` | Branches and tags |
 | `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
 | `$properties` | Table properties |
-| `$partitions` | Partitions, with the number of rows and files, their size, and the range of values of each column |
+| `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
 | `$files` | Data files and delete files of the current snapshot, with their partition, size and column statistics |
 | `$manifests` | Manifest files of the current snapshot |
-| `$entries` | Entries of these manifests, which also list the files that the last changes removed |
-| `$all_entries` | Entries of the manifests of all snapshots |
+| `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
+| `$all_entries` | The same for the manifests of all snapshots |
 
-In `$partitions`, `record_count` and the ranges don't take delete files into account. For
-example, find partitions with many small files, which make queries slower:
+To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
+for data files, `1` for position delete files and `2` for equality delete files. In
+`$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
+removed the file, and `0` if it only listed the file again.
+
+In `$partitions`, the `data` column has the range of values of each column, except nested
+columns and columns that the table is partitioned by without a function such as `month`.
+The values of partition columns are in `partition`, which a table without partitions doesn't
+have. `record_count` and the ranges don't take delete files into account.
+
+To find partitions with many small files, which make queries slower, compare the number of
+files with their average size:
 
 ```sql
 SELECT "partition", file_count, total_size / file_count AS average_size
@@ -317,7 +328,11 @@ Before you delete a directory, make sure that no table uses it. Sources with the
 `warehouse` put their tables next to each other, so run the query for the tables of
 each source. Cube Store has no statement that lists these tables, so keep every
 directory whose table you can't identify. A table that has never had rows returns no
-paths. While there is one, keep all directories that start with its name.
+paths. To find its directory, look at the path of its metadata file:
+
+```sql
+SELECT file FROM lake.sales."orders$metadata_log_entries";
+```
 
 ## Troubleshooting
 

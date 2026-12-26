@@ -83,7 +83,7 @@ impl Column {
     }
 }
 
-pub fn merge_bounds((a, b): (Bounds, &Bounds)) -> Option<Bounds> {
+fn merge_bounds((a, b): (Bounds, &Bounds)) -> Option<Bounds> {
     let (min, max, other_min, other_max) = match (a, b) {
         (Bounds::OnlyNulls, b) => return Some(b.clone()),
         (a, Bounds::OnlyNulls) => return Some(a),

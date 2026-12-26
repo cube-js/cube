@@ -71,13 +71,9 @@ impl Dialect for TableVersionsDialect {
     }
 }
 
-/// Finds `VERSION AS OF`, `TIMESTAMP AS OF` and `SYSTEM_TIME AS OF`, with or without `FOR`, after
-/// names of three parts, which are those of Iceberg tables. Turns them into what the parser knows:
-/// `FOR SYSTEM_TIME AS OF`, the only form that takes any expression, for versions, and
-/// `TIMESTAMP AS OF` for times. Returns whether there were any.
-///
-/// Without `FOR` they aren't documented, but the parser would take the first word for an alias and
-/// skip the rest, so the query would read the latest version.
+/// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
+/// would read the latest version. `FOR SYSTEM_TIME AS OF` stands for versions, because no other
+/// form takes any expression. Returns whether there were any.
 fn rewrite_table_versions(tokens: &mut Vec<Token>) -> bool {
     fn is_keyword(token: Option<&Token>, keyword: Keyword) -> bool {
         matches!(token, Some(Token::Word(word)) if word.keyword == keyword)

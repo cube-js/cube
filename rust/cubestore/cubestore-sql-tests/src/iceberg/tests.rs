@@ -812,6 +812,41 @@ pub async fn iceberg_metadata_tables(service: Box<dyn SqlClient>) -> TestResult 
     assert_eq!(query(service, sql).await, rows(&[(2, 1, 1, 0)]));
     let sql = "SELECT equality_ids FROM lake.db.\"plain$files\" WHERE content = 2";
     assert_eq!(query(service, sql).await, rows(&["[1]"]));
+
+    // Files from before the type of a column and the partitions changed.
+    let int = Type::Primitive(PrimitiveType::Int);
+    lake.create_table(
+        "events",
+        vec![("id", int.clone()), ("kind", string())],
+        Some(("id", Transform::Identity)),
+    )
+    .await;
+    lake.create_table("numbers", vec![("id", int)], None).await;
+    lake.append("events", vec![longs([7]), strings(&["old"])])
+        .await;
+    lake.append("numbers", vec![longs([7])]).await;
+    lake.change_columns("events", vec![(1, "id", long()), (2, "kind", string())])
+        .await;
+    lake.change_columns("numbers", vec![(1, "id", long())])
+        .await;
+    lake.change_partitions("events", 2, "kind_start", Transform::Truncate(2))
+        .await;
+    lake.append("events", vec![longs([5_000_000_000]), strings(&["new"])])
+        .await;
+    lake.append("numbers", vec![longs([5_000_000_000])]).await;
+    let columns = "\"partition\"['id_part'], \"partition\"['kind_start']";
+    let sql = format!("SELECT spec_id, {columns} FROM lake.db.\"events$files\" ORDER BY 1");
+    let old = rows(&[(0, 7, NULL)]).remove(0);
+    let new = rows(&[(1, NULL, "ne")]).remove(0);
+    assert_eq!(query(service, &sql).await, vec![old, new]);
+    let sql = format!(
+        "SELECT data['id']['min'], {columns} FROM lake.db.\"events$partitions\" ORDER BY 1"
+    );
+    let old = rows(&[(7, 7, NULL)]).remove(0);
+    let new = rows(&[(5_000_000_000, NULL, "ne")]).remove(0);
+    assert_eq!(query(service, &sql).await, vec![old, new]);
+    let sql = "SELECT data['id']['min'], data['id']['max'] FROM lake.db.\"numbers$partitions\"";
+    assert_eq!(query(service, sql).await, rows(&[(7, 5_000_000_000)]));
     Ok(())
 }
 

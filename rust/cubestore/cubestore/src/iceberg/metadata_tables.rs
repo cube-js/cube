@@ -1,7 +1,7 @@
 //! Tables such as `orders$files` that describe an Iceberg table. The Iceberg library has a few of
 //! them, and the rest are here. Their columns are named as in Trino.
 
-use crate::iceberg::statistics::{merge_bounds, to_scalar, Bounds};
+use crate::iceberg::statistics::{to_scalar, Bounds};
 use async_trait::async_trait;
 use datafusion::arrow::array::{
     new_empty_array, ArrayRef, Int32Array, Int64Array, Int64Builder, ListArray, MapBuilder,
@@ -34,6 +34,8 @@ use std::sync::Arc;
 
 /// Manifests take up to 8 MiB by default, and several times that once they're decoded.
 const CONCURRENT_MANIFESTS: usize = 4;
+/// Lists of manifests are small.
+const CONCURRENT_MANIFEST_LISTS: usize = 16;
 const BATCH_SIZE: usize = 1024;
 /// Bytes to count for a partition, and for each of its columns.
 const PARTITION_SIZE: usize = 256;
@@ -330,13 +332,18 @@ fn read_entries(
     snapshots: Vec<SnapshotRef>,
 ) -> impl Stream<Item = Result<Vec<ListedFile>>> + Send {
     let manifests = async move {
+        let lists = futures::stream::iter(snapshots).map(|snapshot| {
+            let table = table.clone();
+            async move { table.manifest_list_reader(&snapshot).load().await }
+        });
+        let mut lists = lists.buffered(CONCURRENT_MANIFEST_LISTS);
         let mut seen = HashSet::new();
         let mut manifests = Vec::new();
-        for snapshot in snapshots {
-            let list = table.manifest_list_reader(&snapshot).load().await?;
+        while let Some(list) = lists.try_next().await? {
             let new = list.consume_entries().into_iter();
             manifests.extend(new.filter(|m| seen.insert(m.manifest_path.clone())));
         }
+        drop(lists);
         let read = futures::stream::iter(manifests).map(move |manifest| {
             let table = table.clone();
             async move {
@@ -602,10 +609,8 @@ impl Layout {
         ]);
         let ranges = self.data.iter().enumerate().map(|(i, field)| {
             let bound = |is_max: bool| {
-                let values = rows.iter().map(|row| match &row.columns.get(i)?.bounds {
-                    Some(Bounds::Between(min, max)) => {
-                        field.value(if is_max { max } else { min }.literal())
-                    }
+                let values = rows.iter().map(|row| match &row.columns.get(i)?.range {
+                    Range::Between(min, max) => Some(if is_max { max } else { min }.clone()),
                     _ => None,
                 });
                 to_array(values, &field.to)
@@ -653,15 +658,32 @@ struct Partition {
 struct ColumnRange {
     nulls: Option<u64>,
     nans: Option<u64>,
-    bounds: Option<Bounds>,
+    range: Range,
+}
+
+/// In the type that the column has now, so that files written before it changed compare.
+enum Range {
+    Unknown,
+    OnlyNulls,
+    Between(ScalarValue, ScalarValue),
 }
 
 impl ColumnRange {
-    fn of_file(file: &DataFile, id: i32) -> Self {
+    fn of_file(file: &DataFile, field: &TypedField) -> Self {
+        let range = match Bounds::of_file(file, field.id) {
+            Some(Bounds::OnlyNulls) => Range::OnlyNulls,
+            Some(Bounds::Between(min, max)) => {
+                match (field.value(min.literal()), field.value(max.literal())) {
+                    (Some(min), Some(max)) => Range::Between(min, max),
+                    _ => Range::Unknown,
+                }
+            }
+            None => Range::Unknown,
+        };
         Self {
-            nulls: file.null_value_counts().get(&id).copied(),
-            nans: file.nan_value_counts().get(&id).copied(),
-            bounds: Bounds::of_file(file, id),
+            nulls: file.null_value_counts().get(&field.id).copied(),
+            nans: file.nan_value_counts().get(&field.id).copied(),
+            range,
         }
     }
 
@@ -670,10 +692,20 @@ impl ColumnRange {
         Self {
             nulls: add(self.nulls, other.nulls),
             nans: add(self.nans, other.nans),
-            bounds: self
-                .bounds
-                .zip(other.bounds.as_ref())
-                .and_then(merge_bounds),
+            range: self.range.merge(other.range),
+        }
+    }
+}
+
+impl Range {
+    fn merge(self, other: Self) -> Self {
+        match (self, other) {
+            (Self::Unknown, _) | (_, Self::Unknown) => Self::Unknown,
+            (Self::OnlyNulls, range) | (range, Self::OnlyNulls) => range,
+            (Self::Between(min, max), Self::Between(other_min, other_max)) => Self::Between(
+                if other_min < min { other_min } else { min },
+                if other_max > max { other_max } else { max },
+            ),
         }
     }
 }
@@ -716,7 +748,7 @@ async fn summarize(
             }
             partition.size += file.file_size_in_bytes();
             let fields = layout.data.iter();
-            let columns = fields.map(|field| ColumnRange::of_file(file, field.id));
+            let columns = fields.map(|field| ColumnRange::of_file(file, field));
             let known = std::mem::take(&mut partition.columns);
             partition.columns = if known.is_empty() {
                 columns.collect()

@@ -346,6 +346,24 @@ impl Lake {
         self.commit(&ident(name), updates).await;
     }
 
+    /// Partitions the files written from now on in another way.
+    pub async fn change_partitions(&self, name: &str, field_id: i32, by: &str, how: Transform) {
+        let field = UnboundPartitionField::builder()
+            .source_ids(vec![field_id])
+            .name(by.to_string())
+            .transform(how)
+            .build()
+            .unwrap();
+        let spec = UnboundPartitionSpec::builder();
+        let spec = spec.add_partition_field(field).unwrap().build();
+        let updates = vec![
+            TableUpdate::AddSpec { spec },
+            // The one that was just added.
+            TableUpdate::SetDefaultSpec { spec_id: -1 },
+        ];
+        self.commit(&ident(name), updates).await;
+    }
+
     /// Creates or moves a branch or a tag.
     pub async fn set_ref(&self, name: &str, reference: &str, to: SnapshotReference) {
         let update = TableUpdate::SetSnapshotRef {
