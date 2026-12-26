@@ -3782,7 +3782,8 @@ access token. To use any other host, add it to the list. An entry can be:
   [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`](#cubestore_location_deny_private_ips)
   is on.
 
-An empty value allows no host. Redirects are checked against the same list.
+An empty value allows no host. Redirects are checked against the same list, except those
+of [Iceberg storage and AWS Glue endpoints](#cubestore_location_deny_private_ips).
 Set it on the router and every worker: the node that runs an import checks
 it again.
 
@@ -4374,6 +4375,15 @@ leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 
+The router also uses its own value to decide how many Iceberg queries and writes run at
+the same time. Each takes a share of the limit, by an estimate of the memory it needs on
+one node: at least 1/64 of the limit, and at most half. So at most 64 run at once, however
+high the limit is. Each waits until its share is free, and can also wait behind one that
+arrived earlier and needs a larger share.
+Writes together take at most half of the limit. The time spent waiting counts towards
+[`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for writes towards
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
+
 | Possible values                 | Default                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | A size in bytes, or like `8GiB` | On Linux, half of the memory available to the node. On macOS and Windows, `2GiB` |
@@ -4381,9 +4391,8 @@ Raise the limit that the query reached, or make the query read or return less.
 ### `CUBESTORE_ICEBERG_SPILL_DIR`
 
 The directory for the data that Iceberg queries move to disk. Use a fast local
-disk. Cube Store creates a subdirectory there each time it starts. When it runs the
-first Iceberg query after a restart, it removes the subdirectories of processes that no
-longer run.
+disk. When Cube Store runs its first Iceberg query after a start, it creates a
+subdirectory there and removes the subdirectories of processes that no longer run.
 
 | Possible values | Default                                      |
 | --------------- | -------------------------------------------- |
@@ -4392,8 +4401,8 @@ longer run.
 ### `CUBESTORE_ICEBERG_TASK_SIZE`
 
 The size of the data files that Cube Store gives to one worker before it uses
-another one for the same Iceberg query. A query that reads less than this runs on the
-router alone.
+another one for the same Iceberg query. A query that reads less than this from each of its
+tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
 such file runs on the router with any value. Set the variable on the router.

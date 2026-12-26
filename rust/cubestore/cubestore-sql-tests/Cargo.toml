@@ -40,6 +40,7 @@ async-trait = "0.1.36"
 cubestore = { path = "../cubestore" }
 datafusion = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 flate2 = "1.0.22"
+futures = "0.3.26"
 iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
 itertools = "0.14.0"

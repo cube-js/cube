@@ -248,8 +248,8 @@ paths. While there is one, keep all directories that start with its name.
 ## Run queries on workers
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
-that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files, 64 MiB
-by default. The router runs smaller queries itself, and all queries unless at least two
+that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files from one
+of its tables, 64 MiB by default. The router runs smaller queries itself, and all queries unless at least two
 workers are available. It also runs [queries that read metadata tables](#limitations).
 Workers read and write the files directly, so:
 
@@ -267,8 +267,15 @@ To see whether workers took part, run the query with `EXPLAIN ANALYZE`. It retur
 row, for the router, in either case. If workers took part, the plan in that row contains
 `DistributedExec`.
 
-If a worker stops while it runs its part, the query fails. Repeat it. Before you repeat
-a `CREATE TABLE ... AS`, check what the failed attempt [left behind](#limitations).
+If a worker stops while it runs its part, the router runs the query again, up to two
+times. It uses the workers that are still available, or runs the query itself if fewer
+than two are. If the first repeat fails because workers answer the router but can't reach
+each other, the router runs the second repeat itself. An insert that runs again still
+adds its rows once.
+
+The query fails if it loses a worker during the second repeat, or after it began to
+return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
+[left behind](#limitations).
 
 ## Speed up joins
 
@@ -290,8 +297,9 @@ at the `HashJoinExec` step of the join:
 The estimates are better if the tables have the number of distinct values of the columns
 you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
 [`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
-changed a lot. You can't add the number to tables of the built-in catalog, because other
-engines can't connect to that catalog.
+changed a lot. Other engines can't connect to the built-in catalog, so they can't add the
+number to its tables. If you [add an existing table](#add-a-table-that-already-exists) to
+that catalog, add the number with the other engine first.
 
 ## Set memory, disk and time limits
 
@@ -305,6 +313,10 @@ In a cluster, set these variables on the router and every worker:
 
 - Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
   disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
+- Raise it too if queries or writes time out while they wait for ones that sort, join or
+  aggregate a lot of data. The router makes each one wait until its
+  [share of the limit][ref-memory-limit] is free. When a query or write starts to wait,
+  the router's log says so.
 - Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
   local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
   space that queries can take there.
@@ -320,9 +332,9 @@ same limit applies to queries over pre-aggregations. Inserts have
 
 `SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
 built-in catalog. They are also gone if Cube Store starts without its local data
-directory and with different
-[persistent storage](/cube-core/running-in-production#persistent-storage), such as
-another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
+directory and can't restore the metastore from
+[persistent storage](/cube-core/running-in-production#persistent-storage), for example
+because none is set up, or because Cube Store now uses another bucket. [`SYS METASTORE SET_CURRENT`][ref-metastore] removes those that were
 created after the state it restores. Older tables stay, but lack the rows inserted
 after that state. Neither statement deletes the files of the tables.
 
@@ -358,7 +370,9 @@ behind, and a later insert can write another file with the same number.
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
-- Files that a failed insert wrote stay in storage. If the table is in a REST or
+- Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
+  router [runs it again](#run-queries-on-workers). A `CREATE TABLE ... AS` that runs
+  again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
   Glue catalog, remove them with the orphan file cleanup of another engine, such as
   Spark. There is no such cleanup for tables of the built-in catalog, so leave the
   files there.

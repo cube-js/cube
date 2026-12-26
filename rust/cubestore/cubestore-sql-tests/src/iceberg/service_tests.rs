@@ -1,19 +1,25 @@
 //! Tests that need settings of their own.
 
 use super::lake::Lake;
-use super::tests::{create_orders, plan, query, query_error, spilled, string, TestResult};
+use super::tests::{
+    create_orders, long, longs, plan, query, query_error, spilled, string, TestResult,
+};
+use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices};
-use cubestore::sql::SqlService;
+use cubestore::sql::{QueryResult, SqlService};
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
 use datafusion::arrow::array::StringArray;
+use futures::StreamExt;
 use pretty_assertions::assert_eq;
 use std::fmt::Write;
 use std::future::Future;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::pin::pin;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::io::AsyncReadExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::task::JoinSet;
 
@@ -204,6 +210,58 @@ async fn proxy(address: &str, target: &'static str) -> JoinSet<()> {
     tasks
 }
 
+/// Like `proxy`, but breaks a connection after `limit` bytes from `target`. Also returns the
+/// number of connections it broke.
+async fn breaking_proxy(
+    address: &str,
+    target: &'static str,
+    limit: u64,
+) -> (JoinSet<()>, Arc<AtomicUsize>) {
+    let listener = TcpListener::bind(address).await.unwrap();
+    let broken = Arc::new(AtomicUsize::new(0));
+    let count = broken.clone();
+    let mut tasks = JoinSet::new();
+    tasks.spawn(async move {
+        let mut connections = JoinSet::new();
+        while let Ok((mut from, _)) = listener.accept().await {
+            let count = count.clone();
+            connections.spawn(async move {
+                let Ok(mut to) = TcpStream::connect(target).await else {
+                    return;
+                };
+                let (mut requests, mut responses) = from.split();
+                let (answers, mut calls) = to.split();
+                let mut answers = answers.take(limit);
+                tokio::select! {
+                    _ = tokio::io::copy(&mut requests, &mut calls) => {}
+                    copied = tokio::io::copy(&mut answers, &mut responses) => {
+                        if copied.is_ok_and(|bytes| bytes == limit) {
+                            count.fetch_add(1, Ordering::Relaxed);
+                        }
+                    }
+                }
+            });
+        }
+    });
+    (tasks, broken)
+}
+
+/// Creates `lake.db.wide` of `files` files with 40,000 texts of 200 bytes that don't compress.
+async fn create_wide(lake: &Lake, files: u64) {
+    lake.create_table("wide", vec![("text", string())], None)
+        .await;
+    let mut state = 1u64;
+    let mut word = || {
+        state = state.wrapping_mul(6364136223846793005).wrapping_add(1);
+        format!("{:0>20}", state)
+    };
+    for _ in 0..files {
+        let text = (0..40_000).map(|_| (0..10).map(|_| word()).collect::<String>());
+        let text = Arc::new(StringArray::from_iter_values(text));
+        lake.append("wide", vec![text]).await;
+    }
+}
+
 /// Runs a test on a router whose only worker listens on `port + 1`. The router keeps its metastore
 /// on `port` and reaches the worker at `addresses`.
 async fn with_worker<T: Future<Output = TestResult> + Send>(
@@ -312,6 +370,141 @@ async fn a_lost_worker_is_replaced() {
         |_| {},
         test,
     )
+    .await;
+}
+
+/// Runs `run` and cuts the connections to a worker in the middle of it.
+async fn lose_worker<T>(connections: JoinSet<()>, run: impl Future<Output = T>) -> T {
+    let mut run = pin!(run);
+    let early = tokio::time::timeout(Duration::from_millis(500), &mut run).await;
+    assert!(early.is_err(), "ended before the worker was lost");
+    drop(connections);
+    run.await
+}
+
+#[tokio::test]
+async fn queries_run_again_without_a_lost_worker() {
+    const WORKER: &str = "localhost:52442";
+    const PROXIES: [&str; 3] = ["localhost:52443", "localhost:52444", "localhost:52445"];
+    const ROWS: i64 = 2000;
+    const SLOW: &str = "SELECT a.city, count(*), sum(a.n * b.n) \
+        FROM lake.db.numbers a JOIN lake.db.numbers b ON a.n + b.n > 0 GROUP BY a.city";
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        lake.create_table("numbers", vec![("n", long()), ("city", string())], None)
+            .await;
+        for city in ["Paris", "Oslo"] {
+            let cities = StringArray::from_iter_values((0..ROWS).map(|_| city));
+            lake.append("numbers", vec![longs(1..=ROWS), Arc::new(cities)])
+                .await;
+        }
+        let _first = proxy(PROXIES[0], WORKER).await;
+        let second = proxy(PROXIES[1], WORKER).await;
+        let third = proxy(PROXIES[2], WORKER).await;
+        let plan = plan(&service, SLOW).await;
+        assert!(plan.contains("DistributedExec"), "{}", plan);
+
+        let sum = ROWS * (ROWS + 1) / 2;
+        let expected = ["Oslo", "Paris"].map(|city| {
+            let numbers = [2 * ROWS * ROWS, 2 * sum * sum].map(TableValue::Int);
+            let [count, sum] = numbers;
+            vec![TableValue::String(city.to_string()), count, sum]
+        });
+        let sorted = format!("{} ORDER BY 1", SLOW);
+        let rows = lose_worker(second, service.exec_query(&sorted)).await?;
+        assert_eq!(rows.get_rows(), &expected.clone().map(Row::new));
+
+        // The rows are there once, whatever the first attempt wrote.
+        let create = format!("CREATE TABLE lake.db.sums AS {}", SLOW);
+        lose_worker(third, service.exec_query(&create)).await?;
+        let rows = query(&service, "SELECT * FROM lake.db.sums ORDER BY 1").await;
+        assert_eq!(rows, expected);
+        Ok(())
+    };
+    with_worker("iceberg_rerun", 52441, addresses, |_| {}, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn queries_run_without_workers_that_lose_each_other() {
+    const PROXIES: [&str; 2] = ["localhost:52463", "localhost:52464"];
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_wide(&lake, 2).await;
+        let (_first, first_broken) = breaking_proxy(PROXIES[0], "localhost:52462", 1 << 20).await;
+        let (_second, second_broken) = breaking_proxy(PROXIES[1], "localhost:52462", 1 << 20).await;
+        let sql = "SELECT text, count(*) FROM lake.db.wide GROUP BY text";
+        let sql = format!(
+            "SELECT count(*), sum(n) FROM ({}) t",
+            sql.replace("count(*)", "count(*) n")
+        );
+        assert_eq!(query(&service, &sql).await, rows(&[(80_000, 80_000)]));
+        let broken = [first_broken, second_broken].map(|b| b.load(Ordering::Relaxed));
+        // Both workers answer the router, so it tries them twice.
+        assert!(broken.iter().sum::<usize>() >= 2, "{:?}", broken);
+        Ok(())
+    };
+    with_worker("iceberg_attempts", 52461, addresses, |_| {}, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn results_are_not_cut_short_by_a_lost_worker() {
+    const PROXIES: [&str; 2] = ["localhost:52473", "localhost:52474"];
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service: Arc<dyn SqlService>| async move {
+        let client = client(&service);
+        let lake = Lake::connect(&client).await;
+        create_wide(&lake, 4).await;
+        let limit = 5 << 20;
+        let _first = breaking_proxy(PROXIES[0], "localhost:52472", limit).await;
+        let _second = breaking_proxy(PROXIES[1], "localhost:52472", limit).await;
+        // Starts before it loses the workers, so it can't run again.
+        let result = service.exec_query("SELECT text FROM lake.db.wide").await?;
+        let QueryResult::Stream { mut batches, .. } = result else {
+            panic!("Expected a stream");
+        };
+        let mut rows = 0;
+        let error = loop {
+            match batches.next().await {
+                Some(Ok(batch)) => rows += batch.num_rows(),
+                Some(Err(error)) => break error,
+                None => panic!("The result ends after {} rows", rows),
+            }
+        };
+        assert!(rows > 0, "{}", error);
+        assert!(!error.message.contains("timed out"), "{}", error);
+        Ok(())
+    };
+    with_worker("iceberg_cut_result", 52471, addresses, |_| {}, |_| {}, test).await;
+}
+
+#[tokio::test]
+async fn queries_wait_until_others_release_memory() {
+    // No query counts for less than this part of the memory.
+    const AT_ONCE: usize = 64;
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 128 << 20;
+    with_service("iceberg_queue", limit, |service| async move {
+        let client = client(&service);
+        let lake = Lake::connect(&client).await;
+        lake.create_table("numbers", vec![("n", long())], None)
+            .await;
+        lake.append("numbers", vec![longs(0..10_000)]).await;
+        // Has too many rows to end before someone reads them.
+        let sql = "SELECT a.n FROM lake.db.numbers a CROSS JOIN lake.db.numbers b";
+        let mut running = Vec::new();
+        for _ in 0..AT_ONCE {
+            running.push(service.exec_query(sql).await?);
+        }
+        let mut next = Box::pin(service.exec_query(sql));
+        let waited = tokio::time::timeout(Duration::from_secs(1), &mut next).await;
+        assert!(waited.is_err(), "The query didn't wait");
+        running.pop();
+        next.await?;
+        Ok(())
+    })
     .await;
 }
 

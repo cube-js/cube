@@ -1,19 +1,19 @@
 //! Runs parts of a query on workers. `datafusion-distributed` cuts the plan into stages and moves
 //! data between them over gRPC. This module picks the workers and divides the files.
 
+mod channels;
 mod codec;
 mod server;
 
-pub use codec::IcebergCodec;
+pub use codec::{iceberg_scan, IcebergCodec};
 pub use server::WorkerServer;
 
-use crate::iceberg::distributed::codec::iceberg_scan;
+use crate::iceberg::distributed::channels::Channels;
 use async_trait::async_trait;
 use datafusion::datasource::source::DataSourceExec;
-use datafusion::error::Result;
+use datafusion::error::{DataFusionError, Result};
 use datafusion::execution::SessionStateBuilder;
 use datafusion::physical_plan::ExecutionPlan;
-use datafusion_distributed::grpc::DefaultChannelResolver;
 use datafusion_distributed::{
     ChannelResolver, DesiredTaskCountEvent, DesiredTaskCountEventResponse, DistributedExt,
     DistributedLeafExec, GetWorkerInfoRequest, RouteTaskEvent, RouteTaskEventResponse,
@@ -38,7 +38,7 @@ const CHECK_TIMEOUT: Duration = Duration::from_secs(2);
 #[derive(Clone)]
 pub struct Workers {
     urls: Vec<Url>,
-    channels: DefaultChannelResolver,
+    channels: Channels,
     checks: Arc<tokio::sync::Mutex<HashMap<Url, Check>>>,
     /// Queries that each worker takes part in now.
     running: Arc<Mutex<HashMap<Url, usize>>>,
@@ -65,7 +65,7 @@ impl Workers {
         });
         Self {
             urls: urls.collect(),
-            channels: DefaultChannelResolver::default(),
+            channels: Channels::default(),
             checks: Default::default(),
             running: Default::default(),
         }
@@ -123,6 +123,18 @@ impl Workers {
         }
         let is_available = |url: &&Url| checks.get(*url).is_some_and(|c| c.is_available);
         self.urls.iter().filter(is_available).cloned().collect()
+    }
+
+    /// Whether a worker that a query used is gone. Later queries don't use it either.
+    pub async fn lost_any(&self, query: &QueryWorkers) -> bool {
+        let used = lock(&query.used).iter().cloned().collect::<Vec<_>>();
+        let results = join_all(used.iter().map(|url| self.check(url))).await;
+        let is_lost = results.iter().any(|result| result.is_err());
+        let mut checks = self.checks.lock().await;
+        for (url, result) in used.iter().zip(results) {
+            record_check(&mut checks, url, result);
+        }
+        is_lost
     }
 
     async fn check(&self, url: &Url) -> std::result::Result<(), String> {
@@ -294,6 +306,17 @@ fn worker_of_task(workers: &[Url], task: usize) -> Option<&Url> {
     workers.get(task.checked_rem(workers.len())?)
 }
 
+/// Whether an error is from the connection to a worker and not from the query that runs there.
+pub fn is_disconnected(error: &DataFusionError) -> bool {
+    match error.find_root() {
+        // A worker that loses another one sends the text of the status only.
+        DataFusionError::External(e) => {
+            e.is::<tonic::Status>() || e.to_string().starts_with("code: '")
+        }
+        _ => false,
+    }
+}
+
 struct TaskPlacement(Arc<QueryWorkers>);
 
 #[async_trait]
@@ -313,6 +336,22 @@ mod tests {
     use tokio::net::TcpListener;
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::transport::Server;
+
+    #[test]
+    fn only_broken_connections_are_disconnected() {
+        let external = |e: Box<dyn std::error::Error + Send + Sync>| DataFusionError::External(e);
+        let status = tonic::Status::unknown("h2 protocol error");
+        assert!(is_disconnected(&external(status.to_string().into())));
+        let broken = external(Box::new(status));
+        assert!(is_disconnected(&broken));
+        assert!(is_disconnected(&DataFusionError::Shared(Arc::new(broken))));
+        // As a worker sends errors of its storage.
+        assert!(!is_disconnected(&external("404 Not Found".into())));
+        let storage = iceberg::Error::new(iceberg::ErrorKind::Unexpected, "404 Not Found");
+        assert!(!is_disconnected(&iceberg_datafusion::to_datafusion_error(
+            storage
+        )));
+    }
 
     #[tokio::test]
     async fn no_worker_answers() {

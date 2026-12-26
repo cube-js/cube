@@ -1,0 +1,303 @@
+//! Queues queries until the memory they are likely to need is free. Queries that run together share
+//! one memory limit, so too many of them would all go to disk or fail.
+
+use crate::iceberg::distributed::iceberg_scan;
+use crate::CubeError;
+use datafusion::arrow::datatypes::Schema;
+use datafusion::physical_plan::aggregates::AggregateExec;
+use datafusion::physical_plan::joins::{
+    CrossJoinExec, HashJoinExec, NestedLoopJoinExec, PartitionMode,
+};
+use datafusion::physical_plan::sorts::sort::SortExec;
+use datafusion::physical_plan::statistics::{StatisticsArgs, StatisticsContext};
+use datafusion::physical_plan::{ExecutionPlan, InputOrderMode};
+use datafusion_distributed::{DistributedLeafExec, NetworkBoundaryExt};
+use std::sync::Arc;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
+
+/// Shares that the memory limit is divided into.
+const SHARES: u32 = 1024;
+/// What the smallest queries take: connections, buffers and a thread's time cost something too.
+const MIN_SHARES: u32 = SHARES / 64;
+/// What the largest queries take. Steps that hold more than this use the disk.
+const MAX_SHARES: u32 = SHARES / 2;
+/// Bytes in memory for a byte in a file, which is compressed.
+const DECODED_SIZE: usize = 4;
+/// Rows of an aggregation for a group. Statistics only tell that there can't be more groups than
+/// rows, and with that few large aggregations could run together.
+const ROWS_IN_GROUP: usize = 16;
+/// Bytes in memory for a value whose type has no fixed size, such as a string.
+const VARIABLE_SIZE: usize = 64;
+
+pub struct Admission {
+    memory_limit: usize,
+    shares: Arc<Semaphore>,
+    /// Shares for writes. They run long, and would keep queries out if they could take all.
+    write_shares: Arc<Semaphore>,
+}
+
+/// The place of a query among the running ones, until it is dropped.
+pub struct Admitted {
+    _shares: OwnedSemaphorePermit,
+    _write_shares: Option<OwnedSemaphorePermit>,
+}
+
+impl Admission {
+    pub fn new(memory_limit: usize) -> Self {
+        Self {
+            memory_limit,
+            shares: Arc::new(Semaphore::new(SHARES as usize)),
+            write_shares: Arc::new(Semaphore::new(MAX_SHARES as usize)),
+        }
+    }
+
+    /// Waits for its turn in the order of arrival.
+    pub async fn admit(
+        &self,
+        plan: &Arc<dyn ExecutionPlan>,
+        is_write: bool,
+    ) -> Result<Admitted, CubeError> {
+        let shares = self.shares(needed_memory(plan));
+        let write_shares = if is_write {
+            Some(acquire(&self.write_shares, shares).await?)
+        } else {
+            None
+        };
+        Ok(Admitted {
+            _shares: acquire(&self.shares, shares).await?,
+            _write_shares: write_shares,
+        })
+    }
+
+    fn shares(&self, bytes: usize) -> u32 {
+        let share = (self.memory_limit / SHARES as usize).max(1);
+        let shares = u32::try_from(bytes / share).unwrap_or(u32::MAX);
+        shares.clamp(MIN_SHARES, MAX_SHARES)
+    }
+}
+
+async fn acquire(
+    semaphore: &Arc<Semaphore>,
+    shares: u32,
+) -> Result<OwnedSemaphorePermit, CubeError> {
+    if let Ok(permit) = semaphore.clone().try_acquire_many_owned(shares) {
+        return Ok(permit);
+    }
+    log::info!("An Iceberg query waits until others release memory");
+    let permit = semaphore.clone().acquire_many_owned(shares).await;
+    permit.map_err(|_| CubeError::internal("Iceberg queue is closed".to_string()))
+}
+
+/// Estimates the bytes that the steps of a plan hold together on one node.
+fn needed_memory(plan: &Arc<dyn ExecutionPlan>) -> usize {
+    measure(plan.as_ref(), 1, &StatisticsContext::new()).held
+}
+
+#[derive(Default)]
+struct Measure {
+    /// Bytes that come from tables below a step. Statistics may be missing or be far too high.
+    scanned: usize,
+    held: usize,
+}
+
+/// `nodes` divide the work of the step.
+fn measure(plan: &dyn ExecutionPlan, nodes: usize, statistics: &StatisticsContext) -> Measure {
+    if let Some(leaf) = plan.downcast_ref::<DistributedLeafExec>() {
+        return measure(leaf.original().as_ref(), nodes, statistics);
+    }
+    if let Some((_, splits)) = iceberg_scan(plan) {
+        let files = usize::try_from(splits.total_size()).unwrap_or(usize::MAX);
+        let scanned = size(plan, files.saturating_mul(DECODED_SIZE), statistics);
+        return Measure { scanned, held: 0 };
+    }
+    if plan.children().is_empty() {
+        let scanned = known_size(plan, statistics).unwrap_or(0);
+        return Measure { scanned, held: 0 };
+    }
+    let input_nodes = match plan.as_network_boundary() {
+        Some(boundary) => boundary.input_stage().task_count().max(1),
+        None => nodes,
+    };
+    let inputs = plan.children().into_iter();
+    let inputs = inputs
+        .map(|input| (input, measure(input.as_ref(), input_nodes, statistics)))
+        .collect::<Vec<_>>();
+    let first = inputs.first().map_or(0, |(input, measure)| {
+        size(input.as_ref(), measure.scanned, statistics)
+    });
+    let scanned = inputs
+        .iter()
+        .fold(0usize, |sum, (_, m)| sum.saturating_add(m.scanned));
+    let own = if let Some(join) = plan.downcast_ref::<HashJoinExec>() {
+        match join.partition_mode() {
+            // Every node has all of the build side.
+            PartitionMode::CollectLeft => first,
+            _ => first / nodes,
+        }
+    } else if plan.is::<CrossJoinExec>() || plan.is::<NestedLoopJoinExec>() {
+        first
+    } else if let Some(sort) = plan.downcast_ref::<SortExec>() {
+        let all = first / nodes;
+        // Every partition keeps as many rows as the limit has.
+        sort.fetch().map_or(all, |rows| {
+            let partitions = plan.properties().partitioning.partition_count();
+            let rows = rows.saturating_mul(partitions);
+            all.min(rows.saturating_mul(row_size(&plan.schema())))
+        })
+    } else if let Some(aggregate) = plan.downcast_ref::<AggregateExec>() {
+        if aggregate.group_expr().is_empty()
+            || *aggregate.input_order_mode() == InputOrderMode::Sorted
+        {
+            0
+        } else {
+            size(plan, scanned, statistics) / ROWS_IN_GROUP / nodes
+        }
+    } else {
+        0
+    };
+    let held = inputs
+        .iter()
+        .fold(own, |sum, (_, m)| sum.saturating_add(m.held));
+    Measure { scanned, held }
+}
+
+fn row_size(schema: &Schema) -> usize {
+    let sizes = schema.fields().iter().map(|field| {
+        let size = field.data_type().primitive_width();
+        size.unwrap_or(VARIABLE_SIZE)
+    });
+    sizes.sum()
+}
+
+fn size(plan: &dyn ExecutionPlan, scanned: usize, statistics: &StatisticsContext) -> usize {
+    known_size(plan, statistics).map_or(scanned, |bytes| bytes.min(scanned))
+}
+
+fn known_size(plan: &dyn ExecutionPlan, statistics: &StatisticsContext) -> Option<usize> {
+    let statistics = statistics.compute(plan, &StatisticsArgs::new()).ok()?;
+    statistics.total_byte_size.get_value().copied()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::array::{ArrayRef, Int64Array, RecordBatch};
+    use datafusion::datasource::MemTable;
+    use datafusion::execution::SessionStateBuilder;
+    use datafusion::physical_plan::empty::EmptyExec;
+    use datafusion::prelude::{SessionConfig, SessionContext};
+    use datafusion_distributed::{
+        DesiredTaskCountEvent, DesiredTaskCountEventResponse, DistributedExt, ScaleUpLeafNodeEvent,
+        ScaleUpLeafNodeEventResponse, SessionStateBuilderExt, WorkerResolver,
+    };
+    use futures::FutureExt;
+    use url::Url;
+
+    const LIMIT: usize = SHARES as usize;
+
+    fn small() -> Arc<dyn ExecutionPlan> {
+        Arc::new(EmptyExec::new(Arc::new(Schema::empty())))
+    }
+
+    #[tokio::test]
+    async fn queries_wait_for_memory_in_order() {
+        let admission = Admission::new(LIMIT);
+        let running = acquire(&admission.shares, SHARES - MIN_SHARES);
+        let running = running.await.unwrap();
+        let mut large = Box::pin(acquire(&admission.shares, MAX_SHARES));
+        assert!((&mut large).now_or_never().is_none());
+        // Would fit, but came later.
+        let plan = small();
+        let mut small = Box::pin(admission.admit(&plan, false));
+        assert!((&mut small).now_or_never().is_none());
+        drop(running);
+        let large = large.now_or_never().unwrap().unwrap();
+        let small = small.now_or_never().unwrap();
+        assert!(small.is_ok());
+        drop((large, small));
+        assert_eq!(admission.shares.available_permits(), SHARES as usize);
+    }
+
+    #[tokio::test]
+    async fn writes_leave_room_for_queries() {
+        let admission = Admission::new(LIMIT);
+        let _writes = acquire(&admission.write_shares, MAX_SHARES).await.unwrap();
+        let plan = small();
+        assert!(admission.admit(&plan, true).now_or_never().is_none());
+        assert!(admission.admit(&plan, false).now_or_never().is_some());
+    }
+
+    #[test]
+    fn shares_have_bounds() {
+        let admission = Admission::new(LIMIT);
+        assert_eq!(admission.shares(0), MIN_SHARES);
+        assert_eq!(admission.shares(100), 100);
+        assert_eq!(admission.shares(usize::MAX), MAX_SHARES);
+        assert_eq!(Admission::new(1).shares(100), 100);
+    }
+
+    /// Bytes that a query on two tables of 1000 rows needs, if every scan runs on `nodes` of 20.
+    async fn needed(sql: &str, nodes: usize) -> usize {
+        let mut builder = SessionStateBuilder::new_with_default_features()
+            .with_config(SessionConfig::new().with_target_partitions(2));
+        if nodes > 1 {
+            builder = builder
+                .with_distributed_planner()
+                .with_distributed_worker_resolver(Resolver)
+                .with_distributed_desired_task_count_handler(
+                    move |event: DesiredTaskCountEvent<'_>| {
+                        let is_scan = event.plan.children().is_empty();
+                        is_scan.then(|| Ok(DesiredTaskCountEventResponse::soft(nodes as f64)))
+                    },
+                )
+                .with_distributed_scale_up_leaf_node_handler(|event: ScaleUpLeafNodeEvent<'_>| {
+                    let parts = vec![event.plan.clone(); event.task_count];
+                    let leaf = DistributedLeafExec::try_new(event.plan.clone(), parts);
+                    Some(leaf.map(|leaf| ScaleUpLeafNodeEventResponse::new(Arc::new(leaf))))
+                });
+        }
+        let context = SessionContext::new_with_state(builder.build());
+        for table in ["a", "b"] {
+            let numbers = Arc::new(Int64Array::from_iter_values(1..=500)) as ArrayRef;
+            let rows = RecordBatch::try_from_iter([("k", numbers.clone()), ("v", numbers)]);
+            let rows = rows.unwrap();
+            let rows = MemTable::try_new(rows.schema(), vec![vec![rows.clone()], vec![rows]]);
+            context
+                .register_table(table, Arc::new(rows.unwrap()))
+                .unwrap();
+        }
+        let plan = context.sql(sql).await.unwrap();
+        let plan = plan.create_physical_plan().await.unwrap();
+        needed_memory(&plan)
+    }
+
+    struct Resolver;
+
+    impl WorkerResolver for Resolver {
+        fn get_urls(&self) -> datafusion::error::Result<Vec<Url>> {
+            let urls = (0..20).map(|n| Url::parse(&format!("http://worker{}", n)).unwrap());
+            Ok(urls.collect())
+        }
+    }
+
+    #[tokio::test]
+    async fn steps_that_hold_rows_need_memory() {
+        for sql in ["SELECT * FROM a", "SELECT sum(v) FROM a"] {
+            assert_eq!(needed(sql, 1).await, 0, "{}", sql);
+        }
+        let sort = needed("SELECT * FROM a ORDER BY v", 1).await;
+        assert!(sort >= 1000 * 16, "{}", sort);
+        // Not a twentieth of it, although there are that many workers.
+        assert_eq!(needed("SELECT * FROM a ORDER BY v", 2).await, sort / 2);
+        // At most the rows of the limit in each of the two partitions.
+        let limited = needed("SELECT * FROM a ORDER BY v LIMIT 3", 1).await;
+        assert!((3 * 16..=2 * 3 * 16).contains(&limited), "{}", limited);
+        let limited = needed("SELECT * FROM a ORDER BY v LIMIT 1000000", 1).await;
+        assert_eq!(limited, sort);
+        // Groups are fewer than rows.
+        let groups = needed("SELECT v, count(*) FROM a GROUP BY v", 1).await;
+        assert!(groups > 0 && groups < sort / 2, "{} {}", groups, sort);
+        let join = "SELECT a.v, count(*) FROM a JOIN b ON a.k = b.k GROUP BY a.v";
+        assert!(needed(join, 1).await > 0);
+    }
+}

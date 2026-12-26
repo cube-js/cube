@@ -152,7 +152,8 @@ physical plan: MergeSort
       ParquetScan, files: cube/.cubestore/data/3-fhqa7qae.chunk.parquet
 ```
 
-For a query over Iceberg tables, the output is a single `router` row, whose plan
+For a query over Iceberg tables, `EXPLAIN ANALYZE` runs the query and adds the
+metrics of each step to the plan. The output is a single `router` row, whose plan
 also covers the workers (see [Run queries on workers][ref-iceberg-workers]).
 
 `EXPLAIN ANALYZE` doesn't take a query on `information_schema` or `system`

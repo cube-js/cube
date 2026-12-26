@@ -2286,6 +2286,7 @@ dependencies = [
  "cubestore",
  "datafusion",
  "flate2",
+ "futures",
  "iceberg",
  "iceberg-catalog-rest",
  "indoc",

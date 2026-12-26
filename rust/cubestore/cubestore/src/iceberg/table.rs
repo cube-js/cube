@@ -6,6 +6,7 @@ use crate::iceberg::write::{nullable_columns, PartitionValuesExec, WriteInputExe
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::{Schema, SchemaRef};
 use datafusion::catalog::Session;
+use datafusion::common::plan_err;
 use datafusion::common::utils::project_schema;
 use datafusion::datasource::source::DataSourceExec;
 use datafusion::datasource::{TableProvider, TableType};
@@ -33,6 +34,21 @@ pub struct IcebergTable {
 }
 
 impl IcebergTable {
+    /// The write loads the table again and takes the columns of its input by position, so they
+    /// have to be planned for the columns that it finds.
+    async fn check_unchanged(&self) -> Result<()> {
+        let name = self.table.identifier();
+        let now = self.catalog.load_table(name).await;
+        let now = now.map_err(to_datafusion_error)?;
+        let (now, planned) = (now.metadata(), self.table.metadata());
+        if now.uuid() != planned.uuid() || now.current_schema_id() != planned.current_schema_id() {
+            return plan_err!(
+                "Table {name} was changed while the statement was planned, repeat the statement"
+            );
+        }
+        Ok(())
+    }
+
     pub fn try_new(catalog: Arc<dyn Catalog>, table: Table) -> Result<Self> {
         let iceberg_schema = table.metadata().current_schema();
         let schema = schema_to_arrow_schema(iceberg_schema).map_err(to_datafusion_error)?;
@@ -155,6 +171,58 @@ impl TableProvider for IcebergTable {
         .await?
         .insert_into(state, input, insert_op)
         .await?;
+        self.check_unchanged().await?;
         PartitionValuesExec::replace_projections(plan)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::physical_plan::empty::EmptyExec;
+    use datafusion::prelude::SessionContext;
+    use iceberg::memory::{MemoryCatalogBuilder, MEMORY_CATALOG_WAREHOUSE};
+    use iceberg::spec::{NestedField, Schema};
+    use iceberg::{CatalogBuilder, NamespaceIdent, TableCreation};
+    use std::collections::HashMap;
+
+    #[tokio::test]
+    async fn rows_are_not_written_to_a_changed_table() {
+        let warehouse = HashMap::from([(
+            MEMORY_CATALOG_WAREHOUSE.to_string(),
+            "memory:/lake".to_string(),
+        )]);
+        let catalog = MemoryCatalogBuilder::default().load("lake", warehouse);
+        let catalog: Arc<dyn Catalog> = Arc::new(catalog.await.unwrap());
+        let namespace = NamespaceIdent::new("db".to_string());
+        catalog
+            .create_namespace(&namespace, HashMap::new())
+            .await
+            .unwrap();
+        let create = |column: &str| {
+            let long = Type::Primitive(PrimitiveType::Long);
+            let schema = Schema::builder()
+                .with_fields([Arc::new(NestedField::optional(1, column, long))])
+                .build();
+            let table = TableCreation::builder()
+                .name("t".to_string())
+                .schema(schema.unwrap())
+                .build();
+            catalog.create_table(&namespace, table)
+        };
+        let table = create("a").await.unwrap();
+        let ident = table.identifier().clone();
+        let provider = IcebergTable::try_new(catalog.clone(), table).unwrap();
+        let state = SessionContext::new().state();
+        let insert = || {
+            let input = Arc::new(EmptyExec::new(provider.schema()));
+            provider.insert_into(&state, input, InsertOp::Append)
+        };
+        insert().await.unwrap();
+
+        catalog.drop_table(&ident).await.unwrap();
+        create("b").await.unwrap();
+        let error = insert().await.unwrap_err().to_string();
+        assert!(error.contains("repeat the statement"), "{}", error);
     }
 }

@@ -80,7 +80,7 @@ const LOST_IN_MEMORY_CHUNKS_CLEANUP_RETRY_DELAY: Duration = Duration::from_secs(
 const IN_MEMORY_CHUNK_STATES_INTERVAL: Duration = Duration::from_secs(60);
 
 // Spreads the workers' lookups on the main node instead of keeping them aligned from boot.
-fn jittered(interval: Duration) -> Duration {
+pub fn jittered(interval: Duration) -> Duration {
     interval.mul_f64(rand::thread_rng().gen_range(0.8..1.2))
 }
 
