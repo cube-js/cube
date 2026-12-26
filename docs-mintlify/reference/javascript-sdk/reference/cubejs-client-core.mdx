@@ -47,8 +47,8 @@ Options of [`cube`](#cube).
 | `headers` | `Record<string, string>` | Headers to add to every request, such as a tenant ID your [`check_auth`][ref-check-auth] reads. |
 | `credentials` | `'omit' \| 'same-origin' \| 'include'` | Passed to `fetch()` as is. Use `include` to send cookies to an API on another origin. |
 | `method` | `'GET' \| 'POST'` | HTTP method of every request to the REST (JSON) API. Requests to the SQL API always use `POST`. Leave it unset: requests use `GET`, and switch to `POST` when the URL with the query would be 2,000 characters or longer. |
-| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
-| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled. No timeout by default. It has no effect while a `signal` is set, either in these options or on the request. To use both, pass `AbortSignal.any([signal, AbortSignal.timeout(ms)])` as the `signal` of each request, created for that request: the timeout starts counting when you create it. |
+| `signal` | `AbortSignal` | Cancels the requests of this instance when aborted, including later ones, except those with a `signal` of their own. To cancel one request, use the `signal` in [`LoadMethodOptions`](#loadmethodoptions). |
+| `fetchTimeout` | `number` | Time in milliseconds after which a request is cancelled, including its retries and the wait for a slow query. No timeout by default. It has no effect while a `signal` is set, and it breaks a [`subscribe`](#subscribe) over HTTP: see [Limitations](#limitations). |
 | `networkErrorRetries` | `number` | How many times a request that fails with [`network Error`](#requesterror) is retried before the client gives up. `0` by default. |
 | `pollInterval` | `number` | Seconds between polls when you [`subscribe`](#subscribe) over HTTP, and between retries. `5` by default. |
 | `castNumerics` | `boolean` | Default for the `castNumerics` option of [`load`](#load) and [`subscribe`](#subscribe). `false` by default. |
@@ -62,7 +62,8 @@ The client that [`cube`](#cube) returns.
 Each method that takes `options`, except [`cubeSqlStream`](#cubesqlstream), also
 takes a callback after it: `(error, result) => void`. With a callback, the method
 returns an object with an `unsubscribe()` method instead of a promise.
-[`subscribe`](#subscribe) works this way only.
+[`subscribe`](#subscribe) works this way only. With [`cubeSql`](#cubesql), use the
+promise: the callback misses some errors (see [Limitations](#limitations)).
 
 ### `load`
 
@@ -120,6 +121,9 @@ const subscription = cubeApi.subscribe(
 // Stop receiving updates
 await subscription.unsubscribe()
 ```
+
+Over HTTP, `callback` can run once more after you unsubscribe (see
+[Limitations](#limitations)).
 
 ### `meta`
 
@@ -194,10 +198,9 @@ which has no effect here, and these:
 | `params` | `{ name, value, type }[]` | Values of the `:name` parameters in the query, such as `[{ name: 'status', value: 'shipped', type: 'string' }]`. `type` is `number`, `string`, `time`, `boolean` or `expr`. See [`/v1/cubesql`][ref-cubesql-endpoint] for how Cube binds each type. |
 | `timeout` | `number` | Time in milliseconds after which the request is cancelled. `fetchTimeout` of [`CubeApiOptions`](#cubeapioptions) by default. It has no effect while a `signal` is set, either in `CubeApiOptions` or on the request. |
 
-When the query fails, the promise rejects with an error that carries the SQL
-API's message. When
-the client can't read the response, for example because the result is too large,
-the promise rejects with a [`RequestError`](#requesterror).
+When the query fails, the promise rejects with a plain `Error` that carries the SQL
+API's message. When the request itself fails, for example because the result is too
+large to read, the promise rejects with a [`RequestError`](#requesterror).
 
 ### `cubeSqlStream`
 
@@ -209,12 +212,18 @@ Runs a query like [`cubeSql`](#cubesql), and yields the result in chunks as it
 arrives. Use it to show the first rows of a large result before the rest arrive.
 
 ```javascript
-for await (const chunk of cubeApi.cubeSqlStream(
-  'SELECT status, MEASURE(count) AS orders FROM orders GROUP BY 1'
-)) {
-  if (chunk.type === 'data') {
-    console.log(chunk.data) // [['completed', '4'], ['shipped', '2'], ...]
+try {
+  for await (const chunk of cubeApi.cubeSqlStream(
+    'SELECT status, MEASURE(count) AS orders FROM orders GROUP BY 1'
+  )) {
+    if (chunk.type === 'data') {
+      console.log(chunk.data) // [['completed', '4'], ['shipped', '2'], ...]
+    } else if (chunk.type === 'error') {
+      throw new Error(chunk.error)
+    }
   }
+} catch (error) {
+  console.error(error.message)
 }
 ```
 
@@ -222,11 +231,20 @@ The first chunk is `{ type: 'schema', schema }`, with the same metadata as a
 `cubeSql` result. Each next chunk is `{ type: 'data', data }`, where `data` is an
 array of rows. When Cube can't run the query, you get `{ type: 'error', error }`.
 
-`cubeSqlStream` needs a transport with `requestStream`, such as the default HTTP
-transport: with `WebSocketTransport`, it throws an error. It also throws when
-Cube responds with an HTTP error, such as `HTTP 403: Forbidden`, and when you
-abort its `signal`, so wrap the loop in `try`. It takes no callback, and it
-ignores `baseRequestId`, `mutexObj`, `mutexKey` and `progressCallback`.
+Wrap the loop in `try`, because `cubeSqlStream` throws an error when:
+
+- Cube responds with an HTTP error. The `message` starts with the status, such as
+  `HTTP 403`.
+- `timeout` or `fetchTimeout` runs out. Either one covers the whole stream, so it
+  can end a stream that is still sending rows. The `message` is `aborted`.
+- You abort its `signal`, or an `AbortSignal.timeout()` in it runs out. After an
+  `abort()` without a reason, the `message` is `aborted`. To detect a timeout set in
+  the `signal`, [check the signal](#requesterror) instead of the message.
+- The connection is lost.
+- The transport has no `requestStream`, such as `WebSocketTransport`.
+
+It takes no callback, and it ignores `baseRequestId`, `mutexObj`, `mutexKey` and
+`progressCallback`.
 
 ### `cubeSqlParams`
 
@@ -256,7 +274,7 @@ Options of a single request, passed as the `options` argument of most
 | --- | --- | --- |
 | `castNumerics` | `boolean` | Convert values of members of the `number` type in the result of [`load`](#load) and [`subscribe`](#subscribe) from strings to JavaScript numbers. Numbers outside [`Number.MAX_SAFE_INTEGER`][link-mdn-max-safe-integer] and `Number.MIN_SAFE_INTEGER` lose precision, so the values come as strings by default. |
 | `cache` | [`CacheMode`](#cachemode) | How Cube uses its cache for this query. Applies to [`load`](#load), [`cubeSql`](#cubesql) and [`cubeSqlStream`](#cubesqlstream). [`subscribe`](#subscribe) ignores it. |
-| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message is `network Error` or starts with `Failed to read the response`. With a `signal`, the request has no `fetchTimeout`. |
+| `signal` | `AbortSignal` | Cancels the request when aborted. The promise then rejects with a [`RequestError`](#requesterror) whose message is `aborted`. Call `abort()` without a reason: with one, the message can differ (see [Limitations](#limitations)). To stop a subscription, call its [`unsubscribe()`](#subscribe) instead. With a `signal`, the request has no `fetchTimeout`. |
 | `progressCallback` | `(progress: ProgressResult) => void` | Called with a [`ProgressResult`](#progressresult) each time Cube reports that the query is still running. Use it to show progress on a slow query. |
 | `mutexObj`, `mutexKey` | `object`, `string` | Keep only the latest of several requests. When requests share a `mutexObj` and a `mutexKey`, every one but the last resolves with `null`. Use it when, for example, a chart reloads on every filter change. `mutexKey` is `default` by default. |
 | `baseRequestId` | `string` | Prefix of the [request ID][ref-request-id] that Cube logs: Cube gets `<baseRequestId>-span-1`, then `-span-2` for each retry or poll. Use a random, unique value. A random UUID by default. |
@@ -442,9 +460,10 @@ series from [`seriesNames`](#seriesnames). Without them, the query filters each
 
 The query has the dimensions and measures listed in the measure's
 [`drill_members`][ref-drill-members], and filters for the measure, the original
-query's filters and the clicked values. It keeps the original query's segments. A clicked time value becomes
-the `dateRange` of its time dimension, such as February for a `month`, cut to
-fit the date range of the original query's first time dimension. Without a drill query, the query is `null` when the measure has no
+query's filters and the clicked values. It keeps the original query's segments. A
+clicked time value becomes the `dateRange` of its time dimension, such as February
+for a `month`, cut to fit the date range of the original query's first time
+dimension. Without a drill query, the query is `null` when the measure has no
 drill members.
 
 ```javascript
@@ -619,21 +638,6 @@ pre-aggregations it uses.
 The error a request rejects with when Cube returns an error. `message` is the
 error from Cube, `status` the HTTP status, and `response` the response body.
 
-A request can also fail before Cube responds. It then rejects with a
-`RequestError` whose `status` is `undefined`, and whose `message` is `aborted`
-if you aborted it [without a reason](#loadmethodoptions), or `network Error`
-otherwise.
-
-When Cube responds with status `200` but the client can't read the whole
-response, `status` is `200` and `message` starts with one of these:
-
-| `message` | What happened |
-| --- | --- |
-| `The response is empty or too large to read` | The response is empty, or the result is larger than the browser or Node.js can hold in a string, about 512 MB in Chrome and Node.js. If the result is large, limit the number of rows or select fewer columns. To read the whole result of a SQL API query, use [`cubeSqlStream`](#cubesqlstream). |
-| `Failed to read the response` | The connection was lost while the response was loading. `networkErrorRetries` doesn't apply here, so send the request again. |
-| `timeout` | The request ran past `fetchTimeout`, the `timeout` of [`cubeSql`](#cubesql), or an `AbortSignal.timeout()` in its `signal`. |
-| `aborted` | You aborted the request without a reason. |
-
 ```javascript
 import { RequestError } from '@cubejs-client/core'
 
@@ -646,6 +650,39 @@ try {
   }
 }
 ```
+
+When the client gets no response, `status` is `undefined`. When Cube responds with
+status `200` but the client can't read the response, `status` is `200`. In both
+cases, `message` starts with one of these. After a timeout, or an `abort()` with a
+reason, you can get the message of another row: see [Limitations](#limitations).
+
+| `message` | What happened |
+| --- | --- |
+| `network Error` | The client couldn't connect to Cube, lost the connection before Cube responded, or the browser blocked the response because of CORS. Set `networkErrorRetries` in [`CubeApiOptions`](#cubeapioptions) to retry when the connection is unreliable. |
+| `Failed to read the response` | The connection was lost while the response was loading. `networkErrorRetries` doesn't apply here, so send the request again. |
+| `The response is empty or too large to read` | The response is empty, or the result is larger than the browser or Node.js can hold in a string, about 512 MB in Chrome and Node.js. If the result is large, limit the number of rows or select fewer columns. To read the whole result of a SQL API query, use [`cubeSqlStream`](#cubesqlstream). |
+| `timeout` | The request ran past `fetchTimeout`, the `timeout` of [`cubeSql`](#cubesql), or an `AbortSignal.timeout()` in its `signal`. |
+| `aborted` | You aborted the request. |
+
+To detect a timeout in any browser, set it in a `signal`, and check the `reason` of
+the signal instead of the message:
+
+```javascript
+const signal = AbortSignal.timeout(30000)
+
+try {
+  await cubeApi.load({ measures: ['orders.count'] }, { signal })
+} catch (error) {
+  if (signal.reason?.name === 'TimeoutError') {
+    // The request timed out
+  } else {
+    throw error
+  }
+}
+```
+
+The messages that come with status `200` require `@cubejs-client/core` v1.8.48 or
+later.
 
 ## `ProgressResult`
 
@@ -679,8 +716,9 @@ column has that name, and so does `granularity.name` in
 - `locale`, such as `en-US` or `de-DE`. The runtime's locale by default.
 - `emptyPlaceholder`, returned for `null` and `undefined`. `∅` by default.
 
-The precision of a named format, such as `currency_2`, is the maximum number of
-decimal places: trailing zeros are dropped.
+The precision of a named format is the maximum number of decimal places, such as 2
+for `currency_2`. For `abbr`, it's the number of significant digits: `abbr_2`
+formats `12345.678` as `12k`. Trailing zeros are dropped.
 
 ```javascript
 formatValue(1234.5, { type: 'number', format: 'currency', currency: 'EUR', locale: 'de-DE' })
@@ -704,9 +742,10 @@ number, such as `$,.2~f`, or the [d3-time-format][link-d3-time-format]
 specifier of a time, such as `%Y %b` for a `month` granularity. It's `null` for
 strings, booleans and links.
 
-`formatFunc` has no `emptyPlaceholder`. It formats `null` as `0` for a number,
-such as `$0` for a currency, and as `'null'` for a string, so check for `null`
-yourself.
+`formatFunc` has no `emptyPlaceholder`, so check for `null` yourself. It formats
+`null` as `0` for a number, such as `$0` for a currency, and as `'null'` for a
+string. For a time, it formats `null` as a date around January 1, 1970, such as
+`1970 Jan`.
 
 ```javascript
 const { formatString, formatFunc } = getFormat(
@@ -741,9 +780,16 @@ import { isQueryPresent, areQueriesEqual, defaultOrder, defaultHeuristics, moveP
 | `isQueryPresent(query)` | Returns `true` when a query, or each query of an array, has at least one measure, dimension or time dimension. Use it to skip loading an empty query. |
 | `areQueriesEqual(query1, query2)` | Returns `true` when two queries are equal, including the order of the members in `order`. Use it to skip reloading a query that didn't change. |
 | `defaultOrder(query)` | Returns the [default order][ref-default-order] of a query as an `order` object, such as `{ 'orders.count': 'desc' }`. |
-| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. For example, when you add the first measure, it replaces the time dimensions with the first time dimension of the measure's cube and sets `chartType` to `line`. That time dimension keeps the granularity and date range of the query's first time dimension; with no granularity there, it uses `sessionGranularity` (`day` by default). When that cube has no time dimension, it removes the time dimensions and sets `chartType` to `number`. |
+| `defaultHeuristics({ query, chartType }, oldQuery, { meta, sessionGranularity })` | Returns the `query`, `chartType`, `pivotConfig` and `sessionGranularity` a query editor switches to after a change, and `shouldApplyHeuristicOrder`, which says whether to reset the order with `defaultOrder`. |
 | `movePivotItem(pivotConfig, sourceIndex, destinationIndex, sourceAxis, destinationAxis)` | Returns a `pivotConfig` with a member moved within or between the `x` and `y` axes. Use it for drag and drop in a pivot editor. |
 | `GRANULARITIES` | The time dimension granularities, each with a `name` and a `title`, for a granularity picker. The first one has no `name` and stands for no grouping. |
+
+For example, when you add the first measure, `defaultHeuristics` replaces the time
+dimensions with the first time dimension of the measure's cube and sets `chartType`
+to `line`. That time dimension keeps the granularity and date range of the query's
+first time dimension. With no granularity there, it uses `sessionGranularity`,
+`day` by default. When the cube has no time dimension, `defaultHeuristics` removes
+the time dimensions and sets `chartType` to `number`.
 
 ## Custom transports
 
@@ -766,6 +812,9 @@ With a `transport`, `cube` ignores `apiUrl`, `headers`, `credentials`, `method`,
 `fetchTimeout` and `signal`: they configure the default transport. The client
 sets the token on the transport before each request, when the token is a
 function. With a string token, pass it to the transport as `authorization`.
+
+`WebSocketTransport` doesn't run SQL API queries or take a `signal` (see
+[Limitations](#limitations)).
 
 To extend the default transport, import `HttpTransport`. Its constructor takes
 `apiUrl`, `authorization`, `headers`, `credentials`, `method`, `fetchTimeout` and
@@ -798,13 +847,46 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 
 ## Limitations
 
-- A request that gets an HTTP 502 response is retried every `pollInterval`
-  seconds without end, whatever `networkErrorRetries` is. To stop it, pass a
-  `signal` and abort it.
-- When `fetchTimeout`, the `timeout` of [`cubeSql`](#cubesql), or an
-  `AbortSignal.timeout()` in a `signal` cancels a request before the response
-  starts, the message is `network Error`, so you can't tell a timeout from a
-  network error.
+- A request that gets an HTTP 502 response is retried every `pollInterval` seconds
+  until Cube responds with another status, whatever `networkErrorRetries` is. To
+  stop it, set a `fetchTimeout`, or pass a `signal` and abort it.
+- A `signal`, in [`CubeApiOptions`](#cubeapioptions) or on the request, turns off
+  `fetchTimeout` and the `timeout` of [`cubeSql`](#cubesql). To use both, pass
+  `AbortSignal.any([signal, AbortSignal.timeout(ms)])` as the `signal` of each
+  request. Create it for that request, because the timeout starts counting then.
+- The `message` of a [`RequestError`](#requesterror) doesn't always tell you that a
+  request timed out, or that you aborted it with a reason. It depends on the
+  browser, and on whether the response has started to load:
+
+  | | Chrome and Node.js | Firefox | Safari |
+  | --- | --- | --- | --- |
+  | Timeout before the response | `network Error` | `network Error` | `timeout` |
+  | Timeout while the response loads | `timeout` | `aborted` | `aborted` |
+  | `abort()` with a reason before the response | `network Error` | `network Error` | `aborted` |
+  | `abort()` with a reason while the response loads | `Failed to read the response` | `aborted` | `aborted` |
+
+  Between retries or polls, it's `network Error` in every browser.
+
+  To detect a timeout, [check the signal](#requesterror) instead of the message.
+- When a timeout or an `abort()` with a reason gives `network Error`,
+  `networkErrorRetries` applies to it, but the retries fail without reaching Cube.
+  They only delay the error by `pollInterval` seconds each.
+- Over HTTP, [`subscribe`](#subscribe) has one timeout for all its polls. Once
+  `fetchTimeout` or an `AbortSignal.timeout()` in its `signal` runs out, every later
+  poll fails with `network Error`. Subscribe with a client that has no `fetchTimeout`,
+  and don't pass a timeout in the `signal`.
+- Over HTTP, aborting the `signal` of a [`subscribe`](#subscribe) call doesn't stop
+  it: `callback` gets an error on every poll. Call `unsubscribe()` instead.
+- Over HTTP, `callback` can run once more after you call `unsubscribe()`, with the
+  result of the request in progress or of the next poll. Set a flag when you
+  unsubscribe, and ignore later calls.
+- With a callback, [`cubeSql`](#cubesql) doesn't pass it the errors of the SQL API,
+  such as an unknown column. They become unhandled promise rejections, which stop a
+  Node.js process by default. Use the promise instead.
+- With [`WebSocketTransport`][ref-ws-transport], [`cubeSql`](#cubesql),
+  [`cubeSqlParams`](#cubesqlparams) and any request with a `signal` fail with status
+  `400`, and [`cubeSqlStream`](#cubesqlstream) throws an error. Use a second client
+  with the default transport for them.
 - With `method: 'POST'`, [`meta`](#meta) fails with a 404 error, because Cube
   serves the data model only to `GET` requests.
 - The TypeScript type of a `data` chunk of [`cubeSqlStream`](#cubesqlstream)
@@ -812,15 +894,18 @@ A query in the [query format][ref-query-format] of the REST (JSON) API, such as
 - The TypeScript type of [`sql`](#sql) declares one `SqlQuery`, while a data
   blending or a compare date range query resolves with an array of them. Cast
   the result.
-- With `castNumerics`, a [`load`](#load) or [`subscribe`](#subscribe) with a
-  `compact` or `columnar` `responseFormat` throws
-  `result.data.map is not a function`. Use the default `responseFormat` with
-  `castNumerics`.
+- With `castNumerics` and a `compact` or `columnar` `responseFormat`,
+  [`load`](#load) rejects with `result.data.map is not a function`.
+  [`subscribe`](#subscribe) never calls `callback`, and the error becomes an
+  unhandled promise rejection. Use the default `responseFormat` with `castNumerics`.
+- In Node.js, the `timeout` or `fetchTimeout` of a
+  [`cubeSqlStream`](#cubesqlstream) keeps the process running until the time runs
+  out, even when the stream ended earlier. In a script, pass
+  `signal: AbortSignal.timeout(ms)` instead.
 - With a token function, [`cubeSqlStream`](#cubesqlstream) doesn't call it, and
   sends the token of the last other request, or none. A stream sent first, or
-  after that token expired, throws `HTTP 403: Forbidden`. Make another request,
+  after that token expired, throws an `HTTP 403` error. Make another request,
   such as [`meta`](#meta), right before each stream.
-
 
 [link-mdn-max-safe-integer]: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Number/MAX_SAFE_INTEGER
 [link-tzdb]: https://en.wikipedia.org/wiki/Tz_database
