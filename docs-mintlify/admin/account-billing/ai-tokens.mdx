@@ -45,19 +45,26 @@ model still do, such as voice input transcription (see
 2. **The AI token balance**, prepaid tokens that admins [buy](#buy-ai-tokens).
 
 When both run out, AI requests of seat users fail with [Token limit
-exceeded](#token-limit-exceeded) until an admin buys more tokens.
-
-External users of your [embedded analytics][ref-embedding], the ones signed
-embedding or the Chat API identifies by `externalId`, aren't seats, so they have
-no allowance. Their AI usage is paid from the AI token balance. When it runs
-out, their usage is billed on your next invoice instead of being blocked, so
-that your embedded analytics keeps working. To cap it, set an [AI token spend
-budget](#cap-ai-spend). Users your app embeds as Cube users, with `internalId`
-or private embedding, are seats like any other user.
+exceeded](#token-limit-exceeded) until an admin buys more tokens or the
+allowance resets.
 
 **Contract customers** pay from the AI token allowance in their order form (see
 [Enterprise subscriptions][ref-enterprise-subscriptions]) and from [token
 packages](#token-packages).
+
+**External users** of your [embedded analytics][ref-embedding], the ones signed
+embedding or the Chat API identifies by `externalId`, aren't seats, so they have
+no seat allowance. On both payment plans, their AI usage continues after the AI
+tokens run out, so that your embedded analytics keeps working:
+
+- On the on-demand payment plan, it's paid from the AI token balance, then
+  billed on your next invoice.
+- On a contract, ask your account team how usage beyond your AI tokens is
+  billed.
+
+To cap external users' AI usage, set an [AI token budget](#cap-ai-spend) for each
+of them, for the whole account, or both. Users your app embeds as Cube users, with
+`internalId` or private embedding, are seats like any other user.
 
 **On the Free plan,** the account gets a monthly AI token allowance shared by
 all its users. It resets on the first day of each month.
@@ -115,26 +122,48 @@ invoice][ref-billing-invoices] to resume them.
 
 ## Cap AI spend {#cap-ai-spend}
 
+<Note>
+
+Available on [Starter and above plans](https://cube.dev/pricing).
+
+</Note>
+
 AI token budgets under **Credits and limits** stop AI usage once spend reaches
-an amount you set, even when tokens are still available. On the on-demand
-payment plan, they count AI usage paid from the AI token balance or billed on an
-invoice, not usage your seats' allowance covers. On a contract, they count AI usage paid from the AI
-token allowance in your order form and from token packages. Only admins can set
-them.
+an amount you set, even when tokens are still available. Only admins can set
+them. What they count depends on your payment plan:
+
+- On the on-demand payment plan, AI usage paid from the AI token balance or
+  billed on an invoice, not usage your seats' allowance covers.
+- On a contract, AI usage paid from the AI token allowance in your order form and
+  from token packages, and external users' usage after those run out.
+
+Cube checks the budgets before each AI request, and requests that are already
+running finish. So spend can end above the amount, by the cost of those requests.
+
+{/* TODO: video — capping AI spend for the account, per user and per embedded user (GTM-433) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/32965615-7a00-4168-aad5-be94db7c7ee2/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/dccf51d6-8f97-492a-8e80-606fed7e131d/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget and the Per-user AI token budget, each with its Edit button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5864ef61-473e-4770-9519-598dfdcf2cb2/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget and the AI token budget per embedded user, each with its Edit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c3a59109-d074-4b92-bd5f-7f381465f5c8/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget and the AI token budget per embedded user, each with its Edit button" />
 </Frame>
 
 - **AI token spend budget** caps the whole account, external users included.
   When spend reaches it, AI usage pauses for everyone until the next day or
-  month.
-- **Per-user AI token budget** caps each user separately. A user who reaches it
-  is paused until the next day or month, and nobody else is affected. It
-  applies to seats only, not to external users.
+  month, even for users who have allowance left or are within their own budget.
+- **Per-user AI token budget** caps each seat user separately, including users
+  your app embeds with `internalId` or private embedding. A user who reaches it
+  is paused until the next day or month, and nobody else is affected.
+- **AI token budget per embedded user** caps each external user separately, so
+  that one user of your [embedded analytics][ref-embedding] can't use up the
+  account's budget for everyone else. A user who reaches it is paused until the
+  next day or month. This budget appears only on accounts with embedding, which
+  is available on [Premium and above plans](https://cube.dev/pricing).
 
-To set either one, click **Edit**, turn on **Enable budget**, enter the
+Each budget for users is one amount that applies separately to every user it
+covers, across all their sessions. You can't set a different amount for one user.
+Days and calendar months start at midnight UTC.
+
+To set a budget, click **Edit** next to it, turn on its switch, enter the
 **Amount** in whole US dollars, choose **Per day** or **Per month**, and click
 **Save**.
 
@@ -202,19 +231,28 @@ admin. When the account runs out of AI tokens, admins also get a notification
 in their [inbox][ref-inbox].
 
 On the on-demand payment plan, an admin [buys AI tokens](#buy-ai-tokens) to fix
-it. To keep it from happening again, turn on [automatic top-up](#automatic-top-up) with an amount
-that covers more than an hour of AI usage. Contract customers
-contact their account team. On the Free plan, AI features work again when the
-allowance resets on the first day of the month, or right away after you
-[upgrade to a paid plan][ref-billing-upgrade].
+it right away. Otherwise, AI features work again when each user's allowance
+resets on the first day of the month. To keep it from happening again, turn on
+[automatic top-up](#automatic-top-up) with an amount that covers more than an
+hour of AI usage. Contract customers contact their account team. On the Free
+plan, AI features work again when the allowance resets on the first day of the
+month, or right away after you [upgrade to a paid plan][ref-billing-upgrade].
 
 ### AI usage is paused by a budget
 
-When an [AI token budget](#cap-ai-spend) is reached, AI features say that AI
-usage is paused until the budget resets: for everyone, when it's the AI token
-spend budget, or only for you, when it's the per-user AI token budget. To resume
-sooner, an admin raises the budget or turns it off under **Credits and
-limits**.
+When an [AI token budget](#cap-ai-spend) is reached, AI usage is paused until the
+budget resets. The message in the chat tells you which budget it is:
+
+- **AI token budget reached:** the AI token spend budget. AI usage is paused for
+  everyone.
+- **Daily AI budget reached** or **Monthly AI budget reached:** the user's own
+  budget, which is the AI token budget per embedded user for external users and
+  the per-user AI token budget for everyone else. AI usage is paused only for
+  the user who sees the message.
+
+To resume sooner, an admin raises the budget or turns it off under **Credits and
+limits**. The message doesn't tell external users how to get more, so they may
+contact you.
 
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens

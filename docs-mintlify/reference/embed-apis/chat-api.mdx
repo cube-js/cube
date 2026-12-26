@@ -460,9 +460,20 @@ The `__aborted__`, `__suspended__` and `__interrupted__` frames also carry an
 [Continue after an interrupted turn](#continue-after-an-interrupted-turn)
 describe.
 
-Other errors arrive as an HTTP status before the stream starts, for example
-`429` when the account has reached its AI usage limit. On `503`, the server is
-shutting down: retry after the number of seconds in the `Retry-After` header.
+Other errors arrive as an HTTP status before the stream starts. On `503`, the
+server is shutting down: retry after the number of seconds in the `Retry-After`
+header. On `429`, AI usage is paused for the user. Until it resumes, every
+request to this endpoint fails, even one that only gets a thread's messages. The
+`error` string in the response body starts with the reason:
+
+- `AI token spend budget reached`: the account has reached its [AI token spend
+  budget][ref-ai-token-budgets].
+- `Per-user daily AI token budget reached` or
+  `Per-user monthly AI token budget reached`: the user has reached their own
+  budget. For a user with an `externalId`, that's the **AI token budget per
+  embedded user**.
+- `Token limit exceeded`: the [AI tokens][ref-ai-tokens-overview] have run out.
+  This stops users with an `internalId`, not users with an `externalId`.
 
 ## Get the final answer
 
@@ -1085,6 +1096,8 @@ message, a `__state__` frame and the `__usage__` frame can follow it. Look for
   [tenant claim](#cube-token-authentication) names the embed tenant. To raise
   the limit, contact the [Cube support team](/admin/account-billing/support).
 
+[ref-ai-token-budgets]: /admin/account-billing/ai-tokens#cap-ai-spend
+[ref-ai-tokens-overview]: /admin/account-billing/ai-tokens#overview
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-api-keys-endpoint-scope]: /admin/account-billing/api-keys#endpoint-scope
 [ref-jwt-auth]: /embedding/authentication/jwt
