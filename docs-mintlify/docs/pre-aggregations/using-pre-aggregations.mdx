@@ -56,8 +56,9 @@ A query whose matching pre-aggregation isn't built yet fails on an API instance
 with [`No pre-aggregation partitions were built yet`][ref-no-partitions-built]
 until the [refresh worker][ref-refreshing] builds it. An instance that builds
 pre-aggregations builds a missing one while it answers the query. Such an
-instance is a refresh worker that also serves queries, an instance in
-development mode, or an API instance with
+instance is a refresh worker that also serves queries, the instance of a
+[Single-instance deployment](/admin/deployment/deployment-types#shared)
+in Cube, an instance in development mode, or an API instance with
 [`CUBEJS_PRE_AGGREGATIONS_BUILDER`](/reference/configuration/environment-variables#cubejs_pre_aggregations_builder)
 set to `true`.
 
@@ -361,7 +362,7 @@ mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode) for
 the whole data source.
 
 With `read_only: true`, only Athena, BigQuery and ClickHouse still use an
-export bucket. On ClickHouse, it doesn't work for a [read-only
+export bucket. On ClickHouse, an export bucket doesn't work for a [read-only
 user](/admin/connect-to-data/data-sources/clickhouse#read-only-users). Other data
 sources ignore the bucket, and the data passes through Cube, so leave
 `read_only` off where the build needs no temporary table.
