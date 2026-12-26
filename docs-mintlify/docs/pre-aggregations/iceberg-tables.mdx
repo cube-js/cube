@@ -214,6 +214,7 @@ removed the file, and `0` if it only listed the file again.
 
 In `$partitions`, the `data` column has the range of values of each column, except nested
 columns and columns that the table is partitioned by without a function such as `month`.
+For example, `data['amount']['max']` is the highest `amount` of the partition.
 
 `record_count` and the ranges don't take delete files into account. The ranges come from
 the statistics of the data files. They can be wider than the actual values, because some
@@ -223,7 +224,9 @@ statistics.
 
 The `partition` column has the values that the table is partitioned by. For a function,
 that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
-`672` is January 2026. A table without partitions doesn't have this column.
+`672` is January 2026. Read one value by its name in brackets, as in
+`WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
+A table without partitions doesn't have this column.
 
 To find partitions with many small files, which make queries slower, compare the number of
 files with their average size:

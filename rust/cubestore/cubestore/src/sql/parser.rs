@@ -542,6 +542,7 @@ impl<'a> CubeStoreParser<'a> {
         let statement = self.parse_any_statement()?;
         // Text after a statement is skipped, but not a version that a reader could count on.
         let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
+        self.parser.parse_keyword(Keyword::FOR);
         self.parser.parse_one_of_keywords(&version);
         if self.parser.parse_keywords(&[Keyword::AS, Keyword::OF]) {
             return Err(ParserError::ParserError(
@@ -1685,6 +1686,11 @@ mod tests {
             "CREATE TABLE a.b.d AS SELECT * FROM a.b.c x VERSION AS OF 5",
             "EXPLAIN SELECT * FROM a.b.c x SYSTEM_TIME AS OF now()",
             "SELECT * FROM a.b.c FOR",
+            "DROP TABLE a.b.c FOR VERSION AS OF 5",
+            "DROP TABLE a.b.c VERSION AS OF 5",
+            "DROP TABLE a.b.c FOR TIMESTAMP AS OF now()",
+            "DROP TABLE a.b FOR VERSION AS OF 5",
+            "DROP TABLE a.b FOR TIMESTAMP AS OF now()",
         ] {
             assert!(parse(sql).is_err(), "{}", sql);
         }
