@@ -220,8 +220,8 @@ cube embed disable-dashboard PUBLIC_ID
 
 ### `embed tenant delete`
 
-Delete an embed tenant. Needs the Admin role. Stop generating sessions for
-the customer first (see [Delete an embed tenant when a customer
+Delete an embed tenant. Needs the Admin role. First stop every call that would
+create the tenant again (see [Delete an embed tenant when a customer
 leaves](/embedding/iframe/embed-tenants#delete-an-embed-tenant)). The name must
 match exactly, in lowercase. Deleting a name that has no tenant also succeeds,
 so check the name first. [List embed

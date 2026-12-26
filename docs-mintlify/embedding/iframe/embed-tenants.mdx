@@ -173,9 +173,10 @@ Delete a user who should no longer have access: click **Delete user** on their
 page, click **Delete** in their row on the list, or select several users and
 click **Delete**. Deleting a user removes their group memberships, user attribute
 values and access to items shared with them, and can't be undone. Their
-workbooks and dashboards stay in the tenant. If your backend generates another
-session for them, Cube creates them as a new user, without access to their old
-content.
+workbooks and dashboards stay in the tenant. If your backend or a script then
+generates a session for them, calls the Chat API as them, provisions them or
+adds their external ID to a tenant group, Cube creates them as a new user,
+without access to their old content.
 
 To add users before their first session, such as to put them in tenant groups,
 use [Provision an embed user][ref-api-provision-user] or [Provision embed users
