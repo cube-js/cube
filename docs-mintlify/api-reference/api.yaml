@@ -1570,8 +1570,9 @@ paths:
 
           - `413` `body_too_large`: over 64 KB.
 
-          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (past 50 runs in 24
-          hours), with `Retry-After`.
+          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (the automation has
+          had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower), with
+          `Retry-After`.
 
           - `503` `start_failed`: the run could not start; retry later.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret:

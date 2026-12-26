@@ -254,9 +254,8 @@ Administrators change your account's limits with the
 Automations that run without AI have no AI usage, change request or merge
 conflict settings.
 
-Scheduled and manual automations don't show **Runs per day**. They stop fixing
-merge conflicts after 50 runs of any kind in 24 hours. To lower that number,
-set `limits.maxRunsPerDay` with
+Scheduled and manual automations stop fixing merge conflicts after 50 runs of
+any kind in 24 hours. To lower that number, set `limits.maxRunsPerDay` with
 [Update an automation](/api-reference/automations/update-an-automation) and
 [send the automation's other limits along](/docs/explore-analyze/automations/review-changes#limit-how-many-requests-an-automation-opens).
 

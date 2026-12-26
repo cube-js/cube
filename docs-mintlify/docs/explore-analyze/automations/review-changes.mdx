@@ -152,7 +152,8 @@ automation's **Runs**, it starts with **Fix the merge conflicts with** and
 the deploy branch's name, in place of the automation's instructions.
 
 The run keeps both sides' changes where it can. Otherwise, it keeps the side
-that it can tell should win, and drops the other side's change.
+that it can tell should win, and drops the other side's change. When it can't
+tell, it [leaves the conflicts to you](#when-conflicts-are-left-to-you).
 
 To check how a run resolved the conflicts, open **Files changed** and pick
 the merge under **Show changes from** › **Commits**. The merge is a commit
