@@ -101,10 +101,15 @@ reading, changing or deleting one of its groups or their members.
 
 ## Delete an embed tenant when a customer leaves {#delete-an-embed-tenant}
 
-Before you delete a customer's embed tenant, stop your backend from generating
-sessions for them, and your scripts from provisioning their users or creating
-their groups. Otherwise Cube creates a new, empty embed tenant with the same
-name. A request from one of their embeds that is still open does this too.
+Before you delete a customer's embed tenant, stop these calls. After you delete
+the tenant, each of them creates a new, empty one with the same name:
+
+- Your backend generating sessions for them.
+- Your backend calling the Chat API with a [Cube token][ref-chat-api-cube-token]
+  whose `tenantId` or `tenant_id` claim names their tenant.
+- Your scripts provisioning their users or creating their groups.
+
+A request from one of their embeds that is still open does this too.
 
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
@@ -371,6 +376,7 @@ shows the same download controls only if its URL passes that parameter too (see
 [ref-localization]: /embedding/iframe/localization
 [ref-ai-settings]: /embedding/iframe/feature-visibility#ai
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-api-keys]: /admin/account-billing/api-keys
