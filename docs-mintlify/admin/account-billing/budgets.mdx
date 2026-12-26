@@ -41,11 +41,13 @@ Each rule notifies once per day or month. If spend passes several rules at
 once, only the highest one notifies. Reaching the target amount itself notifies
 nobody unless a rule is set to 100%.
 
-Recipients who are Cube users get the notification by email and in their
-[inbox](/docs/inbox). Each of them can turn off the email, and keep the inbox
-notification, with the **Alerts** switch under [Preferences →
-Notifications](/docs/preferences#notifications) or the unsubscribe link in the
-email. Email addresses that don't belong to a Cube user always get the email.
+Recipients who are Cube users get the notification in their
+[inbox](/docs/inbox) and by email. By default, Cube sends the email 5 minutes
+later, and skips it if the recipient has read or deleted the inbox notification
+by then. To get every notification email right away, a recipient can turn off
+[**Skip email if already read**](/docs/preferences#skip-email-if-already-read).
+An email address that doesn't belong to a Cube user always gets the email right
+away.
 
 ## List all budgets
 
@@ -126,8 +128,8 @@ Under **Send notifications to**, pick who receives the budget's notifications:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/aa97bf39-d8f0-43c8-a631-fd93137abf8f/-/format/auto/-/quality/smart/billing-budget-notifications-dark.png" alt="Manage notifications section of the Create budget dialog with the Send notifications to options and the Also send to field" />
 </Frame>
 
-If you type the email address of a user on the account, Cube adds that user
-instead, so nobody receives the same notification twice.
+If you type the email address of a user who already receives the budget's
+notifications, they still get each one only once.
 
 ## Edit or delete a budget
 
@@ -136,5 +138,21 @@ row. To remove it, click **Delete budget** and confirm. Deleting a budget can't
 be undone.
 
 {/* TODO: screenshot — Budgets tab with the Edit budget and Delete budget icons on a budget's row */}
+
+## Turn off budget emails
+
+If you're a Cube user, you can stop the emails and keep the inbox
+notifications. Turn off the **Alerts** switch under [Preferences →
+Notifications](/docs/preferences#notifications), or use the unsubscribe link in
+a budget email. Either one also stops your [monitoring
+alert](/admin/monitoring/alerts) emails.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-light.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/preferences/notifications/notifications-section-dark.png" alt="Notifications section of the Preferences page with the email switches for Alerts, Mentions in comments, Replies to comments, End of support, Report deliveries, Automations and Model syncs" />
+</Frame>
+
+To stop the emails to an address that doesn't belong to a Cube user, [edit the
+budget](#edit-or-delete-a-budget) and remove the address.
 
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend
