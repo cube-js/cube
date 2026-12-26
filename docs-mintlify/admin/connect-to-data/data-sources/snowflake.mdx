@@ -379,9 +379,9 @@ With a [storage integration][snowflake-docs-aws-integration], the role needs
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_key) | The AWS access key ID. Snowflake writes with it when no integration is set, and Cube reads the files with it | An AWS access key ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_SECRET`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_secret) | The AWS secret access key that goes with the key ID | An AWS secret access key | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`](/reference/configuration/environment-variables#cubejs_db_export_bucket_aws_region) | The AWS region of the bucket | An AWS region, such as `us-east-1` | ✅<sup>2</sup> |
-| [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the files with, encoded in Base64 | A Base64-encoded JSON key | ✅<sup>3</sup> |
-| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌<sup>5</sup> |
-| `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set | A SAS token | ✅<sup>4</sup> |
+| [`CUBEJS_DB_EXPORT_GCS_CREDENTIALS`](/reference/configuration/environment-variables#cubejs_db_export_gcs_credentials) | The Google Cloud service account key that Cube reads the files with, encoded in Base64 | A Base64-encoded JSON key | ❌ |
+| [`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_key) | The storage account access key that Cube reads the files with | An access key | ❌<sup>4</sup> |
+| `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN` | A SAS token that Snowflake writes to the container with when no integration is set | A SAS token | ✅<sup>3</sup> |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_CLIENT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_client_id) | The client ID of the Microsoft Entra app that Cube reads the files as, with Kubernetes workload identity | A client ID | ❌ |
 | [`CUBEJS_DB_EXPORT_BUCKET_AZURE_TENANT_ID`](/reference/configuration/environment-variables#cubejs_db_export_bucket_azure_tenant_id) | The Microsoft Entra tenant ID of that app | A tenant ID | ❌ |
 | `CUBEJS_DB_EXPORT_BUCKET_AZURE_FEDERATED_TOKEN_FILE` | The path to the Kubernetes service account token file for workload identity | A file path | ❌ |
@@ -392,11 +392,9 @@ Azure, set it or `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 
 <sup>2</sup> Required for S3.
 
-<sup>3</sup> Required for Google Cloud Storage.
+<sup>3</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
 
-<sup>4</sup> Required for Azure when `CUBEJS_DB_EXPORT_INTEGRATION` isn't set.
-
-<sup>5</sup> Required with `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
+<sup>4</sup> Required with `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`.
 
 #### Amazon S3
 
@@ -439,6 +437,21 @@ role on the bucket. Then set:
 CUBEJS_DB_EXPORT_BUCKET_TYPE=gcs
 CUBEJS_DB_EXPORT_BUCKET=snowflake-export-bucket
 CUBEJS_DB_EXPORT_INTEGRATION=gcs_int
+```
+
+Cube Store reads each exported file through a signed URL that Cube creates.
+Cube signs it with Google Cloud's [application default
+credentials][gcp-docs-adc], which must belong to a service account. If they have
+no private key, as on GKE or Compute Engine, the service account also needs the
+**Service Account Token Creator** role on itself. User credentials can't sign
+URLs, so the build fails with `Cannot sign data without client_email`.
+
+In Cube, [Workload Identity Federation][ref-oidc-gcp-export-bucket] provides
+these credentials, so the deployment needs no service account key.
+
+To read and sign with a service account key instead, add it:
+
+```dotenv
 CUBEJS_DB_EXPORT_GCS_CREDENTIALS=<BASE64_ENCODED_SERVICE_CREDENTIALS_JSON>
 ```
 
@@ -498,6 +511,7 @@ make the database the user's `DEFAULT_NAMESPACE`.
 | `File … provided by CUBEJS_DB_SNOWFLAKE_OAUTH_TOKEN_PATH does not exist` | The token config has no **Target env var**, a path was set by hand, or the deployment is still starting. |
 
 [azure-bs-docs-get-key]: https://learn.microsoft.com/en-us/azure/storage/common/storage-account-keys-manage#view-account-access-keys
+[gcp-docs-adc]: https://cloud.google.com/docs/authentication/application-default-credentials
 [link-snowflake-quoted-identifiers]: https://docs.snowflake.com/en/sql-reference/identifiers-syntax#double-quoted-identifiers
 [ref-caching-large-preaggs]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-caching-using-preaggs-build-strats]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
@@ -508,6 +522,7 @@ make the database the user's `DEFAULT_NAMESPACE`.
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
+[ref-oidc-gcp-export-bucket]: /admin/deployment/oidc/gcp#gcs-export-bucket
 [ref-oidc-overview]: /admin/deployment/oidc
 [ref-per-user-oauth]: /admin/connect-to-data/oauth-authentication
 [ref-preaggs-storage]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregations-storage

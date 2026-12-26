@@ -272,11 +272,15 @@ account it impersonates. To skip the service account, use
 
 ## GCS export bucket
 
-An [export bucket][ref-export-bucket] speeds up large BigQuery
-pre-aggregation builds: BigQuery unloads the data to the bucket, and Cube Store downloads it
-from there. With OIDC, BigQuery writes to the bucket as the deployment's
-service account, and Cube Store downloads from it through URLs that the
-service account signs, so neither needs a key.
+An [export bucket][ref-export-bucket] speeds up large pre-aggregation builds
+from BigQuery and Snowflake: the warehouse unloads the data to the bucket, and
+Cube Store downloads it from there. With OIDC, neither step needs a service
+account key:
+
+- **Unload.** BigQuery writes to the bucket as the deployment's service account.
+  Snowflake writes through its own [storage integration][ref-snowflake-gcs].
+- **Download.** Cube Store downloads the files through URLs that the
+  deployment's service account signs.
 
 Use service account impersonation for the export bucket: only a service
 account can sign the download URLs.
@@ -284,7 +288,9 @@ account can sign the download URLs.
 <Steps>
   <Step title="Grant the service account access to the bucket">
     Grant the deployment's service account object access on the bucket, and
-    the right to sign URLs as itself:
+    the right to sign URLs as itself. With Snowflake, the service account only
+    reads the files, so you can grant `roles/storage.objectViewer` instead of
+    `roles/storage.objectAdmin`:
 
     ```bash
     gcloud storage buckets add-iam-policy-binding gs://my-export-bucket \
@@ -304,6 +310,20 @@ account can sign the download URLs.
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
     CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
+    ```
+
+    For Snowflake, the bucket type is `gcs`, and you also set the storage
+    integration. The Snowflake connection form has no fields for the GCP
+    identity, so set the full audience from
+    [Step 1](#step-1-create-a-workload-identity-pool-and-provider) and the
+    service account's email here:
+
+    ```dotenv
+    CUBEJS_DB_EXPORT_BUCKET_TYPE=gcs
+    CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
+    CUBEJS_DB_EXPORT_INTEGRATION=gcs_int
+    GCP_POOL_AUDIENCE=//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube
+    GCP_SERVICE_ACCOUNT_EMAIL=cube-deployment@<project-id>.iam.gserviceaccount.com
     ```
   </Step>
 </Steps>
@@ -559,6 +579,7 @@ token exchange and impersonation, with the token's `sub`.
 [ref-byom]: /admin/ai/bring-your-own-model
 [ref-single-tenant]: /admin/deployment/infrastructure#dedicated-infrastructure
 [ref-bigquery]: /admin/connect-to-data/data-sources/google-bigquery
+[ref-snowflake-gcs]: /admin/connect-to-data/data-sources/snowflake#google-cloud-storage
 [ref-export-bucket]: /docs/pre-aggregations/using-pre-aggregations#export-bucket
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-bq-location]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us

@@ -1304,8 +1304,8 @@ data from a `gcs` [export bucket](#cubejs_db_export_bucket_type), with
 Snowflake, Databricks, Presto or Trino. BigQuery, whose bucket type is `gcp`,
 doesn't read it.
 
-Snowflake requires it. Without it, Databricks, Presto and Trino use Google
-Cloud's application default credentials, which must be able to sign blobs.
+Without it, Cube uses Google Cloud's application default credentials, which must
+be able to sign blobs.
 
 | Possible values                                          | Default |
 | -------------------------------------------------------- | ------- |
