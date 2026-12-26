@@ -24,11 +24,11 @@ Some queries still run on the data source:
 
 - queries served by a pre-aggregation [stored
   there](/reference/data-modeling/pre-aggregations#external);
-- queries that fall back to it from a rollup with
+- queries that fall back to the data source from a rollup with
   [`fallback_to_source_outside_build_range`](/reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range);
-- queries to a `rollup_lambda` with
-  [`union_with_source_data`](/reference/data-modeling/pre-aggregations#union_with_source_data),
-  which reads the newest rows from it.
+- queries that read the newest rows from the data source through a
+  `rollup_lambda` with
+  [`union_with_source_data`](/reference/data-modeling/pre-aggregations#union_with_source_data).
 
 If you suspend the warehouse, leave both options off and use Cube Store for
 every pre-aggregation that serves queries. A [refresh key](#refresh-strategy)
@@ -130,9 +130,10 @@ includes:
   of these cubes has a `sql` refresh key.
 - Otherwise, Cube rebuilds it whenever the refresh key of any of these cubes
   changes. A cube without a `refresh_key` uses its [default refresh
-  key][ref-cache-refresh-keys]. Cube sees it change every 10 seconds, or every 2
-  minutes on Athena, BigQuery, Databricks, Firebolt, Hive, Pinot, Presto,
-  Snowflake and Trino.
+  key][ref-cache-refresh-keys]. With that key, the refresh worker rebuilds the
+  rollup on each of its runs, every 30 seconds by default, but no more often
+  than every 2 minutes on Athena, BigQuery, Databricks, Firebolt, Hive, Pinot,
+  Presto, Snowflake and Trino.
 
 So set `refresh_key` on a rollup that includes members of other cubes. An
 `original_sql` pre-aggregation without one uses its cube's refresh key, or the
@@ -357,8 +358,9 @@ If a data source writes a temporary table and its user can't create tables, set
 pre-aggregation. On BigQuery, you can also turn on [read-only
 mode](/admin/connect-to-data/data-sources/google-bigquery#read-only-mode) for
 the whole data source. With `read_only: true`, only Athena, BigQuery and
-ClickHouse still use an export bucket. On other data sources, the data passes
-through Cube, so leave it off where the build needs no temporary table.
+ClickHouse still use an export bucket. Other data sources ignore the bucket,
+and the data passes through Cube, so leave `read_only` off where the build
+needs no temporary table.
 
 ### Simple
 
