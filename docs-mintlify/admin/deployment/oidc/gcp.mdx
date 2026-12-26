@@ -23,9 +23,11 @@ models for Bring Your Own Model.
   token config in [Step 2](#step-2-create-the-gcp-token-config).
 - Permissions in your GCP project to create Workload Identity Pools,
   providers, service accounts and IAM bindings.
-- The IAM, Security Token Service and Service Account Credentials APIs are
-  enabled in the project, and so is the API of each target, such as
-  BigQuery or Vertex AI.
+- The `gcloud` and `bq` command-line tools.
+- In the project that holds the pool, the IAM, Resource Manager, Security
+  Token Service and Service Account Credentials APIs are enabled.
+- In each target's project, its API is enabled, such as BigQuery or
+  Vertex AI.
 - Your issuer URL. In **Admin → OIDC**, expand **Issuer and federation
   setup** to see it under **Issuer URL**. It's usually
   `https://<tenant-name>.cubecloud.dev`, and this page writes it that way. If
@@ -42,8 +44,9 @@ before you run a command:
 
 - `<tenant-name>`: the name in your issuer URL, such as `acme` in
   `https://acme.cubecloud.dev`.
-- `<project-number>`: the number of the project that holds the Workload
-  Identity Pool. It's in the provider name that
+- `<pool-project-id>` and `<project-number>`: the ID and the number of the
+  project that holds the Workload Identity Pool. The number is in the
+  provider name that
   [Step 1](#step-1-create-a-workload-identity-pool-and-provider) prints.
 - `<project-id>`: the ID of the project that holds your service accounts,
   datasets and buckets. It can differ from the pool's project.
@@ -52,6 +55,7 @@ before you run a command:
 - `<dataset>`: a BigQuery dataset that your data model reads, and
   `<pre-aggregations-dataset>`: the dataset Cube writes pre-aggregations to.
   It's `prod_pre_aggregations` by default.
+- `<export-bucket>` and `<csps-bucket>`: your GCS buckets.
 
 ## How GCP federation works
 
@@ -94,10 +98,12 @@ access to resources in other projects too.
 
 ```bash
 gcloud iam workload-identity-pools create cube-pool \
+  --project=<pool-project-id> \
   --location=global \
   --display-name="Cube"
 
 gcloud iam workload-identity-pools providers create-oidc cube \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --issuer-uri="https://<tenant-name>.cubecloud.dev" \
@@ -114,6 +120,7 @@ leave allowed audiences unset. Copy that resource name for the next step:
 
 ```bash
 gcloud iam workload-identity-pools providers describe cube \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --format='value(name)'
@@ -142,9 +149,9 @@ its contents encoded as Base64. Then switch the deployment to OIDC as in
 </Warning>
 
 In **Admin → OIDC**, create a `GCP` token config, or edit the existing one,
-and paste the full audience from Step 1 into **WIF provider audience**. Cube puts it into the `aud` claim
-of every GCP token, and the provider rejects a token with any other
-audience.
+and paste the full audience from Step 1 into **WIF provider audience**. Cube
+puts it into the `aud` claim of every GCP token, and the provider rejects a
+token with any other audience.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2977a050-0d6d-4e4f-a9e5-daa8e9da704e/-/format/auto/-/quality/smart/oidc-gcp-token-config-light.png" alt="Create OIDC token config dialog with the GCP audience type, the locked Name gcp and the WIF provider audience field" />
@@ -153,6 +160,25 @@ audience.
 
 The bindings on this page use the `cube:component` and `cube:deployment_id`
 claims, so you can keep the default **Subject claim format**.
+
+To create the config from a script:
+
+<Tabs>
+  <Tab title="CLI">
+    ```bash
+    cube oidc create --data '{
+      "audienceType": "gcp",
+      "customAudience": "//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube"
+    }'
+    ```
+
+    See [`oidc create`][ref-cli-oidc-create].
+  </Tab>
+  <Tab title="API">
+    Set `audienceType` to `gcp` and `customAudience` to the full audience with
+    [Create OIDC token config][ref-api-create-config].
+  </Tab>
+</Tabs>
 
 ## Step 3: Choose who gets access
 
@@ -174,7 +200,7 @@ Cube, in every deployment, the same access.
 With service account impersonation, you grant the member
 `roles/iam.workloadIdentityUser` on the service account, and you grant the
 service account the permissions on your resources. With direct federation,
-you grant the permissions to the member. The sections below show both.
+you grant the permissions to the member.
 
 ## BigQuery
 
@@ -188,6 +214,7 @@ account it impersonates. To skip the service account, use
 
     ```bash
     gcloud iam service-accounts create cube-deployment \
+      --project=<project-id> \
       --display-name="Cube deployment"
     ```
 
@@ -206,7 +233,18 @@ account it impersonates. To skip the service account, use
     ```
   </Step>
   <Step title="Grant BigQuery permissions">
-    Let the service account run queries in the project:
+    By default, Cube writes each pre-aggregation to a BigQuery table, even
+    when it's stored in Cube Store. So the role that you grant on the project
+    depends on who creates the pre-aggregations dataset:
+
+    - **Cube creates it** at the first build: grant `roles/bigquery.user`.
+      Cube owns the dataset it creates, so it needs no role on it.
+    - **You create it, or it exists:** grant `roles/bigquery.jobUser`. Create
+      the dataset in the location of your datasets.
+
+    If you build no pre-aggregations, or use [read-only
+    mode][ref-bq-read-only], `roles/bigquery.jobUser` is enough. This
+    command grants it. To grant `roles/bigquery.user`, change the last line:
 
     ```bash
     gcloud projects add-iam-policy-binding <project-id> \
@@ -223,9 +261,8 @@ account it impersonates. To skip the service account, use
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
 
-    To build pre-aggregations, Cube also writes to BigQuery: it writes each
-    one to a table there, even when it's stored in Cube Store. Grant
-    `roles/bigquery.dataEditor` on the pre-aggregations dataset:
+    If Cube doesn't create the pre-aggregations dataset, grant
+    `roles/bigquery.dataEditor` on it:
 
     ```bash
     bq query --use_legacy_sql=false \
@@ -233,17 +270,9 @@ account it impersonates. To skip the service account, use
        TO "serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com"'
     ```
 
-    If the dataset doesn't exist yet, you can let Cube create it instead:
-    grant `roles/bigquery.user` on the project rather than
-    `roles/bigquery.jobUser`, and skip `roles/bigquery.dataEditor`. Cube owns
-    the dataset it creates. It creates the dataset in the `US` multi-region
-    unless you set **Location** in the next step (see [Dataset was not found
-    in location US][ref-bq-location]).
-
-    In [read-only mode][ref-bq-read-only], pre-aggregations stored in Cube
-    Store need only `roles/bigquery.jobUser` and `roles/bigquery.dataViewer`.
-    Ones with [`external: false`][ref-external], the default for
-    `original_sql`, still need write access to the pre-aggregations dataset.
+    Read-only mode covers only pre-aggregations stored in Cube Store. Ones
+    with [`external: false`][ref-external], the default for `original_sql`,
+    still need write access to the pre-aggregations dataset.
   </Step>
   <Step title="Connect the deployment">
     In the deployment wizard or the deployment's data source settings,
@@ -251,22 +280,58 @@ account it impersonates. To skip the service account, use
     and fill in:
 
     - **WIF pool audience:** the full audience from
-      [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
+      [Step 1](#step-1-create-a-workload-identity-pool-and-provider), the same
+      value as **WIF provider audience** in the token config.
     - **Service account email:**
       `cube-deployment@<project-id>.iam.gserviceaccount.com`. Leave it empty
       for [direct federation](#direct-federation).
+    - **Project ID:** `<project-id>`, the project that runs your BigQuery
+      jobs.
+    - **Location:** the location of your datasets, such as `EU`, if they
+      aren't in the `US` multi-region. If Cube creates the pre-aggregations
+      dataset, it creates it there (see [Dataset was not found in location
+      US][ref-bq-location]).
 
     <Frame>
       <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/26c228c4-3340-453d-9178-6ba259da4c7d/-/format/auto/-/quality/smart/oidc-bigquery-connection-light.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
       <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/8bcea615-ec45-44f3-a2c0-c27822d50f60/-/format/auto/-/quality/smart/oidc-bigquery-connection-dark.png" alt="Google BigQuery connection form with OIDC workload identity federation selected, the WIF pool audience, Service account email, Project ID and Location fields, and the Test & create button" />
     </Frame>
 
-    The two fields set the `GCP_POOL_AUDIENCE` and
-    `GCP_SERVICE_ACCOUNT_EMAIL` environment variables. Click **Test & create**
-    to save the form. Cube first checks that it can authenticate, and saves
-    nothing if that fails. When you edit a data source, the button is
-    **Test & save**, and in the deployment wizard it's **Apply**. See
-    [Google BigQuery][ref-bigquery] for the other connection fields.
+    Save the form. Cube first checks that it can authenticate, and saves
+    nothing if that fails. **WIF pool audience** and **Service account email**
+    set the `GCP_POOL_AUDIENCE` and `GCP_SERVICE_ACCOUNT_EMAIL` environment
+    variables. See [Google BigQuery][ref-bigquery] for the other settings.
+
+    To connect the deployment from a script, set the variables. Leave out
+    `GCP_SERVICE_ACCOUNT_EMAIL` for direct federation:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set <deployment-id> \
+          CUBEJS_DB_TYPE=bigquery \
+          CUBEJS_DB_BQ_PROJECT_ID=<project-id> \
+          CUBEJS_DB_BQ_LOCATION=EU \
+          GCP_POOL_AUDIENCE=//iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/providers/cube \
+          GCP_SERVICE_ACCOUNT_EMAIL=cube-deployment@<project-id>.iam.gserviceaccount.com
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Use [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
+  </Step>
+  <Step title="Name the pre-aggregations dataset">
+    If several deployments build pre-aggregations in the same project, give
+    each its own dataset. A deployment deletes the tables in its dataset that
+    it doesn't use, so in a shared one it deletes another deployment's.
+
+    Before the first build, set
+    [`CUBEJS_PRE_AGGREGATIONS_SCHEMA`][ref-pre-aggs-schema] to the dataset's
+    name in **Settings → Environment variables**. Set it too if you created a
+    dataset with a name other than `prod_pre_aggregations`.
   </Step>
 </Steps>
 
@@ -279,7 +344,8 @@ service account, and Cube Store downloads from it through URLs that the
 service account signs, so neither needs a key.
 
 Use service account impersonation for the export bucket: only a service
-account can sign the download URLs.
+account can sign the download URLs. Create the bucket in the location of your
+datasets: BigQuery exports only to a bucket in the same location.
 
 <Steps>
   <Step title="Grant the service account access to the bucket">
@@ -287,7 +353,7 @@ account can sign the download URLs.
     the right to sign URLs as itself:
 
     ```bash
-    gcloud storage buckets add-iam-policy-binding gs://my-export-bucket \
+    gcloud storage buckets add-iam-policy-binding gs://<export-bucket> \
       --member="serviceAccount:cube-deployment@<project-id>.iam.gserviceaccount.com" \
       --role=roles/storage.objectAdmin
 
@@ -303,8 +369,28 @@ account can sign the download URLs.
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp
-    CUBEJS_DB_EXPORT_BUCKET=my-export-bucket
+    CUBEJS_DB_EXPORT_BUCKET=<export-bucket>
     ```
+
+    <Frame>
+      <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
+    To set them from a script:
+
+    <Tabs>
+      <Tab title="CLI">
+        ```bash
+        cube variables set <deployment-id> CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp CUBEJS_DB_EXPORT_BUCKET=<export-bucket>
+        ```
+
+        See [`variables set`][ref-cli-variables-set].
+      </Tab>
+      <Tab title="API">
+        Use [Set environment variables][ref-api-set-env-vars].
+      </Tab>
+    </Tabs>
   </Step>
 </Steps>
 
@@ -313,13 +399,13 @@ account can sign the download URLs.
 Direct federation lets you skip the service account: you grant permissions
 to a member from [Step 3](#step-3-choose-who-gets-access), and audit logs
 show the Cube token's `sub` instead of a service account. It works for
-BigQuery, Cube Store CSPS buckets and Vertex AI. It doesn't work for a
-[GCS export bucket](#gcs-export-bucket), because only a service account can
-sign its download URLs.
+BigQuery, Cube Store CSPS buckets and Vertex AI, but not for a
+[GCS export bucket](#gcs-export-bucket).
 
 To use it, grant the roles to the member, and leave the service account
 email empty in each form on this page. For example, this lets every
-deployment run BigQuery queries:
+deployment run BigQuery queries. To let Cube create the pre-aggregations
+dataset, grant `roles/bigquery.user` instead, as in [BigQuery](#bigquery):
 
 ```bash
 gcloud projects add-iam-policy-binding <project-id> \
@@ -328,18 +414,8 @@ gcloud projects add-iam-policy-binding <project-id> \
 ```
 
 Then grant the same member `roles/bigquery.dataViewer` on each dataset that
-your data model reads. If you build pre-aggregations, also grant the member
-`roles/bigquery.dataEditor` on the pre-aggregations dataset.
-[BigQuery](#bigquery) says when read-only mode makes this grant unnecessary.
-
-To let Cube create that dataset instead, grant `roles/bigquery.user` rather
-than `roles/bigquery.jobUser`, as in [BigQuery](#bigquery). Do that only if
-one deployment writes to the dataset. BigQuery makes the creator the
-dataset's owner, and with direct federation the creator is the token's `sub`,
-such as `cube:deployment:<deployment-id>`, not the member. Other deployments
-that write to the same dataset get no access to it. For several deployments,
-create the dataset yourself and grant the member `roles/bigquery.dataEditor`
-on it.
+your data model reads. If Cube doesn't create the pre-aggregations dataset,
+also grant the member `roles/bigquery.dataEditor` on it.
 
 A `principalSet` member goes into a dataset's access list. For each dataset,
 export its metadata:
@@ -348,9 +424,9 @@ export its metadata:
 bq show --format=prettyjson <project-id>:<dataset> > dataset.json
 ```
 
-Add this entry to the `access` array in `dataset.json`, and keep the existing
-entries, because the update replaces the whole list. For a pre-aggregations
-dataset, if you have one, use `roles/bigquery.dataEditor` as the role:
+Add this entry to the `access` array in `dataset.json`, with the role that you
+grant on this dataset. Keep the existing entries, because the update replaces
+the whole list:
 
 ```json
 {
@@ -364,6 +440,9 @@ Then apply the file:
 ```bash
 bq update --source dataset.json <project-id>:<dataset>
 ```
+
+Then connect each deployment and name its pre-aggregations dataset, as in the
+last two steps of [BigQuery](#bigquery).
 
 ## Cube Store CSPS bucket
 
@@ -391,9 +470,10 @@ itself, so the rest of that deployment can reach the bucket too.
 
     ```bash
     gcloud iam service-accounts create cube-cubestore \
+      --project=<project-id> \
       --display-name="Cube Store"
 
-    gcloud storage buckets add-iam-policy-binding gs://my-csps-bucket \
+    gcloud storage buckets add-iam-policy-binding gs://<csps-bucket> \
       --member="serviceAccount:cube-cubestore@<project-id>.iam.gserviceaccount.com" \
       --role=roles/storage.objectAdmin
 
@@ -403,10 +483,12 @@ itself, so the rest of that deployment can reach the bucket too.
       --member="principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_store"
     ```
 
-    **Direct federation:** grant Cube Store object access on the bucket.
+    **Direct federation:** grant Cube Store object access on the bucket. The
+    bucket must use uniform bucket-level access: GCP rejects federated
+    identities on a bucket with fine-grained access control lists.
 
     ```bash
-    gcloud storage buckets add-iam-policy-binding gs://my-csps-bucket \
+    gcloud storage buckets add-iam-policy-binding gs://<csps-bucket> \
       --member="principalSet://iam.googleapis.com/projects/<project-number>/locations/global/workloadIdentityPools/cube-pool/attribute.component/cube_store" \
       --role=roles/storage.objectAdmin
     ```
@@ -419,7 +501,7 @@ itself, so the rest of that deployment can reach the bucket too.
     Pre-aggregation storage**, turn on **Enable CSPS** and fill in:
 
     - **Storage provider:** Google Cloud Storage.
-    - **GCS bucket:** `my-csps-bucket`.
+    - **GCS bucket:** `<csps-bucket>`.
     - **Service account email (optional):**
       `cube-cubestore@<project-id>.iam.gserviceaccount.com`, or empty for
       direct federation.
@@ -430,7 +512,9 @@ itself, so the rest of that deployment can reach the bucket too.
 
     Click **Test connection** to check that Cube Store can write to the
     bucket, then **Apply**. Cube Store writes pre-aggregations to your
-    bucket from the next refresh.
+    bucket from the next refresh. See [Pre-aggregation
+    storage][ref-csps] for what happens when you apply, and to script this
+    step.
 
     <Frame>
       <img
@@ -462,6 +546,7 @@ requests tokens for the whole account, with `cube:component` set to
 
     ```bash
     gcloud iam service-accounts create cube-vertex \
+      --project=<project-id> \
       --display-name="Cube Vertex AI"
 
     gcloud projects add-iam-policy-binding <project-id> \
@@ -512,6 +597,8 @@ requests tokens for the whole account, with `cube:component` set to
         alt="Add model dialog for GCP Vertex AI with Use OIDC workload identity turned on and the Workload Identity Pool Audience and Impersonated Service Account fields"
       />
     </Frame>
+
+    Click **Add model**, then [assign the model to an agent][ref-byom-assign].
   </Step>
 </Steps>
 
@@ -534,7 +621,7 @@ first time the agent calls the model. A service account that can't read or
 write the export bucket, or sign URLs for it, fails the first pre-aggregation
 build that unloads to it.
 
-| Error                                                        | Cause and fix                                                                                                                              |
+| What the error says                                          | Cause and fix                                                                                                                              |
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | `invalid_grant: The audience in ID Token ... does not match the expected audience` | **WIF provider audience** on the token config isn't the provider's full audience. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
 | An invalid audience                                          | **WIF pool audience** on the data source or **Workload Identity Pool Audience** on the model isn't the provider's full audience: it lacks the `//iam.googleapis.com/` prefix, or its project number, pool ID or provider ID is wrong. Copy it again from [Step 1](#step-1-create-a-workload-identity-pool-and-provider). |
@@ -545,15 +632,17 @@ To update the provider's issuer:
 
 ```bash
 gcloud iam workload-identity-pools providers update-oidc cube \
+  --project=<pool-project-id> \
   --location=global \
   --workload-identity-pool=cube-pool \
   --issuer-uri="https://<tenant-name>.cubecloud.dev"
 ```
 
 To trace which deployment got each GCP token and which service account it
-impersonated, turn on Data Access audit logs for the Security Token Service
-and IAM Service Account Credentials APIs. Cloud Audit Logs then record each
-token exchange and impersonation, with the token's `sub`.
+impersonated, turn on Data Access audit logs of the **Admin Read** type for
+the Security Token Service API and the Identity and Access Management (IAM)
+API. Cloud Audit Logs then record each token exchange and impersonation, with
+the token's `sub`.
 
 [ref-oidc-enable]: /admin/deployment/oidc#enabling-oidc-for-your-tenant
 [ref-byom]: /admin/ai/bring-your-own-model
@@ -563,3 +652,10 @@ token exchange and impersonation, with the token's `sub`.
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode
 [ref-bq-location]: /admin/connect-to-data/data-sources/google-bigquery#dataset-was-not-found-in-location-us
 [ref-external]: /reference/data-modeling/pre-aggregations#external
+[ref-pre-aggs-schema]: /reference/configuration/environment-variables#cubejs_pre_aggregations_schema
+[ref-csps]: /admin/deployment/dedicated/pre-aggregation-storage
+[ref-byom-assign]: /admin/ai/bring-your-own-model#assigning-a-model-to-an-agent
+[ref-cli-oidc-create]: /reference/cli/administration#oidc-create
+[ref-cli-variables-set]: /reference/cli/deployments#variables-set
+[ref-api-create-config]: /api-reference/oidc-token-configs/create-oidc-token-config
+[ref-api-set-env-vars]: /api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database
