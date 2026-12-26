@@ -787,6 +787,27 @@ describe('API Gateway', () => {
     expect(res.body.query.measures).toStrictEqual(['Foo.bar']);
   });
 
+  test('total: true returns 0 when the count query returns no row (#11973)', async () => {
+    // MongoDB BI Connector maps COUNT(*) to $group, which emits no row for an empty input
+    class EmptyResultAdapterApiMock extends AdapterApiMock {
+      public async executeQuery() {
+        return { data: [] };
+      }
+    }
+
+    const { app } = await createApiGateway(new EmptyResultAdapterApiMock());
+
+    const res = await request(app)
+      .post('/cubejs-api/v1/load')
+      .set('Content-type', 'application/json')
+      .set('Authorization', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.e30.t-IDcSemACt8x4iTMCda8Yhe3iZaWbvV5XKSTbuAn0M')
+      .send({ query: { measures: ['Foo.bar'], total: true } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.data).toStrictEqual([]);
+    expect(res.body.total).toBe(0);
+  });
+
   test('meta endpoint to get schema information', async () => {
     const { app } = await createApiGateway();
 
