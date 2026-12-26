@@ -89,8 +89,8 @@ yarn dev    # Start the Mintlify dev server
 6. **Tesseract**: Native SQL planner (Rust) located in `/rust/cube/cubesqlplanner` - the default planner; set `CUBEJS_TESSERACT_SQL_PLANNER=false` to fall back to the deprecated legacy planner. Tesseract pre-aggregation planning follows this flag and cannot be toggled independently
 
 ### Legacy SQL Planner
-The legacy planner is frozen: don't file or fix its bugs, except security ones. If a bug occurs
-with both planners, fix it only in Tesseract.
+The legacy planner is frozen. Only security bugs are filed or fixed there; a fix for any other bug
+doesn't have to cover it.
 
 ### Package Management
 - Uses Yarn workspaces with Lerna for package management

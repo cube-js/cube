@@ -33,7 +33,8 @@ Every finding names one of these slugs: `correctness`, `quality`,
    - Logic errors, unhandled edge cases (empty, null, zero, boundary dates and
      time zones), wrong error handling, races and ordering assumptions
    - Does the change fix what the PR and its linked issue say, on every path the
-     symptom can be reached from — both planners, every driver the code serves
+     symptom can be reached from — every driver the code serves; the legacy
+     planner only for security bugs
    - Callers and subclasses of anything whose signature or behaviour changed
 
 2. **Code quality** — `quality`
