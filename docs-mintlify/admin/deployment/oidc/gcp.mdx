@@ -307,8 +307,15 @@ and **Let Cube impersonate it** in that section.
     ```
   </Step>
   <Step title="Configure the export bucket">
-    Add these environment variables in the deployment's
-    **Settings → Environment variables**. For BigQuery:
+    Add the environment variables for your data source in the deployment's
+    **Settings → Environment variables**:
+
+    <Frame>
+      <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+      <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+    </Frame>
+
+    For BigQuery:
 
     ```dotenv
     CUBEJS_DB_EXPORT_BUCKET_TYPE=gcp

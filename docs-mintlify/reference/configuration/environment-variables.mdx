@@ -1201,8 +1201,8 @@ environment.
 
 ### `CUBEJS_DB_EXPORT_BUCKET_AWS_REGION`
 
-The AWS region of an `s3` export bucket. Amazon Redshift and ClickHouse require
-it.
+The AWS region of an `s3` export bucket. Snowflake, Amazon Redshift and
+ClickHouse require it.
 
 | Possible values                         | Default |
 | --------------------------------------- | ------- |
@@ -1251,8 +1251,10 @@ Cube uses it to read a Snowflake `azure` export bucket.
 ### `CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`
 
 The access key of the Azure storage account of an `azure` export bucket, for
-Snowflake and Databricks. Without it and without a client ID, Cube uses the
-Azure credentials of its environment.
+Snowflake and Databricks. It's required with
+[`CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`](#cubejs_db_export_bucket_azure_sas_token).
+Otherwise, without it and without a client ID, Cube uses the Azure credentials
+of its environment.
 
 | Possible values                 | Default |
 | ------------------------------- | ------- |
@@ -1261,9 +1263,12 @@ Azure credentials of its environment.
 ### `CUBEJS_DB_EXPORT_BUCKET_AZURE_SAS_TOKEN`
 
 A shared access signature (SAS) token for a Snowflake `azure` export bucket.
-Snowflake unloads data with it, and Cube reads the data with it. Set it or
-[`CUBEJS_DB_EXPORT_INTEGRATION`](#cubejs_db_export_integration); the integration
-takes precedence.
+Snowflake unloads data with it, and Cube lists the unloaded files with it. Cube
+signs the download URLs with
+[`CUBEJS_DB_EXPORT_BUCKET_AZURE_KEY`](#cubejs_db_export_bucket_azure_key), so set
+that too. Set the token or
+[`CUBEJS_DB_EXPORT_INTEGRATION`](#cubejs_db_export_integration); with both,
+Snowflake unloads through the integration.
 
 | Possible values | Default |
 | --------------- | ------- |
