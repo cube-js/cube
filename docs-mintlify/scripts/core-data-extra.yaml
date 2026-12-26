@@ -1240,6 +1240,9 @@ paths:
         refresh keys in the data source, like a build does. `table` names the built table only
         for `done`. For other statuses, it's a placeholder that a later build won't use.
 
+        When a refresh key query is slow, a dry run gets `{"error": "Continue wait"}` too. Send
+        the same request again until you get the statuses.
+
         ## Retrieving statuses of jobs
 
         Send `"action": "get"` with the tokens you got when triggering the jobs. The `status` of
@@ -1434,7 +1437,7 @@ paths:
                         Set to `object` to get an object keyed by token instead of an array.
       responses:
         '200':
-          description: The job tokens, or the job statuses.
+          description: The job tokens, the job statuses, or `Continue wait`.
           content:
             application/json:
               schema:
@@ -1458,12 +1461,22 @@ paths:
                           type: object
                         refreshGroupSnapshots:
                           type: object
+                  - title: Continue wait
+                    type: object
+                    properties:
+                      error:
+                        type: string
+                        enum: [Continue wait]
               examples:
                 tokens:
                   summary: Trigger jobs
                   value:
                     - e9a6a0c55885cea5371348500ce7d7dc
                     - d1329b6c8d152e734fc4dcf7307b1b58
+                continueWait:
+                  summary: Continue wait
+                  value:
+                    error: Continue wait
                 statuses:
                   summary: Get statuses
                   value:
