@@ -1883,7 +1883,11 @@ export class CompilerApi {
   public async metaConfigExtended(
     requestContext: Context,
     options?: { requestId?: string }
-  ): Promise<{ metaConfig: any; cubeDefinitions: Record<string, CubeDefinition> }> {
+  ): Promise<{
+    metaConfig: any;
+    cubeDefinitions: Record<string, CubeDefinition>;
+    evaluatedCubes?: Record<string, EvaluatedCube>;
+  }> {
     const compilers = await this.getCompilers(options);
     const { cubes: patchedCubes } = await this.patchVisibilityByAccessPolicy(
       compilers,
@@ -1893,6 +1897,7 @@ export class CompilerApi {
     return {
       metaConfig: patchedCubes,
       cubeDefinitions: compilers.metaTransformer?.cubeEvaluator?.cubeDefinitions,
+      evaluatedCubes: compilers.metaTransformer?.cubeEvaluator?.evaluatedCubes,
     };
   }
 

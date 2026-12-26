@@ -132,6 +132,9 @@ components:
           type: "string"
         shortTitle:
           type: "string"
+        aliasMember:
+          description: "The segment that this one stands for: Cube.segment. Set when a view includes a segment, or when the `sql` of a segment only references another segment. Not set through a join alias"
+          type: "string"
         meta:
           type: "object"
     V1CubeMetaDimensionGranularity:
@@ -169,7 +172,7 @@ components:
         type:
           type: "string"
         aliasMember:
-          description: "When dimension is defined in View, it keeps the original path: Cube.dimension"
+          description: "The dimension that this one stands for: Cube.dimension. Set when a view includes a dimension, or when the `sql` of a dimension only references another dimension. Not set for `geo` and `switch` dimensions, or through a join alias"
           type: "string"
         granularities:
           type: array
@@ -227,7 +230,7 @@ components:
           type: "string"
           description: "ISO 4217 currency code in uppercase (3 characters, e.g. USD, EUR)"
         aliasMember:
-          description: "When measure is defined in View, it keeps the original path: Cube.measure"
+          description: "The measure that this one stands for: Cube.measure. Set when a view includes a measure, and can be set when the `sql` of a measure only references another measure. Not set through a join alias"
           type: "string"
         cumulative:
           description: "True for rolling window (cumulative) measures, including view members that re-export them"
@@ -271,7 +274,7 @@ components:
         name:
           type: "string"
         aliasMember:
-          description: "When hierarchy is defined in Cube, it keeps the original path: Cube.hierarchy"
+          description: "The cube hierarchy that a view includes as this one: Cube.hierarchy"
           type: "string"
         title:
           type: "string"

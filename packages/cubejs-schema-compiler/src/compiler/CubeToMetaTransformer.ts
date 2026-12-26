@@ -158,6 +158,7 @@ export type SegmentConfig = {
   meta?: any;
   isVisible: boolean;
   public: boolean;
+  aliasMember?: string;
 };
 
 export type HierarchyConfig = {
@@ -387,6 +388,7 @@ export class CubeToMetaTransformer implements CompilerInterface {
             meta: extendedSegmentDef.meta,
             isVisible: segmentVisibility,
             public: segmentVisibility,
+            aliasMember: extendedSegmentDef.aliasMember,
           };
         }),
         hierarchies: (extendedCube.evaluatedHierarchies || []).map((it: any) => ({
