@@ -123,24 +123,13 @@ Cube passes these values to the TLS options of Node.js; check
 
 ## Limitations
 
-- `CUBEJS_DB_SSL_KEY` accepts a key that starts with `-----BEGIN RSA PRIVATE KEY-----`
-  or `-----BEGIN EC PRIVATE KEY-----`. A key that starts with
-  `-----BEGIN PRIVATE KEY-----`, which OpenSSL 3 creates by default, fails with
-  `is not a valid SSL key`. Convert an RSA key with the first command below, or an EC
-  key with the second:
-
-  ```bash
-  openssl rsa -in key.pem -traditional -out key-rsa.pem
-  openssl ec -in key.pem -out key-ec.pem
-  ```
-
 - When `CUBEJS_DB_SSL` or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, setting
   `CUBEJS_DB_SSL_PASSPHRASE`, `CUBEJS_DB_SSL_SERVERNAME`, or `CUBEJS_DB_SSL_CIPHERS`
   fails every connection with `is not a valid SSL passphrase` (or `servername`,
   `ciphers`). This applies to the data sources in the first row of the
   [table](#use-case), Apache Pinot, Materialize, and Vertica. Leave these variables unset.
-  To use an encrypted RSA private key, decrypt it with the `openssl rsa` command
-  above, which asks for the passphrase.
+  To use an encrypted private key, decrypt it with
+  `openssl pkey -in key.pem -out key-decrypted.pem`, which asks for the passphrase.
 - For Apache Pinot, Materialize, and Vertica, when `CUBEJS_DB_SSL` or
   `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`, a `CUBEJS_DB_SSL_CA`,
   `CUBEJS_DB_SSL_CERT`, or `CUBEJS_DB_SSL_KEY` value that isn't a PEM certificate or
