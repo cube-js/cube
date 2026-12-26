@@ -793,6 +793,16 @@ impl PlanSqlTemplates {
         )
     }
 
+    /// The dialect's boolean literal.
+    pub fn bool_literal(&self, value: bool) -> Result<String, CubeError> {
+        let name = if value {
+            "expressions/true"
+        } else {
+            "expressions/false"
+        };
+        Ok(self.render.get_template(name)?.clone())
+    }
+
     pub fn always_true(&self) -> Result<String, CubeError> {
         Ok(self.render.get_template("filters/always_true")?.clone())
     }
