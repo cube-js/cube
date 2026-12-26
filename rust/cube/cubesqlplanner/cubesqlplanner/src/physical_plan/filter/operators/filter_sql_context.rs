@@ -46,9 +46,7 @@ impl<'a> FilterSqlContext<'a> {
     }
 
     /// The member's SQL as a single operand: safe to place next to an operator
-    /// of any precedence. A bare splice could re-associate with the operator the
-    /// filter template puts beside it: a syntax error on some dialects, a
-    /// silently different predicate on the rest.
+    /// of any precedence.
     pub fn member_sql(&self) -> &str {
         &self.member_sql
     }

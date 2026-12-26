@@ -139,16 +139,19 @@ fn at_time_zone_under_timezone_conversion_is_wrapped() {
 
 #[test]
 fn bare_timezone_conversion_under_cast_op_is_wrapped() {
-    let schema = MockSchema::from_yaml_file("common/auto_parentheses_tests.yaml");
-    let driver = MockDriverTools::new().with_bare_convert_tz();
-    let base_tools = schema.create_base_tools_with_driver(driver).unwrap();
-    let ctx = TestContext::new_with_base_tools_and_raw_tz(schema, base_tools, true).unwrap();
+    // The spellings of the Firebolt and Vertica drivers.
+    for operator in ["AT TIME ZONE", "AT TIMEZONE"] {
+        let schema = MockSchema::from_yaml_file("common/auto_parentheses_tests.yaml");
+        let driver = MockDriverTools::new().with_bare_convert_tz(operator);
+        let base_tools = schema.create_base_tools_with_driver(driver).unwrap();
+        let ctx = TestContext::new_with_base_tools_and_raw_tz(schema, base_tools, true).unwrap();
 
-    let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_raw_ts");
-    assert_eq!(sql, "(\"expr_cube\".ts AT TIME ZONE 'UTC')::date");
-    // On its own, the converted dimension isn't an operand.
-    let sql = dimension_sql(&ctx, "expr_cube.raw_ts");
-    assert_eq!(sql, "\"expr_cube\".ts AT TIME ZONE 'UTC'");
+        let sql = dimension_sql(&ctx, "expr_cube.cast_op_over_raw_ts");
+        assert_eq!(sql, format!("(\"expr_cube\".ts {operator} 'UTC')::date"));
+        // On its own, the converted dimension isn't an operand.
+        let sql = dimension_sql(&ctx, "expr_cube.raw_ts");
+        assert_eq!(sql, format!("\"expr_cube\".ts {operator} 'UTC'"));
+    }
 }
 
 #[test]

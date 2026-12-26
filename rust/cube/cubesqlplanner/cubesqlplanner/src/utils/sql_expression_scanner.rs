@@ -538,15 +538,19 @@ fn is_operator_keyword(word: &str) -> bool {
     matches_any_keyword(word, KEYWORDS)
 }
 
-/// Whether an `AT TIME ZONE` operator starts at `tokens[idx]`. Matched as a
-/// sequence, since each of its words alone may be a column name.
+/// Whether an `AT TIME ZONE` operator, or `AT TIMEZONE` as the Vertica driver
+/// spells it, starts at `tokens[idx]`. Matched as a sequence, since each of its
+/// words alone may be a column name.
 fn is_at_time_zone(tokens: &[Token<'_>], idx: usize) -> bool {
-    tokens.get(idx..idx + 3).is_some_and(|words| {
-        words
-            .iter()
-            .zip(["AT", "TIME", "ZONE"])
-            .all(|(token, word)| token.text.eq_ignore_ascii_case(word))
-    })
+    let starts_with = |words: &[&str]| {
+        tokens.get(idx..idx + words.len()).is_some_and(|tokens| {
+            tokens
+                .iter()
+                .zip(words)
+                .all(|(token, word)| token.text.eq_ignore_ascii_case(word))
+        })
+    };
+    starts_with(&["AT", "TIME", "ZONE"]) || starts_with(&["AT", "TIMEZONE"])
 }
 
 fn is_case_start(word: &str) -> bool {
@@ -631,11 +635,9 @@ pub fn ends_in_line_comment(sql: &str) -> bool {
     tokenizer.open_line_comment
 }
 
-/// Returns `sql` as a single operand, safe to put next to an operator of any
-/// precedence: wrapped in parentheses unless it is atomic. An expression ending
-/// in a line comment would swallow whatever follows it on that line, so it is
-/// wrapped however atomic it otherwise is, with the closing parenthesis on its
-/// own line.
+/// Returns `sql` as a single operand, safe next to an operator of any precedence.
+/// A trailing line comment would swallow what follows it, so it forces the wrap
+/// even on an atomic `sql`, with the closing parenthesis on its own line.
 pub fn as_operand(sql: String) -> String {
     if ends_in_line_comment(&sql) {
         format!("({sql}\n)")
@@ -938,6 +940,8 @@ mod tests {
     fn compound_at_time_zone() {
         assert!(is_top_level_compound("ts AT TIME ZONE 'UTC'"));
         assert!(is_top_level_compound("ts at  time\nzone 'UTC'"));
+        assert!(is_top_level_compound("ts AT TIMEZONE 'UTC'"));
+        assert!(!is_top_level_compound("t.timezone"));
         assert!(!is_top_level_compound("(ts AT TIME ZONE 'UTC')"));
         assert!(!is_top_level_compound("DATE(ts AT TIME ZONE 'UTC')"));
         assert!(!is_top_level_compound("x::timestamp with time zone"));
@@ -1317,6 +1321,7 @@ mod tests {
     #[test]
     fn at_time_zone_is_unsafe() {
         assert!(is_unsafe("{arg:0} AT TIME ZONE 'UTC'", 0));
+        assert!(is_unsafe("{arg:0} AT TIMEZONE 'UTC'", 0));
         assert!(is_unsafe("{arg:0} at time zone {arg:1}", 0));
         assert!(is_unsafe("{arg:0} at time zone {arg:1}", 1));
         assert!(is_unsafe("EXTRACT(DAY FROM {arg:0} AT TIME ZONE 'UTC')", 0));
