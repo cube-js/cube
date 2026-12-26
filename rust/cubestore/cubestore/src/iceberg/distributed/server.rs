@@ -1,10 +1,10 @@
+use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::queryplanner::QueryPlannerImpl;
 use crate::CubeError;
 use datafusion::error::DataFusionError;
 use datafusion::execution::runtime_env::RuntimeEnv;
-use datafusion_distributed::grpc::DefaultChannelResolver;
 use datafusion_distributed::{DistributedExt, Worker, WorkerQueryContext};
 use std::sync::Arc;
 use std::time::Duration;
@@ -31,7 +31,7 @@ impl WorkerServer {
         runtime: iceberg::Runtime,
         batch_size: usize,
     ) -> Self {
-        let channels = DefaultChannelResolver::default();
+        let channels = Channels::default();
         let worker = Worker::from_session_builder(move |context: WorkerQueryContext| {
             let codec = IcebergCodec::new(storage.clone(), runtime.clone());
             let channels = channels.clone();

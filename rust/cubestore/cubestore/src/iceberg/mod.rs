@@ -2,6 +2,7 @@
 //! `source.namespace.table`, runs here instead of on the pre-aggregation planner. The first part
 //! is a source created with `CREATE SOURCE OR UPDATE ... AS 'iceberg'`.
 
+mod admission;
 pub mod catalog;
 pub mod config;
 mod cooperative_joins;
@@ -20,9 +21,12 @@ mod write;
 
 use crate::config::injection::DIService;
 use crate::config::ConfigObj;
+use crate::iceberg::admission::{Admission, Admitted};
 use crate::iceberg::catalog::IcebergCatalogs;
 use crate::iceberg::cooperative_joins::CooperativeJoins;
-use crate::iceberg::distributed::{IcebergCodec, QueryWorkers, WorkerServer, Workers};
+use crate::iceberg::distributed::{
+    is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
+};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -47,17 +51,20 @@ use datafusion::catalog::{
 };
 use datafusion::common::tree_node::TreeNode;
 use datafusion::common::{Column, TableReference};
+use datafusion::datasource::memory::MemorySourceConfig;
 use datafusion::datasource::{provider_as_source, TableProvider};
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::{
     FairSpillPool, MemoryConsumer, MemoryReservation, TrackConsumersPool,
 };
 use datafusion::execution::runtime_env::{RuntimeEnv, RuntimeEnvBuilder};
-use datafusion::execution::SessionState;
+use datafusion::execution::{SendableRecordBatchStream, SessionState, TaskContext};
 use datafusion::logical_expr::dml::InsertOp;
 use datafusion::logical_expr::{Expr, ExprSchemable, LogicalPlan, LogicalPlanBuilder};
 use datafusion::physical_plan::display::DisplayableExecutionPlan;
-use datafusion::physical_plan::{execute_stream, ExecutionPlan};
+use datafusion::physical_plan::{
+    collect, execute_stream, with_new_children_if_necessary, ExecutionPlan,
+};
 use datafusion::prelude::SessionConfig;
 use datafusion::sql::parser::Statement as DFStatement;
 use datafusion_distributed::{explain_analyze, DistributedExec, DistributedMetricsFormat};
@@ -65,6 +72,7 @@ use futures::StreamExt;
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
+use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
     visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
     TableObject,
@@ -94,6 +102,8 @@ const THREAD_STACK_SIZE: usize = 8 << 20;
 const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 /// Bytes in a row of a join input whose columns are not known.
 const ASSUMED_ROW_SIZE: usize = 64;
+/// How often a query runs when it loses workers. The last time counts too.
+const MAX_ATTEMPTS: usize = 3;
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -185,6 +195,7 @@ struct Engine {
     task_size: usize,
     broadcast_size: usize,
     statistics: Arc<StatisticsCache>,
+    admission: Admission,
 }
 
 /// Threads of Iceberg queries. They are apart from those of the metastore and the cluster, which
@@ -266,6 +277,7 @@ impl Engine {
             task_size: settings.task_size,
             broadcast_size: settings.broadcast_size,
             statistics: Default::default(),
+            admission: Admission::new(settings.memory_limit),
         })
     }
 
@@ -329,9 +341,19 @@ fn host_filter(config: &dyn ConfigObj) -> Result<LocationHostFilter, CubeError> 
     )
 }
 
+#[derive(Clone)]
 struct PlannedQuery {
+    /// The statement, by which its workers are picked.
+    text: Arc<str>,
     state: SessionState,
     logical: LogicalPlan,
+    is_write: bool,
+}
+
+impl PlannedQuery {
+    fn workers(&self) -> Option<Arc<QueryWorkers>> {
+        self.state.config().get_extension()
+    }
 }
 
 impl IcebergServiceImpl {
@@ -427,29 +449,36 @@ impl IcebergServiceImpl {
         catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
 
         let engine = self.engine().await?;
+        let text: Arc<str> = statement.to_string().into();
+        let is_write = matches!(statement, Statement::Insert(_));
         let workers = if reads_metadata_tables(&statement) {
             None
         } else {
-            self.query_workers(&statement).await?
+            self.query_workers(&text).await?
         };
         let state = engine.session(Arc::new(catalogs), workers)?;
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
             let logical = state.statement_to_plan(statement).await?;
-            Ok::<_, DataFusionError>(PlannedQuery { state, logical })
+            Ok::<_, DataFusionError>(PlannedQuery {
+                text,
+                state,
+                logical,
+                is_write,
+            })
         })?;
         task.await?.map_err(query_error)
     }
 
     async fn query_workers(
         &self,
-        statement: &Statement,
+        query: &Arc<str>,
     ) -> Result<Option<Arc<QueryWorkers>>, CubeError> {
         let engine = self.engine().await?;
         if engine.workers.is_empty() {
             return Ok(None);
         }
-        let query = statement.to_string();
+        let query = query.clone();
         let service = engine.workers.clone();
         // Connections belong to the threads that open them.
         let task = engine
@@ -458,29 +487,81 @@ impl IcebergServiceImpl {
         Ok(task.await?)
     }
 
-    async fn physical_plan(
+    /// Plans a query and starts to run it. `start` has to return before anyone sees results, because
+    /// the query runs again if it loses a worker until then.
+    async fn run<T, F>(
         &self,
-        planned: PlannedQuery,
-    ) -> Result<(Arc<dyn ExecutionPlan>, SessionState), CubeError> {
+        mut query: PlannedQuery,
+        start: fn(Arc<dyn ExecutionPlan>, Arc<TaskContext>) -> F,
+    ) -> Result<(T, Admitted), CubeError>
+    where
+        T: Send + 'static,
+        F: Future<Output = datafusion::error::Result<T>> + Send + 'static,
+    {
         let engine = self.engine().await?;
-        let statistics = engine.statistics.clone();
-        let task = engine.runtime.spawn(async move {
-            let PlannedQuery { state, logical } = planned;
-            create_physical_plan(state, &logical, statistics).await
-        })?;
-        task.await?.map_err(query_error)
+        let mut attempt = 1;
+        loop {
+            let planned = query.clone();
+            let statistics = engine.statistics.clone();
+            let planning = engine.runtime.spawn(async move {
+                create_physical_plan(planned.state, &planned.logical, statistics).await
+            })?;
+            let (plan, context) = planning.await?.map_err(query_error)?;
+            let workers = query.workers().filter(|_| plan.is::<DistributedExec>());
+            let admitted = engine.admission.admit(&plan, query.is_write).await?;
+            let error = match engine.runtime.spawn(start(plan, context))?.await? {
+                Ok(started) => return Ok((started, admitted)),
+                Err(error) => error,
+            };
+            let is_lost = match workers {
+                Some(workers) if attempt < MAX_ATTEMPTS => self.lost(&error, workers).await?,
+                _ => false,
+            };
+            if !is_lost {
+                return Err(query_error(error));
+            }
+            log::warn!(
+                "Running an Iceberg query again, it lost a worker: {}",
+                error
+            );
+            attempt += 1;
+            let workers = self.query_workers(&query.text).await?;
+            query.state = engine.session(query.state.catalog_list().clone(), workers)?;
+        }
+    }
+
+    /// Whether a query failed because of its workers and not because of itself.
+    async fn lost(
+        &self,
+        error: &DataFusionError,
+        workers: Arc<QueryWorkers>,
+    ) -> Result<bool, CubeError> {
+        let is_own_fault = matches!(
+            error.find_root(),
+            DataFusionError::ResourcesExhausted(_)
+                | DataFusionError::Plan(_)
+                | DataFusionError::SchemaError(_, _)
+                | DataFusionError::SQL(_, _)
+                | DataFusionError::NotImplemented(_)
+        );
+        if is_own_fault {
+            return Ok(false);
+        }
+        let engine = self.engine().await?;
+        let service = engine.workers.clone();
+        let task = engine
+            .runtime
+            .spawn(async move { service.lost_any(&workers).await })?;
+        // A worker that is back already doesn't have the query anymore.
+        Ok(task.await? || is_disconnected(error))
     }
 
     /// Runs a planned insert to its end.
     async fn insert(&self, planned: PlannedQuery) -> Result<DataFrame, CubeError> {
-        let (plan, state) = self.physical_plan(planned).await?;
-        let output = OutputTypes::new(&plan.schema());
-        let task_context = state.task_ctx();
-        let task = self
-            .engine()
-            .await?
-            .runtime
-            .spawn(datafusion::physical_plan::collect(plan, task_context))?;
+        let (written, _admitted) = self.run(planned, WrittenFiles::write).await?;
+        let output = OutputTypes::new(&written.commit.schema());
+        // Never runs twice: a commit that fails may have been stored.
+        let task = self.engine().await?.runtime.spawn(written.commit())?;
         let batches = task
             .await?
             .map_err(query_error)?
@@ -682,14 +763,14 @@ async fn create_physical_plan(
     mut state: SessionState,
     logical: &LogicalPlan,
     statistics: Arc<StatisticsCache>,
-) -> datafusion::error::Result<(Arc<dyn ExecutionPlan>, SessionState)> {
+) -> datafusion::error::Result<(Arc<dyn ExecutionPlan>, Arc<TaskContext>)> {
     let logical = state.optimize(logical)?;
     if logical.exists(|step| Ok(matches!(step, LogicalPlan::Join(_))))? {
         state.config_mut().set_extension(statistics);
     }
     let planner = state.query_planner().clone();
     let plan = planner.create_physical_plan(&logical, &state).await?;
-    Ok((plan, state))
+    Ok((plan, state.task_ctx()))
 }
 
 /// Plans to store the results of `query` in a table created for them.
@@ -722,8 +803,9 @@ fn insert_into_new_table(
     )?
     .build()?;
     Ok(PlannedQuery {
-        state: query.state,
         logical,
+        is_write: true,
+        ..query
     })
 }
 
@@ -822,6 +904,94 @@ fn query_error(error: DataFusionError) -> CubeError {
     }
 }
 
+/// A query whose first rows are there.
+struct StartedQuery {
+    context: Arc<TaskContext>,
+    first: Option<RecordBatch>,
+    batches: SendableRecordBatchStream,
+}
+
+impl StartedQuery {
+    async fn start(
+        plan: Arc<dyn ExecutionPlan>,
+        context: Arc<TaskContext>,
+    ) -> datafusion::error::Result<Self> {
+        let mut batches = execute_stream(plan, context.clone())?;
+        let first = loop {
+            match batches.next().await.transpose()? {
+                Some(batch) if batch.num_rows() == 0 => {}
+                first => break first,
+            }
+        };
+        Ok(Self {
+            context,
+            first,
+            batches,
+        })
+    }
+}
+
+/// Data files of an insert that no snapshot has yet.
+struct WrittenFiles {
+    context: Arc<TaskContext>,
+    commit: Arc<dyn ExecutionPlan>,
+}
+
+impl WrittenFiles {
+    /// Runs all steps of an insert but the last one, which commits the files.
+    async fn write(
+        plan: Arc<dyn ExecutionPlan>,
+        context: Arc<TaskContext>,
+    ) -> datafusion::error::Result<Self> {
+        let is_distributed = plan.is::<DistributedExec>();
+        let commit = match plan.children().as_slice() {
+            [commit] if is_distributed => (*commit).clone(),
+            _ => plan.clone(),
+        };
+        let write = match commit.children().as_slice() {
+            [write] if commit.is::<IcebergCommitExec>() => (*write).clone(),
+            _ => {
+                return Err(DataFusionError::Internal(format!(
+                    "Unexpected last step of an insert: {}",
+                    commit.name()
+                )))
+            }
+        };
+        let schema = write.schema();
+        let write = if is_distributed {
+            with_new_children_if_necessary(plan, vec![write])?
+        } else {
+            write
+        };
+        let files = collect(write, context.clone()).await?;
+        let files = MemorySourceConfig::try_new_exec(&[files], schema, None)?;
+        Ok(Self {
+            context,
+            commit: with_new_children_if_necessary(commit, vec![files])?,
+        })
+    }
+
+    async fn commit(self) -> datafusion::error::Result<Vec<RecordBatch>> {
+        collect(self.commit, self.context).await
+    }
+}
+
+/// Runs a query and describes what each step did.
+async fn analyze_plan(
+    plan: Arc<dyn ExecutionPlan>,
+    context: Arc<TaskContext>,
+) -> datafusion::error::Result<String> {
+    let mut batches = execute_stream(plan.clone(), context)?;
+    while let Some(batch) = batches.next().await {
+        batch?;
+    }
+    if plan.is::<DistributedExec>() {
+        return explain_analyze(plan, DistributedMetricsFormat::Aggregated).await;
+    }
+    let display = DisplayableExecutionPlan::with_metrics(plan.as_ref()).set_show_statistics(true);
+    Ok(display.indent(false).to_string())
+}
+
 #[async_trait]
 impl IcebergService for IcebergServiceImpl {
     async fn execute(
@@ -830,23 +1000,24 @@ impl IcebergService for IcebergServiceImpl {
         inline_tables: &InlineTables,
     ) -> Result<QueryResult, CubeError> {
         let deadline = Instant::now() + self.timeout();
-        let (plan, state) = tokio::time::timeout_at(deadline, async {
-            self.physical_plan(self.plan(Statement::Query(query), inline_tables).await?)
-                .await
+        let (started, admitted) = tokio::time::timeout_at(deadline, async {
+            let query = self.plan(Statement::Query(query), inline_tables).await?;
+            self.run(query, StartedQuery::start).await
         })
         .await??;
 
-        let output = OutputTypes::new(&plan.schema());
+        let output = OutputTypes::new(&started.batches.schema());
         let schema = output.schema().clone();
         let (sender, receiver) = mpsc::channel(RESULT_BUFFER);
-        let task_context = state.task_ctx();
         // Consumers gather the results before they answer, so batches count until they're converted.
-        let held = MemoryConsumer::new("query result").register(task_context.memory_pool());
+        let held = MemoryConsumer::new("query result").register(started.context.memory_pool());
         let held = Arc::new(held);
         let memory = ResultMemory(held.clone());
         let task = self.engine().await?.runtime.spawn(async move {
+            let _admitted = admitted;
             let run = async {
-                let mut batches = execute_stream(plan, task_context).map_err(query_error)?;
+                let first = futures::stream::iter(started.first.map(Ok));
+                let mut batches = first.chain(started.batches);
                 while let Some(batch) = batches.next().await {
                     let batch = output.convert(&batch.map_err(query_error)?)?;
                     held.try_grow(batch_size(&batch)).map_err(query_error)?;
@@ -911,21 +1082,7 @@ impl IcebergService for IcebergServiceImpl {
                     vec![Row::new(vec![text(logical.display_indent().to_string())])],
                 ));
             }
-            let (plan, state) = self.physical_plan(planned).await?;
-            let task_context = state.task_ctx();
-            let task = self.engine().await?.runtime.spawn(async move {
-                let mut batches = execute_stream(plan.clone(), task_context)?;
-                while let Some(batch) = batches.next().await {
-                    batch?;
-                }
-                if plan.is::<DistributedExec>() {
-                    return explain_analyze(plan, DistributedMetricsFormat::Aggregated).await;
-                }
-                let display =
-                    DisplayableExecutionPlan::with_metrics(plan.as_ref()).set_show_statistics(true);
-                Ok::<_, DataFusionError>(display.indent(false).to_string())
-            })?;
-            let plan = task.await?.map_err(query_error)?;
+            let (plan, _admitted) = self.run(planned, analyze_plan).await?;
             Ok(DataFrame::new(
                 ["node type", "node name", "physical plan"]
                     .iter()

@@ -4374,6 +4374,13 @@ leave free, or if it needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) allows.
 Raise the limit that the query reached, or make the query read or return less.
 
+The router also uses its own value to decide how many Iceberg queries and writes run at
+the same time. Each takes a share of the limit, by an estimate of the memory it needs on
+one node: at least 1/64 of the limit, and at most half. It waits until its share is free.
+Writes together take at most half of the limit. The time spent waiting counts towards
+[`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout), or for writes towards
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`](#cubestore_import_job_timeout).
+
 | Possible values                 | Default                                                                              |
 | ------------------------------- | ------------------------------------------------------------------------------------ |
 | A size in bytes, or like `8GiB` | On Linux, half of the memory available to the node. On macOS and Windows, `2GiB` |

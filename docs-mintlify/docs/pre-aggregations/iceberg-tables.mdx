@@ -267,8 +267,12 @@ To see whether workers took part, run the query with `EXPLAIN ANALYZE`. It retur
 row, for the router, in either case. If workers took part, the plan in that row contains
 `DistributedExec`.
 
-If a worker stops while it runs its part, the query fails. Repeat it. Before you repeat
-a `CREATE TABLE ... AS`, check what the failed attempt [left behind](#limitations).
+If a worker stops while it runs its part, the router starts the query again on the
+workers that are available, or runs it itself if only one is. It does this up to two
+times. An insert still adds its rows once. The query fails if it then loses a worker
+again, or if it loses one after it began to return rows. Repeat it in that case. Before
+you repeat a `CREATE TABLE ... AS`, check what the failed attempt
+[left behind](#limitations).
 
 ## Speed up joins
 
@@ -305,6 +309,10 @@ In a cluster, set these variables on the router and every worker:
 
 - Raise [`CUBESTORE_ICEBERG_MEMORY_LIMIT`][ref-memory-limit] if queries use the
   disk often. `EXPLAIN ANALYZE` shows it as a `spill_count` above zero.
+- Raise it too if queries that sort, join or aggregate a lot of data time out while
+  others run. The router makes a query wait until its [share of the limit][ref-memory-limit]
+  is free, and a higher limit can let more of these queries run at the same time. While a
+  query waits, the router's log says so.
 - Set [`CUBESTORE_ICEBERG_SPILL_DIR`][ref-spill-dir] to a directory on a fast
   local disk, and [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`][ref-spill-size] to the
   space that queries can take there.
@@ -358,7 +366,8 @@ behind, and a later insert can write another file with the same number.
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
-- Files that a failed insert wrote stay in storage. If the table is in a REST or
+- Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
+  router [runs it again](#run-queries-on-workers). If the table is in a REST or
   Glue catalog, remove them with the orphan file cleanup of another engine, such as
   Spark. There is no such cleanup for tables of the built-in catalog, so leave the
   files there.

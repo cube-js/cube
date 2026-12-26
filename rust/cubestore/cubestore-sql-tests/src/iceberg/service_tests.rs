@@ -1,7 +1,9 @@
 //! Tests that need settings of their own.
 
 use super::lake::Lake;
-use super::tests::{create_orders, plan, query, query_error, spilled, string, TestResult};
+use super::tests::{
+    create_orders, long, longs, plan, query, query_error, spilled, string, TestResult,
+};
 use crate::{BasicSqlClient, SqlClient};
 use cubestore::config::{Config, ConfigObjImpl, CubeServices};
 use cubestore::sql::SqlService;
@@ -11,6 +13,7 @@ use datafusion::arrow::array::StringArray;
 use pretty_assertions::assert_eq;
 use std::fmt::Write;
 use std::future::Future;
+use std::pin::pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -313,6 +316,59 @@ async fn a_lost_worker_is_replaced() {
         test,
     )
     .await;
+}
+
+/// Runs `run` and cuts the connections to a worker in the middle of it.
+async fn lose_worker<T>(connections: JoinSet<()>, run: impl Future<Output = T>) -> T {
+    let mut run = pin!(run);
+    let early = tokio::time::timeout(Duration::from_millis(500), &mut run).await;
+    assert!(early.is_err(), "ended before the worker was lost");
+    drop(connections);
+    run.await
+}
+
+#[tokio::test]
+async fn queries_run_again_without_a_lost_worker() {
+    const WORKER: &str = "localhost:52442";
+    const PROXIES: [&str; 3] = ["localhost:52443", "localhost:52444", "localhost:52445"];
+    const ROWS: i64 = 2000;
+    const SLOW: &str = "SELECT a.city, count(*), sum(a.n * b.n) \
+        FROM lake.db.numbers a JOIN lake.db.numbers b ON a.n + b.n > 0 GROUP BY a.city";
+    let addresses = PROXIES.map(|p| p.to_string()).to_vec();
+    let test = |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        lake.create_table("numbers", vec![("n", long()), ("city", string())], None)
+            .await;
+        for city in ["Paris", "Oslo"] {
+            let cities = StringArray::from_iter_values((0..ROWS).map(|_| city));
+            lake.append("numbers", vec![longs(1..=ROWS), Arc::new(cities)])
+                .await;
+        }
+        let _first = proxy(PROXIES[0], WORKER).await;
+        let second = proxy(PROXIES[1], WORKER).await;
+        let third = proxy(PROXIES[2], WORKER).await;
+        let plan = plan(&service, SLOW).await;
+        assert!(plan.contains("DistributedExec"), "{}", plan);
+
+        let sum = ROWS * (ROWS + 1) / 2;
+        let expected = ["Oslo", "Paris"].map(|city| {
+            let numbers = [2 * ROWS * ROWS, 2 * sum * sum].map(TableValue::Int);
+            let [count, sum] = numbers;
+            vec![TableValue::String(city.to_string()), count, sum]
+        });
+        let sorted = format!("{} ORDER BY 1", SLOW);
+        let rows = lose_worker(second, service.exec_query(&sorted)).await?;
+        assert_eq!(rows.get_rows(), &expected.clone().map(Row::new));
+
+        // The rows are there once, whatever the first attempt wrote.
+        let create = format!("CREATE TABLE lake.db.sums AS {}", SLOW);
+        lose_worker(third, service.exec_query(&create)).await?;
+        let rows = query(&service, "SELECT * FROM lake.db.sums ORDER BY 1").await;
+        assert_eq!(rows, expected);
+        Ok(())
+    };
+    with_worker("iceberg_rerun", 52441, addresses, |_| {}, test).await;
 }
 
 /// Whether a query of a few small files goes to workers.

@@ -22,7 +22,7 @@ use std::sync::Arc;
 
 pub(super) type TestResult = Result<(), CubeError>;
 
-fn long() -> Type {
+pub(super) fn long() -> Type {
     Type::Primitive(PrimitiveType::Long)
 }
 
@@ -30,7 +30,7 @@ pub(super) fn string() -> Type {
     Type::Primitive(PrimitiveType::String)
 }
 
-fn longs(values: impl IntoIterator<Item = i64>) -> ArrayRef {
+pub(super) fn longs(values: impl IntoIterator<Item = i64>) -> ArrayRef {
     Arc::new(Int64Array::from_iter_values(values))
 }
 
