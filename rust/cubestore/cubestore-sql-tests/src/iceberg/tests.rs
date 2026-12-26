@@ -731,6 +731,11 @@ pub async fn iceberg_create_table_as(service: Box<dyn SqlClient>) -> TestResult 
         rows(&[(1, NULL, "2026-01-01T00:00:00Z", "Paris")])
     );
 
+    let sql = "INSERT INTO lake.db.totals (city, total) VALUES ('Bern', 5)";
+    query(service, sql).await;
+    let sql = "SELECT orders FROM lake.db.totals WHERE city = 'Bern'";
+    assert_eq!(query(service, sql).await, rows(&[NULL]));
+
     // Leaves nothing behind when the query fails.
     let sql = "CREATE TABLE lake.db.broken AS SELECT CAST(city AS bigint) n FROM lake.db.orders";
     query_error(service, sql).await;
@@ -750,7 +755,7 @@ pub async fn iceberg_create_table_as(service: Box<dyn SqlClient>) -> TestResult 
     assert!(message.contains("already exists"), "{}", message);
     assert_eq!(
         query(service, "SELECT count(*) FROM lake.db.totals").await,
-        rows(&[3])
+        rows(&[4])
     );
     Ok(())
 }
@@ -815,44 +820,17 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
             "CREATE TABLE foo.t (id int) PARTITION BY (id)",
             "iceberg tables only",
         ),
+        (
+            "CREATE TABLE lake.db.t (id bigint, city text) PARTITIONED BY (city)",
+            "found: PARTITIONED",
+        ),
+        (
+            "CREATE TABLE lake.db.t (id bigint, city text) PARTITION BY (city) WITH (location = 's3://bucket/t')",
+            "found: WITH",
+        ),
     ] {
         let message = query_error(service, sql).await;
         assert!(message.contains(error), "{}: {}", sql, message);
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod timeout_tests {
-    use super::*;
-    use crate::BasicSqlClient;
-    use cubestore::config::Config;
-    use std::time::Duration;
-
-    #[tokio::test]
-    async fn late_writes_are_cleaned_up() {
-        let config = Config::test("iceberg_late_writes").update_config(|mut c| {
-            c.import_job_timeout = 2;
-            c
-        });
-        config
-            .start_test(|services| async move {
-                let service = BasicSqlClient {
-                    prefix: "in_process",
-                    service: services.sql_service,
-                };
-                let lake = Lake::connect(&service).await;
-                create_orders(&lake).await;
-
-                lake.server.delay_commits(Duration::from_secs(20));
-                let sql = "CREATE TABLE lake.db.late AS SELECT * FROM lake.db.orders";
-                let message = query_error(&service, sql).await;
-                assert!(message.contains("in 2 seconds"), "{}", message);
-                assert!(!message.contains("could not be removed"), "{}", message);
-                let message = query_error(&service, "SELECT * FROM lake.db.late").await;
-                assert!(message.contains("not found"), "{}", message);
-                Ok(())
-            })
-            .await;
-    }
 }

@@ -78,6 +78,26 @@ async fn dropped_results_free_memory() {
     .await;
 }
 
+#[tokio::test]
+async fn late_writes_are_cleaned_up() {
+    let limit = |c: &mut ConfigObjImpl| c.import_job_timeout = 2;
+    with_service("iceberg_late_writes", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_orders(&lake).await;
+
+        lake.server.delay_commits(Duration::from_secs(20));
+        let sql = "CREATE TABLE lake.db.late AS SELECT * FROM lake.db.orders";
+        let message = query_error(&service, sql).await;
+        assert!(message.contains("in 2 seconds"), "{}", message);
+        assert!(!message.contains("could not be removed"), "{}", message);
+        let message = query_error(&service, "SELECT * FROM lake.db.late").await;
+        assert!(message.contains("not found"), "{}", message);
+        Ok(())
+    })
+    .await;
+}
+
 const SORT: &str = "SELECT text FROM foo.wide ORDER BY text";
 
 /// Sorts 40 MB of rows of a Cube Store table with a memory limit.

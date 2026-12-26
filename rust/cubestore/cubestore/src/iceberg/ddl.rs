@@ -163,11 +163,8 @@ fn schema_of_query(schema: &ArrowSchema) -> Result<Schema, CubeError> {
         .fields()
         .iter()
         .map(|field| {
-            Field::new(
-                field.name(),
-                stored_type(field.data_type()),
-                field.is_nullable(),
-            )
+            // That this result has no NULL doesn't mean that later rows can't.
+            Field::new(field.name(), stored_type(field.data_type()), true)
         })
         .collect::<Vec<_>>();
     arrow_schema_to_schema_auto_assign_ids(&ArrowSchema::new(fields)).map_err(invalid)

@@ -1185,6 +1185,16 @@ impl<'a> CubeStoreParser<'a> {
             None
         };
 
+        // Cube Store tables have always ignored what comes after.
+        if name.0.len() >= 3 {
+            let next = self.parser.peek_token();
+            if next.token != Token::EOF && next.token != Token::SemiColon {
+                return self
+                    .parser
+                    .expected("the end of CREATE TABLE of an iceberg table", next);
+            }
+        }
+
         Ok(Statement::CreateTable {
             create_table: SQLStatement::CreateTable(
                 CreateTableBuilder::new(name)

@@ -199,9 +199,10 @@ gets slower instead of running the node out of memory. Some queries can still
 
 - You can add rows, but not update, delete or merge them.
 - Files that a failed insert wrote stay in storage. Remove them with the orphan
-  file cleanup of another engine, such as Spark. After a failed
-  `CREATE TABLE ... AS` there is no table to run it on, so delete the files in the
-  location of the table yourself.
+  file cleanup of another engine, such as Spark. If a `CREATE TABLE ... AS` failed
+  and Cube Store dropped its table, there is no table to run the cleanup on. Delete
+  the files yourself before you repeat the statement. To know where they are, set
+  `location` in the `WITH` of the statement.
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. Check the table before you drop
   it. If it's empty, drop it and repeat the statement. If it has rows, keep it:
@@ -211,7 +212,8 @@ gets slower instead of running the node out of memory. Some queries can still
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
   the engine that manages the table. Cube Store sets it for the tables it creates.
-- A query can't use Cube Store tables and Iceberg tables together.
+- A statement can't use Cube Store tables and Iceberg tables together. For example,
+  you can't insert rows from a pre-aggregation into an Iceberg table.
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.
 - Data files have to be in the Parquet format.

@@ -3686,8 +3686,10 @@ imports and compaction, it runs at once.
 ### `CUBESTORE_ALLOW_DECIMAL128`
 
 If `true`, Cube Store keeps the precision and scale that `CREATE TABLE`
-declares for a decimal column. If `false`, it caps the precision at 27 digits
-and stores any scale above 5 as 10.
+declares for a decimal column of a Cube Store table. If `false`, it caps the
+precision at 27 digits and stores any scale above 5 as 10.
+[Iceberg tables][ref-cubestore-iceberg] keep the declared precision and scale
+with either value.
 
 | Possible values | Default |
 | --------------- | ------- |
