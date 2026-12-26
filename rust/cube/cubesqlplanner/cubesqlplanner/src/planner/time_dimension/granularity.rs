@@ -310,10 +310,38 @@ impl Granularity {
                 shift_seconds == 0
                     && shift_months % period == 0
                     && (starts_before_clamped_days || starts_away_from_clamped_days)
+                    && self
+                        .shifts_starts_to_starts(period, shift_months)
+                        .unwrap_or(false)
             }
             // Months and days have no common measure.
             _ => false,
         }
+    }
+
+    /// Whether the start of every period, moved by `shift_months`, starts a
+    /// period too. An offset in days can break that, as months differ in length:
+    /// months offset by `-10 days` start on January 22, but on February 19.
+    fn shifts_starts_to_starts(
+        &self,
+        period_months: i64,
+        shift_months: i64,
+    ) -> Result<bool, CubeError> {
+        let offset = match &self.granularity_offset {
+            Some(offset) if self.is_natural_aligned => offset.parse::<SqlInterval>()?,
+            _ => return Ok(true),
+        };
+        let months = |count: i64| format!("{count} months").parse::<SqlInterval>();
+        let first = QueryDateTime::from_date_str(Tz::UTC, "2023-01-01")?;
+        let start = |month: i64| first.add_interval(&months(month)?)?.add_interval(&offset);
+        // Four years cover every length of February.
+        for month in (0..48).step_by(period_months as usize) {
+            let moved = start(month)?.add_interval(&months(shift_months)?)?;
+            if moved != start(month + shift_months)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 
     /// Check if the granularity is aligned with the given date range.
@@ -626,6 +654,54 @@ mod tests {
                     );
                     outcomes.insert(expected);
                 }
+            }
+        }
+        assert_eq!(outcomes.len(), 2);
+    }
+
+    #[test]
+    fn shifts_by_whole_periods_of_grains_with_an_offset() {
+        let offsets = [
+            ("1 month", "14 days"),
+            ("1 month", "27 days"),
+            ("1 month", "27 days 6 hours"),
+            ("1 month", "35 days"),
+            ("1 month", "-4 days"),
+            ("1 month", "-10 days"),
+            ("1 quarter", "1 month"),
+            ("1 quarter", "-4 days"),
+            ("1 quarter", "-10 days"),
+            ("1 quarter", "58 days"),
+            ("1 year", "3 months"),
+            ("1 year", "-10 days"),
+            ("1 year", "100 days"),
+        ];
+        let dates = sample_dates();
+        let mut outcomes = std::collections::HashSet::new();
+        for (interval, offset) in offsets {
+            let grain = custom(interval, None, Some(offset));
+            let unit = grain.granularity_from_interval().unwrap();
+            let offset_interval = offset.parse::<SqlInterval>().unwrap();
+            // `DATE_TRUNC(unit, x - offset) + offset`, as the SQL renders it.
+            let start = |date: &QueryDateTime| {
+                date.add_interval(&-offset_interval.clone())
+                    .and_then(|date| date.start_of(&unit))
+                    .and_then(|date| date.add_interval(&offset_interval))
+                    .unwrap()
+            };
+            for shift in ["1 month", "-1 month", "1 quarter", "1 year", "-1 year"] {
+                let shift = shift.parse::<SqlInterval>().unwrap();
+                let moved = |date: &QueryDateTime| date.add_interval(&shift).unwrap();
+                let expected = dates
+                    .iter()
+                    .all(|date| start(&moved(date)) == start(&moved(&start(date))));
+                assert_eq!(
+                    grain.moves_by_whole_periods(&shift),
+                    expected,
+                    "{interval} offset by {offset}, shifted by {}",
+                    shift.to_sql()
+                );
+                outcomes.insert(expected);
             }
         }
         assert_eq!(outcomes.len(), 2);

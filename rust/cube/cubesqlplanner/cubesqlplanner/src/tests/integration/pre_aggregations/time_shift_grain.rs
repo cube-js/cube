@@ -81,6 +81,25 @@ async fn a_rollup_serves_shifts_by_whole_periods_only() {
             false,
         ),
         ("by_day_from_six", "day_from_six", "amount_1_day_ago", true),
+        (
+            "by_month_from_15th",
+            "month_from_15th",
+            "amount_1_month_ago",
+            true,
+        ),
+        // Such months start on the 19th to the 22nd.
+        (
+            "by_month_from_10_days_early",
+            "month_from_10_days_early",
+            "amount_1_month_ago",
+            false,
+        ),
+        (
+            "by_year_from_10_days_early",
+            "year_from_10_days_early",
+            "amount_1_year_ago",
+            true,
+        ),
     ];
     for (rollup, granularity, measure, served) in cases {
         for cube in ["events", "events_view"] {

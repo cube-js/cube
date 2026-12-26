@@ -18,6 +18,15 @@ cubes:
           - name: fiscal_quarter
             interval: 1 quarter
             offset: 1 month
+          - name: month_from_15th
+            interval: 1 month
+            offset: 14 days
+          - name: month_from_10_days_early
+            interval: 1 month
+            offset: -10 days
+          - name: year_from_10_days_early
+            interval: 1 year
+            offset: -10 days
 
       - name: created_at_or_epoch
         type: time
@@ -125,6 +134,27 @@ cubes:
         measures: [amount]
         time_dimension: created_at
         granularity: fiscal_quarter
+
+      - name: by_month_from_15th
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: month_from_15th
+
+      - name: by_month_from_10_days_early
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: month_from_10_days_early
+
+      - name: by_year_from_10_days_early
+        type: rollup
+        external: false
+        measures: [amount]
+        time_dimension: created_at
+        granularity: year_from_10_days_early
 
       - name: by_month
         type: rollup
