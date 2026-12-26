@@ -228,7 +228,13 @@ impl GranularityHelper {
                 "granularities".to_string(),
                 granularity.clone(),
             ];
-            let granularity_definition = cube_evaluator.resolve_granularity(path)?;
+            let Some(granularity_definition) = cube_evaluator.resolve_granularity(path)? else {
+                return Err(CubeError::user(format!(
+                    "Granularity '{}' is not defined for time dimension '{}'",
+                    granularity,
+                    owner.full_name()
+                )));
+            };
             let gran_eval_sql = if let Some(gran_sql) = granularity_definition.sql()? {
                 Some(compiler.compile_sql_call(&cube_id, gran_sql)?)
             } else {

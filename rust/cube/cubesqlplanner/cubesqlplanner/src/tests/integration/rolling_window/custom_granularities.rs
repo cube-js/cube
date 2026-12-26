@@ -293,3 +293,54 @@ async fn test_to_date_custom_fiscal_year_with_reversed_date_range() {
         assert!(!result.contains("2024-"), "expected no rows, got: {result}");
     }
 }
+
+#[test]
+fn test_to_date_granularity_missing_on_queried_dimension() {
+    let schema = MockSchema::from_yaml(indoc! {r#"
+        cubes:
+          - name: orders
+            sql: "SELECT * FROM orders"
+            dimensions:
+              - name: id
+                type: number
+                sql: id
+                primary_key: true
+              - name: created_at
+                type: time
+                sql: created_at
+              - name: shipped_at
+                type: time
+                sql: shipped_at
+                granularities:
+                  - name: fiscal_year
+                    interval: 1 year
+                    origin: "2024-02-01"
+            measures:
+              - name: amount_fiscal_ytd
+                type: sum
+                sql: amount
+                rolling_window:
+                  type: to_date
+                  granularity: fiscal_year
+    "#})
+    .unwrap();
+    let ctx = TestContext::new(schema).unwrap();
+
+    let error = ctx
+        .build_sql(indoc! {r#"
+            measures:
+              - orders.amount_fiscal_ytd
+            time_dimensions:
+              - dimension: orders.created_at
+                granularity: month
+                dateRange:
+                  - "2024-01-01"
+                  - "2024-12-31"
+        "#})
+        .unwrap_err();
+
+    assert_eq!(
+        error.message,
+        "Granularity 'fiscal_year' is not defined for time dimension 'orders.created_at'"
+    );
+}
