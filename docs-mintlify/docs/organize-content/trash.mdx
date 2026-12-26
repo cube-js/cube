@@ -73,13 +73,18 @@ Trash, and the workbook stays in the workspace with its tabs and its draft. See
   />
 </Frame>
 
-A workbook, a dashboard or an exploration moves right away, with no
+In Cube, a workbook, a dashboard or an exploration moves right away, with no
 confirmation, and a notification offers **Undo**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d7a653e8-efdb-46e6-9ed4-cbf7dbd29d9a/-/format/auto/-/quality/smart/move-to-trash-undo-v3-light.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2ae2a60f-b2d7-4183-8d0a-c0c07f797857/-/format/auto/-/quality/smart/move-to-trash-undo-v3-dark.png" alt="Workspace page with the Moved to Trash notification naming the workbook, with the Undo and Dismiss buttons" />
 </Frame>
+
+You can also move an exploration to the Trash from the [Microsoft
+Excel][ref-excel] add-in or the [Google Sheets][ref-google-sheets] add-on. There,
+you confirm the move first, and there's no **Undo**: to get the exploration back,
+[restore it](#restoring-items) in Cube.
 
 To move a folder to the Trash, select **Move to Trash** in its action menu
 (**⋮**). For a team space, open its action menu with the arrow next to its
@@ -120,15 +125,9 @@ restore the folder.
 These deletes skip the Trash and are permanent:
 
 - Deleting in a [Creator Mode][ref-creator-mode] embed, which has no Trash.
-  Deleting a workbook or a folder, or unpublishing a dashboard, there asks for
-  a confirmation. Deleting a folder there deletes only the folder, and its
-  contents move to the workspace root. A folder that holds subfolders can't be
-  deleted until you delete them.
 - Deleting a tab in a workbook, which you can [undo in the
   workbook][ref-workbook-undo] instead. **Delete report** in the [Content
   Validator][ref-content-validator] deletes a tab permanently too.
-- Deleting an exploration in the [Microsoft Excel][ref-excel] add-in or the
-  [Google Sheets][ref-google-sheets] add-on.
 - `cube folders delete`, `cube workbooks delete`, `cube reports delete` and the
   Platform API. To move an item to the Trash instead, send the API request
   with `trash=true`, from the CLI with `cube api`: see [Deleting with the CLI
@@ -139,7 +138,8 @@ These deletes skip the Trash and are permanent:
 Deleting a folder through [Analytics Chat][ref-analytics-chat], the chat pane
 of the [Microsoft Excel][ref-excel] add-in or the [Google
 Sheets][ref-google-sheets] add-on, or the [MCP server][ref-mcp-server] moves it
-to the Trash, and so does deleting an exploration through the MCP server.
+to the Trash. So does deleting a saved exploration in the add-in, in the add-on, or
+through the MCP server.
 
 ## Finding a deleted item
 
@@ -163,15 +163,15 @@ item.
 
 ## Restoring items
 
+To restore an item, click **Restore** on its row on the [Trash
+page](#finding-a-deleted-item). Right after a move in Cube, **Undo** in the
+notification does the same.
+
 Cube puts a restored item back in its folder and opens that folder. If that
 folder was deleted permanently, or the item had none, the item goes to the
 workspace root, and Cube opens the **Workspace** page. A team space can sit only
 at the workspace root or inside a team space, so restoring one can fail: see
 [When Restore fails](#when-restore-fails).
-
-To restore an item, click **Restore** on its row on the [Trash
-page](#finding-a-deleted-item). Right after the move, **Undo** in the
-notification does the same.
 
 A restored workbook brings its published dashboard back with it. A restored
 folder or team space brings back everything that went to the Trash with it,
@@ -210,18 +210,17 @@ and the workbook's draft becomes its new version.
 
 ## Deleting permanently
 
-Who created an item or moved it to the Trash doesn't matter: to delete it
-permanently, you need what [Prerequisites](#prerequisites) lists.
-
 To delete an item for good, select **Delete permanently…** in its action menu
-(**⋮**), then confirm. To delete several items at once, select their rows and
-click **Delete permanently** in the bar at the bottom. To delete every item the
-page lists, select all rows with the checkbox in the column header first. Some
-items may stay: see [Limitations](#limitations).
+(**⋮**), then confirm. You need the access that [Prerequisites](#prerequisites)
+lists.
 
-Deleting a folder permanently deletes everything inside it too, including the
-items that went to the Trash on their own before the folder. The confirmation
-counts the workbooks, folders, and explorations that go with it.
+To delete several items at once, select their rows and click **Delete permanently**
+in the bar at the bottom. To delete every item the page lists, select all rows with
+the checkbox in the column header first. Some items may stay: see
+[Limitations](#limitations).
+
+Deleting a folder permanently deletes everything inside it too, including the items
+that went to the Trash on their own before the folder.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62b19eec-09ea-442e-b443-54c2f25b40a2/-/format/auto/-/quality/smart/trash-delete-folder-light.png" alt="Delete permanently dialog for the Marketing folder, saying that 4 workbooks and 1 folder go with it, with the Cancel and Delete permanently buttons" />
@@ -326,10 +325,10 @@ A tab in a workbook can't go to the Trash on its own. In the API, a tab is a
 report, as an exploration is. A bulk delete deletes a tab permanently, even
 with `"trash": true`.
 
-Without `trash`, deleting a folder that's already in the Trash deletes
-everything inside it. A folder outside the Trash is deleted on its own, and its
-contents move to the workspace root. That delete fails while the folder holds
-subfolders: see [Deleting with the CLI or the API][ref-folders-delete-api].
+Without `trash`, deleting a folder that's already in the Trash deletes everything
+inside it. Deleting one outside the Trash moves its contents to the workspace root,
+and fails if the folder has subfolders. See [Deleting with the CLI or the
+API][ref-folders-delete-api] on the Folders page.
 
 [Unpublish a workbook's dashboard][ref-api-unpublish] deletes the dashboard
 permanently, with its schedules. It has no `trash` option. Requests made with
