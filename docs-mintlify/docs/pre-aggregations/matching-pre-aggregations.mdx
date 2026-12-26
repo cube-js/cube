@@ -21,8 +21,9 @@ the first one that [matches](#matching-algorithm). It starts with the cube the
 query's joins start from, e.g., `orders` in a query on `orders` and `users` when
 `orders` joins `users`. Within a cube, it tries the rollups in the order the cube
 defines them. Cube doesn't look for the smallest matching rollup, so define
-smaller rollups first. A query that runs as several subqueries gets the first
-match for each subquery.
+smaller rollups first. When a query runs as several subqueries, Cube looks for a
+rollup for each subquery (see [Matching multi-fact and multi-stage
+queries](#matching-multi-fact-and-multi-stage-queries)).
 
 A query on a [view][ref-views] uses the members of the cubes the view includes,
 so rollups defined in those cubes serve view queries too. You don't define
@@ -308,7 +309,7 @@ periods. So the rollup's granularity must divide each of these evenly:
   month-to-date and year-to-date measures, while a `quarter` rollup serves only
   year-to-date ones.
   A `week` rollup can't serve either, because weeks straddle month and year
-  boundaries.
+  boundaries. For a period defined with `sql`, see [Limitations](#limitations).
 
 A rolling-window measure that reads a column, such as `sql: amount`, is served
 only by a rollup that lists that measure in `measures`. A [multi-stage][ref-multi-stage] one that
