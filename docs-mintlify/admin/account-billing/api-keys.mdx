@@ -283,10 +283,12 @@ ID, use [List API keys](/api-reference/api-keys/list-api-keys).
 By default, only admins can create and use API keys. To let every user create
 keys of their own, an admin turns on **Allow all users to create API keys** in
 **Admin → Settings → Personal API keys**. A personal key can't reach anything
-its owner can't reach in the app, so you can turn the switch on only while your
-account enforces [roles and
-permissions](/admin/users-and-permissions/roles-and-permissions). Until then,
-the switch is disabled.
+its owner can't reach in the app, except that a key whose owner can [provision
+users with SCIM](/admin/users-and-permissions/custom-roles#scim-provisioning) also
+manages users and groups. You can turn the switch on only while your account
+enforces [roles and
+permissions](/admin/users-and-permissions/roles-and-permissions). Until then, the
+switch is disabled.
 
 <Frame>
   <img

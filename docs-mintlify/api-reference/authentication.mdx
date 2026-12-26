@@ -52,7 +52,11 @@ Authenticate user and group provisioning requests with a SCIM token:
 Authorization: Bearer <YOUR_SCIM_TOKEN>
 ```
 
-Create an [API key](/admin/account-billing/api-keys) as an admin, and leave
+Create an [API key](/admin/account-billing/api-keys) as an admin, or as a user
+whose custom role grants [**Provision users with
+SCIM**](/admin/users-and-permissions/custom-roles#scim-provisioning). A key of a
+user who isn't an admin works only while [**Allow all users to create API
+keys**](/admin/account-billing/api-keys#personal-api-keys) is on. Leave
 **Deployments** and **Endpoints** on **All**: SCIM rejects a key limited to
 specific deployments, or to specific endpoints that leave out the SCIM ones.
 In your identity provider, enter it as the SCIM token and
