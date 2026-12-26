@@ -1,5 +1,5 @@
 ---
-title: Query Iceberg tables with Cube Store
+title: Query and write Iceberg tables with Cube Store
 description: Connect Cube Store to an Apache Iceberg catalog, query and write its tables with SQL, and set how much memory, disk and time the queries can use.
 ---
 
@@ -183,7 +183,7 @@ After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Set memory, disk and time limits
 
-Queries over Iceberg tables share a memory limit. When a sort, a join or an
+Queries and inserts on Iceberg tables share a memory limit. When a sort, a join or an
 aggregation reaches it, Cube Store moves part of the data to disk, so the query
 gets slower instead of running the node out of memory. Some queries can still
 [fail at the limit][ref-memory-limit], such as those with very large results.
@@ -195,7 +195,8 @@ gets slower instead of running the node out of memory. Some queries can still
   space that queries can take there.
 - Raise [`CUBESTORE_QUERY_TIMEOUT`][ref-query-timeout] on the router if queries
   need more than 120 seconds, the default. Cube Store stops a query that runs
-  longer. The same limit applies to queries over pre-aggregations.
+  longer. The same limit applies to queries over pre-aggregations. Inserts have
+  [their own limit](#create-tables-and-insert-rows).
 
 ## Limitations
 
