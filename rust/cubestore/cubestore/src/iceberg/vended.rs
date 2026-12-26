@@ -5,7 +5,7 @@ use crate::iceberg::rest_catalog::RestConnection;
 use crate::iceberg::storage::{open_storage, IcebergStorageFactory};
 use async_trait::async_trait;
 use bytes::Bytes;
-use iceberg::io::{FileRead, Storage};
+use iceberg::io::{FileRead, Storage, StorageConfig, StorageFactory};
 use iceberg::{Error, ErrorKind, NamespaceIdent, Result, Runtime, TableIdent};
 use iceberg_catalog_rest::{LoadTableResult, StorageCredential};
 use parking_lot::Mutex;
@@ -152,7 +152,7 @@ impl StorageCredentials {
     }
 
     /// When the first of them expires. `None` if they are not of the kind that does.
-    fn lifetime(&self, now: SystemTime) -> Option<Lifetime> {
+    fn lifetime(&self, issued_at: SystemTime) -> Option<Lifetime> {
         let configs = || self.0.iter().map(|credential| &credential.config);
         let mut is_temporary = false;
         let mut expires_at = None::<SystemTime>;
@@ -177,12 +177,12 @@ impl StorageCredentials {
             return None;
         }
         let left = expires_at.map_or(DEFAULT_LIFETIME, |at| {
-            at.duration_since(now).unwrap_or_default()
+            at.duration_since(issued_at).unwrap_or_default()
         });
         // Credentials for a few minutes would otherwise be replaced with every request.
         let margin = REFRESH_MARGIN.min(left / 2);
         Some(Lifetime {
-            refresh_at: now + left - margin,
+            refresh_at: issued_at + left - margin,
             expires_at,
         })
     }
@@ -220,6 +220,8 @@ struct VendedAccess {
     refresh_endpoint: Option<String>,
     can_refresh: bool,
     credentials: StorageCredentials,
+    /// Files can be opened long after that, and on another node.
+    issued_at: SystemTime,
 }
 
 /// Properties to open the files of a table with, and whether the catalog sent credentials.
@@ -261,9 +263,24 @@ pub fn table_storage(
         can_refresh: !kinds()
             .any(|kind| property(kind.refresh_enabled).is_some_and(|enabled| enabled == "false")),
         credentials,
+        issued_at: SystemTime::now(),
     };
     properties.insert(VENDED_ACCESS.to_string(), serde_json::to_string(&access)?);
     Ok((properties, true))
+}
+
+/// For the library's client, which passes on everything that a catalog sends. With an access of its
+/// own making, a catalog could have this node sign in elsewhere.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WithoutAccess(pub Arc<dyn StorageFactory>);
+
+#[typetag::serde(name = "CubeStoreWithoutAccess")]
+impl StorageFactory for WithoutAccess {
+    fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
+        let mut properties = config.props().clone();
+        properties.remove(VENDED_ACCESS);
+        self.0.build(&StorageConfig::from_props(properties))
+    }
 }
 
 /// Opens files with the current credentials of a catalog.
@@ -343,12 +360,12 @@ impl VendedStorage {
         if let Some(opened) = opened.as_ref() {
             return Ok(opened.clone());
         }
-        let new = Arc::new(self.open(self.access.credentials.clone())?);
+        let new = Arc::new(self.open(self.access.credentials.clone(), self.access.issued_at)?);
         *opened = Some(new.clone());
         Ok(new)
     }
 
-    fn open(&self, credentials: StorageCredentials) -> Result<Opened> {
+    fn open(&self, credentials: StorageCredentials, issued_at: SystemTime) -> Result<Opened> {
         let mut base = self.properties.clone();
         // Those that came with the table are in the list too, and will be too old there.
         base.retain(|name, _| {
@@ -367,7 +384,7 @@ impl VendedStorage {
             })
             .collect::<Result<_>>()?;
         Ok(Opened {
-            lifetime: credentials.lifetime(SystemTime::now()),
+            lifetime: credentials.lifetime(issued_at),
             credentials,
             storages,
             other: open_storage(&self.factory, base)?,
@@ -390,8 +407,9 @@ impl VendedStorage {
         if !opened.needs_refresh() {
             return Ok(opened);
         }
+        let requested_at = SystemTime::now();
         let new = match self.request().await {
-            Ok(credentials) => self.open(credentials)?,
+            Ok(credentials) => self.open(credentials, requested_at)?,
             Err(e) if opened.is_expired() => {
                 return Err(Error::new(
                     ErrorKind::Unexpected,
@@ -738,6 +756,17 @@ mod tests {
         server.is_down.store(true, Ordering::SeqCst);
         let kept = catalog.reloaded(loaded.clone()).await;
         assert_eq!(kept.metadata_location(), loaded.metadata_location());
+        // Only an access from here is kept, and this one could be from the catalog.
+        let properties = kept.file_io().config().props();
+        assert!(!properties.contains_key(VENDED_ACCESS));
+        assert_eq!(properties["uri"], url);
+    }
+
+    #[test]
+    fn catalogs_can_not_send_an_access() {
+        let config = StorageConfig::from_props(map([(VENDED_ACCESS, "{}")]));
+        assert!(factory().build(&config).is_err());
+        WithoutAccess(factory()).build(&config).unwrap();
     }
 
     #[tokio::test]
@@ -852,6 +881,10 @@ mod tests {
             assert_eq!(left(map([(token, "t"), (expiry, &hour)])), Some(3300));
             assert_eq!(left(map([(token, "t")])), Some(600));
         }
+        // The time before the files are opened counts too.
+        let old = StorageCredentials(vec![credential("", map([("s3.session-token", "t")]))]);
+        let lifetime = old.lifetime(now - 2 * DEFAULT_LIFETIME).unwrap();
+        assert!(lifetime.refresh_at < now);
         // Keys that don't expire.
         assert_eq!(left(map([("s3.access-key-id", "id")])), None);
     }

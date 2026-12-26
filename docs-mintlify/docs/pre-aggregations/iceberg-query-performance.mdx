@@ -36,7 +36,9 @@ Workers read and write the files directly, so:
   Tables on the local filesystem have to be in a directory that all nodes share under
   the same path.
 - If a REST catalog sends the storage credentials, let every worker connect to the
-  catalog. Workers ask it for new credentials when theirs are about to expire.
+  catalog, and to the server that gives out its access tokens, such as the one in
+  `oauth2-server-uri`. Workers sign in to the catalog and ask it for new credentials
+  when theirs are about to expire.
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
 

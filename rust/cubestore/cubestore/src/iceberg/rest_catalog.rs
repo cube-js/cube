@@ -2,7 +2,7 @@ use crate::iceberg::catalog::{check_token_host, http_client, REQUEST_TIMEOUT};
 use crate::iceberg::rest_auth::{
     check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
 };
-use crate::iceberg::vended::{table_storage, StorageCredentials};
+use crate::iceberg::vended::{table_storage, StorageCredentials, WithoutAccess, VENDED_ACCESS};
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
 use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
@@ -80,7 +80,7 @@ impl RestConnection {
             .with_client(client.clone())
             .with_runtime(runtime);
         if let Some(storage) = storage {
-            builder = builder.with_storage_factory(storage);
+            builder = builder.with_storage_factory(Arc::new(WithoutAccess(storage)));
         }
         let catalog = builder
             .load(name, properties.clone().into_iter().collect())
@@ -418,7 +418,14 @@ impl CubeRestCatalog {
                     table.identifier(),
                     e
                 );
-                table
+                // Workers get these properties too.
+                let mut properties = table.file_io().config().props().clone();
+                properties.remove(VENDED_ACCESS);
+                let file_io = FileIOBuilder::new(self.storage.clone()).with_props(properties);
+                let location = table.metadata_location().map(|l| l.to_string());
+                let (ident, metadata) = (table.identifier(), table.metadata_ref());
+                self.table(ident, file_io.build(), metadata, location)
+                    .unwrap_or(table)
             }
         }
     }
