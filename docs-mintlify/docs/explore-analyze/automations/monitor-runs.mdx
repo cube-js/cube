@@ -50,6 +50,13 @@ A data model run can also open a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
 </Frame>
 
+A run can succeed but skip a step, because its automation
+[limits which tools it can use](/docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use).
+The agent's answer says which step it skipped. To allow the step, the owner
+selects its group or MCP connector under **Tools** in the automation's form.
+Some actions, such as changing who has access to content, belong to no group.
+They need **Use all tools**.
+
 With only **View all automations**, you see the list of runs of someone else's
 automation but can't open them.
 
@@ -277,9 +284,11 @@ Cube also stops an automation's automatic runs:
 
 ### An MCP integration was disconnected or removed {#mcp-integration-disconnected}
 
-First, the automation's owner opens **Tools** in the automation's form. If it
-shows **Removed integration**, someone deleted the connector. The owner clears
-that entry and, if an admin added the connector again, selects the new one.
+First, the automation's owner opens
+[**Tools**](/docs/explore-analyze/automations/create#choose-mcp-connectors) in the
+automation's form. If it shows **Removed integration**, someone deleted the
+connector. The owner clears that entry and, if an admin added the connector
+again, selects the new one.
 
 Otherwise, an admin finds the connector in the list on the
 [**MCP connectors** page](/admin/ai/mcp-connectors#manage-connectors). What to do
@@ -333,7 +342,8 @@ Taking over changes only the owner. After you take over:
 - **Connect your account to each MCP connector it uses**, if the connector
   [works with each user's own account](/admin/ai/mcp-connectors#connect-your-own-account).
   If the automation can use only some connectors, they're selected under
-  **Tools** in its form.
+  [**Tools**](/docs/explore-analyze/automations/create#choose-mcp-connectors) in its
+  form.
 
 Through the API,
 [take over an automation](/api-reference/automations/take-over-an-automation).
