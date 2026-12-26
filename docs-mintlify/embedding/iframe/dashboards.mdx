@@ -12,7 +12,7 @@ Embed a published [dashboard](/docs/explore-analyze/dashboards) into your applic
 - **[Private embedding](/embedding/iframe/auth/private)** — for internal users with Cube accounts (e.g., embedding in Notion, Salesforce, internal tools)
 - **[Signed embedding](/embedding/iframe/auth/signed)** — for external/customer-facing applications using server-generated sessions
 
-[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, the **Embed** section of its **Share** dialog has no embed code to copy. On a plan without iframe embedding, the section has none either, and shows **Upgrade your plan** to people who manage billing.
+[Publish](/docs/explore-analyze/dashboards#publishing-and-versions) the dashboard first: until then, the **Embed** section of its **Share** dialog has no embed code to copy.
 
 ## Embed with private embedding
 
@@ -48,18 +48,24 @@ To embed a dashboard in a customer-facing application:
 1. Allow signed embedding on the published dashboard: open it, click **Share** →
    **Embed**, and turn on **Allow signed embedding**.
 
-   An admin can also turn it on or off without opening the dashboard. From the
-   [Cube CLI](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard),
-   run:
+   An admin can also turn it on or off without opening the dashboard:
 
-   ```bash
-   cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
-   cube embed disable-dashboard YOUR_DASHBOARD_PUBLIC_ID
-   ```
+   <Tabs>
+     <Tab title="CLI">
+       Run the [`cube embed`
+       commands](/reference/cli/administration#embed-enable-dashboard-embed-disable-dashboard):
 
-   From the API, call [Enable or disable signed embedding for a
-   dashboard](/api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard)
-   with `{ "allowEmbed": true }` in the body, or `false` to turn it off.
+       ```bash
+       cube embed enable-dashboard YOUR_DASHBOARD_PUBLIC_ID
+       cube embed disable-dashboard YOUR_DASHBOARD_PUBLIC_ID
+       ```
+     </Tab>
+     <Tab title="API">
+       Call [Enable or disable signed embedding for a
+       dashboard](/api-reference/embed/enable-or-disable-signed-embedding-for-a-dashboard)
+       with `{ "allowEmbed": true }` in the body, or `false` to turn it off.
+     </Tab>
+   </Tabs>
 
 2. Generate a session on your backend with the [Generate
    Session](/reference/embed-apis/generate-session) API, and pass its ID into
@@ -112,49 +118,41 @@ container](/docs/explore-analyze/dashboards/widgets/layout#tabs) opens on:
 The quickest way to get these parameters is to copy them. On a published
 dashboard in Cube, changing a control or switching a tab writes its parameter
 to the address bar. Set up the dashboard, then copy the parameters onto your
-embed `src`.
+embed `src`. Always copy `tab_` and `dc_` rather than write them: they hold
+internal ids, not titles.
 
 Percent-encode a filter's JSON value before you put the URL in the iframe's
 `src`: a raw `"` closes the attribute and truncates the URL. This example shows
-it unencoded for readability:
+it unencoded for readability. Like the other URLs below, it's for signed
+embedding: with private embedding, leave out `session`.
 
 ```text
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&f_orders_transactions.users_country={"value":"USA"}&tg_orders_transactions.created_at=week
 ```
 
-`f_`, `tg_` and `ms_` apply to the dashboard's control for that member, in the
-dashboard builder and on a published dashboard. A `tg_` or `ms_` that no
-control can take is ignored, and so is a granularity or member that the
-switcher doesn't offer. Write the semantic view and member by their names in
-the data model, not their display titles. [Control values in
-links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)
-describes the filter JSON, the `p_` value format, the granularity values, and how a value lands on a
-field with [several
+The control parameters are the same as in a link to a dashboard in Cube. See [Control
+values in
+links](/docs/explore-analyze/dashboards/widgets/control-values-in-links) for the
+values each one takes, how a value lands on a field with [several
 filters](/docs/explore-analyze/dashboards/widgets/control-values-in-links#several-filters-on-one-field),
-with **Disabled** filters, or with no filter at all.
+and [why a value is
+ignored](/docs/explore-analyze/dashboards/widgets/control-values-in-links#why-a-link-value-is-ignored).
+To open a filter or a time granularity switcher with no value instead of its
+default, [pass an empty
+one](/docs/explore-analyze/dashboards/widgets/control-values-in-links#clearing-a-control),
+such as `f_orders_transactions.users_country={"value":[]}`.
 
 A pre-set value sets what the dashboard opens on. It doesn't restrict the data
 a viewer can see: for that, use [user
 attributes](/embedding/iframe/auth/signed#user-attributes).
 
-`tab_` and `dc_` are read on a published dashboard only. They take internal
-ids, not titles, so copy them from the address bar as described above. A `tab_` that
-names a widget or tab the dashboard doesn't have is ignored, and the container
-opens on its default tab. A `dc_` adds a control to the Dynamic controls widget,
-as a viewer does with the widget's add button. It adds nothing when the
-dashboard already has a control of that type on the field. It also adds nothing
-when the widget doesn't allow that control type on that field. The control it
-adds takes the `f_`, `tg_` or `ms_` for its field.
-
-To open a control cleared, pass an empty value: `f_` with `{"value":[]}`, or an
-empty `tg_` such as `tg_orders_transactions.created_at=`. The control's default
-doesn't fill it back in. A [required
-filter](/docs/explore-analyze/dashboards/widgets/filters#required-filters)
-opens on its default instead.
+`tab_` applies on a published dashboard only, not in the dashboard builder. When
+it names a widget or tab that the dashboard doesn't have, the container opens on
+its default tab.
 
 A dashboard that is an [app](/docs/explore-analyze/apps#apps-in-embedded-analytics)
-has no controls. It ignores `tg_`, `ms_`, `dc_` and `tab_`, and applies each
-`f_` to every report that it reads. A report on a view without the `f_`
+has no controls. It applies each `f_` to every report that it reads, and ignores
+the other parameters in the table. A report on a view without the `f_`
 dimension fails to load, even with an empty value, so to remove a filter from an
 app, leave its `f_` out. See [Filters from the embedding
 page](/docs/explore-analyze/apps/components#filters-from-the-embedding-page).
@@ -217,34 +215,40 @@ attribute. Don't rely on Hidden to keep a value from viewers.
 
 Every download is saved from inside the embed's iframe, so your page needs no
 extra configuration for it, unless you sandbox the iframe. A `sandbox`
-attribute blocks file downloads unless it includes `allow-downloads`:
+attribute blocks downloads unless it includes `allow-forms` and
+`allow-downloads`:
 
 ```html
 <iframe
   title="Dashboard"
   src="https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&allowExport=true"
   allow="microphone; fullscreen"
-  sandbox="allow-scripts allow-same-origin allow-downloads"
+  sandbox="allow-scripts allow-same-origin allow-forms allow-downloads"
   width="100%"
   height="800"
 ></iframe>
 ```
 
 - `allow-scripts allow-same-origin` are required for the embed to load at all.
+- `allow-forms` is required to download from the **Download settings** dialog.
+  Without it, the viewer clicks **Download** in the dialog and nothing happens.
 - `allow-downloads` is required for downloads. Without it, the browser drops
   the file silently: the viewer clicks **Download** and nothing happens, with no
   error shown.
 - A `Content-Security-Policy: sandbox …` response header on your page applies
-  the same restriction to the iframe, so add `allow-downloads` there too.
+  the same restrictions to the iframe, so add `allow-forms` and
+  `allow-downloads` there too.
 - Other CSP directives on your page and `Permissions-Policy` do not affect
   downloads. `frame-src` (or its `default-src` fallback) must still allow your
   Cube account's origin for the embed to load at all.
 
 ## Show or hide the AI chat
 
-Embedded dashboards show an AI chat by default, as an agent panel with a
-launcher bubble, so viewers can ask questions about the data. Hide it when your
-application has its own assistant, or for customers you don't offer AI to.
+Embedded dashboards show the [Dashboard
+Agent](/docs/explore-analyze/dashboards/dashboard-agent) by default: an AI chat
+panel with a launcher bubble, where viewers can ask questions about the data.
+Hide it when your application has its own assistant, or for customers you don't
+offer AI to.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/embedded-dashboard-ai-chat-light.png" alt="Embedded dashboard with the AI chat panel open, showing an answer about orders by status" />
@@ -306,18 +310,18 @@ loading, except in Creator Mode. Its threads aren't deleted.
 ## Show or hide header controls
 
 A dashboard opened in [Creator Mode](/embedding/iframe/creator-mode) has a
-header with its title, a back button, and — when the viewer has permission —
-the Edit and Duplicate actions. A published dashboard embedded on its own shows
-no header. Hide any of these controls individually with URL parameters on the
-embed iframe `src`:
+header with a back button, its title, **Duplicate** and, for viewers who can edit
+the dashboard, **Edit**. A published dashboard embedded on its own shows no
+header. Hide any of these controls individually with URL parameters on the embed
+iframe `src`:
 
 | Parameter | Hides |
 | --- | --- |
 | `showDashboardHeader=false` | The entire header bar |
 | `showDashboardBackButton=false` | The back button |
 | `showDashboardTitle=false` | The dashboard title |
-| `showDashboardEditButton=false` | The Edit action |
-| `showDashboardDuplicateButton=false` | The Duplicate action |
+| `showDashboardEditButton=false` | **Edit** |
+| `showDashboardDuplicateButton=false` | **Duplicate** |
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/embedding/iframe/dashboards/creator-mode-dashboard-header-light.png" alt="Dashboard opened in Creator Mode with the back button, the title, Edit and Duplicate in the header" />
@@ -334,7 +338,7 @@ no default for them. For the dashboard's **Download** button, see [Allow chart
 and dashboard export](#allow-csv-export).
 
 `showDashboardHeader=false` overrides the other four.
-`showDashboardEditButton` can only hide the Edit action. It never shows Edit to
+`showDashboardEditButton` can only hide **Edit**. It never shows **Edit** to
 a viewer without edit permission. In Creator Mode, it also hides the [Dynamic
 controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls#promoting-added-controls)
 widget's **Publish for all viewers** button.
@@ -362,7 +366,7 @@ every few minutes while your page shows it, as
 | Value | Refreshes |
 | --- | --- |
 | `autoRefresh=true` | At the interval the dashboard was published with; nothing when it was published with live refresh off |
-| `autoRefresh=<minutes>` | Every that many minutes, a whole number from 1 to 1440, whatever the dashboard was published with |
+| `autoRefresh=<minutes>` | At this interval in minutes, a whole number from 1 to 1440, whatever the dashboard was published with |
 
 ```text
 https://your-account.cubecloud.dev/embed/dashboard/YOUR_DASHBOARD_PUBLIC_ID?session=YOUR_SESSION_ID&autoRefresh=10
@@ -373,11 +377,10 @@ its own. It works the same with private and signed embedding, and in
 [Creator Mode](/embedding/iframe/creator-mode) dashboards. Like the header
 parameters, it is kept for the life of the embed.
 
-An embedded dashboard has no **Live refresh** or **Stop live refresh** item.
-
-In an embedded published dashboard, a chart's
+Viewers can't turn live refresh on or off in an embed. In an embedded published
+dashboard, a chart's
 [freshness indicator](/docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance)
-has no **Refresh** either, so your page decides when the charts refresh. To
+has no **Refresh**, so your page decides when the charts refresh. To
 refresh them on demand, for example after your app changes the data, send the
 [`cube:action:refresh`](/embedding/iframe/events#cube-action-refresh) action.
 
