@@ -61,7 +61,8 @@ export class Config {
             if (fs.existsSync(value)) {
               env[key] = fs.readFileSync(value, 'ascii');
             } else {
-              console.warn(`Unable to resolve file "${value}" from ${key}`);
+              // Never echo the value: it may be the contents of a private key
+              console.warn(`Unable to resolve the file that ${key} points to`);
 
               env[key] = '';
             }
