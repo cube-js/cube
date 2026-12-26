@@ -39,7 +39,9 @@ In development mode (`CUBEJS_DEV_MODE=true`), Cube's own token check doesn't
 reject requests: a request without a token, or with a token that fails
 verification, runs with an empty security context. A valid token still sets
 the security context. Don't count on a [`check_auth`][ref-config-check-auth] function to
-reject requests in development mode either.
+reject requests in development mode either. Over
+[WebSocket](#websocket-transport), still send a token, with any value: without
+one, requests fail with `Not authorized`.
 
 ## Transport
 
@@ -121,8 +123,9 @@ Send the [API token](#authentication) as the first message:
 {"authorization":"TOKEN"}
 ```
 
-Then send requests. Set `method` to one of these methods, and put its
-parameters in `params`:
+Wait until Cube replies with `{"handshake":true}`. Before that, requests can
+fail with `Not authorized`. Then send requests. Set `method` to one of these
+methods, and put its parameters in `params`:
 
 | `method` | Parameters |
 | --- | --- |
@@ -133,14 +136,20 @@ parameters in `params`:
 | `unsubscribe` | None |
 
 Give each request its own `messageId`, an integer or a string of up to 16
-[request ID characters](#request-span-annotation): Cube puts it on every reply
-to that request. To tie requests together, as in
-[Request span annotation](#request-span-annotation), set `requestId` to the
+[request ID characters](#request-span-annotation). To tie requests together, as
+in [Request span annotation](#request-span-annotation), set `requestId` to the
 interaction's `spanId` alone: Cube appends `-span-` and a unique suffix.
 
 ```json
 {"messageId":"1","method":"load","params":{"query":{"measures":["orders.count"]}}}
 ```
+
+Cube replies with a JSON object. Its `messageId` is the request's `messageId`,
+always as a string, `status` is the HTTP status code, and `message` is the
+response body that the same request gets over HTTP. When Cube finishes handling
+a request or a run of a subscription, it also sends
+`{"messageProcessedId":"1"}` with the request's `messageId`. You can ignore it.
+It's the only reply to `unsubscribe`.
 
 To receive updates to a query's result, send `subscribe` instead of `load`.
 Cube re-runs the query every
@@ -271,7 +280,11 @@ module.exports = {
 | 403    | Authorization header isn't set  | You didn't provide an API token. Send a valid API token in the `Authorization` header.                                                                        |
 | 403    | Invalid token                   | The API token provided is not valid. It may be expired or have invalid signature.                                                                             |
 | 403    | API scope is missing: `<scope>` | The token's security context doesn't grant the [API scope](#api-scopes) the endpoint needs. Grant it with `CUBEJS_DEFAULT_API_SCOPES` or `context_to_api_scopes`. |
-| 500    | Error message                   | Cube failed with an internal error. The `error` field says why.                                                                                                |
+| 500    | Error message                   | Cube failed with an internal error, or [`query_rewrite`][ref-config-queryrewrite] raised an exception, for example to reject the query. The `error` field says why. |
+
+[`/v1/cubesql`][ref-ref-cubesql] streams its response. If a query fails after
+Cube starts it, the status is `200` and a line of the response has the `error`
+field. A missing `meta` or `sql` scope is reported this way too.
 
 ### Request span annotation
 
@@ -365,16 +378,20 @@ Retrying doesn't start a new database query while the first one runs: Cube
 returns the result of the running one. The `spanId` matters when the
 [`refresh_key`][ref-schema-ref-cube-refresh-key] changes before you get the
 result. With the same `spanId`, Cube returns the result it already has and
-refreshes it in the background. With a new one, Cube can run the query again and
-keep you waiting, repeatedly if the `refresh_key` changes often. When clients
-stop retrying, Cube removes the query from the queue.
+refreshes it in the background. With a new one, Cube can run the query again.
+By default, you then wait at most once more before Cube returns the earlier
+result. With the `must-revalidate` [cache strategy](#cache-control) and a new
+`spanId` each time, you can keep getting `Continue wait` for as long as the
+`refresh_key` keeps changing. When clients stop retrying, Cube removes the query
+from the queue.
 
 A query hits `Continue wait` when the database takes long to run it, or when
 it waits in the queue behind other queries because the maximum
-[concurrency][ref-concurrency] is reached. To change how long Cube waits before
-it responds with `Continue wait`, set `continueWaitTimeout` in
-[`orchestrator_options`][ref-conf-queue-opts]. Before you increase it, address
-the root cause instead:
+[concurrency][ref-concurrency] is reached. A query also hits it when Cube has to
+build a [pre-aggregation][ref-pre-aggregations] first, as in development mode.
+To change how long Cube waits before it responds with `Continue wait`, set
+`continueWaitTimeout` in [`orchestrator_options`][ref-conf-queue-opts]. Before
+you increase it, address the root cause instead:
 
 - Switch from a [transactional database][ref-traditional-databases] to a
   [data warehouse][ref-data-warehouses].
@@ -509,6 +526,11 @@ policies still apply to queries.
 - Over WebSocket, when `load()` in the [JavaScript SDK][ref-javascript-sdk]
   gets [`Continue wait`](#continue-wait), it sends the request again only after
   up to 60 seconds. Call `load()` over HTTP instead.
+- Some rejected requests get `500` instead of `403`: a query to a hidden member
+  ([#11769](https://github.com/cube-js/cube/issues/11769)), a request without
+  the `meta` scope to `/v1/convert-query` or to `/v1/sql` with `format=sql`,
+  and, in Cube Core, a request that `check_auth` rejects with an exception. Read
+  the `error` field to tell them from an internal error.
 - In the OpenAPI spec, [`core-data.yaml`][gh-cube-openspec], endpoint
   descriptions are in the `x-mint.content` extension, which only this site
   renders. Other tools, such as Swagger, show the endpoints without them.
