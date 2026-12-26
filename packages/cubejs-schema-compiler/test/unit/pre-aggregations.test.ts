@@ -1,6 +1,6 @@
 import fs from 'fs';
 import path from 'path';
-import { FROM_PARTITION_RANGE, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shared';
+import { FROM_PARTITION_RANGE, getEnv, MAX_SOURCE_ROW_LIMIT } from '@cubejs-backend/shared';
 import { Compilers } from '../../src/compiler/PrepareCompiler';
 import { prepareJsCompiler, prepareYamlCompiler } from './PrepareCompiler';
 import { createECommerceSchema, createSchemaYaml } from './utils';
@@ -1260,6 +1260,28 @@ describe('pre-aggregations', () => {
           },
         },
       });
+
+      cube('offices', {
+        sql: 'SELECT * FROM analytics_db.offices',
+        joins: {
+          countries: {
+            relationship: 'many_to_one',
+            sql: \`\${CUBE}.country_id = \${countries}.id\`,
+          },
+        },
+        measures: {
+          count: { type: 'count' },
+        },
+        dimensions: {
+          id: { sql: 'id', type: 'number', primaryKey: true },
+        },
+        preAggregations: {
+          main: {
+            type: 'originalSql',
+            external: true,
+          },
+        },
+      });
     `);
 
     const buildQuery = (query: Record<string, unknown>) => new PostgresQuery(compilers, {
@@ -1328,6 +1350,22 @@ describe('pre-aggregations', () => {
       const [sql] = query.buildSqlAndParams();
       expect(sql).toContain('companies_main');
       expect(sql).toContain('countries_main');
+      expect(sql).not.toContain('analytics_db.');
+    });
+
+    // The legacy planner can't join the facts
+    (getEnv('nativeSqlPlanner') ? it : it.skip)('runs a query over several facts in Cube Store when all of them have external originalSql pre-aggregations', () => {
+      const query = buildQuery({
+        measures: ['companies.count', 'offices.count'],
+        dimensions: ['countries.name'],
+      });
+
+      expect(query.externalPreAggregationQuery()).toBe(true);
+      expect(query.preAggregations.preAggregationsDescription().map(p => p.preAggregationId).sort())
+        .toEqual(['companies.main', 'countries.main', 'offices.main']);
+
+      const [sql] = query.buildSqlAndParams();
+      expect(sql).toContain('offices_main');
       expect(sql).not.toContain('analytics_db.');
     });
   });
