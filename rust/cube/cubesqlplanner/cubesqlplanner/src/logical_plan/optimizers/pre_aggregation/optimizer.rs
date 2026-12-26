@@ -284,6 +284,7 @@ impl PreAggregationOptimizer {
             &query.filter(),
             pre_aggregation,
             row_grain,
+            time_shifts,
         )? {
             if !Self::can_carry_time_shifts(
                 pre_aggregation,
@@ -333,6 +334,7 @@ impl PreAggregationOptimizer {
                 filter,
                 pre_aggregation,
                 RowGrain::Aggregated,
+                &TimeShiftState::default(),
             )? {
                 let source =
                     self.make_pre_aggregation_source(pre_aggregation, matched, scan_range)?;
@@ -917,6 +919,7 @@ impl PreAggregationOptimizer {
         filters: &Rc<LogicalFilter>,
         pre_aggregation: &CompiledPreAggregation,
         row_grain: RowGrain,
+        time_shifts: &TimeShiftState,
     ) -> Result<Option<PreAggregationMatch>, CubeError> {
         let helper = OptimizerHelper::new();
         let all_measures = helper.all_measures(schema, filters);
@@ -937,7 +940,7 @@ impl PreAggregationOptimizer {
         }
 
         let (match_state, read_time_dimensions) =
-            self.match_dimensions(schema, filters, pre_aggregation)?;
+            self.match_dimensions(schema, filters, pre_aggregation, time_shifts)?;
 
         if match_state == MatchState::NotMatched {
             return Ok(None);
@@ -1438,9 +1441,11 @@ impl PreAggregationOptimizer {
         schema: &LogicalSchema,
         filters: &LogicalFilter,
         pre_aggregation: &CompiledPreAggregation,
+        time_shifts: &TimeShiftState,
     ) -> Result<(MatchState, Vec<Rc<MemberSymbol>>), CubeError> {
         let mut matcher =
-            DimensionMatcher::new(self.query_tools.query_tools().clone(), pre_aggregation);
+            DimensionMatcher::new(self.query_tools.query_tools().clone(), pre_aggregation)
+                .with_time_shifts(time_shifts.clone());
         matcher.try_match(
             &schema.dimensions,
             &schema.time_dimensions,

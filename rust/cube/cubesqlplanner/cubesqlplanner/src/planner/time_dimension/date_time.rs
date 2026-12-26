@@ -170,6 +170,10 @@ impl QueryDateTime {
         self.date_time.day()
     }
 
+    pub fn seconds_from_midnight(&self) -> i64 {
+        i64::from(self.date_time.num_seconds_from_midnight())
+    }
+
     pub fn nanosecond(&self) -> u32 {
         self.date_time.nanosecond()
     }

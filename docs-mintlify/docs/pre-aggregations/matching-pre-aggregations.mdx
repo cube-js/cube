@@ -186,7 +186,9 @@ These rules decide whether a rollup's time dimension serves a query:
   with the rollup's granularity: 10:00 on January 1 to 09:59:59.999 on January
   31 needs an `hour` rollup. With the option off, a rollup at a granularity
   defined with `sql` serves only queries without a date range, because Cube
-  can't tell where the periods of that granularity start.
+  can't tell where the periods of that granularity start. Custom granularities
+  with hours, minutes or seconds in their `interval` have a further
+  [limitation](#limitations).
 - **Date range in a filter.** A [date filter][ref-filter-operators] on the
   time dimension (`inDateRange`, `notInDateRange`, `beforeDate`,
   `beforeOrOnDate`, `afterDate` or `afterOrOnDate`) isn't covered by
@@ -195,7 +197,8 @@ These rules decide whether a rollup's time dimension serves a query:
   `2024-01-31` for a `day` or `month` rollup, or when the rollup also lists the
   time dimension in `dimensions`, which stores a row per distinct timestamp.
   At a granularity defined with `sql`, only a rollup that lists the time
-  dimension in `dimensions` matches.
+  dimension in `dimensions` matches. Custom granularities with hours, minutes or
+  seconds in their `interval` have a further [limitation](#limitations).
   For an `inDateRange` filter in the REST (JSON) API, you can also pass the
   range in [`timeDimensions`][ref-time-dimensions-format] instead, where
   `allow_non_strict_date_range_match` applies.
@@ -372,10 +375,17 @@ cube(`orders`, {
 
 Cube serves a [time-shift measure][ref-time-shift] from a rollup that stores the
 measure it references and the time dimension, by shifting the stored time
-dimension values. That doesn't work for a time shift on a time dimension of a
-[calendar cube][ref-calendar-cubes], even one defined with `interval`, because
-Cube applies it through the calendar's rows. For such a time shift, add the
-time-shift measure to the rollup's `measures`:
+dimension values. The time shift must be a whole number of the rollup's periods.
+For example, a `quarter` rollup serves a shift of `3 months` or `1 year`, but not
+`1 month`. A `week` rollup serves a shift of `52 weeks`, but not `1 year`. If the
+rollup's granularity doesn't fit the shift, use a finer one, e.g., `day`. Custom
+granularities and time zones other than UTC have further
+[limitations](#limitations).
+
+A rollup can't shift a time dimension of a [calendar cube][ref-calendar-cubes],
+even if the time shift is defined with `interval`, because Cube applies it through
+the calendar's rows. For such a time shift, add the time-shift measure to the
+rollup's `measures`:
 
 <CodeGroup>
 
@@ -546,6 +556,44 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
 - A `week` rollup doesn't serve a `1 week` rolling window with `offset: start`,
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
+- A rollup at a [custom granularity][ref-custom-granularity] can't shift its time
+  dimension by months, quarters or years in these cases:
+  - Its periods are whole months or quarters, and they start after midnight on the
+    28th of a month, or on a later day.
+  - Its `interval` is `1 month` or `1 quarter`, and the start day depends on the
+    length of a month, as with `offset: -10 days`. At `1 quarter` with this offset,
+    the rollup still serves shifts by whole years.
+  - Its periods are whole years, and they start after midnight on February 28, or at
+    any time on February 29.
+  - Its `interval` is `1 year`, and the start day depends on the length of February,
+    as with `offset: 100 days`.
+
+  The rollup then serves such a time shift only if its `measures` list the
+  time-shift measure. Otherwise, use a `day` rollup. If the periods don't start at
+  midnight, use a finer granularity that the start time falls on, e.g., `hour` for
+  06:00.
+- A rollup at a custom granularity of a day or less can't shift its time dimension
+  by months, quarters or years if none of its periods starts at midnight, e.g.,
+  `1 day` with `offset: 6 hours` or `1 hour` with `offset: 30 minutes`. The rollup
+  then serves such a time shift only if its `measures` list the time-shift
+  measure. Otherwise, use a finer granularity that the start times fall on, e.g.,
+  `hour` for the first one and `minute` for the second one.
+- For a rollup at a granularity defined with `sql` in a cube that isn't a calendar
+  cube, Cube checks a time shift against the default granularity that the `sql`
+  overrides, not against the actual periods. If the periods have other lengths, as
+  fiscal months do, the values can differ from the data source without an error.
+- In a time zone other than UTC, a time-shift measure can have different values from
+  a rollup and from the data source, without an error. Cube shifts the source's
+  values before the time zone conversion, and the rollup's values after it. This
+  affects rows near the end of a month or a daylight saving time change.
+- At a [custom granularity][ref-custom-granularity] whose `interval` has hours,
+  minutes or seconds, e.g., `6 hours`, Cube doesn't check whether dates fall on
+  period boundaries. A rollup at such a granularity serves a [date
+  filter][ref-filter-operators] on its time dimension only if it also lists the time
+  dimension in `dimensions`. With
+  [`allow_non_strict_date_range_match`][ref-non-strict-date-range-match] off, it
+  doesn't serve a date range in [`timeDimensions`][ref-time-dimensions-format] that
+  has no `granularity`. For these queries, use a default granularity, e.g., `hour`.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views

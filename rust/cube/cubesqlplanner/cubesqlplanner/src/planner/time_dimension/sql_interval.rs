@@ -16,6 +16,8 @@ pub struct SqlInterval {
 }
 
 impl SqlInterval {
+    pub const SECONDS_IN_DAY: i64 = 24 * 60 * 60;
+
     /// An interval that advances nothing. A bucket walk over one never
     /// terminates, and an alignment to one never converges.
     pub fn is_zero(&self) -> bool {
@@ -31,6 +33,17 @@ impl SqlInterval {
 
     pub fn has_time_part(&self) -> bool {
         self.hour != 0 || self.minute != 0 || self.second != 0
+    }
+
+    /// The interval as calendar months and seconds of wall-clock time, the two
+    /// parts that don't convert into each other.
+    pub fn months_and_seconds(&self) -> (i64, i64) {
+        let months =
+            i64::from(self.year) * 12 + i64::from(self.quarter) * 3 + i64::from(self.month);
+        let days = i64::from(self.week) * 7 + i64::from(self.day);
+        let time =
+            i64::from(self.hour) * 3600 + i64::from(self.minute) * 60 + i64::from(self.second);
+        (months, days * Self::SECONDS_IN_DAY + time)
     }
 
     pub fn new(

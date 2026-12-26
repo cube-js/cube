@@ -129,8 +129,15 @@ impl Select {
             .order_by
             .iter()
             .map(|itm| -> Result<_, CubeError> {
+                let alias = itm
+                    .pos
+                    .checked_sub(1)
+                    .and_then(|index| self.projection_columns.get(index))
+                    .map(|column| templates.quote_identifier(&column.alias))
+                    .transpose()?;
                 let expr = templates.order_by(
                     &itm.expr.to_sql(templates, self.context.clone())?,
+                    alias.as_deref(),
                     Some(itm.pos),
                     !itm.desc,
                 )?;
