@@ -1278,11 +1278,9 @@ impl PreAggregationOptimizer {
         MultiFactJoinGroups::try_new_if_joinable(self.query_tools.clone(), hints)
     }
 
-    /// Whether the SQL that builds the rollup reaches every member's cube the way
-    /// its join groups do. That SQL is planned from the references the way
-    /// `rollupPreAggregationQuery` lists them: by kind, sorted by name, those with
-    /// an explicit join path first. A rollup built over another join holds other
-    /// rows than the queries matching it expect, so it must not be refreshed.
+    /// The member order must mirror `rollupPreAggregationQuery` (by kind, sorted by
+    /// name, explicit join paths first): it picks the join of the build SQL, and a
+    /// rollup built over another join holds rows its queries don't expect.
     fn is_built_over_own_join(
         &self,
         pre_aggregation: &CompiledPreAggregation,

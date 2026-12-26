@@ -68,6 +68,22 @@ fn test_rollup_built_from_another_root_is_not_refreshed() -> Result<(), CubeErro
     Ok(())
 }
 
+// The build SQL joins members with an explicit path first, whatever their names.
+#[test]
+fn test_explicit_path_decides_the_build_root() -> Result<(), CubeError> {
+    let query = indoc! {"
+        dimensions:
+          - accounts.id
+          - payments.service
+          - payments.stores.city
+        pre_aggregation_id: payments.names_by_explicit_path
+    "};
+
+    assert_eq!(used_names(query)?, vec!["payments.names_by_explicit_path"]);
+
+    Ok(())
+}
+
 // Same root, but built with `regions` joined through `buyers`, while queries
 // match it as if it was joined through `stores`.
 #[test]

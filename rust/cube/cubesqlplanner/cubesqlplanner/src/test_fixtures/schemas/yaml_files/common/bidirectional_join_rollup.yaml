@@ -7,6 +7,9 @@ cubes:
           - name: accounts
             relationship: many_to_one
             sql: "{CUBE}.account_id = {accounts.id}"
+          - name: stores
+            relationship: many_to_one
+            sql: "{CUBE}.store_id = {stores.id}"
       dimensions:
           - name: id
             type: number
@@ -41,6 +44,14 @@ cubes:
             dimensions:
                 - service
                 - accounts.name
+          # The explicit path goes ahead of `accounts.id`, so it is built from `payments`
+          - name: names_by_explicit_path
+            type: rollup
+            external: false
+            dimensions:
+                - service
+                - accounts.id
+                - payments.stores.city
 
     - name: accounts
       sql: "SELECT * FROM accounts"
@@ -56,3 +67,14 @@ cubes:
           - name: name
             type: string
             sql: name
+
+    - name: stores
+      sql: "SELECT * FROM stores"
+      dimensions:
+          - name: id
+            type: number
+            sql: id
+            primary_key: true
+          - name: city
+            type: string
+            sql: city
