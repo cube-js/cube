@@ -335,6 +335,13 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
+        // The metastore takes the same location for a repeated request, not for a table that exists.
+        if self.table_exists(table).await? {
+            return Err(Error::new(
+                ErrorKind::TableAlreadyExists,
+                format!("Table {} already exists", table),
+            ));
+        }
         let metadata = TableMetadata::read_from(&self.file_io, &metadata_location).await?;
         let created = self
             .meta_store

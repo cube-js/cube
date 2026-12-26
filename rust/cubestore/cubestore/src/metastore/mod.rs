@@ -1464,7 +1464,8 @@ impl RocksStoreDetails for RocksMetaStoreDetails {
     }
 }
 
-const ICEBERG_CATALOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(30);
+/// Shorter than what the Iceberg module waits when it drops the table of a failed statement.
+const ICEBERG_CATALOG_UPLOAD_TIMEOUT: Duration = Duration::from_secs(20);
 
 fn find_iceberg_namespace(
     db: &DbTableRef<'_>,
@@ -7334,6 +7335,17 @@ mod tests {
         assert_eq!(again.unwrap_err(), NamespaceExists);
         let found = store.iceberg_namespace(lake(), db()).await?.unwrap();
         assert_eq!(found.get_row().properties(), &properties);
+        let replaced = BTreeMap::from([(name("owner"), name("me"))]);
+        store
+            .update_iceberg_namespace(lake(), db(), replaced.clone())
+            .await?
+            .unwrap();
+        let found = store.iceberg_namespace(lake(), db()).await?.unwrap();
+        assert_eq!(found.get_row().properties(), &replaced);
+        let unknown = store
+            .update_iceberg_namespace(lake(), vec![name("x")], replaced)
+            .await?;
+        assert_eq!(unknown.unwrap_err(), NamespaceNotFound);
         // Every source has names of its own.
         let other = store.iceberg_namespace(name("other"), db()).await?;
         assert_eq!(other.unwrap_err(), NamespaceNotFound);
@@ -7357,10 +7369,6 @@ mod tests {
                 .unwrap()
                 .into_row();
             assert_eq!(committed.metadata_location(), "v1");
-            assert_eq!(
-                committed.previous_metadata_location().as_deref(),
-                Some("v0")
-            );
         }
         let late = store
             .commit_iceberg_table(lake(), db(), name("t"), name("v0"), name("x1"))

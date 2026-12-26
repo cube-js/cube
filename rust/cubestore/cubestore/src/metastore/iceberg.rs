@@ -78,8 +78,6 @@ pub struct IcebergTable {
     namespace_id: u64,
     name: String,
     metadata_location: String,
-    #[serde(default)]
-    previous_metadata_location: Option<String>,
 }
 
 impl RocksEntity for IcebergTable {}
@@ -90,7 +88,6 @@ impl IcebergTable {
             namespace_id,
             name,
             metadata_location,
-            previous_metadata_location: None,
         }
     }
 
@@ -102,13 +99,8 @@ impl IcebergTable {
         &self.metadata_location
     }
 
-    pub fn previous_metadata_location(&self) -> &Option<String> {
-        &self.previous_metadata_location
-    }
-
     pub fn with_metadata_location(&self, metadata_location: String) -> Self {
         Self {
-            previous_metadata_location: Some(self.metadata_location.clone()),
             metadata_location,
             ..self.clone()
         }

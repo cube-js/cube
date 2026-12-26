@@ -938,6 +938,8 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         .await,
         rows(&[5])
     );
+    let sql = "SELECT count(*) FROM own.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales/orders-%'";
+    assert_eq!(query(service, sql).await, rows(&[5]));
 
     // A table that is written by others can be added by its metadata file.
     let lake = Lake::start().await;
@@ -959,12 +961,39 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         query(service, "SELECT * FROM own.sales.added ORDER BY id").await,
         expected
     );
-    let message = query_error(service, &add.replace("added", "added (id int)")).await;
+    let message = query_error(service, &add).await;
+    assert!(message.contains("already exists"), "{}", message);
+    // Rows added here go into this table alone.
+    let sql = "INSERT INTO own.sales.added SELECT * FROM theirs.db.orders ORDER BY id LIMIT 1";
+    query(service, sql).await;
+    let mut more = expected.clone();
+    more.insert(0, expected[0].clone());
+    assert_eq!(
+        query(service, "SELECT * FROM own.sales.added ORDER BY id").await,
+        more
+    );
+
+    let add_there = add.replace("own.sales.added", "theirs.db.added");
+    service.exec_query(&add_there).await?;
+    assert_eq!(
+        query(service, "SELECT * FROM theirs.db.added ORDER BY id").await,
+        expected
+    );
+    let message = query_error(service, &add_there).await;
+    assert!(message.contains("already exists"), "{}", message);
+    let again = add_there.replace("CREATE TABLE", "CREATE TABLE IF NOT EXISTS");
+    service.exec_query(&again).await?;
+    let shouted = add.replace("metadata_location", "METADATA_LOCATION");
+    let message = query_error(service, &shouted.replace("added", "added (id int)")).await;
     assert!(message.contains("metadata_location"), "{}", message);
 
     let message = query_error(service, "DROP SCHEMA own.sales").await;
     assert!(message.contains("not empty"), "{}", message);
     service.exec_query("DROP TABLE own.sales.added").await?;
+    assert_eq!(
+        query(service, "SELECT * FROM theirs.db.orders ORDER BY id").await,
+        expected
+    );
     service
         .exec_query("DROP TABLE own.sales.\"by city/..\"")
         .await?;

@@ -487,6 +487,10 @@ mod tests {
             ),
             ("type = 'rest'", "uri is required"),
             ("type = 'glue'", "warehouse is required"),
+            (
+                "type = 'cubestore', warehouse = 'my-bucket/path'",
+                "has to be a URL",
+            ),
             ("type = 'rest', uri = 'a', uri = 'b'", "is set twice"),
             ("type = 'rest', uri = now()", "must be a string"),
             ("type = 'rest', uri = 'a', \"a b\" = 'c'", "Invalid"),

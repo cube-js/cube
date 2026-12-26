@@ -1398,7 +1398,7 @@ impl RocksStore {
             if !self.has_changes_between(uploaded, last_seq)? {
                 return Ok(());
             }
-            self.run_upload().await?;
+            self.upload_changes(false).await?;
             if self.last_upload_seq().await == uploaded {
                 return Err(CubeError::internal(format!(
                     "Changes of {} are not uploaded, because an earlier upload failed",
@@ -1419,6 +1419,11 @@ impl RocksStore {
     }
 
     pub async fn run_upload(&self) -> Result<(), CubeError> {
+        self.upload_changes(true).await
+    }
+
+    /// Without `with_snapshots`, takes only the snapshot that logs can't do without.
+    async fn upload_changes(&self, with_snapshots: bool) -> Result<(), CubeError> {
         let _uploading = self.upload_lock.lock().await;
         let time = SystemTime::now();
         trace!("Persisting {}", self.details.get_name());
@@ -1488,6 +1493,9 @@ impl RocksStore {
             }
         } else {
             trace!("Persisting {}: logs are disabled", self.details.get_name());
+        }
+        if !with_snapshots && self.details.log_enabled() {
+            return Ok(());
         }
 
         let last_checkpoint_time: SystemTime = self.last_checkpoint_time.read().await.clone();
@@ -2605,6 +2613,70 @@ mod tests {
         let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
         assert_eq!(schema_names(&store).await, vec!["test"]);
 
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn iceberg_catalog_change_before_a_failed_upload() -> Result<(), CubeError> {
+        let config = Config::test("iceberg_change_failed_upload").update_config(|mut c| {
+            c.meta_store_log_upload_interval = 1;
+            c
+        });
+        let dirs = UploadTestDirs::new("iceberg_change_failed_upload");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::SnapshotFile);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        let meta_store = RocksMetaStore::new_from_store(store.clone());
+        let db = |name: &str| vec![name.to_string()];
+
+        // The first change attempts the upload, the second one finds that it is not due again.
+        for name in ["a", "b"] {
+            meta_store
+                .create_iceberg_namespace("lake".to_string(), db(name), Default::default())
+                .await?
+                .unwrap();
+            assert!(store.persist_changes().await.is_err());
+        }
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+
+        remote_fs.set_fault(Fault::None);
+        tokio::time::sleep(Duration::from_millis(1100)).await;
+        store.persist_changes().await?;
+        drop(meta_store);
+        drop(store);
+
+        let store = dirs.start_on_new_node(&config, dirs.remote_fs()).await;
+        let restored = RocksMetaStore::new_from_store(store)
+            .iceberg_namespaces("lake".to_string())
+            .await?;
+        assert_eq!(restored.len(), 2);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn iceberg_catalog_change_does_not_wait_for_a_snapshot() -> Result<(), CubeError> {
+        let config = Config::test("iceberg_change_snapshot").update_config(|mut c| {
+            c.meta_store_snapshot_interval = 0;
+            c
+        });
+        let dirs = UploadTestDirs::new("iceberg_change_snapshot");
+        let remote_fs = FaultyRemoteFs::new(dirs.remote_fs(), Fault::None);
+        let store = dirs.start_on_new_node(&config, remote_fs.clone()).await;
+        let meta_store = RocksMetaStore::new_from_store(store.clone());
+
+        for name in ["a", "b"] {
+            meta_store
+                .create_iceberg_namespace(
+                    "lake".to_string(),
+                    vec![name.to_string()],
+                    Default::default(),
+                )
+                .await?
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        assert_eq!(remote_fs.snapshot_attempts(), 1);
+        store.run_upload().await?;
+        assert_eq!(remote_fs.snapshot_attempts(), 2);
         Ok(())
     }
 

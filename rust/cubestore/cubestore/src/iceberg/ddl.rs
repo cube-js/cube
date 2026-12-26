@@ -242,11 +242,10 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
     };
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
-        // An option of the statement and not a table property, whose names are case-sensitive.
-        if name.eq_ignore_ascii_case(LOCATION_OPTION) {
-            return Ok((LOCATION_OPTION.to_string(), value));
-        }
-        Ok((name, value))
+        // Options of the statement, unlike table properties, can be in any case.
+        let options = [LOCATION_OPTION, METADATA_LOCATION_OPTION];
+        let option = options.iter().find(|o| name.eq_ignore_ascii_case(o));
+        Ok((option.map_or(name.clone(), |o| o.to_string()), value))
     });
     unique_options(options)
 }
