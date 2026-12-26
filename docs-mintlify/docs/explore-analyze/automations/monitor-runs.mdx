@@ -173,7 +173,7 @@ Open the failed run and read why it failed, then fix the cause:
 | The report's columns changed. | Clear the block in the sheet, or write to a new tab. |
 | The agent this automation runs on was deleted. | Pick another agent in **Runs on**. |
 | An MCP integration needs a new sign-in. | The person whose data access the run used [connects or reconnects their account](/admin/ai/mcp-connectors#connect-your-own-account) for that MCP connector. |
-| An MCP integration was disconnected or removed. | If the MCP connector was disconnected, or its service rejects the organization's credentials, an admin [reconnects it](/admin/ai/mcp-connectors#manage-connectors). Reconnecting resets its allowed tools and credentials setting, so the admin then [reviews both](/admin/ai/mcp-connectors#limitations). If none of its tools are allowed, an admin [allows the ones the automation needs](/admin/ai/mcp-connectors#choosing-which-tools-are-available). If it was deleted, the owner clears **Removed integration** under **Tools** in the automation's form. If it was added again, the owner also selects the new one there. |
+| An MCP integration was disconnected or removed. | Reconnect the MCP connector, allow its tools or clear it from the automation, depending on [what happened to it](#mcp-integration-disconnected). |
 | The automation's owner has no AI seat. | None of the owner's roles has a Base role. Give the owner a role with a [Base role](/admin/users-and-permissions/custom-roles#base-role) of Viewer, Explorer or Developer, or [take over](#take-over-an-automation) the automation. |
 | The spreadsheet wasn't found. | Pick a spreadsheet that exists. |
 | The results would go past the spreadsheet's cell limit. | Filter the report so it returns fewer rows. |
@@ -212,6 +212,29 @@ Cube also stops an automation's automatic runs:
 
 {/* TODO: screenshot — Automation form showing Paused by Cube with the date and number of failed runs, and the Run now and Unpause buttons */}
 
+### An MCP integration was disconnected or removed {#mcp-integration-disconnected}
+
+An admin finds the connector in the list on the
+[**MCP connectors** page](/admin/ai/mcp-connectors#manage-connectors). What to do
+next depends on what the list shows:
+
+- **Not connected:** the admin
+  [connects it again](/admin/ai/mcp-connectors#manage-connectors), then reviews
+  its [allowed tools](/admin/ai/mcp-connectors#choosing-which-tools-are-available)
+  and [credentials setting](/admin/ai/mcp-connectors#credentials), because
+  connecting resets both.
+- **Connected, with no allowed tools:** the admin allows the tools that the
+  automation needs.
+- **Connected, with allowed tools:** the service rejected the organization's
+  credentials. The admin
+  [reconnects the connector](/admin/ai/mcp-connectors#manage-connectors), then
+  checks both settings, because reconnecting can reset them.
+- **Not in the list:** someone deleted the connector. The automation's owner
+  opens **Tools** in the automation's form and clears **Removed integration**.
+  If an admin added the connector again, the owner selects the new one there.
+
+{/* TODO: screenshot — Tools section of the automation form with Use all integrations off, a selected connector and a Removed integration entry */}
+
 ## Take over an automation
 
 Take over someone else's automation to edit it, or to keep it running after its
@@ -241,6 +264,8 @@ Taking over changes only the owner. After you take over:
   which needs edit access to the spreadsheet.
 - **Connect your account to each MCP connector it uses**, if the connector
   [works with each user's own account](/admin/ai/mcp-connectors#connect-your-own-account).
+  If the automation can use only some connectors, they're selected under
+  **Tools** in its form.
 
 Through the API,
 [take over an automation](/api-reference/automations/take-over-an-automation).
