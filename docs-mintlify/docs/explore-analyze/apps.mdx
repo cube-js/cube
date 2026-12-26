@@ -12,8 +12,8 @@ A workbook shows either a standard dashboard or an app, and you can convert
 between the two. An app has no widgets, so dashboard controls, cross-filtering
 and alerts don't apply to it, and its charts can't start a
 [drill-through][ref-drill-through]. An app can be a drill-through's target: the
-clicked values filter every report it reads, though an app converted from a
-dashboard can [ignore them](#preview-limitations).
+clicked values filter every report it reads. So do the `f_` parameters in a
+[link to the app][ref-link-values].
 
 <iframe
   width="100%"
@@ -400,8 +400,7 @@ the same saved result.
 [`cube:action:set-filter`][ref-action-set-filter] and
 [filter parameters in the embed URL][ref-url-filters] filter every report that
 the app reads, with no code in the app; see
-[Filters from the embedding page][ref-host-filters]. An app converted from a
-dashboard can [ignore them](#preview-limitations). For the events an app
+[Filters from the embedding page][ref-host-filters]. For the events an app
 emits, see [Events][ref-events].
 
 To let viewers present a [slide deck](#present-a-slide-deck) full screen, the
@@ -486,9 +485,8 @@ app, ask its author to do this.
   don't apply to an app, and its charts can't start a drill-through. Ask the
   agent to build filters into the app, or filter it from the embedding page
   with [`cube:action:set-filter`][ref-action-set-filter].
-- When an app is a drill-through's target, a report that can't take the
-  drill-through's value, such as one on a view without that dimension, fails to
-  load.
+- A report that can't take a filter from a drill-through, a link or the
+  embedding page, such as one on a view without that dimension, fails to load.
 - A chart outside a card can ignore a filter without fading or showing the
   filter icon. If the app's code doesn't
   [declare a filter][ref-components-module], no card shows the icon for it, and
@@ -498,12 +496,6 @@ app, ask its author to do this.
   dashboard, so it can't watch a chart in an app.
 - A PDF or PNG holds up to 14,400 pixels of the app's height: about 18 slides of
   a deck in a PDF, and fewer in a PNG. The rest of the app is cut off.
-- An app converted from a dashboard takes a filter from a
-  [drill-through][ref-drill-through] or [the embedding page][ref-host-filters]
-  only if that dashboard [could take it][ref-applies-values]: it has a filter on
-  the same field, or its [Dynamic controls][ref-dynamic-controls] widget allows
-  one. Otherwise, you see "Unable to filter by" and the app shows unfiltered
-  data.
 - An app can't read reports from [Source SQL tabs][ref-source-sql-tabs].
 - An app takes today's date from the viewer's device, not from the query's time
   zone. When the two time zones differ, the [current period][ref-current-period]
@@ -535,10 +527,9 @@ app, ask its author to do this.
 [ref-url-filters]: /embedding/iframe/dashboards#pre-set-dashboard-filters-via-url
 [ref-data-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
-[ref-dynamic-controls]: /docs/explore-analyze/dashboards/widgets/dynamic-controls
+[ref-link-values]: /docs/explore-analyze/dashboards/widgets/control-values-in-links
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-drill-through]: /docs/explore-analyze/dashboards/drill-through
-[ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-source-sql-tabs]: /docs/explore-analyze/workbooks/source-sql-tabs
 [ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-app-theme]: /admin/customization/app-theme#apps

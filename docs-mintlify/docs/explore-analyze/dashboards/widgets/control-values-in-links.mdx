@@ -58,6 +58,11 @@ Write semantic views and members by their names in the data model, not by the
 titles the pickers show. For example, a view titled `Orders` is usually
 `orders`.
 
+An [app][ref-apps] has no dashboard controls, so it takes only `f_` and ignores
+the other parameters. Write its `f_` in the same JSON format as for a
+[filter](#filters). Without a `type`, the condition is `equals`. How the values
+apply is different: see [Filters from the embedding page][ref-app-filters].
+
 ## Filters
 
 `f_<semantic_view>.<dimension>` sets the [filters][ref-filters] on that
@@ -525,3 +530,5 @@ With filters in tabs:
 [ref-visibility]: /docs/explore-analyze/dashboards/widgets/controls#visibility
 [ref-whole-periods]: /docs/explore-analyze/dashboards/widgets/filters#whole-periods
 [ref-workbooks]: /docs/explore-analyze/workbooks
+[ref-apps]: /docs/explore-analyze/apps
+[ref-app-filters]: /docs/explore-analyze/apps/components#filters-from-the-embedding-page
