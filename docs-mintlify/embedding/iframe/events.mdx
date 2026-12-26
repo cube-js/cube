@@ -107,7 +107,7 @@ window.addEventListener("message", (event) => {
 | [`cube:event:navigate`](#cube-event-navigate) | The viewer moves to another page in the embed | all |
 | [`cube:event:dashboard-loaded`](#cube-event-dashboard-loaded) | Every widget on a published dashboard has loaded | `dashboard` |
 | [`cube:event:app-loaded`](#cube-event-app-loaded) | A Creator Mode workspace or folder page has loaded | `app` |
-| [`cube:event:download`](#cube-event-download) | The viewer downloads a widget or the dashboard | `dashboard`, `app` |
+| [`cube:event:download`](#cube-event-download) | The viewer downloads a widget, the dashboard or the result of a drill-down | `dashboard`, `app` |
 | [`cube:event:drilldown`](#cube-event-drilldown) | The viewer drills down into a value or breaks it out | `dashboard`, `app` |
 | [`cube:event:ai-query`](#cube-event-ai-query) | The viewer sends a message to the agent | all |
 | [`cube:event:session-expiring`](#cube-event-session-expiring) | A signed session stops working in about 30 minutes | all |
@@ -233,8 +233,12 @@ dashboard as PNG or PDF. It reports what was downloaded, never the data itself.
 A PNG or PDF download reports when the viewer starts it, before the file is
 ready. A CSV download reports when the viewer confirms the CSV dialog.
 
-On a published dashboard, viewers can download only when the iframe URL has
-`allowExport=true` (see [Allow chart and dashboard
+A download from a [drill-down](/docs/explore-analyze/charts/drilling-down#working-with-the-result)
+of a dashboard widget emits it too. Its `target` is `"widget"`, and its `widgetId` is the
+widget the viewer drilled into.
+
+Viewers can download a widget, the dashboard or the result of a drill-down only
+when the iframe URL has `allowExport=true` (see [Allow chart and dashboard
 export](/embedding/iframe/dashboards#allow-csv-export)). The event reports that
 the viewer asked for a file, not that the browser saved it: a [sandboxed
 iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
@@ -243,9 +247,9 @@ iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads) without
 | Field | Type | Description |
 | --- | --- | --- |
 | `format` | `"csv" \| "png" \| "pdf"` | The file format. A print version reports `"pdf"`. |
-| `target` | `"widget" \| "dashboard"` | Whether the viewer downloaded one widget or the whole dashboard. |
+| `target` | `"widget" \| "dashboard"` | `"dashboard"` for the whole dashboard, `"widget"` for one widget or a drill-down from it. |
 | `widgetId` | `string` _(optional)_ | The widget's ID on the dashboard, such as `report_37`, when `target` is `"widget"`. |
-| `title` | `string` _(optional)_ | The title of the widget or dashboard. |
+| `title` | `string` _(optional)_ | The title of the widget or dashboard, or of the drill-down dialog for a download from a drill-down. |
 | `rowCount` | `number` _(optional)_ | The number of rows in the result, for a CSV download. |
 
 ```json

@@ -78,8 +78,8 @@ the AI chat and the rest. You can hide most of it in three layers:
   `showWorkbookBackButton=false`.
 - **For every embed in your account**, under **Admin → Embed → Settings**.
 
-Export works the other way: chart, dashboard, and report downloads stay hidden
-until you pass `allowExport=true` in the iframe URL. AI chat answers can be
+Export works the other way: chart, dashboard, report, and drill-down downloads stay
+hidden until you pass `allowExport=true` in the iframe URL. AI chat answers can be
 downloaded without it, while **Allow data downloads** is on. [Show and hide features](/embedding/iframe/feature-visibility)
 lists every switch in each layer and explains which layer to use.
 
@@ -93,7 +93,7 @@ button and **Share** in the header, and the chat side panel.
 
 ## Control AI in the workspace {#ai}
 
-Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's **Ask Cube Agent** button, **Fix in chat** on a failed report, and Analysis widgets — unless you turn them off.
+Creator Mode workbooks show the same AI entry points as the full Cube app — the chat side panel, the launchpad's **Ask Cube agent** button, **Fix in chat** on a failed report, and Analysis widgets — unless you turn them off.
 
 Three account-wide switches in the **AI chat** section under **Admin → Embed → Settings** control this, each overridable per session via [Generate Session][ref-generate-session-api]:
 
@@ -125,8 +125,8 @@ Four account-wide settings under **Admin → Embed → Settings**, in the **Crea
 
 - **Show workspace title** (on by default) — whether the header row at the embedded workspace root shows at all.
 - **Workspace title** (default `Workspace`) — the header's text; breadcrumbs reuse it as the root label. A blank title shows `Workspace`. **Edit titles** sets a different title for any of [Cube's supported languages][ref-localization-supported-languages].
-- **Show Semantic SQL** (on by default) — lets embed users view the semantic (Cube) query behind reports and chat results.
-- **Show generated SQL** (off by default) — lets embed users view the generated SQL, the query Cube runs on your data source. It's off by default because generated SQL shows the table and schema names in your data source.
+- **Show Semantic SQL** (on by default) — lets embed users view the semantic (Cube) query behind reports, chat results and drill-downs, including drill-downs on an embedded dashboard.
+- **Show generated SQL** (off by default) — lets embed users view the generated SQL, the query Cube runs on your data source, in the same places. It's off by default because generated SQL shows the table and schema names in your data source.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/70331a16-4898-4172-bee2-1de38b11058f/-/format/auto/-/quality/smart/workspace-title-by-language-light.png" alt="Workspace title by language dialog with titles for English (US), Deutsch (Deutschland) and Español (España)" />
@@ -335,8 +335,8 @@ on your page, must include these permissions for Creator Mode to work:
   the user clicks **Save** or **Rename**, nothing is sent, and the dialog stays
   open with no error. The browser console logs `Blocked form submission …
   'allow-forms' permission is not set`.
-- `allow-downloads` is required for every download: chart, dashboard, and
-  report downloads with `allowExport=true`, and AI chat answers, which need no
+- `allow-downloads` is required for every download: chart, dashboard, report, and
+  drill-down downloads with `allowExport=true`, and AI chat answers, which need no
   `allowExport`. See
   [Downloads in a sandboxed
   iframe](/embedding/iframe/dashboards#sandboxed-iframe-downloads).
