@@ -74,6 +74,8 @@ support team][ref-support] to activate it for your account.
 **AI token allowance** under **Credits and limits** shows how much of this
 month's allowance is left across all seats. Click **Per-seat breakdown** to see
 how much each team member has used, so you can tell who will run out first.
+What is left also shows above the tabs of **Cost and usage**, so you can check it
+next to your daily AI usage on the [**AI usage**](#tracking-usage) tab.
 
 {/* TODO: screenshot — AI token allowance section with the remaining allowance and the Per-seat breakdown button */}
 
@@ -143,7 +145,7 @@ To set either one, click **Edit**, turn on **Enable budget**, enter the
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/53e658ac-82d4-443f-bc34-1409af3b7ea4/-/format/auto/-/quality/smart/billing-spend-budget-dialog-dark.png" alt="AI token spend budget being edited, with the Enable budget switch, the Amount field, the Per day and Per month options and the Save button" />
 </Frame>
 
-To get an email when spend grows instead of stopping it, use
+To get notified when spend grows, without pausing AI usage, use
 [Budgets][ref-budgets].
 
 ## Token packages {#token-packages}
@@ -162,8 +164,8 @@ is left.
 
 ## Track AI usage {#tracking-usage}
 
-Admins, and users with the **View billing** permission, can see what AI features
-cost on two tabs under **Billing → Cost and usage**.
+Admins, and users with the **View billing** permission, can see AI usage at the
+model provider's price on two tabs under **Billing → Cost and usage**.
 
 **AI usage** shows AI spend over a period, as a chart over time and a table of
 tokens and spend. Group it **By user** to find who uses AI the most, or **By
@@ -185,7 +187,13 @@ recent requests, so narrow the window to see all requests in it.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c7def56-e0fd-42ab-bd4d-f4e18fe7e9e9/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and requests with their user, role, model, agent and deployment" />
 </Frame>
 
-Both tabs include requests served by your [own model][ref-byom], recorded at
+The amounts on both tabs include usage that your seats' AI token allowance
+covers. [**Cost explorer**][ref-billing-cost-explorer] and the [AI token
+budgets](#cap-ai-spend) leave that usage out, so their amounts can be lower. They
+do count prepaid usage, such as usage paid from the AI token balance, and usage
+billed on an invoice.
+
+Both tabs also include requests served by your [own model][ref-byom], recorded at
 zero cost. These requests are also in the **AI Calls & Cost** view in [Usage
 Analytics][ref-usage-analytics], with their token counts and no cost.
 
@@ -219,6 +227,7 @@ limits**.
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
 [ref-billing]: /admin/account-billing/billing
+[ref-billing-cost-explorer]: /admin/account-billing/billing#cost-explorer
 [ref-billing-invoices]: /admin/account-billing/billing#invoices
 [ref-billing-upgrade]: /admin/account-billing/billing#upgrade
 [ref-byom]: /admin/ai/bring-your-own-model
