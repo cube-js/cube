@@ -198,13 +198,16 @@ impl Engine {
         let options = config.options_mut();
         options.sql_parser.enable_ident_normalization = false;
         options.explain.show_statistics = true;
-        QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
+        let mut state = QueryPlannerImpl::minimal_session_state_from_final_config_with_runtime(
             config,
             self.runtime_env.clone(),
         )
         .with_catalog_list(catalogs)
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
-        .build()
+        .build();
+        // The time that NOW() returns in the whole query.
+        state.mark_start_execution();
+        state
     }
 }
 

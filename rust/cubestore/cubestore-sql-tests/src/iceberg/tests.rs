@@ -100,6 +100,8 @@ pub async fn iceberg_select(service: Box<dyn SqlClient>) -> TestResult {
         .await,
         rows(&[(5, 50), (4, 40)])
     );
+    let sql = "SELECT count(*), count(DISTINCT t) FROM (SELECT id, NOW() t FROM lake.db.orders) x WHERE t > '2020-01-01'";
+    assert_eq!(query(service, sql).await, rows(&[(5, 1)]));
     // No rows still have columns.
     let empty = service
         .exec_query("SELECT id, city FROM lake.db.orders WHERE id > 100")
