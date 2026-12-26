@@ -93,9 +93,13 @@ access][ref-mcp-access].
 
 ## Create a deployment {#creating-a-new-deployment}
 
-Click **Create deployment** in the top-right corner of the **Deployments**
-page. While the account has no deployments, Cube shows the **Get started with
-Cube** page instead, with the same button. The button opens a wizard:
+You need a [role][ref-roles] that can create deployments, such as Developer or
+Admin. While the account has no finished deployment, click **Create
+deployment** on the **Get started with Cube** page, which opens when you sign
+in. After that, click **Create new** in the [deployment
+switcher][ref-switch-deployments] at the top of the sidebar. Admins can also
+click **Create deployment** in the top-right corner of the **Deployments**
+page. Each of these opens the same wizard:
 
 <Steps>
 
@@ -122,10 +126,10 @@ click **Single-tenant infrastructure\*** to see the offer.
 
 <Step title="Set up Cube project">
 
-Click **Create** to start from an empty project. If you already have a Cube
-data model, import it from [GitHub][ref-import-github] or from [any Git
-repository over SSH][ref-import-git-ssh], or [upload it with the
-CLI][ref-upload-cli].
+Click **Create** to get a starter project with one example cube, `orders`. If
+you already have a Cube data model, import it from [GitHub][ref-import-github]
+or from [any Git repository over SSH or HTTP][ref-import-git-ssh], or [upload it
+with the CLI][ref-upload-cli].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/set-up-cube-project-light.png" alt="Set up Cube project step with the Create, Import from a GitHub repository and Import Git repository via SSH / HTTP options" />
@@ -137,18 +141,41 @@ CLI][ref-upload-cli].
 <Step title="Set up a database connection">
 
 Pick your [data source][ref-data-sources], enter its credentials and click
-**Apply** to test the connection. To connect it later, click **Set up later**
-and enter the credentials in **Settings → Data sources**. To try Cube on sample
-data instead, [create a demo deployment](#demo-deployments).
+**Apply** to test the connection. To try Cube on sample data instead, [create a
+demo deployment](#demo-deployments).
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1f28bb3d-69b6-4c0b-8365-5647b85a95c7/-/format/auto/-/quality/smart/connection-form-light.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields, the Apply button, and the list of Cube IPs to allow" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/16efa198-3eb8-4dce-91c7-7288bad124b9/-/format/auto/-/quality/smart/connection-form-dark.png" alt="PostgreSQL connection form with the Hostname, Port, Database, Username and Password fields, the Apply button, and the list of Cube IPs to allow" />
+</Frame>
+
+If you imported the project from GitHub or another Git repository, you can
+connect the data source later: click **Set up later**. Once the deployment is
+created, enter the credentials in **Settings → Data sources**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the list of data sources, the Add data source button, and the list of Cube IPs to allow" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the list of data sources, the Add data source button, and the list of Cube IPs to allow" />
+</Frame>
+
+The wizard doesn't offer this for a starter project. Close the wizard instead,
+and [continue the draft][ref-continue-draft] when you have the credentials. If
+you need a running deployment before that, [create it from a
+script](#create-a-deployment-from-a-script) and add the data source in
+**Settings → Data sources** later. Such a deployment skips the **Generate data
+model** step, so you build the data model yourself in the [Semantic Model
+IDE][ref-data-model-ide].
 
 </Step>
 
 <Step title="Generate data model">
 
-Pick the tables and click **Generate**: Cube builds the first data model from
-them with AI. You can edit it later in
-the [data model editor][ref-data-model-ide]. To deploy an empty data model
-instead, click **Skip & deploy**.
+This step is only for a project you started with **Create**. Pick the tables and
+click **Generate**: Cube builds the first data model from them with AI. You can
+edit it later in the [Semantic Model IDE][ref-data-model-ide]. If AI features
+aren't turned on for your account, [build the first model without
+AI][ref-model-without-ai]. To deploy the starter project without generating a
+model, click **Skip & deploy**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/select-tables-light.png" alt="Generate data model step of the deployment wizard with the list of tables and the Skip & deploy and Generate buttons" />
@@ -174,11 +201,14 @@ Watch the walkthrough:
 ### Create a deployment from a script
 
 To create a deployment from a script, pass its name and a region's `name`
-from the list of regions. The new deployment starts with an empty project and
-its first build:
+from the list of regions. The new deployment starts with the starter project and
+its first build. The CLI example also connects a data source and uploads your
+own project; to keep the starter project, stop after `deployments create`:
 
 <Tabs>
 <Tab title="CLI">
+
+[Install the Cube CLI][ref-cli-install] and [log in][ref-cli-login] first.
 
 ```bash
 cube regions
@@ -238,20 +268,21 @@ can query your data.
 ## Create a demo deployment {#demo-deployments}
 
 A demo deployment lets you try Cube before you connect your own data. In the
-**Set up a database connection** step of the wizard, click **Create demo
-deployment** above the list of data sources:
+[wizard](#creating-a-new-deployment), click **Create** in the **Set up Cube
+project** step. Then, in the **Set up a database connection** step, click
+**Create demo deployment** above the list of data sources:
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-light.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/demo-deployment-wizard-dark.png" alt="Set up a database connection step of the deployment wizard with the Create demo deployment button and the first data sources" />
 </Frame>
 
-Cube creates a deployment named **Demo deployment**. It queries
-[DuckDB][ref-duckdb] over CSV files in a public S3 bucket, and its [data
+The deployment you're creating becomes the demo and keeps the name you gave it.
+It queries [DuckDB][ref-duckdb] over CSV files in a public S3 bucket, and its [data
 model][ref-data-model] includes an example of [dynamic data
 modeling][ref-dynamic-data-models] and programmatic [configuration
-options][ref-config-options]. Review the model in the [data model
-editor][ref-data-model-ide] and run a few queries in
+options][ref-config-options]. Review the model in the [Semantic
+Model IDE][ref-data-model-ide] and run a few queries in
 [Playground][ref-playground]:
 
 <iframe
@@ -574,8 +605,12 @@ flags][ref-settings-flags].
 [ref-duckdb]: /admin/connect-to-data/data-sources/duckdb
 [ref-data-model]: /docs/data-modeling/overview
 [ref-dynamic-data-models]: /docs/data-modeling/dynamic
+[ref-continue-draft]: /docs/getting-started/connect-your-data#start-a-deployment
+[ref-model-without-ai]: /docs/getting-started/connect-your-data#build-the-first-model-without-ai
 [ref-data-model-ide]: /docs/data-modeling/data-model-ide
 [ref-playground]: /docs/explore-analyze/playground
+[ref-switch-deployments]: /docs/introduction#switch-deployments
+[ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-preferences-default]: /docs/preferences#default-deployment
 [ref-import-github]: /docs/getting-started/migrate-from-core/import-github-repository
 [ref-import-git-ssh]: /docs/getting-started/migrate-from-core/import-git-repository-via-ssh
@@ -584,6 +619,8 @@ flags][ref-settings-flags].
 [ref-mcp-access]: /docs/integrations/mcp-server#2-configure-deployment-access
 [ref-config-options]: /reference/configuration/config
 [ref-cli]: /reference/cli
+[ref-cli-install]: /reference/cli#installation
+[ref-cli-login]: /reference/cli#log-in
 [ref-cli-onboarding]: /reference/cli#onboarding
 [ref-cli-deployment-commands]: /reference/cli/deployments#commands
 [ref-cli-logs]: /reference/cli/deployments#logs
