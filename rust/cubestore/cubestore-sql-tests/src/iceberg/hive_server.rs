@@ -261,6 +261,11 @@ impl HiveServer {
         parameter(state.tables.get(&key)?, name)
     }
 
+    pub fn owner(&self, database: &str, table: &str) -> String {
+        let state = self.state.lock().unwrap();
+        text(&state.tables[&(database.to_string(), table.to_string())], 3)
+    }
+
     /// Adds a table that isn't in the Iceberg format.
     pub fn add_other_table(&self, database: &str, table: &str) {
         let fields = Struct::from([(1, string(table)), (2, string(database))]);

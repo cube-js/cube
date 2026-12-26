@@ -188,7 +188,8 @@ impl HiveCatalog {
         metadata_location: &str,
     ) -> std::result::Result<(), Refused> {
         let (database, name) = names(ident)?;
-        let table = hive_table(database, name, metadata, metadata_location);
+        let owner = &self.metastore.user;
+        let table = hive_table(database, name, owner, metadata, metadata_location);
         let metastore = self.metastore.clone();
         self.run(async move { metastore.create(table).await })
             .await
@@ -505,6 +506,7 @@ fn no_metadata_location(database: &str, name: &str) -> Error {
 fn hive_table(
     database: &str,
     name: &str,
+    owner: &str,
     metadata: &TableMetadata,
     metadata_location: &str,
 ) -> HiveTable {
@@ -519,7 +521,7 @@ fn hive_table(
         .serde_info(serde_info)
         .build();
     let mut table = HiveTable::builder(database, name).sd(storage).build();
-    table.owner = "cubestore".to_string();
+    table.owner = owner.to_string();
     table.create_time = i32::try_from(chrono::Utc::now().timestamp()).unwrap_or_default();
     table.table_type = "EXTERNAL_TABLE".to_string();
     table.parameters = [

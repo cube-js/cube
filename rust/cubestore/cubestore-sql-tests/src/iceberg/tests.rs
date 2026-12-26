@@ -1252,6 +1252,17 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
             assert_eq!(server.unlocked_changes(), 0);
         }
 
+        // The user of the source owns its tables.
+        assert_eq!(server.owner("sales", "kept"), "cubestore");
+        let source = format!(
+            "CREATE SOURCE OR UPDATE hive_etl AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}', \"hive.metastore.username\" = 'etl')",
+            uri,
+            warehouse.path().display()
+        );
+        service.exec_query(&source).await?;
+        query(service, "CREATE TABLE hive_etl.sales.owned (id bigint)").await;
+        assert_eq!(server.owner("sales", "owned"), "etl");
+
         // Tables in other formats are left alone.
         server.add_other_table("sales", "logs");
         for sql in [
