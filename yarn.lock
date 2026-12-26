@@ -4018,7 +4018,6 @@ __metadata:
     "@types/jest": "npm:^29"
     "@types/node": "npm:^22"
     jest: "npm:^29"
-    node-fetch: "npm:^2.7.0"
     presto-client: "npm:^1.2.0"
     testcontainers: "npm:^12.1.0"
     typescript: "npm:~6.0.3"
