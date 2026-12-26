@@ -30,8 +30,9 @@
     "build": "rm -rf dist && npm run tsc",
     "tsc": "tsc",
     "watch": "tsc -w",
+    "unit": "jest --verbose dist/test/unit",
     "integration": "npm run integration:materialize",
-    "integration:materialize": "NODE_OPTIONS=--experimental-vm-modules jest --verbose dist/test"
+    "integration:materialize": "NODE_OPTIONS=--experimental-vm-modules jest --verbose dist/test/MaterializeDriver.test.js"
   },
   "dependencies": {
     "@cubejs-backend/base-driver": "1.8.47",

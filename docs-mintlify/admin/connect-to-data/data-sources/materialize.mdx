@@ -107,13 +107,6 @@ without SSL, for example to a local Materialize server, set
 
 ## Limitations
 
-- `CUBEJS_DB_SSL` and `CUBEJS_DB_MATERIALIZE_CLUSTER` are read without the
-  data source prefix. In a [multiple data sources][ref-multiple-data-sources]
-  setup, set them without the prefix. They then apply to every Materialize data
-  source of the deployment. `CUBEJS_DB_SSL` is also the SSL variable of the
-  default data source, so setting it changes both. When it's unset, Materialize
-  still connects over SSL, while a Postgres default data source, for example,
-  connects without it.
 - The Materialize driver doesn't read the certificate variables, such as
   `CUBEJS_DB_SSL_CA`, or `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`. To connect to a
   server whose certificate is signed by a private CA, leave `CUBEJS_DB_SSL`
@@ -140,5 +133,4 @@ without SSL, for example to a local Materialize server, set
 [ref-env-port]: /reference/configuration/environment-variables#cubejs_db_port
 [ref-env-ssl]: /reference/configuration/environment-variables#cubejs_db_ssl
 [ref-env-user]: /reference/configuration/environment-variables#cubejs_db_user
-[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [self-preaggs-batching]: #batching
