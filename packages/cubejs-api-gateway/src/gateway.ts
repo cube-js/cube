@@ -816,7 +816,7 @@ class ApiGateway {
 
       app.get('/cubejs-system/v1/pre-aggregations/timezones', systemMiddlewares, systemAsyncHandler(async (req, res) => {
         this.resToResultFn(res)({
-          timezones: this.scheduledRefreshTimeZones ? this.scheduledRefreshTimeZones(req.context) : []
+          timezones: this.scheduledRefreshTimeZones ? await this.scheduledRefreshTimeZones(req.context) : []
         });
       }));
 
