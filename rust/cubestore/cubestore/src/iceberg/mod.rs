@@ -49,7 +49,7 @@ use datafusion::catalog::{
     CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
     MemorySchemaProvider, SchemaProvider,
 };
-use datafusion::common::tree_node::TreeNode;
+use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Column, TableReference};
 use datafusion::datasource::memory::MemorySourceConfig;
 use datafusion::datasource::{provider_as_source, TableProvider};
@@ -787,7 +787,12 @@ async fn create_physical_plan(
     statistics: Arc<StatisticsCache>,
 ) -> datafusion::error::Result<(Arc<dyn ExecutionPlan>, Arc<TaskContext>)> {
     let logical = state.optimize(logical)?;
-    if logical.exists(|step| Ok(matches!(step, LogicalPlan::Join(_))))? {
+    let mut has_joins = false;
+    logical.apply_with_subqueries(|step| {
+        has_joins |= matches!(step, LogicalPlan::Join(_));
+        Ok(TreeNodeRecursion::Continue)
+    })?;
+    if has_joins {
         state.config_mut().set_extension(statistics);
     }
     let planner = state.query_planner().clone();

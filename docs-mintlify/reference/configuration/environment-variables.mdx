@@ -4401,8 +4401,8 @@ subdirectory there and removes the subdirectories of processes that no longer ru
 ### `CUBESTORE_ICEBERG_TASK_SIZE`
 
 The size of the data files that Cube Store gives to one worker before it uses
-another one for the same Iceberg query. A query that reads less than this runs on the
-router alone.
+another one for the same Iceberg query. A query that reads less than this from each of its
+tables runs on the router alone.
 Lower the value to spread smaller queries over more workers.
 Cube Store never divides a data file of 24 MiB or less, so a query that reads only one
 such file runs on the router with any value. Set the variable on the router.

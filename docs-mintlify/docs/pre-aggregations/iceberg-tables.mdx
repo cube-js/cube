@@ -248,8 +248,8 @@ paths. While there is one, keep all directories that start with its name.
 ## Run queries on workers
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
-that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files, 64 MiB
-by default. The router runs smaller queries itself, and all queries unless at least two
+that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files from one
+of its tables, 64 MiB by default. The router runs smaller queries itself, and all queries unless at least two
 workers are available. It also runs [queries that read metadata tables](#limitations).
 Workers read and write the files directly, so:
 
@@ -267,12 +267,14 @@ To see whether workers took part, run the query with `EXPLAIN ANALYZE`. It retur
 row, for the router, in either case. If workers took part, the plan in that row contains
 `DistributedExec`.
 
-If a worker stops while it runs its part, the router starts the query again on the
-workers that are available, or runs it itself if only one is. It does this up to two
-times. If workers answer the router but can't reach each other, the router runs the query
-itself the second time. An insert still adds its rows once. The query fails if it then loses a worker
-again, or if it loses one after it began to return rows. Repeat it in that case. Before
-you repeat a `CREATE TABLE ... AS`, check what the failed attempt
+If a worker stops while it runs its part, the router runs the query again, up to two
+times. It uses the workers that are still available, or runs the query itself if fewer
+than two are. If the first repeat fails because workers answer the router but can't reach
+each other, the router runs the second repeat itself. An insert that runs again still
+adds its rows once.
+
+The query fails if it loses a worker during the second repeat, or after it began to
+return rows. Repeat it in that case. Before you repeat a `CREATE TABLE ... AS`, check what the failed attempt
 [left behind](#limitations).
 
 ## Speed up joins

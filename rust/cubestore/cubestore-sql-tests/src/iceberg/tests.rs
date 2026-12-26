@@ -217,6 +217,10 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
         // Only joins need them, so other queries don't wait for them.
         let plan = plan(service, "SELECT v.id, v.name FROM lake.db.visits v").await;
         assert!(!plan.contains("Min="), "{}", plan);
+        let sql = "SELECT id FROM lake.db.users WHERE id > (SELECT max(v.id) - 5 FROM lake.db.visits v JOIN lake.db.users u ON v.id = u.id)";
+        let plan = self::plan(service, sql).await;
+        assert!(plan.contains("Min="), "{}", plan);
+        assert_eq!(query(service, sql).await.len(), 5);
     }
 
     // The small table is copied and the large one stays where it is, wherever the query has them.

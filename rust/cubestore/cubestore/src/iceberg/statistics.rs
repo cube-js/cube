@@ -124,7 +124,9 @@ fn distinct_counts(metadata: &TableMetadata) -> HashMap<i32, u64> {
     let mut all = HashMap::new();
     let fields = metadata.current_schema().as_struct().fields();
     let mut snapshot = metadata.current_snapshot();
-    while let Some(current) = snapshot {
+    // Damaged metadata can have snapshots that are parents of each other.
+    for _ in metadata.snapshots() {
+        let Some(current) = snapshot else { break };
         if let Some(file) = metadata.statistics_for_snapshot(current.snapshot_id()) {
             for blob in &file.blob_metadata {
                 let count = blob.properties.get("ndv").and_then(|n| n.parse().ok());
@@ -512,6 +514,13 @@ mod tests {
             "manifest-list": "memory:/t/missing.avro",
             "schema-id": 0
         })
+    }
+
+    #[test]
+    fn snapshots_can_be_parents_of_each_other() {
+        let metadata = metadata(vec![snapshot(1, Some(2)), snapshot(2, Some(1))]);
+        let metadata: TableMetadata = serde_json::from_value(metadata).unwrap();
+        assert!(distinct_counts(&metadata).is_empty());
     }
 
     #[test]
