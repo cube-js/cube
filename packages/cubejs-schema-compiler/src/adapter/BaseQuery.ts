@@ -3289,10 +3289,30 @@ export class BaseQuery {
       .filter(Boolean)
       .sort();
 
+    // An aliased member adds the hint to its instance's join path, not hints from its SQL
+    const [aliased, plain] = R.partition((m: any) => !!m.aliasPath, R.flatten(members.map(m => m.getMembers())));
+
     return [
       ...members.map(m => m.joinHint).filter(h => h?.length > 0),
-      ...this.collectFrom(members, this.collectJoinHintsFor.bind(this), ['collectJoinHintsFromMembers', ...memberCubes]),
+      ...aliased.map((m: any) => this.joinGraphHint(m.aliasPath.split('.').slice(0, -1))),
+      ...this.collectFrom(
+        [{ getMembers: () => plain }],
+        this.collectJoinHintsFor.bind(this),
+        ['collectJoinHintsFromMembers', ...memberCubes]
+      ),
     ];
+  }
+
+  /**
+   * The part of a join hint the join graph can join: the path up to the cube that
+   * declares its first join alias.
+   */
+  protected joinGraphHint(hint: string | string[]): string | string[] {
+    if (!Array.isArray(hint)) {
+      return hint;
+    }
+    const plainPath = this.cubeEvaluator.joinPathBeforeAlias(hint);
+    return plainPath.length === 1 ? plainPath[0] : plainPath;
   }
 
   public collectFromMembers<T>(
@@ -3710,11 +3730,11 @@ export class BaseQuery {
   }
 
   public pushJoinHints(joinHints: string | string[]) {
-    if (this.safeEvaluateSymbolContext().joinHints && joinHints) {
-      if (Array.isArray(joinHints) && joinHints.length === 1) {
-        [joinHints] = joinHints;
-      }
-      this.safeEvaluateSymbolContext().joinHints.push(joinHints);
+    const context = this.safeEvaluateSymbolContext();
+    // The join graph has no aliased joins: the planner joins a cube instance itself, so
+    // references inside one add no hints
+    if (context.joinHints && joinHints && !context.memberInstance) {
+      context.joinHints.push(this.joinGraphHint(joinHints));
     }
   }
 
@@ -3790,6 +3810,7 @@ export class BaseQuery {
     const aliasPath = this.cubeEvaluator.joinAliasPath();
     if (aliasPath && this.safeEvaluateSymbolContext().memberInstanceAliasPath !== aliasPath) {
       this.ensureNativePlannerForJoinAliases([...aliasPath, name].join('.'));
+      this.pushJoinHints(aliasPath);
       return this.evaluateSymbolSqlWithContext(
         () => this.evaluateSymbolSql(cubeName, name, symbol, memberExpressionType, subPropertyName),
         { memberInstance: this.aliasedMemberInstance(aliasPath, cubeName), memberInstanceAliasPath: aliasPath }
@@ -4259,7 +4280,8 @@ export class BaseQuery {
   }
 
   public collectJoinHintsFor(fn: () => void) {
-    const context = { joinHints: [] };
+    // The hints are cached per member, so they must not depend on an outer cube instance
+    const context = { joinHints: [], memberInstance: undefined, memberInstanceAliasPath: undefined };
     this.evaluateSymbolSqlWithContext(
       fn,
       context
