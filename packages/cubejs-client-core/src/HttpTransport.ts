@@ -39,6 +39,10 @@ export interface ITransportResponse<R> {
   ) => Promise<CBResult>;
   // Optional, supported in WebSocketTransport
   unsubscribe?: () => Promise<void>;
+  /**
+   * The signal that cancels the request. Its reason tells a timeout from an abort when reading the response fails.
+   */
+  signal?: AbortSignal;
 }
 
 export interface ITransportStreamResponse {
@@ -156,6 +160,7 @@ export class HttpTransport implements ITransport<Response> {
     });
 
     return {
+      signal: actualSignal,
       /* eslint no-unsafe-finally: off */
       async subscribe(callback) {
         try {
