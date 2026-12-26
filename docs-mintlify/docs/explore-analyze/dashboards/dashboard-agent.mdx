@@ -8,8 +8,9 @@ dashboard][ref-dashboards]. Ask it about what the dashboard shows, in plain
 language. It answers with live queries against your semantic model, so it can
 go further than the charts: break a number down by a dimension, re-aggregate a
 metric, pull a longer time range than a chart shows, or summarize trends across
-the dashboard. You can also ask it to change the dashboard's filters, time
-granularity and other controls for you.
+the dashboard. It can also tell you how a metric or dimension is defined, and
+which values a dimension has. You can ask it to change the dashboard's filters,
+time granularity and other controls for you.
 
 <iframe
   width="100%"
@@ -90,7 +91,7 @@ A chat starts on the dashboard's agent. [**Ask a follow up
 question**][ref-chart-follow-up] on a chart starts a chat on that chart's agent.
 The agent picker in the chat input lists that agent first, marked
 **recommended**. Before you send the first message, you can switch to another
-agent for your own chat. This doesn't change the dashboard.
+agent for your own chat.
 
 A viewer gets the dashboard's agent when a chart's agent was deleted or their
 role doesn't let them use it. The dashboard's agent falls back the same way to
@@ -116,9 +117,7 @@ the chip to ask about the whole dashboard again.
 </Frame>
 
 The agent knows the query and settings of every chart on the dashboard, and the
-current control values. The attached chart tells it which one you mean. Asking
-about a chart doesn't change the chart, and you can still ask the agent to
-change the dashboard's controls.
+current control values. The attached chart tells it which one you mean.
 
 ## Changing filters and controls {#changing-filters-and-time-granularity}
 
@@ -212,8 +211,7 @@ you can still ask it to set a required filter to another value.
 
 On a dashboard with [cross-filtering][ref-cross-filtering] on, the agent can set
 a chart's cross-filter, remove one, or remove them all. Removing one chart's
-cross-filter leaves the other cross-filters and the controls as they are. When
-cross-filtering is off, the agent tells you so.
+cross-filter leaves the other cross-filters and the controls as they are.
 
 A cross-filter set from a chart in a [tab][ref-cross-filter-tabs] filters only
 that tab's charts, as one you set by hand does. A chart alone in its tab has no
@@ -231,16 +229,18 @@ rename them. Embedded dashboards don't have your own parent controls.
   new one gets a number after its name. If the values are already the defaults or
   already saved, nothing is saved, and a message on the dashboard says why.
 - _"Rename Preset 2 to Q3."_ The agent renames one of your parent controls or
-  presets, as **Save** in its settings would.
+  presets.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/cc95d19d-755b-4fbb-97c9-032bf35df19c/-/format/auto/-/quality/smart/dashboard-agent-own-preset-light.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/623224f1-a915-41a3-a74b-0ca53cc19f4d/-/format/auto/-/quality/smart/dashboard-agent-own-preset-dark.png" alt="Published dashboard with a new Presets parent control picked on Processing, beside the dashboard agent saying it saved the current filters as the preset Processing" />
 </Frame>
 
-To delete a preset or a parent control, use the parent control's ⚙ menu. The
-agent doesn't delete them, since deleting can't be undone. It also doesn't save
-to or rename a parent control the author placed.
+The agent doesn't delete presets or parent controls, since deleting can't be
+undone. To delete one preset, choose **Edit control** in the parent control's ⚙
+menu, delete the preset there, and click **Save**. To delete the parent control
+with all its presets, choose **Delete control** in the same menu. The agent also
+doesn't save to or rename a parent control the author placed.
 
 ### Publishing your controls and presets for all viewers {#promoting-the-controls-you-added}
 
@@ -288,7 +288,8 @@ access to the dashboard's [workbook][ref-workbooks]:
   the controls. It tells you it can't change the dashboard.
 
 In the first two cases, the agent can also create reports in the workbook. If
-you have access to the data model, it can change the data model too.
+your role lets you [edit the data model][ref-roles], the agent can change the
+data model too.
 
 {/* TODO: screenshot — Dashboard Agent chat with the Open in builder button above the chat input after the agent changed the draft */}
 
