@@ -281,7 +281,7 @@ If a table is still there but lacks rows, start at step 3, and drop the table wi
 
    ```sql
    CREATE TABLE lake.sales.orders
-   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json')
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
    ```
 
 5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
