@@ -10,6 +10,7 @@ mod ddl;
 mod distributed;
 mod metastore_catalog;
 mod output;
+mod scan;
 mod schema;
 mod spill_dir;
 mod spilling_join;
