@@ -656,6 +656,27 @@ pub async fn iceberg_time_travel(service: Box<dyn SqlClient>) -> TestResult {
         ]
     );
     assert_eq!(lake.server.loads("db", "orders") - loads, 1);
+    // They aren't taken for the same one, wherever the query compares them.
+    let first_ids = format!("(SELECT sum(id) FROM lake.db.orders FOR VERSION AS OF {id})");
+    let second_ids = first_ids.replace(&id.to_string(), &next_id.to_string());
+    let current_ids = "(SELECT sum(id) FROM lake.db.orders)";
+    let sql = format!(
+        "SELECT {first_ids} a, {second_ids} b, {current_ids} c, {first_ids} = {current_ids} d"
+    );
+    assert_eq!(query(service, &sql).await, rows(&[(10, 21, 15, false)]));
+    let sql = format!("SELECT count(*) FROM lake.db.orders WHERE {second_ids} <> {first_ids} AND {second_ids} <> {current_ids}");
+    assert_eq!(query(service, &sql).await, rows(&[4]));
+    let exists = |version: i64, n: i64| {
+        format!("EXISTS (SELECT 1 FROM lake.db.orders FOR VERSION AS OF {version} x WHERE x.id = {n} + o.id - o.id)")
+    };
+    let sql = format!(
+        "SELECT count(*) FROM lake.db.orders o WHERE {} OR {}",
+        exists(id, 5),
+        exists(next_id, 5)
+    );
+    assert_eq!(query(service, &sql).await, rows(&[4]));
+    let sql = format!("SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.orders FOR VERSION AS OF {id} UNION ALL SELECT count(*) FROM lake.db.orders FOR VERSION AS OF {next_id}) x");
+    assert_eq!(query(service, &sql).await, rows(&[10]));
     let sql = format!(
         "CREATE TABLE lake.db.lost AS SELECT id FROM lake.db.orders FOR VERSION AS OF {next_id} WHERE id NOT IN (SELECT id FROM lake.db.orders)"
     );

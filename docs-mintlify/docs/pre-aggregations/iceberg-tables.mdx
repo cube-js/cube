@@ -153,8 +153,8 @@ SELECT count(*) FROM lake.sales.orders FOR TIMESTAMP AS OF '2026-01-01T00:00:00Z
 ```
 
 The time can be a date, a timestamp or an expression such as `now() - INTERVAL '1 day'`.
-It's in UTC unless it has an offset. The query reads the last snapshot that the table had at that
-time.
+A date means the start of that day. The time is in UTC unless it has an offset. The query
+reads the last snapshot that the table had at that time.
 
 To read a certain snapshot, give its id, which you can find in
 [`$snapshots`](#inspect-a-table):

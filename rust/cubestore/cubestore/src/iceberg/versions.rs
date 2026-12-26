@@ -2,7 +2,7 @@ use crate::iceberg::metadata_tables::MetadataTable;
 use crate::iceberg::table::IcebergTable;
 use chrono::{DateTime, Utc};
 use datafusion::arrow::datatypes::{DataType, TimeUnit};
-use datafusion::common::{plan_err, DFSchema, ScalarValue};
+use datafusion::common::{plan_err, DFSchema, ScalarValue, TableReference};
 use datafusion::datasource::{provider_as_source, source_as_provider, TableProvider};
 use datafusion::error::{DataFusionError, Result};
 use datafusion::logical_expr::planner::{
@@ -46,15 +46,25 @@ impl RelationPlanner for TableVersions {
         let name = context.object_name_to_table_reference(name.clone())?;
         let source = context.context_provider().get_table_source(name.clone())?;
         let provider = source_as_provider(&source)?;
-        let at_version: Arc<dyn TableProvider> =
+        let (at_version, snapshot): (Arc<dyn TableProvider>, _) =
             if let Some(table) = provider.downcast_ref::<IcebergTable>() {
-                Arc::new(table.at(version.find(table.table())?)?)
+                let snapshot = version.find(table.table())?;
+                let id = snapshot.snapshot_id();
+                (Arc::new(table.at(snapshot)?), id)
             } else if let Some(metadata) = provider.downcast_ref::<MetadataTable>() {
-                Arc::new(metadata.at(version.find(metadata.table())?)?)
+                let snapshot = version.find(metadata.table())?;
+                let id = snapshot.snapshot_id();
+                (Arc::new(metadata.at(snapshot)?), id)
             } else {
                 return plan_err!("'{name}' can't be read as of a version or time");
             };
-        let plan = LogicalPlanBuilder::scan(name, provider_as_source(at_version), None)?.build()?;
+        // DataFusion takes scans of the same name for equal, whatever they read, and runs equal
+        // subqueries once.
+        let scan_name = format!("{name} FOR VERSION AS OF {snapshot}");
+        let scan_name = TableReference::bare(scan_name);
+        let plan = LogicalPlanBuilder::scan(scan_name, provider_as_source(at_version), None)?
+            .alias(name)?
+            .build()?;
         let planned = PlannedRelation::new(plan, alias.take());
         Ok(RelationPlanning::Planned(Box::new(planned)))
     }
