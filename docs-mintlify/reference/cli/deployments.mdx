@@ -249,6 +249,27 @@ starter project with one example cube, `orders`, and builds it. With `creationMe
 cube deployments create --name my-deployment --region aws-us-east-1-2
 ```
 
+To create a deployment with its settings in one step, pass its type and
+[configuration flags](/admin/deployment/settings#configuration-flags) in `--data`. This command
+creates a Cluster deployment that auto-scales between 2 and 6 API instances:
+
+```bash
+cube deployments create --name my-cluster --region aws-us-east-1-2 \
+  -d '{"template": "simpleCluster", "templateVariables": {"replicasRange": [2, 6]}}'
+```
+
+Flags you leave out take their defaults. Cube refuses a flag that your account doesn't have, and a
+value of the wrong type or over your account's limits: the command fails with `400` and creates
+nothing.
+
+Some mistakes give no error, so check the result with [`deployments settings`](#deployments-settings):
+
+- **A misspelled flag:** Cube drops it. The output doesn't list it, and the flag you meant has its
+  default value.
+- **A flag of another deployment type:** Cube saves it, and the output lists it with your value, but
+  it has no effect unless you switch the deployment to that type. To see which types a flag is for,
+  find it in the list of [configuration flags](/admin/deployment/settings#configuration-flags).
+
 | Option | Description |
 | --- | --- |
 | `--name NAME` | Deployment name, unique in the account. Required, here or in `--data`. |
@@ -257,14 +278,17 @@ cube deployments create --name my-deployment --region aws-us-east-1-2
 | `--target-platform PLATFORM` | Ignored for a deployment Cube runs: Cube sets the target platform from the region's provider. With `--unmanaged`, pass the region's `PROVIDER` from [`cube regions`](#regions), such as `gcp`. Default: `aws`. |
 | `--unmanaged` | Create a deployment that Cube doesn't run, so it serves no requests. |
 | `--creation-step STEP` | The [creation step](#creation-steps) to start at. Default: `project`. A deployment that starts from the starter project becomes `ready` whatever you pass. |
-| `-d`, `--data JSON` | The request body of [Create a deployment](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build), for fields the options don't cover, such as `creationMethod`, `template` and `starterProject`. A key in `--data` wins over the option for the same field. `creationMethod` set to `github` [imports from GitHub](#import-a-project-from-github). `template` sets the [deployment type](/admin/deployment/deployment-types): `single` (Single-instance, the default), `simpleCluster` (Cluster) or `multiCluster` (Multi-cluster), each on the plans that include it. `starterProject` is `empty` (the default), which is the starter project with the example cube, or `none`, which leaves the setup to the deployment wizard. |
+| `-d`, `--data JSON` | The request body of [Create a deployment](/api-reference/deployment-creation/create-a-deployment-with-an-empty-starter-project-and-trigger-its-first-build), for fields the options don't cover, such as `creationMethod`, `template`, `templateVariables` and `starterProject`. A key in `--data` wins over the option for the same field. `creationMethod` set to `github` [imports from GitHub](#import-a-project-from-github). `template` sets the [deployment type](/admin/deployment/deployment-types): `single` (Single-instance, the default), `simpleCluster` (Cluster) or `multiCluster` (Multi-cluster), each on the plans that include it. `templateVariables` sets [configuration flags](/admin/deployment/settings#configuration-flags). `starterProject` is `empty` (the default), which is the starter project with the example cube, or `none`, which leaves the setup to the deployment wizard. |
 
 ### `deployments update` {#deployments-update}
 
 Renames a deployment, changes its [Cube version](#change-the-cube-version), or changes other
 settings in the request body of [Update a deployment](/api-reference/deployments/update-a-deployment),
-such as `deployMode`, `deployBranchName` and `releaseChannelVersionHold`. Set environment variables with
-[`variables set`](#variables-set), and connect a repository with [`github connect`](#github-connect).
+such as `deployMode`, `deployBranchName` and `releaseChannelVersionHold`. To change
+[configuration flags](/admin/deployment/settings#configuration-flags), send them in
+`templateVariables`: unlike `create`, `update` saves them without checking them. Set environment
+variables with [`variables set`](#variables-set), and connect a repository with
+[`github connect`](#github-connect).
 
 ```bash
 cube deployments update DEPLOYMENT_ID --name analytics-prod
