@@ -560,9 +560,9 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   quarters can't shift its time dimension if its periods start after midnight on
   the 28th of a month, or on a later day, or if their start day depends on the
   length of a month, as with `offset: -10 days`. The same goes for a granularity of
-  whole years whose periods start after midnight on February 28, or on
-  February 29. Months have different lengths, so such a day can move when it is
-  shifted. The rollup then serves only the time-shift measures that its
+  whole years whose periods start after midnight on February 28, at any time on
+  February 29, or on a day that depends on the length of February, as with
+  `offset: 100 days`. The rollup then serves only the time-shift measures that its
   `measures` list. For other time-shift measures, use a `day` rollup. If the
   periods don't start at midnight, use a finer granularity that the start time
   falls on, e.g., `hour` for 06:00.
@@ -572,10 +572,10 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   then serves such a time shift only if its `measures` list the time-shift
   measure. Otherwise, use a finer granularity that the start times fall on, e.g.,
   `hour` for the first one and `minute` for the second one.
-- A rollup at a granularity defined with `sql` in a cube that isn't a calendar cube
-  serves a time shift by the length of the default granularity it overrides. If its
-  periods have other lengths, as fiscal months do, the values can differ from the
-  data source without an error.
+- For a rollup at a granularity defined with `sql` in a cube that isn't a calendar
+  cube, Cube checks a time shift against the default granularity that the `sql`
+  overrides, not against the actual periods. If the periods have other lengths, as
+  fiscal months do, the values can differ from the data source without an error.
 - In a time zone other than UTC, a time-shift measure can have different values from
   a rollup and from the data source, without an error. Cube shifts the source's
   values before the time zone conversion, and the rollup's values after it. This
