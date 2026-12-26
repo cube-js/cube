@@ -1126,6 +1126,15 @@ pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
     query(service, "INSERT INTO buckets.db.copy VALUES (9)").await;
     assert_eq!(query(service, count).await, rows(&[5]));
 
+    // Names don't lead to other tables.
+    for name in ["copy?x", "copy#x", "x/../copy", "%63opy", ".."] {
+        for (statement, purge) in [("SELECT * FROM", ""), ("DROP TABLE", " PURGE")] {
+            let sql = format!("{statement} buckets.db.\"{name}\"{purge}");
+            let message = query_error(service, &sql).await;
+            assert!(message.contains("meaning in URLs"), "{}", message);
+        }
+    }
+
     let message = query_error(service, "DROP TABLE buckets.db.copy").await;
     assert!(message.contains("Add PURGE"), "{}", message);
     assert_eq!(query(service, count).await, rows(&[5]));

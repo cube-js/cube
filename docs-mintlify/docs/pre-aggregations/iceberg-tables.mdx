@@ -107,7 +107,7 @@ the statement again with all of its options: they replace the previous ones.
 | `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
 | `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
 | `rest.auth.type` | How to sign in to a REST catalog: `oauth2`, `sigv4` for services of AWS, `google` for services of Google Cloud, or `none`. By default, Cube Store uses OAuth2 if `token`, `credential` or `oauth2-server-uri` is set |
-| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `glue` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway. The default region is `s3.region`, then the one of the AWS configuration in the environment |
+| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `glue` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway. With keys from the environment, the service can only be `execute-api`, `glue` or `s3tables`. The default region is `s3.region`, then the one of the AWS configuration in the environment |
 | `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
 | `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
 | `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
@@ -124,8 +124,8 @@ the statement again with all of its options: they replace the previous ones.
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
 If the source has no keys for storage, Cube Store asks a REST catalog for credentials
-to the files of each table. When these are about to expire, it gets new ones, so long
-queries can go on. It asks with the header `x-iceberg-access-delegation: vended-credentials`. To send
+to the files of each table. Shortly before they expire, it gets new ones, so a query
+can run longer than the credentials last. It asks with the header `x-iceberg-access-delegation: vended-credentials`. To send
 another value, set `header.x-iceberg-access-delegation`.
 
 When Cube Store takes credentials from its environment, it ignores the
@@ -142,8 +142,9 @@ that isn't on `googleapis.com` has to be listed there by name, and `*` is not en
 
 A Hive Metastore creates the directories of namespaces and tables itself, so it needs
 access to the `warehouse` too, and to the location of every table that you create with
-`location` or add by its metadata file. Many only know `s3a://` addresses, and not `s3://`.
-Cube Store reads both. It locks a table in the metastore while it commits, like Spark and
+`location` or add by its metadata file. Many Hive Metastores know only `s3a://` addresses, so use
+`s3a://` instead of `s3://` in `warehouse` and in the `location` of a table. Cube Store
+reads both. It locks a table in the metastore while it commits, like Spark and
 Trino do, so all of them can write to the same tables.
 
 Tables of the built-in catalog belong to the name of the source: they stay when
@@ -250,8 +251,8 @@ that ran out of time or got no answer from the catalog can still have added its 
 so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to delete them too. In the built-in catalog and with a Hive Metastore,
-Cube Store deletes the files itself, with its own access to storage. S3 Tables always
+its files in storage. Add `PURGE` to delete them too. In the built-in catalog, AWS Glue and Hive
+Metastores, Cube Store deletes the files itself, with its own access to storage. S3 Tables always
 deletes the files, so `PURGE` is required there.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 

@@ -1,5 +1,7 @@
 use crate::iceberg::catalog::{check_token_host, http_client, REQUEST_TIMEOUT};
-use crate::iceberg::rest_auth::{read_configuration, AuthType, CheckedAuth, ResolvedCatalog};
+use crate::iceberg::rest_auth::{
+    check_origin, read_configuration, AuthType, CheckedAuth, ResolvedCatalog,
+};
 use crate::iceberg::vended::{table_storage, StorageCredentials};
 use crate::import::host_filter::LocationHostFilter;
 use async_trait::async_trait;
@@ -156,6 +158,7 @@ impl RestConnection {
         table: &TableIdent,
         etag: Option<&str>,
     ) -> Result<Option<(LoadTableResult, Option<String>)>> {
+        check_ident(table)?;
         let resolved = self.resolved().await?;
         let property = |name: &str| resolved.properties.get(name);
         let uri = property(REST_CATALOG_PROP_URI).map_or("", |uri| uri.trim_end_matches('/'));
@@ -208,6 +211,9 @@ impl RestConnection {
         let url = refresh_url(uri, endpoint);
         let refused = |e: crate::CubeError| Error::new(ErrorKind::FeatureUnsupported, e.message);
         filter.check(&url).map_err(refused)?;
+        if self.auth_type.is_bound_to_origin() {
+            check_origin("refresh-credentials-endpoint", &url, uri)?;
+        }
         if self.auth_type == AuthType::Google {
             check_token_host(filter, "refresh-credentials-endpoint", &url).map_err(refused)?;
         }
@@ -226,6 +232,29 @@ impl RestConnection {
             Some(loaded.storage_credentials),
         ))
     }
+}
+
+/// The library's client puts names into URLs as they are, where these would lead to another table
+/// or namespace.
+fn check_names<'a>(names: impl IntoIterator<Item = &'a String>) -> Result<()> {
+    for name in names {
+        let is_path = name.contains(['/', '\\', '?', '#', '%']) || name == "." || name == "..";
+        if is_path || name.chars().any(char::is_control) {
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                format!(
+                    "Name '{}' is not supported in Iceberg REST catalogs, because it has characters with a meaning in URLs",
+                    name.escape_default()
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn check_ident(table: &TableIdent) -> Result<()> {
+    check_names(table.namespace().as_ref())?;
+    check_names([&table.name])
 }
 
 fn refresh_url(uri: &str, endpoint: &str) -> String {
@@ -410,14 +439,17 @@ impl Catalog for CubeRestCatalog {
         properties: HashMap<String, String>,
     ) -> Result<Namespace> {
         let catalog = &self.connection.catalog;
+        check_names(namespace.as_ref())?;
         catalog.create_namespace(namespace, properties).await
     }
 
     async fn get_namespace(&self, namespace: &NamespaceIdent) -> Result<Namespace> {
+        check_names(namespace.as_ref())?;
         self.connection.catalog.get_namespace(namespace).await
     }
 
     async fn namespace_exists(&self, namespace: &NamespaceIdent) -> Result<bool> {
+        check_names(namespace.as_ref())?;
         self.connection.catalog.namespace_exists(namespace).await
     }
 
@@ -427,14 +459,17 @@ impl Catalog for CubeRestCatalog {
         properties: HashMap<String, String>,
     ) -> Result<()> {
         let catalog = &self.connection.catalog;
+        check_names(namespace.as_ref())?;
         catalog.update_namespace(namespace, properties).await
     }
 
     async fn drop_namespace(&self, namespace: &NamespaceIdent) -> Result<()> {
+        check_names(namespace.as_ref())?;
         self.connection.catalog.drop_namespace(namespace).await
     }
 
     async fn list_tables(&self, namespace: &NamespaceIdent) -> Result<Vec<TableIdent>> {
+        check_names(namespace.as_ref())?;
         self.connection.catalog.list_tables(namespace).await
     }
 
@@ -444,6 +479,8 @@ impl Catalog for CubeRestCatalog {
         creation: TableCreation,
     ) -> Result<Table> {
         let catalog = &self.connection.catalog;
+        check_names(namespace.as_ref())?;
+        check_names([&creation.name])?;
         let created = catalog.create_table(namespace, creation).await?;
         Ok(self.reloaded(created).await)
     }
@@ -484,28 +521,35 @@ impl Catalog for CubeRestCatalog {
                 "S3 Tables deletes the files of a table with it. Add PURGE to drop both.",
             ));
         }
+        check_ident(table)?;
         self.connection.catalog.drop_table(table).await
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
+        check_ident(table)?;
         self.connection.catalog.purge_table(table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {
+        check_ident(table)?;
         self.connection.catalog.table_exists(table).await
     }
 
     async fn rename_table(&self, src: &TableIdent, dest: &TableIdent) -> Result<()> {
+        check_ident(src)?;
+        check_ident(dest)?;
         self.connection.catalog.rename_table(src, dest).await
     }
 
     async fn register_table(&self, table: &TableIdent, metadata_location: String) -> Result<Table> {
         let catalog = &self.connection.catalog;
+        check_ident(table)?;
         let registered = catalog.register_table(table, metadata_location).await?;
         Ok(self.reloaded(registered).await)
     }
 
     async fn update_table(&self, commit: TableCommit) -> Result<Table> {
+        check_ident(commit.identifier())?;
         let updated = self.connection.catalog.update_table(commit).await?;
         self.with_access(updated).await
     }

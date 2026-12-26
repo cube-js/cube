@@ -21,6 +21,7 @@ use std::future::Future;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, SystemTime};
 use tokio::sync::{Mutex, OnceCell};
+use url::Url;
 
 pub const AUTH_TYPE_SIGV4: &str = "sigv4";
 pub const AUTH_TYPE_GOOGLE: &str = "google";
@@ -33,14 +34,17 @@ pub const ACCESS_KEY_ID: &str = "rest.access-key-id";
 pub const SECRET_ACCESS_KEY: &str = "rest.secret-access-key";
 pub const SESSION_TOKEN: &str = "rest.session-token";
 const DEFAULT_SIGNING_NAME: &str = "execute-api";
+/// Services that catalogs run on. The credentials of the node sign for no other, because who
+/// creates a source could have the node call any service otherwise.
+const CATALOG_SERVICES: [&str; 3] = [DEFAULT_SIGNING_NAME, "glue", "s3tables"];
 
 const GOOGLE_SCOPES: &str = "gcp.auth.scopes";
 const GOOGLE_DEFAULT_SCOPE: &str = "https://www.googleapis.com/auth/cloud-platform";
 const GOOGLE_STORAGE_CREDENTIALS: &str = "gcs.credentials-json";
 
-/// Credentials are replaced when they are valid for less than this.
 /// Between attempts to renew credentials after one has failed.
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
+/// Credentials are replaced when they are valid for less than this.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(300);
 const TOKEN_REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -53,6 +57,11 @@ pub enum AuthType {
 }
 
 impl AuthType {
+    /// If requests carry an identity that works for more than the catalog.
+    pub fn is_bound_to_origin(self) -> bool {
+        matches!(self, Self::SigV4 | Self::Google)
+    }
+
     pub fn of(properties: &BTreeMap<String, String>) -> std::result::Result<Self, CubeError> {
         let has_oauth = ["token", "credential", "oauth2-server-uri"]
             .iter()
@@ -97,6 +106,8 @@ pub struct ResolvedCatalog {
 pub struct CheckedAuth {
     filter: LocationHostFilter,
     auth_type: AuthType,
+    /// Address of the catalog as the source has it.
+    uri: String,
     /// Tokens of the catalog's own, which signatures can be combined with.
     has_oauth: bool,
     aws: Arc<AwsCredentials>,
@@ -113,6 +124,10 @@ impl CheckedAuth {
         Ok(Self {
             filter,
             auth_type: AuthType::of(properties)?,
+            uri: properties
+                .get(REST_CATALOG_PROP_URI)
+                .cloned()
+                .unwrap_or_default(),
             has_oauth: ["token", "credential"]
                 .iter()
                 .any(|name| properties.contains_key(*name)),
@@ -120,6 +135,29 @@ impl CheckedAuth {
             google: Arc::new(GoogleTokens::new(properties)),
             resolved,
         })
+    }
+
+    /// Finds out if the source may sign in to the catalog at `uri`, which the catalog can change
+    /// like the other `props`.
+    fn check_sign_in(&self, uri: &str, props: &HashMap<String, String>) -> Result<()> {
+        check_catalog_uri(uri)?;
+        if self.auth_type.is_bound_to_origin() {
+            check_origin(REST_CATALOG_PROP_URI, uri, &self.uri)?;
+        }
+        let name = signing_name(props);
+        let is_catalog = self.aws.fixed.is_some() || CATALOG_SERVICES.contains(&name);
+        if self.auth_type == AuthType::SigV4 && !is_catalog {
+            return Err(Error::new(
+                ErrorKind::DataInvalid,
+                format!(
+                    "{} '{}' needs keys in the source. The AWS credentials of the environment are only used for: {}",
+                    SIGNING_NAME,
+                    name,
+                    CATALOG_SERVICES.join(", ")
+                ),
+            ));
+        }
+        Ok(())
     }
 
     async fn session(
@@ -130,6 +168,7 @@ impl CheckedAuth {
     ) -> Result<Arc<dyn AuthSession>> {
         check_endpoints(&self.filter, props).map_err(unsupported)?;
         let uri = props.get(REST_CATALOG_PROP_URI).map_or("", |uri| uri);
+        self.check_sign_in(uri, props)?;
         let uses_oauth = match self.auth_type {
             AuthType::OAuth2 => true,
             AuthType::SigV4 => self.has_oauth,
@@ -157,10 +196,10 @@ impl CheckedAuth {
                     Some(region) => region,
                     None => self.aws.default_region().await?,
                 };
-                let name = props.get(SIGNING_NAME).cloned();
+                let name = signing_name(props);
                 let signer = SigV4Signer::builder()
                     .region(region)
-                    .service(name.unwrap_or_else(|| DEFAULT_SIGNING_NAME.to_string()))
+                    .service(name)
                     .mode(PayloadHashMode::StandardAws)
                     .build();
                 Ok(Arc::new(SigV4Session {
@@ -177,6 +216,39 @@ impl CheckedAuth {
             }
         }
     }
+}
+
+fn signing_name(props: &HashMap<String, String>) -> &str {
+    props
+        .get(SIGNING_NAME)
+        .map_or(DEFAULT_SIGNING_NAME, |name| name)
+}
+
+/// Paths are appended to it, which has no effect after a `?` or `#`.
+fn check_catalog_uri(uri: &str) -> Result<()> {
+    if uri.contains(['?', '#']) {
+        return Err(Error::new(
+            ErrorKind::DataInvalid,
+            "uri of an iceberg source can't have a query or a fragment",
+        ));
+    }
+    Ok(())
+}
+
+/// Requests that are signed or have a token of the cloud go to the catalog of the source only.
+/// Other services of the cloud would accept them too.
+pub fn check_origin(name: &str, url: &str, catalog: &str) -> Result<()> {
+    let origin = |url: &str| Url::parse(url).map(|url| url.origin());
+    if origin(url)? != origin(catalog)? {
+        return Err(Error::new(
+            ErrorKind::FeatureUnsupported,
+            format!(
+                "The iceberg catalog sent a {} on another host than its own, where the source can't sign in",
+                name
+            ),
+        ));
+    }
+    Ok(())
 }
 
 fn unsupported(error: CubeError) -> Error {
@@ -634,6 +706,43 @@ mod tests {
         let err = session.authenticate(&mut other).await.unwrap_err();
         assert!(err.to_string().contains("'host'"), "{}", err);
         assert!(!other.headers().contains_key("authorization"));
+    }
+
+    #[test]
+    fn sign_in_is_for_the_catalog_only() {
+        let check = |source: &[(&str, &str)], sent: &[(&str, &str)]| {
+            let map = |entries: &[(&str, &str)]| -> BTreeMap<String, String> {
+                let entries = entries.iter();
+                entries
+                    .map(|(name, value)| (name.to_string(), value.to_string()))
+                    .collect()
+            };
+            let mut source = map(source);
+            source.insert("rest.auth.type".to_string(), "sigv4".to_string());
+            let filter = LocationHostFilter::new(&["*".to_string()], false).unwrap();
+            let auth = CheckedAuth::new(filter, &source, Arc::default()).unwrap();
+            let mut props = source.into_iter().collect::<HashMap<_, _>>();
+            props.extend(map(sent));
+            auth.check_sign_in(&props["uri"], &props)
+        };
+        let keys = [(ACCESS_KEY_ID, "id"), (SECRET_ACCESS_KEY, "secret")];
+        let uri = ("uri", "https://catalog.example.com/iceberg");
+        let iam = (SIGNING_NAME, "iam");
+
+        check(&[uri], &[]).unwrap();
+        check(&[uri], &[(SIGNING_NAME, "glue")]).unwrap();
+        check(&[uri, iam, keys[0], keys[1]], &[]).unwrap();
+        for (source, sent) in [
+            (vec![uri, iam], vec![]),
+            (vec![uri], vec![iam]),
+            (vec![uri], vec![("uri", "https://glue.example.com/iceberg")]),
+            (
+                vec![("uri", "https://catalog.example.com/?Action=x&y=")],
+                vec![],
+            ),
+        ] {
+            assert!(check(&source, &sent).is_err(), "{:?} {:?}", source, sent);
+        }
     }
 
     #[derive(Debug)]
