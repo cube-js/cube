@@ -79,9 +79,9 @@ You need **Create automations** on the deployment to set up an automation.
 **View all automations** lists automations owned by other people.
 **Manage all automations** lets you run, pause, resume, delete and
 [take over](/docs/explore-analyze/automations/monitor-runs#take-over-an-automation)
-anyone's automation, and open the details of their runs. With only **View all
-automations**, you see the list of runs of someone else's automation but can't
-open them. Administrators grant these permissions in
+anyone's automation, stop its runs, and open the details of those runs. With
+only **View all automations**, you see the list of runs of someone else's
+automation but can't open them. Administrators grant these permissions in
 [custom roles](/admin/users-and-permissions/custom-roles#deployment-permissions).
 
 Runs started by a schedule, an event in Cube, or a webhook use the owner's
@@ -107,6 +107,13 @@ takes **Access chat history** even if the chat is shared with you.
 ## Manage automations from code
 
 Use the [Platform API](/api-reference/automations/list-automations) to
-create and manage automations from code. You can also
+manage automations from code. For example, you can
+[create](/api-reference/automations/create-an-automation),
+[update](/api-reference/automations/update-an-automation),
+[pause](/api-reference/automations/pause-an-automation),
+[resume](/api-reference/automations/resume-an-automation),
+[delete](/api-reference/automations/delete-an-automation) or
+[take over](/api-reference/automations/take-over-an-automation) an automation.
+You can also
 [run an automation](/api-reference/automations/run-an-automation-now) and
 [read its result](/api-reference/automations/read-an-automation-runs-final-answer).

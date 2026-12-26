@@ -51,9 +51,10 @@ away.
 
 ## List all budgets
 
-To see the budgets in your account, click **Admin** in the sidebar, go to
-**Billing → Cost and usage**, and click the **Budgets** tab. Each budget shows
-its period, its target amount and how much of it is spent.
+To see the budgets in your account, click **Admin** in the sidebar, or
+**Account** if you aren't an admin. Go to **Billing → Cost and usage** and click
+the **Budgets** tab. Each budget shows its period, its target amount and how much
+of it is spent.
 
 <Frame>
   <img
@@ -70,12 +71,15 @@ its period, its target amount and how much of it is spent.
 
 ## Create a budget
 
-Admins can create, edit and delete budgets. On the [**Budgets**
-tab](#list-all-budgets), click **Create budget**. Enter a **Name** and choose a
-**Time range**: **Daily** or **Monthly**. Days and calendar months start at
-midnight UTC. Enter the **Target amount** in whole US dollars, set the [threshold
-rules](#threshold-rules), choose [who gets notified](#managing-notifications),
-and click **Create**.
+Admins can create, edit and delete budgets. On the Enterprise plan, you can let
+another user manage them with a [custom role][ref-custom-roles] that has **View
+billing** (`BillingRead`) and the [alert actions][ref-alert-actions].
+
+On the [**Budgets** tab](#list-all-budgets), click **Create budget**. Enter a
+**Name** and choose a **Time range**: **Daily** or **Monthly**. Days and calendar
+months start at midnight UTC. Enter the **Target amount** in whole US dollars, set
+the [threshold rules](#threshold-rules), choose [who gets
+notified](#managing-notifications), and click **Create**.
 
 <Frame>
   <img
@@ -168,4 +172,6 @@ alert](/admin/monitoring/alerts) emails.
 To stop the emails to an address that doesn't belong to a Cube user, [edit the
 budget](#edit-or-delete-a-budget) and remove the address.
 
+[ref-custom-roles]: /admin/users-and-permissions/custom-roles
+[ref-alert-actions]: /admin/monitoring/alerts#give-a-teammate-access-to-alerts
 [ref-ai-spend-budget]: /admin/account-billing/ai-tokens#cap-ai-spend

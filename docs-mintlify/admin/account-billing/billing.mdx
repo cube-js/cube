@@ -8,9 +8,9 @@ payment method and invoices, and see what the account costs. Use them to move to
 a paid plan, settle an unpaid invoice, or find which deployment drove up this
 month's bill.
 
-To open them, click **Admin** in the sidebar, then **Billing**. **Overview**
-holds your plan, AI token balance and payments. **Cost and usage** breaks down what
-you spend.
+To open them, click **Admin** in the sidebar, or **Account** if you aren't an
+admin, then **Billing**. **Overview** holds your plan, AI token balance and
+payments. **Cost and usage** breaks down what you spend.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3463bfa1-f3ff-450f-ba41-d5d57b34cc81/-/format/auto/-/quality/smart/billing-overview-light.png" alt="Billing overview with the Current plan section and its Upgrade button, and the Credits and limits section" />
@@ -19,7 +19,8 @@ you spend.
 
 Users with the **View billing** [permission][ref-custom-roles] can see both
 pages. Only admins can change the plan, the payment method, or anything else on
-them.
+them, except [budgets][ref-manage-budgets], which a
+custom role can also let a user manage.
 
 ## Upgrade to a paid plan {#upgrade}
 
@@ -153,4 +154,5 @@ statement in a spreadsheet.
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-tracking]: /admin/account-billing/ai-tokens#tracking-usage
 [ref-budgets]: /admin/account-billing/budgets
+[ref-manage-budgets]: /admin/account-billing/budgets#create-a-budget
 [link-stripe-link]: https://link.com

@@ -3,6 +3,12 @@ title: Alerts
 description: Get an email when a deployment's API goes down, a database query times out, a pre-aggregation build fails, or a build finishes.
 ---
 
+<Note>
+
+Available on [Premium and above plans](https://cube.dev/pricing).
+
+</Note>
+
 Alerts email you when something goes wrong with a deployment: its API stops
 answering, a query to the database times out, or a pre-aggregation build fails.
 They can also tell you when a build finishes. Use them to hear about a problem
@@ -16,12 +22,6 @@ Alerts arrive by email and in the inbox only. To send them to Slack, a webhook
 or PagerDuty, export telemetry with [monitoring
 integrations](/admin/monitoring/monitoring-integrations) and alert from your
 own stack.
-
-<Note>
-
-Available on [Premium and above plans](https://cube.dev/pricing).
-
-</Note>
 
 ## Manage alerts
 
@@ -152,31 +152,71 @@ On the Premium plan, only administrators can open **Alerts**.
 
 On the Enterprise plan, give a teammate the built-in
 [Developer role][ref-roles] to let them manage alerts. To grant less, create a
-[custom role][ref-custom-roles] with [`POST /api/v1/roles`][ref-api-create-role]
-and add the alert actions in the table below to its `Global` policy. The role
-builder doesn't offer them, but saving the role in the builder keeps them.
-`AlertsCreate`, `AlertsUpdate` and `AlertsDelete` each also need `AlertsRead`,
-which opens **Alerts**. If the custom role is the teammate's only role, also
-add a [Base Role
-action](/admin/users-and-permissions/custom-roles#base-role-actions-global)
-(`AIBIView`, `AIBIExplore` or `AIBIDevelop`) and `SignIn` to the `Global`
-policy, as in this request body:
+[custom role][ref-custom-roles] from the CLI or API with the alert actions in
+the table below in a `Global` policy. The role builder doesn't offer them, but
+saving the role in the builder keeps them. `AlertsCreate`, `AlertsUpdate` and
+`AlertsDelete` each also need `AlertsRead`, which opens **Alerts**.
 
-```json
-{
-  "name": "Alert managers",
-  "policies": [
+If the custom role is the teammate's only role, also add:
+
+- `SignIn` and a [Base role
+  action](/admin/users-and-permissions/custom-roles/cli-and-api#base-role-actions-global)
+  (`AIBIView`, `AIBIExplore` or `AIBIDevelop`) to the `Global` policy.
+- A `Deployment` policy with `DeploymentRead`. **Alerts** doesn't load for a user
+  with no access to any deployment, and **For deployments** offers only the
+  deployments they can open.
+
+The examples below create such a role and assign it to the teammate. They need
+an admin's login or API key. See
+[Prerequisites](/admin/users-and-permissions/custom-roles/cli-and-api#prerequisites).
+
+<Tabs>
+  <Tab title="CLI">
+    `--tier` adds the Base role action. Take `USER_ID` from [`cube users
+    list`](/reference/cli/users-and-access#users-list). The example reads the
+    role's ID with [`jq`](https://jqlang.org).
+
+    ```bash
+    ROLE_ID=$(cube roles create \
+      --name "Alert managers" \
+      --tier view \
+      --deployment All \
+      --action DeploymentRead \
+      --data '{"policies": [{"resourceType": "Global", "actions": ["SignIn", "AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"], "resources": ["All"]}]}' \
+      | jq -r '.id')
+
+    cube roles assign "$ROLE_ID" USER_ID
+    ```
+  </Tab>
+  <Tab title="API">
+    Create the role with [`POST /api/v1/roles`][ref-api-create-role]:
+
+    ```json
     {
-      "resourceType": "Global",
-      "actions": ["AIBIView", "SignIn", "AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"],
-      "resources": ["All"]
+      "name": "Alert managers",
+      "policies": [
+        {
+          "resourceType": "Global",
+          "actions": ["AIBIView", "SignIn", "AlertsRead", "AlertsCreate", "AlertsUpdate", "AlertsDelete"],
+          "resources": ["All"]
+        },
+        {
+          "resourceType": "Deployment",
+          "actions": ["DeploymentRead"],
+          "resources": ["All"]
+        }
+      ]
     }
-  ]
-}
-```
+    ```
 
-Then [assign the role][ref-api-assign-role] to the teammate. See [Managing
-roles through the API][ref-custom-roles-api] for the details.
+    The response holds the new role's `id`. Take the user's ID from the end of
+    their page URL in Cube, such as `42` in `/admin/users/42`. Then assign the
+    role with [`PUT /api/v1/roles/{roleId}/users/{userId}`][ref-api-assign-role].
+  </Tab>
+</Tabs>
+
+To change or remove the role later, see [Reading, changing and removing
+roles][ref-custom-roles-api].
 
 | Action | Lets the user |
 | --- | --- |
@@ -185,11 +225,13 @@ roles through the API][ref-custom-roles-api] for the details.
 | `AlertsUpdate` | Edit alerts |
 | `AlertsDelete` | Delete alerts |
 
-Administrators always have all four. The same actions also govern
-[budgets](/admin/account-billing/budgets).
+Administrators always have all four. For a user who also has the **View billing**
+[permission](/admin/users-and-permissions/custom-roles#global-permissions), the
+same actions apply to [budgets](/admin/account-billing/budgets). To grant it in
+the same role, add `BillingRead` to the `Global` policy.
 
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
-[ref-custom-roles-api]: /admin/users-and-permissions/custom-roles#managing-roles-through-the-api
+[ref-custom-roles-api]: /admin/users-and-permissions/custom-roles/cli-and-api#reading-changing-and-removing-roles
 [ref-api-create-role]: /api-reference/roles/create-a-custom-role
 [ref-api-assign-role]: /api-reference/roles/assign-a-role-to-a-user

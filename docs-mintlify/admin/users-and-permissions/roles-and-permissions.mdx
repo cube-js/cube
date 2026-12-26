@@ -190,8 +190,8 @@ but not the custom role yet:
 - Deactivated users are included, so a script reaches them before anyone
   reactivates them.
 
-These calls are admin-only and need an account-wide API key: a key scoped to
-specific deployments gets `403`.
+Only admins can make these calls. With an API key, use an admin's key with **All
+deployments**: a key limited to specific deployments gets `403`.
 
 [ref-manage-users]: /admin/users-and-permissions/manage-users
 [ref-groups-roles]: /admin/users-and-permissions/user-groups#assign-roles-to-a-group

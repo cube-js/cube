@@ -664,6 +664,22 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'get', / Runs of every\s+automation the caller sees\./, ''],
     ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}', 'get', /`404` if the caller cannot see\s+its automation\. Only the automation's owner, admins and roles granting `AutomationsManage`\s+on the deployment;/,
       "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read the run;"],
+    // "Chat access" isn't defined in the docs, so name the roles and actions it stands for.
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs', 'post', /The\s+caller\s+must\s+own\s+the\s+automation\s+or\s+be\s+an\s+admin\s+or\s+automations\s+manager,\s+and\s+have\s+chat\s+access\s+\(`403`\s+otherwise\)\./,
+      'The caller must own the automation, be an admin, or have `AutomationsManage` on the deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore` or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also needs `DeploymentAgentRead` on the deployment.'],
+    // A run started by hand or through the API acts as the person who starts it, not as the owner.
+    ['/api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over', 'post', /Makes\s+the\s+caller\s+its\s+owner,\s+so\s+its\s+runs\s+act\s+with\s+the\s+caller's\s+access\./,
+      "Makes the caller its owner, so the runs that its schedule, events or webhook start act with the caller's access."],
+    // Reading what the agent answered takes access to the run and, for a run as someone else, to chat history.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/result', 'get', /The\s+caller\s+needs\s+access\s+to\s+the\s+automation\s+and\s+its\s+run's\s+chat\s+thread\./,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment, unless that person shares the run's chat with them. Others get `404`."],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript', 'get', /The\s+user\s+the\s+run\s+ran\s+as\s+can\s+read\s+it\s+while\s+they\s+own\s+the\s+automation\.\s+Anyone\s+else\s+needs\s+both\s+the\s+automation's\s+runs\s+\(admins\s+and\s+`AutomationsManage`\)\s+and\s+access\s+to\s+the\s+deployment's\s+chat\s+history;\s+others\s+get\s+`404`\./,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can read it. If the run used someone else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment. Others get `404`."],
+    // Upstream gives the rule for seeing an automation; a run's files follow the one for opening its run.
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files', 'get', /`404`\s+if\s+the\s+caller\s+cannot\s+see\s+its\s+automation\.\s+Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can list them; others get `404`."],
+    ['/api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}', 'get', /Admins\s+and\s+roles\s+granting\s+`AutomationsRead`\s+or\s+`AutomationsManage`\s+on\s+the\s+deployment\s+see\s+every\s+automation;\s+others\s+only\s+their\s+own\./,
+      "Only the automation's owner, admins, and roles granting `AutomationsManage` on the deployment can download it; others get `404`."],
     ...['/change-requests', '/change-requests/count'].map((suffix) => [
       `/api/v1/deployments/{deploymentId}${suffix}`, 'get',
       /Only requests of\s+automations the caller owns, or every one for admins and roles granting\s+`AutomationsManage` on the deployment; others get `404`\./,
