@@ -69,9 +69,9 @@ claude mcp add --transport http cube-mcp-server <mcp-endpoint>
 
 ## Connect to ChatGPT
 
-Cube is in ChatGPT's plugin directory. The Cube plugin there connects ChatGPT to the MCP
-server on the single endpoint. It's a different package from the Cube plugin for Claude
-Code, which bundles [Cube agent skills](/docs/integrations/agent-skills).
+Cube is in ChatGPT's plugin directory. The Cube plugin there is a different package from
+the Cube plugin for Claude Code, which bundles
+[Cube agent skills](/docs/integrations/agent-skills).
 
 1. In ChatGPT, open **Customize → Plugins**.
 2. In **Search plugins**, enter **Cube**. More than one plugin is named Cube: pick the
@@ -95,8 +95,7 @@ create the app for the workspace.
 
 ## Connect to Codex
 
-Cube is in Codex's plugin directory too. The Cube plugin there connects Codex to the MCP
-server on the single endpoint.
+Cube is in Codex's plugin directory too.
 
 1. In Codex, open **Customize → Plugins**.
 2. In **Search plugins**, enter **Cube**. More than one plugin is named Cube: pick the
@@ -110,7 +109,8 @@ endpoint as an MCP server. The IDE extension and the CLI share this configuratio
 set it up once for both.
 
 Codex needs `rmcp_client` for remote MCP servers such as Cube's. Unless it's already on,
-turn it on in `~/.codex/config.toml`:
+turn it on in the `[features]` table of `~/.codex/config.toml`. Add the table if the file
+doesn't have one:
 
 ```toml
 [features]
@@ -123,7 +123,7 @@ Then add the server with the CLI. The command asks you to sign in to Cube:
 codex mcp add cube-mcp-server --url <mcp-endpoint>
 ```
 
-To add the server by hand instead, add this to the same file, then run
+To add the server by hand instead, add this to `~/.codex/config.toml`, then run
 `codex mcp login cube-mcp-server` to sign in:
 
 ```toml
