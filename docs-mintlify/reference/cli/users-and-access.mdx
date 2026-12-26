@@ -59,9 +59,8 @@ grant: `view`, `explore` or `develop`.
   for a role whose holders should reach Cube only through the API, such as a
   service account's.
 - `UIChatUse` shows them the AI chat in Cube. It needs `DeploymentAgentRead` on
-  the deployment. Leave it out for a role that should [use AI only through
-  the MCP server and the Chat
-  API](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube).
+  the deployment. Leave it out to give the role [AI without the chat in
+  Cube](/admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube).
 
 `--deployment` and `--action` build one `Deployment` policy together, so each
 needs the other: neither has a default, because a guessed one would grant

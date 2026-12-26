@@ -193,7 +193,7 @@ role grants:
 | Integrations and network             | Issue OAuth tokens                  | Issue OAuth tokens for integrations.                      |
 | Integrations and network             | Manage MCP server and connectors    | Open the [MCP server][ref-mcp-server] page and edit its OAuth redirect URIs, and manage [MCP Connectors][ref-mcp-connectors]. Only admins can choose which deployments MCP clients can reach and which tools are disabled. |
 | Deployment management (account-wide) | Manage deployments (account-wide)   | Create and list deployments across the account, and change, suspend and delete any of them, including their environment variables. |
-| AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Using it also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
+| AI                                   | Use AI chat in the UI               | See the AI chat in Cube. Checked on a new role. Using the chat also needs **Access AI agents** on the deployment. See [AI without the chat in Cube](#ai-without-the-chat-in-cube). |
 | AI                                   | Send email to yourself              | Have the agent send email only to the address on your Cube account. See [Email permissions](#email-permissions). |
 | AI                                   | Send email to workspace members     | Have the agent send email to you, to other active workspace members, and to user groups. See [Email permissions](#email-permissions). |
 
@@ -215,9 +215,11 @@ server][ref-mcp-server] and the [Chat API][ref-chat-api].
 
 The chat is then hidden everywhere in Cube, such as on the home page, in the
 sidebar and in Explore, workbooks, dashboards and the IDE. The rest of the role's
-access stays the same. A link to an existing chat opens it read-only. Nothing
-changes in [embedded dashboards and chats][ref-embedding] or in the Excel and
-Google Sheets add-ins.
+access stays the same. A link to an existing chat opens it read-only.
+
+Nothing changes in [embedded dashboards and chats][ref-embedding] or in the Excel
+and Google Sheets add-ins. The agent also keeps [answering in
+Slack][ref-slack-agent], where **View in Cube** opens the chat read-only.
 
 This permission only hides the chat and isn't a security control. To stop a role
 from using AI, uncheck **Access AI agents**, **Full access** and **Manage
@@ -404,6 +406,7 @@ uses:
 [ref-evals]: /admin/ai/evals
 [ref-chat-api]: /reference/embed-apis/chat-api
 [ref-embedding]: /embedding
+[ref-slack-agent]: /docs/integrations/slack#slack-agent
 [ref-replace-built-in-role]: /admin/users-and-permissions/roles-and-permissions#replacing-a-built-in-role
 [ref-mcp-connectors]: /admin/ai/mcp-connectors
 [ref-signed-embedding]: /embedding/iframe/auth/signed

@@ -92,9 +92,9 @@ You can limit the views the agent searches with
 [`accessible_views`][ref-agent-views]. This guides its answers but isn't a security control:
 restrict data with access policies instead.
 
-To let users reach the agent only through the MCP server and the Chat API, give
-them a custom role [without the AI chat in
-Cube][ref-custom-roles-ai-without-chat].
+To hide the AI chat in Cube from users who reach the agent through the MCP server
+or the Chat API, replace their built-in role with a custom role that gives them [AI
+without the chat in Cube][ref-custom-roles-ai-without-chat].
 
 Who the agent can email depends on the user's role. Admins can have it email
 any active workspace member. The other built-in roles can have it email only
