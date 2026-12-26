@@ -209,6 +209,12 @@ impl MeasureSymbol {
         })
     }
 
+    pub fn with_id_and_alias(&self, id: crate::planner::MemberId, alias: String) -> Rc<Self> {
+        let mut cloned = self.clone();
+        cloned.compiled_path = self.compiled_path.with_id_and_alias(id, alias);
+        Rc::new(cloned)
+    }
+
     pub fn compiled_path(&self) -> &CompiledMemberPath {
         &self.compiled_path
     }

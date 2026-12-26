@@ -364,7 +364,16 @@ impl QueryPropertiesCompiler {
                 let symbol = if let Ok(source_measure) = resolved_source.as_measure() {
                     let patched_measure =
                         patch_measure(&source_measure, new_measure_type, filters_to_add)?;
-                    MemberSymbol::new_measure(patched_measure)
+                    let expr_id =
+                        crate::planner::MemberId::expression(cube_name.clone(), name.clone());
+                    let expr_alias = crate::planner::naming::member_alias_name(
+                        &cube_name.to_string(),
+                        &name,
+                        &None,
+                    );
+                    MemberSymbol::new_measure(
+                        patched_measure.with_id_and_alias(expr_id, expr_alias),
+                    )
                 } else {
                     source_measure_compiled
                 };
