@@ -162,6 +162,13 @@ is left.
 
 ## Track AI usage {#tracking-usage}
 
+<Warning>
+
+The **AI usage** and **AI requests** tabs are currently in preview. Reach out to
+the [Cube support team][ref-support] to activate them for your account.
+
+</Warning>
+
 Admins, and users with the **View billing** permission, can see what AI features
 cost on two tabs under **Billing → Cost and usage**.
 
@@ -175,19 +182,46 @@ role**. You can also search the rows and switch the chart between **Daily** and
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08c74b28-b3a0-4fe0-8af5-a0282707e247/-/format/auto/-/quality/smart/billing-ai-usage-dark.png" alt="AI usage tab with spend over time, tokens and spend by role, and the Group by, Period and Granularity controls" />
 </Frame>
 
-**AI requests** lists individual AI requests over a recent window, such as the
-last 24 hours, with the user, role, model, agent and deployment of each. Use it
-to find the requests behind a spike. It updates live and shows the 1,000 most
-recent requests, so narrow the window to see all requests in it.
+**AI requests** lists the individual AI requests in a time range, with the time,
+user, role, model, agent, deployment, tokens and spend of each. Use it to find
+the requests behind a spike. It opens on the last 24 hours and updates live. The
+table shows the 1,000 most recent requests, so narrow the range to see all of
+them, or [export them](#export-ai-requests).
+
+Times in the chart and the table are in UTC. Unless you use a preset, such as
+**Last 24 hours**, choose the range in UTC too (see
+[Limitations](#limitations)). A range can be up to 24 hours long and can't start
+more than 30 days ago.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/848a0c8d-0556-4c2c-93e6-910e8f785d27/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and requests with their user, role, model, agent and deployment" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2c7def56-e0fd-42ab-bd4d-f4e18fe7e9e9/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field and requests with their user, role, model, agent and deployment" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a74cf2cf-bbaa-4f83-8467-63005ee1bde1/-/format/auto/-/quality/smart/billing-ai-requests-light.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field, the Export CSV button and requests with their user, role, model, agent and deployment" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4e395ef6-1d20-413b-b95f-fadb6a48ff18/-/format/auto/-/quality/smart/billing-ai-requests-dark.png" alt="AI requests tab with the live time range, spend over the last 24 hours, the Search requests field, the Export CSV button and requests with their user, role, model, agent and deployment" />
 </Frame>
 
 Both tabs include requests served by your [own model][ref-byom], recorded at
 zero cost. These requests are also in the **AI Calls & Cost** view in [Usage
 Analytics][ref-usage-analytics], with their token counts and no cost.
+
+### Export AI requests {#export-ai-requests}
+
+To analyze AI cost yourself, for example to charge it back to teams, click
+**Export CSV** on the **AI requests** tab. The file has the table's columns for
+every request in the time range that matches your search, including requests the
+table leaves out. It covers all deployments in the account.
+
+Times in the file are in UTC, like in the table. Choose the range in UTC too, as
+described in [Limitations](#limitations).
+
+To export more than 24 hours, export one day at a time, soon after each day
+ends: a range can't start more than 30 days ago. If totals by user or role are
+enough, use **AI usage**, which covers the last three months.
+
+If you don't see **Export CSV**, one of these is the reason:
+
+- Downloads are [turned off for the account][ref-data-download-controls].
+- None of your roles has the **Download data**
+  [permission][ref-deployment-permissions]. Having it on any one deployment is
+  enough.
 
 ## Troubleshooting
 
@@ -216,6 +250,18 @@ spend budget, or only for you, when it's the per-user AI token budget. To resume
 sooner, an admin raises the budget or turns it off under **Credits and
 limits**.
 
+## Limitations
+
+- The time range on **AI requests** shows your local time, but Cube reads it as
+  UTC. So the chart, the table and the export cover different hours than the
+  ones you picked. Convert the hours to UTC before you pick them. For a day in
+  New York in winter (UTC−5), pick 05:00 to 05:00 the next day. For a day in
+  Tokyo (UTC+9), pick 15:00 the day before to 15:00.
+
+  A preset, such as **Last 24 hours**, covers the right hours until you pause
+  live updates or move the range. If you're west of UTC, you can't pick the
+  latest hours, so use a preset for them.
+
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
 [ref-billing]: /admin/account-billing/billing
@@ -226,6 +272,8 @@ limits**.
 [ref-embedding]: /embedding
 [ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-support]: /admin/account-billing/support
+[ref-deployment-permissions]: /admin/users-and-permissions/custom-roles#deployment-permissions
+[ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-budgets]: /admin/account-billing/budgets
 [ref-inbox]: /docs/inbox
 [ref-preferences-notifications]: /docs/preferences#notifications
