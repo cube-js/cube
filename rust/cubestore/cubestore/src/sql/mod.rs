@@ -1405,6 +1405,14 @@ impl SqlServiceImpl {
                 ..
             }) => {
                 let command = match object_type {
+                    // A schema with a dot in its name is in an Iceberg catalog.
+                    ObjectType::Schema
+                        if names.len() > 1 && names.iter().any(|name| name.0.len() > 1) =>
+                    {
+                        return Err(CubeError::user(
+                            "DROP SCHEMA takes one iceberg schema at a time".to_string(),
+                        ))
+                    }
                     ObjectType::Schema
                         if self.iceberg.drop_namespace(&names[0], if_exists).await? =>
                     {

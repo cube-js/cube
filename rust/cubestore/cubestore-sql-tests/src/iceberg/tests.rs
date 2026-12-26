@@ -695,6 +695,16 @@ pub async fn iceberg_create_table_as(service: Box<dyn SqlClient>) -> TestResult 
         "zstd"
     );
 
+    query(service, "CREATE TABLE lake.db.kinds AS SELECT row_number() OVER (ORDER BY id) n, NULL nothing, arrow_cast('2026-01-01T01:00:00+01:00', 'Timestamp(Nanosecond, Some(\"+01:00\"))') at, arrow_cast(city, 'Dictionary(Int32, Utf8)') city FROM lake.db.orders").await;
+    assert_eq!(
+        query(
+            service,
+            "SELECT n, nothing, CAST(at AS VARCHAR), city FROM lake.db.kinds ORDER BY n LIMIT 1"
+        )
+        .await,
+        rows(&[(1, NULL, "2026-01-01T00:00:00Z", "Paris")])
+    );
+
     // Leaves nothing behind when the query fails.
     let sql = "CREATE TABLE lake.db.broken AS SELECT CAST(city AS bigint) n FROM lake.db.orders";
     query_error(service, sql).await;
@@ -735,6 +745,17 @@ pub async fn iceberg_ddl(service: Box<dyn SqlClient>) -> TestResult {
         .await?;
     service.exec_query("DROP SCHEMA lake.\"a.b\"").await?;
     query_error(service, "CREATE TABLE lake.\"a.b\".t (id int)").await;
+    for sql in ["CREATE SCHEMA lake.a.b", "DROP SCHEMA lake.a.b"] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("quote a namespace"), "{}", message);
+    }
+    query_error(service, "DROP SCHEMA lake.a, lake.b").await;
+
+    // A wrong name keeps the tables before it.
+    create_orders(&lake).await;
+    query_error(service, "DROP TABLE lake.db.orders, foo.orders").await;
+    query_error(service, "DROP TABLE lake.db.orders, nowhere.db.orders").await;
+    service.exec_query("DROP TABLE lake.db.orders").await?;
 
     // The catalog deletes the files of a table only when asked to.
     for (drop, purges) in [("", 0), (" PURGE", 1)] {

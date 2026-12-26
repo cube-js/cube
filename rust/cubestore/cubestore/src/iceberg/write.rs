@@ -7,12 +7,8 @@ use datafusion::physical_plan::{DisplayAs, DisplayFormatType, ExecutionPlan, Pla
 use std::fmt::Formatter;
 use std::sync::Arc;
 
-/// Passes on the rows to write to an Iceberg table.
-///
-/// The expression that computes partition values finds its columns by their position in the
-/// table, and does not tell the optimizer which ones it reads. The optimizer would merge its
-/// projection with one below it that reorders or adds columns, and the expression would then read
-/// the wrong ones. Projections don't move through this node.
+/// Stops the optimizer from merging projections through it: the partition expression above reads
+/// columns by position without declaring them, so a merge would make it read the wrong ones.
 #[derive(Debug)]
 pub struct WriteInputExec {
     input: Arc<dyn ExecutionPlan>,

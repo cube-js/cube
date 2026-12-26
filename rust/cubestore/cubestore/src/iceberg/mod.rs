@@ -77,6 +77,8 @@ const RESULT_BUFFER: usize = 2;
 const BATCH_SIZE: usize = 8192;
 /// Planning and expression evaluation recurse over deep queries.
 const THREAD_STACK_SIZE: usize = 8 << 20;
+/// Time to undo a write that failed.
+const CLEANUP_TIMEOUT: Duration = Duration::from_secs(30);
 const TOP_CONSUMERS: NonZeroUsize = NonZeroUsize::new(5).unwrap();
 
 #[async_trait]
@@ -328,7 +330,7 @@ impl IcebergServiceImpl {
         &self,
         name: &ObjectName,
     ) -> Result<Option<(Arc<dyn Catalog>, NamespaceIdent)>, CubeError> {
-        let [source, namespace] = name.0.as_slice() else {
+        let [source, _, ..] = name.0.as_slice() else {
             return Ok(None);
         };
         let source = identifier(source)?;
@@ -340,6 +342,12 @@ impl IcebergServiceImpl {
         if !is_iceberg {
             return Ok(None);
         }
+        let [_, namespace] = name.0.as_slice() else {
+            return Err(CubeError::user(format!(
+                "Invalid schema name '{}'. Iceberg schemas are named source.namespace; quote a namespace of several levels: source.\"a.b\"",
+                name
+            )));
+        };
         let namespace = parse_namespace(&identifier(namespace)?)?;
         Ok(Some((self.open_catalog(&source).await?, namespace)))
     }
@@ -398,12 +406,47 @@ impl IcebergServiceImpl {
 
     async fn create_table(
         &self,
+        statement: CreateTable,
+        inline_tables: &InlineTables,
+        deadline: Instant,
+    ) -> Result<DataFrame, CubeError> {
+        let created = self.create_empty_table(statement, inline_tables);
+        let Some((catalog, table, query)) = self.write_until(deadline, created).await? else {
+            return Ok(DataFrame::empty());
+        };
+        let ident = table.identifier().clone();
+        let inserted = self
+            .write_until(deadline, async {
+                let planned = insert_into_new_table(query, catalog.clone(), table)?;
+                self.insert(planned).await
+            })
+            .await;
+        if inserted.is_err() {
+            // The table was made by this statement, so nothing else is lost with it.
+            let dropped = tokio::time::timeout(CLEANUP_TIMEOUT, catalog.drop_table(&ident)).await;
+            let error = match dropped {
+                Ok(Ok(())) => return inserted,
+                Ok(Err(e)) => e.to_string(),
+                Err(e) => e.to_string(),
+            };
+            log::warn!(
+                "Unable to drop iceberg table '{}' after its query failed: {}",
+                ident,
+                error
+            );
+        }
+        inserted
+    }
+
+    /// Creates a table and returns it with the query whose result goes there, if there is one.
+    async fn create_empty_table(
+        &self,
         mut statement: CreateTable,
         inline_tables: &InlineTables,
-    ) -> Result<DataFrame, CubeError> {
+    ) -> Result<Option<(Arc<dyn Catalog>, Table, PlannedQuery)>, CubeError> {
         let (catalog, ident) = self.open_table_name(&statement.name).await?;
         if statement.if_not_exists && catalog.table_exists(&ident).await.map_err(catalog_error)? {
-            return Ok(DataFrame::empty());
+            return Ok(None);
         }
         let query = match statement.query.take() {
             Some(query) => Some(self.plan(Statement::Query(query), inline_tables).await?),
@@ -417,30 +460,11 @@ impl IcebergServiceImpl {
         let created = catalog.create_table(ident.namespace(), creation).await;
         let table = match created {
             Err(e) if statement.if_not_exists && e.kind() == ErrorKind::TableAlreadyExists => {
-                return Ok(DataFrame::empty())
+                return Ok(None)
             }
             created => created.map_err(catalog_error)?,
         };
-        let Some(query) = query else {
-            return Ok(DataFrame::empty());
-        };
-
-        let inserted = async {
-            let planned = insert_into_new_table(query, catalog.clone(), table)?;
-            self.insert(planned).await
-        }
-        .await;
-        if inserted.is_err() {
-            // The table was made by this statement, so nothing else is lost with it.
-            if let Err(e) = catalog.drop_table(&ident).await {
-                log::warn!(
-                    "Unable to drop iceberg table '{}' after its query failed: {}",
-                    ident,
-                    e
-                );
-            }
-        }
-        inserted
+        Ok(query.map(|query| (catalog, table, query)))
     }
 
     async fn drop_tables(
@@ -449,8 +473,12 @@ impl IcebergServiceImpl {
         if_exists: bool,
         purge: bool,
     ) -> Result<DataFrame, CubeError> {
-        for name in names {
-            let (catalog, ident) = self.open_table_name(&name).await?;
+        // A name that is wrong is found before any table is gone.
+        let mut tables = Vec::with_capacity(names.len());
+        for name in &names {
+            tables.push(self.open_table_name(name).await?);
+        }
+        for (catalog, ident) in tables {
             let dropped = if purge {
                 catalog.purge_table(&ident).await
             } else {
@@ -467,6 +495,19 @@ impl IcebergServiceImpl {
     /// Writes get as long as an import, which they are the counterpart of.
     fn write_timeout(&self) -> Duration {
         Duration::from_secs(self.config.import_job_timeout())
+    }
+
+    async fn write_until<T>(
+        &self,
+        deadline: Instant,
+        write: impl Future<Output = Result<T, CubeError>>,
+    ) -> Result<T, CubeError> {
+        tokio::time::timeout_at(deadline, write).await.map_err(|_| {
+            CubeError::user(format!(
+                "The iceberg write did not finish in {} seconds, the limit set by CUBESTORE_IMPORT_JOB_TIMEOUT. Check the table before you repeat it: its last step may have been completed.",
+                self.write_timeout().as_secs()
+            ))
+        })?
     }
 
     fn timeout(&self) -> Duration {
@@ -733,32 +774,31 @@ impl IcebergService for IcebergServiceImpl {
         statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<DataFrame, CubeError> {
-        let write = async {
-            match statement {
-                insert @ Statement::Insert(_) => {
+        let deadline = Instant::now() + self.write_timeout();
+        match statement {
+            insert @ Statement::Insert(_) => {
+                self.write_until(deadline, async {
                     self.insert(self.plan(insert, inline_tables).await?).await
-                }
-                Statement::CreateTable(create) => self.create_table(create, inline_tables).await,
-                Statement::Drop {
-                    names,
-                    if_exists,
-                    purge,
-                    ..
-                } => self.drop_tables(names, if_exists, purge).await,
-                x => Err(CubeError::internal(format!(
-                    "Unexpected iceberg statement: {}",
-                    x
-                ))),
+                })
+                .await
             }
-        };
-        tokio::time::timeout(self.write_timeout(), write)
-            .await
-            .map_err(|_| {
-                CubeError::user(format!(
-                    "The iceberg write did not finish in {} seconds. Check the table before you repeat it: its last step may have been completed.",
-                    self.write_timeout().as_secs()
-                ))
-            })?
+            Statement::CreateTable(create) => {
+                self.create_table(create, inline_tables, deadline).await
+            }
+            Statement::Drop {
+                names,
+                if_exists,
+                purge,
+                ..
+            } => {
+                self.write_until(deadline, self.drop_tables(names, if_exists, purge))
+                    .await
+            }
+            x => Err(CubeError::internal(format!(
+                "Unexpected iceberg statement: {}",
+                x
+            ))),
+        }
     }
 
     async fn create_namespace(

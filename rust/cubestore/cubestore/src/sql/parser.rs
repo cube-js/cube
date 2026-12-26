@@ -1095,6 +1095,13 @@ impl<'a> CubeStoreParser<'a> {
         // PostgreSQL supports `WITH ( options )`, before `AS`
         let with_options = self.parser.parse_options(Keyword::WITH)?;
         let table_properties = self.parser.parse_options(Keyword::TBLPROPERTIES)?;
+        // Cube Store tables have no table properties and ignore them.
+        if name.0.len() >= 3 && !with_options.is_empty() && !table_properties.is_empty() {
+            return Err(ParserError::ParserError(
+                "Set the properties of an iceberg table in WITH or in TBLPROPERTIES, not in both"
+                    .to_string(),
+            ));
+        }
 
         let partition_by = if self
             .parser

@@ -323,11 +323,15 @@ mod tests {
     use sqlparser::ast::Statement as SqlStatement;
 
     fn create(sql: &str) -> Result<TableCreation, CubeError> {
+        create_as(sql, None)
+    }
+
+    fn create_as(sql: &str, query: Option<&ArrowSchema>) -> Result<TableCreation, CubeError> {
         match CubeStoreParser::new(sql, None)?.parse_statement()? {
             Statement::CreateTable {
                 create_table: SqlStatement::CreateTable(statement),
                 ..
-            } => table_creation(&statement, "t".to_string(), None),
+            } => table_creation(&statement, "t".to_string(), query),
             s => panic!("Expected CREATE TABLE, got {:?}", s),
         }
     }
@@ -367,7 +371,63 @@ mod tests {
     }
 
     #[test]
+    fn columns_of_a_query() {
+        let dictionary = |value| ArrowType::Dictionary(Box::new(ArrowType::Int32), Box::new(value));
+        let (types, expected): (Vec<_>, Vec<_>) = [
+            (ArrowType::Null, "string"),
+            (ArrowType::Utf8View, "string"),
+            (ArrowType::LargeUtf8, "string"),
+            (ArrowType::Boolean, "boolean"),
+            (ArrowType::Int8, "int"),
+            (ArrowType::Int16, "int"),
+            (ArrowType::Int32, "int"),
+            (ArrowType::Int64, "long"),
+            (ArrowType::UInt8, "int"),
+            (ArrowType::UInt16, "int"),
+            (ArrowType::UInt32, "long"),
+            (ArrowType::UInt64, "long"),
+            (ArrowType::Float16, "float"),
+            (ArrowType::Float32, "float"),
+            (ArrowType::Float64, "double"),
+            (ArrowType::Decimal128(12, 3), "decimal(12, 3)"),
+            (ArrowType::Date32, "date"),
+            (ArrowType::Date64, "date"),
+            (ArrowType::Time32(TimeUnit::Second), "time"),
+            (ArrowType::Time64(TimeUnit::Nanosecond), "time"),
+            (
+                ArrowType::Timestamp(TimeUnit::Nanosecond, None),
+                "timestamp",
+            ),
+            (
+                ArrowType::Timestamp(TimeUnit::Millisecond, Some("Europe/Oslo".into())),
+                "timestamptz",
+            ),
+            (ArrowType::Binary, "binary"),
+            (ArrowType::BinaryView, "binary"),
+            (dictionary(ArrowType::Utf8), "string"),
+            (dictionary(ArrowType::UInt16), "int"),
+        ]
+        .into_iter()
+        .unzip();
+        let fields = types.into_iter().enumerate();
+        let query = ArrowSchema::new(
+            fields
+                .map(|(i, t)| Field::new(format!("c{}", i), t, true))
+                .collect::<Vec<_>>(),
+        );
+        let table = create_as("CREATE TABLE lake.db.t AS SELECT 1", Some(&query)).unwrap();
+        let fields = table.schema.as_struct().fields();
+        let types = fields.iter().map(|f| f.field_type.to_string());
+        assert_eq!(types.collect::<Vec<_>>(), expected);
+    }
+
+    #[test]
     fn partitioning_and_properties() {
+        let both = "CREATE TABLE lake.db.t (id int) WITH (a = 'b') TBLPROPERTIES (c = 'd')";
+        create(both).unwrap_err();
+        let properties = create("CREATE TABLE lake.db.t (id int) TBLPROPERTIES (c = 'd')");
+        assert_eq!(properties.unwrap().properties["c"], "d");
+
         let table = create(
             "CREATE TABLE lake.db.t (id bigint, city text, at timestamp) WITH (location = 's3://b/t', \"write.parquet.compression-codec\" = 'zstd') PARTITION BY (city, day(at), bucket(16, id), truncate(2, city))",
         )

@@ -19,8 +19,9 @@ Cube Store first, and to store results where those engines can read them.
 ## Connect a catalog
 
 Run the statements on this page against Cube Store, as described in
-[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql],
-`CREATE SOURCE` needs **Enable DDL operations in SQL** to be on.
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every
+statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operations
+in SQL** to be on.
 
 Create a source with the address of your catalog. Cube Store keeps it under the
 name you choose, here `lake`:
@@ -159,12 +160,15 @@ CREATE TABLE lake.reports.revenue PARTITION BY (country) AS
 SELECT country, sum(amount) AS revenue FROM lake.sales.orders GROUP BY country
 ```
 
-Other queries see all rows of an insert at once, or none if it fails. If an
-insert runs out of time, check the table before you repeat it, because the rows
+Other queries see all rows of an insert at once, or none if it fails. Inserts and
+`CREATE TABLE ... AS` stop after
+[`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by default. When
+an insert runs out of time, check the table before you repeat it, because the rows
 may have been added.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
 its files in storage. Add `PURGE` to ask the catalog to delete them too.
+After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Set memory, disk and time limits
 
@@ -185,6 +189,8 @@ gets slower instead of running the node out of memory. Some queries can still
 ## Limitations
 
 - You can add rows, but not update, delete or merge them.
+- Files that a failed insert wrote stay in storage. Remove them with the orphan
+  file cleanup of another engine, such as Spark.
 - A query can't use Cube Store tables and Iceberg tables together.
 - The router runs the whole query. Workers don't take part, so adding workers
   doesn't make it faster.
@@ -199,6 +205,7 @@ gets slower instead of running the node out of memory. Some queries can still
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-query-timeout]: /reference/configuration/environment-variables#cubestore_query_timeout
 [ref-spill-dir]: /reference/configuration/environment-variables#cubestore_iceberg_spill_dir
