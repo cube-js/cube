@@ -131,10 +131,13 @@ Available on the [Enterprise plan](https://cube.dev/pricing).
 </Note>
 
 Roles add up, so giving a user a custom role doesn't take away what their
-built-in role grants. To move many users from Explorer to a custom role with a
-script, assign the custom role first, then remove Explorer. Find the custom
-role's ID with `cube roles list`, and `USER_ID` as described in
-[Users][ref-cli-users]:
+built-in role grants. Before you remove the built-in role, check that the custom
+role has everything else the user needs: see [what the built-in roles
+grant][ref-custom-roles-base-role].
+
+To move many users from Explorer to a custom role with a script, assign the
+custom role first, then remove Explorer. Find the custom role's ID with
+`cube roles list`, and `USER_ID` as described in [Users][ref-cli-users]:
 
 <Tabs>
   <Tab title="CLI">
@@ -204,6 +207,7 @@ deployments**: a key limited to specific deployments gets `403`.
 [ref-assign-custom-role]: /admin/users-and-permissions/custom-roles#assigning-roles-to-users
 [ref-support]: /admin/account-billing/support
 [ref-custom-roles-ai-without-chat]: /admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube
+[ref-custom-roles-base-role]: /admin/users-and-permissions/custom-roles#base-role
 [ref-custom-roles-email]: /admin/users-and-permissions/custom-roles#email-permissions
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-sharing-comments]: /docs/organize-content/sharing#dashboard-comments

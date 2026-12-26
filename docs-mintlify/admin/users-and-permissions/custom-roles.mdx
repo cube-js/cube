@@ -209,7 +209,11 @@ server][ref-mcp-server] and the [Chat API][ref-chat-api].
    in to Cube Platform** checked, so that users can approve an MCP client.
 2. In the [deployment policy](#deployment-permissions), check **Access
    deployment** and **Access AI agents**.
-3. After you assign the role, [remove the user's built-in
+3. Give the role everything else its users need, because it replaces their
+   built-in role. For example, set the Base role to **Explorer** for users who
+   edit workbooks, and check **Download data** for users who export query results.
+   See [what the built-in roles grant](#base-role).
+4. [Assign the role](#assigning-roles-to-users), then [remove the user's built-in
    role][ref-replace-built-in-role]. The built-in roles show the chat, and a user
    sees it if any of their roles does. Admins always see it.
 
