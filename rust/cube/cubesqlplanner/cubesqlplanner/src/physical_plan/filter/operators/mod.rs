@@ -10,4 +10,4 @@ pub mod nullability;
 pub mod rolling_window;
 pub mod to_date_rolling_window;
 
-pub use filter_sql_context::{FilterOperationSql, FilterSqlContext};
+pub use filter_sql_context::{typed_in_member_type, FilterOperationSql, FilterSqlContext};
