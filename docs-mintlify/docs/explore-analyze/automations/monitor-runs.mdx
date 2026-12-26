@@ -3,8 +3,9 @@ title: Test and monitor runs
 description: Start an automation on demand, inspect its runs and outputs, get notified when it fails, and recover from failures.
 ---
 
-Open an automation from **Automations** to see its runs. To try it, select
-**Run now**. While a run is queued or running, the button changes to
+Check that an automation does what you want before you rely on it, and find out
+why a run failed. Open an automation from **Automations** to see its runs. To
+try it, select **Run now**. While a run is queued or running, the button changes to
 [**Stop run**](#stop-a-run). A run you start sends notifications and delivers
 files like any other run, so check the recipients first. To test a webhook,
 [send a test request](/docs/explore-analyze/automations/create#connect-a-webhook).
@@ -44,9 +45,12 @@ A data model run can also open a
 If you don't own the automation and don't have **Manage all automations**, you
 see the list of runs, and a run you select shows **Run details are private**.
 
-A run that someone else started on your automation with **Run now** or the
-Platform API used their access. To see what the agent answered, you need **View
-all automations**, **Manage all automations** or **Access chat history**.
+The agent's conversation in a run belongs to the person whose data access the
+run used: the owner for a run that a schedule, event or webhook started, or
+whoever started it with **Run now** or the Platform API. Anyone else needs
+**Access chat history** to read it, even on their own automation or with
+**Manage all automations**. Without it, the run shows its details and
+artifacts, but not the conversation.
 
 ## Stop a run
 
@@ -134,6 +138,20 @@ has less work to do. If the automation's **Run time** or **AI usage per run** in
 what your account allows, you can raise it there instead. Then select **Run
 now** to check the fix.
 
+If the message doesn't explain why an agent run failed, or a run finished with
+the wrong answer, ask the agent in
+[Analytics Chat](/docs/explore-analyze/analytics-chat) or an
+[MCP client](/docs/integrations/mcp-server/tools#automation-runs):
+
+> Why did the latest run of the Weekly revenue automation fail?
+
+The agent reads the run's transcript: the task, each message the run's agent
+wrote, and each query or tool call with its error. You can ask only about runs
+[whose conversation you can read](#inspect-a-run).
+
+Through the API,
+[read the transcript](/api-reference/automations/read-an-automation-runs-transcript).
+
 To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
@@ -148,6 +166,25 @@ with the reason:
   made it fail, try **Run now**, then unpause it.
 - **Its owner's account is no longer active.** Someone has to
   [take it over](#take-over-an-automation) before it can run again.
+
+## Review runs every week
+
+A run can succeed even though one of its queries failed, and then nobody is
+notified. To catch that, [create an automation](/docs/explore-analyze/automations/create)
+that runs every week and reviews the others, with instructions like these:
+
+> Review how this deployment's other automations ran in the last 7 days. Read
+> the transcript of every run, including the runs that succeeded, and find the
+> queries and tool calls that returned an error. For each automation, say how
+> many runs it had, which step went wrong, and what to change in its
+> instructions.
+
+The review is the run's answer. To have it sent as well, type `@` in the
+instructions and pick a person, a Slack channel or **Inbox**.
+
+The review covers only the runs that its owner can read. To include other
+people's automations, its owner needs both **Manage all automations** and
+**Access chat history**.
 
 ## Take over an automation
 

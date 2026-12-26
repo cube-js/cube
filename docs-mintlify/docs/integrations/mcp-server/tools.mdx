@@ -391,10 +391,57 @@ what a run holds.
 
 | Tool | Description | Access |
 | --- | --- | --- |
-| `list_automation_runs` | Lists the runs of the automations you can see, newest first, with each run's status and when it ran. To list one automation's runs, pass its `automationUuid`. Each run carries it, and it's the last part of the automation's link in Cube. Returns 10 runs per page; pass `first` for another page size. While `hasNextPage` is `true`, pass the page's `endCursor` as `after` to get the next page. | Read-only |
-| `read_automation_run` | Reads one run's details, including its status, the instructions it ran with and its error. Pass `view: "result"` to get the summary and the final answer of a finished run instead. Takes the `runUuid` from `list_automation_runs`, or from the `run` parameter of a run's link in Cube. | Read-only |
+| `list_automation_runs` | Lists the runs of the automations you can see, newest first, with each run's status and when it ran. [Filter them](#find-a-run) by automation, status or date. | Read-only |
+| `read_automation_run` | Reads one run's details, result or transcript. Choose which with [`view`](#read-a-run). Takes the `runUuid` from `list_automation_runs`, or from the `run` parameter of a run's link in Cube. | Read-only |
 
 Both tools read the session's deployment; pass `deploymentId` to read another one.
+
+For example, ask your client why a run failed:
+
+> Why did the latest run of the Weekly revenue automation fail?
+
+The client finds the run with `list_automation_runs`, then reads its transcript with
+`read_automation_run` to see which query or tool call failed, and with what error.
+
+### Find a run
+
+Narrow `list_automation_runs` with these arguments:
+
+| Argument | Which runs it returns |
+| --- | --- |
+| `automationUuid` | One automation's runs. Each run carries this ID, and it's the last part of the automation's link in Cube. |
+| `status` | Runs with one status: `queued`, `running`, `succeeded`, `failed`, `skipped`, `timed_out`, `budget_exceeded` or `stopped`. A run that stops at its time or cost limit also counts as failed, so to find every failed run, make one call each for `failed`, `timed_out` and `budget_exceeded`. |
+| `createdAfter` | Runs created at or after an ISO 8601 date or date-time. |
+| `createdBefore` | Runs created at or before an ISO 8601 date or date-time. A date without a time, such as `2026-10-01`, includes that whole day in UTC. |
+
+The tool returns 10 runs per page; pass `first` for another page size. While `hasNextPage`
+is `true`, pass the page's `endCursor` as `after` to get the next page.
+
+### Read a run
+
+Pass `view` to `read_automation_run` to choose what you get:
+
+| `view` | What it returns |
+| --- | --- |
+| `details` (default) | The run's status, the instructions it ran with, and its error. |
+| `result` | The summary and the final answer of a finished run. |
+| `transcript` | What the agent did, step by step: the task it was given, each message it wrote, and each tool it called, with the arguments or SQL, the status and the error. |
+
+A long transcript comes in pages. To get the next one, pass the page's `endCursor` as
+`after`. A run that didn't use an agent, such as a dashboard delivery, has an empty
+transcript.
+
+A transcript leaves out the rows that queries returned, the output of other tools, and
+anything written in the run's chat after the run. The agent's messages can still quote
+query results. Long texts are cut and end in `…`. Cube masks the credentials it
+recognizes, but it can miss some.
+
+If the deployment [redacts exported chats][ref-redact-chats], Cube redacts the task, the
+final answer, and the SQL and errors of queries in a transcript by the same rules. It
+leaves out the text of the agent's other messages, and the arguments and errors of other
+tools. The `result` view isn't redacted.
+
+### Who can read a run
 
 You see the runs of your own automations. With **View all automations** or **Manage all
 automations** on the deployment ([deployment permissions][ref-deployment-permissions]),
@@ -403,12 +450,13 @@ automations**, those runs are listed with their status and times, but without th
 cost or other details. `read_automation_run` can't read them either, just as Cube keeps their
 [run details private][ref-inspect-a-run].
 
-A run uses its owner's access, unless someone started it with **Run now** or the Platform
-API: then it uses theirs ([access to automations][ref-automation-access]).
-`read_automation_run` with `view: "result"` returns the answer of a run that used someone
-else's access only if you have **Access chat history** on the deployment. That includes a
-run of your own automation that someone else started. **View all automations** and **Manage
-all automations** don't count here, even where they show the answer in Cube.
+The `result` and `transcript` views show the agent's conversation, which belongs to the
+person whose access the run used. That's the automation's owner, unless someone started the
+run with **Run now** or the Platform API: then it's that person
+([access to automations][ref-automation-access]). To read a conversation that belongs to
+someone else, you also need **Access chat history** on the deployment, even for a run of
+your own automation. **View all automations** and **Manage all automations** don't replace
+it.
 
 ## Data model editing
 
@@ -593,3 +641,4 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-automation-access]: /docs/explore-analyze/automations#access-to-automations
 [ref-monitor-runs]: /docs/explore-analyze/automations/monitor-runs
 [ref-inspect-a-run]: /docs/explore-analyze/automations/monitor-runs#inspect-a-run
+[ref-redact-chats]: /admin/monitoring/monitoring-integrations#redact-personal-information
