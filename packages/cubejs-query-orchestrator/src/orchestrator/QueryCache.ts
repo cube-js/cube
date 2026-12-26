@@ -150,7 +150,7 @@ export type QueryBody = {
     renewalThreshold?: number;
   };
   expireSecs?: number;
-  invalidate?: RefreshKeyIdentity | false;
+  invalidate?: RefreshKeyIdentity | BuildRangeIdentity | false;
   useCsvQuery?: boolean;
   lambdaTypes?: TableStructure;
   lambdaQueries?: Record<string, LambdaQuery>;
@@ -186,8 +186,10 @@ export type PreAggTableToTempTableNames = [string, { targetTableName: string; }]
 
 export type RefreshKeyIdentity = [sql: string, params: string[], external: boolean, dataSource: string];
 
+export type BuildRangeIdentity = [...RefreshKeyIdentity, timezone: string | undefined];
+
 export type CacheKeyItem =
-  string | string[] | boolean | QueryWithParams | QueryWithParams[] | RefreshKeyIdentity | undefined;
+  string | string[] | boolean | QueryWithParams | QueryWithParams[] | RefreshKeyIdentity | BuildRangeIdentity | undefined;
 
 export type CacheKey =
   [CacheKeyItem, CacheKeyItem] |
@@ -555,12 +557,17 @@ export class QueryCache {
    * `PreAggregationPartitionRangeLoader.loadRangeQuery` and read by
    * `PreAggregations.checkPartitionsBuildRangeCache`. Derived here so the two cannot drift apart —
    * when each spelled it out itself, the read stopped finding what the write had stored.
+   *
+   * Has the time zone because the renewal key depends on partition bounds, which differ by time
+   * zone: time zones would renew a shared entry in turns.
    */
   public static buildRangeInvalidateKey(
-    preAggregation: { invalidateKeyQueries?: QueryWithParams[], dataSource?: string },
-  ): RefreshKeyIdentity | false {
+    preAggregation: { invalidateKeyQueries?: QueryWithParams[], dataSource?: string, timezone?: string },
+  ): BuildRangeIdentity | false {
     const keyQuery = preAggregation.invalidateKeyQueries?.[0];
-    return keyQuery ? QueryCache.refreshKeyIdentity(keyQuery, preAggregation.dataSource) : false;
+    return keyQuery
+      ? [...QueryCache.refreshKeyIdentity(keyQuery, preAggregation.dataSource), preAggregation.timezone]
+      : false;
   }
 
   public async cacheRefreshKeyResult(

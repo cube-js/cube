@@ -5000,7 +5000,14 @@ export class BaseQuery {
       ));
   }
 
+  /**
+   * Selects the bound in UTC: like the result of `build_range_start` and `build_range_end`, the
+   * query orchestrator converts it to the time zone of the query.
+   */
   public aggSelectForDimension(cube: string, dimension: BaseTimeDimension, aggFunction: string) {
+    // Converts to UTC instead of selecting the raw dimension: `convertTz()` also casts it to a type
+    // that drivers return in a format the query orchestrator can parse
+    const utcQuery = this.newSubQuery({ timezone: 'UTC', dataSource: this.cubeDataSource(cube) });
     const cubeNamesForTimeDimension = this.collectFrom(
       [dimension],
       this.collectCubeNamesFor.bind(this),
@@ -5008,7 +5015,7 @@ export class BaseQuery {
     );
     if (cubeNamesForTimeDimension.length === 1 && cubeNamesForTimeDimension[0] === cube) {
       const dimensionSql = this.dimensionSql(dimension);
-      return `select ${aggFunction}(${this.convertTz(dimensionSql)}) from ${this.cubeSql(cube)} ${this.asSyntaxTable} ${this.cubeAlias(cube)}`;
+      return `select ${aggFunction}(${utcQuery.convertTz(dimensionSql)}) from ${this.cubeSql(cube)} ${this.asSyntaxTable} ${this.cubeAlias(cube)}`;
     }
 
     // Handle case that requires joins
@@ -5020,7 +5027,7 @@ export class BaseQuery {
     const dimensionSql = subQuery.dimensionSql(dimension);
     const fromClause = subQuery.query();
 
-    return `select ${aggFunction}(${subQuery.convertTz(dimensionSql)}) from ${fromClause}`;
+    return `select ${aggFunction}(${utcQuery.convertTz(dimensionSql)}) from ${fromClause}`;
   }
 
   public cubeCardinalityQueries() { // TODO collect sub queries
