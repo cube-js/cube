@@ -199,7 +199,9 @@ pre-aggregation into partitions with [`partition_granularity`][ref-partition-gra
 - A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
   `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
 - In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
-  instead of dates. To get a date as text, use `created_at::date::text`.
+  instead of dates. To get a date as text, use `created_at::date::text`. A
+  cast to text of an expression with a date in it, such as `MAX(created_at::date)::text`,
+  includes the time.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 

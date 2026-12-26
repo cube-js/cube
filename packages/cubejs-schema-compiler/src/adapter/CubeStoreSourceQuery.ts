@@ -63,14 +63,17 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
   public override sqlTemplates() {
     const templates = super.sqlTemplates();
     // Midnight timestamps, as Cube Store can't return values of type DATE. Cast to text, they are
-    // dates again, without the time
+    // dates again, without the time. The template has no type of `expr`, so it looks for a single
+    // date, and leaves dates inside of other expressions as they are
     const midnight = 'DATE_TRUNC(\'day\', ';
-    const date = `${midnight}CAST(`;
-    templates.expressions.cast = `{% if data_type == 'DATE' %}${date}{{ expr }} AS DATE))` +
-      `{% elif data_type == 'VARCHAR' and expr is startingwith("${date}") and expr is endingwith(" AS DATE))") %}` +
+    const [dateStart, dateEnd] = [`${midnight}CAST(`, ' AS DATE))'];
+    templates.expressions.cast = `{% if data_type == 'DATE' %}${dateStart}{{ expr }}${dateEnd}` +
+      `{% elif data_type == 'VARCHAR' and expr is startingwith("${dateStart}") and expr is endingwith("${dateEnd}") ` +
+      `and "${dateStart}" not in expr[1:] and "${dateEnd}" not in expr[:-1] %}` +
       `CAST({{ expr[${midnight.length}:-1] }} AS VARCHAR)` +
       '{% else %}CAST({{ expr }} AS {{ data_type }}){% endif %}';
-    templates.functions.CURRENTDATE = `${date}NOW() AS DATE))`;
+    templates.functions.DATE = `${dateStart}{{ args_concat }}${dateEnd}`;
+    templates.functions.CURRENTDATE = `${dateStart}NOW()${dateEnd}`;
     templates.functions.DATETRUNC = 'DATE_TRUNC({{ args_concat }})';
     templates.functions.DATEPART = 'DATE_PART({{ args_concat }})';
     templates.functions.LEAST = 'LEAST({{ args_concat }})';

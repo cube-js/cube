@@ -139,6 +139,14 @@ describe('Cube Store data source', () => {
     }
   };
 
+  const run = async (query: string) => {
+    const response = await post('cubesql', { query });
+    // The first line is the schema, unless the query failed
+    const [schema, ...chunks] = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
+    expect(schema).toHaveProperty('schema');
+    return chunks.flatMap(chunk => chunk.data);
+  };
+
   const byMonth = (member: string, granularity = 'month') => ({
     measures: [member],
     timeDimensions: [{ dimension: 'orders.created_at', granularity, dateRange: ['2024-01-01', '2024-04-30'] }],
@@ -252,19 +260,53 @@ describe('Cube Store data source', () => {
     ]);
   });
 
-  test('SQL API functions', async () => {
-    const run = async (query: string) => {
-      const response = await post('cubesql', { query });
-      // The first line is the schema, unless the query failed
-      const [schema, ...chunks] = (await response.text()).trim().split('\n').map(line => JSON.parse(line));
-      expect(schema).toHaveProperty('schema');
-      return chunks.flatMap(chunk => chunk.data);
-    };
+  test('SQL API functions over a pre-aggregation', async () => {
+    const query = jest.spyOn(CubeStoreDriver.prototype, 'query');
+    // Queries of the pre-aggregation, without the ones that build it
+    const queries = () => query.mock.calls.map(([sql]) => sql).filter(sql => /FROM[^]*orders_rollup_main/.test(sql) && /^\s*SELECT/.test(sql));
 
+    try {
+      expect(await run(`
+        SELECT sign, STRING_AGG(code, ',') AS codes
+        FROM (SELECT code, SIGN(MEASURE(amount)) AS sign FROM orders_rollup GROUP BY 1) signs
+        WHERE code = '0012' GROUP BY 1
+      `)).toEqual([['1', '0012']]);
+      expect(queries()).toEqual([expect.stringMatching(/STRING_AGG[^]*SIGNUM/)]);
+
+      query.mockClear();
+      expect(await run(`
+        SELECT code, SIGN(amount) AS sign
+        FROM (
+          SELECT DATE_TRUNC('day', created_at) AS day, code, SUM(amount) AS amount FROM orders_rollup
+          WHERE created_at >= '2024-01-01' AND created_at < '2024-03-01' GROUP BY 1, 2
+        ) days
+        WHERE DATE(day) = DATE('2024-02-01')
+      `)).toEqual([['7', '1']]);
+      expect(queries()).toEqual([expect.stringMatching(/SIGNUM[^]*DATE_TRUNC\('day', "days"."day"\)/)]);
+
+      // Not pushed down, because Cube Store has no Postgres patterns. The SQL API formats the result of the pre-aggregation
+      query.mockClear();
+      expect(await run(`
+        SELECT TO_CHAR(month, 'YYYY-MM') AS month, SUM(amount) AS amount
+        FROM (
+          SELECT DATE_TRUNC('month', created_at) AS month, SUM(amount) AS amount FROM orders_rollup
+          WHERE created_at >= '2024-01-01' AND created_at < '2024-03-01' GROUP BY 1
+        ) months
+        GROUP BY 1 ORDER BY 1
+      `)).toEqual([['2024-01', '30.75'], ['2024-02', '5.1']]);
+      expect(queries()).toEqual([expect.not.stringContaining('YYYY')]);
+    } finally {
+      query.mockRestore();
+    }
+  });
+
+  test('SQL API functions', async () => {
     expect(await run(`
       SELECT
         created_at::date AS day,
         created_at::date::text AS day_text,
+        DATE(created_at)::text AS date_text,
+        (created_at::date BETWEEN created_at::date AND CURRENT_DATE)::text AS is_past,
         DATEDIFF(month, created_at, TIMESTAMP '2025-02-01') AS months,
         DATEDIFF(day, created_at, TIMESTAMP '2024-12-31') AS days,
         DATEDIFF(qtr, created_at, TIMESTAMP '2025-02-01') AS quarters,
@@ -276,7 +318,7 @@ describe('Cube Store data source', () => {
         GREATEST(amount_value, 50) AS at_least
       FROM orders WHERE LOWER(status) = 'cancelled'
     `)).toEqual([[
-      expect.stringContaining('2024-07-01'), '2024-07-01', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
+      expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50',
     ]]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);

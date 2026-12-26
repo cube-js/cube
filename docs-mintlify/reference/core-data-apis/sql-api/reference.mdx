@@ -40,6 +40,9 @@ The `FROM` clause specifies one or more source **cube tables** for the `SELECT`.
 Qualification conditions can be added (via `WHERE`) to restrict the returned
 rows to a small subset of the original dataset.
 
+See [Joins in the SQL API][ref-sql-api-joins] for the join conditions that work between
+cubes and between views.
+
 Example:
 
 ```sql
@@ -834,6 +837,7 @@ See the [XIRR function reference](/reference/core-data-apis/xirr) and the
 [ref-cross-data-source-queries]: /recipes/data-modeling/cross-data-source-queries
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-sql-dialect]: /reference/core-data-apis/sql-api/query-format#sql-dialect
+[ref-sql-api-joins]: /reference/core-data-apis/sql-api/joins
 [ref-sql-api-aggregate-functions]: /reference/core-data-apis/sql-api/query-format#aggregate-functions
 [ref-granularities]: /reference/data-modeling/dimensions#granularities
 [ref-default-granularities]: /docs/data-modeling/dimensions#time-dimensions
