@@ -33,16 +33,13 @@ impl RelationPlanner for TableVersions {
         let TableFactor::Table {
             name,
             alias,
-            version: version @ Some(_),
+            version: Some(version),
             ..
         } = &mut relation
         else {
             return Ok(RelationPlanning::Original(Box::new(relation)));
         };
-        let Some(version) = version.take() else {
-            return Ok(RelationPlanning::Original(Box::new(relation)));
-        };
-        let version = self.version(version, context)?;
+        let version = self.version(version.clone(), context)?;
         let name = context.object_name_to_table_reference(name.clone())?;
         let source = context.context_provider().get_table_source(name.clone())?;
         let provider = source_as_provider(&source)?;
