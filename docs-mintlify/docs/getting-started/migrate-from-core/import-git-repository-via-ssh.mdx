@@ -166,19 +166,21 @@ a security group on AWS. Once the deployment is created, copy them again from
 **Settings → Data sources** → **Allow queries from these IPs**; see [egress IP
 addresses][ref-egress-ips].
 
-To connect the database later, click **Set up later**.
+To connect the database later, click **Set up later**. Once the deployment is
+created, enter the credentials in **Settings → Data sources**.
 
 ## Check the deployment {#step-6-try-out-cube-cloud}
 
 Cube starts the first build when you connect the repository, and starts your
 deployment when you finish the wizard. This can take several minutes. If the
-build fails, click **Check logs** on the wizard's last screen to see why. If a
-variable is missing, add it in **Settings → Environment variables**. Then start
-a new build: on **Settings → General**, find **Trigger build & deploy** in the
-**Danger zone** section and click **Build & deploy** (see [Rebuild a
-deployment][ref-rebuild]).
+build fails, click **Check logs** on the wizard's last screen to see why.
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
+
+If a variable is missing, add it in **Settings → Environment variables**. Then
+start a new build: on **Settings → General**, find **Trigger build & deploy** in
+the **Danger zone** section and click **Build & deploy** (see [Rebuild a
+deployment][ref-rebuild]).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
 

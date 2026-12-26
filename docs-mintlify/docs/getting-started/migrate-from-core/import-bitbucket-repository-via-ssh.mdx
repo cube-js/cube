@@ -27,10 +27,10 @@ repository stays the source of your project.
   [connect your database](#connect-your-database).
 - **Environment variables** don't. Once the deployment is created, add the
   variables from your `.env` file to its [environment variables][ref-env-vars],
-  except the database ones and those that set up self-hosting, such as
-  `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and `CUBEJS_REFRESH_WORKER`. Cube
-  generates a new `CUBEJS_API_SECRET`: if your applications sign tokens with
-  the old one, set it to that value.
+  except the ones you entered when you connected your database and those that
+  set up self-hosting, such as `CUBEJS_DEV_MODE`, `CUBEJS_CUBESTORE_HOST` and
+  `CUBEJS_REFRESH_WORKER`. Cube generates a new `CUBEJS_API_SECRET`: if your
+  applications sign tokens with the old one, set it to that value.
 - **Docker settings** don't apply: Cube runs the deployment for you.
 - **Scheduled refresh of pre-aggregations** doesn't run by default. A new
   deployment is [Single-instance][ref-single-instance]: it has one API instance
@@ -162,13 +162,14 @@ them later from **Allow queries from these IPs** on **Settings → Data sources*
 
 Cube starts the first build when you connect the repository, and starts your
 deployment when you finish the wizard. This can take several minutes. If the
-build fails, click **Check logs** on the wizard's last screen to see why. If a
-variable is missing, add it in **Settings → Environment variables**. Then start
-a new build: on **Settings → General**, find **Trigger build & deploy** in the
-**Danger zone** section and click **Build & deploy** (see [Rebuild a
-deployment][ref-rebuild]).
+build fails, click **Check logs** on the wizard's last screen to see why.
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
+
+If a variable is missing, add it in **Settings → Environment variables**. Then
+start a new build: on **Settings → General**, find **Trigger build & deploy** in
+the **Danger zone** section and click **Build & deploy** (see [Rebuild a
+deployment][ref-rebuild]).
 
 {/* TODO: screenshot — Settings → General, Danger zone section with Trigger build & deploy and its Build & deploy button */}
 
