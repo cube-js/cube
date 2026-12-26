@@ -7,7 +7,6 @@ use crate::remotefs::RemoteFs;
 use crate::CubeError;
 use chrono::{DateTime, Utc};
 use datafusion::error::{DataFusionError, Result};
-use futures::StreamExt;
 use serde_derive::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
 use std::future::Future;
@@ -22,8 +21,6 @@ const DIRECTORY: &str = "iceberg-stages";
 const EXTENSION: &str = ".arrow";
 /// One result may take this part of the cache.
 const FILES_IN_CACHE: u64 = 4;
-/// Files to look for at once.
-const CONCURRENT_CHECKS: usize = 16;
 /// Queries that found an entry have this long to open its file after the entry is gone.
 const CLEANUP_INTERVAL: Duration = Duration::from_secs(600);
 /// Entries say when they were used with this precision, to not write for every query.
@@ -104,22 +101,6 @@ async fn has_file(
     Ok(files.any(|file| size.is_none_or(|size| file.file_size == size)))
 }
 
-async fn note_uses(
-    meta_store: &dyn MetaStore,
-    used: Vec<u64>,
-    now: DateTime<Utc>,
-    missing: Vec<u64>,
-) -> Result<(), CubeError> {
-    if !missing.is_empty() {
-        log::warn!("Files of {} Iceberg stages are gone", missing.len());
-        meta_store.delete_iceberg_stages(missing).await?;
-    }
-    if !used.is_empty() {
-        meta_store.use_iceberg_stages(used, now).await?;
-    }
-    Ok(())
-}
-
 fn remote_path(run_id: &str) -> String {
     format!("{}/{}{}", DIRECTORY, run_id, EXTENSION)
 }
@@ -172,7 +153,7 @@ impl StageStore {
         self.service_runtime.spawn(work).await?
     }
 
-    /// Finds results by their keys, if their files are there too, and notes that they are used.
+    /// Finds results by their keys, and notes that they are used.
     pub async fn find(
         &self,
         keys: Vec<String>,
@@ -183,7 +164,7 @@ impl StageStore {
         let meta_store = self.meta_store.clone();
         let find = async move { meta_store.find_iceberg_stages(keys).await };
         let found = self.on_service(find).await?;
-        let found = self.use_stages(found).await?.into_iter();
+        let found = self.use_stages(found).into_iter();
         Ok(found.map(|stage| (stage.key().clone(), stage)).collect())
     }
 
@@ -199,50 +180,27 @@ impl StageStore {
         let steps = splits.keys().cloned().collect();
         let find = async move { meta_store.find_iceberg_stage_parts(steps).await };
         let found = needed_parts(self.on_service(find).await?, splits);
-        self.use_stages(found).await
+        Ok(self.use_stages(found))
     }
 
-    /// Returns the results whose files are there, and notes that they are used.
-    async fn use_stages(
-        &self,
-        found: Vec<IdRow<IcebergStage>>,
-    ) -> Result<Vec<IcebergStage>, CubeError> {
-        let (remote_fs, meta_store) = (self.remote_fs.clone(), self.meta_store.clone());
-        let check = async move {
-            let checks = found.into_iter().map(|stage| {
-                let remote_fs = remote_fs.clone();
-                async move {
-                    let path = remote_path(stage.get_row().run_id());
-                    let size = Some(stage.get_row().file_size());
-                    let exists = has_file(remote_fs.as_ref(), &path, size).await;
-                    (stage, exists)
-                }
-            });
-            let checks = futures::stream::iter(checks).buffered(CONCURRENT_CHECKS);
-            let (mut found, mut missing) = (Vec::new(), Vec::new());
-            for (stage, exists) in checks.collect::<Vec<_>>().await {
-                match exists {
-                    Ok(true) => found.push(stage),
-                    Ok(false) => missing.push(stage.get_id()),
-                    // It may still be there for the next query.
-                    Err(e) => log::warn!("Can't look for the result of an Iceberg stage: {}", e),
-                }
-            }
-            let now = Utc::now();
-            let used = found
-                .iter()
-                .filter(|stage| age(stage.get_row().used_at(), &now) > USE_INTERVAL);
-            let used = used.map(|stage| stage.get_id()).collect::<Vec<_>>();
+    /// Notes that results are used. Doesn't look for their files, because that takes longer than
+    /// many queries. One whose file is gone makes the query run again without kept results.
+    fn use_stages(&self, found: Vec<IdRow<IcebergStage>>) -> Vec<IcebergStage> {
+        let now = Utc::now();
+        let used = found
+            .iter()
+            .filter(|stage| age(stage.get_row().used_at(), &now) > USE_INTERVAL);
+        let used = used.map(|stage| stage.get_id()).collect::<Vec<_>>();
+        if !used.is_empty() {
+            let meta_store = self.meta_store.clone();
             // The query doesn't wait for other changes of the metastore.
-            tokio::spawn(async move {
-                if let Err(e) = note_uses(meta_store.as_ref(), used, now, missing).await {
+            self.service_runtime.spawn(async move {
+                if let Err(e) = meta_store.use_iceberg_stages(used, now).await {
                     log::warn!("Can't note the use of Iceberg stages: {}", e);
                 }
             });
-            Ok(found)
-        };
-        let found = self.on_service(check).await?.into_iter();
-        Ok(found.map(|stage| stage.into_row()).collect())
+        }
+        found.into_iter().map(|stage| stage.into_row()).collect()
     }
 
     /// Keeps the result of a task. The query doesn't wait for it.
@@ -549,11 +507,9 @@ mod tests {
             kept.upload(task.clone(), path, size, vec![]).await?;
             assert_eq!(kept.find(key()).await?.len(), 1);
             remote_fs.delete_file(remote_path("r")).await?;
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
-            // The query doesn't wait for this.
-            while !services.meta_store.iceberg_stages().await?.is_empty() {
-                tokio::time::sleep(Duration::from_millis(10)).await;
-            }
+            assert!(services.meta_store.iceberg_stages().await?.is_empty());
             Ok(())
         };
         Config::test("iceberg_stage_store").start_test(test).await;
