@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::runtime::Handle;
+use tokio::sync::Mutex;
 use tokio_util::sync::CancellationToken;
 
 /// Directory of the files, in the remote storage and in the local one.
@@ -35,6 +36,8 @@ pub struct StageStore {
     min_time: Duration,
     /// For results on their way to the next stage, whether they are kept or not.
     spool_space: Arc<SpoolSpace>,
+    /// Held while entries without a file are looked for.
+    finding_gone: Arc<Mutex<()>>,
     /// Threads of the services, which don't have to wait for queries.
     service_runtime: Handle,
 }
@@ -101,6 +104,25 @@ async fn has_file(
     Ok(files.any(|file| size.is_none_or(|size| file.file_size == size)))
 }
 
+/// Forgets all results whose files are gone from the remote storage.
+async fn forget_gone(
+    meta_store: &dyn MetaStore,
+    remote_fs: &dyn RemoteFs,
+) -> Result<(), CubeError> {
+    // Read before the files are listed: a file is uploaded before its entry is added.
+    let stages = meta_store.iceberg_stages().await?;
+    let files = remote_fs.list(format!("{}/", DIRECTORY)).await?;
+    let runs: HashSet<_> = files.iter().filter_map(|file| run_of_file(file)).collect();
+    let gone = stages
+        .iter()
+        .filter(|stage| !runs.contains(stage.get_row().run_id().as_str()));
+    let gone = gone.map(|stage| stage.get_id()).collect::<Vec<_>>();
+    if !gone.is_empty() {
+        meta_store.delete_iceberg_stages(gone).await?;
+    }
+    Ok(())
+}
+
 fn remote_path(run_id: &str) -> String {
     format!("{}/{}{}", DIRECTORY, run_id, EXTENSION)
 }
@@ -127,6 +149,7 @@ impl StageStore {
             max_age,
             min_time,
             spool_space,
+            finding_gone: Arc::default(),
             service_runtime: Handle::current(),
         })
     }
@@ -185,7 +208,8 @@ impl StageStore {
 
     /// Notes that results are used. Doesn't look for their files, because that takes longer than
     /// many queries. If a file is gone, the query runs again without kept results, or fails if it
-    /// has returned rows already. Either way the result is forgotten, so the next query works.
+    /// has returned rows already. Either way all results without a file are forgotten then, so that
+    /// later queries don't find them.
     fn use_stages(&self, found: Vec<IdRow<IcebergStage>>) -> Vec<IcebergStage> {
         let now = Utc::now();
         let used = found
@@ -258,7 +282,8 @@ impl StageStore {
 
     /// Opens the local copy of a result.
     pub async fn open(&self, file: &KeptFile) -> Result<(PathBuf, StageFile)> {
-        let remote_fs = self.remote_fs.clone();
+        let (meta_store, remote_fs) = (self.meta_store.clone(), self.remote_fs.clone());
+        let finding_gone = self.finding_gone.clone();
         let (path, size) = (remote_path(&file.run_id), Some(file.size));
         let open = async move {
             let local = match remote_fs.download_file(path.clone(), size).await {
@@ -266,6 +291,17 @@ impl StageStore {
                 // Other nodes may be able to read it, unless it is gone.
                 Err(e) => {
                     let exists = has_file(remote_fs.as_ref(), &path, size).await;
+                    if let (Ok(false), Ok(guard)) = (&exists, finding_gone.try_lock_owned()) {
+                        // Others may be gone too. The query doesn't wait for them.
+                        let remote_fs = remote_fs.clone();
+                        tokio::spawn(async move {
+                            let _guard = guard;
+                            let forgotten = forget_gone(meta_store.as_ref(), remote_fs.as_ref());
+                            if let Err(e) = forgotten.await {
+                                log::warn!("Can't forget lost results of Iceberg stages: {}", e);
+                            }
+                        });
+                    }
                     // The next query downloads it again if the local copy is damaged.
                     let _ = tokio::fs::remove_file(remote_fs.local_file(path).await?).await;
                     return Ok(Err((e.message, matches!(exists, Ok(false)))));
@@ -513,6 +549,29 @@ mod tests {
             assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
             assert!(kept.find(key()).await?.is_empty());
             assert!(services.meta_store.iceberg_stages().await?.is_empty());
+
+            // All others whose files are gone are forgotten with it.
+            for name in ["r", "gone", "there"] {
+                let mut task = task.clone();
+                (task.key, task.run_id) = (name.to_string(), name.to_string());
+                kept.upload(task, path, size, vec![]).await?;
+            }
+            for name in ["r", "gone"] {
+                remote_fs.delete_file(remote_path(name)).await?;
+            }
+            stored.key = "r".to_string();
+            assert!(is_missing_file(&kept.open(&stored).await.err().unwrap()));
+            let left = async {
+                loop {
+                    let stages = services.meta_store.iceberg_stages().await.unwrap();
+                    if stages.len() == 1 {
+                        return stages[0].get_row().key().clone();
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            };
+            let left = tokio::time::timeout(Duration::from_secs(10), left).await;
+            assert_eq!(left.unwrap(), "there");
             Ok(())
         };
         Config::test("iceberg_stage_store").start_test(test).await;
