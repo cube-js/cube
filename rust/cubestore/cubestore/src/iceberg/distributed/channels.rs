@@ -57,11 +57,13 @@ impl Channels {
                 connector.connect(&worker).await.map(TokioIo::new)
             }
         });
+        let answer_timeout = self.connector.answer_timeout();
         let channel = Endpoint::from_shared(url.to_string())
             .map_err(|e| DataFusionError::External(Box::new(e)))?
-            .connect_timeout(CONNECT_TIMEOUT.max(self.connector.answer_timeout()))
+            .connect_timeout(CONNECT_TIMEOUT.max(answer_timeout))
             .http2_keep_alive_interval(self.keepalive_interval)
-            .keep_alive_timeout(self.keepalive_timeout)
+            // Workers that are starting may not answer pings of an open connection either.
+            .keep_alive_timeout(self.keepalive_timeout.max(answer_timeout))
             .connect_with_connector_lazy(connect);
         channels.insert(url.clone(), channel.clone());
         Ok(channel)

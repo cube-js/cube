@@ -4408,9 +4408,11 @@ subdirectory there and removes the subdirectories of processes that no longer ru
 ### `CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`
 
 How many milliseconds a part of an Iceberg query has to run on a worker before Cube Store
-[keeps its result][ref-cubestore-iceberg-stages]. Lower the value if short queries repeat
-often. Each kept result is a file in the remote storage. Set the variable on the router and
-every worker.
+[keeps its result][ref-cubestore-iceberg-stages]. Cube Store also keeps the result of a
+shorter part if it already has the result of another part of the same stage.
+
+Lower the value if short queries repeat often. Each kept result is a file in the remote
+storage, so a lower value adds more files there.
 
 | Possible values        | Default |
 | ---------------------- | ------- |
@@ -4433,6 +4435,8 @@ Cube Store doesn't keep:
 - A single result larger than a quarter of the value.
 - Results of stages that only read, filter or union rows, or compute columns from them.
   Cube Store assumes that reading the files again is as fast.
+- Results of parts that run for less than
+  [`CUBESTORE_ICEBERG_STAGE_CACHE_MIN_TIME_MS`](#cubestore_iceberg_stage_cache_min_time_ms).
 - Results that need more disk space than
   [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves for them.
 - Results of stages that use `random()` or the value of a subquery, as in

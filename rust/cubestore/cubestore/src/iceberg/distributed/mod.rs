@@ -350,9 +350,11 @@ mod tests {
     use tokio_stream::wrappers::TcpListenerStream;
     use tonic::transport::Server;
 
-    /// Reaches workers without TCP, after they started for `start`.
+    /// Reaches workers without TCP. They take `start` before they answer.
     struct SlowConnector {
         start: Duration,
+        /// Whether the connection opens before the worker has started.
+        opens_early: bool,
         answer_timeout: Duration,
         connected: Mutex<Vec<String>>,
     }
@@ -363,7 +365,11 @@ mod tests {
     impl WorkerConnector for SlowConnector {
         async fn connect(&self, worker: &str) -> Result<Box<dyn NodeStream>, CubeError> {
             lock(&self.connected).push(worker.to_string());
-            tokio::time::sleep(self.start).await;
+            let (early, late) = match self.opens_early {
+                true => (Duration::ZERO, self.start),
+                false => (self.start, Duration::ZERO),
+            };
+            tokio::time::sleep(early).await;
             let (client, server) = tokio::io::duplex(1 << 16);
             let worker = Worker::default().with_version(crate::VERSION);
             let connections = futures::stream::iter([Ok::<_, std::io::Error>(
@@ -371,7 +377,10 @@ mod tests {
             )])
             .chain(futures::stream::pending());
             let server = Server::builder().add_service(worker.into_worker_server());
-            tokio::spawn(server.serve_with_incoming(connections));
+            tokio::spawn(async move {
+                tokio::time::sleep(late).await;
+                server.serve_with_incoming(connections).await
+            });
             Ok(Box::new(client))
         }
 
@@ -382,9 +391,15 @@ mod tests {
 
     #[tokio::test(start_paused = true)]
     async fn connectors_decide_how_workers_are_reached() {
-        for (answer_timeout, found) in [(30, true), (3, false)] {
+        for (start, opens_early, answer_timeout, found) in [
+            (10, false, 30, true),
+            (10, false, 3, false),
+            (40, true, 60, true),
+            (40, true, 35, false),
+        ] {
             let connector = Arc::new(SlowConnector {
-                start: Duration::from_secs(10),
+                start: Duration::from_secs(start),
+                opens_early,
                 answer_timeout: Duration::from_secs(answer_timeout),
                 connected: Default::default(),
             });
