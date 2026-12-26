@@ -829,11 +829,11 @@ variables.
 CUBEJS_DATASOURCES=default,datasource1
 ```
 
-On the Cube cloud platform, **Settings → Data Sources** [maintains this
+On the Cube cloud platform, **Settings → Data sources** [maintains this
 variable][ref-config-multiple-ds-cloud]. Adding the first named data source
 creates it with the data sources your data model uses, later saves keep every
 name it lists, and deleting a data source removes its name. To add a data
-source that **Settings → Data Sources** doesn't know about, such as one
+source that **Settings → Data sources** doesn't know about, such as one
 `driver_factory` serves that no cube uses yet, edit the variable on the
 [Environment variables][ref-env-vars-cloud] page.
 
@@ -1231,7 +1231,8 @@ The AWS access key ID for an `s3` export bucket. Snowflake doesn't need it with
 Redshift doesn't need it with
 [`CUBEJS_DB_EXPORT_BUCKET_REDSHIFT_ARN`](#cubejs_db_export_bucket_redshift_arn).
 Without it, Databricks and ClickHouse use the AWS credentials of their
-environment.
+environment, and for Presto and Trino, Cube reads the bucket with the AWS
+credentials of its own environment.
 
 | Possible values         | Default |
 | ----------------------- | ------- |

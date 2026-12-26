@@ -101,20 +101,24 @@ impersonation.
 
 ### Use a token in an existing deployment
 
-The connection form has no token field, so save the form without a password and
-add the token as an environment variable:
+The connection form has no token field, so save the connection first, then add
+the token as an environment variable:
 
 <Steps>
 
-<Step title="Save the connection without a password">
+<Step title="Save the connection">
 
 In **Settings → Data sources**, click **Add data source** and pick **Trino** or
 **Starburst**, or click **Edit** on a data source that you already have. If you
 add a source, [name it, or make it the default one][ref-add-data-source] if the
-deployment has none. Fill in the [connection form](#connection-form): enter the
-HTTPS port, select **SSL**, and leave **Password** empty. Then click **Save
-without testing**, because Cube doesn't have the token yet. To verify the
-coordinator's certificate, see [SSL](#ssl).
+deployment has none.
+
+Fill in the [connection form](#connection-form): enter the HTTPS port and select
+**SSL**. Leave **Password** empty, unless the data source already has a password.
+In that case, keep the password: queries use it until you delete it in the next
+step. To verify the coordinator's certificate, see [SSL](#ssl).
+
+Then click **Save without testing**, because Cube doesn't have the token yet.
 
 </Step>
 
@@ -131,8 +135,8 @@ list, delete it. Then add these variables:
 For a [named data source][ref-multiple-data-sources], use the
 `CUBEJS_DS_<NAME>_` prefix instead of `CUBEJS_` in the name of every variable you
 set or delete, such as `CUBEJS_DS_<NAME>_DB_PASS` or
-`CUBEJS_DS_<NAME>_DB_SSL_REJECT_UNAUTHORIZED`. The names without it belong to the
-default data source.
+`CUBEJS_DS_<NAME>_DB_SSL_REJECT_UNAUTHORIZED`. `<NAME>` is the data source's name
+in upper case. The names without the prefix belong to the default data source.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
