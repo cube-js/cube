@@ -277,7 +277,10 @@ it, so the rows of the large side don't have to move between nodes. Cube Store d
 if it estimates, from the statistics of the tables, that the smaller side takes less
 memory than [`CUBESTORE_ICEBERG_BROADCAST_SIZE`][ref-broadcast-size], 32 MiB by default.
 Otherwise, it divides both sides between the nodes. If joins with dimension tables are
-slow and nodes have memory to spare, raise the variable on the router.
+slow and nodes have memory to spare, raise the variable on the router. Before you do,
+run the query with `EXPLAIN ANALYZE` and look at the `HashJoinExec` step of the join.
+`mode=Partitioned` means that Cube Store divided both sides, so a higher value can help.
+`mode=CollectLeft` means that it already reads one side whole.
 
 The estimates are better if the tables have the number of distinct values of the columns
 you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
