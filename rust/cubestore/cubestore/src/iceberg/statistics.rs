@@ -160,6 +160,8 @@ impl TableStatistics {
     }
 
     /// Estimates the columns of `rows` rows from the table. `ids` are the ids of the fields.
+    /// Numbers of distinct values, like bounds, stay those of the whole table: `1 / count` of its
+    /// rows have a value, however many of them are read.
     pub fn columns(
         &self,
         schema: &ArrowSchema,
@@ -174,12 +176,12 @@ impl TableStatistics {
 
     fn column(&self, data_type: &DataType, id: i32, rows: Option<usize>) -> ColumnStatistics {
         let mut statistics = ColumnStatistics::new_unknown();
-        let limit = rows.unwrap_or(usize::MAX);
         let column = self.columns.get(&id);
         let count = self.distinct.get(&id).copied();
         if let Some(count) = count.or_else(|| column.and_then(possible_values)) {
+            let count = count.min(self.rows().unwrap_or(u64::MAX));
             let count = usize::try_from(count).unwrap_or(usize::MAX);
-            statistics.distinct_count = Precision::Inexact(count.min(limit));
+            statistics.distinct_count = Precision::Inexact(count);
         }
         if let Some(rows) = rows {
             if let Some(width) = width(data_type, column) {
@@ -507,8 +509,9 @@ mod tests {
             // One row in a hundred is null.
             assert_eq!(column.null_count, Precision::Inexact(5));
             assert_eq!(column.distinct_count, Precision::Inexact(40));
+            // The table has them, even if fewer rows are read.
             let column = statistics.column(&data_type, 1, Some(10));
-            assert_eq!(column.distinct_count, Precision::Inexact(10));
+            assert_eq!(column.distinct_count, Precision::Inexact(40));
         }
     }
 
@@ -527,7 +530,7 @@ mod tests {
         let ids = || between(Datum::long(1), Datum::long(300));
         assert_eq!(count(1000, ids()), Precision::Inexact(300));
         let ids = || between(Datum::long(1), Datum::long(800));
-        assert_eq!(count(1000, ids()), Precision::Inexact(500));
+        assert_eq!(count(1000, ids()), Precision::Inexact(800));
         // Most numbers between them can't be there.
         assert_eq!(count(700, ids()), Precision::Absent);
         let all = between(Datum::long(i64::MIN), Datum::long(i64::MAX));

@@ -166,7 +166,8 @@ fn scale(statistics: &Statistics, new_rows: f64) -> Statistics {
         column.sum_value = Precision::Absent;
         if let Some(count) = column.distinct_count.get_value() {
             let count = ndv_after_selectivity(*count, old_rows as usize, part);
-            column.distinct_count = Precision::Inexact(count);
+            // A scan has the count of its table, which can have more rows.
+            column.distinct_count = inexact((count as f64).min(new_rows.max(1.0)));
         }
     }
     scaled
@@ -637,6 +638,27 @@ mod tests {
             let count = filtered.base().column_statistics[0].distinct_count;
             assert_eq!(count, Precision::Inexact(10));
         }
+    }
+
+    #[test]
+    fn values_of_skipped_files_count() {
+        // A tenth of a percent of the table is read, which has fewer rows than the table has ids.
+        let (schema, mut columns) = columns();
+        columns[0].distinct_count = Precision::Inexact(100_000);
+        let scan = Arc::new(EmptyExec::new(Arc::new(schema.clone())));
+        let mut read = input(1000, columns);
+        read.set_extension(TableRows {
+            rows: 1e6,
+            is_scan: true,
+        });
+        let a_is_5 = binary(col("a", &schema).unwrap(), Operator::Eq, lit(5i64), &schema);
+        let filter = FilterExec::try_new(a_is_5.unwrap(), scan).unwrap();
+        let filtered = filtered(&filter, &read).unwrap();
+        assert_eq!(filtered.base().num_rows, Precision::Inexact(10));
+        // What is left has no more values than rows.
+        let scaled = scale(read.base(), 500.0);
+        let count = scaled.column_statistics[0].distinct_count;
+        assert_eq!(count, Precision::Inexact(500));
     }
 
     #[test]

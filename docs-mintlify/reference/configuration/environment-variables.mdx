@@ -4353,9 +4353,9 @@ router.
 
 If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
 estimates from the statistics of the tables. A join can stay after the joins written before
-it if its condition does more than compare columns, for example if it uses `lower`,
-`date_trunc`, `LIKE` or a cast from text to a number. Write joins that drop many rows before
-such a join. If a query joins more than 64 tables, the joins after the first 64 tables stay
+it if its condition doesn't require equal values, as in `s.price > b.low`, or if the condition
+does more than compare columns, for example if it uses `lower`, `date_trunc`, `LIKE` or a cast
+from text to a number. Write joins that drop many rows before such a join. If a query joins more than 64 tables, the joins after the first 64 tables stay
 in the order of the query. If `false`, all joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
 Set the variable on the router.
 
