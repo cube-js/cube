@@ -32,7 +32,7 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. When a chart's query can't take a control, the chart shows its data without it, usually with a warning icon. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. For what each icon means, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
+If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish: on a published dashboard, the chart can show an error instead of its data. For which controls a chart skips and what each icon means, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
@@ -81,12 +81,12 @@ To open the tab, choose **Edit in workbook** in the chart's menu: `⋮` on a pub
 
 ### See a chart's numbers in the workbook {#filters-carried-into-the-workbook}
 
-When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] and [cross-filters][ref-cross-filtering] come with it. The tab shows the same slice of data as the chart, so you can check its numbers there. The slice is different when a cross-filter on several periods of a date [becomes one range][ref-cross-filters-carried], or when a filter [isn't carried](#limitations).
+When you open a chart in the workbook from a published dashboard, the dashboard's [filters][ref-filters] and [cross-filters][ref-cross-filtering] come with it. The tab shows the same slice of data as the chart, so you can check its numbers there. The slice is different when a cross-filter on separate periods of a date, such as March and May, [becomes one range][ref-cross-filters-carried], or when a filter [isn't carried](#limitations). The numbers can also differ when the tab was edited after the dashboard was last published.
 
 The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
 
 - They apply to the results on screen and aren't saved to the tab. Publishing the dashboard again doesn't add them to the chart.
-- You can't change their values in the workbook. To look at another value, add your own filter on the same field, or change the control or cross-filter on the dashboard and open the chart again.
+- You can't change their values in the workbook. To look at another value, change the control or cross-filter on the dashboard and open the chart again.
 - **Clear filter** on a carried filter removes it for the rest of the session. Opening the chart from the dashboard again brings the current values back.
 
 <Frame>
@@ -192,8 +192,9 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 
   To change which rows such a table shows, change the order in its workbook tab: with the [**Order & limit**][ref-sorting] button for a semantic query, or with `ORDER BY` in the Semantic SQL of an [advanced semantic query][ref-advanced-queries] or in the SQL of a Source SQL tab. A table from a Python report shows the rows its script returns, in the script's order.
 - **A table with [grouped rows][ref-row-grouping]** can't be sorted on the dashboard.
-- **Edit in workbook** doesn't carry a filter that [fills a SQL parameter][ref-parameter-filters], or any filter on a chart built on an [advanced semantic query][ref-advanced-queries]. When two filters, or a filter and a cross-filter, apply to the same field of a chart, it carries only one of them. To see the chart's numbers with all its filters, open it with [**Explore**][ref-explore-chart] instead.
+- **Edit in workbook** doesn't carry a filter that [fills a SQL parameter][ref-parameter-filters], a `top` or `bottom` filter mapped to a chart on another semantic view, or any filter on a chart built on an [advanced semantic query][ref-advanced-queries]. When several filters or cross-filters apply to the same field of a chart, **Edit in workbook** carries only one of them. To see the chart's numbers with all its filters, open it with [**Explore**][ref-explore-chart] instead.
 - **Lineage** traces only a query that selects from a single view or cube. It can't trace an [advanced semantic query][ref-advanced-queries] that joins several views or uses a CTE, a union or a subquery, even one that reads a single view.
+- **A chart from a [Python report][ref-python-analysis]** opens with the result saved with the report, without the dashboard's filters, in both the workbook and **Explore**.
 
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
