@@ -1286,14 +1286,14 @@ mod tests {
                         if let Expr::Identifier(id) = left.as_ref() {
                             if id.value == col && op == binary_op {
                                 if let Expr::Value(v) = right.as_ref() {
-                                    value = Some(v);
+                                    value = Some(&v.value);
                                 }
                             }
                         }
                         if let Expr::Identifier(id) = right.as_ref() {
                             if id.value == col && op == binary_op {
                                 if let Expr::Value(v) = left.as_ref() {
-                                    value = Some(v);
+                                    value = Some(&v.value);
                                 }
                             }
                         }
@@ -1902,6 +1902,107 @@ mod tests {
             Ok::<(), CubeError>(())
         })
             .await;
+    }
+
+    /// Streams `select_statement` into a table with the columns `ANONYMOUSID`, `MESSAGEID`,
+    /// `FILTER_ID` and `VALUE`, and returns what `query` reads from it.
+    async fn stream_kafka_select(
+        name: &str,
+        select_statement: &'static str,
+        query: &'static str,
+    ) -> Vec<Row> {
+        let rows = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let result = rows.clone();
+        Config::test(name)
+            .update_config(|mut c| {
+                c.stream_replay_check_interval_secs = 1;
+                c.compaction_in_memory_chunks_max_lifetime_threshold = 8;
+                c.stale_stream_timeout = 1;
+                c
+            })
+            .start_with_injector_override(
+                async move |injector| {
+                    injector
+                        .register_typed::<dyn KafkaClientService, _, _, _>(async move |_| {
+                            Arc::new(MockKafkaClient)
+                        })
+                        .await
+                },
+                async move |services| {
+                    let service = services.sql_service;
+                    service.exec_query("CREATE SCHEMA test").await?.collect().await?;
+                    service
+                        .exec_query("CREATE SOURCE OR UPDATE kafka AS 'kafka' VALUES (user = 'foo', password = 'bar', host = 'localhost:9092')")
+                        .await?
+                        .collect()
+                        .await?;
+
+                    let listener = services.cluster.job_result_listener();
+                    service
+                        .exec_query(&format!(
+                            "CREATE TABLE test.events (`ANONYMOUSID` text, `MESSAGEID` text, `FILTER_ID` int, `VALUE` text) \
+                             WITH (stream_offset = 'earliest', select_statement = '{}') \
+                             unique key (`ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`) \
+                             location 'stream://kafka/EVENTS_BY_TYPE/0', 'stream://kafka/EVENTS_BY_TYPE/1'",
+                            select_statement
+                        ))
+                        .await?
+                        .collect()
+                        .await?;
+                    let wait = listener.wait_for_job_results(vec![
+                        (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/EVENTS_BY_TYPE/0".to_string())),
+                        (RowKey::Table(TableId::Tables, 1), JobType::TableImportCSV("stream://kafka/EVENTS_BY_TYPE/1".to_string())),
+                    ]);
+                    let _ = timeout(Duration::from_secs(15), wait).await;
+
+                    let data = service.exec_query(query).await?.collect().await?;
+                    *result.lock().unwrap() = data.get_rows().clone();
+                    Ok::<(), CubeError>(())
+                },
+            )
+            .await;
+        let rows = rows.lock().unwrap().clone();
+        rows
+    }
+
+    #[tokio::test]
+    async fn streaming_kafka_coalesce() {
+        let rows = stream_kafka_select(
+            "streaming_kafka_coalesce",
+            "SELECT COALESCE(`ANONYMOUSID`, ''none'') AS `ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`, \
+             NVL(`MESSAGEID`, ''none'') AS `VALUE` FROM `EVENTS_BY_TYPE` \
+             WHERE COALESCE(`FILTER_ID`, 0) >= 1000 AND `FILTER_ID` < 1400",
+            "SELECT COUNT(*) FROM test.events WHERE `VALUE` = `MESSAGEID`",
+        )
+        .await;
+        assert_eq!(rows, vec![Row::new(vec![TableValue::Int(800)])]);
+    }
+
+    #[tokio::test]
+    async fn streaming_kafka_md5() {
+        let rows = stream_kafka_select(
+            "streaming_kafka_md5",
+            "SELECT `ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`, \
+             md5(`MESSAGEID`) AS `VALUE` FROM `EVENTS_BY_TYPE` \
+             WHERE `FILTER_ID` >= 1000 AND `FILTER_ID` < 1400",
+            "SELECT COUNT(*) FROM test.events WHERE `VALUE` = md5(`MESSAGEID`)",
+        )
+        .await;
+        assert_eq!(rows, vec![Row::new(vec![TableValue::Int(800)])]);
+    }
+
+    /// `left` of a number returns a string view, unlike the table column.
+    #[tokio::test]
+    async fn streaming_kafka_string_view() {
+        let rows = stream_kafka_select(
+            "streaming_kafka_string_view",
+            "SELECT `ANONYMOUSID`, `MESSAGEID`, `FILTER_ID`, \
+             left(`FILTER_ID`, 2) AS `VALUE` FROM `EVENTS_BY_TYPE` \
+             WHERE `FILTER_ID` >= 1000 AND `FILTER_ID` < 1400",
+            "SELECT COUNT(*) FROM test.events WHERE `VALUE` = '13'",
+        )
+        .await;
+        assert_eq!(rows, vec![Row::new(vec![TableValue::Int(200)])]);
     }
 
     #[tokio::test]

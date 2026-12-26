@@ -1,6 +1,7 @@
 use async_trait::async_trait;
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::arrow::record_batch::RecordBatch;
+use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::error::DataFusionError;
 use datafusion::execution::memory_pool::MemoryConsumer;
 use datafusion::execution::TaskContext;
@@ -13,7 +14,6 @@ use datafusion::physical_plan::{
     DisplayAs, DisplayFormatType, ExecutionPlan, Partitioning, PlanProperties,
     SendableRecordBatchStream,
 };
-use std::any::Any;
 use std::fmt::Formatter;
 use std::sync::Arc;
 
@@ -25,7 +25,7 @@ pub struct InMemoryChunksExec {
     chunk_schema: SchemaRef,
     projection: Option<Vec<usize>>,
     sort_order: LexOrdering,
-    properties: PlanProperties,
+    properties: Arc<PlanProperties>,
     metrics: ExecutionPlanMetricsSet,
 }
 
@@ -41,12 +41,12 @@ impl InMemoryChunksExec {
             Some(p) => Arc::new(chunk_schema.project(p)?),
             None => chunk_schema.clone(),
         };
-        let properties = PlanProperties::new(
-            EquivalenceProperties::new_with_orderings(schema, &[sort_order.clone()]),
+        let properties = Arc::new(PlanProperties::new(
+            EquivalenceProperties::new_with_orderings(schema, [sort_order.clone()]),
             Partitioning::UnknownPartitioning(1),
             EmissionType::Incremental,
             Boundedness::Bounded,
-        );
+        ));
         Ok(Self {
             chunks,
             chunk_schema,
@@ -85,12 +85,17 @@ impl ExecutionPlan for InMemoryChunksExec {
         "InMemoryChunksExec"
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn properties(&self) -> &Arc<PlanProperties> {
+        &self.properties
     }
 
-    fn properties(&self) -> &PlanProperties {
-        &self.properties
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> Result<TreeNodeRecursion, DataFusionError>,
+    ) -> Result<TreeNodeRecursion, DataFusionError> {
+        Ok(TreeNodeRecursion::Continue)
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
@@ -199,7 +204,8 @@ mod tests {
         let by_key = LexOrdering::new(vec![PhysicalSortExpr::new(
             Arc::new(Column::new("key", 0)),
             SortOptions::default(),
-        )]);
+        )])
+        .unwrap();
         let exec = InMemoryChunksExec::try_new(
             vec![
                 vec![batch(&[(1, 10), (3, 11)]), batch(&[(5, 12)])],
@@ -224,7 +230,8 @@ mod tests {
         let by_val = LexOrdering::new(vec![PhysicalSortExpr::new(
             Arc::new(Column::new("val", 0)),
             SortOptions::default(),
-        )]);
+        )])
+        .unwrap();
         let exec = InMemoryChunksExec::try_new(
             vec![vec![batch(&[(1, 10)])], vec![batch(&[(2, 5)])]],
             schema(),
@@ -244,7 +251,8 @@ mod tests {
         let by_key = LexOrdering::new(vec![PhysicalSortExpr::new(
             Arc::new(Column::new("key", 0)),
             SortOptions::default(),
-        )]);
+        )])
+        .unwrap();
         let exec = Arc::new(
             InMemoryChunksExec::try_new(
                 vec![vec![batch(&[(1, 10), (2, 20)])]],

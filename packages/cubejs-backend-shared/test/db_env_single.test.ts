@@ -938,14 +938,14 @@ describe('Single datasources', () => {
   });
 
   test('getEnv("bigqueryReadOnly")', () => {
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
-    expect(getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toEqual(true);
-
-    process.env.CUBEJS_DB_BQ_READ_ONLY = 'false';
     expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(false);
     expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(false);
     expect(getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toEqual(false);
+
+    process.env.CUBEJS_DB_BQ_READ_ONLY = 'true';
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'default' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'postgres' })).toEqual(true);
+    expect(getEnv('bigqueryReadOnly', { dataSource: 'wrong' })).toEqual(true);
 
     process.env.CUBEJS_DB_BQ_READ_ONLY = 'wrong';
     expect(() => getEnv('bigqueryReadOnly', { dataSource: 'default' })).toThrow(

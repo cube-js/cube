@@ -137,9 +137,9 @@ several members at once.
 
 ### Column headers
 
-Open a column's menu (**⋮** on its header, or a right-click) and pick **Sort
-ascending**, **Sort descending** or **Clear sorting**. A chevron on the header
-shows the direction.
+Open a column's menu (click its header or **⋮** on it, or right-click it) and
+pick **Sort ascending**, **Sort descending** or **Clear sorting**. A chevron on
+the header shows the direction.
 
 ### Sorting control
 
@@ -173,8 +173,8 @@ the row count counts the rows fetched so far. If a block fails to load, click
 {/* TODO: video — paging past the row limit in workbook results (GTM-370) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/65f9f4c6-585d-4a80-857d-f8637a7724d0/-/format/auto/-/quality/smart/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/92988e70-f8e8-46ab-9bdd-a390f694718a/-/format/auto/-/quality/smart/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table, 10,000 rows on the left of the pager, and Page 100 with no total next to an enabled Next button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c9883e6a-ffcd-4179-a858-41288c08be69/-/format/auto/-/quality/smart/results-pager-past-row-limit-light.png" alt="Results tab at a row limit of 10,000 with the last rows of the table and, in the bar above it, 10,000 rows on the left and Page 100 with no total next to an enabled Next button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/97d3401a-99a1-42b0-991a-9b559b2773bc/-/format/auto/-/quality/smart/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table and, in the bar above it, 10,000 rows on the left and Page 100 with no total next to an enabled Next button" />
 </Frame>
 
 Changing the query, its sort, filters or row limit, or running it again,
@@ -368,17 +368,20 @@ return these columns too.
 
 ## Working with the results table {#results-table}
 
-- **Column menu:** open it with **⋮** on a column header or a right-click. Next
-  to sorting, filtering, pivoting and the options above, **Remove column**
-  removes the column's member from the query, or, on a comparison column, only
-  that column (see [Period-over-period
-  comparison](#period-over-period-comparison)), and **Calculations** adds a
-  [calculated field][ref-calculated-fields] based on a measure.
+- **Column menu:** click a column header to open it, or use **⋮** on the header
+  or a right-click. Depending on the column, it offers sorting, filtering,
+  pivoting, [**Format**](#formatting-values), [**Fill in missing
+  rows**](#filling-in-missing-rows) and [**Compare
+  periods**](#period-over-period-comparison). **Calculations** adds a
+  [calculated field][ref-calculated-fields] based on a measure, and
+  **Aggregations** adds one based on a dimension. **Remove column** removes the
+  column's member from the query. On a comparison column, it removes only that
+  column.
 - **Reorder columns:** drag a column header. Dimensions stay before measures.
 - **Resize a column:** drag the edge of its header. The width is saved with the
   report.
-- **Rows per page:** pick 100, 200, 500 or 1,000 in the pager under the table.
-  The row count sits on its left.
+- **Rows per page:** pick 100, 200, 500 or 1,000 in the pager, in the bar
+  above the table. The row count sits at the bar's left end.
 - **Cell menu:** click a selected cell, or right-click any cell, for **Copy
   value**, the [links][ref-dimension-links] the data model defines, and
   [**Drill down** and **Break out by**][ref-drilling-down]. See
@@ -394,22 +397,32 @@ to see it all.
 ## Formatting values
 
 To change how a date or number column shows its values, click the column's
-header to select it, then click **Format** above the results.
+header to open its menu, then click **Format**. The format popover opens under
+the header, and each pick applies at once.
 
 - **Number format:** on **Preset**, pick **Number**, **Currency** or
-  **Percent**, and set **Thousands separator**, **Abbreviate** (such as `1.2K`),
+  **Percent**, and set **Thousands separator**, **Abbreviate** (such as `1.2k`),
   **Decimal places** (**Significant digits** when abbreviated) and **Trim
-  trailing zeros**. On **Custom**, enter a [d3 number
-  format](https://d3js.org/d3-format#locale_format), such as `$,.2f`.
+  trailing zeros**. On **Custom**, type a [d3 number
+  format](https://d3js.org/d3-format#locale_format), such as `$,.2f`, and press
+  Enter.
 - **Date format:** on **Preset**, pick a format such as **Year and month**
-  (`2023-12`) or **Date & time**. On **Custom**, enter a [d3 time
-  format](https://d3js.org/d3-time-format#locale_format), such as `%b %d %Y`.
+  (`2023-12`) or **Date & time**. On **Custom**, type a [d3 time
+  format](https://d3js.org/d3-time-format#locale_format), such as `%b %d %Y`,
+  and press Enter.
 
-The format is saved with the report and applies to the member in its chart and
-on dashboards too. To go back to the data model's format, click **Reset**
-(**Reset to default** on a date) at the bottom of the **Preset** tab.
+See [Number formatting](/docs/explore-analyze/charts/configuration/number-formatting)
+for every type, switch and preset.
 
-{/* TODO: screenshot — Number format popover from the Format button, with the Preset tab, Type list and switches */}
+The format is saved with the report. Charts that follow the column's format show
+it too, in the workbook and on dashboards: table and KPI charts, and data labels
+set to **Auto**. Measure axes on bar, line, area and scatter charts don't follow
+it; [pick a preset][ref-axis-format-preset] for them instead.
+
+To go back to the data model's format, click **Reset** (**Reset to default** on
+a date) at the bottom of the **Preset** tab.
+
+{/* TODO: screenshot — Number format popover from Format in a column's menu, with the Preset tab, Type list and switches */}
 
 ## Result freshness and provenance
 
@@ -501,6 +514,7 @@ context][ref-asking-agent-security-context].
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
 [ref-asking-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-auto-run]: /reference/data-modeling/view#auto_run
+[ref-axis-format-preset]: /docs/explore-analyze/charts/configuration/number-formatting#pick-a-preset-on-a-bar-line-area-or-scatter-chart
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
 [ref-chat-sidebar]: /docs/explore-analyze/analytics-chat#chat-sidebar

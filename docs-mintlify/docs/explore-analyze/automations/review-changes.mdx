@@ -200,6 +200,9 @@ and to [close](/api-reference/change-requests/close-a-change-request) or
 [reopen](/api-reference/change-requests/reopen-a-change-request) them. To
 merge one, use
 [Approve and merge a change request](/api-reference/change-request-merging/approve-and-merge-a-change-request).
+A successful response can leave the request `open`: that page explains what it
+waits for and how to follow it. To stop a merge that still waits,
+[cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)
 with the deploy branch and your resolutions.

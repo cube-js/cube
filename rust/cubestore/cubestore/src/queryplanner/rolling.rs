@@ -1,16 +1,15 @@
 use crate::CubeError;
 use async_trait::async_trait;
 use datafusion::arrow::array::{
-    make_array, Array, ArrayRef, BooleanBuilder, MutableArrayData, UInt64Array,
+    make_array, new_null_array, Array, ArrayRef, BooleanArray, BooleanBuilder, MutableArrayData,
+    UInt64Array,
 };
 use datafusion::arrow::compute::{concat_batches, filter, SortOptions};
 use datafusion::arrow::datatypes::{DataType, Schema};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::arrow::row::{RowConverter, SortField};
 use datafusion::common::{Column, DFSchema, DFSchemaRef, DataFusionError, ScalarValue};
-use datafusion::execution::{
-    FunctionRegistry, SendableRecordBatchStream, SessionState, TaskContext,
-};
+use datafusion::execution::{SendableRecordBatchStream, TaskContext};
 use datafusion::logical_expr::expr::{AggregateFunction, AggregateFunctionParams, Alias};
 use datafusion::logical_expr::utils::exprlist_to_fields;
 use datafusion::logical_expr::{
@@ -61,6 +60,10 @@ pub struct RollingWindowAggregate {
     pub lower_bound: Option<Expr>,
     pub upper_bound: Option<Expr>,
     pub offset_to_end: bool,
+    /// The dimension must be strictly greater than the lower bound.
+    pub lower_bound_exclusive: bool,
+    /// The dimension must be strictly less than the upper bound.
+    pub upper_bound_exclusive: bool,
 }
 
 impl PartialOrd for RollingWindowAggregate {
@@ -90,6 +93,8 @@ impl PartialOrd for RollingWindowAggregate {
             lower_bound,
             upper_bound,
             offset_to_end,
+            lower_bound_exclusive,
+            upper_bound_exclusive,
         } = self;
 
         exit_early!(input.partial_cmp(&other.input)?);
@@ -108,6 +113,8 @@ impl PartialOrd for RollingWindowAggregate {
         exit_early!(upper_bound.partial_cmp(&other.upper_bound)?);
         exit_early!(upper_bound.partial_cmp(&other.upper_bound)?);
         exit_early!(offset_to_end.cmp(&other.offset_to_end));
+        exit_early!(lower_bound_exclusive.cmp(&other.lower_bound_exclusive));
+        exit_early!(upper_bound_exclusive.cmp(&other.upper_bound_exclusive));
 
         if schema.eq(&other.schema) {
             Some(Ordering::Equal)
@@ -144,6 +151,11 @@ pub struct RollingWindowAggregateSerialized {
     // Option<Expr>
     pub upper_bound: Option<Vec<u8>>,
     pub offset_to_end: bool,
+    // Nodes that predate these fields don't send them and treat both bounds as inclusive.
+    #[serde(default)]
+    pub lower_bound_exclusive: bool,
+    #[serde(default)]
+    pub upper_bound_exclusive: bool,
 }
 
 impl RollingWindowAggregate {
@@ -175,6 +187,7 @@ impl RollingWindowAggregate {
                         expr: Box::new(e),
                         name: alias.to_string(),
                         relation: relation.cloned(),
+                        metadata: None,
                     })
                 })
                 .collect_vec()
@@ -218,7 +231,7 @@ impl RollingWindowAggregate {
     pub fn from_serialized(
         serialized: RollingWindowAggregateSerialized,
         inputs: &[LogicalPlan],
-        registry: &dyn FunctionRegistry,
+        registry: &datafusion::execution::TaskContext,
     ) -> Result<RollingWindowAggregate, CubeError> {
         assert_eq!(inputs.len(), 1);
         let partition_by = serialized
@@ -230,12 +243,12 @@ impl RollingWindowAggregate {
         let rolling_aggs = serialized
             .rolling_aggs
             .into_iter()
-            .map(|e| Expr::from_bytes_with_registry(e.as_slice(), registry))
+            .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
             .collect::<Result<Vec<_>, _>>()?;
         let dimension = datafusion_proto_common::Column::decode(serialized.dimension.as_slice())
             .map_err(|e| CubeError::from_error(e))?
             .into();
-        let from = Expr::from_bytes_with_registry(serialized.from.as_slice(), registry)?;
+        let from = Expr::from_bytes_with_ctx(serialized.from.as_slice(), registry)?;
         Ok(RollingWindowAggregate {
             schema: RollingWindowAggregate::schema_from(
                 &inputs[0],
@@ -250,29 +263,31 @@ impl RollingWindowAggregate {
             dimension,
             dimension_alias: serialized.dimension_alias,
             from,
-            to: Expr::from_bytes_with_registry(serialized.to.as_slice(), registry)?,
-            every: Expr::from_bytes_with_registry(serialized.every.as_slice(), registry)?,
+            to: Expr::from_bytes_with_ctx(serialized.to.as_slice(), registry)?,
+            every: Expr::from_bytes_with_ctx(serialized.every.as_slice(), registry)?,
             partition_by,
             rolling_aggs,
             rolling_aggs_alias: serialized.rolling_aggs_alias,
             group_by_dimension: serialized
                 .group_by_dimension
-                .map(|e| Expr::from_bytes_with_registry(e.as_slice(), registry))
+                .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
                 .transpose()?,
             aggs: serialized
                 .aggs
                 .into_iter()
-                .map(|e| Expr::from_bytes_with_registry(e.as_slice(), registry))
+                .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
                 .collect::<Result<Vec<_>, _>>()?,
             lower_bound: serialized
                 .lower_bound
-                .map(|e| Expr::from_bytes_with_registry(e.as_slice(), registry))
+                .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
                 .transpose()?,
             upper_bound: serialized
                 .upper_bound
-                .map(|e| Expr::from_bytes_with_registry(e.as_slice(), registry))
+                .map(|e| Expr::from_bytes_with_ctx(e.as_slice(), registry))
                 .transpose()?,
             offset_to_end: serialized.offset_to_end,
+            lower_bound_exclusive: serialized.lower_bound_exclusive,
+            upper_bound_exclusive: serialized.upper_bound_exclusive,
         })
     }
 
@@ -315,6 +330,8 @@ impl RollingWindowAggregate {
                 .map(|e| e.to_bytes().map(|b| b.to_vec()))
                 .transpose()?,
             offset_to_end: self.offset_to_end,
+            lower_bound_exclusive: self.lower_bound_exclusive,
+            upper_bound_exclusive: self.upper_bound_exclusive,
         })
     }
 }
@@ -339,7 +356,6 @@ impl UserDefinedLogicalNode for RollingWindowAggregate {
     fn check_invariants(
         &self,
         _check: datafusion::logical_expr::InvariantLevel,
-        _plan: &LogicalPlan,
     ) -> datafusion::error::Result<()> {
         // TODO upgrade DF: Might there be something to check?
         Ok(())
@@ -448,6 +464,8 @@ impl UserDefinedLogicalNode for RollingWindowAggregate {
             lower_bound,
             upper_bound,
             offset_to_end: self.offset_to_end,
+            lower_bound_exclusive: self.lower_bound_exclusive,
+            upper_bound_exclusive: self.upper_bound_exclusive,
         }))
     }
 
@@ -482,7 +500,8 @@ impl ExtensionPlanner for RollingWindowPlanner {
         node: &dyn UserDefinedLogicalNode,
         _logical_inputs: &[&LogicalPlan],
         physical_inputs: &[Arc<dyn ExecutionPlan>],
-        ctx_state: &SessionState,
+        ctx_state: &dyn datafusion::catalog::Session,
+        planning_ctx: &datafusion::logical_expr::physical_planning_context::PhysicalPlanningContext,
     ) -> Result<Option<Arc<dyn ExecutionPlan>>, DataFusionError> {
         let node = match node.as_any().downcast_ref::<RollingWindowAggregate>() {
             None => return Ok(None),
@@ -503,18 +522,24 @@ impl ExtensionPlanner for RollingWindowPlanner {
         let dimension_type = input_schema.field(dimension.index()).data_type();
 
         let empty_batch = RecordBatch::new_empty(Arc::new(Schema::empty()));
-        let from = planner.create_physical_expr(&node.from, input_dfschema, ctx_state)?;
+        let from =
+            planner.create_physical_expr(&node.from, input_dfschema, ctx_state, planning_ctx)?;
         let from = expect_non_null_scalar("FROM", from.evaluate(&empty_batch)?, dimension_type)?;
 
-        let to = planner.create_physical_expr(&node.to, input_dfschema, ctx_state)?;
+        let to = planner.create_physical_expr(&node.to, input_dfschema, ctx_state, planning_ctx)?;
         let to = expect_non_null_scalar("TO", to.evaluate(&empty_batch)?, dimension_type)?;
 
-        let every = planner.create_physical_expr(&node.every, input_dfschema, ctx_state)?;
+        let every =
+            planner.create_physical_expr(&node.every, input_dfschema, ctx_state, planning_ctx)?;
         let every = expect_non_null_scalar("EVERY", every.evaluate(&empty_batch)?, dimension_type)?;
 
         let lower_bound = if let Some(lower_bound) = node.lower_bound.as_ref() {
-            let lower_bound =
-                planner.create_physical_expr(&lower_bound, input_dfschema, ctx_state)?;
+            let lower_bound = planner.create_physical_expr(
+                &lower_bound,
+                input_dfschema,
+                ctx_state,
+                planning_ctx,
+            )?;
             Some(expect_non_null_scalar(
                 "Lower bound",
                 lower_bound.evaluate(&empty_batch)?,
@@ -525,8 +550,12 @@ impl ExtensionPlanner for RollingWindowPlanner {
         };
 
         let upper_bound = if let Some(upper_bound) = node.upper_bound.as_ref() {
-            let upper_bound =
-                planner.create_physical_expr(&upper_bound, input_dfschema, ctx_state)?;
+            let upper_bound = planner.create_physical_expr(
+                &upper_bound,
+                input_dfschema,
+                ctx_state,
+                planning_ctx,
+            )?;
             Some(expect_non_null_scalar(
                 "Upper bound",
                 upper_bound.evaluate(&empty_batch)?,
@@ -547,7 +576,12 @@ impl ExtensionPlanner for RollingWindowPlanner {
             .rolling_aggs
             .iter()
             .map(|e| -> Result<_, DataFusionError> {
-                match e {
+                // Expanding functions in a decoded plan aliases the aggregate to keep its name.
+                let mut unaliased = e;
+                while let Expr::Alias(alias) = unaliased {
+                    unaliased = &alias.expr;
+                }
+                match unaliased {
                     Expr::AggregateFunction(AggregateFunction {
                         func: _,
                         params: AggregateFunctionParams { args: _, .. },
@@ -563,6 +597,8 @@ impl ExtensionPlanner for RollingWindowPlanner {
                             lower_bound: lower_bound.clone(),
                             upper_bound: upper_bound.clone(),
                             offset_to_end: node.offset_to_end,
+                            lower_bound_exclusive: node.lower_bound_exclusive,
+                            upper_bound_exclusive: node.upper_bound_exclusive,
                         })
                     }
                     _ => panic!("expected ROLLING() aggregate, got {:?}", e),
@@ -573,7 +609,7 @@ impl ExtensionPlanner for RollingWindowPlanner {
         let group_by_dimension = node
             .group_by_dimension
             .as_ref()
-            .map(|d| planner.create_physical_expr(d, input_dfschema, ctx_state))
+            .map(|d| planner.create_physical_expr(d, input_dfschema, ctx_state, planning_ctx))
             .transpose()?;
         let aggs = node
             .aggs
@@ -608,19 +644,22 @@ impl ExtensionPlanner for RollingWindowPlanner {
             options: Default::default(),
         });
 
-        let sort = Arc::new(SortExec::new(LexOrdering::new(sort_key), input.clone()));
+        let sort = Arc::new(SortExec::new(
+            LexOrdering::new(sort_key).expect("LexOrdering must not be empty"),
+            input.clone(),
+        ));
 
         let schema = node.schema.as_arrow();
 
         Ok(Some(Arc::new(RollingWindowAggExec {
-            properties: PlanProperties::new(
+            properties: Arc::new(PlanProperties::new(
                 // TODO make it maintaining input ordering
                 // EquivalenceProperties::new_with_orderings(schema.clone().into(), &[sort_key]),
                 EquivalenceProperties::new(schema.clone().into()),
                 Partitioning::UnknownPartitioning(1),
                 EmissionType::Final,
                 Boundedness::Bounded,
-            ),
+            )),
             sorted_input: sort,
             group_key,
             rolling_aggs,
@@ -636,10 +675,10 @@ impl ExtensionPlanner for RollingWindowPlanner {
 
 #[derive(Debug, Clone)]
 pub struct RollingAgg {
-    /// The bound is inclusive.
     pub lower_bound: Option<ScalarValue>,
-    /// The bound is inclusive.
     pub upper_bound: Option<ScalarValue>,
+    pub lower_bound_exclusive: bool,
+    pub upper_bound_exclusive: bool,
     pub agg: Arc<AggregateFunctionExpr>,
     /// When true, all calculations must be done for the last point in the interval.
     pub offset_to_end: bool,
@@ -647,7 +686,7 @@ pub struct RollingAgg {
 
 #[derive(Debug, Clone)]
 pub struct RollingWindowAggExec {
-    pub properties: PlanProperties,
+    pub properties: Arc<PlanProperties>,
     pub sorted_input: Arc<dyn ExecutionPlan>,
     pub group_key: Vec<physical_plan::expressions::Column>,
     pub rolling_aggs: Vec<RollingAgg>,
@@ -670,19 +709,28 @@ impl ExecutionPlan for RollingWindowAggExec {
         "RollingWindowAggExec"
     }
 
-    fn properties(&self) -> &PlanProperties {
+    fn properties(&self) -> &Arc<PlanProperties> {
         &self.properties
     }
 
-    fn as_any(&self) -> &dyn Any {
-        self
+    fn apply_expressions(
+        &self,
+        _f: &mut dyn FnMut(
+            &Arc<dyn datafusion::physical_plan::PhysicalExpr>,
+        ) -> datafusion::error::Result<
+            datafusion::common::tree_node::TreeNodeRecursion,
+        >,
+    ) -> datafusion::error::Result<datafusion::common::tree_node::TreeNodeRecursion> {
+        Ok(datafusion::common::tree_node::TreeNodeRecursion::Continue)
     }
 
     fn children(&self) -> Vec<&Arc<dyn ExecutionPlan>> {
         vec![&self.sorted_input]
     }
 
-    fn required_input_ordering(&self) -> Vec<Option<LexRequirement>> {
+    fn required_input_ordering(
+        &self,
+    ) -> Vec<Option<datafusion::physical_expr::OrderingRequirements>> {
         let mut sort_key = Vec::with_capacity(self.schema().fields().len());
         for c in &self.group_key {
             sort_key.push(PhysicalSortRequirement::from(PhysicalSortExpr::new(
@@ -695,7 +743,7 @@ impl ExecutionPlan for RollingWindowAggExec {
             SortOptions::default(),
         )));
 
-        vec![Some(LexRequirement::new(sort_key))]
+        vec![LexRequirement::new(sort_key).map(datafusion::physical_expr::OrderingRequirements::new)]
     }
 
     fn maintains_input_order(&self) -> Vec<bool> {
@@ -866,6 +914,7 @@ impl ExecutionPlan for RollingWindowAggExec {
                                 &ScalarValue::try_from_array(&dimension, window_start).unwrap(),
                                 &d,
                                 r.lower_bound.as_ref(),
+                                r.lower_bound_exclusive,
                                 offset_to_end,
                             )?
                         {
@@ -877,6 +926,7 @@ impl ExecutionPlan for RollingWindowAggExec {
                                 &ScalarValue::try_from_array(&dimension, window_end).unwrap(),
                                 &d,
                                 r.upper_bound.as_ref(),
+                                r.upper_bound_exclusive,
                                 offset_to_end,
                             )?
                         {
@@ -891,20 +941,35 @@ impl ExecutionPlan for RollingWindowAggExec {
                         // TODO: pick easy performance wins for SUM() and AVG() with subtraction.
                         //       Also experiment with interval trees for other accumulators.
                         // accumulators[ri].reset();
-                        let inputs = agg_inputs[ri]
-                            .iter()
-                            .map(|a| a.slice(window_start, window_end - window_start))
-                            .collect_vec();
-                        let for_update = inputs.as_slice();
-                        accumulators[ri].update_batch(
-                            for_update,
-                            (0..(window_end - window_start))
-                                .map(|_| group_index)
-                                .collect_vec()
-                                .as_ref(),
-                            None,
-                            group_index + 1,
-                        )?;
+                        if window_start == window_end {
+                            // A groups accumulator takes a group that gets no rows as having
+                            // values, e.g. `sum` yields 0. Pass the empty window one filtered-out
+                            // row instead, so the group is tracked and evaluates to NULL.
+                            let inputs = agg_inputs[ri]
+                                .iter()
+                                .map(|a| new_null_array(a.data_type(), 1))
+                                .collect_vec();
+                            accumulators[ri].update_batch(
+                                inputs.as_slice(),
+                                &[group_index],
+                                Some(&BooleanArray::from(vec![false])),
+                                group_index + 1,
+                            )?;
+                        } else {
+                            let inputs = agg_inputs[ri]
+                                .iter()
+                                .map(|a| a.slice(window_start, window_end - window_start))
+                                .collect_vec();
+                            accumulators[ri].update_batch(
+                                inputs.as_slice(),
+                                (0..(window_end - window_start))
+                                    .map(|_| group_index)
+                                    .collect_vec()
+                                    .as_ref(),
+                                None,
+                                group_index + 1,
+                            )?;
+                        }
                         group_index += 1;
 
                         // let v = accumulators[ri].evaluate()?;
@@ -1150,6 +1215,7 @@ fn meets_lower_bound(
     value: &ScalarValue,
     current: &ScalarValue,
     bound: Option<&ScalarValue>,
+    exclusive: bool,
     offset_to_end: Option<&ScalarValue>,
 ) -> Result<bool, DataFusionError> {
     let bound = match bound {
@@ -1162,13 +1228,18 @@ fn meets_lower_bound(
         return Ok(false);
     }
     let (value, added) = prepare_bound_compare(value, current, bound, offset_to_end)?;
-    Ok(added <= value)
+    Ok(if exclusive {
+        added < value
+    } else {
+        added <= value
+    })
 }
 
 fn meets_upper_bound(
     value: &ScalarValue,
     current: &ScalarValue,
     bound: Option<&ScalarValue>,
+    exclusive: bool,
     offset_to_end: Option<&ScalarValue>,
 ) -> Result<bool, DataFusionError> {
     let bound = match bound {
@@ -1181,7 +1252,11 @@ fn meets_upper_bound(
         return Ok(false);
     }
     let (value, added) = prepare_bound_compare(value, current, bound, offset_to_end)?;
-    Ok(value <= added)
+    Ok(if exclusive {
+        value < added
+    } else {
+        value <= added
+    })
 }
 
 fn expect_non_null_scalar(
@@ -1211,5 +1286,54 @@ pub fn create_group_accumulator(
         let agg_expr_captured = agg_expr.clone();
         let factory = move || agg_expr_captured.create_accumulator();
         Ok(Box::new(GroupsAccumulatorAdapter::new(factory)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plans_without_exclusive_bounds_are_inclusive() {
+        // What nodes that predate the exclusive bounds send.
+        #[derive(Serialize)]
+        struct Predecessor {
+            dimension: Vec<u8>,
+            dimension_alias: String,
+            from: Vec<u8>,
+            to: Vec<u8>,
+            every: Vec<u8>,
+            partition_by: Vec<Vec<u8>>,
+            rolling_aggs: Vec<Vec<u8>>,
+            rolling_aggs_alias: Vec<String>,
+            group_by_dimension: Option<Vec<u8>>,
+            aggs: Vec<Vec<u8>>,
+            lower_bound: Option<Vec<u8>>,
+            upper_bound: Option<Vec<u8>>,
+            offset_to_end: bool,
+        }
+
+        let buf = flexbuffers::to_vec(Predecessor {
+            dimension: vec![1],
+            dimension_alias: "day".to_string(),
+            from: vec![2],
+            to: vec![3],
+            every: vec![4],
+            partition_by: vec![],
+            rolling_aggs: vec![],
+            rolling_aggs_alias: vec![],
+            group_by_dimension: None,
+            aggs: vec![],
+            lower_bound: None,
+            upper_bound: Some(vec![5]),
+            offset_to_end: true,
+        })
+        .unwrap();
+
+        let decoded: RollingWindowAggregateSerialized = flexbuffers::from_slice(&buf).unwrap();
+        assert_eq!(decoded.upper_bound, Some(vec![5]));
+        assert!(decoded.offset_to_end);
+        assert!(!decoded.lower_bound_exclusive);
+        assert!(!decoded.upper_bound_exclusive);
     }
 }

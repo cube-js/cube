@@ -7,25 +7,32 @@ use crate::queryplanner::providers::InfoSchemaQueryCacheTableProvider;
 use crate::queryplanner::query_executor::{CubeTable, InlineTableId, InlineTableProvider};
 use crate::queryplanner::rolling::RollingWindowAggregate;
 use crate::queryplanner::topk::{ClusterAggregateTopKLower, ClusterAggregateTopKUpper};
+use crate::queryplanner::AsAnyCompat;
 use crate::queryplanner::{
     pretty_printers, CubeTableLogical, InfoSchemaTableProvider, QueryPlannerImpl,
 };
 use crate::table::Row;
 use crate::CubeError;
-use datafusion::arrow::datatypes::SchemaRef;
+use datafusion::arrow::datatypes::{DataType, SchemaRef};
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::optimizer::propagate_empty_relation::apply_aliasing_projection_if_necessary;
 use serde_derive::{Deserialize, Serialize};
 
 use datafusion::catalog::TableProvider;
 use datafusion::common::tree_node::{Transformed, TreeNode, TreeNodeRecursion, TreeNodeVisitor};
-use datafusion::common::DFSchemaRef;
 use datafusion::common::TableReference;
+use datafusion::common::{Column, DFSchema, DFSchemaRef};
 use datafusion::datasource::physical_plan::ParquetFileReaderFactory;
 use datafusion::datasource::DefaultTableSource;
 use datafusion::error::DataFusionError;
-use datafusion::logical_expr::expr::{BinaryExpr, Exists, InSubquery};
-use datafusion::logical_expr::Expr;
+use datafusion::logical_expr::expr::{
+    AggregateFunction, BinaryExpr, Exists, InSubquery, ScalarFunction,
+};
+use datafusion::logical_expr::expr_rewriter::NamePreserver;
+use datafusion::logical_expr::simplify::{ExprSimplifyResult, SimplifyContext};
+use datafusion::logical_expr::type_coercion::functions::{fields_with_udf, UDFCoercionExt};
+use datafusion::logical_expr::utils::merge_schema;
+use datafusion::logical_expr::{cast, Expr, ExprSchemable};
 use datafusion::logical_expr::{
     Aggregate, Distinct, DistinctOn, EmptyRelation, Extension, Filter, Join, Limit, LogicalPlan,
     Projection, RecursiveQuery, Repartition, Sort, Subquery, SubqueryAlias, TableScan, Union,
@@ -37,6 +44,221 @@ use datafusion_proto::logical_plan::LogicalExtensionCodec;
 use std::collections::HashMap;
 use std::fmt::{Debug, Formatter};
 use std::sync::Arc;
+
+/// Expands `coalesce`, `nvl` and `nvl2` to `CASE`, as DataFusion's optimizer does.
+///
+/// DataFusion 55 can't execute them any more, so plans that skip the optimizer need this. Those are
+/// the plans that workers get from a router on an older version, while a cluster is being upgraded,
+/// and the plans that process streamed rows.
+pub(crate) fn expand_functions_without_execution(
+    plan: LogicalPlan,
+) -> Result<LogicalPlan, DataFusionError> {
+    let expanded = plan.transform_up_with_subqueries(|node| {
+        let names = NamePreserver::new(&node);
+        node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let expanded = expand_expr_without_execution(expr)?;
+            Ok(if expanded.transformed {
+                expanded.update_data(|expr| name.restore(expr))
+            } else {
+                expanded
+            })
+        })
+    })?;
+    Ok(expanded.data)
+}
+
+/// Like [expand_functions_without_execution], for an expression sent outside of a plan.
+pub(crate) fn expand_expr_without_execution(
+    expr: Expr,
+) -> Result<Transformed<Expr>, DataFusionError> {
+    let context = SimplifyContext::default();
+    expr.transform_up(|expr| match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args })
+            if matches!(func.name(), "coalesce" | "nvl" | "nvl2") =>
+        {
+            Ok(match func.simplify(args, &context)? {
+                ExprSimplifyResult::Simplified(expr) => Transformed::yes(expr),
+                ExprSimplifyResult::Original(args) => {
+                    Transformed::no(Expr::ScalarFunction(ScalarFunction { func, args }))
+                }
+            })
+        }
+        expr => Ok(Transformed::no(expr)),
+    })
+}
+
+/// Casts arguments of functions to the types that DataFusion 55 runs them on.
+///
+/// A router on an older version still sends plans with the types that DataFusion 46 accepted, while
+/// a cluster is being upgraded, and workers don't coerce types in the plans they get.
+fn cast_arguments_of_older_plans(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let mut restored_types = false;
+    let cast_plan = plan.transform_up_with_subqueries(|node| {
+        // Nodes above were decoded with the types of arguments that are already cast.
+        let node = if restored_types {
+            node.recompute_schema()?
+        } else {
+            node
+        };
+        let mut has_calls = false;
+        node.apply_expressions(|expr| {
+            has_calls = expr.exists(|expr| Ok(takes_fewer_types(expr)))?;
+            Ok(if has_calls {
+                TreeNodeRecursion::Stop
+            } else {
+                TreeNodeRecursion::Continue
+            })
+        })?;
+        if !has_calls {
+            return Ok(Transformed::no(node));
+        }
+        let mut schema = merge_schema(&node.inputs());
+        if let LogicalPlan::TableScan(scan) = &node {
+            schema.merge(&DFSchema::try_from_qualified_schema(
+                scan.table_name.clone(),
+                &scan.source.schema(),
+            )?);
+        }
+        let old_types = old_percentile_types(&node, &schema)?;
+        restored_types |= old_types.iter().any(|t| t.is_some());
+        let names = NamePreserver::new(&node);
+        let node = node.map_expressions(|expr| {
+            let name = names.save(&expr);
+            let cast_expr = expr.transform_up(|expr| cast_arguments(expr, &schema))?;
+            Ok(if cast_expr.transformed {
+                cast_expr.update_data(|expr| name.restore(expr))
+            } else {
+                cast_expr
+            })
+        })?;
+        node.map_data(|node| restore_types(node, old_types))
+    })?;
+    Ok(cast_plan.data)
+}
+
+/// The types that `approx_*` functions of an aggregate had, which are the types of their arguments.
+/// The schema doesn't have them: DataFusion 55 computes it for arguments that are already cast.
+fn old_percentile_types(
+    node: &LogicalPlan,
+    schema: &DFSchema,
+) -> Result<Vec<Option<DataType>>, DataFusionError> {
+    let LogicalPlan::Aggregate(aggregate) = node else {
+        return Ok(Vec::new());
+    };
+    let old_type = |expr: &Expr| match expr.clone().unalias_nested().data {
+        Expr::AggregateFunction(f) if f.func.name().starts_with("approx_") => {
+            let old_type = f.params.args[0].get_type(schema)?;
+            Ok(
+                (takes_fewer_types(&Expr::AggregateFunction(f)) && old_type.is_integer())
+                    .then_some(old_type),
+            )
+        }
+        _ => Ok(None),
+    };
+    aggregate.aggr_expr.iter().map(old_type).collect()
+}
+
+/// Casts results of aggregate functions back to the types that the nodes above were planned with.
+fn restore_types(
+    node: LogicalPlan,
+    old_types: Vec<Option<DataType>>,
+) -> Result<LogicalPlan, DataFusionError> {
+    if old_types.iter().all(|t| t.is_none()) {
+        return Ok(node);
+    }
+    let schema = node.schema().clone();
+    let group_columns = schema.fields().len() - old_types.len();
+    let old_types = std::iter::repeat_n(None, group_columns).chain(old_types);
+    let exprs = schema
+        .iter()
+        .zip(old_types)
+        .map(|((table, field), old_type)| {
+            let column = Expr::Column(Column::new(table.cloned(), field.name()));
+            match old_type {
+                Some(old_type) => {
+                    cast(column, old_type).alias_qualified(table.cloned(), field.name())
+                }
+                None => column,
+            }
+        })
+        .collect();
+    Ok(LogicalPlan::Projection(Projection::try_new(
+        exprs,
+        Arc::new(node),
+    )?))
+}
+
+/// Whether `expr` calls a function that ran on more argument types in DataFusion 46.
+fn takes_fewer_types(expr: &Expr) -> bool {
+    match expr {
+        Expr::ScalarFunction(f) => {
+            matches!(f.name(), "encode" | "decode" | "make_date")
+        }
+        Expr::AggregateFunction(f) => {
+            let name = f.func.name();
+            matches!(
+                name,
+                "corr"
+                    | "covar_pop"
+                    | "covar_samp"
+                    | "stddev"
+                    | "stddev_pop"
+                    | "var"
+                    | "var_pop"
+                    | "approx_median"
+                    | "approx_percentile_cont"
+                    | "approx_percentile_cont_with_weight"
+            ) || name.starts_with("regr_")
+        }
+        _ => false,
+    }
+}
+
+fn cast_arguments(expr: Expr, schema: &DFSchema) -> Result<Transformed<Expr>, DataFusionError> {
+    if !takes_fewer_types(&expr) {
+        return Ok(Transformed::no(expr));
+    }
+    match expr {
+        Expr::ScalarFunction(ScalarFunction { func, args }) => {
+            let args = cast_to_signature(args, func.as_ref(), schema)?;
+            Ok(args.update_data(|args| Expr::ScalarFunction(ScalarFunction { func, args })))
+        }
+        Expr::AggregateFunction(AggregateFunction { func, mut params }) => {
+            let args = cast_to_signature(std::mem::take(&mut params.args), func.as_ref(), schema)?;
+            Ok(args.update_data(|args| {
+                params.args = args;
+                Expr::AggregateFunction(AggregateFunction { func, params })
+            }))
+        }
+        expr => Ok(Transformed::no(expr)),
+    }
+}
+
+fn cast_to_signature<F: UDFCoercionExt>(
+    args: Vec<Expr>,
+    func: &F,
+    schema: &DFSchema,
+) -> Result<Transformed<Vec<Expr>>, DataFusionError> {
+    let fields = args
+        .iter()
+        .map(|arg| Ok(arg.to_field(schema)?.1))
+        .collect::<Result<Vec<_>, DataFusionError>>()?;
+    let accepted = fields_with_udf(&fields, func)?;
+    let mut transformed = false;
+    let args = args
+        .into_iter()
+        .zip(fields.iter().zip(&accepted))
+        .map(|(arg, (field, accepted))| {
+            if field.data_type() == accepted.data_type() {
+                return arg;
+            }
+            transformed = true;
+            cast(arg, accepted.data_type().clone())
+        })
+        .collect();
+    Ok(Transformed::new_transformed(args, transformed))
+}
 
 /// The plan nests subqueries as deep as the whole budget allows, so it is over budget whatever
 /// its exact depth is.
@@ -399,10 +621,7 @@ impl PreSerializedPlan {
                 }
             }
             LogicalPlan::Filter(Filter {
-                predicate,
-                input,
-                having,
-                ..
+                predicate, input, ..
             }) => {
                 let input = PreSerializedPlan::remove_unused_tables(
                     &input,
@@ -416,11 +635,7 @@ impl PreSerializedPlan {
                         schema: schema.clone(),
                     })
                 } else {
-                    LogicalPlan::Filter(if *having {
-                        Filter::try_new_with_having(predicate.clone(), Arc::new(input))
-                    } else {
-                        Filter::try_new(predicate.clone(), Arc::new(input))
-                    }?)
+                    LogicalPlan::Filter(Filter::try_new(predicate.clone(), Arc::new(input))?)
                 }
             }
             LogicalPlan::Aggregate(Aggregate {
@@ -501,6 +716,7 @@ impl PreSerializedPlan {
                 projected_schema,
                 filters,
                 fetch,
+                statistics_requests,
             }) => {
                 let is_empty = if let Some(default_source) =
                     source.as_any().downcast_ref::<DefaultTableSource>()
@@ -541,6 +757,7 @@ impl PreSerializedPlan {
                         projected_schema: projected_schema.clone(),
                         filters: filters.clone(),
                         fetch: *fetch,
+                        statistics_requests: statistics_requests.clone(),
                     })
                 }
             }
@@ -579,7 +796,8 @@ impl PreSerializedPlan {
                 join_type,
                 join_constraint,
                 schema,
-                null_equals_null,
+                null_equality,
+                null_aware,
             }) => {
                 let left = PreSerializedPlan::remove_unused_tables(
                     left,
@@ -600,7 +818,8 @@ impl PreSerializedPlan {
                     join_type: join_type.clone(),
                     join_constraint: *join_constraint,
                     schema: schema.clone(),
-                    null_equals_null: *null_equals_null,
+                    null_equality: *null_equality,
+                    null_aware: *null_aware,
                 })
             }
             LogicalPlan::Repartition(Repartition {
@@ -628,6 +847,7 @@ impl PreSerializedPlan {
             LogicalPlan::Subquery(Subquery {
                 subquery,
                 outer_ref_columns,
+                spans,
             }) => {
                 let subquery: LogicalPlan = PreSerializedPlan::remove_unused_tables(
                     subquery,
@@ -644,6 +864,7 @@ impl PreSerializedPlan {
                     LogicalPlan::Subquery(Subquery {
                         subquery: Arc::new(subquery),
                         outer_ref_columns: outer_ref_columns.clone(),
+                        spans: spans.clone(),
                     })
                 }
             }
@@ -765,6 +986,7 @@ impl PreSerializedPlan {
                 static_term,
                 recursive_term,
                 is_distinct,
+                schema,
             }) => {
                 let static_term = PreSerializedPlan::remove_unused_tables(
                     static_term,
@@ -781,6 +1003,7 @@ impl PreSerializedPlan {
                     static_term: Arc::new(static_term),
                     recursive_term: Arc::new(recursive_term),
                     is_distinct: *is_distinct,
+                    schema: schema.clone(),
                 })
             }
             LogicalPlan::Values(Values { schema, values }) => LogicalPlan::Values(Values {
@@ -909,6 +1132,8 @@ impl PreSerializedPlan {
                         lower_bound,
                         upper_bound,
                         offset_to_end,
+                        lower_bound_exclusive,
+                        upper_bound_exclusive,
                     } = rolling_window;
                     let input = PreSerializedPlan::remove_unused_tables(
                         input,
@@ -932,6 +1157,8 @@ impl PreSerializedPlan {
                             upper_bound: upper_bound.clone(),
                             dimension_alias: dimension_alias.clone(),
                             offset_to_end: *offset_to_end,
+                            lower_bound_exclusive: *lower_bound_exclusive,
+                            upper_bound_exclusive: *upper_bound_exclusive,
                         }),
                     })
                 } else {
@@ -1014,6 +1241,7 @@ impl PreSerializedPlan {
                     LogicalPlan::Subquery(Subquery {
                         subquery,
                         outer_ref_columns,
+                        spans,
                     }) => {
                         let subquery: LogicalPlan = PreSerializedPlan::remove_unused_tables(
                             &subquery,
@@ -1025,6 +1253,7 @@ impl PreSerializedPlan {
                         Ok(Transformed::yes(LogicalPlan::Subquery(Subquery {
                             subquery: Arc::new(subquery),
                             outer_ref_columns,
+                            spans,
                         })))
                     }
                     _ => Err(DataFusionError::Internal(
@@ -1248,7 +1477,7 @@ impl SerializedPlan {
 
         let logical_plan = logical_plan_from_bytes_with_extension_codec(
             self.logical_plan.as_slice(),
-            &session_context,
+            &session_context.task_ctx(),
             &CubeExtensionCodec {
                 worker_context: Some(WorkerContext {
                     remote_to_local_names,
@@ -1259,7 +1488,9 @@ impl SerializedPlan {
                 }),
             },
         )?;
-        Ok(logical_plan)
+        Ok(cast_arguments_of_older_plans(
+            expand_functions_without_execution(logical_plan)?,
+        )?)
     }
 
     pub fn trace_obj(&self) -> Option<String> {
@@ -1446,7 +1677,7 @@ impl LogicalExtensionCodec for CubeExtensionCodec {
         &self,
         buf: &[u8],
         inputs: &[LogicalPlan],
-        ctx: &SessionContext,
+        ctx: &datafusion::execution::TaskContext,
     ) -> datafusion::common::Result<Extension> {
         use serde::Deserialize;
         let r = flexbuffers::Reader::get_root(buf)
@@ -1516,7 +1747,7 @@ impl LogicalExtensionCodec for CubeExtensionCodec {
         buf: &[u8],
         _table_ref: &TableReference,
         _schema: SchemaRef,
-        _ctx: &SessionContext,
+        _ctx: &datafusion::execution::TaskContext,
     ) -> datafusion::common::Result<Arc<dyn TableProvider>> {
         use serde::Deserialize;
         let r = flexbuffers::Reader::get_root(buf)
@@ -1587,10 +1818,25 @@ pub enum SerializedTableProvider {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use datafusion::common::ScalarValue;
+    use datafusion::functions::core::expr_fn::{coalesce, nvl, nvl2};
+    use datafusion::functions::expr_fn::{encode, md5};
+    use datafusion::functions_aggregate::expr_fn::{
+        approx_percentile_cont, corr, max, stddev_pop, sum, var_pop,
+    };
     use datafusion::logical_expr::{col, lit, LogicalPlanBuilder};
+    use datafusion::physical_plan::ExecutionPlan;
+    use datafusion::physical_planner::{DefaultPhysicalPlanner, PhysicalPlanner};
 
-    use crate::config::DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT;
+    use crate::cluster::PlanningFlags;
+    use crate::config::{TopKAggregateStrategy, DEFAULT_MAX_QUERY_PLAN_DEPTH as DEFAULT_LIMIT};
     use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
+    use crate::queryplanner::planning::CubeExtensionPlanner;
+    use crate::queryplanner::query_executor::batches_to_dataframe;
+    use crate::queryplanner::rolling::RollingWindowPlanner;
+    use crate::queryplanner::topk::SortColumn;
+    use crate::queryplanner::udfs::registerable_scalar_udfs_iter;
+    use crate::table::TableValue;
 
     /// The shape Cube Store gets from a chain of multi-stage stages: a CTE body inlined at each
     /// reference, so one stage becomes a projection under a subquery alias.
@@ -1664,6 +1910,293 @@ mod tests {
             HashMap::new(),
             crate::queryplanner::metadata_cache::NoopParquetMetadataCache::new(),
         )?)
+    }
+
+    /// The plan an older router sends: unlike the ones planned here, it still calls the functions.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_that_need_expanding() {
+        let row = |a: Option<i64>, b: i64| vec![lit(ScalarValue::Int64(a)), lit(b)];
+        let plan = LogicalPlanBuilder::values(vec![row(None, 1), row(Some(5), 2), row(None, 9)])
+            .unwrap()
+            .filter(coalesce(vec![col("column1"), col("column2")]).lt(lit(9i64)))
+            .unwrap()
+            .aggregate(
+                vec![coalesce(vec![
+                    col("column1"),
+                    nvl(col("column1"), lit(7i64)),
+                ])],
+                vec![sum(nvl2(col("column1"), col("column2"), lit(100i64)))],
+            )
+            .unwrap()
+            .sort(vec![
+                col("sum(nvl2(column1,column2,Int64(100)))").sort(true, false)
+            ])
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(&decoded, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        let rows = datafusion::arrow::util::pretty::pretty_format_batches(&batches)
+            .unwrap()
+            .to_string();
+        let rows = rows.lines().skip(3).collect::<Vec<_>>();
+        let values = |line: &str| {
+            line.split(|c: char| !c.is_ascii_digit())
+                .filter_map(|v| v.parse::<i64>().ok())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(values(rows[0]), vec![5, 2]);
+        assert_eq!(values(rows[1]), vec![7, 100]);
+    }
+
+    /// The types an older router plans these functions with. It coerces arguments itself, so its
+    /// plan is built here without coercion.
+    #[tokio::test]
+    async fn decoded_plans_run_functions_on_types_of_older_versions() {
+        let decimal = DataType::Decimal128(18, 5);
+        let row = |n: i64, d: f64| vec![lit(n), cast(lit(d), decimal.clone())];
+        let input = LogicalPlanBuilder::values(vec![row(2, 1.5), row(3, 2.5), row(4, 3.5)])
+            .unwrap()
+            .build()
+            .unwrap();
+        let (int, decimal) = (col("column1"), col("column2"));
+        let power = registerable_scalar_udfs_iter()
+            .find(|f| f.name() == "power")
+            .unwrap();
+        let power = |exponent: i64| power.call(vec![int.clone(), lit(exponent)]);
+        let plan = LogicalPlanBuilder::from(input)
+            .filter(power(2).gt(lit(4i64)))
+            .unwrap()
+            .project(vec![int.clone(), decimal.clone(), power(3).alias("cube")])
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![
+                    sum(col("cube") + lit(1i64)),
+                    max(md5(encode(cast(int.clone(), DataType::Utf8), lit("hex")))),
+                    var_pop(decimal.clone()),
+                    stddev_pop(int.clone()),
+                    corr(int.clone(), int.clone()),
+                    approx_percentile_cont(int.sort(true, false), lit(1.0f64), None),
+                ],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema().field_names(), plan.schema().field_names());
+        let float = |f: f64| TableValue::Float(f.into());
+        assert_eq!(
+            &rows(&decoded).await,
+            &vec![Row::new(vec![
+                TableValue::Int(28 + 65),
+                TableValue::String("e369853df766fa44e1ed0ff613f563bd".to_string()),
+                float(0.25),
+                float(0.5),
+                float(1.0),
+                TableValue::Int(4),
+            ])]
+        );
+    }
+
+    #[tokio::test]
+    async fn decoded_plans_keep_types_of_percentiles() {
+        let percentile =
+            approx_percentile_cont(col("column1").sort(true, false), lit(1.0f64), None);
+        let plan = LogicalPlanBuilder::values(vec![vec![lit(2i64)], vec![lit(4i64)]])
+            .unwrap()
+            .aggregate(Vec::<Expr>::new(), vec![percentile.alias("p")])
+            .unwrap()
+            .filter(col("p").gt(lit(3i64)))
+            .unwrap()
+            .alias("z")
+            .unwrap()
+            .aggregate(
+                Vec::<Expr>::new(),
+                vec![max(col("z.p")), sum(col("z.p") + lit(1i64))],
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(
+            rows(&decoded).await,
+            vec![Row::new(vec![TableValue::Int(4), TableValue::Int(5)])]
+        );
+    }
+
+    async fn rows(plan: &LogicalPlan) -> Vec<Row> {
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let state = context.state();
+        let physical = state
+            .query_planner()
+            .create_physical_plan(plan, &state)
+            .await
+            .unwrap();
+        let batches = datafusion::physical_plan::collect(physical, state.task_ctx())
+            .await
+            .unwrap();
+        batches_to_dataframe(batches).unwrap().get_rows().clone()
+    }
+
+    async fn decode_and_plan(plan: LogicalPlan) -> (Arc<dyn ExecutionPlan>, SessionContext) {
+        let decoded = roundtrip(&plan).unwrap();
+        assert_eq!(decoded.schema(), plan.schema());
+        // Planning accepts the functions, only running them fails.
+        decoded
+            .apply_with_subqueries(|node| {
+                node.apply_expressions(|root| {
+                    root.apply(|expr| {
+                        if let Expr::ScalarFunction(f) = expr {
+                            assert!(f.name() != "coalesce", "not expanded: {root}");
+                        }
+                        Ok(TreeNodeRecursion::Continue)
+                    })
+                })
+            })
+            .unwrap();
+        let planner = DefaultPhysicalPlanner::with_extension_planners(vec![
+            Arc::new(CubeExtensionPlanner {
+                cluster: None,
+                worker_partition_count: Some(1),
+                serialized_plan: Arc::new(pre_serialized(decoded.clone())),
+                planning_flags: PlanningFlags {
+                    group_by_limit_factor: 1,
+                    topk_strategy: TopKAggregateStrategy::VectorizedStreaming,
+                },
+            }),
+            Arc::new(RollingWindowPlanner {}),
+        ]);
+        let context = SessionContext::new_with_state(
+            QueryPlannerImpl::minimal_session_state_from_final_config(SessionConfig::new()).build(),
+        );
+        let physical = planner
+            .create_physical_plan(&decoded, &context.state())
+            .await
+            .unwrap();
+        (physical, context)
+    }
+
+    fn sum_of_coalesce() -> Expr {
+        sum(coalesce(vec![col("column2"), lit(0i64)]))
+    }
+
+    #[tokio::test]
+    async fn decoded_top_k_plans_expand_functions_in_aggregates() {
+        let input = LogicalPlanBuilder::values(vec![vec![lit(1i64), lit(5i64)]])
+            .unwrap()
+            .build()
+            .unwrap();
+        let (group_expr, aggregate_expr) = (vec![col("column1")], vec![sum_of_coalesce()]);
+        let aggregate = Aggregate::try_new(
+            Arc::new(input.clone()),
+            group_expr.clone(),
+            aggregate_expr.clone(),
+        )
+        .unwrap();
+        let lower = LogicalPlan::Extension(Extension {
+            node: Arc::new(ClusterAggregateTopKLower {
+                input: Arc::new(input),
+                group_expr,
+                aggregate_expr,
+                schema: aggregate.schema,
+                snapshots: Vec::new(),
+            }),
+        });
+        let upper = LogicalPlan::Extension(Extension {
+            node: Arc::new(ClusterAggregateTopKUpper {
+                input: Arc::new(lower),
+                limit: 1,
+                order_by: vec![SortColumn {
+                    agg_index: 0,
+                    asc: false,
+                    nulls_first: false,
+                }],
+                having_expr: Some(sum_column().gt(lit(1i64))),
+            }),
+        });
+
+        let (physical, _) = decode_and_plan(upper).await;
+        assert_eq!(physical.name(), "AggregateTopKExec");
+    }
+
+    fn sum_column() -> Expr {
+        Expr::Column(datafusion::common::Column::new_unqualified(
+            sum_of_coalesce().schema_name().to_string(),
+        ))
+    }
+
+    #[tokio::test]
+    async fn decoded_rolling_windows_expand_functions_in_aggregates() {
+        let row = |day: i64, n: Option<i64>| vec![lit(day), lit(ScalarValue::Int64(n))];
+        let input =
+            LogicalPlanBuilder::values(vec![row(1, Some(5)), row(2, None), row(3, Some(4))])
+                .unwrap()
+                .build()
+                .unwrap();
+        let dimension = datafusion::common::Column::from_name("column1");
+        let (from, rolling_aggs) = (lit(1i64), vec![sum_of_coalesce()]);
+        let (dimension_alias, rolling_aggs_alias) = ("day".to_string(), vec!["n".to_string()]);
+        let schema = RollingWindowAggregate::schema_from(
+            &input,
+            &dimension,
+            &Vec::new(),
+            &rolling_aggs,
+            &dimension_alias,
+            &rolling_aggs_alias,
+            &from,
+        )
+        .unwrap();
+        let rolling = LogicalPlan::Extension(Extension {
+            node: Arc::new(RollingWindowAggregate {
+                schema,
+                input: Arc::new(input),
+                dimension,
+                dimension_alias,
+                from,
+                to: lit(3i64),
+                every: lit(1i64),
+                partition_by: Vec::new(),
+                rolling_aggs,
+                rolling_aggs_alias,
+                group_by_dimension: None,
+                aggs: Vec::new(),
+                lower_bound: Some(lit(-1i64)),
+                upper_bound: Some(lit(0i64)),
+                offset_to_end: false,
+                lower_bound_exclusive: false,
+                upper_bound_exclusive: false,
+            }),
+        });
+
+        let (physical, context) = decode_and_plan(rolling).await;
+        let batches = datafusion::physical_plan::collect(physical, context.task_ctx())
+            .await
+            .unwrap();
+        let rows = batches_to_dataframe(batches).unwrap();
+        let values = |day, n| Row::new(vec![TableValue::Int(day), TableValue::Int(n)]);
+        assert_eq!(
+            rows.get_rows(),
+            &vec![values(1, 5), values(2, 5), values(3, 4)]
+        );
     }
 
     /// A plan of exactly the budget is served all the way through the roundtrip. The boundary is
@@ -1842,6 +2375,7 @@ mod tests {
                 .project(vec![Expr::ScalarSubquery(Subquery {
                     subquery: Arc::new(plan),
                     outer_ref_columns: vec![],
+                    spans: Default::default(),
                 })
                 .alias("nested")])
                 .unwrap()
@@ -1871,6 +2405,7 @@ mod tests {
                 Subquery {
                     subquery: Arc::new(chained_stage_plan(DEFAULT_LIMIT)),
                     outer_ref_columns: vec![],
+                    spans: Default::default(),
                 },
                 false,
             )))

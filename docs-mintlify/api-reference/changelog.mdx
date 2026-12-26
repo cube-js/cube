@@ -9,6 +9,46 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-25" description="v0.42.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - [`GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff`](/api-reference/data-model/compare-a-branchs-compiled-data-model-with-productions): compares a branch's compiled data model with production's. It lists the cubes, views, measures, dimensions and segments the branch adds, modifies and deletes, each with its resolved definition. New schemas: `SemanticDiffResponse`, `SemanticDiffDefinition`, `SemanticDiffDefinitionType`, `SemanticDiffModification`, `SemanticDiffModificationType`.
+    - Pass either `branchName`, or `devMode=true` for the caller's active dev-mode branch.
+    - Only what Cube's metadata reports is compared, so a change to `access_policy`, `data_source` or `sql_table` alone, among others, isn't listed.
+    - It answers `422` when the branch or production doesn't compile or its API didn't come up.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge`](/api-reference/change-requests/cancel-a-change-request-merge): stops a change request merge that waits for the request to compile, or clears one that failed. It answers `409` with `code: "change_request_merging"` when the request is already being merged.
+  - `pendingMerge` on `ChangeRequestDetailResponse`: the merge that waits until the request compiles with the deploy branch in it, or why the last one failed, in `status`, `failureCode` and `failureMessage`. New schemas: `ChangeRequestPendingMergeResponse`, `ChangeRequestPendingMergeResponseFailureCode`, `ChangeRequestPendingMergeResponseStatus`.
+  - `secret` on `EnvVariableItem`: send `secret: true` with a value to [`PUT /api/v1/deployments/{deploymentId}/env-vars`](/api-reference/env-variables/set-environment-variables-including-connecting-or-changing-a-database) to mark a variable as a secret. Its value is then returned as `[ENCRYPTED]`, whatever the variable's name. A secret can't be unmarked, only replaced or deleted. Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and `CUBEJS_DATASOURCES`, can't be secrets and answer `400`.
+  - [`GET /api/v1/dashboard-themes/`](/api-reference/dashboard-themes/list-dashboard-themes): lists the account's saved dashboard themes. An embed session needs Creator Mode, and gets the themes without their names. New schemas: `DashboardThemeResponse`, `DashboardThemesListResponse`.
+  - [`GET /api/v1/chart-palettes/`](/api-reference/chart-palettes/list-chart-palettes): lists the account's chart palettes. An embed session gets them without their names. New schemas: `ChartPaletteResponse`, `ChartPaletteResponsePaletteType`, `ChartPalettesListResponse`.
+  - `needsReconnect` on `UserOAuthToken`: whether the connection no longer works and only the user can restore it by connecting again.
+
+  ### Changed
+
+  - **BREAKING:** [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request) no longer merges a request at once when the deploy branch has changes the request lacks. It answers with the request still `open` and a `pendingMerge`. Cube merges the deploy branch into the request's branch, compiles the result, and merges the request only if it compiles. Read the change request again to follow the merge. Nothing changes for a deploy branch that accepts changes only through a pull request.
+  - `approve-and-merge` answers `400` with `code: "change_request_not_compiling"` when the revision doesn't compile. Before, the error had no `code`.
+  - [`POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close`](/api-reference/change-requests/close-a-change-request) cancels a merge that waits for the request to compile, and answers `409` with `code: "change_request_merging"` when the request is already being merged.
+</Update>
+
+<Update label="2026-12-24" description="v0.41.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - `showGroupSubtotals` on `PivotItems` / `PivotItemsInput`: in a spreadsheet, adds a subtotal row below each group of rows, at every row dimension but the innermost. Each subtotal is its own aggregation, not a sum of the rows. It's ignored with fewer than two `rows`.
+  - `pullRequestUrl` and `pullRequestRequired` on `ChangeRequestDetailResponse`: the GitHub pull request open from the change request's branch into the deploy branch, or the one it was merged through, and whether the deploy branch accepts changes only through a pull request.
+  - `openPullRequest` on `ApproveChangeRequestInput`, sent to [`POST /build/api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/approve-and-merge`](/api-reference/change-request-merging/approve-and-merge-a-change-request): when the deployment's repository accepts changes only through a pull request, opens one on GitHub. The request stays `open` with its `pullRequestUrl` and turns `merged` when the pull request lands. When GitHub refuses the pull request, it answers `400` with `code: "change_request_pull_request_refused"`. Without the field, it still answers `400` with `code: "change_request_pull_request_required"`.
+  - [`GET /api/v1/deployments/{deploymentId}/queryable-branches`](/api-reference/environments/list-the-branches-the-caller-can-query-now): lists the branches the caller can query now, which are their own dev branch and the active shared branches, without the deploy branch. Each is served at `<deploymentUrl>/dev-mode/{name}/cubejs-api/v1`, with the name not URL-encoded. It needs permission to edit the data model, on dev branches at least. New schemas: `QueryableBranchResponse`, `QueryableBranchesListResponse`.
+  - `QueryHistoryReadAll` role action, and `ownQueryHistory` on `RoleCreateBody` and `RoleUpdateBody` ([`POST /api/v1/roles`](/api-reference/roles/create-a-custom-role), [`PUT /api/v1/roles/{roleId}`](/api-reference/roles/update-a-custom-role)): limit a role with `APMRead` to its holder's own queries in Query History. Send `ownQueryHistory: true` with `policies` that grant `APMRead` without `QueryHistoryReadAll`.
+    - When a role is created without `ownQueryHistory: true`, `QueryHistoryReadAll` is added to its policies with `APMRead`. An update that omits the field keeps the limit on a role that already has it.
+    - `ownQueryHistory: true` with no policy to limit answers `400`, and so does an update that sends `ownQueryHistory` without `policies`.
+  - `UIChatUse` role action: shows a role's holders the AI chat in the UI. A role without it can still use AI through MCP and the Chat API.
+
+  ### Changed
+
+  - [`POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens`](/api-reference/environments/create-deployment-environment-token) now signs `dev-token` when `scopes` lists it. The Cube runtime requires that scope on its `/cubejs-system/v1` routes, the ones that list and build pre-aggregations included. Getting the scope takes deployment edit access plus permission to edit the data model or manage deployments; where role-based access control is off, only admins get it. A caller without that access gets a token without the scope: check `scopes` in the response. The token also reveals hidden data model members and generated SQL, so request it only when you need it. `tokens-for-meta-sync` never signs it.
+  - **BREAKING:** `POST /api/v1/roles` and `PUT /api/v1/roles/{roleId}` save a role with the AI chat in the UI turned off when the `policies` sent don't grant `UIChatUse` in a `Global` policy. To keep the chat, add `UIChatUse` next to `SignIn`. Roles saved earlier keep the chat, and reading one returns the action.
+  - [`GET /api/v1/deployments/{deploymentId}/query-history/requests`](/api-reference/query-history/list-query-history-requests) and [`GET …/query-history/requests/{id}`](/api-reference/query-history/get-a-query-history-request) return only the caller's own requests when their role has `APMRead` without `QueryHistoryReadAll`. Existing roles with `APMRead` keep access to every request.
+</Update>
+
 <Update label="2026-12-23" description="v0.40.0" tags={["Added","Changed","Deprecated","Fixed"]}>
   ### Added
 

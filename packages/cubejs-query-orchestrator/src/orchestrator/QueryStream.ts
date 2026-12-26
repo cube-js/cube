@@ -89,7 +89,9 @@ export class QueryStream extends stream.Transform {
         return;
       }
       const seconds = Math.round(this.timeout / 1000);
-      this.destroy(new Error(`Query stream received no rows for ${seconds} seconds and was closed`));
+      this.destroy(new Error(
+        `Query stream received no rows for ${seconds} seconds and was closed (CUBEJS_DB_QUERY_STREAM_IDLE_TIMEOUT)`
+      ));
     }, Math.max(left, 0));
   }
 }

@@ -248,7 +248,8 @@ Windows password. Sign in with your Cube email and token instead.
 The tab hides them when **Token-based authentication in DAX API and MDX API** in
 **Settings → Configuration** is set to anything but **Disabled**. It also hides the
 password when your role doesn't have the [**Manage secrets**][ref-manage-secrets]
-permission on the deployment. In both cases, sign in with your Cube email and your
+permission on the deployment, and any user name or password that's [marked
+**Secret**][ref-secret-variables]. In each case, sign in with your Cube email and your
 personal Core Data API token (see [Authentication and
 authorization](#authentication-and-authorization)).
 
@@ -269,6 +270,7 @@ authorization](#authentication-and-authorization)).
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-manage-secrets]: /admin/users-and-permissions/custom-roles#actions
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
 [ref-time-dimensions]: /docs/data-modeling/dimensions#time-dimensions
 [link-pivottable]: https://support.microsoft.com/en-us/office/create-a-pivottable-to-analyze-worksheet-data-a9a84538-bfe9-40a9-a8e9-f99134456576
 [ref-hierarchies]: /reference/data-modeling/hierarchies

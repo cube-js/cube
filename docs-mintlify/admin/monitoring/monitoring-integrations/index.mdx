@@ -159,8 +159,8 @@ whose names start with `CUBE_CLOUD_MONITORING_`. A reference to a variable that
 isn't set resolves to an empty string.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/index/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
 </Frame>
 
 ### Credentials files
@@ -453,7 +453,9 @@ authentication:
 
 To choose your own user and password, set the
 `CUBE_CLOUD_MONITORING_METRICS_USER` and `CUBE_CLOUD_MONITORING_METRICS_PASSWORD`
-environment variables.
+environment variables. If you [mark either one **Secret**][ref-secret-variables],
+the **Metrics export** card doesn't show its value, so save it for your scraper
+first.
 
 ## Query History export
 
@@ -609,7 +611,7 @@ A turn record also includes:
 | --- | --- |
 | `messageId` | Identifier of the user message that opened the turn. |
 | `source` | Where the chat was started: `web`, `api`, `mcp`, `slack`, `scheduled`, or `null` if not known. |
-| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for embedded users), and `externalId` for embedded users. |
+| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for people who chat through embedded Cube or the Chat API without being Cube users), and `externalId` for `external` users. |
 | `agentId` | Identifier of the agent, `null` for the Auto agent. |
 | `startedAt` | When the user sent the prompt, ISO 8601. |
 | `endedAt` | When the agent last wrote to the turn, ISO 8601. |
@@ -872,6 +874,7 @@ Check the following:
 [ref-infrastructure]: /admin/deployment/infrastructure
 [ref-status]: /admin/deployment#deployment-status
 [ref-env-log-level]: /reference/configuration/environment-variables#cubejs_log_level
+[ref-secret-variables]: /admin/deployment/settings#keep-a-value-secret
 [ref-env-log-redaction]: /reference/configuration/environment-variables#cubejs_log_redaction
 [ref-preagg-warmup]: /admin/deployment/warm-up#pre-aggregation-warm-up
 [ref-query-history]: /admin/monitoring/query-history

@@ -498,7 +498,8 @@ cube environments list DEPLOYMENT_ID --type staging
 
 ### `environments tokens` {#environments-tokens}
 
-Lists the tokens issued for an environment, with when each was created and when it expires.
+Lists the tokens you created for an environment that haven't expired yet, with when each was created
+and when it expires.
 
 ```bash
 cube environments tokens DEPLOYMENT_ID ENVIRONMENT_ID
@@ -525,13 +526,36 @@ cube environments create-token DEPLOYMENT_ID ENVIRONMENT_ID \
 | --- | --- |
 | `--security-context JSON` | The security context, as a JSON object: inline, `@file`, or `-` for standard input. Required; pass `'{}'` for none. |
 | `--expires-in SECONDS` | How long the token is valid, from 1 to 3600 seconds. Default: 3600. |
-| `--scope SCOPE` | Add a scope to the token: `meta` or `sql-runner`. Repeat it for several. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. |
+| `--scope SCOPE` | Add a scope to the token: `meta`, `sql-runner` for Cube's internal SQL Runner endpoints, or `dev-token` for debugging. Repeat it for several. Without `--meta-sync`, Cube grants a scope only if you can edit the deployment; `sql-runner` also needs the **Query data sources with SQL** permission, and `dev-token` has the further requirements described below. A scope Cube doesn't grant is left out; `scopes` in the `--json` output lists the ones the token has. For the [Metadata API](/reference/core-data-apis/rest-api#metadata-api), use `--meta-sync` instead. |
 | `--meta-sync` | Create a token for metadata sync. It has the `meta` scope, and also takes `--scope meta-private`. |
+
+Request the `dev-token` scope only for your own debugging, for example to find out why a
+pre-aggregation isn't built. It gives the token more access than your users have:
+
+- It can call the endpoints under `/cubejs-system/v1` that Cube's own
+  [**Pre-Aggregations**](/admin/monitoring/pre-aggregations) page uses. Without the scope, they answer
+  `403`. They start and cancel pre-aggregation builds, and return rows of built pre-aggregations, the
+  SQL that builds them, and the security contexts they're built for. These endpoints are internal, so
+  they aren't in the API reference and can change without notice. To build pre-aggregations from a
+  pipeline, use the [Orchestration API](/reference/orchestration-api).
+- As in the Playground, [`/v1/meta`](/api-reference/data/load-metadata) also lists private members,
+  and the members that [data access policies](/docs/data-modeling/data-access-policies) hide. So,
+  don't use this token to check what a user can see.
+- As in the Playground, [`/v1/load`](/api-reference/data/json-query) runs queries that select private
+  members, and its responses include refresh key values.
+
+Cube grants `dev-token` to admins, to developers, and to users whose
+[custom role](/admin/users-and-permissions/custom-roles) has **Manage deployments (account-wide)**, or
+**Edit deployment** and at least one of **Edit data model** and **Edit data model on dev branches**.
+On an account that doesn't enforce roles and permissions, only admins get it.
 
 ### `variables list` {#variables-list}
 
-Lists a deployment's [environment variables](/admin/deployment/settings#environment-variables). Secret
-values show as `[ENCRYPTED]`.
+Lists a deployment's [environment variables](/admin/deployment/settings#environment-variables). You see
+`[ENCRYPTED]` instead of the value if the variable is [marked
+**Secret**](/admin/deployment/settings#keep-a-value-secret), or if its name contains `PASS`, `SECRET`,
+`TOKEN`, `KEY`, `CREDENTIAL`, or `PAT` as a separate word, such as `CUBEJS_DB_PASS` or `GITHUB_PAT`.
+So `[ENCRYPTED]` alone doesn't mean that a variable is marked.
 
 ```bash
 cube variables list DEPLOYMENT_ID
@@ -544,6 +568,8 @@ cube variables list DEPLOYMENT_ID
 ### `variables set` {#variables-set}
 
 Sets environment variables, given as `KEY=VALUE` pairs. Variables you don't name keep their values.
+A variable marked **Secret** stays secret when you replace its value. To mark one, use [the UI or the
+API](/admin/deployment/settings#keep-a-value-secret).
 
 ```bash
 cube variables set DEPLOYMENT_ID CUBEJS_DB_TYPE=postgres CUBEJS_DB_HOST=db.example.com

@@ -699,7 +699,7 @@
           {
             "group": "JavaScript SDK",
             "pages": [
-              "reference/javascript-sdk",
+              "reference/javascript-sdk/index",
               "reference/javascript-sdk/react",
               "reference/javascript-sdk/vue",
               "reference/javascript-sdk/angular",
@@ -724,7 +724,7 @@
             "group": "Getting Started",
             "pages": [
               "cube-core/index",
-              "cube-core/getting-started",
+              "cube-core/getting-started/index",
               "cube-core/getting-started/create-a-project",
               "cube-core/getting-started/query-data",
               "cube-core/getting-started/add-a-pre-aggregation",
@@ -923,7 +923,8 @@
                   "GET /api/v1/deployments/{deploymentId}/environments",
                   "GET /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
                   "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens",
-                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync"
+                  "POST /api/v1/deployments/{deploymentId}/environments/{environmentId}/tokens-for-meta-sync",
+                  "GET /api/v1/deployments/{deploymentId}/queryable-branches"
                 ]
               },
               {
@@ -954,6 +955,7 @@
                   "PUT /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "DELETE /build/api/v1/deployments/{deploymentId}/data-model/files",
                   "POST /build/api/v1/deployments/{deploymentId}/data-model/files/rename",
+                  "GET /build/api/v1/deployments/{deploymentId}/data-model/semantic-diff",
                   "GET /build/api/v1/deployments/{deploymentId}/data-model/validate",
                   "POST /build/api/v1/deployments/{deploymentId}/dev-mode",
                   "DELETE /build/api/v1/deployments/{deploymentId}/dev-mode",
@@ -1214,6 +1216,7 @@
                   "GET /api/v1/deployments/{deploymentId}/change-requests",
                   "GET /api/v1/deployments/{deploymentId}/change-requests/count",
                   "GET /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}",
+                  "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/cancel-merge",
                   "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/close",
                   "POST /api/v1/deployments/{deploymentId}/change-requests/{changeRequestUuid}/reopen"
                 ]
@@ -1421,11 +1424,25 @@
                 ]
               },
               {
+                "group": "Chart Palettes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/chart-palettes"
+                ]
+              },
+              {
                 "group": "Chat History",
                 "openapi": "/api-reference/api.yaml",
                 "pages": [
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads",
                   "GET /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}"
+                ]
+              },
+              {
+                "group": "Dashboard Themes",
+                "openapi": "/api-reference/api.yaml",
+                "pages": [
+                  "GET /api/v1/dashboard-themes"
                 ]
               },
               {

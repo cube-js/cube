@@ -4,8 +4,8 @@ description: Explore data in your semantic layer by point and click or with the 
 ---
 
 In Explore, you query your semantic layer by point and click or with the agent. Unlike a
-workbook, an exploration needs no setup: you can start from the
-sidebar, from an answer in Analytics Chat, or from a chart on a dashboard. Use it to
+workbook, an exploration needs no setup: you can start from the sidebar, from an answer
+in Analytics Chat, from a chart on a dashboard, or from a drill-down. Use it to
 answer a one-off question, to look deeper into a chart, or to check what a query returns
 before you build on it.
 
@@ -89,10 +89,11 @@ current filters applied, and every measure and dimension of its view is availabl
   />
 </Frame>
 
-### From a drill-down or the Semantic Model IDE
+### From a drill-down
 
 In the dialog of a [drill-down or break-out][ref-drill-down] from a table or chart, click
-**Explore from here** to explore the dialog's query.
+**Explore from here**. The [Explore dialog](#the-explore-dialog) opens on the query of
+the drill-down or break-out.
 
 <Frame>
   <img
@@ -104,23 +105,6 @@ In the dialog of a [drill-down or break-out][ref-drill-down] from a table or cha
     className="hidden dark:block"
     src="https://static.cube.dev/docs/explore-analyze/charts/chart-types/table/drill-down-period-comparison-v2-dark.png"
     alt="Drill-down dialog of a 2024 row drilled to Month, with the Count and Count (1 year earlier) columns and the Explore from here button"
-  />
-</Frame>
-
-In the [Semantic Model IDE][ref-ide], click **Explore** in the header to query your data
-model without leaving the IDE. **Explore from here** and the IDE's **Explore** both open
-the [Explore dialog](#the-explore-dialog).
-
-<Frame>
-  <img
-    className="block dark:hidden"
-    src="https://lgo0ecceic.ucarecd.net/785789ec-e301-46e9-a056-95c047c2615d/-/format/auto/-/quality/smart/ide-explore-button-light.png"
-    alt="Semantic Model IDE header with the Explore button"
-  />
-  <img
-    className="hidden dark:block"
-    src="https://lgo0ecceic.ucarecd.net/2d6c7fea-38f0-49f9-b8be-361751ac9cc3/-/format/auto/-/quality/smart/ide-explore-button-dark.png"
-    alt="Semantic Model IDE header with the Explore button"
   />
 </Frame>
 
@@ -174,7 +158,8 @@ dashboard or in your application:
   each part of the query; see
   [Where each part runs][ref-where-each-part-runs].
 - **Query under a security context.** Click the padlock icon at the right of the
-  header to [apply a security context][ref-security-context]. Explore then shows the
+  header to [apply a security context][ref-security-context]. In development mode, use
+  **Security context** in the top bar instead. Explore then shows the
   data that users with that context, or the agent acting for them, would see. This
   needs the **Edit deployment** or **Manage deployments (account-wide)**
   [permission][ref-custom-roles], which Developers and Admins have.
@@ -222,7 +207,7 @@ workbook.
 ## Sharing an exploration
 
 To share an exploration that others can come back to, [save it](#saving-explorations),
-then select **Share** in its row menu (**⋮**) on the **Workspace** page; see
+then select **Share** in its action menu (**⋮**) on the **Workspace** page; see
 [Share content][ref-sharing]. They open the exploration itself, with the changes you
 save later.
 
@@ -311,7 +296,7 @@ Once an exploration is saved:
 
 ## Deleting an exploration
 
-To delete a saved exploration, select **Move to Trash** in its row menu (**⋮**) on the
+To delete a saved exploration, select **Move to Trash** in its action menu (**⋮**) on the
 **Workspace** page. This needs **Full access** to the exploration. Right after the move,
 click **Undo** in the notification to get it back.
 
@@ -324,7 +309,7 @@ run; see [Trash][ref-trash].
 To move an exploration to the Trash from the Cube CLI or the Platform API, see
 [Deleting with the CLI or the API][ref-trash-cli].
 
-{/* TODO: screenshot — row menu of a saved exploration on the Workspace page, with Move to Trash */}
+{/* TODO: screenshot — action menu of a saved exploration on the Workspace page, with Move to Trash */}
 
 ## Converting to a workbook
 
@@ -418,7 +403,7 @@ link, the cause can only be the Viewer role or a source SQL query. In the
 
 ## The Explore dialog
 
-From Analytics Chat, a dashboard, a drill-down, or the IDE, Explore opens as a
+From Analytics Chat, a dashboard, or a drill-down, Explore opens as a
 full-screen dialog over the page, so you can explore without leaving it. Everything on
 this page works there too, with these differences:
 
@@ -427,8 +412,7 @@ this page works there too, with these differences:
 - The dialog has no **Save**. To keep your work, click **Convert to workbook** or
   **Copy to clipboard**. Or click **Copy shareable link**, open the link, and save the
   exploration from the Explore page.
-- Closing the dialog discards your changes. In the IDE, the dialog reopens
-  where you left it until you leave the IDE.
+- Closing the dialog discards your changes.
 
 <Frame>
   <img
@@ -452,7 +436,7 @@ available**. Ask an administrator for the Explorer role.
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-folders]: /docs/organize-content/folders
 [ref-trash]: /docs/organize-content/trash
-[ref-trash-page]: /docs/organize-content/trash#the-trash-page
+[ref-trash-page]: /docs/organize-content/trash#finding-a-deleted-item
 [ref-trash-open]: /docs/organize-content/trash#opening-an-item-in-the-trash
 [ref-new-tab-page]: /docs/explore-analyze/workbooks#new-tab-page
 [ref-rest-query-format]: /reference/core-data-apis/rest-api/query-format
@@ -460,7 +444,6 @@ available**. Ask an administrator for the Explorer role.
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-drill-down]: /docs/explore-analyze/charts/drilling-down#exploring-from-a-drill-down
-[ref-ide]: /docs/data-modeling/data-model-ide#ide-header
 [ref-querying-data]: /docs/explore-analyze/workbooks/querying-data
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
 [ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance

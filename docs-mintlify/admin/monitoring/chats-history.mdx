@@ -4,9 +4,9 @@ description: Review every user's chats with the agent in a deployment, to debug 
 ---
 
 Chat history lists every user's chats with the agent in a deployment, from
-Cube and embedded Cube, Slack, MCP clients, scheduled tasks and the Chat API. Use it to
-find out why the agent gave a slow or wrong answer, and to see what people ask
-it.
+Cube and embedded Cube, Slack, MCP clients, scheduled tasks and the Chat API.
+Use it to find out why the agent gave a slow or wrong answer, and to see what
+people ask it.
 
 {/* TODO: video — re-record the Chat history page: search, filters, thread facts (GTM-322) */}
 
@@ -35,14 +35,19 @@ Go to **Monitoring → Chat history** in the deployment's sidebar. The list show
 the most recently active chats first, and loads more as you scroll. Click
 **Refresh** to load chats that started after you opened the page.
 
-{/* TODO: screenshot — Chat history list with the search box, the User, User type, Source, Agent and date range filters, and Refresh */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2db7026e-1b0c-48ed-b347-bfa580d1964f/-/format/auto/-/quality/smart/chat-history-list-light.png" alt="Chat history list with the search box, the user, agent and created date filters, Add filter and Refresh" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/cd4db075-e9ac-4905-98d5-2931d1e1f7d4/-/format/auto/-/quality/smart/chat-history-list-dark.png" alt="Chat history list with the search box, the user, agent and created date filters, Add filter and Refresh" />
+</Frame>
 
 To find a chat, type a part of its title or its chat UUID in the search box, or
-narrow the list down with these filters:
+narrow the list down with these filters. To use **User type** or **Source**,
+click **Add filter** first.
 
 - **User**: chats of one member of your account. Search by name or email.
 - **User type**: **Internal** for members of your account, **External** for
-  users who chat through [embedded Cube][ref-embedding-overview].
+  people outside it, who chat through [embedded Cube][ref-embedding-overview]
+  or the Chat API.
 - **Source**: where the chat started. **Web** is any chat started in Cube or
   in embedded Cube, such as Analytics Chat, a dashboard's agent panel and the
   Excel and Google Sheets add-in panes. The other sources are **MCP**,
@@ -55,21 +60,70 @@ narrow the list down with these filters:
 
 ## Read a chat
 
-Click a chat to read the conversation. You can't post to it.
+Click a chat to read the conversation. You can't post to it. To find out why an
+answer was wrong, check the results and SQL of its queries on their [result
+cards][ref-result-cards]. To see queries that have no card in the answer, expand
+**Ran N tools**.
 
-{/* TODO: screenshot — a chat in Chat history with the User, Created, Dashboard and Context window facts under the title */}
-
-Under the chat's title, you see:
+Under the chat's UUID, you see:
 
 - **User** and **Created**: who started the chat, and when.
-- **Context window**: how much of the model's context the chat uses, for
-  example "34% of 200K context", the same as the [context
-  usage][ref-context-usage] in the chat. A nearly full context window can make
-  answers slow or degraded.
 - **Dashboard**: the [published][ref-publish] or [embedded][ref-embedding]
   dashboard whose agent panel the chat started in. Admins see its title, and
   other users see its public id. A dashboard that was deleted or belongs to
   another deployment shows its public id to everyone.
+- **Context window**: how much of the model's context the chat uses, for
+  example "34% of 200K context", the same as the [context
+  usage][ref-context-usage] in the chat. A full window can make answers slow or
+  degraded, so at 70% the agent summarizes the earlier part of the chat.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5ea0aead-77e6-49ce-be51-21b474373025/-/format/auto/-/quality/smart/chat-history-chat-light.png" alt="A chat in Chat history with its user, creation time, dashboard and context window under the chat UUID" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4cdc8f7c-2245-494e-bdb0-33835fb81d05/-/format/auto/-/quality/smart/chat-history-chat-dark.png" alt="A chat in Chat history with its user, creation time, dashboard and context window under the chat UUID" />
+</Frame>
+
+### Find out why an answer was slow
+
+The times under an answer tell you whether the agent or your data took the
+time. **Query execution** is the time spent on queries. The other parts are the
+agent's own work: the model and its other tools.
+
+- **Total time**: from the prompt to the agent's last recorded activity. The
+  parts below add up to it. If someone stopped the answer and continued it later,
+  the time in between isn't counted.
+- **Before first query**: until the agent started its first query.
+- **Query execution**: from the start of each query until the agent got the
+  results, including time in the queue and on the network. If the agent saved
+  the query as a report, that time counts too. Queries that ran at the same time
+  count once.
+- **Between queries**: from the results of one query to the start of the next,
+  if there was a gap.
+- **After last results**: from the last results to the end of the answer.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5fde60e3-66d0-4b8a-a838-2d3b856509dd/-/format/auto/-/quality/smart/chat-history-answer-times-light.png" alt="An answer in Chat history with Total time, Before first query, Query execution, Between queries and After last results under it" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3125698b-c7d8-40e2-8314-2a9cf53d026a/-/format/auto/-/quality/smart/chat-history-answer-times-dark.png" alt="An answer in Chat history with Total time, Before first query, Query execution, Between queries and After last results under it" />
+</Frame>
+
+In this example, queries took 1.4 of 16.4 seconds, so faster queries would
+barely speed up the answer.
+
+- If **Query execution** is most of the total, look up the answer's queries in
+  [Query History][ref-query-history]. On a query's result card, or on its row
+  under **Ran N tools**, click **Explore**. Then click the [freshness
+  indicator][ref-freshness] and **Open in Query History**, which [some queries
+  don't have](#limitations). You can see how long the query took and whether a
+  [pre-aggregation][ref-pre-aggregations] served it. A [custom
+  role][ref-custom-roles] needs **Access query history** for this, and **View all
+  query history** to open other users' queries.
+- If the other parts are most of the total, the agent was slow, not your data.
+  Ask the same question in a new chat. If the answer is faster, the length of the
+  first chat was likely the cause. If it isn't, try another [model][ref-llm] and
+  compare the times. An agent on the `reasoning` [runtime][ref-runtime] may also
+  answer faster on `plain`, which is optimized for speed.
+
+An answer that ran no queries shows only **Total time**. If times are missing
+from an answer that ran queries, see [Limitations](#limitations).
 
 ## Link to a chat {#linking-to-a-thread}
 
@@ -89,7 +143,8 @@ Opening the link requires the same access as **Monitoring → Chat history**.
 
 To read chats from a script, use the Chat History API. Only admins can call
 it. The API returns `404` until [chat history export][ref-chat-history-export],
-which is in preview, is turned on for your account. Ask the [Cube support team][ref-support] to turn it on.
+which is in preview, is turned on for your account. Ask the [Cube support
+team][ref-support] to turn it on.
 
 - To find chats, use [List chat threads][ref-chat-history-api]. To list the
   chats of one dashboard, filter it by `dashboardPublicId`. You can repeat the
@@ -107,10 +162,30 @@ history export][ref-chat-history-export].
   **Context window**.
 - Chats started before Cube began recording the dashboard don't show
   **Dashboard**.
+- Answers with no recorded times, such as those in older chats, don't show any
+  times.
+- An answer that finishes while you have the chat open doesn't show its times
+  until you reload the page.
+- If any query of an answer ran inside other work, such as Python analysis or a
+  dashboard refresh, the answer shows only **Total time**, because Cube can't
+  time that query.
+- An answer stopped while a query was running shows only **Total time** and
+  **Before first query**.
+- **Open in Query History** isn't available for a query that failed. To see what
+  went wrong, expand the query in the chat and read **Error**.
+- **Open in Query History** isn't available for a query that the agent ran
+  directly against a data source. To see why it was slow, copy its **SQL** from
+  the chat and run it in the data source.
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles#actions
 [ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export
 [ref-context-usage]: /docs/explore-analyze/analytics-chat#context-usage
+[ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
+[ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
+[ref-pre-aggregations]: /docs/pre-aggregations
+[ref-llm]: /admin/ai#llm
+[ref-runtime]: /admin/ai#runtime
+[ref-result-cards]: /docs/explore-analyze/analytics-chat#reading-a-query-result
 [ref-publish]: /docs/explore-analyze/dashboards#publishing-and-versions
 [ref-embedding]: /embedding/iframe/dashboards
 [ref-embedding-overview]: /embedding

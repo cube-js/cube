@@ -17,8 +17,9 @@ your session lacks. Setting a security context needs edit access to the
 deployment, and overriding groups and user attributes needs the admin role.
 Without edit access, you always query with the context from your own session.
 
-Open the **Security context** dialog from the padlock in the page header. Cube
-uses the values you set instead of the claims from your session when it creates
+Open the **Security context** dialog from the padlock in the page header. In
+development mode and in the IDE, use **Security context** in the top bar instead.
+Cube uses the values you set instead of the claims from your session when it creates
 the token for your queries. The [agent][ref-analytics-chat] runs its queries
 under the same context, in the workbook and in the IDE, unless you [ask it for
 another one](#asking-the-agent-for-a-security-context) for a single query. That

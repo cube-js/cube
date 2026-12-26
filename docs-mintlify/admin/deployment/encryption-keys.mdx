@@ -37,7 +37,10 @@ after you add it.
   To switch from Standard, change **Cube Store Worker Size** in the
   deployment's **Settings → Configuration**.
 
-  {/* TODO: screenshot — Cube Store Worker Size picker in Settings → Configuration */}
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/12ab45c3-bdfd-4010-8be5-0d26e2362173/-/format/auto/-/quality/smart/cube-store-worker-size-light.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4e9f17e1-2e8e-4e24-b095-c3c528c6b62b/-/format/auto/-/quality/smart/cube-store-worker-size-dark.png" alt="Cube Store Worker Size drop-down in Settings → Configuration, open on the Standard and Large sizes" />
+  </Frame>
 
 ## How Cube Store uses the keys
 
@@ -165,10 +168,10 @@ uses the URL-safe alphabet (`-` and `_`), lacks the trailing `=`, or contains
 line breaks. Generate it again with `openssl rand -base64 32` and paste the
 output as is.
 
-### Queries fail with "Invalid Parquet file in unencrypted mode"
+### Queries fail with "Parquet file has an encrypted footer"
 
 ```text
-Invalid Parquet file in unencrypted mode.  File is encrypted
+Parquet file has an encrypted footer but decryption properties were not provided
 ```
 
 You dropped all keys, but the query needs a partition that was encrypted with
