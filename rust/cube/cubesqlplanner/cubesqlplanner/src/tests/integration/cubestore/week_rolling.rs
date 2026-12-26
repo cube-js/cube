@@ -1,13 +1,15 @@
 //! Week rolling windows over week rollups, used only for week-aligned buckets.
 //! `weekly` executes in Postgres, `weekly_external` in CubeStore.
 
-use super::switch_rolling::normalize;
-use crate::test_fixtures::cube_bridge::MockSchema;
-use crate::test_fixtures::test_utils::{table_rows, TestContext};
+use super::rolling_fixture::{data_rows, query, used_pre_aggregations, RollingFixture};
+use crate::test_fixtures::test_utils::table_rows;
 use indoc::formatdoc;
 
-const YAML: &str = "common/integration_week_rolling_window.yaml";
 const SEED: &str = "integration_week_rolling_window_tables.sql";
+const FIXTURE: RollingFixture = RollingFixture {
+    yaml: "common/integration_week_rolling_window.yaml",
+    seed: SEED,
+};
 
 const ALL_MEASURES: &[&str] = &[
     "trailing_3w_count",
@@ -16,35 +18,6 @@ const ALL_MEASURES: &[&str] = &[
     "trailing_3w_pct",
     "around_1w_count",
 ];
-
-fn ctx(pre_aggs: &[&str]) -> TestContext {
-    let schema = MockSchema::from_yaml_file(YAML).only_pre_aggregations(pre_aggs);
-    if pre_aggs.contains(&"weekly_external") {
-        TestContext::new_with_external_cubestore(schema).unwrap()
-    } else {
-        TestContext::new(schema).unwrap()
-    }
-}
-
-fn query(measures: &[&str], granularity: &str, from: &str, to: &str) -> String {
-    let measures = measures
-        .iter()
-        .map(|m| format!("  - events.{m}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    formatdoc! {r#"
-        measures:
-        {measures}
-        time_dimensions:
-          - dimension: events.created_at
-            granularity: {granularity}
-            dateRange:
-              - "{from}"
-              - "{to}"
-        order:
-          - id: events.created_at
-    "#}
-}
 
 /// A single total over the date range, with no time buckets.
 fn total_query(from: &str, to: &str) -> String {
@@ -61,42 +34,10 @@ fn total_query(from: &str, to: &str) -> String {
     "#}
 }
 
-fn used_pre_aggregations(ctx: &TestContext, query: &str) -> Vec<String> {
-    let (_sql, used) = ctx.build_sql_with_used_pre_aggregations(query).unwrap();
-    let mut names = used.iter().map(|u| u.name().clone()).collect::<Vec<_>>();
-    names.dedup();
-    names
-}
-
-/// Executes `query` over `rollup` and over the source tables, asserts both
-/// agree, and returns the source result.
-async fn assert_rollup_matches_source(rollup: &str, query: &str) -> Option<String> {
-    let rollup_ctx = ctx(&[rollup]);
-    let used = used_pre_aggregations(&rollup_ctx, query);
-    assert!(
-        !used.is_empty() && used.iter().all(|name| name == rollup),
-        "expected the query to be served by {rollup}, got {used:?}"
-    );
-    let from_rollup = if rollup == "weekly_external" {
-        rollup_ctx.try_execute_cubestore(query, SEED).await
-    } else {
-        rollup_ctx.try_execute_pg(query, SEED).await
-    };
-    let from_source = ctx(&[]).try_execute_pg(query, SEED).await;
-    if let (Some(from_rollup), Some(from_source)) = (&from_rollup, &from_source) {
-        assert_eq!(
-            normalize(from_rollup),
-            normalize(from_source),
-            "rollup and source disagree\n--- rollup ---\n{from_rollup}\n--- source ---\n{from_source}"
-        );
-    }
-    from_source
-}
-
 #[test]
 fn test_week_window_at_week_granularity_matches_week_rollup() {
     for rollup in ["weekly", "weekly_external"] {
-        let ctx = ctx(&[rollup]);
+        let ctx = FIXTURE.ctx(&[rollup]);
         for measure in ALL_MEASURES {
             let q = query(&[measure], "week", "2023-06-05", "2023-07-30T23:59:59.999");
             assert_eq!(used_pre_aggregations(&ctx, &q), vec![rollup.to_string()]);
@@ -109,7 +50,7 @@ fn test_week_window_at_week_granularity_matches_week_rollup() {
 #[test]
 fn test_week_window_at_other_granularities_skips_week_rollup() {
     for rollup in ["weekly", "weekly_external"] {
-        let ctx = ctx(&[rollup]);
+        let ctx = FIXTURE.ctx(&[rollup]);
         for (granularity, from, to) in [
             ("day", "2023-06-05", "2023-07-30T23:59:59.999"),
             ("month", "2023-06-01", "2023-07-31T23:59:59.999"),
@@ -147,8 +88,8 @@ async fn test_week_window_week_rollup_values() {
     );
     let total = total_query("2023-06-05", "2023-07-30T23:59:59.999");
     for rollup in ["weekly", "weekly_external"] {
-        assert_rollup_matches_source(rollup, &q).await;
-        assert_rollup_matches_source(rollup, &total).await;
+        FIXTURE.assert_rollup_matches_source(rollup, &q).await;
+        FIXTURE.assert_rollup_matches_source(rollup, &total).await;
     }
 
     let oracle_query = query(
@@ -161,7 +102,10 @@ async fn test_week_window_week_rollup_values() {
         "2023-06-05",
         "2023-07-30T23:59:59.999",
     );
-    let Some(from_source) = assert_rollup_matches_source("weekly", &oracle_query).await else {
+    let Some(from_source) = FIXTURE
+        .assert_rollup_matches_source("weekly", &oracle_query)
+        .await
+    else {
         return;
     };
     assert_eq!(data_rows(&from_source).len(), 8);
@@ -190,7 +134,7 @@ async fn test_week_windows_equal_their_day_twins() {
         ("2023-06-07", "2023-07-26T23:59:59.999"),
     ] {
         let q = query(&measures, "week", from, to);
-        let Some(result) = ctx(&[]).try_execute_pg(&q, SEED).await else {
+        let Some(result) = FIXTURE.ctx(&[]).try_execute_pg(&q, SEED).await else {
             return;
         };
         let rows = table_rows(&result);
@@ -209,14 +153,6 @@ async fn test_week_windows_equal_their_day_twins() {
             );
         }
     }
-}
-
-fn data_rows(table: &str) -> Vec<String> {
-    normalize(table)
-        .lines()
-        .skip(1)
-        .map(str::to_string)
-        .collect()
 }
 
 #[cfg(feature = "integration-postgres")]

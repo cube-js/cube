@@ -192,6 +192,42 @@ describe('CubeStore DATE_BIN', () => {
   });
 });
 
+// Cube Store fails to parse an interval with a quarter in it.
+describe.each([true, false])('CubeStore quarter intervals, useNativeSqlPlanner: %s', useNativeSqlPlanner => {
+  const cubeStoreQuery = (cubeStoreRollingWindowJoin: boolean) => Object.assign(
+    query(dialect('CubeStoreQuery')),
+    { cubeStoreRollingWindowJoin, useNativeSqlPlanner },
+  );
+
+  it.each([
+    ['1 quarter', '3 MONTH', '1 QUARTER'],
+    ['2 quarters 1 month', '7 MONTH', '2 QUARTER 1 MONTH'],
+    ['1 year 1 quarter 2 week', '1 YEAR 3 MONTH 2 WEEK', '1 YEAR 1 QUARTER 2 WEEK'],
+    ['3 month', '3 MONTH', '3 MONTH'],
+  ])('renders %s for date functions', (interval, native, legacy) => {
+    const q = cubeStoreQuery(false);
+    const expected = useNativeSqlPlanner ? native : legacy;
+
+    expect(q.subtractInterval('x', interval)).toBe(`DATE_SUB(x, INTERVAL '${expected}')`);
+    expect(q.addInterval('x', interval)).toBe(`DATE_ADD(x, INTERVAL '${expected}')`);
+    expect(q.dateBin(interval.replace(/ 2 week$/, ''), 'x', '2024-01-01'))
+      .toContain(`DATE_BIN(INTERVAL '${expected.replace(/ 2 WEEK$/, '')}'`);
+  });
+
+  it.each([
+    ['1 quarter', '3 month', '1 quarter'],
+    ['1 month 2 quarter', '7 month', '1 month 2 quarter'],
+    ['1 year 1 quarter', '1 year 3 month', '1 year 1 quarter'],
+    ['2 weeks', '2 weeks', '2 weeks'],
+  ])('renders %s for a rolling window join', (interval, native, legacy) => {
+    const q = cubeStoreQuery(true);
+    const expected = useNativeSqlPlanner ? native : legacy;
+
+    expect(q.subtractInterval('x', interval)).toBe(`x - interval '${expected}'`);
+    expect(q.addInterval('x', interval)).toBe(`x + interval '${expected}'`);
+  });
+});
+
 describe('splitSqlInterval', () => {
   it('splits into one single-unit interval per component', () => {
     expect(splitSqlInterval('3 month 14 day 6 hour')).toEqual(['3 month', '14 day', '6 hour']);

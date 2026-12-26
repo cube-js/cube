@@ -1,0 +1,199 @@
+cubes:
+  - name: events
+    sql: "SELECT * FROM quarter_rolling_events"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+      - name: value
+        type: number
+        sql: value
+    measures:
+      - name: count
+        type: count
+      - name: amount
+        type: sum
+        sql: value
+      - name: cumulative_count
+        type: count
+        rolling_window:
+          trailing: unbounded
+      - name: trailing_1q_count
+        type: count
+        rolling_window:
+          trailing: 1 quarter
+      - name: trailing_2q_count
+        type: count
+        rolling_window:
+          trailing: 2 quarter
+      - name: trailing_2q_amount
+        type: sum
+        sql: value
+        rolling_window:
+          trailing: 2 quarter
+      - name: around_1q_count
+        type: count
+        rolling_window:
+          trailing: 1 quarter
+          leading: 1 quarter
+      - name: leading_1q_start_count
+        type: count
+        rolling_window:
+          leading: 1 quarter
+          offset: start
+      # Month-window twins of the quarter windows: their base stays at month grain.
+      - name: trailing_6m_count
+        type: count
+        rolling_window:
+          trailing: 6 month
+      - name: around_3m_count
+        type: count
+        rolling_window:
+          trailing: 3 month
+          leading: 3 month
+      - name: leading_3m_start_count
+        type: count
+        rolling_window:
+          leading: 3 month
+          offset: start
+      - name: trailing_2q_count_1m_ago
+        type: number
+        multi_stage: true
+        sql: "{CUBE.trailing_2q_count}"
+        time_shift:
+          - interval: 1 month
+            type: prior
+      - name: trailing_2q_count_1y_ago
+        type: number
+        multi_stage: true
+        sql: "{CUBE.trailing_2q_count}"
+        time_shift:
+          - interval: 1 year
+            type: prior
+      - name: max_amount_2q
+        type: max
+        multi_stage: true
+        sql: "{CUBE.amount}"
+        rolling_window:
+          trailing: 2 quarter
+      - name: max_amount_6m
+        type: max
+        multi_stage: true
+        sql: "{CUBE.amount}"
+        rolling_window:
+          trailing: 6 month
+      - name: trailing_2q_pct
+        type: number
+        sql: "100.0 * {CUBE.trailing_2q_amount} / {CUBE.trailing_2q_count}"
+    pre_aggregations:
+      - name: quarterly
+        type: rollup
+        external: false
+        measures:
+          - count
+          - amount
+          - cumulative_count
+          - trailing_1q_count
+          - trailing_2q_count
+          - trailing_2q_amount
+          - around_1q_count
+          - leading_1q_start_count
+        time_dimension: created_at
+        granularity: quarter
+      - name: quarterly_external
+        type: rollup
+        external: true
+        measures:
+          - count
+          - amount
+          - cumulative_count
+          - trailing_1q_count
+          - trailing_2q_count
+          - trailing_2q_amount
+          - around_1q_count
+          - leading_1q_start_count
+        time_dimension: created_at
+        granularity: quarter
+      - name: monthly
+        type: rollup
+        external: false
+        measures:
+          - count
+          - amount
+          - cumulative_count
+          - trailing_1q_count
+          - trailing_2q_count
+          - trailing_2q_amount
+          - around_1q_count
+          - leading_1q_start_count
+        time_dimension: created_at
+        granularity: month
+      - name: monthly_external
+        type: rollup
+        external: true
+        measures:
+          - count
+          - amount
+          - cumulative_count
+          - trailing_1q_count
+          - trailing_2q_count
+          - trailing_2q_amount
+          - around_1q_count
+          - leading_1q_start_count
+        time_dimension: created_at
+        granularity: month
+  # Its quarters start in February, May, August and November.
+  - name: fiscal_events
+    sql: "SELECT * FROM quarter_rolling_events"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+        granularities:
+          - name: quarter
+            sql: "date_trunc('quarter', {CUBE}.created_at - interval '1 month') + interval '1 month'"
+    measures:
+      - name: trailing_2q_count
+        type: count
+        rolling_window:
+          trailing: 2 quarter
+      - name: trailing_6m_count
+        type: count
+        rolling_window:
+          trailing: 6 month
+  # Its years start in February, its quarters are the calendar's.
+  - name: fiscal_year_events
+    sql: "SELECT * FROM quarter_rolling_events"
+    dimensions:
+      - name: id
+        type: number
+        sql: id
+        primary_key: true
+      - name: created_at
+        type: time
+        sql: created_at
+        granularities:
+          - name: year
+            sql: "date_trunc('year', {CUBE}.created_at - interval '1 month') + interval '1 month'"
+    measures:
+      - name: trailing_2q_count
+        type: count
+        rolling_window:
+          trailing: 2 quarter
+      - name: trailing_6m_count
+        type: count
+        rolling_window:
+          trailing: 6 month
+      - name: count_ytd
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: year

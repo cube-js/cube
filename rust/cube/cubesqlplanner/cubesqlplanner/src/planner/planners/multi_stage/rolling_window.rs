@@ -9,6 +9,7 @@ use crate::planner::state::State;
 use crate::planner::symbols::transforms;
 use crate::planner::symbols::RollingWindow;
 use crate::planner::symbols::TimeDimensionSymbol;
+use crate::planner::Granularity;
 use crate::planner::GranularityHelper;
 use crate::planner::InputId;
 use crate::planner::MemberSymbol;
@@ -283,6 +284,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
                     &rolling_window,
                     time_series.name(),
                     state.clone(),
+                    measure.is_multi_stage(),
                 )?;
 
                 // `grain.include` extends the grain the values inside the window
@@ -414,6 +416,7 @@ impl<'a> RollingWindowStagePlanner<'a> {
         rolling_window: &RollingWindow,
         time_series: &str,
         state: Rc<QueryProperties>,
+        is_multi_stage: bool,
     ) -> Result<(Rc<QueryProperties>, Rc<MemberSymbol>), CubeError> {
         let time_dimension_symbol = time_dimension.as_time_dimension()?;
         let time_dimension_base_id = time_dimension_symbol.base_symbol().id().clone();
@@ -429,6 +432,14 @@ impl<'a> RollingWindowStagePlanner<'a> {
         let window_granularity = match window_granularity.as_deref() {
             Some("week") if rolling_window.offset.as_deref() == Some("start") => {
                 Some("day".to_string())
+            }
+            // A multi-stage measure computes its inner value per base bucket, so the
+            // base decides what it returns.
+            Some("quarter")
+                if is_multi_stage
+                    || self.has_uneven_quarters(&time_dimension_symbol, &state)? =>
+            {
+                Some("month".to_string())
             }
             _ => window_granularity,
         };
@@ -514,6 +525,37 @@ impl<'a> RollingWindowStagePlanner<'a> {
         }
 
         Ok((Rc::new(new_state), new_time_dimension))
+    }
+
+    /// Whether calendar quarters may not line up with what a quarter window reads:
+    /// the model defines the queried granularity or `quarter` with `sql`, or a time
+    /// shift moves rows by a part of a quarter.
+    fn has_uneven_quarters(
+        &self,
+        time_dimension: &TimeDimensionSymbol,
+        state: &QueryProperties,
+    ) -> Result<bool, CubeError> {
+        let quarter = GranularityHelper::make_granularity_obj(
+            self.query_tools.cube_evaluator().clone(),
+            &mut self.query_tools.compiler().borrow_mut(),
+            time_dimension.base_symbol(),
+            Some("quarter".to_string()),
+        )?;
+        let is_sql_defined = |granularity: &Option<Granularity>| {
+            granularity
+                .as_ref()
+                .is_some_and(|granularity| granularity.calendar_sql().is_some())
+        };
+        let is_shifted_by_part_of_quarter =
+            state.time_shifts().dimensions_shifts.values().any(|shift| {
+                !shift
+                    .interval
+                    .as_ref()
+                    .is_some_and(|interval| interval.is_whole_quarters())
+            });
+        Ok(is_shifted_by_part_of_quarter
+            || is_sql_defined(&quarter)
+            || is_sql_defined(time_dimension.granularity_obj()))
     }
 
     /// Builds the rolling-window subquery that combines a time-series

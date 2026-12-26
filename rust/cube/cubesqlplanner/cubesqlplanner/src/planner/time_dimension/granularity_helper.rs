@@ -93,7 +93,7 @@ impl GranularityHelper {
             } else if interval.contains("month") {
                 Some("month".to_string())
             } else if interval.contains("quarter") {
-                Some("month".to_string())
+                Some("quarter".to_string())
             } else if interval.contains("year") {
                 Some("year".to_string())
             } else {
