@@ -8,6 +8,7 @@ pub mod config;
 mod cooperative_joins;
 mod ddl;
 mod distributed;
+mod grouping_sets;
 mod metastore_catalog;
 mod output;
 mod scan;
@@ -30,6 +31,7 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
+use crate::iceberg::grouping_sets::rewrite_grouping_sets;
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -81,7 +83,7 @@ use iceberg::{Catalog, ErrorKind, NamespaceIdent, TableIdent};
 use iceberg_datafusion::write::IcebergCommitExec;
 use sqlparser::ast::{
     visit_relations, CreateTable, Insert, ObjectName, ObjectNamePart, ObjectType, Query, Statement,
-    TableObject,
+    TableObject, Visit,
 };
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
@@ -156,10 +158,15 @@ pub trait IcebergService: DIService + Send + Sync {
     async fn clean_up(&self, is_router: bool, stop_token: CancellationToken);
 }
 
-/// Whether the query reads any Iceberg table. Those are named with three parts; longer names are
-/// a mistake that this module explains.
+/// Whether the query reads any Iceberg table.
 pub fn reads_iceberg(query: &Query) -> bool {
-    visit_relations(query, |relation| {
+    names_iceberg(query)
+}
+
+/// Whether the statement names any Iceberg table. Those have names of three parts; longer names are
+/// a mistake that this module explains.
+pub fn names_iceberg(statement: &impl Visit) -> bool {
+    visit_relations(statement, |relation| {
         if relation.0.len() >= 3 {
             ControlFlow::Break(())
         } else {
@@ -510,9 +517,10 @@ impl IcebergServiceImpl {
 
     async fn plan(
         &self,
-        statement: Statement,
+        mut statement: Statement,
         inline_tables: &InlineTables,
     ) -> Result<PlannedQuery, CubeError> {
+        rewrite_grouping_sets(&mut statement)?;
         let catalogs = MemoryCatalogProviderList::new();
         for name in source_names(&statement)? {
             let settings = self.source_settings(&name).await?;

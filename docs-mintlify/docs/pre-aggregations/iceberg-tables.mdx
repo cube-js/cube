@@ -123,6 +123,27 @@ ORDER BY 2 DESC;
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. Names are case-sensitive.
 
+To get subtotals and a grand total together with the groups, use `ROLLUP`, `CUBE` or
+`GROUPING SETS` in `GROUP BY`. For example, this query returns the revenue of each city,
+each country and all countries:
+
+```sql
+SELECT
+  c.country,
+  c.city,
+  grouping(c.country, c.city) AS level,
+  sum(o.amount) AS revenue
+FROM lake.sales.orders AS o
+JOIN lake.sales.customers AS c ON o.customer_id = c.id
+GROUP BY ROLLUP (c.country, c.city)
+ORDER BY level, revenue DESC;
+```
+
+Columns that a row is a total of are `NULL`. To tell them from missing values in the
+data, use `grouping`: here `level` is `0` for a city, `1` for a country and `3` for the
+grand total. Queries of pre-aggregations and other Cube Store tables can't use `ROLLUP`,
+`CUBE` or `GROUPING SETS`.
+
 Every query reads the latest snapshot of each table, and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run

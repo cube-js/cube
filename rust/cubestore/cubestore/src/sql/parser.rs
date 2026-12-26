@@ -2,13 +2,14 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::names_iceberg;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
-    FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem, SetExpr, SetOperator,
-    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
-    VisitorMut,
+    visit_expressions, ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg,
+    FunctionArgExpr, FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem,
+    SetExpr, SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value,
+    ValueWithSpan, Values, VisitMut, VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;
@@ -19,7 +20,11 @@ use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
 #[derive(Debug)]
-pub struct MySqlDialectWithBackTicks {}
+pub struct MySqlDialectWithBackTicks {
+    /// Whether `GROUP BY` takes `ROLLUP`, `CUBE` and `GROUPING SETS`. Columns with the names `cube`
+    /// and `rollup` can't be grouped by without quotes then.
+    grouping_sets: bool,
+}
 
 impl Dialect for MySqlDialectWithBackTicks {
     fn is_delimited_identifier_start(&self, ch: char) -> bool {
@@ -42,6 +47,50 @@ impl Dialect for MySqlDialectWithBackTicks {
     fn supports_string_literal_backslash_escape(&self) -> bool {
         true
     }
+
+    fn supports_group_by_expr(&self) -> bool {
+        self.grouping_sets
+    }
+}
+
+/// Whether the statement may use `ROLLUP (`, `CUBE (` or `GROUPING SETS`.
+fn may_have_grouping_sets(tokens: &[Token]) -> bool {
+    let mut tokens = tokens
+        .iter()
+        .filter(|token| !matches!(token, Token::Whitespace(_)))
+        .peekable();
+    while let Some(token) = tokens.next() {
+        let Token::Word(word) = token else {
+            continue;
+        };
+        let found = match word.keyword {
+            Keyword::ROLLUP | Keyword::CUBE => matches!(tokens.peek(), Some(Token::LParen)),
+            Keyword::GROUPING => {
+                matches!(tokens.peek(), Some(Token::Word(next)) if next.keyword == Keyword::SETS)
+            }
+            _ => false,
+        };
+        if found {
+            return true;
+        }
+    }
+    false
+}
+
+/// The planner of Cube Store tables doesn't know grouping sets, only that of Iceberg tables does.
+fn check_grouping_sets(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
+    let has_grouping_sets = visit_expressions(statement, |expr| match expr {
+        Expr::Rollup(_) | Expr::Cube(_) | Expr::GroupingSets(_) => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    })
+    .is_break();
+    if has_grouping_sets && !names_iceberg(statement) {
+        return Err(ParserError::ParserError(
+            "GROUP BY with ROLLUP, CUBE or GROUPING SETS is supported for Iceberg tables only"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -250,6 +299,8 @@ pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
     placeholder_index: usize,
+    /// Whether to check that grouping sets are used for Iceberg tables only.
+    grouping_sets: bool,
 }
 
 macro_rules! parse_sql_options {
@@ -441,9 +492,16 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
 
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let dialect = &MySqlDialectWithBackTicks {};
-        let mut tokenizer = Tokenizer::new(dialect, sql);
-        let tokens = tokenizer.tokenize()?;
+        let mut dialect = &MySqlDialectWithBackTicks {
+            grouping_sets: false,
+        };
+        let tokens = Tokenizer::new(dialect, sql).tokenize()?;
+        let grouping_sets = may_have_grouping_sets(&tokens);
+        if grouping_sets {
+            dialect = &MySqlDialectWithBackTicks {
+                grouping_sets: true,
+            };
+        }
 
         Ok(CubeStoreParser {
             parser: Parser::new(dialect)
@@ -452,10 +510,29 @@ impl<'a> CubeStoreParser<'a> {
             parameters: parameters
                 .map(|parameters| parameters.into_iter().map(|p| Some(p)).collect()),
             placeholder_index: 0,
+            grouping_sets,
         })
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
+        let statement = self.parse_any_statement()?;
+        if self.grouping_sets {
+            match &statement {
+                Statement::Statement(statement)
+                | Statement::CreateTable {
+                    create_table: statement,
+                    ..
+                } => check_grouping_sets(statement)?,
+                Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                    check_grouping_sets(query)?
+                }
+                _ => {}
+            }
+        }
+        Ok(statement)
+    }
+
+    fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
         match self.parser.peek_token().token {
             Token::Word(w) => match w.keyword {
                 _ if w.value.eq_ignore_ascii_case("sys") => {
@@ -1299,6 +1376,40 @@ mod tests {
     fn parse_stmt(query: &str) -> Result<Statement, CubeError> {
         let mut parser = CubeStoreParser::new(query, None)?;
         Ok(parser.parse_statement()?)
+    }
+
+    #[test]
+    fn grouping_sets_are_for_iceberg_tables() {
+        for grouping in ["ROLLUP(a, b)", "cube (a)", "GROUPING SETS ((a), ())"] {
+            let sql = |table: &str| format!("SELECT a FROM {table} GROUP BY {grouping}");
+            for statement in [
+                "",
+                "INSERT INTO lake.db.u ",
+                "CREATE TABLE lake.db.u AS ",
+                "EXPLAIN ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                parse_stmt(&(statement.to_string() + &sql("lake.db.t"))).unwrap();
+            }
+            for statement in [
+                "",
+                "CREATE TABLE s.u AS ",
+                "DUMP ",
+                "EXPLAIN ANALYZE DETAILED ",
+            ] {
+                let statement = statement.to_string() + &sql("s.t");
+                let error = parse_stmt(&statement).unwrap_err();
+                assert!(error.message.contains("Iceberg tables only"), "{}", error);
+            }
+        }
+        // Names of columns, tables and functions.
+        for sql in [
+            "SELECT cube, rollup FROM s.t GROUP BY cube, rollup",
+            "SELECT `cube` FROM s.cube AS cube (cube) GROUP BY `cube`",
+            "SELECT rollup(a) FROM s.t GROUP BY 1",
+        ] {
+            parse_stmt(sql).unwrap();
+        }
     }
 
     #[test]

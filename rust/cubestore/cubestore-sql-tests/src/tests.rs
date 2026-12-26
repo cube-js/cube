@@ -428,6 +428,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_built_in_catalog", iceberg_built_in_catalog),
         t("iceberg_distributed", iceberg_distributed),
         t("iceberg_stage_cache", iceberg_stage_cache),
+        t("iceberg_grouping_sets", iceberg_grouping_sets),
     ];
 
     let test_list = if prefix == "migration" {
@@ -474,6 +475,7 @@ lazy_static::lazy_static! {
         "iceberg_built_in_catalog",
         "iceberg_deletes",
         "iceberg_distributed",
+        "iceberg_grouping_sets",
         "iceberg_insert",
         "iceberg_insert_into_partitions",
         "iceberg_joins",
