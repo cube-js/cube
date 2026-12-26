@@ -167,7 +167,8 @@ Detection is best effort: the model can miss personal information in prompts,
 answers, query titles and errors.
 
 With redaction on, the API changes these fields and returns the others as they
-are:
+are. The first two rows describe a turn that Cube can redact. For other turns,
+see the end of this section.
 
 | Field | With redaction |
 | --- | --- |
@@ -185,13 +186,18 @@ reveal whose chat it is or what it says. Filter by `createdAfter`,
 `createdBefore`, `updatedAfter`, `updatedBefore`, `userType`, `source`,
 `initialContext`, `agentId` or `dashboardPublicId` instead.
 
-Redaction adds up to 45 seconds to a request. When Cube can't redact a turn in
-that time, detection fails, or the redaction model isn't
-[approved](/admin/ai#restricting-models), the API still returns the turn. Its
-`prompt` and `finalAnswer` are `[REDACTED]`, and the `title`, `sql` and `error`
-of each query are `[REDACTED]` or `null`. So, to read many chats, list threads
+Redaction adds up to 45 seconds to a request. To read many chats, list threads
 without `includeTurns`, then read the chats you need one by one with [Get a chat
 thread][ref-chat-thread-api].
+
+When Cube can't redact a turn, the API still returns it, with `[REDACTED]` as
+its `prompt` and `finalAnswer`. The `title`, `sql` and `error` of each query
+depend on the reason:
+
+- The redaction model isn't [approved](/admin/ai#restricting-models): `null`.
+- Detection fails: `[REDACTED]`.
+- The request's 45 seconds run out before Cube redacts the turn: `null` or
+  `[REDACTED]`.
 
 ## Limitations
 

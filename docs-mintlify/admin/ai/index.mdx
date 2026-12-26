@@ -162,7 +162,8 @@ your company has cleared for its data, or to stop a development branch from
 switching an agent to a model nobody reviewed. The restriction covers every
 deployment, branch, chat, eval and automation in your account, and the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
-of chat history export and the Chat History API. It's available on every plan.
+of chat history export and the Chat History API. You can restrict models on
+every plan.
 
 {/* TODO: video — restrict agents to approved models in Admin → Models (GTM-316) */}
 
@@ -274,10 +275,11 @@ Approval does cover the
 [redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
 of chat history export and the Chat History API, and every redaction model is
 one Cube hosts. If you turn on **Redact personal information in exported
-chats** and remove approval from the redaction model, Cube still exports every
-turn, with its prompt, answer, SQL, query titles and errors replaced by
-`[REDACTED]`. The Chat History API replaces the prompt and answer in the same
-way, and returns `null` for the SQL, query titles and errors. Keeping the
+chats** and remove approval from the redaction model, chat history export still
+sends every turn, with its prompt, answer, SQL, query titles and errors replaced
+by `[REDACTED]`. For what the Chat History API returns in this case, see [Read
+chats with redaction
+on](/admin/monitoring/chats-history#read-chats-with-redaction-on). Keeping the
 redaction model approved keeps the redaction working, and also lets agents use
 it.
 
