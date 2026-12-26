@@ -647,6 +647,39 @@ describe('PreAggregations', () => {
     });
   });
 
+  test('builds a pre-aggregation from every expanded partition of the ones it reads', async () => {
+    const schema = 'stb_pre_aggregations';
+    const partition = (name: string, date: string, from: string) => partialMock<PreAggregationDescription>({
+      ...mockPreAggregation(),
+      preAggregationsSchema: schema,
+      tableName: `${schema}.${name}${date}`,
+      unpartitionedTableName: `${schema}.${name}`,
+      expandedPartition: true,
+      loadSql: [`CREATE TABLE ${schema}.${name}${date} AS SELECT * FROM ${from}`, []],
+      invalidateKeyQueries: [],
+    });
+    const { preAggregationsTablesToTempTables } = await createPreAggregations().loadAllPreAggregationsIfNeeded({
+      preAggregations: [
+        partition('payments', '20240401', 'source_payments'),
+        partition('payments', '20240402', 'source_payments'),
+        partition('payments_users', '20240401', 'source_users'),
+        partition('rollup', '20240401', `${schema}.payments AS payments JOIN ${schema}.payments_users AS users ON TRUE`),
+        // Doesn't read `payments`, though both names in its SQL start with it
+        partition('payments_rollup', '20240401', `${schema}.payments_users AS users`),
+      ],
+      requestId: 'expanded',
+    });
+
+    const tables = preAggregationsTablesToTempTables.map(([, { targetTableName }]) => targetTableName);
+    expect(preAggregationsTablesToTempTables.map(([tableName]) => tableName)).toEqual(
+      ['payments20240401', 'payments20240402', 'payments_users20240401', 'rollup20240401', 'payments_rollup20240401'].map(name => `${schema}.${name}`)
+    );
+    expect(mockDriver!.executedQueries.filter(q => q.startsWith('CREATE TABLE') && !q.includes('source_'))).toEqual([
+      `CREATE TABLE ${tables[3]} AS SELECT * FROM (SELECT * FROM ${tables[0]} UNION ALL SELECT * FROM ${tables[1]}) AS payments JOIN ${tables[2]} AS users ON TRUE`,
+      `CREATE TABLE ${tables[4]} AS SELECT * FROM ${tables[2]} AS users`,
+    ]);
+  });
+
   describe('isPartitionExist', () => {
     test('initializes a missing data source queue before checking the job result', async () => {
       const preAggregations = new PreAggregations(

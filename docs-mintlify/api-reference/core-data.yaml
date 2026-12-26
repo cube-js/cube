@@ -1720,7 +1720,11 @@ paths:
                             type: string
                         dateRange:
                           type: array
-                          description: 'Build only the partitions in this range: `["2025-01-01", "2025-02-01"]`.'
+                          description: >-
+                            Build only the partitions in this range: `["2025-01-01", "2025-02-01"]`.
+                            A rollup with `use_original_sql_pre_aggregations` is built from all
+                            partitions of its `original_sql` pre-aggregation, including the ones
+                            outside of the range.
                           items:
                             type: string
                         force:
