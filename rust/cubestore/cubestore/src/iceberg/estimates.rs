@@ -1,0 +1,629 @@
+//! Estimates of how many rows the steps of a plan return. Joins are ordered and their sides are
+//! picked by them. DataFusion's own ones take a condition on text for a fifth of the rows, and the
+//! columns of a composite key for independent of each other.
+
+use crate::iceberg::distributed::iceberg_scan;
+use datafusion::arrow::datatypes::DataType;
+use datafusion::common::stats::Precision;
+use datafusion::common::{ColumnStatistics, JoinSide, JoinType, ScalarValue, Statistics};
+use datafusion::error::Result;
+use datafusion::logical_expr::Operator;
+use datafusion::physical_expr::expressions::{
+    BinaryExpr, CastExpr, Column, InListExpr, IsNotNullExpr, IsNullExpr, Literal, NotExpr,
+};
+use datafusion::physical_expr::{split_conjunction, PhysicalExpr};
+use datafusion::physical_plan::filter::FilterExec;
+use datafusion::physical_plan::joins::utils::JoinFilter;
+use datafusion::physical_plan::joins::HashJoinExec;
+use datafusion::physical_plan::operator_statistics::{
+    ndv_after_selectivity, DefaultStatisticsProvider, ExtendedStatistics,
+    ProjectionStatisticsProvider, StatisticsProvider, StatisticsRegistry, StatisticsResult,
+};
+use datafusion::physical_plan::projection::ProjectionExec;
+use datafusion::physical_plan::ExecutionPlan;
+use std::sync::Arc;
+
+/// The part of rows that a condition keeps about which nothing is known. DataFusion's default.
+const UNKNOWN_CONDITION: f64 = 0.2;
+/// The same for a comparison with `<` or `>`.
+const UNKNOWN_COMPARISON: f64 = 1.0 / 3.0;
+/// The least that an anti join keeps, as keys of one side are rarely all on the other.
+const MIN_ANTI_JOIN: f64 = 0.1;
+/// Bytes of a value whose type doesn't tell its size.
+const ASSUMED_WIDTH: usize = 32;
+
+pub fn statistics_registry() -> StatisticsRegistry {
+    let mut registry = StatisticsRegistry::default_with_builtin_providers();
+    registry.register(Arc::new(Estimates));
+    registry
+}
+
+/// Rows of the largest table below a step, before any filter.
+#[derive(Debug, Clone, Copy)]
+struct TableRows(f64);
+
+pub fn table_rows(statistics: &ExtendedStatistics) -> Option<f64> {
+    let rows = rows(statistics.base())?;
+    let table = statistics.get_extension::<TableRows>();
+    Some(table.map_or(rows, |table| table.0.max(rows)))
+}
+
+pub fn rows(statistics: &Statistics) -> Option<f64> {
+    statistics.num_rows.get_value().map(|rows| *rows as f64)
+}
+
+pub fn distinct(column: &ColumnStatistics) -> Option<f64> {
+    let count = column.distinct_count.get_value()?;
+    Some((*count).max(1) as f64)
+}
+
+/// Bytes of a value of a column.
+pub fn width(column: &ColumnStatistics, data_type: &DataType, rows: f64) -> f64 {
+    match column.byte_size.get_value() {
+        Some(size) if rows >= 1.0 => *size as f64 / rows,
+        _ => data_type.primitive_width().unwrap_or(ASSUMED_WIDTH) as f64,
+    }
+}
+
+fn inexact(value: f64) -> Precision<usize> {
+    Precision::Inexact(value.round() as usize)
+}
+
+#[derive(Debug)]
+struct Estimates;
+
+impl StatisticsProvider for Estimates {
+    fn compute_statistics(
+        &self,
+        plan: &dyn ExecutionPlan,
+        inputs: &[ExtendedStatistics],
+    ) -> Result<StatisticsResult> {
+        let estimated = if let Some((_, splits)) = iceberg_scan(plan) {
+            let scan = DefaultStatisticsProvider.compute_statistics(plan, inputs)?;
+            return Ok(with_table_rows(scan, splits.table_rows().map(|n| n as f64)));
+        } else if plan.is::<ProjectionExec>() {
+            let projected = ProjectionStatisticsProvider.compute_statistics(plan, inputs)?;
+            return Ok(with_table_rows(
+                projected,
+                inputs.first().and_then(table_rows),
+            ));
+        } else if let (Some(filter), [input]) = (plan.downcast_ref::<FilterExec>(), inputs) {
+            filtered(filter, input)
+        } else if let (Some(join), [left, right]) = (plan.downcast_ref::<HashJoinExec>(), inputs) {
+            joined(join, left, right)
+        } else {
+            None
+        };
+        Ok(estimated.map_or(StatisticsResult::Delegate, StatisticsResult::Computed))
+    }
+}
+
+fn with_table_rows(result: StatisticsResult, table_rows: Option<f64>) -> StatisticsResult {
+    match (result, table_rows) {
+        (StatisticsResult::Computed(mut statistics), Some(rows)) => {
+            statistics.set_extension(TableRows(rows));
+            StatisticsResult::Computed(statistics)
+        }
+        (result, _) => result,
+    }
+}
+
+fn filtered(filter: &FilterExec, input: &ExtendedStatistics) -> Option<ExtendedStatistics> {
+    let input_rows = rows(input.base())?;
+    // The scan may have skipped files by the same conditions, and statistics of columns are of the
+    // whole table.
+    let table_rows = table_rows(input)?;
+    let columns = &input.base().column_statistics;
+    let kept = Kept::by(filter.predicate(), columns);
+    let num_rows = (table_rows * kept.rows).min(input_rows);
+    let mut statistics = scale(input.base(), num_rows);
+    for (index, part) in kept.values {
+        if let Some(count) = columns.get(index).and_then(distinct) {
+            let count = (count * part).clamp(1.0, num_rows.max(1.0));
+            statistics.column_statistics[index].distinct_count = inexact(count);
+        }
+    }
+    let statistics = statistics.project(filter.projection().as_ref());
+    let mut statistics = ExtendedStatistics::new(statistics);
+    statistics.set_extension(TableRows(table_rows));
+    Some(statistics)
+}
+
+/// Statistics of some of the rows, or of rows that are there several times.
+fn scale(statistics: &Statistics, new_rows: f64) -> Statistics {
+    let mut scaled = statistics.clone().to_inexact();
+    let old_rows = rows(statistics).unwrap_or(0.0);
+    let part = if old_rows > 0.0 {
+        new_rows / old_rows
+    } else {
+        0.0
+    };
+    let scale = |size: Precision<usize>| match size.get_value() {
+        Some(size) => inexact(*size as f64 * part),
+        None => Precision::Absent,
+    };
+    scaled.num_rows = inexact(new_rows);
+    scaled.total_byte_size = scale(statistics.total_byte_size);
+    for column in &mut scaled.column_statistics {
+        column.byte_size = scale(column.byte_size);
+        column.null_count = scale(column.null_count);
+        column.sum_value = Precision::Absent;
+        if let Some(count) = column.distinct_count.get_value() {
+            let count = ndv_after_selectivity(*count, old_rows as usize, part);
+            column.distinct_count = Precision::Inexact(count);
+        }
+    }
+    scaled
+}
+
+fn joined(
+    join: &HashJoinExec,
+    left: &ExtendedStatistics,
+    right: &ExtendedStatistics,
+) -> Option<ExtendedStatistics> {
+    let (left_rows, right_rows) = (rows(left.base())?, rows(right.base())?);
+    let (left_table, right_table) = (table_rows(left)?, table_rows(right)?);
+    let (left_columns, right_columns) = (
+        &left.base().column_statistics,
+        &right.base().column_statistics,
+    );
+    let index = |key: &Arc<dyn PhysicalExpr>| key.downcast_ref::<Column>().map(|c| c.index());
+    let keys = join.on().iter().map(|(l, r)| (index(l), index(r)));
+    let keys = keys.collect::<Vec<_>>();
+    let count = |columns: &[ColumnStatistics], index: Option<usize>| distinct(columns.get(index?)?);
+    let counts = keys
+        .iter()
+        .map(|(l, r)| (count(left_columns, *l), count(right_columns, *r)))
+        .collect::<Vec<_>>();
+    let different = distinct_keys(&counts, (left_table, right_table), (left_rows, right_rows));
+    let filter = join.filter().map_or(1.0, |filter| {
+        let columns = filter.column_indices().iter().map(|column| {
+            let columns = match column.side {
+                JoinSide::Left => left_columns,
+                _ => right_columns,
+            };
+            columns.get(column.index).cloned().unwrap_or_default()
+        });
+        join_filter_part(filter, &columns.collect::<Vec<_>>())
+    });
+    let inner = left_rows * right_rows / different * filter;
+    // The part of a side's rows that have a match, if the other side's keys are among its own.
+    let matched = |to_own: fn(&(Option<f64>, Option<f64>)) -> (Option<f64>, Option<f64>)| {
+        let parts = counts.iter().filter_map(|counts| {
+            let (own, other) = to_own(counts);
+            Some((other? / own?).min(1.0))
+        });
+        parts.fold(1.0, f64::min) * filter
+    };
+    let left_matched = || matched(|(l, r)| (*l, *r));
+    let right_matched = || matched(|(l, r)| (*r, *l));
+    let num_rows = match join.join_type() {
+        JoinType::Inner => inner,
+        JoinType::Left => inner.max(left_rows),
+        JoinType::Right => inner.max(right_rows),
+        JoinType::Full => inner.max(left_rows + right_rows - inner),
+        JoinType::LeftSemi => left_rows * left_matched(),
+        JoinType::RightSemi => right_rows * right_matched(),
+        JoinType::LeftAnti => left_rows * (1.0 - left_matched()).max(MIN_ANTI_JOIN),
+        JoinType::RightAnti => right_rows * (1.0 - right_matched()).max(MIN_ANTI_JOIN),
+        JoinType::LeftMark | JoinType::RightMark => return None,
+    };
+    let (with_left, with_right) = match join.join_type() {
+        JoinType::LeftSemi | JoinType::LeftAnti => (true, false),
+        JoinType::RightSemi | JoinType::RightAnti => (false, true),
+        _ => (true, true),
+    };
+    let mut left_columns = scale(left.base(), num_rows).column_statistics;
+    let mut right_columns = scale(right.base(), num_rows).column_statistics;
+    if *join.join_type() == JoinType::Inner {
+        // Only values that both sides have are left.
+        for (l, r) in &keys {
+            let left = l.and_then(|l| left_columns.get_mut(l));
+            let right = r.and_then(|r| right_columns.get_mut(r));
+            if let Some((left, right)) = left.zip(right) {
+                let counts = [distinct(left), distinct(right)].into_iter().flatten();
+                if let Some(count) = counts.reduce(f64::min) {
+                    left.distinct_count = inexact(count);
+                    right.distinct_count = inexact(count);
+                }
+            }
+        }
+    }
+    let mut columns = Vec::new();
+    if with_left {
+        columns.extend(left_columns);
+    }
+    if with_right {
+        columns.extend(right_columns);
+    }
+    let statistics = Statistics {
+        num_rows: inexact(num_rows),
+        total_byte_size: Precision::Absent,
+        column_statistics: columns,
+    };
+    let mut statistics = statistics.project(join.projection.as_ref());
+    let schema = join.schema();
+    let size = schema
+        .fields()
+        .iter()
+        .zip(&statistics.column_statistics)
+        .map(|(field, column)| width(column, field.data_type(), num_rows) * num_rows)
+        .sum::<f64>();
+    statistics.total_byte_size = inexact(size);
+    let mut statistics = ExtendedStatistics::new(statistics);
+    statistics.set_extension(TableRows(left_table.max(right_table)));
+    Some(statistics)
+}
+
+/// How many different keys the side of a join has that has more of them, which is how many pairs of
+/// rows there are for one that matches. `counts` has the distinct values of each column of the key
+/// on both sides. The values of the other side are taken for a part of them.
+pub fn distinct_keys(
+    counts: &[(Option<f64>, Option<f64>)],
+    table_rows: (f64, f64),
+    rows: (f64, f64),
+) -> f64 {
+    let largest = counts.iter().map(|(left, right)| match (left, right) {
+        (Some(left), Some(right)) => left.max(*right),
+        (Some(count), None) | (None, Some(count)) => *count,
+        // The key most likely identifies the rows of the smaller table.
+        (None, None) => table_rows.0.min(table_rows.1).max(1.0),
+    });
+    let all_pairs = largest.clone().product::<f64>();
+    if counts.len() < 2 {
+        return all_pairs;
+    }
+    // Not each value of one column comes with each one of another. A side has no more keys than it
+    // has rows, and the keys of the side with less rows are most likely unique.
+    let largest = largest.fold(1.0, f64::max);
+    all_pairs.min(rows.0.min(rows.1).max(largest))
+}
+
+/// The part of matching rows that the other conditions of a join keep. `columns` are those that the
+/// filter uses.
+pub fn join_filter_part(filter: &JoinFilter, columns: &[ColumnStatistics]) -> f64 {
+    Kept::by(filter.expression(), columns).rows
+}
+
+/// What a condition keeps.
+struct Kept {
+    /// The part of the rows.
+    rows: f64,
+    /// The parts of the distinct values of columns that it compares with constants.
+    values: Vec<(usize, f64)>,
+}
+
+impl Kept {
+    fn by(condition: &Arc<dyn PhysicalExpr>, columns: &[ColumnStatistics]) -> Self {
+        let mut rows = 1.0;
+        let mut values = Vec::new();
+        let mut ranges = Vec::<(usize, f64, f64)>::new();
+        let mut has_unknown = false;
+        for condition in split_conjunction(condition) {
+            if let Some((column, from, to)) = range(condition, columns) {
+                match ranges.iter_mut().find(|range| range.0 == column) {
+                    Some(range) => *range = (column, range.1.max(from), range.2.min(to)),
+                    None => ranges.push((column, from, to)),
+                }
+                continue;
+            }
+            match part(condition, columns) {
+                Some(part) => {
+                    rows *= part;
+                    if let Some(column) = compared_column(condition) {
+                        values.push((column, part));
+                    }
+                }
+                None => has_unknown = true,
+            }
+        }
+        for (column, from, to) in ranges {
+            // A single value at least.
+            let count = columns.get(column).and_then(distinct);
+            let least = count.map_or(0.0, |count| 1.0 / count);
+            let part = (to - from).clamp(least, 1.0);
+            rows *= part;
+            values.push((column, part));
+        }
+        // Several conditions that nothing is known about often say the same.
+        if has_unknown {
+            rows *= UNKNOWN_CONDITION;
+        }
+        Self { rows, values }
+    }
+}
+
+/// The part of the rows that a condition keeps, if there is a way to tell.
+fn part(condition: &Arc<dyn PhysicalExpr>, columns: &[ColumnStatistics]) -> Option<f64> {
+    let column = |expr| column_index(expr).and_then(|index| columns.get(index));
+    if let Some(binary) = condition.downcast_ref::<BinaryExpr>() {
+        let (left, right) = (binary.left(), binary.right());
+        return match binary.op() {
+            Operator::And => Some(Kept::by(condition, columns).rows),
+            Operator::Or => {
+                let others = [left, right].map(|side| {
+                    let part = Kept::by(side, columns).rows;
+                    1.0 - part
+                });
+                Some(1.0 - others[0] * others[1])
+            }
+            Operator::Eq | Operator::IsNotDistinctFrom => equal(left, right, columns),
+            Operator::NotEq | Operator::IsDistinctFrom => {
+                equal(left, right, columns).map(|part| 1.0 - part)
+            }
+            Operator::Lt | Operator::LtEq | Operator::Gt | Operator::GtEq => {
+                let (_, from, to) =
+                    range(condition, columns).unwrap_or((0, 0.0, UNKNOWN_COMPARISON));
+                Some(to - from)
+            }
+            _ => None,
+        };
+    }
+    if let Some(list) = condition.downcast_ref::<InListExpr>() {
+        let part = list.len() as f64 / distinct(column(list.expr())?)?;
+        let part = part.min(1.0);
+        return Some(if list.negated() { 1.0 - part } else { part });
+    }
+    if let Some(not) = condition.downcast_ref::<NotExpr>() {
+        return part(not.arg(), columns).map(|part| 1.0 - part);
+    }
+    if let Some(is_null) = condition.downcast_ref::<IsNullExpr>() {
+        let nulls = column(is_null.arg())?.null_count.get_value()?;
+        return (*nulls == 0).then_some(0.0);
+    }
+    if condition.is::<IsNotNullExpr>() {
+        return Some(1.0);
+    }
+    None
+}
+
+/// The part of rows that have equal values, one of which may be a constant.
+fn equal(
+    left: &Arc<dyn PhysicalExpr>,
+    right: &Arc<dyn PhysicalExpr>,
+    columns: &[ColumnStatistics],
+) -> Option<f64> {
+    let count = |expr| column_index(expr).and_then(|index| distinct(columns.get(index)?));
+    let is_constant = |expr: &Arc<dyn PhysicalExpr>| expr.is::<Literal>();
+    let count = match (count(left), count(right)) {
+        (Some(left), Some(right)) => left.max(right),
+        (Some(count), None) if is_constant(right) => count,
+        (None, Some(count)) if is_constant(left) => count,
+        _ => return None,
+    };
+    Some(1.0 / count)
+}
+
+/// The column whose values the condition compares with constants for equality.
+fn compared_column(condition: &Arc<dyn PhysicalExpr>) -> Option<usize> {
+    if let Some(binary) = condition.downcast_ref::<BinaryExpr>() {
+        return match binary.op() {
+            Operator::Eq if binary.right().is::<Literal>() => column_index(binary.left()),
+            Operator::Eq if binary.left().is::<Literal>() => column_index(binary.right()),
+            // Short lists are planned as `a = 1 OR a = 2`.
+            Operator::Or => {
+                let (left, right) = (binary.left(), binary.right());
+                compared_column(left).filter(|column| compared_column(right) == Some(*column))
+            }
+            _ => None,
+        };
+    }
+    let list = condition.downcast_ref::<InListExpr>()?;
+    (!list.negated())
+        .then(|| column_index(list.expr()))
+        .flatten()
+}
+
+fn column_index(expr: &Arc<dyn PhysicalExpr>) -> Option<usize> {
+    if let Some(cast) = expr.downcast_ref::<CastExpr>() {
+        return column_index(cast.expr());
+    }
+    expr.downcast_ref::<Column>().map(|column| column.index())
+}
+
+/// The part of a column's range of values that a comparison with a constant keeps, as a column and
+/// two numbers between 0 and 1.
+fn range(
+    condition: &Arc<dyn PhysicalExpr>,
+    columns: &[ColumnStatistics],
+) -> Option<(usize, f64, f64)> {
+    let binary = condition.downcast_ref::<BinaryExpr>()?;
+    let literal = |expr: &Arc<dyn PhysicalExpr>| {
+        expr.downcast_ref::<Literal>()
+            .map(|literal| literal.value().clone())
+    };
+    let (index, value, op) = match literal(binary.right()) {
+        Some(value) => (column_index(binary.left())?, value, *binary.op()),
+        None => (
+            column_index(binary.right())?,
+            literal(binary.left())?,
+            binary.op().swap()?,
+        ),
+    };
+    let is_upper = match op {
+        Operator::Lt | Operator::LtEq => true,
+        Operator::Gt | Operator::GtEq => false,
+        _ => return None,
+    };
+    let column = columns.get(index)?;
+    let (min, max) = (column.min_value.get_value()?, column.max_value.get_value()?);
+    let value = number(&value.cast_to(&min.data_type()).ok()?)?;
+    let (min, max) = (number(min)?, number(max)?);
+    if min.is_nan() || max <= min {
+        return None;
+    }
+    let at = ((value - min) / (max - min)).clamp(0.0, 1.0);
+    Some(if is_upper {
+        (index, 0.0, at)
+    } else {
+        (index, at, 1.0)
+    })
+}
+
+/// A value on a line, to tell how far apart two are.
+pub fn number(value: &ScalarValue) -> Option<f64> {
+    let data_type = value.data_type();
+    let value = if data_type.is_temporal() {
+        // Dates have 32 bits and convert to nothing longer than that.
+        let bits = match data_type {
+            DataType::Date32 => DataType::Int32,
+            _ => DataType::Int64,
+        };
+        value.cast_to(&bits).ok()?
+    } else if data_type.is_numeric() {
+        value.clone()
+    } else {
+        return None;
+    };
+    match value.cast_to(&DataType::Float64).ok()? {
+        ScalarValue::Float64(number) => number.filter(|n| !n.is_nan()),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use datafusion::arrow::datatypes::{Field, Schema};
+    use datafusion::physical_expr::expressions::{binary, col, in_list, is_null, lit, not};
+    use datafusion::physical_plan::empty::EmptyExec;
+    use datafusion::physical_plan::joins::HashJoinExecBuilder;
+
+    /// 1000 rows with `a` from 0 to 99, `b` of which nothing is known and `c` with 10 texts.
+    fn columns() -> (Schema, Vec<ColumnStatistics>) {
+        let schema = Schema::new(vec![
+            Field::new("a", DataType::Int64, true),
+            Field::new("b", DataType::Utf8, true),
+            Field::new("c", DataType::Utf8, true),
+        ]);
+        let a = ColumnStatistics::new_unknown()
+            .with_min_value(Precision::Inexact(ScalarValue::from(0i64)))
+            .with_max_value(Precision::Inexact(ScalarValue::from(100i64)))
+            .with_null_count(Precision::Inexact(0))
+            .with_distinct_count(Precision::Inexact(100));
+        let c = ColumnStatistics::new_unknown().with_distinct_count(Precision::Inexact(10));
+        (schema, vec![a, ColumnStatistics::new_unknown(), c])
+    }
+
+    #[test]
+    fn conditions_keep_a_part() {
+        let (schema, columns) = columns();
+        let name = |name: &str| col(name, &schema).unwrap();
+        let op = |l, op, r| binary(l, op, r, &schema).unwrap();
+        let a_is = |n: i64| op(name("a"), Operator::Eq, lit(n));
+        let c_is = |text: &str| op(name("c"), Operator::Eq, lit(text));
+        let b_is = |text: &str| op(name("b"), Operator::Eq, lit(text));
+        let from = |n: i64| op(name("a"), Operator::GtEq, lit(n));
+        let to = |n: i64| op(lit(n), Operator::Gt, name("a"));
+        let and = |l, r| op(l, Operator::And, r);
+        let texts = ["x", "y", "z"].map(lit).to_vec();
+        let list = |negated| in_list(name("c"), texts.clone(), &negated, &schema).unwrap();
+        for (condition, expected) in [
+            (a_is(3), 0.01),
+            (c_is("x"), 0.1),
+            (not(c_is("x")).unwrap(), 0.9),
+            (op(name("c"), Operator::NotEq, lit("x")), 0.9),
+            (op(c_is("x"), Operator::Or, c_is("y")), 0.19),
+            (list(false), 0.3),
+            (list(true), 0.7),
+            (and(a_is(3), c_is("x")), 0.001),
+            (from(80), 0.2),
+            // Both ends of a range, not two conditions that are independent.
+            (and(from(40), to(50)), 0.1),
+            (and(from(40), and(c_is("x"), to(50))), 0.01),
+            (from(200), 0.01),
+            (is_null(name("a")).unwrap(), 0.0),
+            // Unknown ones count once.
+            (b_is("x"), UNKNOWN_CONDITION),
+            (
+                and(b_is("x"), and(b_is("y"), c_is("x"))),
+                0.1 * UNKNOWN_CONDITION,
+            ),
+            (op(name("b"), Operator::Lt, lit("x")), UNKNOWN_COMPARISON),
+        ] {
+            let kept = Kept::by(&condition, &columns).rows;
+            assert!((kept - expected).abs() < 1e-9, "{}: {}", condition, kept);
+        }
+    }
+
+    #[test]
+    fn keys_of_several_columns_are_not_independent() {
+        let known = |left: f64, right: f64| (Some(left), Some(right));
+        let tables = (6e6, 8e5);
+        assert_eq!(distinct_keys(&[known(2e5, 1e5)], tables, tables), 2e5);
+        // 800,000 pairs of parts and suppliers, although there are 2 billion possible ones.
+        let both = [known(2e5, 2e5), known(1e4, 1e4)];
+        assert_eq!(distinct_keys(&both, tables, tables), 8e5);
+        assert_eq!(distinct_keys(&both, tables, (10.0, 8e5)), 2e5);
+        let few = [known(10.0, 10.0), known(5.0, 3.0)];
+        assert_eq!(distinct_keys(&few, tables, tables), 50.0);
+        assert_eq!(distinct_keys(&[(Some(7.0), None)], tables, tables), 7.0);
+        assert_eq!(distinct_keys(&[(None, None)], tables, (3.0, 8e5)), 8e5);
+    }
+
+    fn input(rows: usize, columns: Vec<ColumnStatistics>) -> ExtendedStatistics {
+        ExtendedStatistics::new(Statistics {
+            num_rows: Precision::Inexact(rows),
+            total_byte_size: Precision::Absent,
+            column_statistics: columns,
+        })
+    }
+
+    #[test]
+    fn skipped_files_do_not_count_twice() {
+        let (schema, columns) = columns();
+        let scan = Arc::new(EmptyExec::new(Arc::new(schema.clone())));
+        let first = binary(
+            col("a", &schema).unwrap(),
+            Operator::Lt,
+            lit(10i64),
+            &schema,
+        );
+        let filter = FilterExec::try_new(first.unwrap(), scan).unwrap();
+        for (table, read, expected) in [(1000, 1000, 100), (1000, 120, 100), (1000, 50, 50)] {
+            let mut scan = input(read, columns.clone());
+            scan.set_extension(TableRows(table as f64));
+            let filtered = filtered(&filter, &scan).unwrap();
+            assert_eq!(filtered.base().num_rows, Precision::Inexact(expected));
+            assert_eq!(table_rows(&filtered), Some(table as f64));
+            // The filter leaves 10 of the 100 numbers.
+            let count = filtered.base().column_statistics[0].distinct_count;
+            assert_eq!(count, Precision::Inexact(10));
+        }
+    }
+
+    #[test]
+    fn joins_keep_rows_by_their_type() {
+        let side = |name| {
+            let schema = Schema::new(vec![Field::new(name, DataType::Int64, true)]);
+            Arc::new(EmptyExec::new(Arc::new(schema))) as Arc<dyn ExecutionPlan>
+        };
+        let (left, right) = (side("l"), side("r"));
+        let count = |n| ColumnStatistics::new_unknown().with_distinct_count(Precision::Inexact(n));
+        // Each of 100 orders has 10 lines. Only 40 of the orders are left.
+        let (orders, lines) = (input(40, vec![count(40)]), input(1000, vec![count(100)]));
+        for (join_type, rows, columns) in [
+            (JoinType::Inner, 400, 2),
+            (JoinType::Left, 400, 2),
+            (JoinType::Right, 1000, 2),
+            (JoinType::Full, 640, 2),
+            (JoinType::LeftSemi, 40, 1),
+            (JoinType::RightSemi, 400, 1),
+            (JoinType::LeftAnti, 4, 1),
+            (JoinType::RightAnti, 600, 1),
+        ] {
+            let on = (
+                col("l", &left.schema()).unwrap(),
+                col("r", &right.schema()).unwrap(),
+            );
+            let join =
+                HashJoinExecBuilder::new(left.clone(), right.clone(), vec![on], join_type).build();
+            let joined = joined(&join.unwrap(), &orders, &lines).unwrap();
+            let joined = joined.base();
+            assert_eq!(joined.num_rows, Precision::Inexact(rows), "{}", join_type);
+            assert_eq!(joined.column_statistics.len(), columns, "{}", join_type);
+            let size = Precision::Inexact(rows * columns * size_of::<i64>());
+            assert_eq!(joined.total_byte_size, size, "{}", join_type);
+        }
+    }
+}

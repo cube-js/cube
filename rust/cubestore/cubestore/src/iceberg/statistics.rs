@@ -153,6 +153,12 @@ pub struct TableStatistics {
 }
 
 impl TableStatistics {
+    /// Rows of all data files, if it is known.
+    pub fn rows(&self) -> Option<u64> {
+        // Files written before a column was added don't count for it.
+        self.columns.values().map(|column| column.rows).max()
+    }
+
     /// Estimates the columns of `rows` rows from the table. `ids` are the ids of the fields.
     pub fn columns(
         &self,
@@ -169,11 +175,12 @@ impl TableStatistics {
     fn column(&self, data_type: &DataType, id: i32, rows: Option<usize>) -> ColumnStatistics {
         let mut statistics = ColumnStatistics::new_unknown();
         let limit = rows.unwrap_or(usize::MAX);
-        if let Some(count) = self.distinct.get(&id) {
-            let count = usize::try_from(*count).unwrap_or(usize::MAX);
+        let column = self.columns.get(&id);
+        let count = self.distinct.get(&id).copied();
+        if let Some(count) = count.or_else(|| column.and_then(possible_values)) {
+            let count = usize::try_from(count).unwrap_or(usize::MAX);
             statistics.distinct_count = Precision::Inexact(count.min(limit));
         }
-        let column = self.columns.get(&id);
         if let Some(rows) = rows {
             if let Some(width) = width(data_type, column) {
                 statistics.byte_size = Precision::Inexact(rows.saturating_mul(width));
@@ -193,6 +200,28 @@ impl TableStatistics {
         }
         statistics
     }
+}
+
+/// The number of whole numbers or dates in the range of a column, if the table has rows for all of
+/// them. Those are mostly ids that were counted up, and then the table has most of them.
+fn possible_values(column: &Column) -> Option<u64> {
+    let Some(Bounds::Between(min, max)) = &column.bounds else {
+        return None;
+    };
+    let range = match (min.literal(), max.literal()) {
+        (PrimitiveLiteral::Boolean(min), PrimitiveLiteral::Boolean(max)) => {
+            i128::from(*max) - i128::from(*min)
+        }
+        (PrimitiveLiteral::Int(min), PrimitiveLiteral::Int(max)) => {
+            i128::from(*max) - i128::from(*min)
+        }
+        (PrimitiveLiteral::Long(min), PrimitiveLiteral::Long(max)) => {
+            i128::from(*max) - i128::from(*min)
+        }
+        _ => return None,
+    };
+    let count = u64::try_from(range + 1).ok()?;
+    (count <= column.rows).then_some(count)
 }
 
 /// Bytes of a value in memory.
@@ -481,6 +510,30 @@ mod tests {
             let column = statistics.column(&data_type, 1, Some(10));
             assert_eq!(column.distinct_count, Precision::Inexact(10));
         }
+    }
+
+    #[test]
+    fn ids_that_were_counted_up_are_distinct() {
+        let count = |rows, bounds| {
+            let columns = Columns::from([(1, column(rows, 10, bounds))]);
+            let statistics = TableStatistics {
+                columns: Arc::new(columns),
+                distinct: HashMap::new(),
+            };
+            statistics
+                .column(&DataType::Int64, 1, Some(500))
+                .distinct_count
+        };
+        let ids = || between(Datum::long(1), Datum::long(300));
+        assert_eq!(count(1000, ids()), Precision::Inexact(300));
+        let ids = || between(Datum::long(1), Datum::long(800));
+        assert_eq!(count(1000, ids()), Precision::Inexact(500));
+        // Most numbers between them can't be there.
+        assert_eq!(count(700, ids()), Precision::Absent);
+        let all = between(Datum::long(i64::MIN), Datum::long(i64::MAX));
+        assert_eq!(count(700, all), Precision::Absent);
+        let texts = between(Datum::string("a"), Datum::string("b"));
+        assert_eq!(count(700, texts), Precision::Absent);
     }
 
     #[test]

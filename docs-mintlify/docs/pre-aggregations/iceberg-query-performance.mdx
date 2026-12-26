@@ -132,8 +132,15 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
   spare, double the variable on the router and run the query again. Once the value is
   higher than the estimate, the step shows `mode=CollectLeft`.
 
+When a query joins three or more tables with inner joins on equal columns, Cube Store
+also picks the order of the joins. It starts with those that it estimates to leave the
+fewest rows, such as a join with the products of a single brand. So you can list the
+tables in any order. If a query is slow because an estimate is wrong, set
+[`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false`, and write the joins
+in the order that you want them to run.
+
 The estimates are better if the tables have the number of distinct values of the columns
-you join by. In Trino, the `ANALYZE` statement adds it. In Spark, the
+you join by and filter on. In Trino, the `ANALYZE` statement adds it. In Spark, the
 [`compute_table_stats`][link-table-stats] procedure does. Run it again after a table has
 changed a lot. Other engines can't connect to the built-in catalog, so they can't add the
 number to its tables. If you [add an existing table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to
@@ -206,6 +213,7 @@ sure that each worker can connect to every other worker at its address in
 [ref-private-ips]: /reference/configuration/environment-variables#cubestore_location_deny_private_ips
 [ref-memory-limit]: /reference/configuration/environment-variables#cubestore_iceberg_memory_limit
 [ref-broadcast-size]: /reference/configuration/environment-variables#cubestore_iceberg_broadcast_size
+[ref-join-reordering]: /reference/configuration/environment-variables#cubestore_iceberg_join_reordering
 [ref-task-size]: /reference/configuration/environment-variables#cubestore_iceberg_task_size
 [ref-explain-analyze]: /reference/cubestore/sql-commands#explain-analyze
 [ref-cluster]: /docs/pre-aggregations/cube-store-architecture

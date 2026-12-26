@@ -2353,6 +2353,7 @@ impl Config {
                         None,
                         None,
                     ),
+                    join_reordering: env_bool("CUBESTORE_ICEBERG_JOIN_REORDERING", true),
                     stage_cache_size: env_parse_size(
                         "CUBESTORE_ICEBERG_STAGE_CACHE_SIZE",
                         10 << 30,
@@ -2691,6 +2692,7 @@ impl Config {
                     target_partitions: 4,
                     task_size: 1,
                     broadcast_size: 1 << 20,
+                    join_reordering: true,
                     stage_cache_size: 1 << 30,
                     stage_cache_ttl: Duration::from_secs(60 * 60),
                     stage_cache_min_time: Duration::ZERO,

@@ -178,6 +178,91 @@ pub async fn iceberg_joins(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
+pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    // Sales of 1000 products to 5000 customers in 10 countries.
+    let tables = [
+        (
+            "sales",
+            vec![("product", long()), ("customer", long()), ("price", long())],
+        ),
+        (
+            "customers",
+            vec![
+                ("customer", long()),
+                ("name", string()),
+                ("country", long()),
+            ],
+        ),
+        ("products", vec![("product", long()), ("kind", string())]),
+        ("countries", vec![("country", long()), ("name", string())]),
+    ];
+    for (name, columns) in tables {
+        lake.create_table(name, columns, None).await;
+    }
+    let texts = |values: std::ops::Range<i64>, text: fn(i64) -> String| -> ArrayRef {
+        Arc::new(StringArray::from_iter_values(values.map(text)))
+    };
+    let sales = vec![
+        longs((0..20_000).map(|n| n % 1000)),
+        longs((0..20_000).map(|n| n % 4999)),
+        longs(0..20_000),
+    ];
+    lake.append("sales", sales).await;
+    let customers = vec![
+        longs(0..5000),
+        texts(0..5000, |n| format!("{:0>60}", n)),
+        longs((0..5000).map(|n| n % 10)),
+    ];
+    lake.append("customers", customers).await;
+    let products = vec![
+        longs(0..1000),
+        texts(0..1000, |n| format!("kind {}", n % 200)),
+    ];
+    lake.append("products", products).await;
+    lake.set_distinct_count("products", 2, 200).await;
+    let countries = vec![longs(0..10), texts(0..10, |n| format!("country {}", n))];
+    lake.append("countries", countries).await;
+
+    let sql = "SELECT n.name, count(*), sum(s.price), min(c.name) FROM lake.db.sales s \
+        JOIN lake.db.customers c ON s.customer = c.customer \
+        JOIN lake.db.countries n ON c.country = n.country \
+        JOIN lake.db.products p ON s.product = p.product AND s.price > p.product \
+        WHERE p.kind = 'kind 7' GROUP BY 1 ORDER BY 1";
+    // The step that joins sales and products has no other joins below it.
+    let plan = plan(service, sql).await;
+    let joins = plan
+        .lines()
+        .filter(|line| line.contains("HashJoinExec:"))
+        .collect::<Vec<_>>();
+    assert_eq!(joins.len(), 3, "{}", plan);
+    let depth = |line: &str| line.find("HashJoinExec:");
+    let deepest = joins.iter().max_by_key(|line| depth(line)).unwrap();
+    assert!(deepest.contains("(product@"), "{}", plan);
+
+    let mut expected = std::collections::BTreeMap::<i64, (i64, i64, i64)>::new();
+    for price in 0..20_000 {
+        let (product, customer) = (price % 1000, price % 4999);
+        if product % 200 == 7 && price > product {
+            let country = expected.entry(customer % 10).or_insert((0, 0, i64::MAX));
+            *country = (country.0 + 1, country.1 + price, country.2.min(customer));
+        }
+    }
+    let expected = expected
+        .into_iter()
+        .map(|(country, (count, sum, customer))| {
+            vec![
+                TableValue::String(format!("country {}", country)),
+                TableValue::Int(count),
+                TableValue::Int(sum),
+                TableValue::String(format!("{:0>60}", customer)),
+            ]
+        });
+    assert_eq!(query(service, sql).await, expected.collect::<Vec<_>>());
+    Ok(())
+}
+
 pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
     const ROWS: i64 = 50_000;
     let service = service.as_ref();
