@@ -41,12 +41,25 @@ A data model run can also open a
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/automations/run-results-dark.jpg" alt="Automation run with the Runs list, agent response, and Artifacts panel" />
 </Frame>
 
-If you don't own the automation and don't have **Manage all automations**, you
-see the list of runs, and a run you select shows **Run details are private**.
+With only **View all automations**, you see the list of runs of someone else's
+automation but can't open them, and the page shows **Run details are private**.
 
 A run that someone else started on your automation with **Run now** or the
 Platform API used their access. To see what the agent answered, you need **View
 all automations**, **Manage all automations** or **Access chat history**.
+
+Through the API, you can read the same details. On someone else's automation,
+you need **Manage all automations** for everything except the list of runs.
+
+- [List an automation's runs](/api-reference/automations/list-an-automations-runs).
+- [Get a run](/api-reference/automations/get-an-automation-run), with its status
+  and error.
+- [Read a run's final answer](/api-reference/automations/read-an-automation-runs-final-answer),
+  or [its transcript](/api-reference/automations/read-an-automation-runs-transcript)
+  to see each step the agent took. For a run that used someone else's access,
+  you need **Access chat history**.
+- [List a run's files](/api-reference/automation-run-files/list-an-automation-runs-files)
+  and [download one](/api-reference/automation-run-files/download-an-automation-runs-file).
 
 ## Stop a run
 
@@ -87,30 +100,49 @@ Through the API,
 
 ## Get notified when it fails
 
-By default, a failing automation notifies its owner in Inbox and by email, and
-again when it works. Each notice opens the run that caused it on the
-automation's page. To change who hears about it and how, open **If it fails**
-in the automation's form and select **Configure**:
+By default, an automation notifies its owner in Inbox and by email when it
+starts failing, and again when it works. Each notice opens the run that caused
+it on the automation's page. To change who hears about it and how, open **If it
+fails** in the automation's form and select **Configure**:
 
-- **Notify** the people and Slack channels who should hear about it.
-- **By** picks how people hear about it: **Inbox**, **Email**, or **Slack DM**.
-  Each Slack channel gets one post.
+- **Notify** the people and Slack channels who should hear about it. A person
+  gets notices only while they can
+  [open the automation](/docs/explore-analyze/automations#access-to-automations).
+- **By** picks how those people hear about it: **Inbox**, **Email**, or
+  **Slack DM**. **Email** also puts the notice in their [inbox](/docs/inbox),
+  and each person can turn off these emails in their
+  [Preferences](/docs/preferences#notifications). **By** doesn't apply to Slack
+  channels: each one gets one post.
 - **Also tell them when it works again** sends a notice after the next run
   that succeeds. If someone started that run with **Run now** and the
   automation is still paused, the email and Slack notices include a reminder
   to unpause it.
 - **Pause the automation after** a number of failures in a row pauses it and
-  sends a notice. The automation stays paused until someone unpauses it. This
-  option is off by default.
+  sends a notice. The automation stays paused until someone unpauses it.
+  Unpausing doesn't reset the count, so until a run succeeds, the next failure
+  pauses it again. This option is off by default.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b12df14e-8f73-4268-95e7-991cbe192002/-/format/auto/-/quality/smart/automations-failure-light.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ef2e201a-5da1-4b94-95b7-fc0682b4dac7/-/format/auto/-/quality/smart/automations-failure-dark.png" alt="If it fails section of the automation form with Notify, By, Also tell them when it works again and Pause the automation after" />
 </Frame>
 
-A run counts as failed when it fails or stops at its time or cost limit.
-Skipped and stopped runs don't count, and neither do runs that Cube couldn't
-start.
+To notify by Slack, an admin first
+[connects Slack](/docs/integrations/slack#setup) to the Cube account. Until
+then, you can't pick **Slack DM** or add a Slack channel. An admin can get to
+**Admin → Integrations** from this form: select **Add** next to **By**, then
+**Slack DM** under **Not connected**. If Slack is disconnected later, Cube
+skips the Slack notices and still sends the ones in Inbox and by email.
+
+Failure notices and **Pause the automation after** count runs with the status
+**Failed**, **Stopped at its time limit** or **Stopped at its cost limit**.
+Some runs that Cube couldn't start also show **Failed** in **Runs**, but they
+don't count and send no notice.
+
+Through the API, set `onFailure` when you
+[create](/api-reference/automations/create-an-automation) or
+[update](/api-reference/automations/update-an-automation) an automation. An
+automation created through the API without `onFailure` notifies nobody.
 
 ## Recover from a failed run
 
@@ -141,19 +173,26 @@ now** to check the fix.
 To stop automatic runs while you investigate, select **Pause** in the
 automation's form or in its row in the list. You can still start a run with
 **Run now**, but the [Run an automation now](/api-reference/automations/run-an-automation-now)
-endpoint returns `409` while the automation is paused. If that run succeeds
-and **Also tell them when it works again** is on, its email and Slack notices
-remind the recipients that the automation is still paused. When the fix works,
+endpoint returns `409` while the automation is paused. When the fix works,
 select **Unpause** on the automation's page, or **Resume** in the list.
 
-An automation that stopped on its own shows **Paused by Cube** in its form,
-with the reason:
+Through the API, [pause](/api-reference/automations/pause-an-automation) or
+[resume](/api-reference/automations/resume-an-automation) an automation.
+
+Cube also stops an automation's automatic runs:
 
 - **After a number of failed runs in a row**, when
-  [Pause the automation after](#get-notified-when-it-fails) is on. Fix what
-  made it fail, try **Run now**, then unpause it.
-- **Its owner's account is no longer active.** Someone has to
-  [take it over](#take-over-an-automation) before it can run again.
+  [Pause the automation after](#get-notified-when-it-fails) is on. Its form
+  shows **Paused by Cube**.
+- **When its owner's account is deactivated.** Runs that its schedule, a webhook
+  or an event starts show **Skipped** until the account is active again or
+  someone [takes over the automation](#take-over-an-automation). For **Review
+  requested** and **Dashboard published**, there may be no run at all, because
+  the owner can't open the dashboard.
+- **When its owner's account is deleted.** No runs start until someone takes over
+  the automation.
+
+{/* TODO: screenshot — Automation form showing Paused by Cube with the date and number of failed runs, and the Run now and Unpause buttons */}
 
 ## Take over an automation
 
@@ -161,3 +200,6 @@ An automation runs as its owner, and only the owner can edit it. To change
 someone else's automation, select **Take over** on its page. You need
 **Manage all automations**. From then on, the automation runs with your data
 access, and the previous owner can no longer edit it.
+
+Through the API,
+[take over an automation](/api-reference/automations/take-over-an-automation).
