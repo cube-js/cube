@@ -1,6 +1,22 @@
 import { CubeStoreQuery } from './CubeStoreQuery';
 
 /**
+ * The SQL API passes date parts of DATEDIFF as they are in the query. Same aliases as in CubeSQL's own DATEDIFF.
+ */
+const DATE_PART_ALIASES: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    second: ['seconds', 's', 'sec', 'secs'],
+    minute: ['minutes', 'm', 'min', 'mins'],
+    hour: ['hours', 'h', 'hr', 'hrs'],
+    day: ['days', 'd'],
+    week: ['weeks', 'w'],
+    month: ['months', 'mon', 'mons'],
+    quarter: ['quarters', 'qtr', 'qtrs'],
+    year: ['years', 'y', 'yr', 'yrs'],
+  }).flatMap(([part, aliases]) => aliases.map(alias => [alias, part]))
+);
+
+/**
  * Dialect of cubes whose data source is Cube Store. `CubeStoreQuery` is the dialect of queries to
  * pre-aggregations, which have their time dimensions already converted to the query time zone and
  * their approximate distinct counts stored as HLL sketches.
@@ -58,7 +74,8 @@ export class CubeStoreSourceQuery extends CubeStoreQuery {
     templates.functions.DATE_ADD = '({{ args[0] }} + INTERVAL \'{{ interval }} {{ date_part }}\')';
     // Boundaries crossed, as in Redshift and Snowflake. Subtracting timestamps gives a duration
     // that Cube Store can't return, so the difference is computed on numbers
-    templates.functions.DATEDIFF = '{% set part = date_part | lower %}' +
+    templates.functions.DATEDIFF = `{% set aliases = ${JSON.stringify(DATE_PART_ALIASES)} %}` +
+      '{% set part = aliases[date_part | lower] or date_part | lower %}' +
       '{% if part in [\'year\', \'quarter\', \'month\'] %}' +
       '{% set per_year = 1 if part == \'year\' else 4 if part == \'quarter\' else 12 %}' +
       'CAST((DATE_PART(\'year\', {{ args[2] }}) - DATE_PART(\'year\', {{ args[1] }})) * {{ per_year }}' +

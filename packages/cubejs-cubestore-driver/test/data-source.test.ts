@@ -83,6 +83,21 @@ describe('CubeStoreDriver as a data source', () => {
     expect(driver.queries[1]).toContain('arrow_typeof(t.`code`) AS `c1`');
   });
 
+  it('downloads bytes in base64, as pre-aggregations take them', async () => {
+    const driver = new TestDriver();
+    driver.answers = [
+      [{ id: '0x01', sketch: '0x0102FF' }, { id: 'b', sketch: '0x' }, { id: 'c', sketch: null }],
+      [{ id: null, sketch: null }],
+      [{ c0: 'Utf8', c1: 'Binary' }],
+    ];
+
+    expect(await driver.downloadQueryResults('SELECT * FROM t', [], <any>{})).toMatchObject({ rows: [
+      { id: '0x01', sketch: 'AQL/' },
+      { id: 'b', sketch: '' },
+      { id: 'c', sketch: null },
+    ] });
+  });
+
   it('builds pre-aggregations from query results', () => {
     expect(new TestDriver().readOnly()).toBe(true);
   });

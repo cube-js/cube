@@ -16,7 +16,8 @@ Cube Store.
 
 ## Setup
 
-Add the following to the `.env` file of your Cube Core project:
+This data source is for Cube Core, where you run Cube Store yourself. Add the following to the
+`.env` file of your project:
 
 ```dotenv
 CUBEJS_DB_TYPE=cubestore
@@ -49,21 +50,31 @@ CUBEJS_DB_HOST=another-cube-store-router
 CUBEJS_DB_PORT=3030
 ```
 
+You can also set the address as a URL, `CUBEJS_DB_URL=ws://another-cube-store-router:3030`.
+
 ## Environment variables
 
 | Environment variable | Description | Possible values | Required |
 | --- | --- | --- | :---: |
-| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If it isn't set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
+| [`CUBEJS_DB_HOST`](/reference/configuration/environment-variables#cubejs_db_host) | The host of a Cube Store other than the one for pre-aggregations. If neither it nor `CUBEJS_DB_URL` is set, Cube uses the connection for pre-aggregations. | A valid host name | ❌ |
 | [`CUBEJS_DB_PORT`](/reference/configuration/environment-variables#cubejs_db_port) | The port of the Cube Store at `CUBEJS_DB_HOST`. If it isn't set, Cube uses `CUBEJS_CUBESTORE_PORT`. | A valid port number | ❌ |
-| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source | A valid number | ❌ |
+| [`CUBEJS_DB_URL`](/reference/configuration/environment-variables#cubejs_db_url) | The WebSocket URL of a Cube Store other than the one for pre-aggregations. It takes precedence over `CUBEJS_DB_HOST` and `CUBEJS_DB_PORT`. | A valid URL | ❌ |
+| [`CUBEJS_CONCURRENCY`](/reference/configuration/environment-variables#cubejs_concurrency) | The number of [concurrent queries][ref-data-source-concurrency] to the data source. Default: `5`. | A valid number | ❌ |
 
 ## Join tables
 
 Cube Store joins two tables only if both have an index that starts with the columns of the
 join, or have those columns first. Otherwise, the query fails with
-`Can't find index to join table`. Create the indexes with the tables:
+`Can't find index to join table`.
+
+Create the indexes together with the tables, because Cube Store can't add an index to a table
+that has data. If a table with data lacks the index, create the table again with the index and
+reload the data. To run these statements, [connect to Cube Store][ref-sql-connecting] with a
+MySQL client:
 
 ```sql
+CREATE SCHEMA IF NOT EXISTS shop;
+
 CREATE TABLE shop.orders (id int, customer_id int, amount decimal(18, 4))
   INDEX by_customer (customer_id);
 
@@ -73,7 +84,9 @@ CREATE TABLE shop.customers (id int, city varchar)
 
 You can then join the cubes as usual:
 
-```yaml
+<CodeGroup>
+
+```yaml title="YAML"
 cubes:
   - name: orders
     sql_table: shop.orders
@@ -108,25 +121,77 @@ cubes:
         type: string
 ```
 
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `shop.orders`,
+
+  joins: {
+    customers: {
+      sql: `${CUBE}.customer_id = ${customers.id}`,
+      relationship: `many_to_one`
+    }
+  },
+
+  measures: {
+    amount: {
+      sql: `amount`,
+      type: `sum`
+    }
+  },
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    }
+  }
+})
+
+cube(`customers`, {
+  sql_table: `shop.customers`,
+
+  dimensions: {
+    id: {
+      sql: `id`,
+      type: `number`,
+      primary_key: true
+    },
+
+    city: {
+      sql: `city`,
+      type: `string`
+    }
+  }
+})
+```
+
+</CodeGroup>
+
 ## Pre-aggregation build strategies
 
-To build a pre-aggregation, Cube reads the rows of the query from Cube Store and uploads
-them back as a new table. It has no other
-[build strategy][ref-build-strategies] for this data source.
+Cube builds pre-aggregations from Cube Store tables with the
+[simple][ref-build-strategies] strategy: it loads the whole result of the query into memory,
+and uploads it to Cube Store as a new table. Batching and export buckets aren't supported, so
+a large pre-aggregation needs a lot of memory on the Cube instance.
 
 ## Limitations
 
 - Pre-aggregations with [`external: false`][ref-external] don't work, because Cube Store has no
-  `CREATE TABLE AS SELECT`.
+  `CREATE TABLE AS SELECT`. This includes `original_sql` pre-aggregations, which default to
+  `external: false`.
 - `count_distinct_approx` measures work in queries to your tables, but not in a
   `rollup` pre-aggregation.
-- Date functions return midnight timestamps instead of dates. In the `sql` of a dimension,
-  use `DATE_TRUNC('day', created_at)`: a value of type `DATE` can't be returned.
+- A query that returns a value of type `DATE` fails. In the `sql` of a dimension, use
+  `DATE_TRUNC('day', created_at)` instead of `CAST(created_at AS DATE)`.
+- In the SQL API, `CURRENT_DATE`, `DATE` and casts to `DATE` return midnight timestamps
+  instead of dates.
 
 [ref-cube-store]: /docs/pre-aggregations/cube-store-architecture
 [ref-pre-aggs]: /docs/pre-aggregations
 [ref-connecting]: /cube-core/running-in-production
+[ref-sql-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
-[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#pre-aggregation-build-strategies
+[ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
 [ref-external]: /reference/data-modeling/pre-aggregations#external

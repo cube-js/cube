@@ -63,6 +63,15 @@ describe('Cube Store data source connection', () => {
     expect(testConnection).toHaveBeenCalledTimes(1);
   });
 
+  test('is the one of pre-aggregations for the schema of the Playground', async () => {
+    const context = <any>{ requestId: 'test', securityContext: {}, dataSource: 'default' };
+
+    expect(await (await createCore()).getDriver(context)).toMatchObject({ baseUrl: 'ws://pre-aggregations:3030' });
+
+    const ownHost = await createCore({ driverFactory: () => ({ type: 'cubestore', host: 'lake' }) });
+    expect(await ownHost.getDriver(context)).toMatchObject({ baseUrl: 'ws://lake:3030' });
+  });
+
   test('is its own when driverFactory sets a host', async () => {
     const core = await createCore({ driverFactory: () => ({ type: 'cubestore', host: 'lake', port: 3031 }) });
     const source = await core.dataSourceDriver('default');

@@ -1066,7 +1066,14 @@ export class CubejsServerCore {
   ): Promise<BaseDriver> {
     // TODO (buntarb): this works fine without multiple data sources.
     if (!this.driver) {
-      const driver = await this.resolveDriver(context, options);
+      const { externalDriverFactory } = this.options;
+      const driver = await this.resolveDriver(
+        context,
+        options,
+        externalDriverFactory && this.contextToExternalDbType(context) === 'cubestore' ?
+          async () => externalDriverFactory(context) :
+          undefined,
+      );
       await driver.testConnection(); // TODO mutex
       this.driver = driver;
     }

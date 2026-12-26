@@ -744,8 +744,10 @@ source supports it. Functions marked *by data source* in the tables above are
 not pushed down with the data sources below. With these data sources, such a
 function works as described in the *Without pushdown* column.
 
-The row of Cube Store applies when a query reads a [pre-aggregation][ref-pre-aggs]. To check
-a data source that isn't listed, run the query with [`EXPLAIN`](#explain).
+Cube Store has two rows. The *pre-aggregations* row applies when a query reads a
+[pre-aggregation][ref-pre-aggs], whatever the data source. The *data source* row applies when
+a query reads tables of a [Cube Store data source][ref-ds-cube-store]. To check a data source
+that isn't listed, run the query with [`EXPLAIN`](#explain).
 
 | Data source | Functions that are not pushed down |
 | --- | --- |
