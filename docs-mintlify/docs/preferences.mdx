@@ -200,7 +200,7 @@ read](#skip-email-if-already-read)).
 
 | Switch | You get an email when | Default |
 | --- | --- | --- |
-| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for | On |
+| **Alerts** | A [monitoring alert][ref-alerts] that lists you as a recipient fires or resolves, or usage crosses a [budget][ref-budgets] threshold you get notifications for. If you're an admin, also when an embed tenant reaches 80% or 100% of its [AI token budget][ref-embed-tenant-budget] | On |
 | **Mentions in comments** | Someone [mentions you][ref-mentions] in a dashboard comment | On |
 | **Replies to comments** | Someone replies [in a comment thread][ref-replies] you wrote in | On |
 | **End of support** | A deployment's Cube version is about to reach end of support | On |
@@ -364,6 +364,7 @@ When none of these sections applies to you, the settings sidebar has no
 [ref-budgets]: /admin/account-billing/budgets
 [ref-automations]: /docs/explore-analyze/automations/monitor-runs#get-notified-when-it-fails
 [ref-ai-top-up]: /admin/account-billing/ai-tokens#automatic-top-up
+[ref-embed-tenant-budget]: /admin/account-billing/ai-tokens#embed-tenant-budget-notifications
 [ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-sql-api]: /reference/core-data-apis/sql-api
 [ref-rest-api]: /reference/core-data-apis/rest-api

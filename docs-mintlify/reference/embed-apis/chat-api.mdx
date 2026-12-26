@@ -461,10 +461,10 @@ The `__aborted__`, `__suspended__` and `__interrupted__` frames also carry an
 describe.
 
 Other errors arrive as an HTTP status before the stream starts, for example
-`429` when the AI tokens have run out, or when the account or the user has
-reached an [AI token budget][ref-ai-token-budgets]. The `error` string in the
-response body says which. On `503`, the server is shutting down: retry after the
-number of seconds in the `Retry-After` header.
+`429` when the AI tokens have run out, or when the account, the user or the
+user's embed tenant has reached an [AI token budget][ref-ai-token-budgets]. The
+`error` string in the response body says which. On `503`, the server is shutting
+down: retry after the number of seconds in the `Retry-After` header.
 
 ## Get the final answer
 

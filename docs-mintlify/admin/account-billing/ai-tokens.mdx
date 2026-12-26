@@ -53,9 +53,9 @@ embedding or the Chat API identifies by `externalId`, aren't seats, so they have
 no allowance. On the on-demand payment plan, their AI usage is paid from the AI
 token balance. When it runs out, their usage is billed on your next invoice
 instead of being blocked, so that your embedded analytics keeps working. To cap
-it, set an [AI token budget](#cap-ai-spend) for each external user, for the
-whole account, or both. Users your app embeds as Cube users, with `internalId`
-or private embedding, are seats like any other user.
+it, set an [AI token budget](#cap-ai-spend) for each external user, each embed
+tenant or the whole account. Users your app embeds as Cube users, with
+`internalId` or private embedding, are seats like any other user.
 
 **Contract customers** pay from the AI token allowance in their order form (see
 [Enterprise subscriptions][ref-enterprise-subscriptions]) and from [token
@@ -124,11 +124,11 @@ paid from the AI token balance or billed on an invoice, not usage your seats'
 allowance covers. On a contract, they count AI usage paid from the AI token
 allowance in your order form and from token packages.
 
-{/* TODO: video — capping AI spend for the account, per user and per embedded user (GTM-433) */}
+{/* TODO: video — capping AI spend for the account, per user, per embedded user and per embed tenant (GTM-433) */}
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5864ef61-473e-4770-9519-598dfdcf2cb2/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget and the AI token budget per embedded user, each with its Edit button" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c3a59109-d074-4b92-bd5f-7f381465f5c8/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget and the AI token budget per embedded user, each with its Edit button" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/11168b78-cbbc-49fa-9a23-58c9e09a1a10/-/format/auto/-/quality/smart/billing-spend-budgets-light.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget, the AI token budget per embedded user and the AI token budget per embed tenant, each with its Edit button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fd100c09-0006-4fa8-a4ba-158bf49f87fe/-/format/auto/-/quality/smart/billing-spend-budgets-dark.png" alt="Credits and limits section with the AI token spend budget, the Per-user AI token budget, the AI token budget per embedded user and the AI token budget per embed tenant, each with its Edit button" />
 </Frame>
 
 - **AI token spend budget** caps the whole account, external users included.
@@ -140,11 +140,27 @@ allowance in your order form and from token packages.
 - **AI token budget per embedded user** caps each external user separately, so
   that one user of your [embedded analytics][ref-embedding] can't use up the
   account's budget for everyone else. A user who reaches it is paused until the
-  next day or month. This budget appears only when embedding is turned on for
-  your account.
+  next day or month.
+- **AI token budget per embed tenant** caps what all external users of one [embed
+  tenant][ref-embed-tenants] spend together, so that one of your customers can't
+  use up the account's budget for the others. When an embed tenant reaches it, AI
+  usage pauses for all its external users until the next day or month. Other
+  embed tenants keep working.
 
-Each budget for users is one amount for all the users it covers. You can't set a
-different amount for one user or one embed session.
+The last two budgets appear only when embedding is turned on for your account.
+
+For the budget per embed tenant to work, put each customer in their own embed
+tenant: pass a different `embedTenantName` for each one when you [generate a
+session][ref-embed-tenant-name], or a [tenant claim][ref-chat-api-tenant-claim]
+in the Cube token you use with the Chat API. External users without one share the
+default embed tenant's budget, so one customer can still use it up for the
+others. That includes everyone who uses the Chat API with an API key: to cap
+those customers separately, use a Cube token instead.
+
+You can set several budgets at once. A user's AI usage pauses once any budget
+that covers them is reached. Except for the account's budget, each budget is one
+amount that applies separately to every user or embed tenant. You can't set a
+different amount for one user, one embed tenant or one embed session.
 
 To set a budget, click **Edit** next to it, turn on its switch, enter the
 **Amount** in whole US dollars, choose **Per day** or **Per month**, and click
@@ -157,6 +173,24 @@ To set a budget, click **Edit** next to it, turn on its switch, enter the
 
 To get an email when spend grows instead of stopping it, use
 [Budgets][ref-budgets].
+
+### Get notified about an embed tenant's budget {#embed-tenant-budget-notifications}
+
+When an embed tenant reaches 80% or 100% of its budget, admins get a notification
+in their [inbox][ref-inbox], and by email unless they turned off **Alerts** under
+[Preferences → Notifications][ref-preferences-notifications]. One notification
+covers all embed tenants that reached a threshold at the same time, with the
+percentage of the budget each has spent, so you can raise the budget or talk to
+the customer. When there are many, the email lists 20 of them and the inbox
+fewer.
+
+Each threshold notifies once per day or month for each embed tenant, and again
+after you change the budget's amount. You can't change the thresholds, and the
+other AI token budgets don't notify you.
+
+The spend behind these notifications updates about once an hour, so an embed
+tenant that spends quickly can be paused before you hear about it. If it reaches
+both thresholds between two updates, you get only the notification at 100%.
 
 ## Token packages {#token-packages}
 
@@ -227,14 +261,20 @@ budget resets. The message in the chat tells you which budget it is:
 
 - **AI token budget reached:** the AI token spend budget. AI usage is paused for
   everyone.
-- **Daily AI budget reached** or **Monthly AI budget reached:** the user's own
-  budget, which is the AI token budget per embedded user for external users and
-  the per-user AI token budget for everyone else. AI usage is paused only for
-  the user who sees the message.
+- **Daily AI budget reached** or **Monthly AI budget reached:** the text under
+  the title says whose budget it is.
+  - "You've reached your personal daily AI token budget", or "monthly": the AI
+    token budget per embedded user for external users, and the per-user AI token
+    budget for everyone else. AI usage is paused only for the user who sees the
+    message.
+  - "Your organization has reached its daily AI token budget", or "monthly": the
+    AI token budget per embed tenant. AI usage is paused for all external users
+    of that embed tenant.
 
 To resume sooner, an admin raises the budget or turns it off under **Credits and
-limits**. A higher budget for users applies to all of them. External users who
-reach their own budget see when AI usage resumes, not how to get more.
+limits**. A higher budget per user or per embed tenant applies to every user or
+embed tenant, not only to the paused one. The message doesn't tell external users
+how to get more, so they may contact you.
 
 [ref-ai-overview]: /admin/ai
 [ref-pricing-ai-tokens]: /admin/account-billing/pricing#ai-tokens
@@ -244,6 +284,9 @@ reach their own budget see when AI usage resumes, not how to get more.
 [ref-byom]: /admin/ai/bring-your-own-model
 [ref-byom-billing]: /admin/ai/bring-your-own-model#billing
 [ref-embedding]: /embedding
+[ref-embed-tenants]: /embedding/iframe/embed-tenants
+[ref-embed-tenant-name]: /reference/embed-apis/generate-session#embed-tenant-admin-api
+[ref-chat-api-tenant-claim]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-support]: /admin/account-billing/support
 [ref-budgets]: /admin/account-billing/budgets

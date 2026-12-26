@@ -53,7 +53,7 @@ arrive by email (see [Get notification emails](#get-notification-emails)).
 | Mention | Someone mentions you in a [dashboard comment][ref-comments], or edits a comment to add a mention of you | Each mentioned user, except the author | Yes | **Go to comment** |
 | Reply | Someone replies in a [dashboard comment thread][ref-comment-replies] you wrote in | Everyone who started or replied in the thread before, except the author. A reply that also mentions you sends a mention instead | Yes | **Go to comment** |
 | Monitoring alert | A [monitoring alert][ref-alerts] fires or resolves | Recipients of the alert who are Cube users | Yes | **Go to status**, for the deployment's **Status** page |
-| Budget | Usage crosses a [budget][ref-budgets] threshold | Users who get the budget's notifications and have a Cube account | Yes | None |
+| Budget | Usage crosses a [budget][ref-budgets] threshold, or an embed tenant reaches 80% or 100% of its [AI token budget][ref-embed-tenant-budget] | Users who get the budget's notifications and have a Cube account. For an embed tenant's AI token budget, admins | Yes | None |
 | Scheduled task run | A run of a [scheduled task][ref-scheduled-tasks] finishes or fails, if the task notifies by **Inbox**. A task with a condition notifies only when the condition starts to hold | The task's recipients who can view the task and read its deployment. A failed run notifies only its creator, if they're a recipient | No. The task sends its own email if it notifies by **Email** | **Go to chat**, for the run's chat thread, or **Go to task** if the run failed before it started one. A failed run also has **Run again** |
 | New Cube version | A deployment runs an older version than the latest one on its [update channel][ref-update-channels] | Users who can change the deployment's settings. Each user's notification lists only the deployments they can upgrade | No | **Go to settings** |
 | End of support | A deployment runs a Cube version that is about to reach end of support | Admins | Yes | **Go to settings** |
@@ -188,6 +188,7 @@ review comments stay.
 [ref-databricks-deploy]: /docs/integrations/databricks-metric-views/automate#publish-after-each-deployment
 [ref-ide]: /docs/data-modeling/data-model-ide
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
+[ref-embed-tenant-budget]: /admin/account-billing/ai-tokens#embed-tenant-budget-notifications
 [ref-invites]: /admin/users-and-permissions/manage-users#inviting-users
 [ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-report-deliveries]: /docs/explore-analyze/report-deliveries#notifications
