@@ -1203,6 +1203,14 @@ pub async fn iceberg_stage_cache(service: Box<dyn SqlClient>) -> TestResult {
         assert_eq!(stage_tasks(service, &other).await, (0, 0));
     }
 
+    // The start of the year is the same in both queries, the time isn't.
+    let other = sql.replace("sum(id)", "max(date_trunc('year', now()))");
+    keep_stages(service, &other).await;
+    let other = sql.replace("sum(id)", "max(now())");
+    for _ in 0..2 {
+        assert!(stage_tasks(service, &other).await.0 > 0);
+    }
+
     // The value of a subquery isn't known when the query is planned.
     let all_rows = (FILES + 1) * ROWS - 1;
     let sql = "SELECT count(*) + sum(id * 0) FROM lake.db.visits WHERE id < (SELECT max(n) FROM lake.db.bounds)";
