@@ -1112,20 +1112,29 @@ mod tests {
     }
 
     #[test]
-    fn too_many_tables_keep_their_order() {
+    fn joins_of_too_many_tables_stay_last() {
         let mut plan = facts();
         for n in 0..70 {
             let names = [format!("t{}_id", n), format!("t{}_n", n)];
-            let next = table(5, &[(&names[0], 5), (&names[1], 5)]);
+            // The first join multiplies the rows, so any other one is better before it.
+            let (key, rows) = if n == 0 {
+                ("f_small", 300)
+            } else {
+                ("f_big", 30)
+            };
+            let next = table(rows, &[(&names[0], 30), (&names[1], 5)]);
             let fields = ["f_n", "t_n"].map(|name| Field::new(name, DataType::Int64, true));
             let fields = Schema::new(fields.to_vec());
             let [left, right] = [0, 1].map(|n| Arc::new(Column::new(fields.field(n).name(), n)));
             let condition = binary(left, Operator::Gt, right, &fields).unwrap();
             let columns = JoinFilter::build_column_indices(vec![2], vec![1]);
             let filter = JoinFilter::new(condition, columns, Arc::new(fields));
-            let next = join(plan, next, &[("f_big", &names[0])]).with_filter(Some(filter));
+            let next = join(plan, next, &[(key, &names[0])]).with_filter(Some(filter));
             plan = next.build_exec().unwrap();
         }
-        assert_eq!(tables(&optimize(&plan)).len(), 71);
+        let (before, after) = (tables(&plan), tables(&optimize(&plan)));
+        assert_eq!(after.len(), 71);
+        assert_ne!(after[..64], before[..64]);
+        assert_eq!(after[64..], before[64..]);
     }
 }

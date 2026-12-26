@@ -4351,9 +4351,10 @@ router.
 
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
-If `true`, Cube Store picks the order in which a query on Iceberg tables joins them, by
-estimates from the statistics of the tables. If `false`, joins run in the order of the
-query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
+If `true`, Cube Store picks the order of inner joins in queries on Iceberg tables, by
+estimates from the statistics of the tables. A join runs after the joins written before it
+if its condition computes a value from their tables and can fail, such as a cast from text
+to a number. If `false`, joins run in the order of the query. See [Speed up joins](/docs/pre-aggregations/iceberg-query-performance#speed-up-joins).
 Set the variable on the router.
 
 | Possible values | Default |

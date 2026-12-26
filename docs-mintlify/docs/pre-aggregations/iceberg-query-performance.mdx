@@ -133,9 +133,11 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
   higher than the estimate, the step shows `mode=CollectLeft`.
 
 When a query joins three or more tables with inner joins on equal columns, Cube Store
-also picks the order of the joins. It starts with those that it estimates to leave the
+also picks the order of these joins. It starts with those that it estimates to leave the
 fewest rows, such as a join with the products of a single brand. So you can list the
-tables in any order.
+tables of these joins in any order, with [one exception][ref-join-reordering]. Cube Store
+doesn't move inner joins into or out of a `LEFT`, `RIGHT` or `FULL` join. If an inner join
+drops many rows and the result stays the same, write it before the outer join.
 
 The estimates are better if the tables have the number of distinct values of the columns
 you join by and filter on. In Trino, the `ANALYZE` statement adds it. In Spark, the
@@ -145,14 +147,31 @@ number to its tables. If you [add an existing table](/docs/pre-aggregations/iceb
 that catalog, add the number with the other engine first.
 
 To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
-and find the `HashJoinExec` steps. The join that runs first is the one with the most
-indentation. In a plan with workers, the box of a stage comes after the boxes of the stages
-that read its result, so also follow the `[Stage N]` references. `output_rows` tells how
-many rows a join left. For a join with `mode=Partitioned`, it is in the `SpillingJoinExec`
-step above. The order is slow if an early join leaves many more rows than the next one,
-because that one could have dropped them first.
+and find the `HashJoinExec` steps. This is a part of the plan of a query on two workers that
+joins `lineitem` with `orders` and with the parts of one brand. Most metrics are left out:
 
-If the order stays slow with the numbers of distinct values, set
+```text
+┌───── Stage 5 ── tasks=2, partitions=8
+│ RepartitionExec: partitioning=Hash([o_custkey@0], 8), input_partitions=4
+│   CooperativeExec
+│     SpillingJoinExec, metrics=[output_rows=6.09 K]
+│       HashJoinExec: mode=Partitioned, join_type=Inner, on=[(o_orderkey@0, l_orderkey@1)]
+│         [Stage 2] => NetworkShuffleExec, metrics=[output_rows=1.50 M]
+│         [Stage 4] => NetworkShuffleExec, metrics=[output_rows=6.09 K]
+└──────────────────────────────────────────────────
+  ┌───── Stage 4 ── tasks=2, partitions=8
+  │ RepartitionExec: partitioning=Hash([l_orderkey@1], 8), input_partitions=4
+  │   CooperativeExec
+  │     HashJoinExec: mode=CollectLeft, join_type=Inner, on=[(p_partkey@0, l_partkey@1)], metrics=[output_rows=6.09 K]
+```
+
+A join runs after the joins nested under it, and `[Stage 4]` stands for the steps of that
+stage. So the join with the parts runs first here, and the join with `orders` second.
+`output_rows` tells how many rows a join left. For a join with `mode=Partitioned`, read it
+from the `SpillingJoinExec` above.
+
+The order is slow if an early join leaves many more rows than a later join that could have
+run before it. If that stays so after you add the numbers of distinct values, set
 [`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
 turns the reordering off for all queries over Iceberg tables, so write the joins of each
 query in the order that you want them to run.
