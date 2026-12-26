@@ -29,7 +29,7 @@ use std::sync::Arc;
 
 type BatchStream = BoxStream<'static, Result<RecordBatch>>;
 
-/// Reads the splits of a table. Unlike `IcebergDataSource`, it chooses the reader of each file.
+/// Reads the splits of a table.
 #[derive(Clone, Debug)]
 pub struct IcebergScan {
     schema: SchemaRef,
@@ -183,8 +183,8 @@ impl DataSource for IcebergScan {
     }
 }
 
-/// Opens files by their format. Shared by the partitions of a scan, as are the delete files that
-/// it has loaded.
+/// Reads single splits. Shared by the partitions of a scan, as are the delete files that it has
+/// loaded.
 #[derive(Clone)]
 struct FileReader {
     file_io: FileIO,
