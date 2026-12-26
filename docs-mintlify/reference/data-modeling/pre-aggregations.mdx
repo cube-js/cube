@@ -1856,8 +1856,9 @@ sources build this way without it, or with an option in their configuration:
 see [pre-aggregation build strategies][ref-build-strategies].
 
 With `read_only: true`, Cube uses an [export bucket][ref-export-bucket] only on
-Amazon Athena, ClickHouse and Google BigQuery. On other data sources, it ignores
-the bucket and downloads the query result itself.
+Amazon Athena, [ClickHouse](/admin/connect-to-data/data-sources/clickhouse#export-bucket)
+and Google BigQuery. On other data sources, it ignores the bucket and downloads
+the query result itself.
 
 On a ksqlDB data source, `read_only` changes how a streaming rollup is built:
 see [streaming pre-aggregations][ref-ksqldb-streaming].
