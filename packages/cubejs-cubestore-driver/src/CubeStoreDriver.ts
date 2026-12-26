@@ -235,12 +235,12 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
       this.queryColumnTypes(query, values, queryOptions),
     ]);
 
-    // Bytes come as `0x0102`, and are uploaded to pre-aggregations in base64
+    // Bytes come as `0x0102`, but both inserts and CSV imports take them only as `01 02 `
     for (const { name } of types.filter(({ type }) => type === 'bytes')) {
       for (const row of rows as Record<string, unknown>[]) {
         const value = row[name];
         if (typeof value === 'string') {
-          row[name] = Buffer.from(value.replace(/^0x/, ''), 'hex').toString('base64');
+          row[name] = value.replace(/^0x/, '').replace(/../g, '$& ');
         }
       }
     }

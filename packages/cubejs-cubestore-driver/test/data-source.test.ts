@@ -83,7 +83,7 @@ describe('CubeStoreDriver as a data source', () => {
     expect(driver.queries[1]).toContain('arrow_typeof(t.`code`) AS `c1`');
   });
 
-  it('downloads bytes in base64, as pre-aggregations take them', async () => {
+  it('downloads bytes in the form that pre-aggregations take them in', async () => {
     const driver = new TestDriver();
     driver.answers = [
       [{ id: '0x01', sketch: '0x0102FF' }, { id: 'b', sketch: '0x' }, { id: 'c', sketch: null }],
@@ -92,7 +92,7 @@ describe('CubeStoreDriver as a data source', () => {
     ];
 
     expect(await driver.downloadQueryResults('SELECT * FROM t', [], <any>{})).toMatchObject({ rows: [
-      { id: '0x01', sketch: 'AQL/' },
+      { id: '0x01', sketch: '01 02 FF ' },
       { id: 'b', sketch: '' },
       { id: 'c', sketch: null },
     ] });
