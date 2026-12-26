@@ -869,13 +869,6 @@ rebuild only some periods, such as the latest ones with an
 [`granularity`][self-granularity], or [`time_dimensions`][self-timedimensions]
 in place of both.
 
-A partition stores only the rows with a time dimension value in its period, so
-rows where the value is `NULL` aren't stored. If an `original_sql`
-pre-aggregation is partitioned by a time dimension that reads another cube,
-filter the cube's `sql` by that dimension with
-[`FILTER_PARAMS`][ref-filter-params]. Without the filter, queries to the cube
-fail.
-
 <CodeGroup>
 
 ```yaml title="YAML"
@@ -915,6 +908,15 @@ cube(`orders`, {
 ```
 
 </CodeGroup>
+
+A partition stores only the rows with a time dimension value in its period, so
+rows where the value is `NULL` aren't stored. If an `original_sql`
+pre-aggregation is partitioned by a time dimension that needs a join, such as
+one that reads another cube, filter the `sql` of the pre-aggregation's own cube
+by that dimension with [`FILTER_PARAMS`][ref-filter-params]. The filter has to
+match the period exactly: a wider one stores the same rows in several
+partitions. Without a filter by both the start and the end of the period,
+queries to that cube fail.
 
 A pre-aggregation has one partition for each `partition_granularity` period of
 its [build range][self-buildrange]. Cube builds this set of partitions for each
