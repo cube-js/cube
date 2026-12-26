@@ -1,6 +1,6 @@
 import fetch, { RequestInit } from 'node-fetch';
 import { Agent as HttpsAgent } from 'https';
-import { PrestoDriver, PrestoDriverConfiguration } from '@cubejs-backend/prestodb-driver';
+import { PrestoDriver, PrestoDriverConfiguration, mergeHeaders } from '@cubejs-backend/prestodb-driver';
 import { TrinoQuery } from '@cubejs-backend/schema-compiler';
 
 export type TrinoDriverConfiguration = Omit<PrestoDriverConfiguration, 'engine'>;
@@ -23,15 +23,17 @@ export class TrinoDriver extends PrestoDriver {
     const { host, port, ssl, basic_auth: basicAuth, custom_auth: customAuth, headers: extraHeaders } = this.config;
     const protocol = ssl ? 'https' : 'http';
     const url = `${protocol}://${host}:${port}/v1/info`;
-    const headers: Record<string, string> = { ...extraHeaders };
+    const authHeaders: Record<string, string> = {};
 
     if (customAuth) {
-      headers.Authorization = customAuth;
+      authHeaders.Authorization = customAuth;
     } else if (basicAuth) {
       const { user, password } = basicAuth;
       const encoded = Buffer.from(`${user}:${password}`).toString('base64');
-      headers.Authorization = `Basic ${encoded}`;
+      authHeaders.Authorization = `Basic ${encoded}`;
     }
+
+    const headers = mergeHeaders(authHeaders, extraHeaders);
 
     const requestInit: RequestInit = { method: 'GET', headers };
 
