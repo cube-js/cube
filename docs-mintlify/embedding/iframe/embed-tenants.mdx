@@ -92,11 +92,20 @@ Without Creator Mode, **Create embed tenant** creates only the default embed
 tenant, and is unavailable once it exists. Sessions still create embed tenants
 from their `embedTenantName`.
 
+To create an embed tenant from a script, [provision one of its
+users][ref-api-provision-user], [provision several in
+bulk][ref-api-provision-users] or [create one of its
+groups][ref-api-create-group]. Each call creates the tenant if it doesn't exist
+yet. Listing a tenant's users or groups doesn't create it, and neither does
+reading, changing or deleting one of its groups or their members.
+
 ## Delete an embed tenant when a customer leaves {#delete-an-embed-tenant}
 
 Before you delete a customer's embed tenant, stop your backend from generating
-sessions for them. A request that names a deleted embed tenant creates a new,
-empty one, including a request from one of their embeds that is still open.
+sessions for them, and your scripts from provisioning their users or creating
+their groups. Otherwise Cube creates a new, empty embed tenant with the same
+name. The customer's embeds that are still open stop working once you delete
+the tenant: each request from them fails with `401`.
 
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
