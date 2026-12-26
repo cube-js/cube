@@ -554,17 +554,20 @@ against the [matching algorithm](#matching-algorithm) and the pitfalls below.
   so a `week` rollup that holds such a measure is never built either. Use a
   `day` rollup for such a window.
 - A rollup at a [custom granularity][ref-custom-granularity] of whole months or
-  quarters doesn't serve time-shift measures if its periods start after midnight
-  on the 28th of a month, or on a later day. The same goes for a granularity of
-  whole years that starts at the end of February. Months have different lengths,
-  so such a day can move when it is shifted. Use a `day` rollup instead. If the
+  quarters can't shift its time dimension if its periods start after midnight on
+  the 28th of a month, or on a later day. The same goes for a granularity of
+  whole years whose periods start after midnight on February 28, or on
+  February 29. Months have different lengths, so such a day can move when it is
+  shifted. The rollup then serves only the time-shift measures that its
+  `measures` list. For other time-shift measures, use a `day` rollup. If the
   periods don't start at midnight, use a finer granularity that the start time
   falls on, e.g., `hour` for 06:00.
-- A rollup at a custom granularity of a day or less doesn't serve a time shift in
-  months, quarters or years if none of its periods starts at midnight, e.g.,
-  `1 day` with `offset: 6 hours` or `1 hour` with `offset: 30 minutes`. Use a
-  finer granularity that the start times fall on, e.g., `hour` for the first one
-  and `minute` for the second one.
+- A rollup at a custom granularity of a day or less can't shift its time dimension
+  by months, quarters or years if none of its periods starts at midnight, e.g.,
+  `1 day` with `offset: 6 hours` or `1 hour` with `offset: 30 minutes`. The rollup
+  then serves such a time shift only if its `measures` list the time-shift
+  measure. Otherwise, use a finer granularity that the start times fall on, e.g.,
+  `hour` for the first one and `minute` for the second one.
 
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-views]: /docs/data-modeling/views
