@@ -1203,18 +1203,18 @@ module.exports = {
 
 </CodeGroup>
 
-To reject a query, raise an exception. The API returns its message as the
-error:
+To reject a query, raise an exception. In the REST (JSON) API, the response's
+`error` field contains the exception's message:
 
 <CodeGroup>
 
 ```python title="Python"
-from cube import config
+from cube import config, UserError
 
 @config('query_rewrite')
 def query_rewrite(query: dict, ctx: dict) -> dict:
   if 'region' not in ctx['securityContext']:
-    raise Exception('A region is required')
+    raise UserError('Your account has no region. Ask your workspace owner to assign one.')
 
   return query
 ```
@@ -1223,7 +1223,7 @@ def query_rewrite(query: dict, ctx: dict) -> dict:
 module.exports = {
   queryRewrite: (query, { securityContext }) => {
     if (!securityContext.region) {
-      throw new Error('A region is required')
+      throw new Error('Your account has no region. Ask your workspace owner to assign one.')
     }
 
     return query
@@ -1232,6 +1232,16 @@ module.exports = {
 ```
 
 </CodeGroup>
+
+In `cube.py`, raise
+[`UserError`](/reference/data-modeling/cube-package#usererror-class) instead of
+`Exception` when the message is written for the person who sent the query, such
+as a step they can take. Apps can recognise it by the `Python error: UserError: `
+text in the `error` field and show its message to the user. In
+[Analytics Chat](/docs/explore-analyze/analytics-chat), every user sees the
+message of a `UserError` and of any error that `cube.js` throws. The message of
+any other exception from `cube.py` is shown only to users whose role can
+[edit the data model](/admin/users-and-permissions/roles-and-permissions).
 
 ### `sql_cache`
 
@@ -2169,6 +2179,8 @@ environment variable. The option takes precedence.
   in [#4118](https://github.com/cube-js/cube/issues/4118).
 - When `check_auth` raises an exception, the response has HTTP status 500 in Cube
   Core and 403 on the Cube cloud platform ([#8136](https://github.com/cube-js/cube/issues/8136)).
+- When `query_rewrite` raises an exception, the REST (JSON) API responds with
+  HTTP status 500, not a 4xx status.
 
 [gh-jsonwebtoken-algs]:
   https://github.com/auth0/node-jsonwebtoken#algorithms-supported
