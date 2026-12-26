@@ -28,9 +28,11 @@ part of them. See [Run evals from CI](/admin/ai/evals#run-evals-from-ci) for com
 Actions recipes and the access an API key needs.
 
 With `--json`, the command prints one document with the eval run (`evalRun`) and its per-question
-results (`results`), also when a question fails. Each result holds its grading details, such as
-`verdict`, `scoreReasons`, `analysis`, `agentSql` and `groundTruthSql`; see
-[Reading the results](/admin/ai/evals#reading-the-results).
+results (`results.items`), also when a question fails. Each result holds its grading details, such
+as `verdict`, `scoreReasons`, `analysis`, `agentSql` and `groundTruthSql`. It also holds the
+response time (`durationMs`), the tokens (`usage`), and up to 50 rows of each query's result
+(`agentRows` and `groundTruthRows`). The rows need more access than the rest; see
+[Results in the CLI and API](/admin/ai/evals#results-in-the-cli-and-api).
 
 Without `--wait`, the command starts the run and prints its id. Follow the run later, or find its
 id with `evals list`:
@@ -91,8 +93,10 @@ cube evals status DEPLOYMENT_ID EVAL_RUN_ID --wait --timeout 45m
 
 ### `evals results` {#evals-results}
 
-Shows an eval run's per-question results: each question's verdict and score. Add `--json` for each
-result's grading details.
+Shows an eval run's per-question results: each question's verdict and score. Add `--json` to print
+the results as the API returns them: `items` holds the results, each with the fields described in
+[Results in the CLI and API](/admin/ai/evals#results-in-the-cli-and-api), and `pageInfo` says
+whether there's a next page.
 
 ```bash
 cube evals results DEPLOYMENT_ID EVAL_RUN_ID --json

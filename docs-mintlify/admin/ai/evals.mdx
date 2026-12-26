@@ -220,8 +220,10 @@ To set up the workflow:
    **View data model** (`SchemaRead`) or **Edit data model** to read runs and
    results (see
    [deployment-scoped actions](/admin/users-and-permissions/custom-roles#deployment-scoped-actions)).
-   To [run under a security context](#running-an-eval-under-a-security-context),
-   the owner also needs the access that section lists.
+   To [run under a security context](#running-an-eval-under-a-security-context)
+   or get the [rows each query returned](#results-in-the-cli-and-api), the
+   owner also needs **Edit deployment** (`DeploymentUpdate`) or **Manage
+   deployments (account-wide)** (`DeploymentsManage`), or the admin role.
 2. Store your tenant URL, such as `https://<tenant>.cubecloud.dev`, as the
    `CUBE_API_URL` variable, and the deployment ID, which
    `cube deployments list` shows, as `CUBE_DEPLOYMENT_ID`.
@@ -317,7 +319,7 @@ Without the CLI, call the evals endpoints of the
 | --- | --- |
 | `POST /api/v1/deployments/{deploymentId}/evaluations` | Starts a run and returns it with its `id`. The body takes `branchName`, which is required, and `agentName`, `questionFile` and `securityContext`. |
 | `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}` | Returns the run. Its `status` is `pending`, `running`, `completed` or `failed`. |
-| `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}/results` | Returns the per-question results. Without `first`, it returns all of them. |
+| `GET /api/v1/deployments/{deploymentId}/evaluations/{evaluationId}/results` | Returns the per-question results. Without `first`, it returns all of them. `resultRows` sets how many rows of each query's result to return (see [Results in the CLI and API](#results-in-the-cli-and-api)). |
 | `GET /api/v1/deployments/{deploymentId}/evaluations` | Lists runs, newest first: 100 per page, or up to 200 with `first`. Pass `pageInfo.endCursor` as `after` to get the next page. |
 
 This workflow applies the same checks as the CLI. It doesn't retry the `POST`,
@@ -438,8 +440,9 @@ question to see why it got that verdict:
   **Unexpected rows**, **Query error**, **Ground truth query failed** or
   **Agent error**. The [`ai` grader](#choosing-a-grader)
   writes tags of its own, such as **Wrong grain** or **Wrong time range**.
-- **Response time** and **Tokens:** how long the agent took to answer, not
-  counting grading, and the LLM tokens it spent on all its calls.
+- **Response time** (`durationMs`) and **Tokens** (`usage`): how long the
+  agent took to answer, not counting grading, and the LLM tokens it spent on
+  all its calls.
 - **Failure analysis** (`analysis`): an explanation, such as "The agent
   returned 3 rows, but the ground truth has 5 rows." For a `pass` or `review`
   question, the explanation is under **Notes**, for example why the `ai` grader
@@ -455,11 +458,60 @@ whose agent made no LLM call has no tokens. The median response time covers the
 questions that recorded one, and the total tokens appear only when every
 question recorded its tokens.
 
+### Results in the CLI and API {#results-in-the-cli-and-api}
+
 The results endpoint and the CLI's `--json` output return the fields named in
-parentheses, without the response time or tokens. A field with nothing to show
-is `null`, or an empty array for `scoreReasons`. `scoreReasons` holds the
-labels exactly as the UI shows them, and new labels can appear, so base a CI
-gate on `verdict` and only print the reasons.
+parentheses above and the fields listed below. The
+[CI workflows](#run-evals-from-ci) save them to `eval.json`, so when a question
+fails, you can compare the agent's rows with the ground truth's. Everyone who
+can open the workflow run can read those rows. To leave them out, add
+`?resultRows=0` to the results request in the API workflow. In either workflow,
+you can also use an API key whose owner doesn't have the access to rows
+described below, unless you run under a security context.
+
+`scoreReasons` holds the labels exactly as the UI shows them, or an empty array
+when there are none. New labels can appear, so base a CI gate on `verdict` and
+only print the reasons. The row lists can be empty or `null`, as described
+below. Any other field with nothing to show is `null`.
+
+These fields aren't named above, or hold more than the UI shows:
+
+- `questionTextSnapshot`: the question's text. Use it to tell which question a
+  result is for.
+- `score`: `1` for a `pass` and `0` for a `fail`. It's `null` for a `review` or
+  an `error`, and for a `fail` where the agent's SQL failed to run.
+- `durationMs`: the response time in milliseconds.
+- `usage`: the tokens. `totalTokens` is the number the UI shows. It's the sum
+  of four counts: `inputTokens` (input that wasn't cached), `outputTokens`,
+  `cacheWriteTokens` and `cacheReadTokens`. `usage` also holds the number of
+  `llmCalls` and the `models` that answered.
+- `groundTruthRows` and `agentRows`: the rows, each an array of values in the
+  query's column order. Booleans are `true` or `false`, a SQL `NULL` is `null`,
+  and every other value is a string, numbers included. A list is `null` when
+  there's no result, for example because the agent run failed. When the agent
+  ran no query, or its SQL failed to run, `agentRows` is an empty array and
+  `agentRowCount` is `0`.
+- `groundTruthRowCount` and `agentRowCount`: how many rows Cube stored for
+  each query. Cube stores at most 1,000 rows of a result, so a count of 1,000
+  can stand for more.
+
+The endpoint returns up to 50 rows of each query. To get more or fewer, pass
+`resultRows`, from 0 to 1,000. With `0`, the row lists are empty and you get
+only the counts. The `cube evals` commands don't take this option. To set it
+from the CLI, call the endpoint with
+[`cube api`](/reference/cli#find-and-call-api-endpoints):
+
+```bash
+cube api GET /api/v1/deployments/DEPLOYMENT_ID/evaluations/EVAL_RUN_ID/results -q resultRows=200
+```
+
+The rows come from queries that ran under the run's security context, which
+can show data you can't query yourself. So the rows go only to callers with the
+access that
+[passing a security context](#running-an-eval-under-a-security-context)
+requires. Other callers, such as an API key whose owner has only **Edit data
+model**, get empty row lists with the counts. Every other field goes to
+everyone who can read the results.
 
 ## How grading works
 
@@ -535,8 +587,6 @@ did state too, but only on an answer that `exact` already failed. It grades
 the data only: it sees both queries for context, but doesn't read the agent's
 text answer or grade SQL style.
 
-A few more things to know about the judge:
-
 - **When the judge can't run:** the `exact` verdict stands, and the result gets
   the **AI check unavailable** tag, so an outage doesn't look like the agent
   getting worse.
@@ -546,5 +596,7 @@ A few more things to know about the judge:
   bring-your-own-model model.
 - **Large results:** for a result with more than 50 rows, the judge gets the
   first 25 rows in query order and a sample of up to 50 rows, each block capped
-  at 20,000 characters. It also gets the true row counts, so it decides on row
-  count with the real numbers.
+  at 20,000 characters. It also gets each result's row count, so it doesn't
+  judge the number of rows from the sample. Like `agentRowCount` and
+  `groundTruthRowCount`, this count stops at 1,000 (see
+  [Results in the CLI and API](#results-in-the-cli-and-api)).
