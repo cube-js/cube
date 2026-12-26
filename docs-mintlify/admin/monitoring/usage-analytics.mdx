@@ -8,7 +8,8 @@ used: how many queries run and how fast they return, how well the cache serves
 them, how actively people use Cube, which dashboards they view, and how much AI
 activity and spend your account generates. Use it to track adoption, find slow
 or failing queries, and see where your usage and AI costs come from.
-Only account administrators can open Usage Analytics.
+Only account administrators, and users whose [custom role](/admin/users-and-permissions/custom-roles)
+grants **View Usage Analytics**, can open Usage Analytics.
 
 <Note>
 
@@ -156,8 +157,9 @@ To query the same usage and billing data from a script, a BI tool or the
 [REST (JSON) API](/reference/core-data-apis/rest-api), get a short-lived Cube
 API token with the [Issue a Cube API token for Usage Analytics][ref-api-token]
 endpoint. You need the [API key](/admin/account-billing/api-keys) of an account
-administrator. If Usage Analytics isn't available on your account, for example
-on a plan below Premium, the endpoint returns `404`.
+administrator, or of a user whose role grants `UsageAnalyticsRead`. If Usage
+Analytics isn't available on your account, for example on a plan below Premium,
+the endpoint returns `404`.
 
 ```bash
 curl -X POST https://your-tenant.cubecloud.dev/api/v1/usage-analytics/token \
