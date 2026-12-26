@@ -31,7 +31,8 @@ The `orders` table records when each order was created and last updated:
 
 The `orders_by_status` pre-aggregation counts orders by status per day, in
 monthly partitions by `created_at`. Its refresh key returns the latest
-`updated_at` among the orders in a partition:
+`updated_at` among the orders in a partition. Its build range ends tomorrow, so
+that the partition of a new month exists before its first order:
 
 <CodeGroup>
 
@@ -71,6 +72,8 @@ cubes:
         time_dimension: created_at
         granularity: day
         partition_granularity: month
+        build_range_end:
+          sql: SELECT CURRENT_DATE + INTERVAL '1 day'
         refresh_key:
           every: 1 hour
           sql: >
@@ -119,6 +122,9 @@ cube(`orders`, {
       time_dimension: CUBE.created_at,
       granularity: `day`,
       partition_granularity: `month`,
+      build_range_end: {
+        sql: `SELECT CURRENT_DATE + INTERVAL '1 day'`
+      },
       refresh_key: {
         every: `1 hour`,
         sql: `
@@ -145,10 +151,23 @@ WHERE ((created_at >= '2021-08-01T00:00:00.000Z'::timestamptz AND created_at <= 
 
 Once an hour, as set by [`every`][ref-refresh-key-every], Cube runs this query
 for every partition and rebuilds the partitions whose result changed. Without
-`every`, it runs them every 10 seconds.
+`every`, the [refresh worker][ref-refresh-worker] runs the query on each of its
+runs, every 30 seconds by default, or about every 2 minutes on [some data
+sources][ref-refresh-key], such as BigQuery and Snowflake.
 
-A refresh key with `sql` can't also be [`incremental`][ref-incremental], so
-Cube checks the partitions of past months too.
+A refresh key with `sql` can't also be [`incremental`][ref-incremental], so each
+check runs one query per partition, including the partitions of past months. To
+query your data source less, set a longer `every`.
+
+**Without [`build_range_end`][ref-build-range], a new month can be missing from the
+results for up to a day.** The build range then ends at the latest `created_at`.
+Cube reads that date again only when the refresh key of the last partition
+changes, or after 24 hours. Orders of a new month don't change the previous
+month's key.
+
+**If your orders can be deleted, select `MAX(updated_at), COUNT(*)` instead.**
+Deleting an order usually leaves `MAX(updated_at)` as it was. Cube compares every
+column the query returns, so the changed count rebuilds the partition.
 
 ## Query
 
@@ -208,9 +227,12 @@ response then shows order 1 as shipped:
 ]
 ```
 
+[ref-build-range]: /reference/data-modeling/pre-aggregations#build_range_start-and-build_range_end
 [ref-filter-params]: /reference/data-modeling/context-variables#filter_params
 [ref-incremental]: /reference/data-modeling/pre-aggregations#incremental
 [ref-load]: /api-reference/data/json-query
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
+[ref-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
 [ref-refresh-key-every]: /reference/data-modeling/pre-aggregations#every
 [ref-refresh-key-sql]: /reference/data-modeling/pre-aggregations#sql
+[ref-refresh-worker]: /docs/pre-aggregations/refreshing-pre-aggregations#run-a-refresh-worker
