@@ -10,9 +10,9 @@ use iceberg::arrow::{schema_to_arrow_schema, RecordBatchPartitionSplitter};
 use iceberg::io::LocalFsStorageFactory;
 use iceberg::spec::{
     BlobMetadata, DataContentType, DataFile, DataFileFormat, ManifestListWriter,
-    ManifestWriterBuilder, NestedField, Operation, PartitionKey, Schema, SchemaRef, Snapshot,
-    SnapshotReference, SnapshotRetention, StatisticsFile, Summary, Transform, Type,
-    UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
+    ManifestWriterBuilder, NestedField, Operation, PartitionKey, PartitionStatisticsFile, Schema,
+    SchemaRef, Snapshot, SnapshotReference, SnapshotRetention, StatisticsFile, Summary, Transform,
+    Type, UnboundPartitionField, UnboundPartitionSpec, MAIN_BRANCH,
 };
 use iceberg::table::Table;
 use iceberg::transaction::{ApplyTransactionAction, Transaction};
@@ -302,13 +302,13 @@ impl Lake {
     }
 
     /// Adds the number of distinct values of a column to the current snapshot, as `ANALYZE` of
-    /// other engines does. The file with the sketch isn't written, as only this number is read.
+    /// other engines does. The file has no sketch, as only this number is read.
     pub async fn set_distinct_count(&self, name: &str, field_id: i32, count: u64) {
         let table = self.table(name).await;
         let snapshot = table.metadata().current_snapshot().unwrap();
         let statistics = StatisticsFile {
             snapshot_id: snapshot.snapshot_id(),
-            statistics_path: format!("{}/metadata/s.stats", table.metadata().location()),
+            statistics_path: statistics_file(&table, "stats").await,
             file_size_in_bytes: 0,
             file_footer_size_in_bytes: 0,
             key_metadata: None,
@@ -324,6 +324,20 @@ impl Lake {
         let update = transaction.update_statistics().set_statistics(statistics);
         let transaction = update.apply(transaction).unwrap();
         transaction.commit(&self.catalog).await.unwrap();
+    }
+
+    /// Adds a file with statistics of the partitions to the current snapshot. The file is empty.
+    pub async fn set_partition_statistics(&self, name: &str) {
+        let table = self.table(name).await;
+        let partition_statistics = PartitionStatisticsFile {
+            snapshot_id: table.metadata().current_snapshot_id().unwrap(),
+            statistics_path: statistics_file(&table, "parquet").await,
+            file_size_in_bytes: 0,
+        };
+        let update = TableUpdate::SetPartitionStatistics {
+            partition_statistics,
+        };
+        self.commit(table.identifier(), vec![update]).await;
     }
 
     /// Replaces the columns of a table, given by field id. Doesn't add a snapshot.
@@ -385,6 +399,21 @@ impl Lake {
             response.text().await
         );
     }
+}
+
+/// Writes an empty file for the current snapshot, and returns its path.
+async fn statistics_file(table: &Table, file_type: &str) -> String {
+    let metadata = table.metadata();
+    let snapshot = metadata.current_snapshot_id().unwrap();
+    let path = format!(
+        "{}/metadata/{}.{}",
+        metadata.location(),
+        snapshot,
+        file_type
+    );
+    let output = table.file_io().new_output(&path).unwrap();
+    output.write(Default::default()).await.unwrap();
+    path
 }
 
 fn ident(name: &str) -> TableIdent {

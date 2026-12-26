@@ -132,6 +132,30 @@ pub async fn iceberg_expire_snapshots(service: Box<dyn SqlClient>) -> TestResult
     assert_eq!(execute(service, table, call).await, expired(0, 0, 0, 0));
     assert_eq!(query(service, sql).await, rows(&[1, 4]));
 
+    lake.create_table("counted", vec![("n", long())], None)
+        .await;
+    for n in 1..=2 {
+        lake.append("counted", vec![longs([n])]).await;
+        lake.set_distinct_count("counted", 1, 1).await;
+        lake.set_partition_statistics("counted").await;
+    }
+    let now = lake.table("counted").await;
+    let location = now.metadata().location().trim_start_matches("file://");
+    let snapshots = now.metadata().history().iter().map(|s| s.snapshot_id);
+    let statistics = snapshots.map(|id| {
+        let path = |file_type| format!("{}/metadata/{}.{}", location, id, file_type);
+        [path("stats"), path("parquet")]
+    });
+    let [old, current] = statistics.collect::<Vec<_>>().try_into().unwrap();
+    let exist = |paths: &[String; 2]| [0, 1].map(|i| Path::new(&paths[i]).exists());
+    assert_eq!((exist(&old), exist(&current)), ([true; 2], [true; 2]));
+    let result = execute(service, "lake.db.counted", call).await;
+    assert_eq!(result[4], ("deleted_statistics_files_count".to_string(), 2));
+    assert_eq!((exist(&old), exist(&current)), ([false; 2], [true; 2]));
+    let call = "remove_orphan_files(retention_threshold => '0s')";
+    execute(service, "lake.db.counted", call).await;
+    assert_eq!(exist(&current), [true; 2]);
+
     for (sql, error) in [
         (
             "ALTER TABLE lake.db.numbers EXECUTE vacuum",
