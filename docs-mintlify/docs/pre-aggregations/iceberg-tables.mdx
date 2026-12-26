@@ -18,7 +18,7 @@ Cube Store first, and to store results in a catalog where those engines can read
 them.
 
 If queries or inserts on Iceberg tables are slow, fail at the memory limit or time out, see
-[Speed up Iceberg queries in Cube Store][ref-performance]. To delete old files, see
+[Speed up Iceberg queries in Cube Store][ref-performance]. To merge small files or delete old ones, see
 [Maintain Iceberg tables in Cube Store][ref-maintenance].
 
 ## Connect a catalog
@@ -265,7 +265,8 @@ you can do this in the `WITH` of `CREATE TABLE`.
 Cube Store never rewrites a data file to change some of its rows. It adds a delete file that
 lists the old rows, or a deletion vector in tables of format version 3, and writes the new
 versions of the rows to new data files. This makes changes fast, also in large files, but
-queries have to read the delete files too. Cube Store ignores the table properties
+queries have to read the delete files too, until you
+[merge the files](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). Cube Store ignores the table properties
 `write.delete.mode`, `write.update.mode` and `write.merge.mode`. A data file that has no
 rows left is removed from the table.
 

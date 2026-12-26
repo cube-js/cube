@@ -6,14 +6,20 @@ use std::time::Duration;
 const RETENTION: &str = "retention_threshold";
 const RETAIN_LAST: &str = "retain_last";
 const DRY_RUN: &str = "dry_run";
+const FILE_SIZE_THRESHOLD: &str = "file_size_threshold";
 
 /// How long files are kept if the statement doesn't say it.
 const DEFAULT_RETENTION: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+
+/// The size up to which files count as small if the statement doesn't say it.
+const DEFAULT_FILE_SIZE: u64 = 100 << 20;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Procedure {
     ExpireSnapshots(ExpireOptions),
     RemoveOrphanFiles(OrphanOptions),
+    Optimize(OptimizeOptions),
+    OptimizeManifests,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -30,6 +36,12 @@ pub struct OrphanOptions {
     pub retention: Duration,
     /// Counts the files, but doesn't delete them.
     pub dry_run: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct OptimizeOptions {
+    /// Data files that are smaller than this are merged.
+    pub file_size_threshold: u64,
 }
 
 impl Procedure {
@@ -50,9 +62,13 @@ impl Procedure {
                 retention: arguments.retention(min_retention)?,
                 dry_run: arguments.flag(DRY_RUN)?,
             }),
+            "optimize" => Self::Optimize(OptimizeOptions {
+                file_size_threshold: arguments.size(FILE_SIZE_THRESHOLD, DEFAULT_FILE_SIZE)?,
+            }),
+            "optimize_manifests" => Self::OptimizeManifests,
             _ => {
                 return Err(CubeError::user(format!(
-                    "Unknown procedure '{}' of an iceberg table, expected expire_snapshots or remove_orphan_files",
+                    "Unknown procedure '{}' of an iceberg table, expected optimize, optimize_manifests, expire_snapshots or remove_orphan_files",
                     name.value
                 )))
             }
@@ -115,6 +131,15 @@ impl Arguments {
         }
     }
 
+    fn size(&mut self, name: &str, default: u64) -> Result<u64, CubeError> {
+        let size = match self.0.remove(name) {
+            None => return Ok(default),
+            Some(Value::SingleQuotedString(text)) => parse_size(&text),
+            Some(_) => None,
+        };
+        size.ok_or_else(|| invalid(name, "a size, such as '100MB'"))
+    }
+
     fn flag(&mut self, name: &str) -> Result<bool, CubeError> {
         match self.0.remove(name) {
             None => Ok(false),
@@ -143,6 +168,23 @@ fn parse_duration(text: &str) -> Option<Duration> {
     };
     let number = number.trim().parse::<f64>().ok()?;
     Duration::try_from_secs_f64(number * seconds).ok()
+}
+
+/// Reads a size in the format of Trino, such as `100MB` or `1.5GB`.
+fn parse_size(text: &str) -> Option<u64> {
+    let text = text.trim();
+    let unit = text.find(|c: char| c.is_ascii_alphabetic())?;
+    let (number, unit) = text.split_at(unit);
+    let bytes = match unit.to_ascii_uppercase().as_str() {
+        "B" => 1u64,
+        "KB" => 1 << 10,
+        "MB" => 1 << 20,
+        "GB" => 1 << 30,
+        "TB" => 1 << 40,
+        _ => return None,
+    };
+    let size = number.trim().parse::<f64>().ok()? * bytes as f64;
+    (size >= 0.0 && size < u64::MAX as f64).then_some(size as u64)
 }
 
 #[cfg(test)]
@@ -188,6 +230,16 @@ mod tests {
                 dry_run: true
             })
         );
+        let optimize = |file_size_threshold| {
+            Procedure::Optimize(OptimizeOptions {
+                file_size_threshold,
+            })
+        };
+        assert_eq!(parse("optimize").unwrap(), optimize(100 << 20));
+        assert_eq!(
+            parse("optimize(file_size_threshold => '1.5kB')").unwrap(),
+            optimize(1536)
+        );
     }
 
     #[test]
@@ -218,6 +270,15 @@ mod tests {
                 "CUBESTORE_ICEBERG_MIN_RETENTION_SECS",
             ),
             ("remove_orphan_files(dry_run => 1)", "true or false"),
+            ("optimize(file_size_threshold => 10)", "has to be a size"),
+            (
+                "optimize(file_size_threshold => '10 parsecs')",
+                "has to be a size",
+            ),
+            (
+                "optimize(file_size_threshold => '-1MB')",
+                "has to be a size",
+            ),
             ("remove_orphan_files(true)", "Expected"),
             ("remove_orphan_files() x", "Expected"),
         ] {

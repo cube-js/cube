@@ -1,6 +1,6 @@
 ---
 title: Maintain Iceberg tables in Cube Store
-description: Delete old snapshots and unused files of Iceberg tables, find the files of a table, and get lost tables of the built-in catalog back.
+description: Merge small files of Iceberg tables, delete old snapshots and unused files, find the files of a table, and get lost tables of the built-in catalog back.
 ---
 
 <Warning>
@@ -11,7 +11,7 @@ to activate them for your account.
 
 </Warning>
 
-Use this page to look after the files of Iceberg tables: delete those that a table no longer
+Use this page to look after the files of Iceberg tables: merge small ones, delete those that a table no longer
 needs, find where a table has them, and get back tables that the built-in catalog lost.
 
 To connect a catalog, or to query, create and fill tables, start with
@@ -20,6 +20,39 @@ To connect a catalog, or to query, create and fill tables, start with
 Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
 page except `SELECT` needs **Enable DDL operations in SQL** to be on.
+
+## Merge small files
+
+Every insert adds at least one data file, and `UPDATE`, `DELETE` and `MERGE` add delete files
+that queries have to read too. Many small files make queries slow. Merge them after many
+small writes:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize;
+```
+
+The statement merges data files that are smaller than 100 MB with others of their partition.
+New files get the size in the table property `write.target-file-size-bytes`, 512 MB by
+default. It also rewrites data files that have deleted rows without these rows, whatever
+their size, and removes the delete files. To merge only smaller files, set a limit:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize(file_size_threshold => '10MB');
+```
+
+Queries and writes can go on meanwhile. The statement commits its work in steps, so if it
+fails or runs out of time, the table keeps the files merged so far. Run it again to go on.
+
+Tables also have manifests, files that list their data files. Every write adds one, and
+planning a query takes longer with many of them. Merge small manifests after many writes, or
+after `optimize`:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE optimize_manifests;
+```
+
+The old files stay in storage until you [delete the snapshots](#delete-old-snapshots) that
+have them, so both statements need more storage at first.
 
 ## Delete old snapshots
 
@@ -150,6 +183,14 @@ step 4. To get a table back:
 The file with the highest number isn't always the right one. An insert that failed, or
 that was undone by [`SYS METASTORE SET_CURRENT`][ref-metastore], leaves its file
 behind, and a later insert can write another file with the same number.
+
+## Limitations
+
+- `optimize` and `optimize_manifests` don't work on tables with format version 3 and on
+  encrypted tables.
+- `optimize` merges only Parquet files.
+- Files that were written before the partitioning of the table changed get the partitioning
+  that it has now, if `optimize` merges them.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

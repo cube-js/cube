@@ -341,6 +341,26 @@ impl Lake {
         self.commit(&ident(name), updates).await;
     }
 
+    /// Partitions the files of later writes by the values of a column.
+    pub async fn partition_by(&self, name: &str, field_id: i32, partition: &str) {
+        let field = UnboundPartitionField::builder()
+            .source_ids(vec![field_id])
+            .name(partition.to_string())
+            .transform(Transform::Identity)
+            .build()
+            .unwrap();
+        let spec = UnboundPartitionSpec::builder()
+            .add_partition_field(field)
+            .unwrap()
+            .build();
+        let updates = vec![
+            TableUpdate::AddSpec { spec },
+            // The one that was just added.
+            TableUpdate::SetDefaultSpec { spec_id: -1 },
+        ];
+        self.commit(&ident(name), updates).await;
+    }
+
     pub async fn set_property(&self, name: &str, key: &str, value: &str) {
         let updates = HashMap::from([(key.to_string(), value.to_string())]);
         self.commit(&ident(name), vec![TableUpdate::SetProperties { updates }])
