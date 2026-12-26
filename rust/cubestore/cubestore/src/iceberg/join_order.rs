@@ -231,7 +231,13 @@ fn column(name: &str, index: usize) -> ProjectionExpr {
 struct Filter {
     filter: JoinFilter,
     columns: Vec<InputColumn>,
-    inputs: Inputs,
+}
+
+impl Filter {
+    fn inputs(&self) -> Inputs {
+        let inputs = self.columns.iter().map(|column| 1 << column.input);
+        inputs.fold(0, |all: Inputs, input: Inputs| all | input)
+    }
 }
 
 /// Joins next to each other, whose order can change.
@@ -267,11 +273,10 @@ impl Joins {
                     JoinSide::Left => columns[used.index],
                     _ => right[used.index],
                 });
-                let used = used.collect::<Vec<_>>();
+                let columns = used.collect();
                 self.filters.push(Filter {
                     filter: filter.clone(),
-                    inputs: used.iter().fold(0, |all, column| all | 1 << column.input),
-                    columns: used,
+                    columns,
                 });
             }
             columns.extend(right);
@@ -453,7 +458,7 @@ impl Joins {
             })
             .collect::<Result<Vec<_>>>()?;
         let filters = self.filters.iter().filter(|filter| {
-            let is_in = |inputs: Inputs| filter.inputs & !inputs == 0;
+            let is_in = |inputs: Inputs| filter.inputs() & !inputs == 0;
             is_in(inputs) && !is_in(left_inputs) && !is_in(right_inputs)
         });
         let filter = join_filter(
@@ -602,11 +607,11 @@ impl Sizes {
                 columns.get(column.index).cloned().unwrap_or_default()
             });
             let columns = columns.collect::<Vec<_>>();
-            (filter.inputs, join_filter_part(&filter.filter, &columns))
+            (filter.inputs(), join_filter_part(&filter.filter, &columns))
         });
         let filters = filters.collect();
         let filter_columns = joins.filters.iter();
-        let filter_columns = filter_columns.map(|filter| (filter.inputs, filter.columns.clone()));
+        let filter_columns = filter_columns.map(|filter| (filter.inputs(), filter.columns.clone()));
         Ok(Some(Self {
             inputs,
             equal: joins.equal_columns(),
@@ -1104,5 +1109,23 @@ mod tests {
         let optimized = optimize(&plan);
         assert_ne!(tables(&optimized), tables(&plan));
         assert_eq!(rows_of(optimized).await, rows_of(plan).await);
+    }
+
+    #[test]
+    fn too_many_tables_keep_their_order() {
+        let mut plan = facts();
+        for n in 0..70 {
+            let names = [format!("t{}_id", n), format!("t{}_n", n)];
+            let next = table(5, &[(&names[0], 5), (&names[1], 5)]);
+            let fields = ["f_n", "t_n"].map(|name| Field::new(name, DataType::Int64, true));
+            let fields = Schema::new(fields.to_vec());
+            let [left, right] = [0, 1].map(|n| Arc::new(Column::new(fields.field(n).name(), n)));
+            let condition = binary(left, Operator::Gt, right, &fields).unwrap();
+            let columns = JoinFilter::build_column_indices(vec![2], vec![1]);
+            let filter = JoinFilter::new(condition, columns, Arc::new(fields));
+            let next = join(plan, next, &[("f_big", &names[0])]).with_filter(Some(filter));
+            plan = next.build_exec().unwrap();
+        }
+        assert_eq!(tables(&optimize(&plan)).len(), 71);
     }
 }

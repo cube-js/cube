@@ -2,8 +2,8 @@
 
 use super::lake::Lake;
 use super::tests::{
-    create_orders, keep_stages, long, longs, plan, query, query_error, spilled, stage_splits,
-    stage_tasks, string, TestResult,
+    create_orders, create_sales, first_join, keep_stages, long, longs, plan, query, query_error,
+    spilled, stage_splits, stage_tasks, string, TestResult, SALES_OF_A_KIND,
 };
 use crate::rows::rows;
 use crate::{BasicSqlClient, SqlClient};
@@ -43,6 +43,20 @@ fn client(service: &Arc<dyn SqlService>) -> BasicSqlClient {
         prefix: "in_process",
         service: service.clone(),
     }
+}
+
+#[tokio::test]
+async fn joins_keep_their_order_without_reordering() {
+    let keep = |c: &mut ConfigObjImpl| c.iceberg.join_reordering = false;
+    with_service("iceberg_kept_join_order", keep, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        create_sales(&lake).await;
+        let plan = plan(&service, SALES_OF_A_KIND).await;
+        assert!(first_join(&plan).contains("(customer@"), "{}", plan);
+        Ok(())
+    })
+    .await;
 }
 
 #[tokio::test]

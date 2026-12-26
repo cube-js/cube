@@ -144,7 +144,15 @@ changed a lot. Other engines can't connect to the built-in catalog, so they can'
 number to its tables. If you [add an existing table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to
 that catalog, add the number with the other engine first.
 
-If Cube Store still picks a slow order for a query, set
+To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
+and find the `HashJoinExec` steps. The join that runs first is the one with the most
+indentation. In a plan with workers, the box of a stage comes after the boxes of the stages
+that read its result, so also follow the `[Stage N]` references. `output_rows` tells how
+many rows a join left. For a join with `mode=Partitioned`, it is in the `SpillingJoinExec`
+step above. The order is slow if an early join leaves many more rows than the next one,
+because that one could have dropped them first.
+
+If the order stays slow with the numbers of distinct values, set
 [`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
 turns the reordering off for all queries over Iceberg tables, so write the joins of each
 query in the order that you want them to run.

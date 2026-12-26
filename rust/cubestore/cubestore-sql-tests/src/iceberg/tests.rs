@@ -178,10 +178,12 @@ pub async fn iceberg_joins(service: Box<dyn SqlClient>) -> TestResult {
     Ok(())
 }
 
-pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
-    let service = service.as_ref();
-    let lake = Lake::connect(service).await;
-    // Sales of 1000 products to 5000 customers in 10 countries.
+fn texts(values: std::ops::Range<i64>, text: fn(i64) -> String) -> ArrayRef {
+    Arc::new(StringArray::from_iter_values(values.map(text)))
+}
+
+/// Sales of 1000 products to 5000 customers in 10 countries.
+pub(super) async fn create_sales(lake: &Lake) {
     let tables = [
         (
             "sales",
@@ -201,9 +203,6 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
     for (name, columns) in tables {
         lake.create_table(name, columns, None).await;
     }
-    let texts = |values: std::ops::Range<i64>, text: fn(i64) -> String| -> ArrayRef {
-        Arc::new(StringArray::from_iter_values(values.map(text)))
-    };
     let sales = vec![
         longs((0..20_000).map(|n| n % 1000)),
         longs((0..20_000).map(|n| n % 4999)),
@@ -224,22 +223,31 @@ pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
     lake.set_distinct_count("products", 2, 200).await;
     let countries = vec![longs(0..10), texts(0..10, |n| format!("country {}", n))];
     lake.append("countries", countries).await;
+}
 
-    let sql = "SELECT n.name, count(*), sum(s.price), min(c.name) FROM lake.db.sales s \
-        JOIN lake.db.customers c ON s.customer = c.customer \
-        JOIN lake.db.countries n ON c.country = n.country \
-        JOIN lake.db.products p ON s.product = p.product AND s.price > p.product \
-        WHERE p.kind = 'kind 7' GROUP BY 1 ORDER BY 1";
-    // The step that joins sales and products has no other joins below it.
+/// Few products are of this kind, so joining them first leaves the fewest rows.
+pub(super) const SALES_OF_A_KIND: &str =
+    "SELECT n.name, count(*), sum(s.price), min(c.name) FROM lake.db.sales s \
+    JOIN lake.db.customers c ON s.customer = c.customer \
+    JOIN lake.db.countries n ON c.country = n.country \
+    JOIN lake.db.products p ON s.product = p.product AND s.price > p.product \
+    WHERE p.kind = 'kind 7' GROUP BY 1 ORDER BY 1";
+
+/// The step of the join that has no other joins below it, of three.
+pub(super) fn first_join(plan: &str) -> &str {
+    let joins = plan.lines().filter(|line| line.contains("HashJoinExec:"));
+    assert_eq!(joins.clone().count(), 3, "{}", plan);
+    let deepest = joins.max_by_key(|line| line.find("HashJoinExec:"));
+    deepest.unwrap()
+}
+
+pub async fn iceberg_join_order(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_sales(&lake).await;
+    let sql = SALES_OF_A_KIND;
     let plan = plan(service, sql).await;
-    let joins = plan
-        .lines()
-        .filter(|line| line.contains("HashJoinExec:"))
-        .collect::<Vec<_>>();
-    assert_eq!(joins.len(), 3, "{}", plan);
-    let depth = |line: &str| line.find("HashJoinExec:");
-    let deepest = joins.iter().max_by_key(|line| depth(line)).unwrap();
-    assert!(deepest.contains("(product@"), "{}", plan);
+    assert!(first_join(&plan).contains("(product@"), "{}", plan);
 
     let mut expected = std::collections::BTreeMap::<i64, (i64, i64, i64)>::new();
     for price in 0..20_000 {
