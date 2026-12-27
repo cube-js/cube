@@ -146,15 +146,27 @@ at the `HashJoinExec` step of the join. The plan lacks joins whose results the q
 When a query joins three or more tables with inner joins on equal columns, Cube Store
 also picks the order of these joins. It starts with those that it estimates to leave the
 fewest rows, such as a join with the products of a single brand. So you can list the
-tables of these joins in any order, with [some exceptions][ref-join-reordering]. Cube Store
-doesn't move inner joins into or out of a `LEFT`, `RIGHT` or `FULL` join. If an inner join
-drops many rows, write it before the outer join, as long as the query still returns the same
-rows.
+tables of these joins in any order, with [some exceptions][ref-join-reordering].
 
-The estimates are better if the tables have the number of distinct values of the columns
-you join by and filter on. Text columns and ids with large gaps between them gain
-the most, because the other statistics of a table don't tell how many distinct values they
-have. To count the values, run `ANALYZE`. In a
+Cube Store also picks when to apply filters by other tables on equal columns: `IN` with a
+subquery, `EXISTS` and `NOT EXISTS`, with the same [exceptions][ref-join-reordering]. It
+applies such a filter before some or all of the inner joins if it estimates that this makes
+the query much cheaper, even if the query joins only two tables. A `NOT IN` filter stays
+after the joins if its column or the subquery can return `NULL`. If you know that neither has
+any, write it as `NOT EXISTS`.
+
+Cube Store doesn't move inner joins or these filters into or out of a `LEFT`, `RIGHT` or
+`FULL` join. If an inner join drops many rows, write it before the outer join. If a filter
+does, put it in a subquery that the outer join reads. Do this only if the query still returns
+the same rows.
+
+### Improve the estimates with `ANALYZE`
+
+Cube Store uses estimates to pick the order of joins and to decide whether every node reads
+the smaller side whole. To make these estimates better, run `ANALYZE`, which counts the
+distinct values of columns. The columns that matter are those you join by and filter on.
+Text columns and ids with large gaps between them gain the most, because the other
+statistics of a table don't tell how many distinct values they have. In a
 [Source SQL tab][ref-source-sql], turn on **Enable DDL operations in SQL** first:
 
 ```sql
@@ -186,6 +198,8 @@ To run `ANALYZE`, Cube Store needs write access to the storage of the table and 
 catalog. Columns with lists, structs or maps are left out, and naming one is an error. Cube Store on Windows
 [can't run `ANALYZE`](#limitations).
 
+### Check the join order
+
 To check the order that Cube Store picked for a slow query, run it with `EXPLAIN ANALYZE`
 and find the `HashJoinExec` steps. This is a part of the plan of a query on two workers that
 joins `lineitem` with `orders` and with the parts of one brand. Most metrics are left out:
@@ -210,18 +224,24 @@ stage. So the join with the parts runs first here, and the join with `orders` se
 `output_rows` tells how many rows a join left. For a join with `mode=Partitioned`, read it
 from the `SpillingJoinExec` above.
 
+A filter by another table is a `HashJoinExec` step too. Its `join_type` is `LeftSemi` or
+`RightSemi` for `IN` and `EXISTS`, and `LeftAnti` or `RightAnti` for `NOT EXISTS` and `NOT IN`.
+
 The order is slow if an early join leaves many more rows than a later join that could have
 run before it. If that stays so after you ran `ANALYZE`, set
 [`CUBESTORE_ICEBERG_JOIN_REORDERING`][ref-join-reordering] to `false` on the router. This
 turns the reordering off for all queries over Iceberg tables, so write the joins of each
-query in the order that you want them to run.
+query in the order that you want them to run. Filters by other tables then run after the
+joins of their `SELECT`. To run such a filter earlier, put it in a subquery that the joins
+read.
 
 ### Skip rows that a join drops
 
 If a join needs only a few rows of a large table, such as the items of the ten largest
 orders, Cube Store doesn't have to read all of that table. It first reads the side of the
 join that it estimates to be smaller. The values of its join columns tell which files, and
-which parts of them, can't have a match. Cube Store skips those, with [some exceptions](#limitations). It can also drop other rows
+which parts of them, can't have a match. Cube Store skips those, with
+[some exceptions](#limitations). It can also drop other rows
 without a match right after it reads them, if that saves more time than it takes.
 Cube Store skips and drops rows this way for equality conditions of inner joins, and of outer joins and subqueries such
 as `IN` that drop rows of the large table.
@@ -292,11 +312,15 @@ that can't have a match.
 
 If `skipped_splits` is lower than you expect, find out whether the wait is the reason:
 
-1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node, run the
-   query and note the number.
-2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router and run the
-   query again. If the number doesn't grow, the wait wasn't the reason, so set this variable back.
-3. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
+1. Set [`CUBESTORE_ICEBERG_STAGE_CACHE_SIZE`][ref-stage-cache-size] to `0` on every node and run
+   the query. Note the number and how long the query took.
+2. Raise [`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`][ref-join-filter-wait] on the router to more
+   milliseconds than the query took, and run the query again. If the number grows, the wait was the
+   reason.
+3. Keep the higher value only if the query also got faster, because the scan starts later when it
+   waits longer. Otherwise, set `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS` back. The value applies to
+   all queries over Iceberg tables.
+4. Set `CUBESTORE_ICEBERG_STAGE_CACHE_SIZE` back on every node.
 
 ## Set memory, disk and time limits
 

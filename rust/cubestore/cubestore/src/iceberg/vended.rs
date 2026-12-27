@@ -1,6 +1,7 @@
 //! Storage credentials that a REST catalog sends with a table. They are short-lived, so the files
 //! are opened with new ones when the old ones are about to expire.
 
+use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_catalog::RestConnection;
 use crate::iceberg::storage::{open_storage, IcebergStorageFactory};
 use async_trait::async_trait;
@@ -258,7 +259,9 @@ pub fn table_storage(
     let mut properties = catalog.clone();
     properties.extend(loaded.config.clone());
     properties.retain(|name, _| {
-        name != VENDED_ACCESS && !own_kinds(source).any(|kind| kind.is_credential(name))
+        name != VENDED_ACCESS
+            && name != OWN_STORAGE
+            && !own_kinds(source).any(|kind| kind.is_credential(name))
     });
     properties.extend(source.clone());
 
@@ -315,7 +318,7 @@ pub fn in_one_storage(config: &StorageConfig, directory: &str) -> Result<Storage
     let mut properties = config.props().clone();
     if let Some(i) = access.credentials.position(directory) {
         let sent = access.credentials.0[i].config.iter();
-        let sent = sent.filter(|(name, _)| !is_credential(name));
+        let sent = sent.filter(|(name, _)| !is_credential(name) && *name != OWN_STORAGE);
         properties.extend(sent.map(|(name, value)| (name.clone(), value.clone())));
         properties.extend(access.source.clone());
     }
@@ -349,6 +352,7 @@ impl StorageFactory for WithoutAccess {
     fn build(&self, config: &StorageConfig) -> Result<Arc<dyn Storage>> {
         let mut properties = config.props().clone();
         properties.remove(VENDED_ACCESS);
+        properties.remove(OWN_STORAGE);
         self.0.build(&StorageConfig::from_props(properties))
     }
 }
@@ -929,6 +933,8 @@ mod tests {
                 ("s3.access-key-id", key),
                 ("s3.secret-access-key", "secret"),
                 ("s3.endpoint", endpoint),
+                // For the tables of Cube Store itself. No catalog can ask for it.
+                (OWN_STORAGE, "true"),
             ]),
         };
         let access = VendedAccess {
@@ -948,6 +954,7 @@ mod tests {
         let config =
             StorageConfig::from_props(map([(VENDED_ACCESS, &access), ("s3.region", "us-east-1")]));
         let pinned = in_one_storage(&config, "s3://bucket/t/").unwrap();
+        assert_eq!(pinned.get(OWN_STORAGE), None);
         for (config, data) in [
             (&config, "http://127.0.0.1:2"),
             (&pinned, "http://127.0.0.1:1"),

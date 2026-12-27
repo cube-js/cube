@@ -349,5 +349,16 @@ mod tests {
                 assert_eq!(is_iceberg_file(location, path), expected, "{}", path);
             }
         }
+        // The client for Azure opens another file for some paths.
+        let location = "abfss://fs@a.dfs.core.windows.net/t";
+        for (file, expected) in [
+            ("city=x/1.parquet", true),
+            ("city=New York/1.parquet", false),
+            ("a?1.parquet", false),
+            ("%2e%2e/data/1.parquet", false),
+        ] {
+            let path = format!("{}/data/{}", location, file);
+            assert_eq!(is_iceberg_file(location, &path), expected, "{}", path);
+        }
     }
 }
