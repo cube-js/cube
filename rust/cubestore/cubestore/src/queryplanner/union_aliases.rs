@@ -5,11 +5,8 @@ use sqlparser::ast::{
 };
 use std::ops::ControlFlow;
 
-/// Names the unions that a join reads through subqueries without an alias.
-///
-/// DataFusion gives the columns of a union no table qualifier, and refuses a join where a column
-/// without one has the name of any other column, even if the query doesn't use it. An alias
-/// qualifies them. Unions outside of joins keep their plans and column names.
+/// Aliases the unions a join reads unaliased. DataFusion leaves union columns unqualified and
+/// rejects a join where one shares a name with another column, even if the query doesn't use it.
 pub fn alias_joined_unions(statement: &mut Statement) {
     if let Statement::Statement(statement) = statement {
         let _ = statement.visit(&mut AliasJoinedUnions { aliases: 0 });
