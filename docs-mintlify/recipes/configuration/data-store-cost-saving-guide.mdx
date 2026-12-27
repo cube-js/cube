@@ -280,10 +280,14 @@ In rollup-only mode, leave it off, as [above](#keep-unmatched-queries-off-the-da
 
 The range above ends tomorrow, so until the last day of the month it doesn't cover
 all of `this month`. With the option on, a `this month` query then runs on your data
-source. To keep it on the pre-aggregation, end the range after the end of this
-month, as the [option's entry][ref-fallback] shows. Cube then rebuilds every future
+source. To keep such queries on the pre-aggregation, end the range after the latest
+end of any relative date range they use, as [Fall back to the data source outside
+the build range][ref-fallback-guide] shows. Cube then rebuilds every future
 partition at each refresh, and each rebuild queries your data source. With daily
-partitions and a daily refresh, that's up to about 30 extra queries a day.
+partitions and a daily refresh, that's up to about 30 extra queries a day for
+`this month`, and up to about 365 for `this year`. The future partitions count
+toward the 1,000 partitions to stay under, too. So for `this year`, start the range
+no more than about 1.5 years back.
 
 [ref-config-data-sources]: /admin/connect-to-data/data-sources
 [ref-pre-aggs]: /docs/pre-aggregations
@@ -292,6 +296,7 @@ partitions and a daily refresh, that's up to about 30 extra queries a day.
 [ref-original-sql]: /reference/data-modeling/pre-aggregations#original_sql
 [ref-use-original-sql]: /reference/data-modeling/pre-aggregations#use_original_sql_pre_aggregations
 [ref-fallback]: /reference/data-modeling/pre-aggregations#fallback_to_source_outside_build_range
+[ref-fallback-guide]: /docs/pre-aggregations/using-pre-aggregations#fall-back-to-the-data-source-outside-the-build-range
 [ref-union-source]: /reference/data-modeling/pre-aggregations#union_with_source_data
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-getting-started-pre-aggs]: /docs/pre-aggregations/getting-started-pre-aggregations

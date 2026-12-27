@@ -328,7 +328,8 @@ cube(`orders`, {
 queries use.** A relative date range such as `this month` ends at the end of
 its period. So with a `build_range_end` of tomorrow, a `this month` query falls
 back on every day but the last of the month. The example covers `this month`.
-For `this year`, truncate to the year instead.
+For `this year`, truncate to the year and add a year and a day:
+`SELECT DATE_TRUNC('year', CURRENT_DATE + INTERVAL '1 day') + INTERVAL '1 year 1 day'`.
 
 **Outside UTC, leave a day of margin at each end.** Cube reads a timestamp that
 a build range query returns without an offset as UTC, and compares it with the
@@ -340,9 +341,10 @@ example truncates tomorrow's UTC date rather than today's.
 **List your queries' time zones in
 [`scheduled_refresh_time_zones`][ref-scheduled-refresh-tz].** A
 [refresh worker][ref-refreshing] builds partitions only for those time zones.
-With this option, a query in any other time zone runs on the data source when
-it has a date range. Without one, it fails with
-[`No pre-aggregation partitions were built yet`][ref-no-partitions-built].
+A query in any other time zone runs on the data source when it has a date range,
+and fails with
+[`No pre-aggregation partitions were built yet`][ref-no-partitions-built] when it
+doesn't.
 
 ### Partitioning by other dimensions {#partitioning-by-non-time-dimension}
 
