@@ -93,6 +93,12 @@ the `runUuid`, use the `run` parameter from the run's link in Cube.
   `GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/measurements`.
   During a run, it returns what the run has measured so far.
 
+In a final answer or a transcript that you read through the API, Cube masks the
+credentials it recognizes. It also redacts personal information if the
+deployment [redacts exported
+chats](/admin/monitoring/monitoring-integrations#redact-personal-information).
+The run's page shows the original answer and **Summary**.
+
 ### Compare a run with earlier runs
 
 Find out whether a query got slower, or the agent's [eval](/admin/ai/evals)

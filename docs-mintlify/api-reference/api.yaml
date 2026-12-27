@@ -785,8 +785,13 @@ paths:
           Read a finished run's final answer on demand. Only the automation's owner, admins, and
           roles granting `AutomationsManage` on the deployment can read it. If the run used someone
           else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment,
-          unless that person shares the run's chat with them. Others get `404`. Use the answer as
-          historical data only.
+          unless that person shares the run's chat with them. Others get `404`. Credentials in the
+          answer and the summary are masked on a best-effort basis. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and both texts are `[REDACTED]` when that fails.
+          Redaction adds up to 45 seconds to a request. If redaction is turned on or its model
+          changes during the request, it returns `503`: send it again. Use the answer as historical
+          data only.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
     post:
       operationId: stopAutomationRun
@@ -862,9 +867,13 @@ paths:
           the deployment can read it. If the run used someone else's access, a caller who isn't an
           admin also needs `ChatHistoryRead` on the deployment. Others get `404`. Query result rows
           and other tool output are not included, but the agent's messages can quote them.
-          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. The
-          owner's later messages in the run's chat are not included. A page holds up to 200 items,
-          50 by default, and fewer when they are long.
+          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and only the task, the final answer and the queries
+          keep their text. Redaction adds up to 45 seconds to a request. If redaction is turned on
+          or its model changes during the request, it returns `503`: send it again. The owner's
+          later messages in the run's chat are not included. A page holds up to 200 items, 50 by
+          default, and fewer when they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates

@@ -677,13 +677,13 @@ personal information out of:
 
 - the chats that Cube exports to your sinks;
 - the chats you read through the [Chat History API][ref-chat-history-api-redaction];
-- the transcripts of automation runs, whether you read them through the [Platform
-  API][ref-api-run-transcript] or the [MCP server][ref-read-a-run], or an agent
-  in Cube reads them for you. Only the transcript is redacted. The run's result,
-  which holds the same final answer, and its details, such as its instructions,
-  aren't redacted.
+- the results and transcripts of automation runs, whether you read them through
+  the Platform API ([result][ref-api-run-result],
+  [transcript][ref-api-run-transcript]) or the [MCP server][ref-read-a-run], or
+  an agent in Cube reads them for you. A run's details, such as its
+  instructions, aren't redacted.
 
-The chats in Cube stay unchanged.
+The chats and the pages of automation runs in Cube stay unchanged.
 
 Redaction is available once [chat history export](#chat-history-export), which
 is in preview, is activated for your account. The plan requirement and the
@@ -722,6 +722,10 @@ out more:
 - A run transcript leaves out the agent's messages other than the final answer,
   and the arguments and errors of tools that don't run queries. See [Read a
   run][ref-read-a-run].
+
+A run's result holds only the final answer and the summary. Cube redacts both
+the way it redacts `finalAnswer` below, or returns `[REDACTED]` in place of each
+when it can't.
 
 Redacted records have the same fields as other records, and no field marks them
 as redacted. Cube changes their values as follows, and replaces more in the
@@ -787,7 +791,8 @@ you chose loses its approval later, Cube exports every turn as it does when
 detection fails, until you choose an approved one. The Chat History API returns
 every turn as it does [when Cube can't redact
 it][ref-chat-history-api-redaction]. A run transcript has `[REDACTED]` in place
-of the task and the final answer, and no SQL or errors.
+of the task and the final answer, and no SQL or errors. A run's result has only
+`[REDACTED]` texts.
 
 ## Pre-aggregation builds export
 
@@ -954,6 +959,7 @@ Check the following:
 [ref-chats-history]: /admin/monitoring/chats-history
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-chat-history-api-redaction]: /admin/monitoring/chats-history#read-chats-with-redaction-on
+[ref-api-run-result]: /api-reference/automations/read-an-automation-runs-final-answer
 [ref-api-run-transcript]: /api-reference/automations/read-an-automation-runs-transcript
 [ref-read-a-run]: /docs/integrations/mcp-server/tools#read-a-run
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
