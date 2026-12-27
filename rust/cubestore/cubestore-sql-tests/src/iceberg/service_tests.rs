@@ -388,6 +388,30 @@ async fn joins_of_large_tables_spill() {
     .await;
 }
 
+#[tokio::test]
+async fn distinct_values_of_a_few_groups_spill() {
+    const ROWS: i64 = 1_000_000;
+    let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 64 << 20;
+    with_service("iceberg_distinct_values", limit, |service| async move {
+        let service = client(&service);
+        let lake = Lake::connect(&service).await;
+        let columns = vec![("flag", long()), ("n", long())];
+        lake.create_table("numbers", columns, None).await;
+        for part in 0..4 {
+            let rows = part * ROWS / 4..(part + 1) * ROWS / 4;
+            let flags = longs(rows.clone().map(|n| n % 2));
+            lake.append("numbers", vec![flags, longs(rows)]).await;
+        }
+        let sql = "SELECT flag, count(*), sum(n), count(DISTINCT n) FROM lake.db.numbers \
+                   GROUP BY flag ORDER BY flag";
+        let half = ROWS / 2;
+        let row = |flag| [flag, half, half * (half - 1) + flag * half, half].map(TableValue::Int);
+        assert_eq!(query(&service, sql).await, [row(0), row(1)]);
+        Ok(())
+    })
+    .await;
+}
+
 const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";
 
 #[tokio::test]
