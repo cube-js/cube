@@ -225,9 +225,11 @@ impl ExecutionPlan for PartitionSharesExec {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
-        let tasks = DistributedTaskContext::from_ctx(&context).task_count;
-        let streams = tasks * self.input.output_partitioning().partition_count();
-        let mut shares = PartitionShares::new(SHARE_SIZE / streams.max(1));
+        let task = DistributedTaskContext::from_ctx(&context);
+        let partitions = self.input.output_partitioning().partition_count();
+        let streams = task.task_count * partitions;
+        let stream = task.task_index * partitions + partition;
+        let mut shares = PartitionShares::new(stream, SHARE_SIZE / streams.max(1));
         let schema = self.schema.clone();
         let rows = self.input.execute(partition, context)?.map(move |batch| {
             let batch = batch?;
@@ -255,6 +257,7 @@ impl ExecutionPlan for PartitionSharesExec {
 }
 
 struct PartitionShares {
+    stream: usize,
     share_size: usize,
     /// Sizes of the partitions so far, by hash. Those with the same hash only change writers sooner.
     sizes: HashMap<u64, usize>,
@@ -262,8 +265,9 @@ struct PartitionShares {
 }
 
 impl PartitionShares {
-    fn new(share_size: usize) -> Self {
+    fn new(stream: usize, share_size: usize) -> Self {
         Self {
+            stream,
             share_size: share_size.max(MIN_SHARE_SIZE),
             sizes: HashMap::new(),
             random_state: RandomState::default(),
@@ -276,11 +280,21 @@ impl PartitionShares {
         let row_size = size / partitions.len().max(1);
         let shares = hashes.chunk_by(|a, b| a == b).flat_map(|rows| {
             let sent = self.sizes.entry(rows[0]).or_default();
-            let (before, share_size) = (*sent, self.share_size);
+            let (before, share_size, stream) = (*sent, self.share_size, self.stream);
             *sent += rows.len() * row_size;
-            (0..rows.len()).map(move |i| ((before + i * row_size) / share_size) as u64)
+            (0..rows.len())
+                .map(move |i| nth_share(stream, (before + i * row_size) / share_size) as u64)
         });
         Ok(Arc::new(shares.collect::<UInt64Array>()))
+    }
+}
+
+/// Streams go through shares 2 to 3, 4 to 7, 8 to 15 and so on in different orders. In the same
+/// order, streams that are equally fast would keep only one writer of a large partition busy.
+fn nth_share(stream: usize, n: usize) -> usize {
+    match n.checked_ilog2() {
+        Some(log) => (1 << log) + (n + stream) % (1 << log),
+        None => 0,
     }
 }
 
@@ -499,7 +513,7 @@ mod tests {
 
     #[test]
     fn large_partitions_get_more_writers() {
-        let mut shares = PartitionShares::new(MIN_SHARE_SIZE);
+        let mut shares = PartitionShares::new(0, MIN_SHARE_SIZE);
         let mut shares_of = |partitions: &[&str], size: usize| {
             let partitions: ArrayRef = Arc::new(StringArray::from(partitions.to_vec()));
             let shares = shares.of_rows(&partitions, size).unwrap();
@@ -510,5 +524,13 @@ mod tests {
         assert_eq!(shares_of(&["a", "b", "a", "a"], size), [0, 0, 0, 1]);
         assert_eq!(shares_of(&["a", "a", "b", "c"], size), [1, 2, 0, 0]);
         assert_eq!(shares_of(&[], 0), [0u64; 0]);
+    }
+
+    #[test]
+    fn streams_use_different_writers_at_once() {
+        let shares = |stream| (0..8).map(|n| nth_share(stream, n)).collect::<Vec<_>>();
+        assert_eq!(shares(0), [0, 1, 2, 3, 4, 5, 6, 7]);
+        assert_eq!(shares(1), [0, 1, 3, 2, 5, 6, 7, 4]);
+        assert_eq!(shares(6), [0, 1, 2, 3, 6, 7, 4, 5]);
     }
 }
