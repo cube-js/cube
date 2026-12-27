@@ -110,58 +110,72 @@ fn may_have_aggregate_filters(tokens: &[Token]) -> bool {
 
 /// Not all optimizations of queries of Cube Store tables keep the filters of aggregates.
 fn check_aggregate_filters(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
-    let has_filters = visit_expressions(statement, |expr| match expr {
-        Expr::Function(function) if function.filter.is_some() => ControlFlow::Break(()),
-        _ => ControlFlow::Continue(()),
-    })
-    .is_break();
-    if has_filters && !names_iceberg(statement) {
-        return Err(ParserError::ParserError(
-            "FILTER (WHERE ...) after an aggregate is supported for Iceberg tables only"
-                .to_string(),
-        ));
-    }
-    Ok(())
-}
-
-/// Whether the statement may use `ROLLUP (`, `CUBE (` or `GROUPING SETS`.
-fn may_have_grouping_sets(tokens: &[Token]) -> bool {
-    let mut tokens = tokens
-        .iter()
-        .filter(|token| !matches!(token, Token::Whitespace(_)))
-        .peekable();
-    while let Some(token) = tokens.next() {
-        let Token::Word(word) = token else {
-            continue;
-        };
-        let found = match word.keyword {
-            Keyword::ROLLUP | Keyword::CUBE => matches!(tokens.peek(), Some(Token::LParen)),
-            Keyword::GROUPING => {
-                matches!(tokens.peek(), Some(Token::Word(next)) if next.keyword == Keyword::SETS)
-            }
-            _ => false,
-        };
-        if found {
-            return true;
-        }
-    }
-    false
+    check_iceberg_only(
+        statement,
+        "FILTER (WHERE ...) after an aggregate",
+        |expr| matches!(expr, Expr::Function(function) if function.filter.is_some()),
+    )
 }
 
 /// The planner of Cube Store tables doesn't know grouping sets, only that of Iceberg tables does.
 fn check_grouping_sets(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
-    let has_grouping_sets = visit_expressions(statement, |expr| match expr {
-        Expr::Rollup(_) | Expr::Cube(_) | Expr::GroupingSets(_) => ControlFlow::Break(()),
-        _ => ControlFlow::Continue(()),
+    check_iceberg_only(
+        statement,
+        "GROUP BY with ROLLUP, CUBE or GROUPING SETS",
+        |expr| {
+            matches!(
+                expr,
+                Expr::Rollup(_) | Expr::Cube(_) | Expr::GroupingSets(_)
+            )
+        },
+    )
+}
+
+/// Refuses expressions of the feature in statements without Iceberg tables.
+fn check_iceberg_only(
+    statement: &impl sqlparser::ast::Visit,
+    feature: &str,
+    is_feature: impl Fn(&Expr) -> bool,
+) -> Result<(), ParserError> {
+    let is_used = visit_expressions(statement, |expr| match is_feature(expr) {
+        true => ControlFlow::Break(()),
+        false => ControlFlow::Continue(()),
     })
     .is_break();
-    if has_grouping_sets && !names_iceberg(statement) {
-        return Err(ParserError::ParserError(
-            "GROUP BY with ROLLUP, CUBE or GROUPING SETS is supported for Iceberg tables only"
-                .to_string(),
-        ));
+    if is_used && !names_iceberg(statement) {
+        return Err(ParserError::ParserError(format!(
+            "{} is supported for Iceberg tables only",
+            feature
+        )));
     }
     Ok(())
+}
+
+/// Whether the statement may use `ROLLUP (`, `CUBE (` or `GROUPING SETS`. Where no `(` follows, the
+/// first two become plain names, because the parser takes them for keywords in any `GROUP BY` if
+/// the statement has grouping sets.
+fn find_grouping_sets(tokens: &mut [Token]) -> bool {
+    let mut found = false;
+    let mut next = None;
+    // From the end, to know what follows.
+    for at in (0..tokens.len()).rev() {
+        if matches!(tokens[at], Token::Whitespace(_)) {
+            continue;
+        }
+        let next = next.replace(at).map(|next| tokens[next].clone());
+        let Token::Word(word) = &mut tokens[at] else {
+            continue;
+        };
+        match (word.keyword, next) {
+            (Keyword::ROLLUP | Keyword::CUBE, Some(Token::LParen)) => found = true,
+            (Keyword::ROLLUP | Keyword::CUBE, _) => word.keyword = Keyword::NoKeyword,
+            (Keyword::GROUPING, Some(Token::Word(next))) if next.keyword == Keyword::SETS => {
+                found = true
+            }
+            _ => {}
+        }
+    }
+    found
 }
 
 /// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
@@ -619,7 +633,7 @@ impl<'a> CubeStoreParser<'a> {
         let mut tokens =
             Tokenizer::new(MySqlDialectWithBackTicks::with(false, false, false), sql).tokenize()?;
         let aggregate_filters = may_have_aggregate_filters(&tokens);
-        let grouping_sets = may_have_grouping_sets(&tokens);
+        let grouping_sets = find_grouping_sets(&mut tokens);
         let table_versions = rewrite_table_versions(&mut tokens);
         let dialect =
             MySqlDialectWithBackTicks::with(aggregate_filters, grouping_sets, table_versions);
@@ -1581,6 +1595,9 @@ mod tests {
             "SELECT cube, rollup FROM s.t GROUP BY cube, rollup",
             "SELECT `cube` FROM s.cube AS cube (cube) GROUP BY `cube`",
             "SELECT rollup(a) FROM s.t GROUP BY 1",
+            "SELECT cube FROM s.t AS cube (cube) GROUP BY cube",
+            "WITH rollup (rollup) AS (SELECT a FROM s.t) SELECT rollup FROM rollup GROUP BY rollup",
+            "SELECT cube, rollup, a FROM lake.db.t GROUP BY cube, ROLLUP (rollup, a)",
         ] {
             parse_stmt(sql).unwrap();
         }
