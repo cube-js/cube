@@ -147,9 +147,9 @@ const SHARE_SIZE: usize = 128 << 20;
 /// growth would leave most of a large partition to the first ones.
 const WRITER_GROWTH: usize = 4;
 
-/// Adds a column that is 0 until a partition of the table gets large, and then counts up. Rows are
-/// divided by it and by the partition, so that small partitions have one file, and large ones have
-/// several writers.
+/// Adds a column that is 0 until a partition of the table gets large, and then one of several
+/// numbers. Rows are divided by it and by the partition, so that small partitions have one file, and
+/// large ones have several writers.
 #[derive(Debug)]
 pub struct PartitionSharesExec {
     input: Arc<dyn ExecutionPlan>,
@@ -299,21 +299,20 @@ struct Sender {
 }
 
 impl Sender {
-    /// The share of a row, after the task had `sent` bytes of the partition.
-    ///
     /// Tasks don't know how much the others have, so each assumes that they have as much as itself.
-    /// It uses only as many of the shares as its own rows need: a partition that is in one task only
-    /// would have many small files otherwise.
-    fn share(&self, sent: usize, share_size: usize) -> usize {
-        let all = writers(sent.saturating_mul(self.tasks), share_size);
+    /// It uses only as many shares as its own rows need: a partition that is in one task only would
+    /// have many small files otherwise.
+    fn share(&self, sent_by_task: usize, share_size: usize) -> usize {
+        let all = writers(sent_by_task.saturating_mul(self.tasks), share_size);
         if all == 1 {
             return 0;
         }
-        let own = writers(sent, share_size);
+        let own = writers(sent_by_task, share_size);
         // Moves on in halves of a share, because one stream can have all rows.
-        let nth = (self.stream + sent / (share_size / 2).max(1)) % own;
-        // Shares below `all` belong to the time when the partition had fewer writers.
-        all + (self.task * own + nth) % all
+        let nth = (self.stream + sent_by_task / (share_size / 2).max(1)) % own;
+        // Tasks start evenly apart. Shares below `all` belong to the time when the partition had
+        // fewer writers.
+        all + (self.task * all / self.tasks + nth) % all
     }
 }
 
@@ -538,6 +537,7 @@ mod tests {
     use super::*;
     use datafusion::arrow::array::{AsArray, StringArray};
     use datafusion::arrow::datatypes::UInt64Type;
+    use std::collections::HashSet;
 
     #[test]
     fn large_partitions_get_more_writers() {
@@ -593,5 +593,23 @@ mod tests {
         // A partition of one task only has a few small files, although there are other tasks.
         assert_eq!(share_sizes(1, 16, 100), [8, 24, 68]);
         assert!(share_sizes(1, 16, 2000).len() < 40);
+    }
+
+    #[test]
+    fn streams_use_different_writers_at_once() {
+        for tasks in [1, 2, 3, 8, 16] {
+            // Large enough for more writers than streams.
+            let shares = (0..tasks).flat_map(|task| {
+                (0..4).map(move |stream| {
+                    let sender = Sender {
+                        task,
+                        tasks,
+                        stream,
+                    };
+                    sender.share(20 * 128, 128)
+                })
+            });
+            assert_eq!(shares.collect::<HashSet<_>>().len(), tasks * 4);
+        }
     }
 }
