@@ -91,7 +91,8 @@ Write the SQL of cubes on Cube Store tables in the Postgres dialect:
 
 - Put a name in double quotes if it has uppercase letters, as in `"customerId"`. Cube Store
   reads an unquoted `customerId` as `customerid`. Backticks don't work.
-- Cast with `amount::text`, and search without case with `ILIKE`.
+- Give `TO_CHAR` strftime patterns, such as `'%Y-%m'`. It returns a Postgres pattern, such as
+  `'YYYY-MM'`, as is, with no error.
 
 <CodeGroup>
 

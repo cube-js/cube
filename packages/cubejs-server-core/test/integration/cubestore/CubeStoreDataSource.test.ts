@@ -41,6 +41,13 @@ cubes:
       - { name: rates, sql: rate, type: count_distinct_approx }
       - { name: rolling_rates, sql: rate, type: count_distinct_approx, rolling_window: { trailing: 1 quarter } }
       - { name: rolling_amount, sql: amount, type: sum, rolling_window: { trailing: 1 quarter } }
+      - name: rolling_amount_2020
+        sql: "{rolling_amount}"
+        type: number
+        multi_stage: true
+        filter:
+          include:
+            - { member: orders.created_at, operator: inDateRange, values: ["2020-01-01", "2020-12-31"] }
       - name: prev_month_amount
         sql: "{amount}"
         type: number
@@ -223,6 +230,12 @@ describe('Cube Store data source', () => {
     ]);
   });
 
+  test('rolling window over an empty time range', async () => {
+    const { rows } = await load({ ...byMonth('orders.count'), measures: ['orders.count', 'orders.rolling_amount_2020'] });
+
+    expect(rows.map((r: any) => [r['orders.count'], r['orders.rolling_amount_2020']])).toEqual([['2', null], ['1', null], ['2', null]]);
+  });
+
   test('rolling window over the time range of the data', async () => {
     const { rows } = await load({
       measures: ['orders.rolling_amount'],
@@ -365,6 +378,17 @@ describe('Cube Store data source', () => {
     `)).toEqual([[
       expect.stringContaining('2024-07-01'), '2024-07-01', '2024-07-01', 'true', '7', '183', '2', '3', '1500', expect.stringContaining('2024-08-01T06:30:00'), '2024', '1', '50', expect.stringContaining('2024-07-01T06:30:00'),
     ]]);
+    expect(await run(`
+      SELECT
+        id_and_code,
+        COALESCE(LEAST(created_at, TIMESTAMP '2024-06-01'), created_at) AS capped,
+        CASE WHEN created_at + INTERVAL '1 day' > TIMESTAMP '2024-07-01' THEN 'late' ELSE 'early' END AS part
+      FROM (SELECT CONCAT(status, '-', code) AS id_and_code, created_at FROM orders) o
+      ORDER BY 1 DESC LIMIT 2
+    `)).toEqual([
+      ['new-0100', expect.stringContaining('2024-03-10T09:30:00'), 'early'],
+      ['new-0012', expect.stringContaining('2024-01-01T03:00:00'), 'early'],
+    ]);
     expect(await run('SELECT STRING_AGG(DISTINCT code, \',\') AS codes FROM orders WHERE LOWER(status) = \'new\' AND amount_value < 10'))
       .toEqual([['0100']]);
     expect(await run('SELECT APPROX_DISTINCT(amount_value) AS amounts FROM orders WHERE created_at < CURRENT_DATE'))

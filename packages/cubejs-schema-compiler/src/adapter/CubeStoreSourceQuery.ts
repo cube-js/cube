@@ -1,6 +1,6 @@
-import { getEnv, parseSqlInterval, SQL_INTERVAL_UNITS } from '@cubejs-backend/shared';
+import { getEnv } from '@cubejs-backend/shared';
 import type { BaseTimeDimension } from './BaseTimeDimension';
-import { applyCubeStoreEngineTemplates } from './CubeStoreQuery';
+import { applyCubeStoreEngineTemplates, assertDateBinInterval } from './CubeStoreQuery';
 import { PostgresQuery } from './PostgresQuery';
 
 /**
@@ -37,7 +37,7 @@ export class CubeStoreSourceQuery extends PostgresQuery {
   }
 
   /**
-   * Not `timestamptz`, which Cube Store v1.8 fails to compare with a column without a time zone
+   * Cube Store has no timestamps with a time zone: `timestamptz` is the same type there
    */
   public override timeStampCast(value: string) {
     return this.dateTimeCast(value);
@@ -47,14 +47,7 @@ export class CubeStoreSourceQuery extends PostgresQuery {
    * Cube Store can't multiply an interval, as the Postgres expression does
    */
   public override dateBin(interval: string, source: string, origin: string): string {
-    const parsed = parseSqlInterval(interval);
-    const firstDayTimeUnit = SQL_INTERVAL_UNITS.indexOf('week');
-    const [months, dayTime] = [SQL_INTERVAL_UNITS.slice(0, firstDayTimeUnit), SQL_INTERVAL_UNITS.slice(firstDayTimeUnit)]
-      .map(units => units.some(unit => parsed[unit]));
-
-    if (months && dayTime) {
-      throw new Error(`Cannot transform interval expression "${interval}" to CubeStore dialect`);
-    }
+    assertDateBinInterval(interval);
 
     return `DATE_BIN(INTERVAL ${this.intervalString(interval)}, ${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)})`;
   }
@@ -126,6 +119,7 @@ export class CubeStoreSourceQuery extends PostgresQuery {
       'CAST(ROUND((DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[2] }})) - ' +
       'DATE_PART(\'epoch\', DATE_TRUNC(\'{{ part }}\', {{ args[1] }}))) / {{ seconds }}) AS BIGINT)' +
       '{% endif %}';
+    templates.expressions.timestamp_literal = 'CAST(\'{{ value }}\' AS TIMESTAMP)';
     templates.functions.APPROXDISTINCT = 'APPROX_DISTINCT(CAST({{ args_concat }} AS VARCHAR))';
     templates.statements.generated_time_series_select = 'SELECT {{ date_from }} AS "date_from",\n' +
       '{{ date_to }} AS "date_to"\n' +

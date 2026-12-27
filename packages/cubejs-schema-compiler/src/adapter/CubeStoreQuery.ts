@@ -44,10 +44,29 @@ export function applyCubeStoreEngineTemplates(templates: ReturnType<BaseQuery['s
   delete templates.functions.TO_CHAR;
   delete templates.functions.DATEDIFF;
   delete templates.functions.WIDTH_BUCKET;
+  // Not VALUES, which Cube Store can't join with a table
+  templates.statements.time_series_select = '{% for time_item in seria  %}' +
+    'select to_timestamp(\'{{ time_item[0] }}\') date_from, to_timestamp(\'{{ time_item[1] }}\') date_to \n' +
+    '{% if not loop.last %} UNION ALL\n{% endif %}' +
+    '{% endfor %}';
   // Multi-stage results are combined as UNION ALL + GROUP BY instead of a keys
   // grid LEFT JOINed to every measure subquery: CTEs are inlined, so the grid
   // would read each of them twice. A bare NULL unifies with any column type.
   templates.tesseract.full_key_aggregate_union_null = 'NULL';
+}
+
+/**
+ * DATE_BIN mixes no month component with a day or time one, unlike DATE_ADD / DATE_SUB.
+ */
+export function assertDateBinInterval(interval: string) {
+  const intervalParsed = parseSqlInterval(interval);
+  const firstDayTimeUnit = SQL_INTERVAL_UNITS.indexOf('week');
+  const hasMonths = SQL_INTERVAL_UNITS.slice(0, firstDayTimeUnit).some(unit => intervalParsed[unit]);
+  const hasDayTime = SQL_INTERVAL_UNITS.slice(firstDayTimeUnit).some(unit => intervalParsed[unit]);
+
+  if (hasMonths && hasDayTime) {
+    throw new Error(`Cannot transform interval expression "${interval}" to CubeStore dialect`);
+  }
 }
 
 export class CubeStoreQuery extends BaseQuery {
@@ -127,16 +146,7 @@ export class CubeStoreQuery extends BaseQuery {
    * intervals relative to origin timestamp point.
    */
   public dateBin(interval: string, source: string, origin: string): string {
-    const intervalParsed = parseSqlInterval(interval);
-    const months = SQL_INTERVAL_UNITS.slice(0, SQL_INTERVAL_UNITS.indexOf('week'));
-    const hasMonths = months.some(unit => intervalParsed[unit]);
-    const hasDayTime = SQL_INTERVAL_UNITS.slice(SQL_INTERVAL_UNITS.indexOf('week'))
-      .some(unit => intervalParsed[unit]);
-
-    // DATE_BIN mixes no month component with a day or time one, unlike DATE_ADD / DATE_SUB.
-    if (hasMonths && hasDayTime) {
-      throw new Error(`Cannot transform interval expression "${interval}" to CubeStore dialect`);
-    }
+    assertDateBinInterval(interval);
 
     return `DATE_BIN(INTERVAL ${this.formatInterval(interval)}, ${this.dateTimeCast(source)}, ${this.dateTimeCast(`'${origin}'`)})`;
   }
@@ -378,10 +388,6 @@ export class CubeStoreQuery extends BaseQuery {
   public sqlTemplates() {
     const templates = super.sqlTemplates();
     applyCubeStoreEngineTemplates(templates);
-    templates.statements.time_series_select = '{% for time_item in seria  %}' +
-    'select to_timestamp(\'{{ time_item[0] }}\') date_from, to_timestamp(\'{{ time_item[1] }}\') date_to \n' +
-    '{% if not loop.last %} UNION ALL\n{% endif %}' +
-    '{% endfor %}';
     templates.operators.is_not_distinct_from = 'IS NOT DISTINCT FROM';
     // Cube Store has no `IF` function
     templates.expressions.wrap_segment_select = 'CASE WHEN {{ expr }} THEN 1 ELSE 0 END';

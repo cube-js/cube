@@ -51,10 +51,12 @@ describe('CubeStoreDriver dialect', () => {
 
     await expect(source.query('SELECT "a" FROM t WHERE b = $1', ['x'])).rejects.toThrow(answeredBy(0));
     await expect(driver.query('SELECT `a` FROM t WHERE b = ?', ['x'])).rejects.toThrow(answeredBy(0));
+    await expect(source.getPrefixTablesQuery('s', ['a', 'b'])).rejects.toThrow(answeredBy(0));
 
     expect(server.received).toMatchObject([
       { query: 'SELECT "a" FROM t WHERE b = $1', dialect: SqlDialect.Postgres, connectionIndex: 0 },
       { query: 'SELECT `a` FROM t WHERE b = \'x\'', dialect: SqlDialect.Legacy, connectionIndex: 0 },
+      { query: expect.stringMatching(/table_schema = \$1 AND .*CONCAT\(\$2, '%'\) OR .*CONCAT\(\$3, '%'\)/) },
     ]);
   });
 

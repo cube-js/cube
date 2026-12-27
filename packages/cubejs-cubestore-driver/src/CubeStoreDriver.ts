@@ -368,7 +368,7 @@ export class CubeStoreDriver extends BaseDriver implements DriverInterface {
 
   @AsyncDebounce()
   public async getPrefixTablesQuery(schemaName, tablePrefixes) {
-    const prefixWhere = tablePrefixes.map(_ => 'table_name LIKE CONCAT(?, \'%\')').join(' OR ');
+    const prefixWhere = tablePrefixes.map((_, i) => `table_name LIKE CONCAT(${this.param(i + 1)}, '%')`).join(' OR ');
     return this.query(
       `SELECT table_name, build_range_end FROM information_schema.tables WHERE table_schema = ${this.param(0)} AND (${prefixWhere})`,
       [schemaName].concat(tablePrefixes)

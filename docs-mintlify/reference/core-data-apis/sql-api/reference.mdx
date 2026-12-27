@@ -746,7 +746,9 @@ of the PostgreSQL documentation.
 With pushdown, Cube pushes a function down only if the SQL dialect of the data
 source supports it. Functions marked *by data source* in the tables above are
 not pushed down with the data sources below. With these data sources, such a
-function works as described in the *Without pushdown* column.
+function works as described in the *Without pushdown* column. `TO_CHAR` with a
+Cube Store data source is an exception: see
+[Limitations](/admin/connect-to-data/data-sources/cube-store#limitations) of that data source.
 
 Cube Store has two rows. The *pre-aggregations* row applies when a query reads a
 [pre-aggregation][ref-pre-aggs] from Cube Store, whatever the data source. The *data source* row applies when
