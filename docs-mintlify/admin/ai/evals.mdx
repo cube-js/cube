@@ -193,6 +193,27 @@ so compare two runs only when both branches have the same question files. To
 add or change questions, merge them to the deploy branch before you run the
 baseline.
 
+Before you run the baseline, wait until the deploy branch's latest commit that
+changes the Cube project is deployed, which can be some time after its build
+succeeds. Until then, the run can use an older data model. To check, use either:
+
+- **Status page:** with the deploy branch open, the latest build in the
+  [activity log](/admin/deployment#activity-log) is for that commit, and its
+  number matches the one in the header of **Resources & logs**.
+- **CLI:** [`cube deployments build-status`](/reference/cli/deployments#deployments-build-status)
+  shows that commit as `lastHash`, and `deploymentStatus` as
+  `Deployed`. `DEPLOY_BRANCH` is the `deployBranchName` that
+  [`cube deployments settings`](/reference/cli/deployments#deployments-settings)
+  prints:
+
+  ```bash
+  cube deployments build-status DEPLOYMENT_ID --branch DEPLOY_BRANCH
+  ```
+
+A build of a `cube deploy` upload shows no commit, and its `lastHash` is `null`.
+Instead of the commit, check in the activity log that the latest build started
+after your upload.
+
 On the **Evals** tab, click **Run eval** and choose what to test:
 
 - **Environment:** the branch whose data model, questions and agent
@@ -428,8 +449,10 @@ is graded, or when any question doesn't pass. It also fails when the API
 doesn't confirm that it returned every result. With `--json`, it prints the run
 and its results whenever it has all of them, even when they fail the gate. For
 a failed run, `evalRun.failureMessage` in `eval.json` says why it failed, if
-Cube recorded a reason. When the command can't verify the results, the step log
-says why, and the job removes the empty `eval.json`.
+Cube recorded a reason. `evalRun.commitHash` is the commit the run started from
+(see [Check which commit a run started from](#check-which-commit-a-run-started-from)).
+When the command can't verify the results, the step log says why, and the job
+removes the empty `eval.json`.
 
 Add `--agent NAME` to test an agent from the `agents` list of
 `agents/config.yml`; `--file` with a
@@ -468,6 +491,7 @@ Each run object, alone or in the list, also has these fields:
 | `failureReason` | Why the run failed: one of the codes in [When a run fails](#when-a-run-fails), or `null` for a run that didn't fail or failed without a recorded reason. More codes may be added: handle one not listed there like `null`. |
 | `failureMessage` | The reason as an English sentence to print as is, or `null` when `failureReason` is. |
 | `questionCount` | How many questions the run had, or `null` when that isn't known. A failed run's accuracy counts against this number, or only the graded questions when it's `null`. |
+| `commitHash` | The tip commit of the branch when the run started. Read it after the run finishes: before that, it can be `null` even while `status` is `running`. On a finished run, `null` means that Cube couldn't read the commit, or that the run is from before Cube recorded commits. See [Check which commit a run started from](#check-which-commit-a-run-started-from). On the deploy branch, the run can use a data model older than this commit: see [Running an eval](#running-an-eval). |
 
 This workflow applies the same checks as the CLI, and when the run fails, it
 prints `failureMessage` to the job log. It doesn't retry the `POST`, because a
@@ -563,6 +587,45 @@ jobs:
 
 </Tab>
 </Tabs>
+
+#### Check which commit a run started from {#check-which-commit-a-run-started-from}
+
+To make sure a result is for your job's commit, compare that commit with the
+run's `commitHash`: the tip commit of the branch when the run started. They
+differ when someone pushed again before the run started, or when Cube hadn't
+synced your push yet. In either workflow, add this step after the one that runs
+the evals:
+
+```yaml
+      - name: Check the commit the run started from
+        if: always() && hashFiles('eval.json') != ''
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          started_from=$(jq -r '.evalRun.commitHash' eval.json)
+          if [[ "$started_from" != "$HEAD_SHA" ]]; then
+            echo "The eval run started from $started_from, not $HEAD_SHA" >&2
+            exit 1
+          fi
+```
+
+Don't compare with `github.sha`: on a `pull_request` event, it's a merge commit
+that GitHub creates.
+
+The `if` condition runs the step even when the evals fail, because a failing
+result can be for another commit too.
+
+The step fails when `commitHash` is another commit, or `null`, which means that
+Cube couldn't read the commit. If your commit is still the latest on the branch,
+re-run the job. If it fails again, check that Cube [synced your
+push](/admin/deployment/continuous-deployment#keeping-your-repository-in-sync).
+If someone pushed a newer commit, that push started a job of its own, so rely on
+that job's result.
+
+The step can't detect a push while the run is in progress: later questions can
+use the new commit, but `commitHash` stays the same, so the step passes. Rely on
+the result of the job that the new push started.
 
 ## Reading the results
 
