@@ -4378,7 +4378,9 @@ the tables. Some joins and filters can stay after the joins written before them:
 
 Write joins that drop many rows before such a join. If it joins a subquery, write them
 inside the subquery. If such a filter drops many rows, put it in a subquery that the joins
-read.
+read. For a filter on columns whose number of distinct values Cube Store doesn't know, run
+`ANALYZE` instead, because Cube Store can move that filter out of the subquery and after the
+joins.
 
 If `false`, joins run in the order of the query, and these filters run after the joins of
 their `SELECT`. See

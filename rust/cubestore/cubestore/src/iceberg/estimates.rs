@@ -102,7 +102,7 @@ pub fn width(column: &ColumnStatistics, data_type: &DataType, rows: f64) -> f64 
 }
 
 /// The part of rows for which something isn't true.
-pub fn rest(part: f64) -> f64 {
+fn rest(part: f64) -> f64 {
     (1.0 - part).max(LEAST_REST)
 }
 
@@ -276,23 +276,19 @@ fn joined(
     });
     let inner = left_rows * right_rows / different * filter;
     let (left_keys, right_keys) = keys.iter().copied().unzip::<_, _, Vec<_>, Vec<_>>();
-    let left_matched = || {
-        let part = matched_part(counts.iter().copied());
-        part.min(kept_keys(right, &right_keys)) * filter
-    };
-    let right_matched = || {
-        let part = matched_part(counts.iter().map(|(l, r)| (*r, *l)));
-        part.min(kept_keys(left, &left_keys)) * filter
-    };
+    let left_counts = counts.iter().copied();
+    let right_counts = counts.iter().map(|(l, r)| (*r, *l));
+    let left_kept = kept_keys(right, &right_keys);
+    let right_kept = kept_keys(left, &left_keys);
     let num_rows = match join.join_type() {
         JoinType::Inner => inner,
         JoinType::Left => inner.max(left_rows),
         JoinType::Right => inner.max(right_rows),
         JoinType::Full => inner.max(left_rows + right_rows - inner),
-        JoinType::LeftSemi => left_rows * left_matched(),
-        JoinType::RightSemi => right_rows * right_matched(),
-        JoinType::LeftAnti => left_rows * rest(left_matched()),
-        JoinType::RightAnti => right_rows * rest(right_matched()),
+        JoinType::LeftSemi => left_rows * matched_part(left_counts).min(left_kept) * filter,
+        JoinType::RightSemi => right_rows * matched_part(right_counts).min(right_kept) * filter,
+        JoinType::LeftAnti => left_rows * unmatched_part(left_counts, left_kept, filter),
+        JoinType::RightAnti => right_rows * unmatched_part(right_counts, right_kept, filter),
         JoinType::LeftMark | JoinType::RightMark => return None,
     };
     let (with_left, with_right) = match join.join_type() {
@@ -905,6 +901,20 @@ mod tests {
                 _ => continue,
             };
             assert_eq!(joined.column_statistics[0].null_count, nulls);
+        }
+        // Without counts, nothing tells whether rows have a match.
+        let unknown = || vec![ColumnStatistics::new_unknown()];
+        let (orders, lines) = (input(40, unknown()), input(1000, unknown()));
+        for (join_type, rows) in [(JoinType::LeftAnti, 40), (JoinType::RightAnti, 1000)] {
+            let on = (
+                col("l", &left.schema()).unwrap(),
+                col("r", &right.schema()).unwrap(),
+            );
+            let join =
+                HashJoinExecBuilder::new(left.clone(), right.clone(), vec![on], join_type).build();
+            let joined = joined(&join.unwrap(), &orders, &lines).unwrap();
+            let expected = Precision::Inexact(rows);
+            assert_eq!(joined.base().num_rows, expected, "{}", join_type);
         }
     }
 }
