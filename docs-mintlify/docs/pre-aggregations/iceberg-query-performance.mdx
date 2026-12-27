@@ -44,6 +44,7 @@ Workers read and write the files directly, so:
   when theirs are about to expire.
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
+  Queries that read Cube Store tables can then [fail](#limitations).
 
 To see whether workers took part, run the query with
 [`EXPLAIN ANALYZE`][ref-explain-analyze]. It returns one row, for the router, in either
@@ -436,6 +437,9 @@ sure that each worker can connect to every other worker at its address in
   the partitions it reads. No other node can read them instead, so the query fails while one of
   these workers is down or runs another version of Cube Store. Repeat it once the worker is
   back, or once all nodes run the same version.
+- A query can return two versions of a row from a Cube Store table with a unique key. This can
+  happen shortly after Cube Store splits a partition of the table, if its old and new partitions
+  belong to different workers. Queries that read only Cube Store tables have the same limitation.
 - A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
   tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
   columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an

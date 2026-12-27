@@ -229,7 +229,7 @@ pre-aggregation:
 
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
-FROM prod_pre_aggregations.orders_revenue_by_country_abc AS r
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r AS r
 LEFT JOIN lake.sales.orders AS o
   ON o.country = r.orders__country AND o.status = 'open'
 GROUP BY 1, 2;
@@ -240,7 +240,7 @@ This statement exports the pre-aggregation to an Iceberg table:
 ```sql
 CREATE TABLE lake.reports.revenue_by_country AS
 SELECT orders__country AS country, orders__revenue AS revenue
-FROM prod_pre_aggregations.orders_revenue_by_country_abc;
+FROM prod_pre_aggregations.orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r;
 ```
 
 The columns of a pre-aggregation are named after the cube and the member, such as
@@ -250,7 +250,10 @@ The columns of a pre-aggregation are named after the cube and the member, such a
 Every build of a pre-aggregation is a new table, and older builds can still be there. Each
 partition, time zone and security context can have tables of its own too. To find the current
 ones, send a [pre-aggregation jobs](/api-reference/data/pre-aggregation-jobs) request with
-`"dryRun": true`, which builds nothing:
+`"dryRun": true`, which builds nothing. The request needs the `jobs`
+[API scope](/reference/core-data-apis/rest-api#api-scopes), which isn't granted by default. In
+`contexts` and `timezones`, list the security contexts and time zones whose tables you want to
+read:
 
 ```json
 {
