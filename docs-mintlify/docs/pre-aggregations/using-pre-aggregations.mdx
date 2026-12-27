@@ -270,7 +270,9 @@ on the data source instead, set
 [`fallback_to_source_outside_build_range`][ref-fallback-option]. Use it when a
 correct answer for any date range matters more than latency, for example when a
 dashboard compares this month with the same month two years ago. The option's
-entry lists every case that falls back.
+entry lists every case that falls back. If you use the SQL API, also check its
+[limitations](/reference/data-modeling/pre-aggregations#limitations): the option
+affects queries with pushdown even inside the build range.
 
 Set both `build_range_start` and `build_range_end`. Without `build_range_end`,
 the build range ends at the latest value of the time dimension, so queries that
@@ -341,10 +343,11 @@ example truncates tomorrow's UTC date rather than today's.
 **List your queries' time zones in
 [`scheduled_refresh_time_zones`][ref-scheduled-refresh-tz].** A
 [refresh worker][ref-refreshing] builds partitions only for those time zones.
-A query in any other time zone runs on the data source when it has a date range,
-and fails with
-[`No pre-aggregation partitions were built yet`][ref-no-partitions-built] when it
-doesn't.
+A query in any other time zone runs on the data source if it filters the time
+dimension by date. Without a date filter, it fails with
+[`No pre-aggregation partitions were built yet`][ref-no-partitions-built]. An
+instance that [builds missing pre-aggregations](#rollup-only-mode) itself builds
+the partitions for that time zone instead.
 
 ### Partitioning by other dimensions {#partitioning-by-non-time-dimension}
 

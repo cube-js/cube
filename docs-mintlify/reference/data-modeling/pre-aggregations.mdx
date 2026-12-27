@@ -1506,25 +1506,28 @@ partitions allow:
 ### `fallback_to_source_outside_build_range`
 
 Whether a query that would read this `rollup` runs on the data source instead
-when its date range starts before the first partition or ends after
-`build_range_end` (see [build range][self-buildrange]). Use it when a
-correct answer for any date range matters more than latency. Defaults to
-`false`.
+when the dates it reads start before the first partition or end after
+`build_range_end` (see [build range][self-buildrange]). These include the shifted
+dates that a [`time_shift`](/reference/data-modeling/measures#time_shift) measure
+reads, unless the rollup stores that measure. Use the option when a correct
+answer for any date range matters more than latency. Defaults to `false`.
 
 Cube then runs the whole query on the data source: only the
 [`original_sql`](#original_sql) pre-aggregations of its cubes still apply. Cube
 also queries the data source when:
 
-- The [refresh worker][ref-refresh-worker] hasn't built a partition of the
-  query's date range yet.
+- Only a [refresh worker][ref-refresh-worker] builds the pre-aggregation, and it
+  hasn't built a partition of the query's date range yet.
 - A partition in Cube Store was built while `build_range_end` was still before
   the query's end, so it lacks rows the query reads. This happens to the latest
   partition until its next refresh.
-- The query combines a date range with a rolling window or another cumulative
-  measure. Cube can't compare these with the build range.
-- The query filters the time dimension with anything but a top-level
-  `inDateRange`, such as `beforeDate` or an `inDateRange` inside `or`. Cube
-  can't compare these with the build range either.
+- Cube can't compare the dates the query reads with the build range, because the
+  query does one of these:
+  - It combines a date range with a rolling window or another cumulative measure.
+  - It has a multi-stage measure that drops the date range with
+    [`filter`](/reference/data-modeling/measures#filter).
+  - It has no date range, but filters the time dimension by date in another way,
+    such as with `beforeDate` or with an `inDateRange` inside `or`.
 
 In [rollup-only mode][ref-rollup-only-mode], queries that fall back still run on
 the data source.
@@ -1533,9 +1536,9 @@ A SQL API [query with pushdown](/reference/core-data-apis/queries#query-with-pus
 doesn't fall back this way. See [Limitations](#limitations) for what happens
 instead.
 
-A query that doesn't filter the time dimension at all reads the pre-aggregation,
-so it returns only the rows from the start of the first partition to
-`build_range_end`. To get every row, give the query a date range.
+A query with no date range and no date filter on the time dimension reads the
+pre-aggregation, so it returns only the rows from the start of the first
+partition to `build_range_end`. To get every row, give the query a date range.
 
 The pre-aggregation needs a
 [`partition_granularity`][self-partitiongranularity]: without one, the data
@@ -2003,6 +2006,11 @@ a `member` and its `type`. See [output column types][ref-ksqldb-output-types].
   [`external: false`](#external), the rollup can serve it, but can't fall back:
   the query fails with an error wherever it would fall back, such as outside the
   build range or when a partition of its date range isn't built yet.
+- With [`fallback_to_source_outside_build_range`][self-fallback], a query that
+  filters the time dimension only with `equals`, `notEquals`, `set` or `notSet`
+  doesn't fall back when the rollup also lists the time dimension in
+  `dimensions`. It misses the rows outside the build range. Give the query a date
+  range as well.
 - Queries served through a `rollup_lambda` don't read from refresh groups, even
   when the rollups it references belong to one.
 - When a cube's SQL reads [`WATERMARKS`][ref-watermarks], queries to a
