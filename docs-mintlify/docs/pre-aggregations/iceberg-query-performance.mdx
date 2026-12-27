@@ -280,7 +280,8 @@ sure that each worker can connect to every other worker at its address in
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
   query and by how busy they are. So a query that reads less than about
   [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker can run on workers that don't
-  have its files on their disks yet, even if you ran the same query before.
+  have its files on their disks yet, even if you ran the same query before. To spread such
+  queries over more workers, which makes this less likely, lower that value on the router.
 - Cube Store keeps files separately for each set of
   [storage options](/docs/pre-aggregations/iceberg-tables#storage), so that a source can't
   use files that only another source has access to. After you change these options, such as

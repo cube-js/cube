@@ -35,7 +35,7 @@ const CHECKSUM_SIZE: usize = 4;
 const MAX_WHOLE_SIZE: usize = 32 << 20;
 /// In place of the number of a part.
 const WHOLE: u64 = u64::MAX;
-/// Bytes on their way to the disk. Readers wait when there are more.
+/// Bytes on their way to the disk. More are not kept, so that queries don't wait for a slow disk.
 const MAX_PENDING: usize = 64 << 20;
 /// Longer ranges are left to object storage to refuse: a damaged file can ask for anything.
 const MAX_RANGE: u64 = 1 << 30;
@@ -63,6 +63,8 @@ pub struct FileCache {
     opened: OnceCell<Opened>,
     /// Whether the last attempt to open the directory failed.
     failed: AtomicBool,
+    /// Whether the free space of the disk was unknown the last time.
+    disk_failed: AtomicBool,
     /// Whether at least one part could be kept the last time that room was made.
     has_room: AtomicBool,
     pending: Arc<Semaphore>,
@@ -123,6 +125,7 @@ impl FileCache {
             partitions_size: AtomicU64::new(0),
             opened: OnceCell::new(),
             failed: AtomicBool::new(false),
+            disk_failed: AtomicBool::new(false),
             has_room: AtomicBool::new(true),
             pending: Arc::new(Semaphore::new(MAX_PENDING)),
         }
@@ -159,10 +162,7 @@ impl FileCache {
         match &opened {
             Ok(_) => self.failed.store(false, Ordering::Relaxed),
             Err(e) => {
-                let level = match self.failed.swap(true, Ordering::Relaxed) {
-                    true => log::Level::Debug,
-                    false => log::Level::Warn,
-                };
+                let level = first_as_warning(&self.failed);
                 let directory = self.directory.display();
                 log::log!(level, "Iceberg files are not kept in {}: {}", directory, e);
             }
@@ -226,10 +226,12 @@ impl FileCache {
             .map_or(u64::MAX, |max| max.saturating_sub(partitions));
         let by_disk = match (self.disk_space)(&self.directory) {
             Ok(disk) => {
+                self.disk_failed.store(false, Ordering::Relaxed);
                 (size + disk.available).saturating_sub(disk.total / 100 * self.free_percent)
             }
             Err(e) => {
-                log::warn!("Can't tell the free space for Iceberg files: {}", e);
+                let level = first_as_warning(&self.disk_failed);
+                log::log!(level, "Can't tell the free space for Iceberg files: {}", e);
                 size
             }
         };
@@ -361,7 +363,7 @@ impl FileCache {
             .map(|(_, content)| content.len())
             .sum::<usize>();
         let permits = size.min(MAX_PENDING) as u32;
-        let Ok(permit) = self.pending.clone().acquire_many_owned(permits).await else {
+        let Ok(permit) = self.pending.clone().try_acquire_many_owned(permits) else {
             return;
         };
         let this = self.clone();
@@ -456,6 +458,14 @@ impl FileCache {
     fn size(&self) -> u64 {
         let opened = self.opened.get().unwrap();
         opened.entries.lock().size
+    }
+}
+
+/// For an error that can repeat until something else changes.
+fn first_as_warning(failed: &AtomicBool) -> log::Level {
+    match failed.swap(true, Ordering::Relaxed) {
+        true => log::Level::Debug,
+        false => log::Level::Warn,
     }
 }
 
@@ -851,6 +861,21 @@ mod tests {
         assert!(remote.take_reads().is_empty());
         assert_eq!(cache.size(), size_on_disk(&cache));
         assert_eq!(cache.size(), size + 6 * CHECKSUM_SIZE as u64);
+    }
+
+    #[tokio::test]
+    async fn queries_do_not_wait_for_the_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let remote = Remote::new(MB);
+        let file = remote.open(&cache, SCOPE, "f");
+        // As if that much was being written.
+        let pending = cache.pending.acquire_many(MAX_PENDING as u32).await;
+        assert_eq!(file.read(0..MB).await.unwrap(), remote.content);
+        drop(pending);
+        assert_eq!(size_on_disk(&cache), 0);
+        remote.check(&file, 0..MB).await;
+        assert_eq!(size_on_disk(&cache), MB + CHECKSUM_SIZE as u64);
     }
 
     #[tokio::test]
