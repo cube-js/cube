@@ -564,9 +564,11 @@ check how the merge ended:
   `status` is `open`, `pendingMerge` is `null`, and `pullRequestRequired` is
   `false`.
 
-To merge again after a merge failed or was canceled, review the latest revision
-and send its `headHash`. The old one can be out of date, because Cube adds the
-deploy branch's changes to the branch as a new revision.
+If the merge failed, first
+[fix the cause](#merge-when-the-deploy-branch-has-newer-changes). To merge again
+after a merge failed or was canceled, review the latest revision and send its
+`headHash`. The old one can be out of date, because Cube adds the deploy
+branch's changes to the branch as a new revision.
 
 To stop a merge that still waits,
 [cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
