@@ -581,3 +581,69 @@ pub async fn iceberg_metadata_in_another_place(service: Box<dyn SqlClient>) -> T
     assert_eq!(query(service, sql).await, rows(&[1]));
     Ok(())
 }
+
+pub async fn iceberg_purge(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let warehouse = tempfile::tempdir()?;
+    create_source(service, "lake", warehouse.path()).await;
+    let theirs = warehouse.path().join("theirs");
+    std::fs::create_dir(&theirs)?;
+    let theirs = theirs.join("1.metadata.json");
+    std::fs::write(&theirs, "")?;
+
+    // A metadata file can name files of others.
+    let ours = warehouse.path().join("ours");
+    let create = |name: &str, properties: &str| {
+        let location = warehouse.path().join(name);
+        format!(
+            "CREATE TABLE lake.db.{} WITH (location = 'file://{}'{}) AS SELECT 1 AS n",
+            name,
+            location.display(),
+            properties
+        )
+    };
+    let properties = r#", "write.metadata.delete-after-commit.enabled" = 'true', "write.metadata.previous-versions-max" = '1'"#;
+    query(service, &create("ours", properties)).await;
+    let metadata = latest_metadata(&ours);
+    let original = std::fs::read(&metadata)?;
+    let mut changed: serde_json::Value = serde_json::from_slice(&original)?;
+    let log = changed["metadata-log"].as_array_mut().unwrap();
+    let other = serde_json::json!({ "timestamp-ms": 1, "metadata-file": format!("file://{}", theirs.display()) });
+    log.insert(0, other);
+    std::fs::write(&metadata, changed.to_string())?;
+    query(service, "INSERT INTO lake.db.ours VALUES (2)").await;
+    assert!(theirs.exists());
+    assert_eq!(
+        files(&ours)
+            .iter()
+            .filter(|f| f.to_string_lossy().ends_with(".metadata.json"))
+            .count(),
+        2
+    );
+
+    let metadata = latest_metadata(&ours);
+    let mut changed: serde_json::Value = serde_json::from_slice(&std::fs::read(&metadata)?)?;
+    let log = changed["metadata-log"].as_array_mut().unwrap();
+    log[0]["metadata-file"] = format!("file://{}", theirs.display()).into();
+    let current = changed.clone();
+    // Its location can be that of others too.
+    changed["location"] = format!("file://{}/theirs", warehouse.path().display()).into();
+    std::fs::write(&metadata, changed.to_string())?;
+    let purge = "DROP TABLE lake.db.ours PURGE";
+    let message = query_error(service, purge).await;
+    assert!(message.contains("Drop it without PURGE"), "{}", message);
+    std::fs::write(&metadata, current.to_string())?;
+    query(service, "SELECT * FROM lake.db.ours").await;
+    query(service, purge).await;
+    assert!(theirs.exists());
+    let left = files(&ours);
+    assert_eq!(left.len(), 1, "{:?}", left);
+
+    query(service, &create("kept", r#", "gc.enabled" = 'false'"#)).await;
+    let message = query_error(service, "DROP TABLE lake.db.kept PURGE").await;
+    assert!(message.contains("gc.enabled"), "{}", message);
+    let count = "SELECT count(*) FROM lake.db.kept";
+    assert_eq!(query(service, count).await, rows(&[1]));
+    query(service, "DROP TABLE lake.db.kept").await;
+    Ok(())
+}

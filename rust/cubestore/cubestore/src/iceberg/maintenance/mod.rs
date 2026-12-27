@@ -7,8 +7,10 @@ mod files;
 mod listing;
 mod options;
 mod orphans;
+mod purge;
 
 pub use options::Procedure;
+pub use purge::{delete_removed_metadata, purge};
 
 use crate::iceberg::maintenance::files::{
     is_metadata_file, read_metadata, unsafe_to_delete, FileSet,
@@ -217,7 +219,7 @@ fn is_in_directory(path: &str, directory: &str) -> bool {
 }
 
 /// Whether the file is in the directory or in one below it.
-fn is_below(path: &str, directory: &str) -> bool {
+pub fn is_below(path: &str, directory: &str) -> bool {
     let ((storage, path), (expected, directory)) = (place(path), place(directory));
     let inside = path.strip_prefix(&directory);
     storage == expected
@@ -234,6 +236,10 @@ fn cutoff(retention: Duration) -> i64 {
 /// Deletes files that nothing refers to anymore. If some can't be deleted, those of other
 /// batches and those with other credentials still are.
 async fn delete_files(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
+    try_delete(file_io, paths).await.map_err(files_are_left)
+}
+
+async fn try_delete(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
     let mut failed = None;
     for batch in paths.chunks(DELETE_BATCH) {
         let deleted = file_io
@@ -244,10 +250,7 @@ async fn delete_files(file_io: &FileIO, paths: Vec<String>) -> Result<()> {
             failed.get_or_insert(e);
         }
     }
-    match failed {
-        None => Ok(()),
-        Some(e) => Err(files_are_left(e)),
-    }
+    failed.map_or(Ok(()), Err)
 }
 
 /// Explains an error that happened after the table stopped to need the files.
