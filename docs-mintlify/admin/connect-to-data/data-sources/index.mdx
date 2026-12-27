@@ -238,8 +238,9 @@ The CrateDB and Dremio drivers are community-supported.
   variables as the [Postgres driver][ref-postgres-env], but the
   [query timeout](#limitations) works differently.
 - **Dremio.** In Cube, select **Dremio** in the connection form. It has the same
-  fields as the CrateDB form. Change **Port** to the port of Dremio's
-  REST API, `9047` by default. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
+  fields as the CrateDB form. **Port** is set to `9047`, the default port of
+  Dremio's REST API. Change it only if your server uses another port. In Cube
+  Core, set `CUBEJS_DB_TYPE=dremio` and:
   - `CUBEJS_DB_HOST` (default: `localhost`) and `CUBEJS_DB_PORT` (default:
     `9047`);
   - `CUBEJS_DB_USER`, `CUBEJS_DB_PASS` and `CUBEJS_DB_NAME`;
