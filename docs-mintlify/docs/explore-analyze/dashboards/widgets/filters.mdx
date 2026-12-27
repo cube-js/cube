@@ -59,8 +59,7 @@ the popover offers only the **Fixed** tab, because relative values follow the
 Gregorian calendar.
 
 `between` picks a range, from a **From** date to a **to** date. A range from
-**Fixed** includes all of its last day, except [on some workbook calculated
-dimensions](#calculated-dimensions). By default, a range from **Presets** or
+**Fixed** includes all of its last day. By default, a range from **Presets** or
 **Relative** that runs up to today, such as **Past 7 days** or **Month to
 date**, ends at midnight at the start of today. If the dimension has a time of
 day, that leaves today out. To include today so far, check **Up to now**.
@@ -125,8 +124,7 @@ choose **Dates**, **Weeks**, **Months**, **Quarters** or **Years** on `is`,
   November 2025 runs from Sep 1 to Nov 30, 2025.
 
 To filter on one whole day, set the filter to `between` and pick the date in both
-**From** and **to**. Some [workbook calculated
-dimensions](#calculated-dimensions) need a different date in **to**.
+**From** and **to**.
 
 On `is` and `is not`, a date under **Dates** stands for [midnight
 only](#limitations). A day from **Presets** or **Relative**, such as
@@ -715,10 +713,11 @@ faceted filters.
 
 The filter works like any other, except:
 
-- It applies only to charts on its own semantic view. On that view, you can
-  exclude a chart from it in [Controls
+- It applies only to charts on its own semantic view, and never to charts on an
+  [advanced query](/docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries).
+  You can turn the filter off for a chart in [Controls
   mapping](/docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-mapping),
-  but not map it to another member.
+  but not map the filter to another member.
 - It doesn't offer [`top` and `bottom`](#top-n-and-bottom-n).
 - Its default can't come [from the data](#defaults-resolved-from-the-data).
 - Its value list usually [can't be served from a
@@ -729,11 +728,6 @@ The filter works like any other, except:
 - As a source of a faceted filter, it narrows only the value list, not the
   [default from the data](#defaults-resolved-from-the-data) or the [periods with
   data](#only-periods-with-data).
-- If the field has a time of day, a range from **Fixed** can end at midnight at
-  the start of its last day. If the charts leave that day out, choose **Dates**
-  and pick the next day in **to**. The range then also includes rows at exactly
-  midnight at the start of the next day, or all of that day if the range now runs
-  from a Monday to a Sunday.
 
 ### Fix filters after a field's type changes {#calculated-dimension-type-change}
 
