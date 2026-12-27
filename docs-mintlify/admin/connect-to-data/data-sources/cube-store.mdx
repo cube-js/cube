@@ -242,7 +242,11 @@ in one [message][ref-message-size] from Cube Store, 100 MiB by default. To read 
 through the SQL API, turn on [streaming][ref-sql-api-streaming]. Cube Store then sends the result
 in parts, and only as fast as the client reads them.
 
-A streamed query keeps running while the client reads. If the client reads nothing for longer than
+A streamed query on Iceberg tables runs while the client reads. For tables of Cube Store itself,
+the Cube Store router first loads the whole result into its memory, so it needs enough memory for
+the result.
+
+If the client reads nothing for longer than
 [`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
 Cube Store stops the query. If the connection to Cube Store breaks after the first rows, the query
 fails, and you have to run it again.

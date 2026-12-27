@@ -163,6 +163,7 @@ mod tests {
     use datafusion::arrow::array::{Array, Int64Array, StringArray};
     use datafusion::arrow::datatypes::{DataType, Field, Schema};
     use datafusion::arrow::ipc::reader::StreamReader;
+    use datafusion::execution::memory_pool::{GreedyMemoryPool, MemoryConsumer, MemoryPool};
 
     async fn read_all(mut chunks: ArrowChunks) -> Result<Vec<Vec<RecordBatch>>, CubeError> {
         let mut result = Vec::new();
@@ -242,6 +243,35 @@ mod tests {
         }
         assert_eq!(rows, 100);
         assert!(count > 5);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn results_larger_than_the_memory_limit_fit() -> Result<(), CubeError> {
+        let schema = Arc::new(Schema::new(vec![Field::new("s", DataType::Utf8, false)]));
+        let values = StringArray::from_iter_values((0..30).map(|i| format!("{:01000}", i)));
+        let batch = RecordBatch::try_new(schema.clone(), vec![Arc::new(values)])?;
+        // Fits two of the 20 batches.
+        let pool: Arc<dyn MemoryPool> = Arc::new(GreedyMemoryPool::new(batch_size(&batch) * 5 / 2));
+        let held = Arc::new(MemoryConsumer::new("query result").register(&pool));
+        let query_held = held.clone();
+        let batches = futures::stream::iter(0..20).map(move |_| {
+            query_held.try_grow(batch_size(&batch))?;
+            Ok(batch.clone())
+        });
+        let result = QueryResult::Stream {
+            schema,
+            batches: batches.boxed(),
+            memory: Some(ResultMemory(held.clone())),
+        };
+
+        // Each batch is split into several parts.
+        let chunks = read_all(result.into_arrow_chunks(10_000)).await?;
+        let rows: usize = chunks.iter().flatten().map(|b| b.num_rows()).sum();
+        assert_eq!(rows, 20 * 30);
+        assert!(chunks.len() > 20);
+        assert_eq!(held.size(), 0);
+        assert_eq!(pool.reserved(), 0);
         Ok(())
     }
 

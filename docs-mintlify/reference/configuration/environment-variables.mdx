@@ -979,7 +979,9 @@ data source: it has no `CUBEJS_DS_<NAME>_` or `PRE_AGGREGATIONS_` form.
 
 A client that stops reading a large result can also run into this timeout: when
 Cube's buffers are full, it takes no more rows from the data source. If your
-clients pause while they read, set a timeout longer than their pauses.
+clients pause while they read, set a timeout longer than their pauses. For a [Cube
+Store data source](/admin/connect-to-data/data-sources/cube-store#large-results), also
+set [`CUBESTORE_QUERY_TIMEOUT`](#cubestore_query_timeout) longer than their pauses.
 
 On some data sources, such as Postgres, the driver's own timeout also cancels a
 streamed query that runs too long, even while rows arrive. To let a stream run
@@ -2624,7 +2626,7 @@ waits one second longer after each attempt, so the default gives up after about
 ### `CUBEJS_CUBESTORE_MAX_MESSAGE_SIZE`
 
 The maximum size of a single message Cube will send to or accept from Cube
-Store. A result above this size is reported as `Cube Store response size exceeds the maximum message size`; see [message size
+Store. A result above this size that isn't [streamed][ref-sql-api-streaming] is reported as `Cube Store response size exceeds the maximum message size`; see [message size
 limits][ref-message-size-limits]. This is Cube's own limit and is independent of
 [`CUBESTORE_TRANSPORT_MAX_MESSAGE_SIZE`](#cubestore_transport_max_message_size),
 which Cube Store applies to what it receives.
@@ -4550,7 +4552,8 @@ can't use the disk. Such steps include:
   [copy the table](/docs/pre-aggregations/iceberg-tables#copy-a-table) if it has format version 3.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
-leave free, or if a sort, an aggregation or a join needs more disk space than
+leave free, unless Cube [streams][ref-sql-api-streaming] the result. It fails too if a sort,
+an aggregation or a join needs more disk space than
 [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves.
 Raise the limit that the query reached, or make the query read or return less.
 

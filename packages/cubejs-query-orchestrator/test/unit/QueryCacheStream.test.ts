@@ -1,8 +1,10 @@
 import { Readable } from 'stream';
+import type { DriverInterface } from '@cubejs-backend/base-driver';
 
 import { LocalQueueDriverConnection } from '../../src/orchestrator/LocalQueueDriverConnection';
+import { QueryCache } from '../../src/orchestrator/QueryCache';
 import { QueryOrchestrator } from '../../src/orchestrator/QueryOrchestrator';
-import { asDriver } from './mocks';
+import { asDriver, unusedDriverFactory } from './mocks';
 
 type OpenedStream = { rowStream: Readable, release?: () => Promise<void> };
 
@@ -374,5 +376,40 @@ describe('QueryCache stream handler', () => {
       expect(logged('Streaming release error')).toHaveLength(1);
       expect(logged('Streaming release error')[0].params.error).toBe(releaseError);
     });
+  });
+});
+
+class TestQueryCache extends QueryCache {
+  public async csvQuery(client: DriverInterface, query: object) {
+    return super.csvQuery(client, query);
+  }
+}
+
+describe('QueryCache.csvQuery', () => {
+  const lambdaTypes = [{ name: 'id', type: 'int' }, { name: 'sketch', type: 'bytes' }];
+  const query = { query: 'SELECT id, sketch FROM t', values: ['a'], requestId: 'r', lambdaTypes };
+
+  const run = async (rowStream: Readable) => {
+    const stream = jest.fn(async () => ({ rowStream }));
+    const cache = new TestQueryCache('TEST_CSV', unusedDriverFactory, () => undefined, { cacheAndQueueDriver: 'memory' });
+
+    try {
+      return { stream, result: await cache.csvQuery(asDriver<DriverInterface>({ stream }), query) };
+    } finally {
+      await cache.cleanup();
+    }
+  };
+
+  test('streams rows in the form that imports take', async () => {
+    const { stream, result } = await run(Readable.from([{ id: 1, sketch: '01 02 ' }, { id: 2, sketch: null }]));
+
+    expect(stream).toHaveBeenCalledWith(
+      expect.stringContaining(query.query), ['a'], expect.objectContaining({ forImport: true, requestId: 'r' })
+    );
+    expect(result).toEqual({ types: lambdaTypes, csvRows: '1,01 02 \n2,\n', rowCount: 2 });
+  });
+
+  test('fails if the stream fails after some rows', async () => {
+    await expect(run(failingAfter([{ id: 1, sketch: null }], new Error('connection lost')))).rejects.toThrow('connection lost');
   });
 });

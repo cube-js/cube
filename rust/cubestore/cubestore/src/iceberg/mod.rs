@@ -1216,7 +1216,7 @@ impl IcebergServiceImpl {
 }
 
 /// The part of the memory limit that a query result takes.
-pub struct ResultMemory(Arc<MemoryReservation>);
+pub struct ResultMemory(pub(crate) Arc<MemoryReservation>);
 
 impl ResultMemory {
     pub fn try_grow(&self, bytes: usize) -> Result<(), CubeError> {
