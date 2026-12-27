@@ -79,11 +79,8 @@ ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold 
 | `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
 | `dry_run` | `true` to count the files without deleting them. The default is `false` |
 
-The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
-default. If it runs out of time, raise that value on the router and run the statement again.
-
-The statement looks only in the location of the table, and also deletes Iceberg metadata files
-that aren't needed anymore. If it finds metadata files of another table there, or those of
+The statement has the same time limit as `expire_snapshots`. It looks only in the location of the table,
+and also deletes Iceberg metadata files that aren't needed anymore. If it finds metadata files of another table there, or those of
 commits that the catalog doesn't know, it keeps them and all files that they need.
 `other_metadata_files_count` is the number of such metadata files. For tables that the
 statement can't run on, see [Limitations](#limitations).
@@ -108,8 +105,16 @@ it. Then set the property with another engine in the catalog that still has the 
 [add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
 other catalog again.
 
-Nothing can set the property on a table in the built-in catalog. If the table is left there,
-move it to the REST or Glue catalog before you set the property:
+Nothing can set the property on a table that is already in the built-in catalog. If the table
+is left there, [move it to the other catalog](#move-a-table-out-of-the-built-in-catalog) before
+you set the property. If both catalogs are built-in ones and both have to keep the table, don't
+run either statement on it.
+
+### Move a table out of the built-in catalog
+
+Other engines can't connect to the built-in catalog. To change a table there with another
+engine, for example its properties or the settings of a branch, move it to a REST or Glue
+catalog first:
 
 1. Stop the inserts into the table, and find its current metadata file:
 
@@ -119,8 +124,6 @@ move it to the REST or Glue catalog before you set the property:
 
 2. Drop the table from the built-in catalog without `PURGE`.
 3. Add the table to the REST or Glue catalog with that file.
-
-If both are built-in catalogs, don't run either statement on the table.
 
 ## Find the files of a table
 
@@ -139,21 +142,16 @@ that location instead, and a table added by its metadata file keeps them where t
 
 Several directories can start with the name of the same table, because a table
 dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
-find the one that a table uses now, look at the paths of its snapshots:
+find the one that a table uses now, look at the path of its current metadata file:
 
 ```sql
-SELECT manifest_list FROM lake.sales."orders$snapshots";
+SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC LIMIT 1;
 ```
 
 Before you delete a directory, make sure that no table uses it. Sources with the same
 `warehouse` put their tables next to each other, so run the query for the tables of
 each source. Cube Store has no statement that lists these tables, so keep every
-directory whose table you can't identify. A table that has never had rows returns no
-paths. To find its directory, look at the path of its metadata file:
-
-```sql
-SELECT file FROM lake.sales."orders$metadata_log_entries";
-```
+directory whose table you can't identify.
 
 ## Troubleshooting
 
@@ -215,8 +213,8 @@ catalog, see [Limitations](#limitations).
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
     with the table property `write.metadata.path`. If such a table is in a REST or Glue catalog,
-    delete its old files with another engine, such as Spark. Other engines can't connect to the
-    built-in catalog.
+    delete its old files with another engine, such as Spark.
+    [Move a table out of the built-in catalog](#move-a-table-out-of-the-built-in-catalog) first.
 - Both statements stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
@@ -229,7 +227,7 @@ catalog, see [Limitations](#limitations).
   that only the latest snapshot of a removed branch or tag used stay in storage, because
   queries may still read them. To delete them,
   [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
-  has passed again.
+  has passed since the branch or tag was removed.
 - If another engine moves or removes a branch or tag, `expire_snapshots` can remove the snapshot
   that it pointed to, also if the change was less than `retention_threshold` ago. The files of
   that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
@@ -244,8 +242,11 @@ catalog, see [Limitations](#limitations).
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
-  add the table to the built-in catalog. If the table is already there, raise `retain_last` until the statement succeeds. This doesn't help if the branch has its own
-  `min-snapshots-to-keep`.
+  add the table to the built-in catalog. If the table is already there, raise
+  `retain_last` until the statement succeeds. If the branch has its own `min-snapshots-to-keep`,
+  `retain_last` doesn't apply to it. Then
+  [move the table to another catalog](#move-a-table-out-of-the-built-in-catalog), and remove the
+  setting there.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
