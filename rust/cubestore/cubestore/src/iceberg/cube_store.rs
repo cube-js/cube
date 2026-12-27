@@ -6,6 +6,7 @@
 //! streaming table that are only in memory.
 
 use crate::cluster::{Cluster, WorkerPlanningParams, ROWS_MOVED};
+use crate::iceberg::distributed::Workers;
 use crate::metastore::table::TablePath;
 use crate::metastore::MetaStore;
 use crate::queryplanner::metadata_cache::NoopParquetMetadataCache;
@@ -70,6 +71,7 @@ const ASSUMED_WIDTH: usize = 32;
 pub struct CubeStoreTables {
     meta_store: Arc<dyn MetaStore>,
     cluster: Arc<dyn Cluster>,
+    workers: Workers,
 }
 
 impl Debug for CubeStoreTables {
@@ -79,10 +81,15 @@ impl Debug for CubeStoreTables {
 }
 
 impl CubeStoreTables {
-    pub fn new(meta_store: Arc<dyn MetaStore>, cluster: Arc<dyn Cluster>) -> Self {
+    pub fn new(
+        meta_store: Arc<dyn MetaStore>,
+        cluster: Arc<dyn Cluster>,
+        workers: Workers,
+    ) -> Self {
         Self {
             meta_store,
             cluster,
+            workers,
         }
     }
 
@@ -749,6 +756,8 @@ async fn read_piece(
 async fn read_there(tables: &CubeStoreTables, piece: Piece) -> Result<SendableRecordBatchStream> {
     let cluster = &tables.cluster;
     let Piece { node, plan, .. } = piece;
+    // Older ones would leave out rows that were moved, without an error.
+    tables.workers.require_same_version(&node).await?;
     let limit = Duration::from_secs(cluster.config().query_timeout());
     let started = cluster.run_select_stream(&node, plan, PARAMS);
     let batches = in_time(limit, &node, started).await??;
@@ -819,6 +828,7 @@ fn with_schema(batch: RecordBatch, schema: &SchemaRef) -> Result<RecordBatch> {
 mod tests {
     use super::*;
     use crate::config::{Config, CubeServices};
+    use crate::iceberg::distributed::TcpWorkerConnector;
     use crate::metastore::chunks::chunk_file_name;
     use crate::metastore::{deactivate_table_on_corrupt_data, Partition};
     use crate::remotefs::RemoteFs;
@@ -944,7 +954,11 @@ mod tests {
                 services.sql_service.exec_query(sql).await?;
             }
             let store = services.meta_store.clone();
-            let tables = CubeStoreTables::new(store.clone(), services.cluster.clone());
+            let tables = CubeStoreTables::new(
+                store.clone(),
+                services.cluster.clone(),
+                Workers::new(&[], TcpWorkerConnector::new()),
+            );
             let chunk_of = async |name: &str| {
                 let table = store.get_table("s".to_string(), name.to_string()).await;
                 let index = store.get_default_index(table.unwrap().get_id()).await;

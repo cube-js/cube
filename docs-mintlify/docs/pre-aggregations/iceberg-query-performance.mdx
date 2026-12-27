@@ -25,8 +25,8 @@ If queries got slower after many changes to the rows of a table, see
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
 that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
-64 MiB by default. The router runs smaller queries itself, and all queries
-that start while fewer than two workers are available. It also runs
+64 MiB by default. The router runs smaller queries itself. It also runs all queries that start
+while fewer than two workers are available, with [an exception](#limitations), and
 [some other queries](#limitations), such as those that read metadata tables.
 Workers read and write the files directly, so:
 
@@ -434,10 +434,13 @@ sure that each worker can connect to every other worker at its address in
 
 - A query that reads a Cube Store table, such as a pre-aggregation, needs the workers that own
   the partitions it reads. No other node can read them instead, so the query fails while one of
-  these workers is down. Repeat it once the worker is back.
+  these workers is down or runs another version of Cube Store. Repeat it once the worker is
+  back, or once all nodes run the same version.
 - A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
   tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
-  columns of one of its indexes with fixed values in `WHERE`.
+  columns of one of its indexes with fixed values in `WHERE`. This doesn't work with an
+  [aggregating index](/docs/pre-aggregations/indexing-pre-aggregations#aggregating-indexes),
+  because queries that also read Iceberg tables don't use it.
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
   query and by how busy they are. So a query that is large enough to
   [run on workers](#run-queries-on-workers), but reads less than about

@@ -289,6 +289,7 @@ pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
+    workers: Workers,
     tables: CubeStoreTables,
     own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
@@ -382,6 +383,7 @@ impl Engine {
         stages: Option<Arc<StageStore>>,
         files: Option<Arc<FileCache>>,
         tables: CubeStoreTables,
+        workers: Workers,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
@@ -414,7 +416,7 @@ impl Engine {
             _spill_dir: spill_dir,
             runtime,
             storage,
-            workers: Workers::new(config.select_workers(), connector.clone()),
+            workers,
             connector,
             server: OnceLock::new(),
             target_partitions: settings.target_partitions.max(1),
@@ -576,8 +578,10 @@ impl IcebergServiceImpl {
                 settings.file_cache_free_percent,
             ))
         });
+        let workers = Workers::new(config.select_workers(), connector.clone());
         Arc::new(Self {
-            tables: CubeStoreTables::new(meta_store.clone(), cluster),
+            tables: CubeStoreTables::new(meta_store.clone(), cluster, workers.clone()),
+            workers,
             files,
             stages: StageStore::new(
                 meta_store.clone(),
@@ -607,6 +611,7 @@ impl IcebergServiceImpl {
                     stages,
                     self.files.clone(),
                     self.tables.clone(),
+                    self.workers.clone(),
                 )
             })
             .await

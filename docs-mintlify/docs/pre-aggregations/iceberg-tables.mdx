@@ -230,8 +230,8 @@ pre-aggregation:
 ```sql
 SELECT r.orders__country, r.orders__revenue, count(o.id) AS open_orders
 FROM prod_pre_aggregations.orders_revenue_by_country_abc AS r
-JOIN lake.sales.orders AS o ON o.country = r.orders__country
-WHERE o.status = 'open'
+LEFT JOIN lake.sales.orders AS o
+  ON o.country = r.orders__country AND o.status = 'open'
 GROUP BY 1, 2;
 ```
 
@@ -267,6 +267,14 @@ If the pre-aggregation has a `partition_granularity`, each partition is a table 
 start of the partition then comes before the version, as in
 `orders_revenue_by_country20260101_o32v4dvq_vbyemtl2_1h5hs8r`. To read the whole
 pre-aggregation, combine the latest table of every partition with `UNION ALL`.
+
+A pre-aggregation can also have several current tables with different rows, for example one for
+each time zone or security context. The second part of the version, `vbyemtl2` above, tells them
+apart. Only compare and combine tables where it's the same. To find the tables for a time zone
+and security context, run a query that uses the pre-aggregation with them in the
+[REST (JSON) API](/api-reference/data/json-query), with Cube in
+[development mode](/reference/configuration/environment-variables#cubejs_dev_mode). In the response,
+`targetTableName` in `usedPreAggregations` has their names.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
