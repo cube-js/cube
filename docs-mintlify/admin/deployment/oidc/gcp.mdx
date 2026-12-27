@@ -149,15 +149,15 @@ before you create the config, so the deployment keeps working: set
 its contents encoded as Base64. Then switch the deployment to OIDC as in
 [BigQuery](#bigquery).
 
-If deployments already use an existing `GCP` config with another provider,
-changing its audience cuts them off. Keep the audience, and use that provider
-and its pool in the steps below. The provider needs the attribute mapping from
-[Step 1](#step-1-create-a-workload-identity-pool-and-provider).
+If deployments, their Cube Store or the agent already use an existing `GCP`
+config with another provider, changing its audience cuts them off. Keep the
+audience, and use that provider and its pool in the steps below. The provider
+needs the attribute mapping from [Step 1](#step-1-create-a-workload-identity-pool-and-provider).
 
 </Warning>
 
 In **Admin → OIDC**, create a `GCP` token config, or edit the existing one if
-no deployment uses it, and paste the full audience from Step 1 into **WIF
+nothing uses it yet, and paste the full audience from Step 1 into **WIF
 provider audience**. Cube puts it into the `aud` claim of every GCP token, and
 the provider rejects a token with any other audience.
 
@@ -180,7 +180,7 @@ To create the config from a script:
     }'
     ```
 
-    If you already have a `GCP` config that no deployment uses, find its ID
+    If you already have a `GCP` config that nothing uses yet, find its ID
     with `oidc list` and set its audience instead:
 
     ```bash
@@ -194,7 +194,7 @@ To create the config from a script:
   <Tab title="API">
     Set `audienceType` to `gcp` and `customAudience` to the full audience with
     [Create OIDC token config][ref-api-create-config]. If you already have a
-    `GCP` config that no deployment uses, set its `customAudience` with
+    `GCP` config that nothing uses yet, set its `customAudience` with
     [Update OIDC token config][ref-api-update-config].
   </Tab>
 </Tabs>
