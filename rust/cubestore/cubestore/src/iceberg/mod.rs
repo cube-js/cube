@@ -8,6 +8,7 @@ mod admission;
 mod analyze;
 pub mod catalog;
 mod changes;
+mod client_storage;
 mod commit;
 pub mod config;
 mod cooperative_joins;
