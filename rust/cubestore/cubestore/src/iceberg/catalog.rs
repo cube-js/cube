@@ -1,6 +1,8 @@
 use crate::iceberg::ddl::{property, unique_options};
 use crate::iceberg::glue_catalog::CubeGlueCatalog;
-use crate::iceberg::hive_catalog::{metastore_addresses, HiveCatalog};
+use crate::iceberg::hdfs;
+use crate::iceberg::hive_catalog::HiveCatalog;
+use crate::iceberg::hive_connection::{self, metastore_addresses};
 use crate::iceberg::metastore_catalog::MetastoreCatalog;
 use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::rest_auth::{
@@ -102,9 +104,10 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     match catalog_type.as_str() {
         "s3tables" => drop(s3_tables_properties(&properties)?),
         "rest" => drop(AuthType::of(&properties)?),
-        "hive" => drop(metastore_addresses(&properties)?),
+        "hive" => drop(hive_connection::connect(&properties)?),
         _ => {}
     }
+    hdfs::check_options(&properties)?;
     Ok(IcebergCatalogSettings {
         catalog_type,
         properties,
@@ -226,6 +229,14 @@ pub fn check_endpoints<'a>(
         }
         if matches!(name.as_str(), GOOGLE_CREDENTIALS | GOOGLE_AUTH_CREDENTIALS) {
             check_google_credentials(name, value)?;
+            continue;
+        }
+        // First, because these names can end with anything.
+        if let Some(urls) = hdfs::servers(name, value) {
+            for url in urls? {
+                filter.check(&url)?;
+                check_unresolved_host(filter, name, &url)?;
+            }
             continue;
         }
         if name.ends_with("region") || name.ends_with("region_name") {
@@ -671,6 +682,12 @@ mod tests {
         check("s3.endpoint", "https://catalog.example.com/v1").unwrap();
         check("s3.endpoint", "catalog.example.com:9000").unwrap();
         check("warehouse", "main").unwrap();
+        // The last part is a name that the user chooses.
+        for name in ["nn1", "region"] {
+            let name = format!("dfs.namenode.rpc-address.ha.{}", name);
+            check(&name, "catalog.example.com:8020").unwrap();
+            check(&name, "localhost").unwrap_err();
+        }
         for name in ["scope", "audience", "resource"] {
             check(name, "https://storage.azure.com/.default").unwrap();
         }
