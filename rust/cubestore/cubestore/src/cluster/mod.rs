@@ -38,6 +38,7 @@ use crate::metastore::{
     MetaStoreRpcClientTransport, MetaStoreRpcMethodCall, MetaStoreRpcMethodResult,
     MetaStoreRpcServer,
 };
+use crate::queryplanner::planning::get_worker_plan;
 use crate::queryplanner::query_executor::{QueryExecutor, SerializedRecordBatchStream};
 use crate::queryplanner::serialized_plan::SerializedPlan;
 use crate::remotefs::RemoteFs;
@@ -50,11 +51,11 @@ use crate::trace::{MainTrace, OpKind, SubprocessTrace, WorkerTrace};
 use crate::util::memory::MemoryHandler;
 use crate::CubeError;
 use async_trait::async_trait;
-use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::cube_ext;
 use datafusion::error::DataFusionError;
-use datafusion::physical_plan::{RecordBatchStream, SendableRecordBatchStream};
+use datafusion::physical_plan::ExecutionPlan;
+use datafusion::physical_plan::{ExecutionPlan, RecordBatchStream, SendableRecordBatchStream};
 use futures::future::join_all;
 use futures::future::BoxFuture;
 use futures::task::{Context, Poll};
@@ -145,6 +146,15 @@ pub trait Cluster: DIService + Send + Sync {
         plan: SerializedPlan,
         worker_planning_params: WorkerPlanningParams,
     ) -> Result<SendableRecordBatchStream, CubeError>;
+
+    /// Plans the worker part of a select to run in this process, once its files and chunks are here.
+    /// Returns `None` if `node_name` is another node.
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError>;
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError>;
 
@@ -711,6 +721,33 @@ impl Cluster for ClusterImpl {
             .unwrap()
             .run_select_stream_impl(node_name, plan, worker_planning_params)
             .await
+    }
+
+    async fn plan_local_select(
+        &self,
+        node_name: &str,
+        plan: SerializedPlan,
+        worker_planning_params: WorkerPlanningParams,
+    ) -> Result<Option<Arc<dyn ExecutionPlan>>, CubeError> {
+        if self.server_name != node_name && !is_self_reference(node_name) {
+            return Ok(None);
+        }
+        plan.check_version()?;
+        let remote_to_local_names = self.warmup_select_worker_files(&plan).await?;
+        let chunks = self.load_in_memory_chunks(&plan).await?;
+        let (plan, _) = self
+            .query_executor
+            .worker_plan(
+                plan,
+                worker_planning_params,
+                remote_to_local_names,
+                chunks,
+                None,
+            )
+            .await?;
+        let (plan, _) = get_worker_plan(&plan)
+            .ok_or_else(|| CubeError::internal("No worker marker in the plan".to_string()))?;
+        Ok(Some(plan))
     }
 
     async fn available_nodes(&self) -> Result<Vec<String>, CubeError> {

@@ -14,6 +14,7 @@ mod commit;
 pub mod config;
 mod cooperative_joins;
 mod count_with_distinct;
+mod cube_store;
 mod ddl;
 mod distinct_sketch;
 mod distributed;
@@ -49,6 +50,7 @@ mod vended;
 mod versions;
 mod write;
 
+use crate::cluster::Cluster;
 use crate::config::injection::DIService;
 use crate::config::{jittered, ConfigObj};
 use crate::iceberg::admission::{Admission, Admitted};
@@ -62,6 +64,7 @@ use crate::iceberg::commit::metadata::commit_metadata;
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::cooperative_joins::CooperativeJoins;
 use crate::iceberg::count_with_distinct::CountWithDistinct;
+use crate::iceberg::cube_store::{CubeStoreTables, LocalCatalog};
 use crate::iceberg::distinct_sketch::distinct_sketch;
 use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
@@ -112,8 +115,8 @@ use chrono::Utc;
 use datafusion::arrow::array::LargeBinaryArray;
 use datafusion::arrow::record_batch::RecordBatch;
 use datafusion::catalog::{
-    CatalogProvider, CatalogProviderList, MemoryCatalogProvider, MemoryCatalogProviderList,
-    MemorySchemaProvider, SchemaProvider,
+    CatalogProvider, CatalogProviderList, MemoryCatalogProviderList, MemorySchemaProvider,
+    SchemaProvider,
 };
 use datafusion::common::tree_node::{TreeNode, TreeNodeRecursion};
 use datafusion::common::{Column, TableReference};
@@ -158,9 +161,9 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::AbortOnDropHandle;
 use tracing::Instrument;
 
-/// Holds inline tables. Not a name that anyone would give to a source.
+/// Holds inline tables and Cube Store's own ones. Not a name that anyone would give to a source.
 const DEFAULT_CATALOG: &str = "(inline)";
-const DEFAULT_SCHEMA: &str = "inline";
+const DEFAULT_SCHEMA: &str = "(inline)";
 
 /// Batches that wait for the consumer before a query stops producing more.
 const RESULT_BUFFER: usize = 2;
@@ -296,6 +299,7 @@ pub struct IcebergServiceImpl {
     meta_store: Arc<dyn MetaStore>,
     config: Arc<dyn ConfigObj>,
     connector: Arc<dyn WorkerConnector>,
+    tables: CubeStoreTables,
     own: Arc<OwnStorage>,
     stages: Arc<StageStore>,
     files: Option<Arc<FileCache>>,
@@ -322,6 +326,7 @@ struct Engine {
     statistics: Arc<StatisticsCache>,
     admission: Admission,
     stages: Option<Arc<StageStore>>,
+    tables: CubeStoreTables,
 }
 
 /// Why a query has to run again.
@@ -384,6 +389,7 @@ impl Engine {
         own: Arc<OwnStorage>,
         stages: Option<Arc<StageStore>>,
         files: Option<Arc<FileCache>>,
+        tables: CubeStoreTables,
     ) -> Result<Self, CubeError> {
         let settings = config.iceberg_config();
         let spill_dir = match &settings.spill_dir {
@@ -427,6 +433,7 @@ impl Engine {
             statistics: Default::default(),
             admission: Admission::new(settings.memory_limit),
             stages,
+            tables,
         })
     }
 
@@ -439,6 +446,7 @@ impl Engine {
                 self.storage.clone(),
                 iceberg::Runtime::new(runtime),
                 self.stages.clone(),
+                self.tables.clone(),
                 BATCH_SIZE,
                 self.connector.clone(),
             )
@@ -499,7 +507,12 @@ impl Engine {
         register_functions(&mut builder);
         if let Some(workers) = workers {
             let runtime = iceberg::Runtime::new(self.runtime.get()?);
-            let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
+            let codec = IcebergCodec::new(
+                self.storage.clone(),
+                runtime,
+                self.stages.clone(),
+                self.tables.clone(),
+            );
             builder = self
                 .workers
                 .configure(builder, workers, codec, self.task_size)?;
@@ -554,6 +567,7 @@ impl IcebergServiceImpl {
         original_remote_fs: Arc<dyn ExtendedRemoteFs>,
         config: Arc<dyn ConfigObj>,
         connector: Arc<dyn WorkerConnector>,
+        cluster: Arc<dyn Cluster>,
     ) -> Arc<Self> {
         let settings = config.iceberg_config();
         // Without uploads, the metastore would name files that are nowhere.
@@ -571,6 +585,7 @@ impl IcebergServiceImpl {
             ))
         });
         Arc::new(Self {
+            tables: CubeStoreTables::new(meta_store.clone(), cluster),
             files,
             stages: StageStore::new(
                 meta_store.clone(),
@@ -599,6 +614,7 @@ impl IcebergServiceImpl {
                     self.own.clone(),
                     stages,
                     self.files.clone(),
+                    self.tables.clone(),
                 )
             })
             .await
@@ -687,8 +703,28 @@ impl IcebergServiceImpl {
         inline_tables: &InlineTables,
     ) -> Result<PlannedQuery, CubeError> {
         let catalogs = self.open_catalogs(source_names(&statement)?).await?;
-        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(inline_tables)?);
+        let local = self.local_catalog(inline_tables, None)?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
         self.plan_with(statement, Arc::new(catalogs)).await
+    }
+
+    /// The tables of names without a source. `target` is the table that the statement changes.
+    fn local_catalog(
+        &self,
+        inline_tables: &InlineTables,
+        target: Option<IcebergTable>,
+    ) -> Result<Arc<dyn CatalogProvider>, CubeError> {
+        let inline = MemorySchemaProvider::new();
+        for table in inline_tables {
+            let provider = InlineTableProvider::new(table.id, table.data.clone(), vec![table.id]);
+            inline.register_table(table.name.clone(), Arc::new(provider))?;
+        }
+        if let Some(target) = target {
+            inline.register_table(TARGET.to_string(), Arc::new(target))?;
+        }
+        let tables = self.tables.clone();
+        let catalog = LocalCatalog::new(DEFAULT_SCHEMA, Arc::new(inline), tables);
+        Ok(Arc::new(catalog))
     }
 
     async fn open_catalogs(
@@ -902,11 +938,8 @@ impl IcebergServiceImpl {
             .await?
             .session(Arc::new(MemoryCatalogProviderList::new()), None)?;
         let (change, query) = Change::new(statement, target, |name| is_volatile(&state, name))?;
-        let inline = inline_catalog(inline_tables)?;
-        if let Some(schema) = inline.schema(DEFAULT_SCHEMA) {
-            schema.register_table(TARGET.to_string(), Arc::new(change.target().clone()))?;
-        }
-        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), inline);
+        let local = self.local_catalog(inline_tables, Some(change.target().clone()))?;
+        catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
         let planned = self
             .plan_with(Statement::Query(query), Arc::new(catalogs))
             .await?;
@@ -1590,7 +1623,8 @@ fn reads_metadata_tables(statement: &Statement) -> bool {
 
 fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {
     match relation.0.as_slice() {
-        [_] => Ok(None),
+        // An inline table, or one of Cube Store's own.
+        [_] | [_, _] => Ok(None),
         [source, _, _] => match source.as_ident() {
             Some(ident) if ident.value != DEFAULT_CATALOG => Ok(Some(ident.value.clone())),
             _ => Err(CubeError::user(format!(
@@ -1598,32 +1632,11 @@ fn source_name(relation: &ObjectName) -> Result<Option<String>, CubeError> {
                 relation
             ))),
         },
-        [_, _] => Err(CubeError::user(format!(
-            "Table '{}' can't be used in one query with iceberg tables. Cube Store tables are not supported there yet.",
-            relation
-        ))),
         _ => Err(CubeError::user(format!(
             "Invalid table name '{}'. Iceberg tables are named source.namespace.table; quote a namespace of several levels: source.\"a.b\".table",
             relation
         ))),
     }
-}
-
-fn inline_catalog(inline_tables: &InlineTables) -> Result<Arc<dyn CatalogProvider>, CubeError> {
-    let schema = MemorySchemaProvider::new();
-    for table in inline_tables {
-        schema.register_table(
-            table.name.clone(),
-            Arc::new(InlineTableProvider::new(
-                table.id,
-                table.data.clone(),
-                vec![table.id],
-            )),
-        )?;
-    }
-    let catalog = MemoryCatalogProvider::new();
-    catalog.register_schema(DEFAULT_SCHEMA, Arc::new(schema))?;
-    Ok(Arc::new(catalog))
 }
 
 /// Tells the errors a user can act on from those of the engine.

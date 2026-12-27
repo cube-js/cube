@@ -10,8 +10,8 @@ use crate::iceberg::splits::IcebergSplits;
 use crate::iceberg::table::IcebergTable;
 use crate::iceberg::write::PartitionValuesExec;
 use crate::iceberg::{
-    inline_catalog, maintenance_error, IcebergServiceImpl, PlannedQuery, WrittenFiles,
-    DEFAULT_CATALOG, RETRY_INTERVAL,
+    maintenance_error, IcebergServiceImpl, PlannedQuery, WrittenFiles, DEFAULT_CATALOG,
+    RETRY_INTERVAL,
 };
 use crate::CubeError;
 use async_trait::async_trait;
@@ -136,8 +136,8 @@ impl IcebergServiceImpl {
                 Vec::new()
             } else {
                 let catalogs = MemoryCatalogProviderList::new();
-                catalogs
-                    .register_catalog(DEFAULT_CATALOG.to_string(), inline_catalog(&Vec::new())?);
+                let local = self.local_catalog(&Vec::new(), None)?;
+                catalogs.register_catalog(DEFAULT_CATALOG.to_string(), local);
                 let query = PlannedQuery {
                     text,
                     state: engine.session(Arc::new(catalogs), workers)?,

@@ -1,3 +1,4 @@
+use crate::iceberg::cube_store::CubeStoreTables;
 use crate::iceberg::distributed::channels::Channels;
 use crate::iceberg::distributed::codec::IcebergCodec;
 use crate::iceberg::distributed::connector::{NodeStream, ServedStream, WorkerConnector};
@@ -32,12 +33,18 @@ impl WorkerServer {
         storage: Arc<IcebergStorageFactory>,
         runtime: iceberg::Runtime,
         stages: Option<Arc<StageStore>>,
+        tables: CubeStoreTables,
         batch_size: usize,
         connector: Arc<dyn WorkerConnector>,
     ) -> Self {
         let channels = Channels::new(connector);
         let worker = Worker::from_session_builder(move |context: WorkerQueryContext| {
-            let codec = IcebergCodec::new(storage.clone(), runtime.clone(), stages.clone());
+            let codec = IcebergCodec::new(
+                storage.clone(),
+                runtime.clone(),
+                stages.clone(),
+                tables.clone(),
+            );
             let channels = channels.clone();
             async move {
                 let mut builder = context

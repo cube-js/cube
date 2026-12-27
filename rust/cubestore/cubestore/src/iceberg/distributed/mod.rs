@@ -10,6 +10,7 @@ pub use codec::{iceberg_scan, IcebergCodec};
 pub use connector::{NodeStream, TcpWorkerConnector, WorkerConnector};
 pub use server::WorkerServer;
 
+use crate::iceberg::cube_store::{worker_url, CubeStoreScanExec};
 use crate::iceberg::distributed::channels::Channels;
 use async_trait::async_trait;
 use datafusion::datasource::source::DataSourceExec;
@@ -61,7 +62,7 @@ impl Workers {
     /// `addresses` are those of the select workers, `host:port`.
     pub fn new(addresses: &[String], connector: Arc<dyn WorkerConnector>) -> Self {
         let urls = addresses.iter().filter_map(|address| {
-            Url::parse(&format!("http://{}", address))
+            worker_url(address)
                 .inspect_err(|e| log::error!("Invalid worker address '{}': {}", address, e))
                 .ok()
         });
@@ -301,9 +302,13 @@ fn desired_tasks(
     event: DesiredTaskCountEvent<'_>,
     task_size: usize,
 ) -> Option<Result<DesiredTaskCountEventResponse>> {
-    let (_, splits) = iceberg_scan(event.plan.as_ref())?;
-    let tasks = splits.total_size() as f64 / task_size.max(1) as f64;
-    let tasks = tasks.min(splits.max_workers() as f64);
+    let (size, max_workers) = if let Some(scan) = cube_store_scan(event.plan.as_ref()) {
+        (scan.scan().size(), scan.scan().max_workers())
+    } else {
+        let (_, splits) = iceberg_scan(event.plan.as_ref())?;
+        (splits.total_size(), splits.max_workers())
+    };
+    let tasks = (size as f64 / task_size.max(1) as f64).min(max_workers as f64);
     Some(Ok(DesiredTaskCountEventResponse::soft(tasks)))
 }
 
@@ -311,23 +316,29 @@ fn divide_scan(
     event: ScaleUpLeafNodeEvent<'_>,
     workers: &[Url],
 ) -> Option<Result<ScaleUpLeafNodeEventResponse>> {
-    let (source, splits) = iceberg_scan(event.plan.as_ref())?;
     if event.task_count <= 1 {
         return None;
     }
-    let divide = || {
-        let workers = workers_of_tasks(workers, event.task_count);
-        let workers = workers.into_iter().cycle().take(event.task_count);
-        let parts = splits
-            .for_workers(&workers.collect::<Vec<_>>())
+    let workers = workers_of_tasks(workers, event.task_count);
+    let workers = workers.into_iter().cycle().take(event.task_count);
+    let workers = workers.collect::<Vec<_>>();
+    let parts = if let Some(scan) = cube_store_scan(event.plan.as_ref()) {
+        scan.for_workers(&workers)
+    } else {
+        let (source, splits) = iceberg_scan(event.plan.as_ref())?;
+        splits
+            .for_workers(&workers)
             .into_iter()
             .map(|part| source.with_splits(Arc::new(part)))
             .map(|part| DataSourceExec::from_data_source(part) as Arc<dyn ExecutionPlan>)
-            .collect::<Vec<_>>();
-        let plan = DistributedLeafExec::try_new(event.plan.clone(), parts)?;
-        Ok(ScaleUpLeafNodeEventResponse::new(Arc::new(plan)))
+            .collect::<Vec<_>>()
     };
-    Some(divide())
+    let plan = DistributedLeafExec::try_new(event.plan.clone(), parts);
+    Some(plan.map(|plan| ScaleUpLeafNodeEventResponse::new(Arc::new(plan))))
+}
+
+fn cube_store_scan(plan: &dyn ExecutionPlan) -> Option<&CubeStoreScanExec> {
+    plan.downcast_ref()
 }
 
 /// The workers for the tasks of a stage, then the others, which take over if one is lost. The
