@@ -93,6 +93,22 @@ function OrdersByWeek() {
 | `Tooltip`, `EmptyState`, `ErrorState`, `Skeleton` | A note on hover, the no-data and error messages, and a placeholder while loading. |
 | `CertifiedMarker` | The certification marker. See [Certification marker](#certification-marker). |
 
+In this app, each card shows a component under its name, with `Combobox`,
+`DateRangePicker`, `SegmentedControl` and `Switch` above the cards:
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/0c327a73-c033-4527-8a48-4a84eda294f4/-/format/auto/-/quality/smart/app-component-library-light.png"
+    alt="App with a Status combobox, a date range picker, a Day, Week and Month control and a switch above nine cards: KpiCard, LineChart, BarChart, DonutChart, ComboChart, ScatterChart, Heatmap, FunnelChart and DataTable"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/ade366c8-c977-4180-989c-1a73077de813/-/format/auto/-/quality/smart/app-component-library-dark.png"
+    alt="App with a Status combobox, a date range picker, a Day, Week and Month control and a switch above nine cards: KpiCard, LineChart, BarChart, DonutChart, ComboChart, ScatterChart, Heatmap, FunnelChart and DataTable"
+  />
+</Frame>
+
 An app can import a component from `app/components/<Name>.js` only after the
 agent has added it. To use one the app doesn't have yet, ask the agent for it.
 
@@ -145,6 +161,19 @@ month, because its numbers aren't final:
 Charts leave out empty periods after today, and a bar chart labels dates by
 their period, for example **Dec 2026**. The center of a donut chart names the
 report's date range, for example **Nov 14 – Dec 13, 2026**.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/5951d0bd-3384-4363-bf8f-dc5154be7700/-/format/auto/-/quality/smart/app-current-period-bar-light.png"
+    alt="Bar chart of orders by month whose last bar is hatched, with the tooltip Dec 2026 (to date)"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/a1b55e1d-2076-4228-b21b-de67187bdbde/-/format/auto/-/quality/smart/app-current-period-bar-dark.png"
+    alt="Bar chart of orders by month whose last bar is hatched, with the tooltip Dec 2026 (to date)"
+  />
+</Frame>
 
 KPI cards show the last complete period, such as **Nov 2026** in the screenshot,
 so a number for a month that just started doesn't read as a drop. A card shows
@@ -271,6 +300,19 @@ marker of a [certified workbook][ref-certified]. It renders only in presentation
 mode and in downloaded or delivered files. It renders nothing in files for embed
 users, or when the workbook isn't certified. If the app has no
 `CertifiedMarker.js`, ask the agent to add the certification marker.
+
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/2226bee0-ab35-4f03-ad7b-b22c81f44827/-/format/auto/-/quality/smart/app-certified-presentation-light.png"
+    alt="App in presentation mode with the green Certified marker next to its title, Sales overview"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/1811ef36-918e-4627-afc7-cd5d0e65256a/-/format/auto/-/quality/smart/app-certified-presentation-dark.png"
+    alt="App in presentation mode with the green Certified marker next to its title, Sales overview"
+  />
+</Frame>
 
 To draw your own marker, call `useCertification()`. It returns `{ label,
 description }`, such as `{ label: 'Certified', description: 'Certified by Jane
