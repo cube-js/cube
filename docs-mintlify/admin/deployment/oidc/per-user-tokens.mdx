@@ -393,10 +393,11 @@ example uses. For Snowflake, set the config's **Target env var** to
 config and set up the deployment as the [GCP guide][ref-gcp-bigquery] shows.
 [Single-instance deployments][ref-deployment-types] and
 [staging and development environments][ref-environments] have no scheduled
-refresh, so there a user's query builds a missing or stale pre-aggregation with
-that user's token. All environments of a deployment share pre-aggregation
-tables, so the production environment can serve a table that a user's query
-built in another environment.
+refresh, so there a user's query builds a missing pre-aggregation with that
+user's token. With the `must-revalidate` [cache strategy][ref-cache-control], a
+query also rebuilds a stale one with that token. All environments of a
+deployment share pre-aggregation tables, so the production environment can
+serve a table that a user's query built in another environment.
 
 A pre-aggregation is a copy of your data, so the data source's per-user policies
 don't apply to what a query reads from it. The query returns the data the
@@ -423,6 +424,7 @@ read the pre-aggregations schema or dataset can also query its tables directly.
   `exportBucket: undefined` from the per-user branch of `driverFactory`. The
   refresh worker keeps the export bucket.
 
+[ref-cache-control]: /reference/core-data-apis/rest-api#cache-control
 [ref-support]: /admin/account-billing/support
 [ref-oidc]: /admin/deployment/oidc
 [ref-bq-read-only]: /admin/connect-to-data/data-sources/google-bigquery#read-only-mode

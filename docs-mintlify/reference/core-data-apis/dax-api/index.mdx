@@ -4,12 +4,9 @@ description: "Connect Microsoft Power BI to Cube with the DAX API, which Power B
 hidden: true
 ---
 
-The DAX API enables Cube to connect to Microsoft Power BI.
-It derives its name from [data analysis expressions][link-dax], a query language
-for Power BI and SQL Server Analysis Services.
-
-Unlike with the [SQL API][ref-sql-api], Power BI connects to it as to SQL Server
-Analysis Services and queries it in DAX.
+With the DAX API, you build Microsoft Power BI reports on the [views][ref-views]
+in your data model, not on its cubes. Power BI connects to Cube as it would to SQL
+Server Analysis Services, and queries it in [DAX][link-dax].
 
 <Note>
 
@@ -35,11 +32,12 @@ See the [DAX API reference][ref-ref-dax-api] for the list of supported DAX funct
 To enable or disable the DAX API on a specific deployment, go to **Settings**
 in the sidebar, then **Configuration**, and then toggle the
 **Enable DAX API and MDX API** option. The DAX API and MDX API connect through
-the SQL API, so **Enable SQL API** must be on too.
+the [SQL API][ref-sql-api], so **Enable SQL API** must be on too.
 
-{/* TODO: screenshot — Enable DAX API and MDX API toggle under Settings → Configuration */}
-
-The DAX API only exposes [views][ref-views], not cubes.
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/257001ce-8dec-45be-878b-70eb62241697/-/format/auto/-/quality/smart/dax-api-flags-light.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79ffd3cd-53ad-4f77-8405-0b4eb2958458/-/format/auto/-/quality/smart/dax-api-flags-dark.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
+</Frame>
 
 ### Date hierarchies
 
@@ -47,10 +45,13 @@ By default, the DAX API exposes all [time dimensions][ref-time-dimensions] as _d
 hierarchies_ in Power BI. You can set the [`CUBEJS_DAX_CREATE_DATE_HIERARCHIES`](/reference/configuration/environment-variables#cubejs_dax_create_date_hierarchies)
 environment variable to `false` to disable this behavior.
 
-Each date hierarchy includes additional columns, suffixed by `_year`,
-`_quarter`, `_month`, `_day`. If the data model has other members with names that follow
-this pattern (e.g., a time dimension named `date` and another dimension named `date_year`
-in the same cube or view), they conflict.
+The hierarchies add columns for the year, quarter, month, week and day to each time
+dimension. For a time dimension named `date`, they are named `date_year` to `date_day`
+for date parts, and `date_trunc_year` to `date_trunc_day` for truncated dates.
+
+If a view has another member with one of these names, such as a `date_year` dimension,
+the names conflict, and queries read that member instead of the hierarchy's column.
+Rename the member, or disable date hierarchies.
 
 ## Authentication
 
@@ -70,7 +71,10 @@ also set **Token-based authentication in DAX API and MDX API** in **Settings →
 Configuration** to **Expire tokens after 24 hours** or **Expire tokens after 7
 days**. Don't use it in production.
 
-{/* TODO: screenshot — Settings → Power BI page with the XMLA endpoint, the XMLA service account and the Kerberos setup */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
 
 ### Power BI Desktop with personal credentials
 
