@@ -59,6 +59,7 @@ const COMMENT: &str = "comment";
 
 /// A Hive Metastore. It knows which metadata file of a table is the current one, like the built-in
 /// catalog. Commits follow the protocol of the other engines, which write to the same tables.
+#[derive(Clone)]
 pub struct HiveCatalog {
     metastore: Metastore,
     warehouse: Option<String>,
@@ -836,7 +837,7 @@ impl Catalog for HiveCatalog {
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
-        purge(self, table).await
+        purge(Arc::new(self.clone()), table).await
     }
 
     async fn table_exists(&self, table: &TableIdent) -> Result<bool> {

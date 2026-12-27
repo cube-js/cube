@@ -221,6 +221,11 @@ fn place(path: &str) -> (&str, String) {
             let host = host.replacen(".blob.", ".dfs.", 1);
             ("abfss", format!("{}/{}", host, path))
         }
+        // The library's client takes any number of slashes at the start for one.
+        "file" => match rest.trim_start_matches('/') {
+            "" => ("file", String::new()),
+            rest => ("file", format!("/{}", rest)),
+        },
         scheme => (scheme, rest.to_string()),
     }
 }
@@ -460,6 +465,7 @@ pub mod tests {
             ),
             ("file:/t/metadata/1.json", "file:///t/metadata", true),
             ("/t/metadata/1.json", "file:///t/metadata", true),
+            ("file://t/metadata/1.json", "file:///t/metadata", true),
             ("s3://b/t/metadata/a/1.json", "s3://b/t/metadata", false),
             ("s3://b/t/1.json", "s3://b/t/metadata", false),
             ("s3://other/t/metadata/1.json", "s3://b/t/metadata", false),
