@@ -37,8 +37,14 @@ datafusion-datasource = { git = "https://github.com/cube-js/arrow-datafusion.git
 datafusion-proto = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 datafusion-proto-common = { git = "https://github.com/cube-js/arrow-datafusion.git", branch = "df-55.2.0" }
 iceberg = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
-iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+iceberg-catalog-rest = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["sigv4"] }
 iceberg-catalog-glue = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414" }
+hive_metastore = "0.4.0"
+aws-config = "1.8.12"
+aws-credential-types = "1.2.11"
+reqsign-core = "3.3.4"
+reqsign-file-read-tokio = "3.0.9"
+reqsign-google = "3.4.0"
 iceberg-storage-opendal = { git = "https://github.com/apache/iceberg-rust", rev = "b879b9626754501f025516ce0f0e9535fa6fd414", features = ["opendal-azdls", "opendal-gcs"] }
 # Lists files, which iceberg-storage-opendal doesn't do. Has to be the version that it uses.
 opendal = { version = "0.58.2", default-features = false }
@@ -80,6 +86,7 @@ rust-s3 = { git = "https://github.com/cube-js/rust-s3.git", rev = "9deb3475c7963
 deadqueue = "0.2.4"
 reqwest = { version = "0.12.5", features = ["json", "rustls-tls", "stream", "http2"], default-features = false }
 # The Iceberg REST catalog takes a client of this version.
+http-iceberg = { package = "http", version = "1.1" }
 reqwest-iceberg = { package = "reqwest", version = "0.13.5", features = ["rustls"], default-features = false }
 nanoid = "0.3.0"
 rand = "0.8.0"

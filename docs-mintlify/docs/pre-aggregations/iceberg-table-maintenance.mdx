@@ -21,6 +21,9 @@ Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
 page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
+Amazon S3 Tables deletes old snapshots and unused files itself, so don't run
+`expire_snapshots` or `remove_orphan_files` on its tables. Cube Store refuses both there.
+
 `expire_snapshots` and `remove_orphan_files` list the files of a table and delete some of them.
 The credentials that Cube Store uses for these files have to allow both. On S3, that takes
 `s3:ListBucket` on the bucket and `s3:DeleteObject` on the files of the table.
@@ -119,8 +122,8 @@ run either statement on it.
 ### Move a table out of the built-in catalog
 
 Other engines can't connect to the built-in catalog. To change a table there with another
-engine, for example its properties or the settings of a branch, move it to a REST or Glue
-catalog first:
+engine, for example its properties or the settings of a branch, move it to a REST catalog, AWS
+Glue or a Hive Metastore first:
 
 1. Stop the inserts into the table, and find its current metadata file:
 
@@ -130,7 +133,7 @@ catalog first:
 
 2. Drop the table from the built-in catalog without `PURGE`.
 3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
-   REST or Glue catalog, with the file from step 1 as its `metadata_location`.
+   other catalog, with the file from step 1 as its `metadata_location`.
 
 ## Find the files of a table
 
@@ -141,10 +144,10 @@ Find the directory of a table to delete what a dropped table or a failed
 The built-in catalog puts the files of a new table in
 `<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
 the namespace. Characters other than ASCII letters, digits, `-` and `_` become `_`
-in these names. For a new table in Glue, Cube Store uses
+in these names. For a new table in Glue or a Hive Metastore, Cube Store uses
 `<location of the database>/<table>-<random id>`, or
-`<warehouse>/<namespace>.db/<table>-<random id>` if the database has no location. A REST
-catalog chooses the directory itself. A table created with `location` has its files in
+`<warehouse>/<namespace>.db/<table>-<random id>` if the database has no location, or, in a
+Hive Metastore, none in object storage. A REST catalog chooses the directory itself. A table created with `location` has its files in
 that location instead, and a table added by its metadata file keeps them where they were.
 
 Several directories can start with the name of the same table, because a table
@@ -219,9 +222,10 @@ catalog, see [Limitations](#limitations).
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
-    with the table property `write.metadata.path`. If such a table is in a REST or Glue catalog,
+    with the table property `write.metadata.path`. If such a table isn't in the built-in catalog,
     delete its old files with another engine, such as Spark.
     [Move a table out of the built-in catalog](#move-a-table-out-of-the-built-in-catalog) first.
+  - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
 - Both statements stop without deleting files if they can't read a metadata file that may need
   some of the files, such as one of another table. The error names the file. If the file is
   damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks

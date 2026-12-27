@@ -3761,9 +3761,12 @@ The hosts that `http://` and `https://` locations in
 `CREATE TABLE ... LOCATION` can point to. For
 [Iceberg tables][ref-cubestore-iceberg], the list applies to endpoints that are
 set in the source or sent by its catalog, and to Azure storage accounts, such as
-`myaccount.dfs.core.windows.net`. It doesn't apply to the default endpoints of
-AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
-Cloud Storage and Azure can only be on Google's and Azure's own hosts, such as
+`myaccount.dfs.core.windows.net`. It also applies to the default endpoint of Amazon S3 Tables, such as
+`s3tables.us-east-1.amazonaws.com`, and to Hive Metastores. It doesn't apply to the
+default endpoints of AWS Glue, Amazon S3 and Google Cloud Storage. With `*`, storage endpoints for Google
+Cloud Storage and Azure, and
+[REST catalogs with `google` sign-in](/docs/pre-aggregations/iceberg-tables#options-of-a-source),
+can only be on Google's and Azure's own hosts, such as
 `storage.googleapis.com` and `myaccount.dfs.core.windows.net`, because the host gets an
 access token. To use any other host, add it to the list. An entry can be:
 
@@ -3819,9 +3822,10 @@ allowed only on that port, and only when the location uses the IP address
 itself, not a host name that resolves to it. With it on, downloads for imports
 don't use HTTP proxies from the environment.
 
-The same applies to REST catalogs of [Iceberg tables][ref-cubestore-iceberg].
-Cube Store can't check what the host of an Iceberg storage endpoint or an
-AWS Glue endpoint resolves or redirects to. List the host of each such endpoint in
+The same applies to REST catalogs and Amazon S3 Tables, when you use them for
+[Iceberg tables][ref-cubestore-iceberg].
+Cube Store can't check what the host of an Iceberg storage endpoint, an
+AWS Glue endpoint or a Hive Metastore resolves or redirects to. List each such host in
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`](#cubestore_location_allow_hosts), whether the
 source sets the endpoint or its catalog sends it. `*` is not enough, except for
 Google's and Azure's own hosts.

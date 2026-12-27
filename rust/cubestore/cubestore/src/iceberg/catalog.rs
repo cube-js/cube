@@ -1,31 +1,34 @@
 use crate::iceberg::ddl::{property, unique_options};
+use crate::iceberg::hive_catalog::{metastore_addresses, HiveCatalog};
 use crate::iceberg::metastore_catalog::MetastoreCatalog;
+use crate::iceberg::rest_auth::{
+    AuthType, ACCESS_KEY_ID, AUTH_TYPE_SIGV4, SECRET_ACCESS_KEY, SESSION_TOKEN, SIGNING_NAME,
+    SIGNING_REGION,
+};
+use crate::iceberg::rest_catalog::{ask_for_credentials, CubeRestCatalog};
+use crate::iceberg::staged_commit::new_table_location;
+use crate::iceberg::vended::VENDED_ACCESS;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::metastore::MetaStore;
 use crate::CubeError;
-use async_trait::async_trait;
 use iceberg::io::{FileIOBuilder, StorageConfig, StorageFactory};
 use iceberg::{Catalog, CatalogBuilder, Runtime, TableIdent};
 use iceberg_catalog_glue::GlueCatalogBuilder;
-use iceberg_catalog_rest::{
-    AuthManager, AuthSession, HttpClient, NoopAuthManager, OAuth2Manager, RestCatalogBuilder,
-    AUTH_TYPE_NONE, AUTH_TYPE_OAUTH2, REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI,
-};
+use iceberg_catalog_rest::{REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI};
 use parking_lot::Mutex;
 use sqlparser::ast::SqlOption;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use url::Url;
-use uuid::Uuid;
 
 /// Opened catalogs hold access tokens and settings fetched from the catalog service. Both are
 /// refreshed by opening the catalog again after this time.
 const MAX_CATALOG_AGE: Duration = Duration::from_secs(600);
 
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
+pub const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// Properties of the clients that read table files.
 const STORAGE_PREFIXES: &[&str] = &["s3.", "gcs.", "adls."];
@@ -43,15 +46,18 @@ const TOKEN_HOSTS: &[&str] = &[
     "login.partner.microsoftonline.cn",
 ];
 const GOOGLE_CREDENTIALS: &str = "gcs.credentials-json";
+/// The same for the catalog.
+pub const GOOGLE_AUTH_CREDENTIALS: &str = "gcp.auth.credentials-json";
 
 const TYPE_PROPERTY: &str = "type";
+const CATALOG_TYPES: &str = "'cubestore', 'rest', 'glue', 's3tables' or 'hive'";
 
 /// Reads the options of `CREATE SOURCE ... AS 'iceberg' VALUES (...)`.
 pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSettings, CubeError> {
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
         let is_name_char = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | '_');
-        if name.is_empty() || !name.chars().all(is_name_char) {
+        if name.is_empty() || name == VENDED_ACCESS || !name.chars().all(is_name_char) {
             return Err(CubeError::user(format!(
                 "Invalid iceberg source option name '{}'",
                 name
@@ -61,17 +67,18 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     });
     let mut properties: BTreeMap<_, _> = unique_options(options)?.into_iter().collect();
     let catalog_type = properties.remove(TYPE_PROPERTY).ok_or_else(|| {
-        CubeError::user(
-            "type is required for iceberg source: 'cubestore', 'rest' or 'glue'".to_string(),
-        )
+        CubeError::user(format!(
+            "type is required for iceberg source: {}",
+            CATALOG_TYPES
+        ))
     })?;
     let required = match catalog_type.as_str() {
-        "rest" => "uri",
-        "cubestore" | "glue" => "warehouse",
+        "rest" | "hive" => "uri",
+        "cubestore" | "glue" | "s3tables" => "warehouse",
         x => {
             return Err(CubeError::user(format!(
-                "Unsupported iceberg catalog type '{}', expected 'cubestore', 'rest' or 'glue'",
-                x
+                "Unsupported iceberg catalog type '{}', expected {}",
+                x, CATALOG_TYPES
             )))
         }
     };
@@ -81,15 +88,20 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
             required, catalog_type
         )));
     }
-    let has_bad_warehouse = catalog_type == "cubestore"
-        && !properties
-            .get("warehouse")
-            .is_some_and(|w| Url::parse(w).is_ok());
+    let warehouse = properties.get("warehouse");
+    let has_bad_warehouse = matches!(catalog_type.as_str(), "cubestore" | "hive")
+        && warehouse.is_some_and(|w| Url::parse(w).is_err());
     if has_bad_warehouse {
-        return Err(CubeError::user(
-            "warehouse of an iceberg source of type 'cubestore' has to be a URL, such as 's3://bucket/path'"
-                .to_string(),
-        ));
+        return Err(CubeError::user(format!(
+            "warehouse of an iceberg source of type '{}' has to be a URL, such as 's3://bucket/path'",
+            catalog_type
+        )));
+    }
+    match catalog_type.as_str() {
+        "s3tables" => drop(s3_tables_properties(&properties)?),
+        "rest" => drop(AuthType::of(&properties)?),
+        "hive" => drop(metastore_addresses(&properties)?),
+        _ => {}
     }
     Ok(IcebergCatalogSettings {
         catalog_type,
@@ -97,20 +109,107 @@ pub fn settings_from_options(options: &[SqlOption]) -> Result<IcebergCatalogSett
     })
 }
 
+/// Options of the REST source that an S3 Tables source stands for.
+fn s3_tables_properties(
+    options: &BTreeMap<String, String>,
+) -> Result<BTreeMap<String, String>, CubeError> {
+    let arn = options.get("warehouse").map_or("", |arn| arn);
+    let (partition, region) = parse_table_bucket(arn).ok_or_else(|| {
+        CubeError::user(
+            "warehouse of an iceberg source of type 's3tables' has to be the ARN of a table bucket, such as 'arn:aws:s3tables:us-east-1:111122223333:bucket/name'"
+                .to_string(),
+        )
+    })?;
+    let mut properties = options.clone();
+    let keys = [
+        ("aws_access_key_id", ACCESS_KEY_ID, "s3.access-key-id"),
+        (
+            "aws_secret_access_key",
+            SECRET_ACCESS_KEY,
+            "s3.secret-access-key",
+        ),
+        ("aws_session_token", SESSION_TOKEN, "s3.session-token"),
+    ];
+    let has_storage_keys = keys.iter().any(|(_, _, name)| options.contains_key(*name));
+    for (option, catalog_name, storage_name) in keys {
+        let Some(value) = properties.remove(option) else {
+            continue;
+        };
+        if !has_storage_keys {
+            properties.insert(storage_name.to_string(), value.clone());
+        }
+        properties.insert(catalog_name.to_string(), value);
+    }
+    let domain = match partition {
+        "aws-cn" => "amazonaws.com.cn",
+        _ => "amazonaws.com",
+    };
+    for (name, default) in [
+        (
+            REST_CATALOG_PROP_URI,
+            format!("https://s3tables.{}.{}/iceberg", region, domain),
+        ),
+        (SIGNING_REGION, region.to_string()),
+        ("s3.region", region.to_string()),
+    ] {
+        properties.entry(name.to_string()).or_insert(default);
+    }
+    properties.insert(
+        REST_CATALOG_PROP_AUTH_TYPE.to_string(),
+        AUTH_TYPE_SIGV4.to_string(),
+    );
+    properties.insert(SIGNING_NAME.to_string(), "s3tables".to_string());
+    Ok(properties)
+}
+
+/// Partition and region of `arn:aws:s3tables:us-east-1:111122223333:bucket/name`.
+fn parse_table_bucket(arn: &str) -> Option<(&str, &str)> {
+    let mut parts = arn.splitn(6, ':');
+    let (scheme, partition, service) = (parts.next()?, parts.next()?, parts.next()?);
+    let (region, account, resource) = (parts.next()?, parts.next()?, parts.next()?);
+    let is_name = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.'))
+    };
+    let is_valid = scheme == "arn"
+        && service == "s3tables"
+        && partition.starts_with("aws")
+        && [partition, region]
+            .iter()
+            .all(|s| is_name(s) && !s.contains('.'))
+        && account.chars().all(|c| c.is_ascii_digit())
+        && resource.strip_prefix("bucket/").is_some_and(is_name);
+    is_valid.then_some((partition, region))
+}
+
 /// Refuses a source whose endpoints the location allowlist does not cover.
 pub fn check_source(
     filter: &LocationHostFilter,
     settings: &IcebergCatalogSettings,
 ) -> Result<(), CubeError> {
-    check_endpoints(filter, &settings.properties)?;
-    if let ("glue", Some(uri)) = (
-        settings.catalog_type.as_str(),
-        settings.properties.get("uri"),
-    ) {
-        let url = endpoint_url("uri", uri).unwrap_or_default();
-        check_unresolved_host(filter, "uri", &url)?;
+    let properties = &settings.properties;
+    let uri = properties
+        .get("uri")
+        .and_then(|uri| endpoint_url("uri", uri))
+        .unwrap_or_default();
+    match settings.catalog_type.as_str() {
+        "hive" => {
+            for address in metastore_addresses(properties)? {
+                let url = format!("http://{}", address);
+                filter.check(&url)?;
+                check_unresolved_host(filter, "uri", &url)?;
+            }
+            return check_endpoints(filter, properties.iter().filter(|(name, _)| *name != "uri"));
+        }
+        "glue" if !uri.is_empty() => check_unresolved_host(filter, "uri", &uri)?,
+        "rest" if AuthType::of(properties)? == AuthType::Google => {
+            check_token_host(filter, "uri", &uri)?
+        }
+        "s3tables" => return check_endpoints(filter, &s3_tables_properties(properties)?),
+        _ => {}
     }
-    Ok(())
+    check_endpoints(filter, properties)
 }
 
 /// Refuses endpoints that the location allowlist does not cover.
@@ -123,8 +222,8 @@ pub fn check_endpoints<'a>(
         if matches!(name.as_str(), "scope" | "audience" | "resource") {
             continue;
         }
-        if name == GOOGLE_CREDENTIALS {
-            check_google_credentials(value)?;
+        if matches!(name.as_str(), GOOGLE_CREDENTIALS | GOOGLE_AUTH_CREDENTIALS) {
+            check_google_credentials(name, value)?;
             continue;
         }
         if name.ends_with("region") || name.ends_with("region_name") {
@@ -152,7 +251,7 @@ pub fn check_endpoints<'a>(
 }
 
 /// Other kinds of credentials name files, commands and addresses to get a token from.
-fn check_google_credentials(value: &str) -> Result<(), CubeError> {
+fn check_google_credentials(name: &str, value: &str) -> Result<(), CubeError> {
     let json = base64::decode(value).unwrap_or_default();
     let json = serde_json::from_slice::<serde_json::Value>(&json).unwrap_or_default();
     if json["type"] == "service_account" {
@@ -160,7 +259,7 @@ fn check_google_credentials(value: &str) -> Result<(), CubeError> {
     }
     Err(CubeError::user(format!(
         "Iceberg property '{}' has to be the key of a service account, encoded as base64",
-        GOOGLE_CREDENTIALS
+        name
     )))
 }
 
@@ -241,15 +340,14 @@ fn endpoint_url(name: &str, value: &str) -> Option<String> {
 
 fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) -> String {
     let database = match database {
-        Some(location) => location.trim_end_matches('/').to_string(),
+        Some(location) => location.to_string(),
         None => format!(
             "{}/{}.db",
             warehouse.trim_end_matches('/'),
             table.namespace().to_url_string()
         ),
     };
-    let id = Uuid::new_v4().to_simple();
-    format!("{}/{}-{}", database, table.name(), id)
+    new_table_location(&database, table.name())
 }
 
 struct OpenCatalog {
@@ -264,7 +362,6 @@ pub struct IcebergCatalogs {
     meta_store: Arc<dyn MetaStore>,
     storage: Arc<dyn StorageFactory>,
     host_filter: LocationHostFilter,
-    http_client: reqwest_iceberg::Client,
     runtime: Runtime,
     open: Mutex<HashMap<String, OpenCatalog>>,
 }
@@ -279,7 +376,6 @@ impl IcebergCatalogs {
         Ok(Self {
             meta_store,
             storage,
-            http_client: http_client(&host_filter)?,
             host_filter,
             runtime,
             open: Mutex::new(HashMap::new()),
@@ -364,17 +460,34 @@ impl IcebergCatalogs {
                     );
                     Ok((Arc::new(catalog), Some(storage)))
                 }
-                "rest" => RestCatalogBuilder::default()
-                    .with_auth_manager(CheckedAuth::new(
-                        self.host_filter.clone(),
-                        &settings.properties,
-                    )?)
-                    .with_client(self.http_client.clone())
-                    .with_storage_factory(self.storage.clone())
-                    .with_runtime(self.runtime.clone())
-                    .load(name, properties)
+                "rest" | "s3tables" => {
+                    let is_s3_tables = settings.catalog_type == "s3tables";
+                    let mut properties = settings.properties.clone();
+                    if is_s3_tables {
+                        properties = s3_tables_properties(&properties)?;
+                    } else {
+                        ask_for_credentials(&mut properties);
+                    }
+                    CubeRestCatalog::open(
+                        name,
+                        properties,
+                        &self.host_filter,
+                        self.storage.clone(),
+                        self.runtime.clone(),
+                        is_s3_tables,
+                    )
                     .await
-                    .map(|c| (Arc::new(c) as Arc<dyn Catalog>, None)),
+                    .map(|c| (Arc::new(c) as Arc<dyn Catalog>, None))
+                }
+                "hive" => HiveCatalog::open(
+                    &settings.properties,
+                    self.storage.clone(),
+                    self.runtime.clone(),
+                )
+                .map(|c| {
+                    let storage = c.storage_settings().clone();
+                    (Arc::new(c) as Arc<dyn Catalog>, Some(storage))
+                }),
                 "glue" => GlueCatalogBuilder::default()
                     .with_storage_factory(self.storage.clone())
                     .with_runtime(self.runtime.clone())
@@ -397,77 +510,18 @@ impl IcebergCatalogs {
     }
 }
 
-/// Authenticates to a REST catalog like the client does by default, but first checks the endpoints
-/// that the catalog's own configuration sends.
-#[derive(Debug)]
-struct CheckedAuth {
-    filter: LocationHostFilter,
-    use_oauth: bool,
-}
-
-impl CheckedAuth {
-    fn new(
-        filter: LocationHostFilter,
-        properties: &BTreeMap<String, String>,
-    ) -> Result<Self, CubeError> {
-        let auth_type = properties
-            .get(REST_CATALOG_PROP_AUTH_TYPE)
-            .map(|auth_type| auth_type.to_ascii_lowercase());
-        let use_oauth = match auth_type.as_deref() {
-            Some(AUTH_TYPE_OAUTH2) => true,
-            Some(AUTH_TYPE_NONE) => false,
-            Some(x) => {
-                return Err(CubeError::user(format!(
-                    "Unsupported {} '{}' of an iceberg source, expected '{}' or '{}'",
-                    REST_CATALOG_PROP_AUTH_TYPE, x, AUTH_TYPE_OAUTH2, AUTH_TYPE_NONE
-                )))
-            }
-            None => ["token", "credential", "oauth2-server-uri"]
-                .iter()
-                .any(|name| properties.contains_key(*name)),
-        };
-        Ok(Self { filter, use_oauth })
-    }
-
-    fn manager(&self, props: &HashMap<String, String>) -> iceberg::Result<Box<dyn AuthManager>> {
-        check_endpoints(&self.filter, props)
-            .map_err(|e| iceberg::Error::new(iceberg::ErrorKind::FeatureUnsupported, e.message))?;
-        if !self.use_oauth {
-            return Ok(Box::new(NoopAuthManager));
-        }
-        let uri = props.get(REST_CATALOG_PROP_URI).map_or("", |uri| uri);
-        // Applies when the properties, which the manager reads too, have no `oauth2-server-uri`.
-        let token_endpoint = format!("{}/v1/oauth/tokens", uri);
-        Ok(Box::new(OAuth2Manager::new(token_endpoint)))
-    }
-}
-
-#[async_trait]
-impl AuthManager for CheckedAuth {
-    async fn init_session(
-        &self,
-        client: &HttpClient,
-        props: &HashMap<String, String>,
-    ) -> iceberg::Result<Box<dyn AuthSession>> {
-        self.manager(props)?.init_session(client, props).await
-    }
-
-    async fn catalog_session(
-        &self,
-        client: &HttpClient,
-        props: &HashMap<String, String>,
-    ) -> iceberg::Result<Arc<dyn AuthSession>> {
-        self.manager(props)?.catalog_session(client, props).await
-    }
-}
-
-fn http_client(filter: &LocationHostFilter) -> Result<reqwest_iceberg::Client, CubeError> {
+pub fn http_client(
+    filter: &LocationHostFilter,
+    follow_redirects: bool,
+) -> Result<reqwest_iceberg::Client, CubeError> {
     use reqwest_iceberg::redirect::Policy;
 
     let mut builder = reqwest_iceberg::Client::builder()
         .connect_timeout(CONNECT_TIMEOUT)
         .timeout(REQUEST_TIMEOUT);
-    if !filter.is_unrestricted() {
+    if !follow_redirects {
+        builder = builder.redirect(Policy::none());
+    } else if !filter.is_unrestricted() {
         let filter = filter.clone();
         builder = builder.redirect(Policy::custom(move |attempt| {
             match filter.check_redirect(attempt.previous().len(), attempt.url()) {
@@ -547,7 +601,7 @@ mod tests {
         for (options, error) in [
             ("uri = 'http://localhost'", "type is required"),
             (
-                "type = 'hive', uri = 'a'",
+                "type = 'nessie', uri = 'a'",
                 "Unsupported iceberg catalog type",
             ),
             ("type = 'rest'", "uri is required"),
@@ -563,6 +617,91 @@ mod tests {
             let message = parse(options).unwrap_err().message;
             assert!(message.contains(error), "{}: {}", options, message);
         }
+    }
+
+    #[test]
+    fn s3_tables_options() {
+        let arn = "arn:aws:s3tables:eu-west-1:111122223333:bucket/my-tables";
+        let options = |extra: &str| {
+            let settings = parse(&format!("type = 's3tables', warehouse = '{arn}'{extra}"));
+            s3_tables_properties(&settings.unwrap().properties).unwrap()
+        };
+        let properties = options("");
+        for (name, value) in [
+            ("warehouse", arn),
+            ("uri", "https://s3tables.eu-west-1.amazonaws.com/iceberg"),
+            ("rest.auth.type", "sigv4"),
+            ("rest.signing-name", "s3tables"),
+            ("rest.signing-region", "eu-west-1"),
+            ("s3.region", "eu-west-1"),
+        ] {
+            assert_eq!(properties[name], value);
+        }
+        let keys = ", aws_access_key_id = 'id', aws_secret_access_key = 'secret'";
+        let properties = options(keys);
+        for prefix in ["rest", "s3"] {
+            assert_eq!(properties[&format!("{prefix}.access-key-id")], "id");
+            assert_eq!(properties[&format!("{prefix}.secret-access-key")], "secret");
+        }
+        // Parts of two keys are never put together.
+        let storage = r#", "s3.access-key-id" = 'other', "s3.secret-access-key" = 'o'"#;
+        let token = ", aws_session_token = 'token'";
+        let properties = options(&format!("{keys}{token}{storage}"));
+        assert_eq!(properties["rest.session-token"], "token");
+        assert_eq!(properties["s3.access-key-id"], "other");
+        assert!(!properties.contains_key("s3.session-token"));
+
+        for arn in [
+            "my-tables",
+            "arn:aws:s3:::my-tables",
+            "arn:aws:s3tables:evil.example.com/:111122223333:bucket/my-tables",
+            "arn:aws:s3tables:eu-west-1:111122223333:bucket/my-tables/table/x",
+        ] {
+            let err = parse(&format!("type = 's3tables', warehouse = '{arn}'")).unwrap_err();
+            assert!(err.message.contains("ARN of a table bucket"), "{}", err);
+        }
+    }
+
+    #[test]
+    fn hive_options() {
+        parse("type = 'hive', uri = 'thrift://a:9083, thrift://b', warehouse = 's3a://b/w'")
+            .unwrap();
+        for options in [
+            "uri = 'http://a:9083'",
+            "uri = 'a:9083'",
+            "uri = 'thrift://a:9083,'",
+            "uri = 'thrift://a:9083', warehouse = 'bucket'",
+        ] {
+            let message = parse(&format!("type = 'hive', {options}"))
+                .unwrap_err()
+                .message;
+            assert!(message.contains("has to be"), "{}", message);
+        }
+        let source = parse("type = 'hive', uri = 'thrift://hive.example.com'").unwrap();
+        let check = |hosts: &[&str], deny_private_ips| {
+            let hosts = hosts.iter().map(|h| h.to_string()).collect::<Vec<_>>();
+            let filter = LocationHostFilter::new(&hosts, deny_private_ips).unwrap();
+            check_source(&filter, &source)
+        };
+        check(&["*"], false).unwrap();
+        check(&["hive.example.com"], true).unwrap();
+        check(&["other.example.com"], false).unwrap_err();
+        // Its client resolves the name itself.
+        check(&["*"], true).unwrap_err();
+    }
+
+    #[test]
+    fn google_tokens_go_to_google() {
+        let filter = LocationHostFilter::new(&["*".to_string()], false).unwrap();
+        let check = |uri: &str| {
+            let options = format!(r#"type = 'rest', uri = '{uri}', "rest.auth.type" = 'google'"#);
+            check_source(&filter, &parse(&options).unwrap())
+        };
+        check("https://biglake.googleapis.com/iceberg/v1/restcatalog").unwrap();
+        let message = check("https://catalog.example.com").unwrap_err().message;
+        assert!(message.contains("has to be listed"), "{}", message);
+        let err = parse("type = 'rest', uri = 'http://a', \"rest.auth.type\" = 'kerberos'");
+        assert!(err.unwrap_err().message.contains("Unsupported"));
     }
 
     #[test]
@@ -635,8 +774,10 @@ mod tests {
     #[test]
     fn google_credentials_are_keys_of_service_accounts() {
         let filter = LocationHostFilter::new(&["*".to_string()], false).unwrap();
-        let check =
-            |value: String| check_endpoints(&filter, [(&GOOGLE_CREDENTIALS.to_string(), &value)]);
+        let check = |value: String| {
+            check_endpoints(&filter, [(&GOOGLE_CREDENTIALS.to_string(), &value)])?;
+            check_endpoints(&filter, [(&GOOGLE_AUTH_CREDENTIALS.to_string(), &value)])
+        };
         check(base64::encode(r#"{"type": "service_account"}"#)).unwrap();
         for denied in [
             base64::encode(r#"{"type": "external_account", "credential_source": {"file": "/f"}}"#),

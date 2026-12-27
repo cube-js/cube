@@ -16,12 +16,13 @@ use crate::iceberg::maintenance::files::{
 use crate::iceberg::maintenance::listing::{list_files, modified_at};
 use crate::iceberg::maintenance::orphans::{check_location, check_not_replaced};
 use crate::iceberg::storage::IcebergStorageFactory;
+use crate::iceberg::vended::in_one_storage;
 use crate::metastore::{Column, ColumnType};
 use crate::store::DataFrame;
 use crate::table::{Row, TableValue};
 use chrono::Utc;
 use futures::TryStreamExt;
-use iceberg::io::{FileIO, StorageConfig};
+use iceberg::io::{FileIO, FileIOBuilder, StorageConfig};
 use iceberg::spec::TableMetadata;
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, Result, Runtime, TableIdent};
@@ -57,7 +58,31 @@ impl Maintenance {
     /// Loads the table, unless its owner says that others need its files.
     async fn load_table(&self) -> Result<Table> {
         let table = self.catalog.load_table(&self.ident).await?;
-        self.stored(&table, &table).await
+        let location = table.metadata().location();
+        if is_managed(location) {
+            return Err(Error::new(
+                ErrorKind::FeatureUnsupported,
+                format!(
+                    "Amazon S3 Tables deletes the unused files of table {} itself, and doesn't let others do it",
+                    self.ident
+                ),
+            ));
+        }
+        let directory = format!("{}/", location.trim_end_matches('/'));
+        let config = in_one_storage(table.file_io().config(), &directory)?;
+        let mut first = table.clone();
+        if config != *table.file_io().config() {
+            let file_io = FileIOBuilder::new(self.storage.clone());
+            let file_io = file_io.with_props(config.props().clone()).build();
+            first = Table::builder()
+                .file_io(file_io)
+                .metadata_location(table.metadata_location_result()?)
+                .metadata(table.metadata_ref())
+                .identifier(self.ident.clone())
+                .runtime(self.runtime.clone())
+                .build()?;
+        }
+        self.stored(&table, &first).await
     }
 
     /// Loads the table again. Fails if it's another one now.
@@ -179,6 +204,14 @@ pub fn check_metadata_directory(metadata: &TableMetadata, path: &str) -> Result<
             path, directory
         ),
     ))
+}
+
+/// Whether the location is in a table bucket of Amazon S3, where nobody can list or delete files.
+/// Other buckets can't have a name that ends like this.
+fn is_managed(location: &str) -> bool {
+    let (storage, path) = place(location);
+    let bucket = path.split('/').next().unwrap_or_default();
+    storage == "s3" && bucket.ends_with("--table-s3")
 }
 
 /// The type of the storage and the path with its bucket. Writers spell both in several ways.
@@ -376,6 +409,22 @@ pub mod tests {
             .runtime(Runtime::current())
             .build()
             .unwrap()
+    }
+
+    #[test]
+    fn table_buckets_are_managed() {
+        for (location, expected) in [
+            (
+                "s3://63a8e430-6e0b-46f5-k833abtwr6s8tmtsycedn8s4yc3xhuse1b--table-s3",
+                true,
+            ),
+            ("s3a://a--table-s3/x", true),
+            ("s3://bucket/a--table-s3", false),
+            ("s3://bucket--table-s3-x/t", false),
+            ("gs://a--table-s3/t", false),
+        ] {
+            assert_eq!(is_managed(location), expected, "{}", location);
+        }
     }
 
     #[test]

@@ -10,7 +10,7 @@ use std::time::Duration;
 use warp::http::{Method, StatusCode};
 use warp::hyper::body::Bytes;
 use warp::path::FullPath;
-use warp::Filter;
+use warp::{Filter, Reply as _};
 
 /// Separates the levels of a namespace in URLs.
 const LEVEL_SEPARATOR: &str = "%1F";
@@ -28,6 +28,8 @@ struct State {
     tables: BTreeMap<TableKey, Entry>,
     /// How many times each table was loaded.
     loads: HashMap<TableKey, usize>,
+    /// How many of these found the table that the client has already.
+    unchanged: usize,
     /// Commits to refuse with a conflict before accepting one.
     conflicts: usize,
     /// Refuse to drop tables.
@@ -89,11 +91,19 @@ impl CatalogServer {
         let route = warp::method()
             .and(warp::path::full())
             .and(warp::query::raw().or(warp::any().map(String::new)).unify())
+            .and(warp::header::optional::<String>("if-none-match"))
             .and(warp::body::bytes())
             .then(
-                move |method: Method, path: FullPath, query: String, body: Bytes| {
+                move |method: Method,
+                      path: FullPath,
+                      query: String,
+                      etag: Option<String>,
+                      body: Bytes| {
                     let handler = handler.clone();
-                    async move { handler.reply(&method, path.as_str(), &query, &body).await }
+                    async move {
+                        let path = path.as_str();
+                        handler.reply(&method, path, &query, etag, &body).await
+                    }
                 },
             );
         let (address, serving) = warp::serve(route).bind_ephemeral(([127, 0, 0, 1], 0));
@@ -105,6 +115,10 @@ impl CatalogServer {
         let key = (vec![namespace.to_string()], table.to_string());
         let state = self.state.lock().unwrap();
         state.loads.get(&key).copied().unwrap_or(0)
+    }
+
+    pub fn unchanged_loads(&self) -> usize {
+        self.state.lock().unwrap().unchanged
     }
 
     pub fn purges(&self) -> usize {
@@ -134,8 +148,9 @@ impl CatalogServer {
         method: &Method,
         path: &str,
         query: &str,
+        known: Option<String>,
         body: &[u8],
-    ) -> impl warp::Reply + use<> {
+    ) -> warp::reply::Response {
         self.wait(method, path).await;
         let (status, body) = match self.handle(method, path, query, body) {
             Ok(value) => (StatusCode::OK, value),
@@ -144,7 +159,18 @@ impl CatalogServer {
                 json!({"error": {"message": message, "type": kind, "code": code.as_u16()}}),
             ),
         };
-        warp::reply::with_status(warp::reply::json(&body), status)
+        let is_table = method == Method::GET && path.contains("/tables/");
+        let location = body["metadata-location"].as_str().filter(|_| is_table);
+        let etag = location.map(|location| format!("\"{}\"", location));
+        if etag.is_some() && etag == known {
+            self.state.lock().unwrap().unchanged += 1;
+            return StatusCode::NOT_MODIFIED.into_response();
+        }
+        let reply = warp::reply::with_status(warp::reply::json(&body), status);
+        match etag {
+            Some(etag) => warp::reply::with_header(reply, "etag", etag).into_response(),
+            None => reply.into_response(),
+        }
     }
 
     /// Before the server takes a request, so that others go on in the meantime.

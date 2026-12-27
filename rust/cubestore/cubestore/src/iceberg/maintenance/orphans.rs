@@ -174,7 +174,6 @@ mod tests {
     use crate::iceberg::maintenance::options::ExpireOptions;
     use crate::iceberg::maintenance::tests::{append, maintenance, new_table, table};
     use serde_json::json;
-    use std::sync::Arc;
     use std::time::Duration;
 
     #[tokio::test]

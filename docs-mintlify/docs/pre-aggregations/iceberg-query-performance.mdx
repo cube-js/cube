@@ -31,9 +31,14 @@ Workers read and write the files directly, so:
   [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts],
   [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] and
   [`CUBESTORE_LOCATION_DENY_PRIVATE_IPS`][ref-private-ips] on all nodes. If Cube Store
-  takes storage credentials from its environment, provide them on every worker too.
+  takes credentials from its environment, for storage or to sign in to a REST catalog,
+  provide them on every worker too.
   Tables on the local filesystem have to be in a directory that all nodes share under
   the same path.
+- If a REST catalog sends the storage credentials, let every worker connect to the
+  catalog, and to the server that gives out its access tokens, such as the one in
+  `oauth2-server-uri`. Workers sign in to the catalog and ask it for new credentials
+  when theirs are about to expire.
 - Run the same version of Cube Store on all nodes. The router leaves out workers with
   another version, and workers that don't answer, and says so in its log.
 
