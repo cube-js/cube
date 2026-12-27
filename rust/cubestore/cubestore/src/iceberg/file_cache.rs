@@ -44,6 +44,8 @@ const CONCURRENT_REQUESTS: usize = 8;
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(60);
 /// Queries over kept files can fill the disk fast when they spill.
 const DISK_CHECK_INTERVAL: Duration = Duration::from_secs(1);
+/// Queries wait this long for the list of kept files after a restart, and only once.
+const OPEN_TIMEOUT: Duration = Duration::from_secs(1);
 /// Files say when they were used with this precision, to not write with every read.
 const TOUCH_INTERVAL: Duration = Duration::from_secs(600);
 
@@ -63,13 +65,15 @@ pub struct FileCache {
     opened: OnceCell<Opened>,
     /// Whether the last attempt to open the directory failed.
     failed: AtomicBool,
+    /// Whether opening the directory took longer than `OPEN_TIMEOUT`. It goes on.
+    opens_slowly: AtomicBool,
     /// Whether the free space of the disk was unknown the last time.
     disk_failed: AtomicBool,
     /// Whether at least one part could be kept the last time that room was made.
     has_room: AtomicBool,
     pending: Arc<Semaphore>,
     /// Parts on their way to the disk, so that they can be read before they get there.
-    writing: Mutex<HashMap<Key, Bytes>>,
+    writing: Mutex<HashMap<Key, (u64, Bytes)>>,
 }
 
 struct DiskSpace {
@@ -107,6 +111,8 @@ struct Entry {
 /// Parts that one read hands over to the disk.
 struct Writing {
     cache: Arc<FileCache>,
+    /// Comes with its parts in the map, as others can write the same ones.
+    id: u64,
     keys: Vec<Key>,
     _permit: OwnedSemaphorePermit,
 }
@@ -115,7 +121,9 @@ impl Drop for Writing {
     fn drop(&mut self) {
         let mut writing = self.cache.writing.lock();
         for key in &self.keys {
-            writing.remove(key);
+            if writing.get(key).is_some_and(|(id, _)| *id == self.id) {
+                writing.remove(key);
+            }
         }
     }
 }
@@ -143,6 +151,7 @@ impl FileCache {
             partitions_size: AtomicU64::new(0),
             opened: OnceCell::new(),
             failed: AtomicBool::new(false),
+            opens_slowly: AtomicBool::new(false),
             disk_failed: AtomicBool::new(false),
             has_room: AtomicBool::new(true),
             pending: Arc::new(Semaphore::new(MAX_PENDING)),
@@ -151,14 +160,20 @@ impl FileCache {
     }
 
     async fn opened(self: &Arc<Self>) -> Option<&Opened> {
-        self.open(false).await
+        if self.opened.get().is_none() && !self.opens_slowly.load(Ordering::Relaxed) {
+            let opening = tokio::time::timeout(OPEN_TIMEOUT, self.open(false));
+            if opening.await.is_err() {
+                self.opens_slowly.store(true, Ordering::Relaxed);
+            }
+        }
+        self.opened.get()
     }
 
     /// `retry` is for `maintain`, so that queries don't try again and again.
     async fn open(self: &Arc<Self>, retry: bool) -> Option<&Opened> {
         if self.opened.get().is_none() && (retry || !self.failed.load(Ordering::Relaxed)) {
             let this = self.clone();
-            // Goes on if this query is cancelled: the next one couldn't lock the directory again.
+            // Goes on if this query is cancelled or stops waiting: the next one couldn't lock the directory again.
             let opening = tokio::spawn(async move {
                 let open = || this.clone().try_open(retry);
                 // The error is in the log.
@@ -379,7 +394,7 @@ impl FileCache {
     fn find_writing(&self, parts: &[(Key, u64)]) -> Vec<Option<Bytes>> {
         let writing = self.writing.lock();
         let get = |(key, size): &(Key, u64)| {
-            let content = writing.get(key)?;
+            let (_, content) = writing.get(key)?;
             (content.len() as u64 >= *size).then(|| content.clone())
         };
         parts.iter().map(get).collect()
@@ -398,12 +413,7 @@ impl FileCache {
         let Ok(permit) = self.pending.clone().try_acquire_many_owned(permits) else {
             return;
         };
-        let writing = Writing {
-            cache: self.clone(),
-            keys: parts.iter().map(|(key, _)| *key).collect(),
-            _permit: permit,
-        };
-        self.writing.lock().extend(parts.iter().cloned());
+        let writing = self.start_writing(&parts, permit);
         let this = self.clone();
         spawn_blocking(move || {
             let _writing = writing;
@@ -417,6 +427,27 @@ impl FileCache {
                 }
             }
         });
+    }
+
+    fn start_writing(
+        self: &Arc<Self>,
+        parts: &[(Key, Bytes)],
+        permit: OwnedSemaphorePermit,
+    ) -> Writing {
+        let id = rand::random();
+        let mut writing = self.writing.lock();
+        for (key, content) in parts {
+            let longer = |(_, other): &(u64, Bytes)| other.len() >= content.len();
+            if !writing.get(key).is_some_and(longer) {
+                writing.insert(*key, (id, content.clone()));
+            }
+        }
+        Writing {
+            cache: self.clone(),
+            id,
+            keys: parts.iter().map(|(key, _)| *key).collect(),
+            _permit: permit,
+        }
     }
 
     /// Reads a file at once, from the disk if it is there.
@@ -934,6 +965,73 @@ mod tests {
         cache.flush().await;
         assert!(cache.writing.lock().is_empty());
         remote.check(&file, 0..MB).await;
+        assert_eq!(remote.take_reads(), []);
+    }
+
+    #[tokio::test]
+    async fn the_longest_of_the_parts_being_written_is_found() {
+        let dir = tempfile::tempdir().unwrap();
+        let cache = cache(dir.path(), None);
+        let start = |size: usize| {
+            let permit = cache.pending.clone().try_acquire_owned().unwrap();
+            let content = Bytes::from(vec![0; size]);
+            cache.start_writing(&[(SCOPE, content)], permit)
+        };
+        let found = |size: u64| cache.find_writing(&[(SCOPE, size)])[0].is_some();
+
+        let (short, long) = (start(10), start(20));
+        assert!(found(20));
+        drop(short);
+        assert!(found(20));
+        drop(long);
+        assert!(!found(0));
+
+        let (long, short) = (start(20), start(10));
+        assert!(found(20));
+        drop(short);
+        assert!(found(20));
+        drop(long);
+        assert!(!found(0));
+        assert!(cache.writing.lock().is_empty());
+    }
+
+    #[tokio::test]
+    async fn queries_do_not_wait_for_a_large_directory() {
+        static OPENING: Mutex<()> = Mutex::new(());
+        let dir = tempfile::tempdir().unwrap();
+        let files = dir.path().join(DIRECTORY);
+        let mut cache = FileCache::new(files, dir.path().to_path_buf(), None, 0);
+        cache.disk_space = |path| {
+            let _opening = OPENING.lock();
+            disk_space(path)
+        };
+        let cache = Arc::new(cache);
+        let remote = Remote::new(100);
+        let file = remote.open(&cache, SCOPE, "f");
+        let (locked, is_locked) = tokio::sync::oneshot::channel();
+        let (unlock, unlocked) = std::sync::mpsc::channel::<()>();
+        let slow = std::thread::spawn(move || {
+            let _opening = OPENING.lock();
+            locked.send(()).unwrap();
+            unlocked.recv().unwrap();
+        });
+        is_locked.await.unwrap();
+        for _ in 0..2 {
+            remote.check(&file, 5..10).await;
+            assert_eq!(remote.take_reads(), [5..10]);
+        }
+
+        unlock.send(()).unwrap();
+        slow.join().unwrap();
+        for _ in 0..100 {
+            if cache.opened.get().is_some() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        remote.check(&file, 5..10).await;
+        assert_eq!(remote.take_reads(), [0..10]);
+        remote.check(&file, 5..10).await;
         assert_eq!(remote.take_reads(), []);
     }
 

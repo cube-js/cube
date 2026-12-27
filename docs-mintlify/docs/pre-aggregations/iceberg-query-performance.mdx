@@ -86,12 +86,13 @@ together:
   query used for the longest time.
 
 By default, there is no limit, and Iceberg files can fill the disk until 10% of it is free.
-Below that, with or without a limit, Cube Store deletes Iceberg files, starting with those
-that no query used for the longest time.
+Below that, with or without a limit, Cube Store deletes Iceberg files.
 
 The files stay on the disk when Cube Store restarts. If you run it in a container, mount a
 volume at [`CUBESTORE_DATA_DIR`][ref-data-dir], because otherwise the files are lost when an
-update replaces the container. Use a fast disk, such as a local SSD.
+update replaces the container. Use a fast disk, such as a local SSD. Queries don't wait for
+the disk, so Cube Store doesn't keep parts of files that arrive faster than the disk can
+write them.
 
 To see whether a query read its files from the disk, run it with `EXPLAIN ANALYZE`. The
 steps that scan a table show `disk_cache_bytes`, which came from the disk, and
@@ -100,7 +101,7 @@ disk, the plan leaves out `storage_bytes`. File footers and delete files don't c
 A repeated query that still shows a high `storage_bytes` can mean that
 [other workers ran it, or that the options of the source changed](#limitations). It can also
 mean that the tables you query need more space than the limit or the disk leaves for Iceberg
-files.
+files, or that the disk was too slow to keep all that earlier queries read.
 
 To stop Cube Store from keeping rows of Iceberg tables on the nodes, set
 [`CUBESTORE_ICEBERG_FILE_CACHE`][ref-file-cache] to `false` and
@@ -288,8 +289,7 @@ sure that each worker can connect to every other worker at its address in
   `s3.session-token`, queries read the files from object storage again. The same happens
   after you change `aws_access_key_id`, `aws_secret_access_key` or `aws_session_token` of a
   Glue or S3 Tables source that has no `s3` keys. If the catalog sends
-  the storage credentials, a change of any option of the source has this effect. Two sources
-  with different storage options each keep their own copy of a file.
+  the storage credentials, a change of any option of the source has this effect.
 - If a table is itself on the local filesystem, Cube Store reads its files where they are and
   doesn't copy them. `EXPLAIN ANALYZE` then shows neither `disk_cache_bytes` nor
   `storage_bytes` for its scans.
