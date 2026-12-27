@@ -47,12 +47,12 @@ reopen an earlier one, click [**Chat history**][ref-chat-history].
 
 On a page narrower than 920 pixels, the chat opens as a tray at the bottom of
 the page. Click **Expand chat** to make it fill the screen, and **Collapse
-chat** to shrink it back. **Close chat** keeps your conversation and any unsent
-message, so you can continue where you stopped.
+chat** to shrink it back. To close it, click **Close chat**. Your conversation
+and any unsent message stay, so you can continue where you stopped.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4bcde245-f334-438a-a69f-3572b990f3a5/-/format/auto/-/quality/smart/dashboard-agent-tray-light.png" alt="Published dashboard on a narrow page with the Dashboard Agent chat open as a tray at the bottom, with chat history, New chat, Expand chat and Close in its toolbar" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b1fe0974-8fd9-4daf-90f1-3fa4b6e0abff/-/format/auto/-/quality/smart/dashboard-agent-tray-dark.png" alt="Published dashboard on a narrow page with the Dashboard Agent chat open as a tray at the bottom, with chat history, New chat, Expand chat and Close in its toolbar" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4bcde245-f334-438a-a69f-3572b990f3a5/-/format/auto/-/quality/smart/dashboard-agent-tray-light.png" alt="Published dashboard on a narrow page with the Dashboard Agent chat open as a tray at the bottom, with chat history, New chat, Expand chat and Close chat in its toolbar" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b1fe0974-8fd9-4daf-90f1-3fa4b6e0abff/-/format/auto/-/quality/smart/dashboard-agent-tray-dark.png" alt="Published dashboard on a narrow page with the Dashboard Agent chat open as a tray at the bottom, with chat history, New chat, Expand chat and Close chat in its toolbar" />
 </Frame>
 
 ## Which agent answers
@@ -152,10 +152,10 @@ you change by hand. You can bookmark or share the filtered view, and a reload
 keeps it. Cleared filters stay cleared too, with [one
 exception][ref-link-limitations].
 
-The agent changes controls the same way on [embedded][ref-embedding]
-dashboards, with the two exceptions noted in [Your own
-presets](#your-own-presets) and [Publishing your controls and presets for all
-viewers](#promoting-the-controls-you-added).
+On an [embedded][ref-embedding] dashboard, the agent changes controls the same
+way, but the URL of the page around the dashboard doesn't change. Two more
+differences are in [Your own presets](#your-own-presets) and [Publishing your
+controls and presets for all viewers](#promoting-the-controls-you-added).
 
 ### Which controls the agent can change
 
@@ -290,9 +290,9 @@ access to the dashboard's [workbook][ref-workbooks]:
 - **You can do neither.** The agent answers questions and changes your view of
   the controls.
 
-In the first two cases, the agent can also create reports in the workbook. If
-your role lets you [edit the data model][ref-roles], the agent can change the
-data model too.
+In the first two cases, the agent can also create reports, in the workbook if you
+can edit it and in your copy if you can't. If your role lets you [edit the data
+model][ref-roles], the agent can change the data model too.
 
 <iframe
   width="100%"
@@ -305,9 +305,9 @@ data model too.
 />
 
 On an [embedded][ref-embedding] dashboard, the agent can't change or copy the
-dashboard. The one exception is in [Creator Mode][ref-creator-mode], where it
-can [put the controls you added into the
-draft](#promoting-the-controls-you-added).
+dashboard, create reports, or change the data model. The one exception is in
+[Creator Mode][ref-creator-mode], where it can [put the controls you added into
+the draft](#promoting-the-controls-you-added).
 
 ## Attachments
 
@@ -321,9 +321,10 @@ for the keyboard shortcut and the limits on size and number.
 
 ## Limitations
 
-- The agent can't run Python analysis. Ask for it in [Analytics
-  Chat][ref-analytics-chat] instead, or ask the [Workbook
-  Agent][ref-workbook-agent] if you can edit the workbook.
+- The agent can't run [Python analysis][ref-python-analysis], which is in preview.
+  Once it's activated for your account, ask for it in [Analytics
+  Chat][ref-analytics-chat], or ask the [Workbook Agent][ref-workbook-agent] if
+  you can edit the workbook.
 - The agent can't send email or run on a schedule. To send a dashboard regularly,
   or to have an agent follow your instructions on a schedule, create an
   [automation][ref-automations-create].
@@ -354,6 +355,7 @@ for the keyboard shortcut and the limits on size and number.
 [ref-default-agent]: /admin/ai/multi-agent#default-agent-and-auto
 [ref-analysis]: /docs/explore-analyze/dashboards/widgets/analysis
 [ref-chart-follow-up]: #focusing-on-a-specific-chart
+[ref-python-analysis]: /docs/explore-analyze/workbooks/python-analysis
 [ref-analytics-chat]: /docs/explore-analyze/analytics-chat
 [ref-chat-history]: /docs/explore-analyze/analytics-chat#history
 [ref-automations-create]: /docs/explore-analyze/automations/create
