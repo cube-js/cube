@@ -32,7 +32,14 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A filter applies to every chart built on the same semantic view as its member. A switcher applies only to those whose query has a member it can change. To apply a control to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. A time granularity switcher also changes nothing on a chart that isn't grouped by a time dimension. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
+If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. A control that isn't listed there can't apply to the chart: it's [in another tab][ref-controls-in-a-tab], it fills a parameter that the chart's SQL doesn't use, or it uses a [calculated dimension][ref-calculated-dimension-filters] of another semantic view. A [parent control][ref-parent-controls] is never listed, because it changes charts only through the controls it drives. Check those instead.
+
+Some charts don't take every control:
+
+- **A chart that isn't grouped by a time dimension** doesn't change with a time granularity switcher.
+- **A chart without the field that a field switcher replaces** stays as it was built. See [When a chart can't take the switch][ref-cant-take-switch].
+- **A chart on an advanced semantic query** takes only some filters, and no switchers. See [Charts on advanced queries][ref-advanced-query-charts].
+- **A chart from a [Source SQL tab][ref-source-sql]** takes no filters or switchers.
 
 When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish, because a published chart can show an error instead. For which controls a chart skips, what each icon means and when a published chart shows an error, see [Incompatible controls][ref-incompatible-controls].
 
@@ -57,7 +64,7 @@ Some tables sort only the rows they have already fetched, and a table with group
 
 ## Explore, download or edit a published chart {#chart-menu}
 
-Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file. Exploring needs the Explorer, Developer or Admin [role][ref-roles], or a custom role with Explorer or Developer as its [Base role][ref-base-role]. Downloading needs the **Download data** permission, and [data downloads][ref-restrict-downloads] turned on for your account.
+Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file. Exploring needs the Explorer, Developer or Admin [role][ref-roles], or a custom role with Explorer or Developer as its [Base role][ref-base-role]. Downloading needs the **Download data** permission, and [data downloads][ref-restrict-downloads] turned on for your account. On a chart from a [Source SQL tab][ref-source-sql], both also need the [**Query data sources with SQL**][ref-custom-roles-actions] permission.
 
 Open the chart's menu (`⋮`), next to these buttons, to look into the chart, discuss it, or change it:
 
@@ -219,6 +226,9 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-cant-take-switch]: /docs/explore-analyze/dashboards/widgets/switchers#when-a-chart-cant-take-the-switch
 [ref-controls-in-a-tab]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#controls-in-a-tab
 [ref-parameter-filters]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#parameter-filters
+[ref-parent-controls]: /docs/explore-analyze/dashboards/widgets/parent-controls
+[ref-advanced-query-charts]: /docs/explore-analyze/dashboards/widgets/controls-and-charts#advanced-queries
+[ref-calculated-dimension-filters]: /docs/explore-analyze/dashboards/widgets/filters#calculated-dimensions
 [ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
