@@ -96,12 +96,12 @@ side. The tab bar runs along the bottom of the workbook.
   for the tab. You can also scroll the tab bar with the mouse wheel or the arrows
   next to **All tabs**.
 - **Reorder tabs:** drag a tab to a new place.
-- **Rename, duplicate, copy or delete a tab:** open the tab's menu with the down
-  arrow on the tab, or right-click the tab.
+- **Rename, duplicate, copy, inspect or delete a tab:** open the tab's menu with
+  the down arrow on the tab, or right-click the tab.
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-copy-to-clipboard-light.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard and Delete" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-copy-to-clipboard-dark.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard and Delete" />
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-inspect-light.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard, Inspect and Delete" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/workbooks/index/tab-menu-inspect-dark.png" alt="Tab options menu in the workbook footer with Rename, Duplicate, Copy to clipboard, Inspect and Delete" />
 </Frame>
 
 The tab menu has these items:
@@ -178,13 +178,16 @@ The category selector switches between kinds of starting points:
   reuse, are disabled.
 - **Source tables:** raw tables from your connected
   [data sources](/admin/connect-to-data/data-sources), by data source and schema.
+  Shown only to roles with the **Query data sources with SQL**
+  [permission][ref-custom-roles].
 
 ### Starting from a pasted query or the agent {#starting-from-a-pasted-query-or-an-agent}
 
 The shortcuts at the bottom of the launchpad start a tab another way:
 
 - **Paste semantic SQL query** opens the SQL panel, where you paste a semantic SQL
-  query. Its drop-down adds **Paste source SQL query** (SQL for the data source),
+  query. Its drop-down adds **Paste source SQL query** (SQL for the data source,
+  with the same permission as **Source tables**),
   **Paste JSON query** (a [REST (JSON) API query](/reference/core-data-apis/rest-api/query-format))
   and **Paste GraphQL query** (a [GraphQL API query](/reference/core-data-apis/graphql-api)).
   Cube converts JSON and GraphQL queries to a semantic query.
@@ -242,8 +245,8 @@ Choose **Copy to clipboard** from the tab's menu, open the target workbook, and
 press **⌘V** (macOS) or **Ctrl+V** (Windows and Linux) with the focus outside any
 text field. Cube adds the tab from the clipboard as a new tab.
 
-You can also copy an exploration from [Explore](/docs/explore-analyze/explore)
-and paste it as a new tab in the same way.
+You can also paste an exploration from Explore as a new tab; see
+[Adding to an existing workbook](/docs/explore-analyze/explore#adding-to-an-existing-workbook).
 
 ## Read-only workbooks
 
@@ -321,6 +324,9 @@ root otherwise. Where you end up depends on where you duplicated:
 - From the **Workspace** page, you stay on the list.
 - From the open workbook, the copy's workbook opens.
 - From a published dashboard, the copy's published dashboard opens.
+
+In [Creator Mode](/embedding/iframe/creator-mode), the copy's workbook opens
+wherever you duplicated.
 
 <Frame>
   <img
@@ -449,8 +455,7 @@ controls you added. The agent can't copy an embedded dashboard.
 
 In [Creator Mode](/embedding/iframe/creator-mode), the published dashboard's
 **Duplicate** button asks the same question when you added controls, and makes the
-copy at once when you didn't; the copy's workbook then opens, with your values in
-its link.
+copy at once when you didn't. The link of the copy's workbook carries your values.
 
 ## Promoting workbooks to another deployment
 
@@ -545,8 +550,8 @@ Work in the workbook that you haven't published is lost.
 [ref-control-defaults]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-dashboard-agent-copy]: /docs/explore-analyze/dashboards/dashboard-agent#changing-the-dashboard
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
-[ref-inspecting-queries]: /docs/explore-analyze/workbooks/querying-data#inspecting-queries
-[ref-security-context]: /docs/explore-analyze/workbooks/querying-data#applying-a-security-context
+[ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
+[ref-security-context]: /docs/explore-analyze/workbooks/security-context#applying-a-security-context
 [ref-pipeline]: /docs/explore-analyze/dashboards#publish-from-a-pipeline
 [ref-cli-duplicate]: /reference/cli/workspace#workbooks-duplicate
 [ref-cli-get]: /reference/cli/workspace#workbooks-get
