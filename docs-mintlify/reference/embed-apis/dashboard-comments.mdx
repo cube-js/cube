@@ -57,7 +57,7 @@ The comment endpoints answer a session only while that session can open the dash
 
 A dashboard in the Trash returns `404`, for every session. It gets there when you [unpublish it][ref-unpublish] in the Cube app, or when you move its workbook, or a folder that holds its workbook, to the [Trash][ref-trash].
 
-None of this deletes a thread. To bring the comments back, [restore][ref-trash-restore] what you moved to the Trash: the dashboard, its workbook, or the folder. You can also publish the workbook again to bring back a dashboard you unpublished. Then make sure the dashboard allows signed embedding.
+None of this deletes a thread. To bring the comments back, [restore][ref-trash-restore] what you moved to the Trash: the dashboard, its workbook, or the folder. You can also publish the workbook again to bring back a dashboard you unpublished, unless it requires [review][ref-reviews]. Then make sure the dashboard allows signed embedding.
 
 Anything that deletes the dashboard permanently deletes its comments, and publishing the workbook again doesn't bring them back. That includes:
 
@@ -185,6 +185,7 @@ curl "https://your-account.cubecloud.dev/api/v1/embed/dashboard/PUBLIC_ID/commen
 [ref-trash-delete]: /docs/organize-content/trash#deleting-permanently
 [ref-trash-restore]: /docs/organize-content/trash#restoring-items
 [ref-trash]: /docs/organize-content/trash
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-pagination]: /api-reference/introduction#pagination
 [ref-api-list]: /api-reference/embed/list-comment-threads-on-an-embeddable-dashboard
 [ref-api-post]: /api-reference/embed/post-a-comment-on-an-embeddable-dashboard
