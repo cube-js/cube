@@ -11,6 +11,7 @@ mod distributed;
 mod estimates;
 mod grouping_sets;
 mod join_order;
+mod metadata_tables;
 mod metastore_catalog;
 mod output;
 mod scan;
@@ -22,6 +23,7 @@ mod stages;
 mod statistics;
 mod storage;
 mod table;
+mod versions;
 mod write;
 
 use crate::config::injection::DIService;
@@ -43,6 +45,7 @@ use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpa
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
 use crate::iceberg::table::IcebergTable;
+use crate::iceberg::versions::TableVersions;
 use crate::iceberg::write::SortPartitionedWrites;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::{IcebergCatalogSettings, SourceCredentials};
@@ -384,6 +387,8 @@ impl Engine {
         let mut state = builder.build();
         // The time that NOW() returns in the whole query.
         state.mark_start_execution();
+        let started_at = state.execution_props().query_execution_start_time;
+        state.register_relation_planner(Arc::new(TableVersions { started_at }))?;
         Ok(state)
     }
 }
@@ -964,7 +969,7 @@ fn source_names(statement: &Statement) -> Result<BTreeSet<String>, CubeError> {
     }
 }
 
-/// Metadata tables are in memory of this node only.
+/// Metadata tables are read by this node only.
 fn reads_metadata_tables(statement: &Statement) -> bool {
     visit_relations(statement, |relation| {
         let name = relation.0.last().and_then(|part| part.as_ident());

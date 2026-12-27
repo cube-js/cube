@@ -123,25 +123,21 @@ ORDER BY 2 DESC;
 If a namespace has several levels, put it in quotes:
 `lake."sales.europe".orders`. Names are case-sensitive.
 
-Every query reads the latest snapshot of each table, and leaves out rows that
+A query reads the latest snapshot of each table, unless you
+[ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
 delete files remove. Filters on partition columns and on columns with
 statistics let Cube Store skip files. To see how many files a query reads, run
-it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table. If the query
-reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
-[workers share the query][ref-workers], add up the `files` of all parts of the scan. The sum counts a large file once for every worker that reads a part of
-it, so it can be higher than the number of files:
+it with `EXPLAIN ANALYZE`, and look for `files` in the scan of the table:
 
 ```sql
 EXPLAIN ANALYZE
 SELECT count(*) FROM lake.sales.orders WHERE created_at >= '2026-01-01T00:00:00Z';
 ```
 
-To find out when a table changed, query its metadata. You can read
-`$snapshots`, `$history` and `$manifests` of any table:
-
-```sql
-SELECT committed_at, operation FROM lake.sales."orders$snapshots";
-```
+If the query reuses results of earlier ones, see [how to read its plan][ref-reuse]. If
+[workers share the query][ref-workers], add up the `files` of all parts of the scan. The
+sum can be higher than the number of files, because it counts a large file once for every
+worker that reads a part of it.
 
 Cube Store returns dates as timestamps, times and UUIDs as strings, and lists,
 structs and maps as JSON.
@@ -178,6 +174,106 @@ column for which `grouping` alone would return `1` adds a number to the result: 
 column adds 1, the one before it adds 2, the one before that adds 4, and so on. So here
 `level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
 it's also `2` for the total of a city name in all countries.
+
+### Query an earlier version of a table
+
+Read a table as it was before a change, for example to repeat a report on the same data
+or to find rows that a bad load removed. Put the version after the name of the table and
+before its alias. To read the table as of a time:
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR TIMESTAMP AS OF '2026-01-01T00:00:00Z' AS o;
+```
+
+The time can be a date, a timestamp or an expression such as `now() - INTERVAL '1 day'`.
+A date means the start of that day. The time is in UTC unless it has an offset. The query
+reads the last snapshot that the table had at that time.
+
+To read a certain snapshot, give its id, which you can find in
+[`$snapshots`](#inspect-a-table):
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 3051729675574597004;
+```
+
+To read a branch or a tag that another engine created, give its name, which you can find in
+[`$refs`](#inspect-a-table):
+
+```sql
+SELECT count(*) FROM lake.sales.orders FOR VERSION AS OF 'end-of-year';
+```
+
+You can use different versions of a table in one query. This one returns the orders that
+the table had a day ago and doesn't have now:
+
+```sql
+SELECT was.*
+FROM lake.sales.orders FOR TIMESTAMP AS OF now() - INTERVAL '1 day' AS was
+LEFT JOIN lake.sales.orders AS current_orders ON current_orders.id = was.id
+WHERE current_orders.id IS NULL;
+```
+
+A version has the columns that the table had when the snapshot was written, not those it has
+now. The query fails if the snapshot has expired, or if the table had no snapshot yet at the
+time you give.
+
+### Inspect a table
+
+To find out when a table changed, or why queries read many files, query its metadata
+tables. Add the name of the metadata table to the name of the table, and quote both
+together:
+
+```sql
+SELECT committed_at, snapshot_id, operation FROM lake.sales."orders$snapshots";
+```
+
+| Metadata table | Rows |
+| --- | --- |
+| `$snapshots` | Snapshots of the table, with the operation that made each one |
+| `$history` | Snapshots in the order in which they became the current one |
+| `$refs` | Branches and tags |
+| `$metadata_log_entries` | The current metadata file of the table and those before it that it still lists |
+| `$properties` | Table properties |
+| `$partitions` | Partitions, with the number of rows and files, their size, and ranges of column values |
+| `$files` | Data files and delete files of the current snapshot, with their partition, size and column statistics |
+| `$manifests` | Manifest files of the current snapshot |
+| `$entries` | Files that the manifests of the current snapshot list, including files that were removed |
+| `$all_entries` | The same for the manifests of all snapshots |
+
+To see the columns of a metadata table, select `*` from it. In `$files`, `content` is `0`
+for data files, `1` for position delete files and `2` for equality delete files. In
+`$entries` and `$all_entries`, `status` is `1` if a snapshot added the file, `2` if it
+removed the file, and `0` if it only listed the file again.
+
+In `$partitions`, the `data` column has the range of values of each column, except nested
+columns and columns that the table is partitioned by without a function such as `month`.
+For example, `data['amount']['max']` is the highest `amount` of the partition.
+
+`record_count` and the ranges don't take delete files into account. The ranges come from
+the statistics of the data files. They can be wider than the actual values, because some
+engines shorten long strings there. `min` and `max` are `null` if the data files have
+only `NULL` values in the column, or if one of them has no range for it in its
+statistics.
+
+The `partition` column has the values that the table is partitioned by. For a function,
+that's its result: `year`, `month` and `hour` are counted from the start of 1970, so
+`672` is January 2026. Read one value by its name in brackets, as in
+`WHERE "partition"['created_at_month'] = 672`. To see the names, select the whole column.
+A table without partitions doesn't have this column.
+
+To find partitions with many small files, which make queries slower, compare the number of
+files with their average size:
+
+```sql
+SELECT "partition", file_count, total_size / file_count AS average_size
+FROM lake.sales."orders$partitions"
+WHERE file_count > 0
+ORDER BY file_count DESC
+LIMIT 10;
+```
+
+`$files`, `$entries` and `$partitions` can also describe
+[an earlier version](#query-an-earlier-version-of-a-table) of the table.
 
 ## Create tables and insert rows
 
@@ -279,7 +375,11 @@ Before you delete a directory, make sure that no table uses it. Sources with the
 `warehouse` put their tables next to each other, so run the query for the tables of
 each source. Cube Store has no statement that lists these tables, so keep every
 directory whose table you can't identify. A table that has never had rows returns no
-paths. While there is one, keep all directories that start with its name.
+paths. To find its directory, look at the path of its metadata file:
+
+```sql
+SELECT file FROM lake.sales."orders$metadata_log_entries";
+```
 
 ## Troubleshooting
 

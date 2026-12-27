@@ -15,7 +15,7 @@ use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, I
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
-use sqlparser::tokenizer::{Span, Token, Tokenizer};
+use sqlparser::tokenizer::{Span, Token, Tokenizer, Whitespace};
 use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
@@ -24,6 +24,28 @@ pub struct MySqlDialectWithBackTicks {
     /// Whether `GROUP BY` takes `ROLLUP`, `CUBE` and `GROUPING SETS`. Columns with the names `cube`
     /// and `rollup` can't be grouped by without quotes then.
     grouping_sets: bool,
+    /// Whether tables of Iceberg can have a version. Aliases such as `at` and `before` are taken
+    /// for the start of one then.
+    table_versions: bool,
+}
+
+impl MySqlDialectWithBackTicks {
+    fn new(grouping_sets: bool, table_versions: bool) -> &'static Self {
+        macro_rules! dialect {
+            ($grouping_sets:literal, $table_versions:literal) => {
+                &MySqlDialectWithBackTicks {
+                    grouping_sets: $grouping_sets,
+                    table_versions: $table_versions,
+                }
+            };
+        }
+        match (grouping_sets, table_versions) {
+            (false, false) => dialect!(false, false),
+            (false, true) => dialect!(false, true),
+            (true, false) => dialect!(true, false),
+            (true, true) => dialect!(true, true),
+        }
+    }
 }
 
 impl Dialect for MySqlDialectWithBackTicks {
@@ -50,6 +72,10 @@ impl Dialect for MySqlDialectWithBackTicks {
 
     fn supports_group_by_expr(&self) -> bool {
         self.grouping_sets
+    }
+
+    fn supports_table_versioning(&self) -> bool {
+        self.table_versions
     }
 }
 
@@ -91,6 +117,57 @@ fn check_grouping_sets(statement: &impl sqlparser::ast::Visit) -> Result<(), Par
         ));
     }
     Ok(())
+}
+
+/// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
+/// would read the latest version. `FOR SYSTEM_TIME AS OF` stands for versions, because no other
+/// form takes any expression. Returns whether there were any.
+fn rewrite_table_versions(tokens: &mut Vec<Token>) -> bool {
+    fn is_keyword(token: Option<&Token>, keyword: Keyword) -> bool {
+        matches!(token, Some(Token::Word(word)) if word.keyword == keyword)
+    }
+    fn is_space(token: &Token) -> bool {
+        matches!(token, Token::Whitespace(_))
+    }
+
+    let mut has_versions = false;
+    // From the end, because tokens are added.
+    for at in (0..tokens.len()).rev() {
+        let is_version = is_keyword(tokens.get(at), Keyword::VERSION);
+        let is_time = is_keyword(tokens.get(at), Keyword::TIMESTAMP)
+            || is_keyword(tokens.get(at), Keyword::SYSTEM_TIME);
+        if !is_version && !is_time {
+            continue;
+        }
+        let mut after = tokens[at + 1..].iter().filter(|token| !is_space(token));
+        if !is_keyword(after.next(), Keyword::AS) || !is_keyword(after.next(), Keyword::OF) {
+            continue;
+        }
+        let before = tokens[..at].iter().enumerate().rev();
+        let mut before = before.filter(|(_, token)| !is_space(token)).peekable();
+        let written_for = before
+            .next_if(|(_, token)| is_keyword(Some(token), Keyword::FOR))
+            .map(|(place, _)| place);
+        let is_iceberg_table = (0..5).all(|n| match before.next() {
+            Some((_, Token::Word(_))) => n % 2 == 0,
+            Some((_, Token::Period)) => n % 2 == 1,
+            _ => false,
+        });
+        if !is_iceberg_table {
+            continue;
+        }
+        if let Some(place) = written_for {
+            tokens[place] = Token::Whitespace(Whitespace::Space);
+        }
+        if is_version {
+            let words = ["FOR", "SYSTEM_TIME"].map(Token::make_keyword);
+            tokens.splice(at..=at, words);
+        } else {
+            tokens[at] = Token::make_keyword("TIMESTAMP");
+        }
+        has_versions = true;
+    }
+    has_versions
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -492,16 +569,11 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
 
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let mut dialect = &MySqlDialectWithBackTicks {
-            grouping_sets: false,
-        };
-        let tokens = Tokenizer::new(dialect, sql).tokenize()?;
+        let dialect = MySqlDialectWithBackTicks::new(false, false);
+        let mut tokens = Tokenizer::new(dialect, sql).tokenize()?;
         let grouping_sets = may_have_grouping_sets(&tokens);
-        if grouping_sets {
-            dialect = &MySqlDialectWithBackTicks {
-                grouping_sets: true,
-            };
-        }
+        let table_versions = rewrite_table_versions(&mut tokens);
+        let dialect = MySqlDialectWithBackTicks::new(grouping_sets, table_versions);
 
         Ok(CubeStoreParser {
             parser: Parser::new(dialect)
@@ -528,6 +600,15 @@ impl<'a> CubeStoreParser<'a> {
                 }
                 _ => {}
             }
+        }
+        // Text after a statement is skipped, but not a version that a reader could count on.
+        let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
+        self.parser.parse_keyword(Keyword::FOR);
+        self.parser.parse_one_of_keywords(&version);
+        if self.parser.parse_keywords(&[Keyword::AS, Keyword::OF]) {
+            return Err(ParserError::ParserError(
+                "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
+            ));
         }
         Ok(statement)
     }
@@ -1653,6 +1734,61 @@ mod tests {
         let res = parse_stmt("QUEUE ADD_AND_RETRIEVE 'key' 'value'");
         assert!(res.is_err(), "expected parse error, got: {:?}", res);
 
+        Ok(())
+    }
+
+    #[test]
+    fn versions_belong_to_iceberg_tables() -> Result<(), CubeError> {
+        let parse = |sql: &str| CubeStoreParser::new(sql, None)?.parse_statement();
+        // The library writes the alias before the version.
+        for (sql, parsed) in [
+            (
+                "SELECT * FROM a.\"b.c\".d for version /* 1 */ as of 5 AS x JOIN a.b.d ON true",
+                "SELECT * FROM a.\"b.c\".d AS x FOR SYSTEM_TIME AS OF 5 JOIN a.b.d ON true",
+            ),
+            (
+                "SELECT * FROM a.b.c FOR TIMESTAMP AS OF now() - 1 x",
+                "SELECT * FROM a.b.c x TIMESTAMP AS OF now() - 1",
+            ),
+            (
+                "SELECT * FROM a.b.c VERSION AS OF 'x' JOIN a.b.c TIMESTAMP AS OF now()",
+                "SELECT * FROM a.b.c FOR SYSTEM_TIME AS OF 'x' JOIN a.b.c TIMESTAMP AS OF now()",
+            ),
+            (
+                "SELECT * FROM a.b.c FOR SYSTEM_TIME AS OF now()",
+                "SELECT * FROM a.b.c TIMESTAMP AS OF now()",
+            ),
+            // These are aliases, whatever else they mean to the parser library.
+            (
+                "SELECT at.x, 'a.b.c FOR VERSION AS OF 1' AS version FROM a.b at JOIN a.b.c version ON true",
+                "SELECT at.x, 'a.b.c FOR VERSION AS OF 1' AS version FROM a.b at JOIN a.b.c version ON true",
+            ),
+        ] {
+            let statement = match parse(sql)? {
+                Statement::Statement(statement) => statement.to_string(),
+                x => panic!("Unexpected {:?}", x),
+            };
+            assert_eq!(statement, parsed);
+        }
+        for sql in [
+            "SELECT * FROM a.b FOR VERSION AS OF 5",
+            "SELECT * FROM b FOR TIMESTAMP AS OF now()",
+            "SELECT * FROM a.b FOR SYSTEM_TIME AS OF now()",
+            "SELECT * FROM a.b.c x FOR VERSION AS OF 5",
+            "SELECT * FROM a.b.c x VERSION AS OF 5",
+            "SELECT * FROM a.b.c AS x TIMESTAMP AS OF now() WHERE true",
+            "SELECT * FROM a.b VERSION AS OF 5",
+            "CREATE TABLE a.b.d AS SELECT * FROM a.b.c x VERSION AS OF 5",
+            "EXPLAIN SELECT * FROM a.b.c x SYSTEM_TIME AS OF now()",
+            "SELECT * FROM a.b.c FOR",
+            "DROP TABLE a.b.c FOR VERSION AS OF 5",
+            "DROP TABLE a.b.c VERSION AS OF 5",
+            "DROP TABLE a.b.c FOR TIMESTAMP AS OF now()",
+            "DROP TABLE a.b FOR VERSION AS OF 5",
+            "DROP TABLE a.b FOR TIMESTAMP AS OF now()",
+        ] {
+            assert!(parse(sql).is_err(), "{}", sql);
+        }
         Ok(())
     }
 

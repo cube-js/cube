@@ -13,7 +13,9 @@ use datafusion::arrow::array::{
 };
 use datafusion::arrow::datatypes::Int32Type;
 use datafusion::parquet::file::properties::WriterProperties;
-use iceberg::spec::{ListType, NestedField, PrimitiveType, Transform, Type};
+use iceberg::spec::{
+    ListType, NestedField, PrimitiveType, SnapshotReference, SnapshotRetention, Transform, Type,
+};
 use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
 use std::path::Path;
@@ -327,6 +329,15 @@ pub async fn iceberg_statistics(service: Box<dyn SqlClient>) -> TestResult {
         assert!(!before.contains("Distinct=Inexact(1000)"), "{}", before);
         assert!(after.contains("Min=Inexact(Int64(-1))"), "{}", after);
         assert!(after.contains("Distinct=Inexact(1000)"), "{}", after);
+        let table = lake.table("visits").await;
+        let latest = table.metadata().current_snapshot().unwrap();
+        let version = format!(
+            "lake.db.visits FOR VERSION AS OF {}",
+            latest.parent_snapshot_id().unwrap()
+        );
+        let earlier = plan(service, &scan.replace("lake.db.visits", &version)).await;
+        assert!(earlier.contains("Min=Inexact(Int64(0))"), "{}", earlier);
+        assert!(!earlier.contains("Min=Inexact(Int64(-1))"), "{}", earlier);
         // Only joins need them, so other queries don't wait for them.
         let plan = plan(service, "SELECT v.id, v.name FROM lake.db.visits v").await;
         assert!(!plan.contains("Min="), "{}", plan);
@@ -552,6 +563,14 @@ pub async fn iceberg_types(service: Box<dyn SqlClient>) -> TestResult {
     let message = query_error(service, "SELECT valid_to FROM lake.db.types").await;
     assert!(message.contains("'valid_to'"), "{}", message);
 
+    let sql = "SELECT lower_bounds FROM lake.db.\"types$files\"";
+    let bounds = r#"{"1":"1970-01-02","2":"1970-01-01T00:00:01Z","3":"12.34","4":"f79c3e09-677c-4bbd-a479-3f349cb785e7","5":"0.5","7":"01010101010101010101010101010101","8":"1970-01-02","9":"1"}"#;
+    assert_eq!(query(service, sql).await, rows(&[bounds]));
+    let sql = "SELECT data['price']['min'] = 12.34, CAST(data['valid_to']['max'] AS VARCHAR), data['ratio']['null_count'] FROM lake.db.\"types$partitions\"";
+    assert_eq!(query(service, sql).await, rows(&[(true, "9999-12-31", 1)]));
+    let sql = "SELECT * FROM lake.db.\"types$partitions\"";
+    assert_eq!(query(service, sql).await.len(), 1);
+
     let copy = "CREATE TABLE lake.db.copy AS SELECT key, digest FROM lake.db.types WHERE ratio > 0";
     service.exec_query(copy).await?;
     assert_eq!(
@@ -641,6 +660,363 @@ pub async fn iceberg_snapshots(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "SELECT count(*) FROM lake.db.\"orders$history\"").await,
         rows(&[2])
     );
+    Ok(())
+}
+
+pub async fn iceberg_time_travel(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let columns = vec![("id", long()), ("city", string()), ("amount", long())];
+    lake.create_table("orders", columns, None).await;
+    lake.append(
+        "orders",
+        vec![
+            longs([1, 2, 3, 4]),
+            strings(&["Paris", "Paris", "Oslo", "Rome"]),
+            longs([10, 20, 30, 40]),
+        ],
+    )
+    .await;
+    let current = async || {
+        let table = lake.table("orders").await;
+        table.metadata().current_snapshot().unwrap().clone()
+    };
+    let first = current().await;
+    // Snapshots of the same millisecond can't be told apart by time.
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    lake.change_columns(
+        "orders",
+        vec![
+            (1, "id", long()),
+            (2, "town", string()),
+            (4, "note", string()),
+        ],
+    )
+    .await;
+    lake.append(
+        "orders",
+        vec![
+            longs([5, 6]),
+            strings(&["Oslo", "Rome"]),
+            strings(&["a", "b"]),
+        ],
+    )
+    .await;
+    let second = current().await;
+    tokio::time::sleep(Duration::from_millis(5)).await;
+    lake.delete_equal("orders", 1, longs([1, 5])).await;
+    let tag = SnapshotRetention::Tag {
+        max_ref_age_ms: None,
+    };
+    let tag = SnapshotReference::new(first.snapshot_id(), tag);
+    lake.set_ref("orders", "before-notes", tag).await;
+    let branch = SnapshotRetention::branch(None, None, None);
+    let branch = SnapshotReference::new(second.snapshot_id(), branch);
+    lake.set_ref("orders", "audit", branch).await;
+
+    let (id, next_id) = (first.snapshot_id(), second.snapshot_id());
+    let at_first = first.timestamp().unwrap().format("%Y-%m-%d %H:%M:%S%.3f");
+    let at_second = second.timestamp().unwrap().format("%Y-%m-%d %H:%M:%S%.3f");
+    let before_second = second.timestamp().unwrap() - Duration::from_millis(1);
+    let before_second = before_second.format("%Y-%m-%d %H:%M:%S%.3f");
+
+    let sql = "SELECT count(*), sum(id) FROM lake.db.orders";
+    assert_eq!(query(service, sql).await, rows(&[(4, 2 + 3 + 4 + 6)]));
+    for (version, expected) in [
+        (format!("VERSION AS OF {id}"), (4, 10)),
+        (format!("VERSION AS OF {next_id}"), (6, 21)),
+        ("VERSION AS OF 'before-notes'".to_string(), (4, 10)),
+        ("VERSION AS OF 'audit'".to_string(), (6, 21)),
+        ("VERSION AS OF 'main'".to_string(), (4, 15)),
+        (format!("TIMESTAMP AS OF TIMESTAMP '{at_first}'"), (4, 10)),
+        (
+            format!("TIMESTAMP AS OF TIMESTAMP '{before_second}Z'"),
+            (4, 10),
+        ),
+        (format!("TIMESTAMP AS OF '{at_second}+00:00'"), (6, 21)),
+        ("TIMESTAMP AS OF now()".to_string(), (4, 15)),
+        (
+            "timestamp as of now() + INTERVAL '1 day'".to_string(),
+            (4, 15),
+        ),
+    ] {
+        let sql = format!("SELECT count(*), sum(orders.id) FROM lake.db.orders FOR {version}");
+        assert_eq!(query(service, &sql).await, rows(&[expected]), "{}", sql);
+    }
+
+    // A version has the columns of its time.
+    let sql = format!(
+        "SELECT o.city, o.amount FROM lake.db.orders FOR VERSION AS OF {id} AS o WHERE o.city = 'Paris' ORDER BY 2"
+    );
+    assert_eq!(
+        query(service, &sql).await,
+        rows(&[("Paris", 10), ("Paris", 20)])
+    );
+    let sql = format!("SELECT note FROM lake.db.orders FOR VERSION AS OF {id}");
+    query_error(service, &sql).await;
+
+    // Several versions in one statement.
+    let loads = lake.server.loads("db", "orders");
+    let sql = format!(
+        "SELECT was.id, was.city, now.town FROM lake.db.orders FOR VERSION AS OF {id} was LEFT JOIN lake.db.orders now ON now.id = was.id WHERE was.id <= 2 ORDER BY 1"
+    );
+    assert_eq!(
+        query(service, &sql).await,
+        vec![
+            rows(&[(1, "Paris", NULL)]).remove(0),
+            rows(&[(2, "Paris", "Paris")]).remove(0),
+        ]
+    );
+    assert_eq!(lake.server.loads("db", "orders") - loads, 1);
+    // They aren't taken for the same one, wherever the query compares them.
+    let first_ids = format!("(SELECT sum(id) FROM lake.db.orders FOR VERSION AS OF {id})");
+    let second_ids = first_ids.replace(&id.to_string(), &next_id.to_string());
+    let current_ids = "(SELECT sum(id) FROM lake.db.orders)";
+    let sql = format!(
+        "SELECT {first_ids} a, {second_ids} b, {current_ids} c, {first_ids} = {current_ids} d"
+    );
+    assert_eq!(query(service, &sql).await, rows(&[(10, 21, 15, false)]));
+    let sql = format!("SELECT count(*) FROM lake.db.orders WHERE {second_ids} <> {first_ids} AND {second_ids} <> {current_ids}");
+    assert_eq!(query(service, &sql).await, rows(&[4]));
+    let exists = |version: i64, n: i64| {
+        format!("EXISTS (SELECT 1 FROM lake.db.orders FOR VERSION AS OF {version} x WHERE x.id = {n} + o.id - o.id)")
+    };
+    let sql = format!(
+        "SELECT count(*) FROM lake.db.orders o WHERE {} OR {}",
+        exists(id, 5),
+        exists(next_id, 5)
+    );
+    assert_eq!(query(service, &sql).await, rows(&[4]));
+    let sql = format!("SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.orders FOR VERSION AS OF {id} UNION ALL SELECT count(*) FROM lake.db.orders FOR VERSION AS OF {next_id}) x");
+    assert_eq!(query(service, &sql).await, rows(&[10]));
+    let sql = format!(
+        "CREATE TABLE lake.db.lost AS SELECT id FROM lake.db.orders FOR VERSION AS OF {next_id} WHERE id NOT IN (SELECT id FROM lake.db.orders)"
+    );
+    service.exec_query(&sql).await?;
+    let sql = "SELECT id FROM lake.db.lost ORDER BY id";
+    assert_eq!(query(service, sql).await, rows(&[1, 5]));
+
+    for (table, error) in [
+        ("lake.db.orders FOR VERSION AS OF 1", "has no snapshot 1"),
+        (
+            "lake.db.orders FOR VERSION AS OF 'x'",
+            "has no branch or tag 'x'",
+        ),
+        (
+            "lake.db.orders FOR VERSION AS OF 1.5",
+            "takes the id of a snapshot",
+        ),
+        (
+            "lake.db.orders FOR TIMESTAMP AS OF DATE '2020-01-01'",
+            "has no snapshot as of 2020-01-01",
+        ),
+        (
+            "lake.db.orders FOR TIMESTAMP AS OF 1",
+            "takes a date or a timestamp",
+        ),
+        ("lake.db.orders FOR TIMESTAMP AS OF 'x'", "timestamp"),
+        (
+            "lake.db.\"orders$refs\" FOR VERSION AS OF 'main'",
+            "of the metadata tables",
+        ),
+        (
+            "lake.db.\"orders$history\" FOR VERSION AS OF 'main'",
+            "can't be read as of",
+        ),
+        ("system.tables FOR VERSION AS OF 1", "found: VERSION"),
+    ] {
+        let message = query_error(service, &format!("SELECT * FROM {}", table)).await;
+        assert!(message.contains(error), "{}: {}", table, message);
+    }
+    Ok(())
+}
+
+pub async fn iceberg_metadata_tables(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    let table = lake.table("orders").await;
+    let first = table.metadata().current_snapshot().unwrap().snapshot_id();
+    let files = lake
+        .append("orders", vec![longs([5]), strings(&["Oslo"]), longs([-7])])
+        .await;
+    lake.delete_positions("orders", &files[0], vec![0]).await;
+
+    let sql = "SELECT content, file_format, record_count, \"partition\"['city_part'], added_snapshot_id = {first} FROM lake.db.\"orders$files\" WHERE content = 0 ORDER BY 4, 5";
+    let sql = sql.replace("{first}", &first.to_string());
+    assert_eq!(
+        query(service, &sql).await,
+        rows(&[
+            (0, "PARQUET", 1, "Oslo", false),
+            (0, "PARQUET", 1, "Oslo", true),
+            (0, "PARQUET", 2, "Paris", true),
+            (0, "PARQUET", 1, "Rome", true),
+        ])
+    );
+    let sql = format!("SELECT count(*) FROM lake.db.\"orders$files\" WHERE file_path = '{}' AND file_size_in_bytes = {}", files[0].file_path(), files[0].file_size_in_bytes());
+    assert_eq!(query(service, &sql).await, rows(&[1]));
+    let sql = "SELECT lower_bounds, readable_metrics FROM lake.db.\"orders$files\" WHERE record_count = 2";
+    let found = query(service, sql).await;
+    let [TableValue::String(bounds), TableValue::String(metrics)] = found[0].as_slice() else {
+        panic!("Unexpected {:?}", found);
+    };
+    assert_eq!(bounds, r#"{"1":"1","2":"Paris","3":"10"}"#);
+    let metrics: serde_json::Value = serde_json::from_str(metrics).unwrap();
+    assert_eq!(metrics["amount"]["upper_bound"], 20);
+    assert_eq!(metrics["city"]["value_count"], 2);
+    assert_eq!(metrics["city"]["null_value_count"], 0);
+    // Every column can be returned.
+    for (table, columns) in [
+        ("files", 26),
+        ("entries", 6),
+        ("all_entries", 6),
+        ("partitions", 9),
+    ] {
+        let sql = format!("SELECT * FROM lake.db.\"orders${}\"", table);
+        let all = service.exec_query(&sql).await?;
+        assert_eq!(all.get_columns().len(), columns, "{}", table);
+        assert!(!all.get_rows().is_empty());
+    }
+
+    let sql = "SELECT content, count(*), sum(record_count) FROM lake.db.\"orders$files\" GROUP BY 1 ORDER BY 1";
+    assert_eq!(query(service, sql).await, rows(&[(0, 4, 5), (1, 1, 1)]));
+    let before = sql.replace("GROUP", &format!("FOR VERSION AS OF {first} GROUP"));
+    assert_eq!(query(service, &before).await, rows(&[(0, 3, 4)]));
+
+    let sql = "SELECT status, count(*), count(DISTINCT snapshot_id), max(data_file['record_count']) FROM lake.db.\"orders$entries\" GROUP BY 1";
+    assert_eq!(query(service, sql).await, rows(&[(1, 5, 3, 2)]));
+    // Snapshots share manifests, and each is there once.
+    let sql = "SELECT count(*) FROM lake.db.\"orders$all_entries\"";
+    assert_eq!(query(service, sql).await, rows(&[5]));
+
+    let sql = "SELECT \"partition\"['city_part'] city, record_count, file_count, data['id']['min'], data['amount']['min'], data['amount']['max'], data['id']['null_count'], position_delete_record_count + equality_delete_record_count FROM lake.db.\"orders$partitions\" ORDER BY 1";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[
+            ("Oslo", 2, 2, 3, -7, 30, 0, 1),
+            ("Paris", 2, 1, 1, 10, 20, 0, 0),
+            ("Rome", 1, 1, 4, 40, 40, 0, 0),
+        ])
+    );
+    let sql = "SELECT sum(total_size) = (SELECT sum(file_size_in_bytes) FROM lake.db.\"orders$files\" WHERE content = 0), sum(position_delete_record_count), sum(position_delete_file_count) FROM lake.db.\"orders$partitions\"";
+    assert_eq!(query(service, sql).await, rows(&[(true, 1, 1)]));
+
+    let tag = SnapshotRetention::Tag {
+        max_ref_age_ms: Some(1000),
+    };
+    let tag = SnapshotReference::new(first, tag);
+    lake.set_ref("orders", "start", tag).await;
+    let sql = format!("SELECT name, type, snapshot_id = {first}, max_reference_age_in_ms, min_snapshots_to_keep FROM lake.db.\"orders$refs\" ORDER BY 1");
+    assert_eq!(
+        query(service, &sql).await,
+        vec![
+            rows(&[("main", "BRANCH", false, NULL, NULL)]).remove(0),
+            rows(&[("start", "TAG", true, 1000, NULL)]).remove(0),
+        ]
+    );
+
+    // One file for each change of the table, and the first has no snapshot.
+    let sql = "SELECT count(*), count(DISTINCT file), count(latest_snapshot_id), max(latest_sequence_number), count(\"timestamp\") FROM lake.db.\"orders$metadata_log_entries\"";
+    assert_eq!(query(service, sql).await, rows(&[(5, 5, 4, 3, 5)]));
+    let sql = "SELECT file FROM lake.db.\"orders$metadata_log_entries\" ORDER BY \"timestamp\" DESC, file DESC LIMIT 1";
+    let table = lake.table("orders").await;
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[table.metadata_location().unwrap()])
+    );
+
+    service
+        .exec_query(
+            "CREATE TABLE lake.db.plain (id bigint) WITH (\"commit.retry.num-retries\" = '7')",
+        )
+        .await?;
+    let sql =
+        "SELECT value FROM lake.db.\"plain$properties\" WHERE key = 'commit.retry.num-retries'";
+    assert_eq!(query(service, sql).await, rows(&["7"]));
+    // A table without snapshots and partitions.
+    for (table, count) in [
+        ("files", 0),
+        ("entries", 0),
+        ("all_entries", 0),
+        ("partitions", 0),
+        ("refs", 0),
+        ("metadata_log_entries", 1),
+    ] {
+        let sql = format!("SELECT count(*) FROM lake.db.\"plain${}\"", table);
+        assert_eq!(query(service, &sql).await, rows(&[count]), "{}", table);
+    }
+    query(service, "INSERT INTO lake.db.plain VALUES (3), (4)").await;
+    let sql = "SELECT record_count, data FROM lake.db.\"plain$partitions\"";
+    let data = r#"{"id":{"min":3,"max":4,"null_count":0,"nan_count":null}}"#;
+    assert_eq!(query(service, sql).await, rows(&[(2, data)]));
+    lake.delete_equal("plain", 1, longs([3])).await;
+    let sql = "SELECT record_count, equality_delete_record_count, equality_delete_file_count, position_delete_file_count FROM lake.db.\"plain$partitions\"";
+    assert_eq!(query(service, sql).await, rows(&[(2, 1, 1, 0)]));
+    let sql = "SELECT equality_ids FROM lake.db.\"plain$files\" WHERE content = 2";
+    assert_eq!(query(service, sql).await, rows(&["[1]"]));
+
+    // Files from before the type of a column and the partitions changed.
+    let int = Type::Primitive(PrimitiveType::Int);
+    lake.create_table(
+        "events",
+        vec![("id", int.clone()), ("kind", string())],
+        Some(("id", Transform::Identity)),
+    )
+    .await;
+    lake.create_table("numbers", vec![("id", int)], None).await;
+    lake.append("events", vec![longs([7]), strings(&["old"])])
+        .await;
+    lake.append("numbers", vec![longs([7])]).await;
+    lake.change_columns("events", vec![(1, "id", long()), (2, "kind", string())])
+        .await;
+    lake.change_columns("numbers", vec![(1, "id", long())])
+        .await;
+    lake.change_partitions("events", 2, "kind_start", Transform::Truncate(2))
+        .await;
+    lake.append("events", vec![longs([5_000_000_000]), strings(&["new"])])
+        .await;
+    lake.append("numbers", vec![longs([5_000_000_000])]).await;
+    let columns = "\"partition\"['id_part'], \"partition\"['kind_start']";
+    let sql = format!("SELECT spec_id, {columns} FROM lake.db.\"events$files\" ORDER BY 1");
+    let old = rows(&[(0, 7, NULL)]).remove(0);
+    let new = rows(&[(1, NULL, "ne")]).remove(0);
+    assert_eq!(query(service, &sql).await, vec![old, new]);
+    let sql = format!(
+        "SELECT data['id']['min'], {columns} FROM lake.db.\"events$partitions\" ORDER BY 1"
+    );
+    let old = rows(&[(7, 7, NULL)]).remove(0);
+    let new = rows(&[(5_000_000_000, NULL, "ne")]).remove(0);
+    assert_eq!(query(service, &sql).await, vec![old, new]);
+    let sql = "SELECT data['id']['min'], data['id']['max'] FROM lake.db.\"numbers$partitions\"";
+    assert_eq!(query(service, sql).await, rows(&[(7, 5_000_000_000)]));
+
+    let date = Type::Primitive(PrimitiveType::Date);
+    lake.create_table("days", vec![("day", date)], None).await;
+    lake.append("days", vec![Arc::new(Date32Array::from(vec![19000]))])
+        .await;
+    let timestamp = Type::Primitive(PrimitiveType::Timestamp);
+    lake.change_columns("days", vec![(1, "day", timestamp)])
+        .await;
+    let later = TimestampMicrosecondArray::from(vec![19001 * 86_400_000_000 + 1_000_000]);
+    lake.append("days", vec![Arc::new(later)]).await;
+    let sql = "SELECT CAST(data['day']['min'] AS VARCHAR), CAST(data['day']['max'] AS VARCHAR) FROM lake.db.\"days$partitions\"";
+    assert_eq!(
+        query(service, sql).await,
+        rows(&[("2022-01-08T00:00:00", "2022-01-09T00:00:01")])
+    );
+
+    // A version keeps the partitions by a column that was dropped after it.
+    let table = lake.table("events").await;
+    let latest = table.metadata().current_snapshot().unwrap();
+    let first = latest.parent_snapshot_id().unwrap();
+    lake.change_columns("events", vec![(2, "kind", string())])
+        .await;
+    let sql = "SELECT \"partition\" FROM lake.db.\"events$partitions\" ORDER BY 1";
+    let now = r#"{"kind_start":null}"#;
+    assert_eq!(query(service, sql).await.len(), 2);
+    assert!(query(service, sql).await.contains(&rows(&[now]).remove(0)));
+    let sql = format!("SELECT \"partition\"['id_part'] FROM lake.db.\"events$partitions\" FOR VERSION AS OF {first}");
+    assert_eq!(query(service, &sql).await, rows(&[7]));
     Ok(())
 }
 
@@ -1470,6 +1846,22 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let first = rows(&[(0, count, sum(0)), (1, count, sum(1))]);
     assert_eq!(query(service, &sql).await, first);
 
+    let table = lake.table("sales").await;
+    let latest = table.metadata().current_snapshot().unwrap();
+    let version = format!(
+        "SELECT count(*), sum(id) FROM lake.db.sales FOR VERSION AS OF {}",
+        latest.parent_snapshot_id().unwrap()
+    );
+    let older = plan(service, &version).await;
+    assert_eq!(older.contains("DistributedExec"), is_cluster);
+    assert_eq!(scanned(&older, "files"), FILES as usize - 1);
+    // Without the ids that leave FILES - 1 when divided by FILES.
+    let last = ROWS * (ROWS - 1) / 2 * FILES + ROWS * (FILES - 1);
+    assert_eq!(
+        query(service, &version).await,
+        rows(&[(total - ROWS, total * (total - 1) / 2 - last)])
+    );
+
     // A scan of one small file is not worth a trip, whatever the size of a task.
     let small = plan(service, "SELECT count(*) FROM lake.db.clients WHERE id = 0").await;
     assert!(!small.contains("NetworkShuffleExec"), "{}", small);
@@ -1483,6 +1875,10 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
         query(service, sql).await,
         rows(&[(clients, ROWS, clients * (clients - 1) / 2)])
     );
+    // The parts of a union are shared by different numbers of tasks.
+    let sql = "SELECT client, sum(c) FROM (SELECT client, count(*) c FROM lake.db.sales GROUP BY client UNION ALL SELECT client, count(*) c FROM lake.db.clients GROUP BY client) t GROUP BY client ORDER BY client LIMIT 1";
+    let of_both = count + clients / 1000;
+    assert_eq!(query(service, sql).await, rows(&[(0, of_both)]));
     // A function of Cube Store itself, a filter with a subquery and a union.
     let sql = "SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.sales WHERE client = (SELECT min(client) + 1 FROM lake.db.clients) UNION ALL SELECT count(DISTINCT client) FROM lake.db.clients WHERE DATE_ADD(TIMESTAMP '2026-01-01T00:00:00Z', INTERVAL '1 day') > TIMESTAMP '2026-01-01T00:00:00Z' AND id < 500) t";
     assert_eq!(query(service, sql).await, rows(&[count + 500]));

@@ -415,6 +415,8 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_large_files", iceberg_large_files),
         t("iceberg_types", iceberg_types),
         t("iceberg_snapshots", iceberg_snapshots),
+        t("iceberg_metadata_tables", iceberg_metadata_tables),
+        t("iceberg_time_travel", iceberg_time_travel),
         t("iceberg_names", iceberg_names),
         t("iceberg_sources", iceberg_sources),
         t("iceberg_statistics", iceberg_statistics),
@@ -482,6 +484,7 @@ lazy_static::lazy_static! {
         "iceberg_join_order",
         "iceberg_joins",
         "iceberg_large_files",
+        "iceberg_metadata_tables",
         "iceberg_names",
         "iceberg_pruning",
         "iceberg_select",
@@ -490,6 +493,7 @@ lazy_static::lazy_static! {
         "iceberg_sources",
         "iceberg_statistics",
         "iceberg_spilling",
+        "iceberg_time_travel",
         "iceberg_types",
 
         // These are confirmed to fail if you backport migration tests to old cube (thus making
