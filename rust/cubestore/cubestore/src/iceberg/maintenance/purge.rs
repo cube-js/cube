@@ -27,10 +27,15 @@ pub async fn purge(catalog: Arc<dyn Catalog>, ident: &TableIdent) -> Result<()> 
 async fn drop_with_files(
     drop_table: impl Future<Output = Result<()>> + Send + 'static,
     table: Table,
-    files: OwnFiles,
+    mut files: OwnFiles,
 ) -> Result<()> {
     let drop = async move {
         drop_table.await?;
+        // On local disk, someone may have added a link to another directory meanwhile.
+        let found = files.paths.len();
+        let location = table.metadata().location();
+        files.paths.retain(|path| is_below(path, location));
+        files.skipped += found - files.paths.len();
         if files.skipped > 0 {
             log::warn!(
                 "{} files of the dropped Iceberg table {} are outside of its location and stay",
@@ -243,6 +248,32 @@ mod tests {
         while exists().await.unwrap() {
             tokio::task::yield_now().await;
         }
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn links_added_while_the_table_is_dropped() {
+        let root = tempfile::tempdir().unwrap();
+        let (directory, other) = (root.path().join("lake"), root.path().join("other"));
+        std::fs::create_dir(&directory).unwrap();
+        std::fs::create_dir(&other).unwrap();
+        std::fs::write(other.join("1.parquet"), "").unwrap();
+        let (_, table) = new_table(&directory).await;
+        let location = table.metadata().location().to_string();
+        let data = std::path::PathBuf::from(location.trim_start_matches("file://")).join("data");
+        let path = format!("{}/data/1.parquet", location);
+        assert!(is_below(&path, &location));
+        let link = other.clone();
+        let drop_table = async move {
+            std::os::unix::fs::symlink(link, data).unwrap();
+            Ok(())
+        };
+        let files = OwnFiles {
+            paths: vec![path],
+            skipped: 0,
+        };
+        drop_with_files(drop_table, table, files).await.unwrap();
+        assert!(other.join("1.parquet").exists());
     }
 
     #[tokio::test]
