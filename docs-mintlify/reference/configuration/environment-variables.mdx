@@ -4546,8 +4546,10 @@ can't use the disk. Such steps include:
   such as `month`, or a column with a default value. If the scan fails, raise the limit, then
   [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
   to remove the delete files and deletion vectors. The merge reads them too, so it needs the
-  higher limit. If you can't raise the limit, compact the table with another engine. Other
-  engines can't change a table in the built-in catalog.
+  higher limit. If you can't raise the limit, compact the table with another engine. If the
+  table is in the built-in catalog,
+  [move it to another catalog](/docs/pre-aggregations/iceberg-table-maintenance#move-a-table-out-of-the-built-in-catalog)
+  first.
 
 A query also fails if its result doesn't fit in the memory that running Iceberg queries
 leave free, or if a sort, an aggregation or a join needs more disk space than

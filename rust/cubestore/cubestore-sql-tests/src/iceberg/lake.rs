@@ -722,8 +722,8 @@ impl Lake {
         file.metadata().file_metadata().clone()
     }
 
-    /// The value of the first column, the id of the row and the last commit that changed it, for all
-    /// rows.
+    /// The value of the first column (-1 for null), the id of the row and the last commit that changed
+    /// it, for all rows.
     pub async fn row_lineage(&self, name: &str) -> Vec<(i64, Option<i64>, Option<i64>)> {
         let table = self.table(name).await;
         let first = table.metadata().current_schema().as_struct().fields()[0].clone();
@@ -744,7 +744,7 @@ impl Lake {
             let columns = columns.collect::<Vec<Vec<_>>>();
             rows.extend(
                 (0..batch.num_rows())
-                    .map(|i| (columns[0][i].unwrap(), columns[1][i], columns[2][i])),
+                    .map(|i| (columns[0][i].unwrap_or(-1), columns[1][i], columns[2][i])),
             );
         }
         rows.sort();

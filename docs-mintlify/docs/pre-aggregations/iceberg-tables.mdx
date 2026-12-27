@@ -874,9 +874,9 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
   [merge the files of the table](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files)
   first. If `optimize` fails too, see
   [its limitations](/docs/pre-aggregations/iceberg-table-maintenance#limitations).
-- Cube Store can't write to tables that use the table encryption of Iceberg. `INSERT`, `UPDATE`,
-  `DELETE`, `MERGE`, `optimize` and `optimize_manifests` fail on them. This doesn't apply to
-  encryption by the storage itself, such as server-side encryption in S3.
+- Cube Store can't open tables that use the table encryption of Iceberg, so queries and changes
+  of them fail. This doesn't apply to encryption by the storage itself, such as server-side
+  encryption in S3.
 - You can't read a column that has the name of an Iceberg metadata column: `_file`, `_pos`,
   `_deleted`, `_spec_id`, `_partition`, `_row_id` or `_last_updated_sequence_number`.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
