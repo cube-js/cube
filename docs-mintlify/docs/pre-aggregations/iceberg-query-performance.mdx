@@ -24,8 +24,8 @@ If queries got slower after many changes to the rows of a table, see
 ## Run queries on workers
 
 In a [cluster][ref-cluster] with at least two workers, workers share the work of a query
-that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] of data files from one
-of its tables, 64 MiB by default. The router runs smaller queries itself, and all queries
+that reads more than [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] from one of its tables,
+64 MiB by default. The router runs smaller queries itself, and all queries
 that start while fewer than two workers are available. It also runs
 [some other queries](#limitations), such as those that read metadata tables.
 Workers read and write the files directly, so:
@@ -54,7 +54,7 @@ If a slow query runs on the router because it reads less than
 on the router.
 
 If a worker stops while it runs its part, the router runs the query again, up to two
-times. The workers that are still available take over that part. If none is available, or
+times, with [an exception](#limitations). The workers that are still available take over that part. If none is available, or
 if [workers can't connect to each other](#queries-run-on-the-router-after-a-worker-error),
 the router runs the query itself. A repeat on workers can reuse the finished parts whose
 results Cube Store [kept](#reuse-results-between-queries). An insert or a change of
@@ -433,6 +433,12 @@ sure that each worker can connect to every other worker at its address in
 
 ## Limitations
 
+- A query that reads a Cube Store table, such as a pre-aggregation, needs the workers that own
+  the partitions it reads. No other node can read them instead, so the query fails while one of
+  these workers is down. Repeat it once the worker is back.
+- A join [skips rows](#skip-rows-that-a-join-drops) only of Iceberg tables, not of Cube Store
+  tables such as pre-aggregations. To read less of a large Cube Store table, compare the first
+  columns of one of its indexes with fixed values in `WHERE`.
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
   query and by how busy they are. So a query that is large enough to
   [run on workers](#run-queries-on-workers), but reads less than about

@@ -239,7 +239,8 @@ FROM prod_pre_aggregations.orders_revenue_by_country_abc;
 ```
 
 The columns of a pre-aggregation are named after the cube and the member, such as
-`orders__country`.
+`orders__country`. The column of a time dimension also has the granularity, such as
+`orders__created_at_day`.
 
 Every build of a pre-aggregation is a new table, and older builds can still be there. Use the
 latest one that is ready:
@@ -247,12 +248,20 @@ latest one that is ready:
 ```sql
 SELECT table_schema, table_name, created_at
 FROM system.tables
-WHERE is_ready AND table_name LIKE 'orders_revenue_by_country%'
+WHERE is_ready
+  AND table_schema = 'prod_pre_aggregations'
+  AND table_name LIKE 'orders_revenue_by_country%'
 ORDER BY created_at DESC;
 ```
 
-If the pre-aggregation has a `partition_granularity`, each partition is a table of its own. To
-read all of it, combine the latest table of every partition with `UNION ALL`.
+In a table name, only the version of the build follows the name of the pre-aggregation, as in
+`orders_revenue_by_country_o32v4dvq_vbyemtl2_1h5hs8r`. Ignore tables with anything else there,
+because they belong to other pre-aggregations.
+
+If the pre-aggregation has a `partition_granularity`, each partition is a table of its own. The
+start of the partition then comes before the version, as in
+`orders_revenue_by_country20260101_o32v4dvq_vbyemtl2_1h5hs8r`. To read the whole
+pre-aggregation, combine the latest table of every partition with `UNION ALL`.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
