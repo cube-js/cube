@@ -270,6 +270,44 @@ fn types_are_widened() {
 }
 
 #[test]
+fn defaults_get_the_type_of_their_column() {
+    let field = |id, name: &str, t, default: Literal| {
+        let field = NestedField::optional(id, name, Type::Primitive(t));
+        let field = field.with_initial_default(default.clone());
+        NestedFieldRef::from(field.with_write_default(default))
+    };
+    let decimal = PrimitiveType::Decimal {
+        precision: 10,
+        scale: 2,
+    };
+    let schema = Schema::builder().with_fields([
+        field(1, "a", PrimitiveType::Int, Literal::int(7)),
+        field(2, "b", PrimitiveType::Float, Literal::float(0.5)),
+        field(3, "c", decimal, Literal::decimal(125)),
+    ]);
+    let creation = TableCreation::builder()
+        .name("t".to_string())
+        .location("s3://lake/t".to_string())
+        .schema(schema.build().unwrap())
+        .format_version(FormatVersion::V3)
+        .build();
+    let mut table = build(creation);
+    for (sql, default) in [
+        ("ALTER COLUMN a TYPE bigint", Literal::long(7)),
+        ("ALTER COLUMN b TYPE double", Literal::double(0.5)),
+        ("ALTER COLUMN c TYPE decimal(20, 2)", Literal::decimal(125)),
+    ] {
+        table = changed(&table, sql);
+        let column = sql.split(' ').nth(2).unwrap();
+        let field = table.current_schema().field_by_name(column).unwrap();
+        assert_eq!(field.initial_default.as_ref(), Some(&default));
+        assert_eq!(field.write_default.as_ref(), Some(&default));
+    }
+    let json = serde_json::to_string(&table).unwrap();
+    assert_eq!(serde_json::from_str::<TableMetadata>(&json).unwrap(), table);
+}
+
+#[test]
 fn nested_columns() {
     let first = nested_table();
     let mut now = first.clone();

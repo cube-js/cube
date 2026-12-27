@@ -2,7 +2,7 @@
 
 use super::{CommitError, Retries};
 use crate::CubeError;
-use iceberg::spec::{PartitionSpec, SchemaRef, TableMetadata, TableProperties};
+use iceberg::spec::{PartitionSpec, SchemaRef, TableMetadata, TableMetadataRef, TableProperties};
 use iceberg::table::Table;
 use iceberg::{Catalog, ErrorKind, TableCommit, TableRequirement, TableUpdate};
 use std::time::{Duration, Instant};
@@ -24,16 +24,24 @@ pub async fn commit_metadata(
     // With properties that make no sense, this may be the change that corrects them.
     let retries = Retries::new(table.metadata()).unwrap_or_else(|_| Retries::with_defaults());
     let mut attempt = 0;
+    let mut sent: Option<Sent> = None;
     loop {
-        let base = table.metadata();
+        // An earlier request can have been carried out after it was looked for.
+        if sent
+            .as_ref()
+            .is_some_and(|sent| sent.is_made(table.metadata()))
+        {
+            return Ok(table);
+        }
+        let base = table.metadata_ref();
         let Some(MetadataChange {
             updates,
             mut requirements,
-        }) = change(base)?
+        }) = change(&base)?
         else {
             return Ok(table);
         };
-        let changed = apply(base, &updates)
+        let changed = apply(&base, &updates)
             .map_err(|e| CubeError::user(format!("The iceberg table can't be changed: {}", e)))?;
         requirements.insert(0, TableRequirement::UuidMatch { uuid: base.uuid() });
         let commit = TableCommit::builder()
@@ -41,6 +49,11 @@ pub async fn commit_metadata(
             .updates(updates.clone())
             .requirements(requirements)
             .build();
+        let request = sent.insert(Sent {
+            updates,
+            base,
+            changed,
+        });
         let error = match catalog.update_table(commit).await {
             Ok(table) => return Ok(table),
             Err(e) => e,
@@ -54,14 +67,14 @@ pub async fn commit_metadata(
             Ok(now) => now,
             Err(_) => return Err(commit_error(CommitError::Unknown(error))),
         };
-        if is_made(&updates, base, &changed, now.metadata()) {
+        if request.is_made(now.metadata()) {
             return Ok(now);
         }
         let is_conflict = error.kind() == ErrorKind::CatalogCommitConflicts;
         if !is_conflict && !error.retryable() {
             return Err(commit_error(CommitError::Unknown(error)));
         }
-        if base.uuid() != now.metadata().uuid() {
+        if request.base.uuid() != now.metadata().uuid() {
             let reason = "the table was replaced by another one with the same name";
             return Err(commit_error(CommitError::Conflict(reason.to_string())));
         }
@@ -91,45 +104,51 @@ fn apply(base: &TableMetadata, updates: &[TableUpdate]) -> iceberg::Result<Table
     Ok(builder.build()?.metadata)
 }
 
-/// Whether the table has the change, which others may have added to since. `changed` is what the
-/// change made of `base`.
-fn is_made(
-    updates: &[TableUpdate],
-    base: &TableMetadata,
-    changed: &TableMetadata,
-    now: &TableMetadata,
-) -> bool {
-    base.uuid() == now.uuid()
-        && updates.iter().all(|update| match update {
-            TableUpdate::AddSchema { .. } | TableUpdate::SetCurrentSchema { .. } => {
-                let expected = changed.current_schema();
-                let is_expected = |schema: &SchemaRef| {
-                    schema.as_struct() == expected.as_struct()
-                        && schema
-                            .identifier_field_ids()
-                            .all(|id| expected.identifier_field_ids().any(|other| id == other))
-                };
-                is_expected(now.current_schema())
-                    || !base.schemas_iter().any(is_expected) && now.schemas_iter().any(is_expected)
-            }
-            TableUpdate::AddSpec { .. } | TableUpdate::SetDefaultSpec { .. } => {
-                let expected = changed.default_partition_spec();
-                let is_expected = |spec: &PartitionSpec| spec.fields() == expected.fields();
-                is_expected(now.default_partition_spec())
-                    || !base.partition_specs_iter().any(|s| is_expected(s))
-                        && now.partition_specs_iter().any(|s| is_expected(s))
-            }
-            TableUpdate::SetProperties { updates } => updates
-                .iter()
-                .all(|(name, value)| now.properties().get(name) == Some(value)),
-            TableUpdate::RemoveProperties { removals } => removals
-                .iter()
-                .all(|name| !now.properties().contains_key(name)),
-            TableUpdate::UpgradeFormatVersion { format_version } => {
-                now.format_version() >= *format_version
-            }
-            _ => false,
-        })
+/// A change that was sent to the catalog.
+struct Sent {
+    updates: Vec<TableUpdate>,
+    base: TableMetadataRef,
+    /// What the change makes of `base`.
+    changed: TableMetadata,
+}
+
+impl Sent {
+    /// Whether the table has the change, which others may have added to since.
+    fn is_made(&self, now: &TableMetadata) -> bool {
+        let (base, changed) = (&self.base, &self.changed);
+        base.uuid() == now.uuid()
+            && self.updates.iter().all(|update| match update {
+                TableUpdate::AddSchema { .. } | TableUpdate::SetCurrentSchema { .. } => {
+                    let expected = changed.current_schema();
+                    let is_expected = |schema: &SchemaRef| {
+                        schema.as_struct() == expected.as_struct()
+                            && schema
+                                .identifier_field_ids()
+                                .all(|id| expected.identifier_field_ids().any(|other| id == other))
+                    };
+                    is_expected(now.current_schema())
+                        || !base.schemas_iter().any(is_expected)
+                            && now.schemas_iter().any(is_expected)
+                }
+                TableUpdate::AddSpec { .. } | TableUpdate::SetDefaultSpec { .. } => {
+                    let expected = changed.default_partition_spec();
+                    let is_expected = |spec: &PartitionSpec| spec.fields() == expected.fields();
+                    is_expected(now.default_partition_spec())
+                        || !base.partition_specs_iter().any(|s| is_expected(s))
+                            && now.partition_specs_iter().any(|s| is_expected(s))
+                }
+                TableUpdate::SetProperties { updates } => updates
+                    .iter()
+                    .all(|(name, value)| now.properties().get(name) == Some(value)),
+                TableUpdate::RemoveProperties { removals } => removals
+                    .iter()
+                    .all(|name| !now.properties().contains_key(name)),
+                TableUpdate::UpgradeFormatVersion { format_version } => {
+                    now.format_version() >= *format_version
+                }
+                _ => false,
+            })
+    }
 }
 
 impl Retries {

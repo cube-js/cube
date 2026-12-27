@@ -2368,6 +2368,23 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
         more
     );
 
+    // Metadata can go to another place, and back.
+    query(service, "CREATE TABLE own.sales.moved (id bigint)").await;
+    let elsewhere = format!("'file://{}/elsewhere'", warehouse.path().display());
+    for (value, id) in [(elsewhere.as_str(), 30), ("DEFAULT", 31)] {
+        let sql = format!(
+            "ALTER TABLE own.sales.moved SET PROPERTIES \"write.metadata.path\" = {}",
+            value
+        );
+        query(service, &sql).await;
+        let sql = format!("INSERT INTO own.sales.moved VALUES ({})", id);
+        assert_eq!(query(service, &sql).await, rows(&[1]));
+        let sql = "SELECT max(id) FROM own.sales.moved";
+        assert_eq!(query(service, sql).await, rows(&[id]));
+    }
+    assert_eq!(metadata_files(&warehouse.path().join("elsewhere")), 2);
+    query(service, "DROP TABLE own.sales.moved PURGE").await;
+
     // Tables without a catalog have other names for these files.
     let path = metadata_location.trim_start_matches("file://");
     let without_catalog = Path::new(path).with_file_name("v3.metadata.json");

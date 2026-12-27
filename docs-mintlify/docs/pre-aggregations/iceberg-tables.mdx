@@ -605,8 +605,6 @@ ALTER TABLE lake.reports.orders ALTER COLUMN amount SET DATA TYPE DECIMAL(30, 2)
 ALTER TABLE lake.reports.orders ALTER COLUMN id DROP NOT NULL;
 ```
 
-Run them as separate statements.
-
 - A new column can have [the same types](#create-tables-and-insert-rows) as in `CREATE TABLE`. It's
   `NULL` in the rows that the table has already, so it can't be `NOT NULL` or have a default. It goes to
   the end, or where `FIRST` or `AFTER <column>` says. `ADD COLUMN IF NOT EXISTS` leaves a
@@ -618,7 +616,8 @@ Run them as separate statements.
   partitioned by, or was partitioned by before.
 - A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DECIMAL` with a
   higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
-  drop the old column, and rename the new one.
+  drop the old column, and rename the new one. If you can't drop the old column,
+  [copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
 
 To change a field of a struct, write the path to it, such as `address.city`. In the path,
 `element` stands for the elements of a list, and `value` for the values of a map:
@@ -638,8 +637,7 @@ by their own partitions. To write small older files again, run
 [`optimize`](/docs/pre-aggregations/iceberg-table-maintenance#merge-small-files). To
 have all rows in the new partitions, [copy the table](#copy-a-table).
 
-An `INSERT` that is still running when the partitioning changes can fail without adding rows. Run it
-again.
+An `INSERT` that starts while the partitioning changes can fail without adding rows. Run it again.
 
 ### Change table properties
 
@@ -655,7 +653,8 @@ ALTER TABLE lake.reports.orders SET PROPERTIES
 To upgrade a table to a later format version, set `"format-version"` to `2` or `3`. For example,
 tables of version 1 need this before you can [change their rows](#change-and-delete-rows) or their
 partitioning. A table can't go back to an earlier version, so first make sure that every engine that
-uses the table supports the new one.
+uses the table supports the new one. Cube Store [can't merge the small files](#how-changes-are-stored)
+of a table with version 3.
 
 ## Copy a table
 
@@ -908,12 +907,12 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 - In AWS Glue and Hive Metastores, every change of a table fails, inserts included, if its
   current metadata file isn't in the directory where the table has its metadata. That directory
   is `write.metadata.path` or, without this property, the `metadata` directory of the table's
-  location. With the engine that manages the table, set `write.metadata.path` to the directory
+  location. With another engine that uses the catalog, set `write.metadata.path` to the directory
   that has the current metadata file.
 - In AWS Glue, a change of a table also fails if the property
   `write.metadata.delete-after-commit.enabled` is `true` and the change would delete an old
-  metadata file that isn't in the same directory as the current one. Set the property to
-  `false` with the engine that manages the table.
+  metadata file that isn't in the same directory as the current one.
+  [Set the property](#change-table-properties) to `false`.
 - An insert, a `CREATE TABLE ... AS`, a change of rows or `optimize` can fail if Cube Store takes more
   than about 5 minutes to write a single file with credentials that a REST catalog sent. They can expire in that time, and Cube Store
   doesn't renew them for a file that it's writing. To avoid this, set your own

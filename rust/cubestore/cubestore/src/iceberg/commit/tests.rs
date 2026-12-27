@@ -27,6 +27,8 @@ enum Trouble {
     LateConflictAndDown,
     /// The request is lost.
     LostRequest,
+    /// The answer is an error, and the catalog commits after the table was looked at once more.
+    LateCommit,
     /// The catalog refuses the commit before it is sent.
     Refused,
 }
@@ -36,6 +38,7 @@ struct TestCatalog {
     inner: Arc<dyn Catalog>,
     troubles: Mutex<Vec<Trouble>>,
     is_down: AtomicBool,
+    late: Mutex<Option<TableCommit>>,
     /// The manifest list of a refused commit.
     refused: Mutex<Option<String>>,
 }
@@ -56,6 +59,7 @@ impl TestCatalog {
             inner,
             troubles: Mutex::new(Vec::new()),
             is_down: AtomicBool::new(false),
+            late: Mutex::new(None),
             refused: Mutex::new(None),
         }
     }
@@ -124,7 +128,12 @@ impl Catalog for TestCatalog {
         if self.is_down.load(Ordering::Relaxed) {
             return Err(Error::new(ErrorKind::Unexpected, "connection refused"));
         }
-        self.inner.load_table(table).await
+        let loaded = self.inner.load_table(table).await;
+        let late = self.late.lock().unwrap().take();
+        if let Some(commit) = late {
+            self.inner.update_table(commit).await?;
+        }
+        loaded
     }
 
     async fn update_table(&self, commit: TableCommit) -> iceberg::Result<Table> {
@@ -148,6 +157,10 @@ impl Catalog for TestCatalog {
                 Err(conflict.with_retryable(true))
             }
             Some(Trouble::LostRequest) => Err(lost),
+            Some(Trouble::LateCommit) => {
+                *self.late.lock().unwrap() = Some(commit);
+                Err(lost.with_retryable(true))
+            }
             Some(Trouble::Refused) => {
                 let change = commit.apply(self.table().await)?;
                 let snapshot = change.metadata().current_snapshot().unwrap();
@@ -847,6 +860,7 @@ async fn metadata_changes_are_made_once() {
         Trouble::Append("other"),
         Trouble::LostAnswer,
         Trouble::LateConflict,
+        Trouble::LateCommit,
     ] {
         let catalog = TestCatalog::new().await;
         let base = catalog.create(FormatVersion::V2).await;

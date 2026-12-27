@@ -6,9 +6,9 @@ use crate::sql::alter_table::{ColumnPosition, NewColumn, TableAlteration};
 use crate::CubeError;
 use iceberg::metadata_columns::is_metadata_column_name;
 use iceberg::spec::{
-    FormatVersion, ListType, MapType, MappedField, NameMapping, NestedField, NestedFieldRef,
-    PartitionField, PrimitiveType, Schema, StructType, TableMetadata, TableProperties, Transform,
-    Type,
+    FormatVersion, ListType, Literal, MapType, MappedField, NameMapping, NestedField,
+    NestedFieldRef, PartitionField, PrimitiveLiteral, PrimitiveType, Schema, StructType,
+    TableMetadata, TableProperties, Transform, Type,
 };
 use iceberg::{TableRequirement, TableUpdate};
 use sqlparser::ast::{Expr, Ident};
@@ -344,6 +344,9 @@ fn change_type(
     let mut changed = |field: &NestedFieldRef| {
         let mut field = field.as_ref().clone();
         field.field_type = Box::new(change_type(&field.field_type, rest, change)?);
+        for default in [&mut field.initial_default, &mut field.write_default] {
+            *default = default.take().map(|v| widen_value(v, &field.field_type));
+        }
         Ok::<_, CubeError>(NestedFieldRef::from(field))
     };
     let missing = || CubeError::user(format!("Iceberg column '{}' does not exist", name.value));
@@ -367,6 +370,20 @@ fn change_type(
         }
         _ => return Err(missing()),
     })
+}
+
+/// The value of a column in the type that the column got.
+fn widen_value(value: Literal, to: &Type) -> Literal {
+    match (&value, to) {
+        (Literal::Primitive(PrimitiveLiteral::Int(v)), Type::Primitive(PrimitiveType::Long)) => {
+            Literal::long(*v)
+        }
+        (
+            Literal::Primitive(PrimitiveLiteral::Float(v)),
+            Type::Primitive(PrimitiveType::Double),
+        ) => Literal::double(v.0),
+        _ => value,
+    }
 }
 
 /// Changes the fields of the struct that has the column at `path`, which is the one at the index
