@@ -291,9 +291,7 @@ from Microsoft Entra ID are read-only in the managed domain.
 
 If another deployment on AWS in the same region already has a keytab account, [use that
 account](#creating-the-service-accounts): set `$KeytabAccount` to its name instead of running
-this command, and register the SPNs. Then, instead of generating a keytab, set `$Keytab` to the
-path of the keytab you saved, and upload it. If you no longer have the file, generate a new
-keytab and upload it to every deployment that uses the account.
+this command.
 
 ```powershell
 $KeytabAccount = "cube-keytab-$DeploymentId"   # up to 20 characters
@@ -332,6 +330,11 @@ account already has it from another deployment in the region.
 </Step>
 
 <Step title="Generate the keytab">
+
+If the keytab account already has a keytab from another deployment, don't run `ktpass` again: it
+resets the account's password, so the other deployments' keytab stops working. Set `$Keytab` to
+the path of the keytab you saved, and go to the next step. If you no longer have the file,
+generate a new keytab and upload it to every deployment that uses the account.
 
 `/pass +rndPass` sets a random password on the account, so nobody needs to know it:
 
@@ -474,7 +477,8 @@ name that has to match a Cube user.
 
 Cube logs these lines only when [`CUBEJS_LOG_LEVEL`][ref-log-level] is `trace`, which makes the
 logs very noisy. Set it while testing, then set it back to `info`, the default. Each change
-redeploys the deployment:
+redeploys the deployment. Change it in [**Settings → Environment
+variables**][ref-env-vars-page] or with the [Cube CLI][ref-cli]:
 
 ```bash
 cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
@@ -501,6 +505,7 @@ cube variables set DEPLOYMENT_ID CUBEJS_LOG_LEVEL=trace
 [ref-choose-method]: /docs/integrations/power-bi#choose-an-authentication-method
 [ref-connect-desktop]: /docs/integrations/power-bi#connect-power-bi-desktop
 [ref-custom-domains]: /admin/deployment/custom-domains
+[ref-env-vars-page]: /admin/deployment/settings#environment-variables
 [ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-deployment-tiers]: /admin/account-billing/pricing#deployment-tiers
 [ref-ntlm]: /reference/core-data-apis/dax-api/ntlm
