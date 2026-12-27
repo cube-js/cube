@@ -129,8 +129,8 @@ renewal with your account team, or to [slow your usage down][ref-cost-controls]
 before the credits run out.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/d941ddc9-1500-4f64-980b-cf8b185895a3/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/1dcf70e3-66eb-4fe9-af38-e0bff9a61b6f/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/30f6d6c5-b5ca-48ae-8ec4-290992244263/-/format/auto/-/quality/smart/billing-credit-packages-light.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b032fc0d-8412-469f-965a-128ecb287524/-/format/auto/-/quality/smart/billing-credit-packages-dark.png" alt="Credits and limits section with the credit packages, how much of each is left, when it ends and when it runs out" />
 </Frame>
 
 The estimate assumes that you keep spending at your recent average, which covers
@@ -140,8 +140,7 @@ up to the last 30 full days, in UTC:
 - **Lasts until** a date: the package ends before you use up the credits. Your
   order form says what happens to the credits that are left.
 
-If a package has no estimate, see [Troubleshooting](#no-credit-estimate) and, for
-**Professional services**, [Limitations](#limitations).
+If a package has no estimate, see [Troubleshooting](#no-credit-estimate).
 
 Each type of package pays for its own usage:
 
@@ -244,12 +243,16 @@ Only a package that is active and has credits left shows [when it runs
 out](#credit-packages). One that starts later has no estimate until its start
 date.
 
-If an active CCU or AI token package has no estimate, the usual reasons are:
+If an active package with credits left has no estimate, the usual reasons are:
 
 - **Too little recent usage.** The estimate appears once your packages of that
-  type have paid for usage on at least 7 of the last 30 days. Usage your order
-  form includes doesn't count, because no package pays for it. The count restarts
-  after any day when you used more than your credits covered.
+  type have paid for usage on at least 7 of the last 30 days. Usage that no
+  package pays for doesn't count, such as the resources that your order form's
+  [platform fee][ref-enterprise-subscriptions] includes. The count restarts after
+  any day when you used more than your credits covered. For **Professional
+  services**, Cube's team logs the hours by hand. Hours logged once a week or once
+  a month fall on too few days to give an estimate. To plan ahead, ask your
+  account team how fast you're using the hours.
 - **It would end unused.** At your recent average, the package ends before Cube
   starts using it, because older packages of that type are used first. Talk to
   your account team.
@@ -257,16 +260,13 @@ If an active CCU or AI token package has no estimate, the usual reasons are:
   services, such as deployments but not Query History. The page doesn't show this
   limit, so ask your account team.
 
-## Limitations
-
-- **Professional services** packages don't show an estimate of when they run out.
-
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles
 [ref-pricing-plans]: /admin/account-billing/pricing#product-tiers
 [ref-cancellation]: /admin/account-billing/pricing#cancellation
 [ref-support]: /admin/account-billing/support
 [ref-ccu]: /admin/account-billing/pricing#cube-consumption-unit
 [ref-cost-controls]: /admin/account-billing/pricing#cost-controls
+[ref-enterprise-subscriptions]: /admin/account-billing/pricing#enterprise-subscriptions
 [ref-ai-tokens]: /admin/account-billing/ai-tokens
 [ref-ai-allowance]: /admin/account-billing/ai-tokens#allowance
 [ref-token-packages]: /admin/account-billing/ai-tokens#token-packages
