@@ -220,7 +220,7 @@ query in the order that you want them to run.
 If a join needs only a few rows of a large table, such as the items of the ten largest
 orders, Cube Store doesn't have to read all of that table. It first reads the side of the
 join that it estimates to be smaller. The values of its join columns tell which files, and
-which parts of them, can't have a match. Cube Store skips those. It can also drop other rows
+which parts of them, can't have a match. Cube Store skips those, with [some exceptions](#limitations). It can also drop other rows
 without a match right after it reads them, if that saves more time than it takes.
 It does this for equality conditions of inner joins, and of outer joins and subqueries such
 as `IN` that drop rows of the large table.
@@ -256,9 +256,6 @@ A join can skip files by a column only if all of these are true:
 - The metadata of the table has the lowest and highest value of the column in each file. Without
   them, Cube Store opens the file, even if the table is partitioned by that column.
 
-Sorting or partitioning by other columns, such as UUIDs or `DOUBLE`, doesn't help a join skip
-files.
-
 To see what a query skipped, run it with `EXPLAIN ANALYZE` and look at the
 `DataSourceExec` step of the large table. If the query [reuses results](#reuse-results-between-queries),
 the plan can lack this step or count only a part of the table. To see all of it, set
@@ -271,8 +268,11 @@ This also removes the results that Cube Store kept before.
   - The join needs all rows of this table, as a `LEFT JOIN` does for its left table.
   - Cube Store doesn't estimate the other side to be smaller.
   - The other side has no condition and probably matches every row.
-  - The join compares the result of an expression, such as `lower(email)`, not a
-    column. Store the result as a column of the table to skip rows by it.
+  - An equality condition of the join uses an expression on this table, such as `lower(email)`,
+    instead of a column. The join then doesn't skip rows by its other columns either. Store the
+    result as a column of the table and join by that column.
+  - The two columns of a condition have different types, so Cube Store has to convert the column
+    of this table. Use the same type on both sides. `INT` and `BIGINT` work together.
   - [Workers share the query](#run-queries-on-workers), but the router runs the join itself, as
     it does for some joins of `NOT IN`.
 - `skipped_splits` is the number of files, or ranges of large files, that the scan didn't
@@ -352,6 +352,8 @@ sure that each worker can connect to every other worker at its address in
   the tables into Parquet ones with [`CREATE TABLE ... AS`][ref-create]. Cube Store can
   skip parts of Parquet and ORC files, but not with every filter. For example, comparing a
   `DOUBLE` or `DECIMAL` column doesn't let it skip parts of an ORC file.
+- A join by a `DECIMAL` column doesn't let Cube Store skip parts of a file in any format, but it
+  can still skip whole files.
 - Cube Store can't divide an Avro data file between workers if position deletes or a
   deletion vector apply to it, or if a `DELETE`, `UPDATE` or `MERGE` changes its table. A
   statement that reads only one such file runs on the router with any value of
