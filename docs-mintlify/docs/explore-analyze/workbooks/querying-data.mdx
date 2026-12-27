@@ -247,7 +247,8 @@ measures across the top, so not in the
 A time-series query returns rows only for the periods that have data. If no
 orders were created in a month, that month is missing from the result, and the
 chart shows a misleading gap. Fill in missing rows adds a row for every period
-in the range.
+in the range. On a [bin or group field][ref-bins-groups], it adds a row for
+every bin or group that has no data, so a chart keeps a place for it.
 
 <iframe
   width="100%"
@@ -259,19 +260,25 @@ in the range.
   allowFullScreen
 />
 
-Open the menu of a time dimension column and pick **Fill in missing rows**. To
-turn it off, pick **Stop filling missing rows**. An icon on the header shows
-that the fill is on.
+Open the menu of a time dimension, bin or group column and pick **Fill in
+missing rows**. To turn it off, pick **Stop filling missing rows**. An icon on
+the header shows that the fill is on.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/e67155f8-5c55-4309-a555-09b33485b1d2/-/format/auto/-/quality/smart/column-menu-fill-missing-rows-light.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/479d7f90-fe64-48c9-93e1-ae3d986f3dbf/-/format/auto/-/quality/smart/column-menu-fill-missing-rows-dark.png" alt="Column menu of the Created at (Month) column with Fill in missing rows highlighted" />
 </Frame>
 
-The fill works at year, quarter, month, week and day granularity. The range
-comes from the date filters on the dimension, or else from the earliest and
-latest dates in the data. In added rows, additive measures such as counts and
-sums are `0`, and other measures are empty.
+On a time dimension, the fill works at year, quarter, month, week and day
+granularity. The range comes from the date filters on the dimension, or else
+from the earliest and latest dates in the data.
+
+On a bin or group field, the rows come from the field's definition, so they
+include the bin for `NULL` values and the group for everything else. Bins and
+groups that a filter on the field excludes stay out.
+
+In added rows, counts, distinct counts and sums are `0`, and other measures are
+empty.
 
 The fill doesn't change the query or its SQL: the rows are added when the
 report renders. It's saved with the report and applies wherever the report
@@ -364,8 +371,8 @@ comparison the finer granularity doesn't offer is dropped.
 You can also ask the agent for a comparison in chat, such as *"Revenue by month
 compared with the previous year"*. The answer has the same columns, values,
 titles and formats as in a workbook. In the comparison period, a bucket with
-no rows reads `0` for additive measures, such as sums and counts, and is empty
-for other measures, unless a row limit or an `OFFSET` cut the comparison. The
+no rows reads `0` for counts, distinct counts and sums, and is empty for other
+measures, unless a row limit or an `OFFSET` cut the comparison. The
 [Chat API][ref-chat-api-sql] and the [MCP server][ref-mcp-period-comparisons]
 return these columns too.
 
@@ -527,6 +534,7 @@ context][ref-asking-agent-security-context].
 [ref-asking-agent-security-context]: /docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context
 [ref-auto-run]: /reference/data-modeling/view#auto_run
 [ref-axis-format-preset]: /docs/explore-analyze/charts/configuration/number-formatting#pick-a-preset-on-a-bar-line-area-or-scatter-chart
+[ref-bins-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
 [ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
 [ref-chat-sidebar]: /docs/explore-analyze/analytics-chat#chat-sidebar

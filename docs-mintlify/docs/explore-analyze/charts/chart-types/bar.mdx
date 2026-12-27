@@ -137,9 +137,8 @@ from a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fie
    **Create**. The Top N field replaces the dimension in the query.
 3. On the **Chart** tab, pick **Bar**.
 
-The chart has a bar for each top value and one `Other` bar for the rest, so the bars cover every
-value of the original dimension. Cube computes `Other` in SQL, so its value is right even for
-measures that can't be summed, such as percentages.
+Cube computes `Other` in SQL, so its value is right even for measures that can't be summed, such as
+percentages.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/02a41186-74f3-4cb7-a8ed-142930e9c00c/-/format/auto/-/quality/smart/bar-top-n-light.png" alt="Bar chart of order count for the top 5 cities and an Other bar, beside the Fields tab with the Top N field as the dimension and Sort set to None" />
@@ -150,8 +149,7 @@ The bars follow the order of the results, with `Other` last, because **Sort** un
 is **None**. Pick another **Sort** to reorder them. `Other` is then sorted like any other bar.
 
 To split each bar by the top values, add another dimension to the query, such as `Status`. Pick
-`Status` in **Dimension** and the Top N field in the measure's **Break down by**. The legend has one
-entry for each top value and one for `Other`.
+`Status` in **Dimension** and the Top N field in the measure's **Break down by**.
 
 To pick the top values separately for each bar, open the Top N field's **⋮** menu, choose
 **Edit Top N…** and set **Ranked within** to that dimension.
@@ -181,15 +179,16 @@ from each age band. You build it from a
 
 The bars run from the lowest bin to the highest. If they're out of order, set **Sort** under
 **Dimension** on the **Fields** tab to **None**, its default for a bin field, and clear any sort
-of the results by another field. The other **Sort** options order the bars by the text of their
-labels or by the measure.
+of the results. The other **Sort** options order the bars by the text of their labels or by the
+measure.
 
 A bin with no rows has no bar. To keep its place on the axis, open the menu of the bin field's
-column on the **Results** tab and pick **Fill in missing rows**. This also adds the bin for `NULL`
-values, labeled `Unknown` by default.
+column on the **Results** tab and pick
+[**Fill in missing rows**](/docs/explore-analyze/workbooks/querying-data#filling-in-missing-rows).
+This also adds the bin for `NULL` values, labeled `Unknown` by default.
 
-To see what makes up each bin, add another dimension to the query, such as `Status`, and pick it in
-the measure's **Break down by**. See [stacking](#stacking).
+To see what makes up each bin, add another dimension to the query, such as `Status`, and
+[stack the bars](#stacking) by it.
 
 ## Label the bars
 
