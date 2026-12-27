@@ -510,6 +510,7 @@ fn set_partitioning(
     let known = || (table.partition_specs_iter()).flat_map(|spec| spec.fields());
     let mut last_id = table.last_partition_id();
     let mut fields = ddl::partition_fields(partition_by, table.current_schema())?;
+    let mut new_names = HashSet::new();
     for field in &mut fields {
         let same = known()
             .filter(|f| f.source_id == field.source_id && f.transform == field.transform)
@@ -521,9 +522,10 @@ fn set_partitioning(
         last_id += 1;
         field.field_id = last_id;
         // Metadata tables show the partition fields that the table has ever had together.
-        if known().any(|f| f.name == field.name) {
+        if new_names.contains(&field.name) || known().any(|f| f.name == field.name) {
             field.name = format!("{}_{}", field.name, last_id);
         }
+        new_names.insert(field.name.clone());
     }
     if fields == table.default_partition_spec().fields() {
         return Ok(None);

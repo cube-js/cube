@@ -466,12 +466,13 @@ impl TableProvider for IcebergTable {
             &nullable_columns(&self.schema()),
         )?);
         let ident = self.table.identifier();
-        let table = self.catalog.load_table(ident).await;
-        let table = table.map_err(to_datafusion_error)?;
-        let is_unpartitioned = table.metadata().default_partition_spec().is_unpartitioned();
+        // Wrong if the table was changed, which `check_unchanged` finds.
+        let is_unpartitioned = (self.table.metadata().default_partition_spec()).is_unpartitioned();
         let plan = if is_unpartitioned && insert_op == InsertOp::Append {
             // The library fails to sort by partitions that a table doesn't have anymore, if it still
             // has the property that asks for it.
+            let table = self.catalog.load_table(ident).await;
+            let table = table.map_err(to_datafusion_error)?;
             let partitions = state.config().target_partitions();
             insert_without_partitions(self.catalog.clone(), table, input, partitions)?
         } else {

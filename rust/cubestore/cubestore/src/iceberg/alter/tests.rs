@@ -414,6 +414,21 @@ fn partitioning() {
     let renamed = changed(&other, "RENAME COLUMN city TO town");
     let renamed = changed(&renamed, "SET PARTITION BY (town)");
     assert_eq!(partitions(&renamed), ["1002 city identity(2)"]);
+    // The library doesn't let another column have the name of a partition field.
+    let unpartitioned = changed(&renamed, "SET PARTITION BY ()");
+    assert_errors(
+        &unpartitioned,
+        &[("ADD COLUMN city text", "conflicts with a partition field")],
+    );
+
+    let two = "SET PARTITION BY (truncate(2, city), truncate(4, city))";
+    assert_eq!(
+        partitions(&changed(&first, two)),
+        [
+            "1000 city_trunc truncate[2](2)",
+            "1001 city_trunc_1001 truncate[4](2)"
+        ]
+    );
 
     assert_errors(
         &first,
