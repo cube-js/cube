@@ -27,16 +27,19 @@ fields:
 - **Hostname:** the host name or IP address of the Trino coordinator.
 - **Port:** enter the coordinator's HTTPS port if you select **SSL**. Otherwise,
   enter its HTTP port. The form fills in `8080`.
-- **Username** and **Password:** the Trino user and its password. To connect
-  with a token instead, see [Token authentication](#token-authentication).
+- **Username:** the Trino user that runs the queries.
+- **Password authentication** or **Token authentication:** what Cube
+  authenticates with. Enter the password in **Password**, or leave the field
+  empty if the coordinator doesn't ask for one. To use a token instead, see
+  [Token authentication](#token-authentication).
 - **Catalog:** the Trino catalog to query.
 - **Schema:** the schema within that catalog.
 - **SSL:** select it to connect over HTTPS. Cube then accepts any certificate
   the coordinator presents. To verify the certificate, see [SSL](#ssl).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bbd08fc9-08f2-4a53-a6ed-a4893d5c145a/-/format/auto/-/quality/smart/trino-connection-form-light.png" alt="Trino connection form with the Hostname, Port, Username, Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ce7103d0-26f2-41db-b0cb-57e5851b96de/-/format/auto/-/quality/smart/trino-connection-form-dark.png" alt="Trino connection form with the Hostname, Port, Username, Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/dd41bb38-c135-412f-8853-19c8366ceef4/-/format/auto/-/quality/smart/trino-connection-form-light.png" alt="Trino connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7e1e7daf-2cc6-4b71-b463-b7f8f8543522/-/format/auto/-/quality/smart/trino-connection-form-dark.png" alt="Trino connection form with the Hostname, Port and Username fields, the Password authentication and Token authentication options, the Password, Catalog and Schema fields, the SSL checkbox, and the Cancel, Save without testing and Test & create buttons" />
 </Frame>
 
 If your coordinator accepts connections only from known addresses, allow the
@@ -68,8 +71,8 @@ CUBEJS_DB_NAME=my_trino_schema
 | [`CUBEJS_DB_USER`](/reference/configuration/environment-variables#cubejs_db_user) | The Trino user that runs the queries | A valid user name | ✅ |
 | [`CUBEJS_DB_PASS`](/reference/configuration/environment-variables#cubejs_db_pass) | The user's password. Don't set it together with `CUBEJS_DB_PRESTO_AUTH_TOKEN`. | A valid password | ❌ |
 | [`CUBEJS_DB_PRESTO_AUTH_TOKEN`](/reference/configuration/environment-variables#cubejs_db_presto_auth_token) | A token to authenticate with instead of the password (see [Token authentication](#token-authentication)) | A valid token | ❌ |
-| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets the catalog, and this variable overrides it. | A valid catalog name | ✅ |
-| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets the schema, and this variable overrides it. Default: `default`. | A valid schema name | ❌ |
+| [`CUBEJS_DB_PRESTO_CATALOG`](/reference/configuration/environment-variables#cubejs_db_presto_catalog) | The catalog to query. In Cube, **Catalog** in the connection form sets this variable. | A valid catalog name | ✅ |
+| [`CUBEJS_DB_NAME`](/reference/configuration/environment-variables#cubejs_db_name) | The schema to run queries in. In Cube, **Schema** in the connection form sets this variable. Default: `default`. | A valid schema name | ❌ |
 | [`CUBEJS_DB_SSL`](/reference/configuration/environment-variables#cubejs_db_ssl) | If `true`, Cube connects over HTTPS. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED`](/reference/configuration/environment-variables#cubejs_db_ssl_reject_unauthorized) | If `true`, Cube verifies the coordinator's certificate and connects over HTTPS. If `false`, Cube accepts any certificate. Default: `false`. | `true`, `false` | ❌ |
 | [`CUBEJS_DB_SSL_CA`](/reference/configuration/environment-variables#cubejs_db_ssl_ca) | The CA certificate to verify the coordinator's certificate with (see [Use your own certificate authority](#use-your-own-certificate-authority)). Takes effect only when `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` is `true`. | A PEM certificate or a path to one | ❌ |
@@ -89,86 +92,78 @@ CUBEJS_DB_NAME=my_trino_schema
 
 You can authenticate with a token, such as a JWT or an OAuth access token,
 instead of a password. Cube sends the token in the `Authorization: Bearer
-<TOKEN>` header of every request. Set `CUBEJS_DB_PRESTO_AUTH_TOKEN` to the token
-without the `Bearer` prefix, and don't set a password: with both, the connection
-fails with `Both user/password and auth token are set`. Cube doesn't refresh the
-token: before it expires, set the variable to a new one.
+<TOKEN>` header of every request. Cube doesn't refresh the token, so [replace
+it](#replace-a-token) before it expires.
+
+{/* TODO: video — connecting Presto or Trino with a token (GTM-413) */}
 
 By default, Trino accepts tokens only over HTTPS, so connect to the
 coordinator's HTTPS port. Set the user name to the user that the token belongs
 to. Trino rejects queries for any other user, unless its access control allows
 impersonation.
 
-### Use a token in an existing deployment
+### Use a token in Cube
 
-The connection form has no token field, so save the connection first, then add
-the token as an environment variable:
+You can enter a token when you create a deployment, on the wizard's **Set up a
+database connection** step, or later in **Settings → Data sources**. There,
+[add a data source][ref-add-data-source] or click **Edit** on one that you
+already have. In the [connection form](#connection-form) for **Trino** or
+**Starburst**:
 
-<Steps>
-
-<Step title="Save the connection">
-
-In **Settings → Data sources**, click **Add data source** and pick **Trino** or
-**Starburst**, or click **Edit** on a data source that you already have. If you
-add a source, [name it, or make it the default one][ref-add-data-source] if the
-deployment has none.
-
-Fill in the [connection form](#connection-form): enter the HTTPS port and select
-**SSL**. Leave **Password** empty, unless the data source already has a password.
-In that case, keep the password: queries use it until you delete it in the next
-step. To verify the coordinator's certificate, see [SSL](#ssl).
-
-Then click **Save without testing**, because Cube doesn't have the token yet.
-
-</Step>
-
-<Step title="Add the token">
-
-In **Settings → [Environment variables][ref-env-vars-page]**, click **Show
-variables** under **Data source configuration**. If `CUBEJS_DB_PASS` is in the
-list, delete it. Then add these variables:
-
-- `CUBEJS_DB_PRESTO_AUTH_TOKEN`: the token.
-- `CUBEJS_DB_USE_SELECT_TEST_CONNECTION`: `true`. The connection test then
-  checks the token too (see [Limitations](#limitations)).
-
-For a [named data source][ref-multiple-data-sources], use the
-`CUBEJS_DS_<NAME>_` prefix instead of `CUBEJS_` in the name of every variable you
-set or delete, such as `CUBEJS_DS_<NAME>_DB_PASS` or
-`CUBEJS_DS_<NAME>_DB_SSL_REJECT_UNAUTHORIZED`. `<NAME>` is the data source's name
-in upper case. The names without the prefix belong to the default data source.
+1. Enter the coordinator's HTTPS port in **Port** and the user that the token
+   belongs to in **Username**, and select **SSL**. To verify the coordinator's
+   certificate, see [SSL](#ssl).
+2. Pick **Token authentication** and paste the token into **Token**, without the
+   `Bearer` prefix.
+3. Fill in the other fields, then click **Test & create** for a new data source,
+   **Test & save** for an existing one, or **Apply** in the wizard. The
+   connection test doesn't catch a wrong token until you [set it up to check
+   the token](#check-the-token).
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/0ce17935-4aee-4c9c-b2b9-ebc6af7b90e0/-/format/auto/-/quality/smart/trino-token-authentication-light.png" alt="Trino connection form with Token authentication selected, the Token field in place of Password, and the SSL checkbox selected" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/2a186b1f-86ad-4489-8f3b-c685bb35f52e/-/format/auto/-/quality/smart/trino-token-authentication-dark.png" alt="Trino connection form with Token authentication selected, the Token field in place of Password, and the SSL checkbox selected" />
 </Frame>
 
-</Step>
+If the data source had a password, Cube deletes it when you save the token.
 
-<Step title="Test the connection">
+### Check the token
 
-Back in **Settings → Data sources**, click **Edit** on the data source, then
-**Test & save**. Cube connects with the token, and shows an error if Trino
-rejects it.
+The connection test passes even with a wrong token (see
+[Limitations](#limitations)). After you save the data source, set the test up to
+check the token:
 
-</Step>
+1. In **Settings → [Environment variables][ref-env-vars-page]**, click **Show
+   variables** under **Data source configuration**, and add
+   `CUBEJS_DB_USE_SELECT_TEST_CONNECTION` with the value `true`. For a [named
+   data source][ref-multiple-data-sources], add
+   `CUBEJS_DS_<NAME>_DB_USE_SELECT_TEST_CONNECTION` instead, where `<NAME>` is
+   the data source's name in upper case.
 
-</Steps>
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+   </Frame>
 
-### Use a token when you create a deployment
+2. In **Settings → Data sources**, click **Edit** on the data source, then
+   **Test & save**. Cube shows an error if Trino rejects the token.
 
-When you create a deployment, the wizard saves the connection form only if the
-connection test passes. On the **Set up a database connection** step, set the
-variables with the CLI or the API before you fill in the form. The deployment ID
-is the number in the page's URL.
+### Replace a token
+
+In **Settings → Data sources**, click **Edit** on the data source. If the token
+is [marked **Secret**](/admin/deployment/settings#keep-a-value-secret), click
+**Replace**. Then enter the new token in **Token** and click **Test & save**. The test catches a wrong token only if you [set it up to check the
+token](#check-the-token).
+
+If your tokens expire often, replace them from a script with the CLI or the API.
+For `DEPLOYMENT_ID`, copy **Deployment ID** from [**Settings →
+General**](/admin/deployment/settings#general).
 
 <Tabs>
 <Tab title="CLI">
 
 ```bash
-cube variables set DEPLOYMENT_ID \
-  CUBEJS_DB_PRESTO_AUTH_TOKEN=TOKEN \
-  CUBEJS_DB_USE_SELECT_TEST_CONNECTION=true
+cube variables set DEPLOYMENT_ID CUBEJS_DB_PRESTO_AUTH_TOKEN=NEW_TOKEN
 ```
 
 [Log in](/reference/cli#log-in) with the CLI first. See [`variables
@@ -181,10 +176,7 @@ set`](/reference/cli/deployments#variables-set) in the CLI reference.
 curl -X PUT \
   -H "Authorization: Bearer YOUR_API_KEY" \
   -H "Content-Type: application/json" \
-  -d '{"env_variables": [
-    {"name": "CUBEJS_DB_PRESTO_AUTH_TOKEN", "value": "TOKEN"},
-    {"name": "CUBEJS_DB_USE_SELECT_TEST_CONNECTION", "value": "true"}
-  ]}' \
+  -d '{"env_variables": [{"name": "CUBEJS_DB_PRESTO_AUTH_TOKEN", "value": "NEW_TOKEN"}]}' \
   "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID/env-vars"
 ```
 
@@ -195,14 +187,18 @@ See [Set environment variables][ref-api-set-env-vars] in the API reference.
 </Tab>
 </Tabs>
 
-Then reload the page and fill in the form: enter the HTTPS port, select **SSL**,
-and leave **Password** empty. Click **Apply** to test the connection with the
-token and save it.
+For a [named data source][ref-multiple-data-sources], set
+`CUBEJS_DS_<NAME>_DB_PRESTO_AUTH_TOKEN` instead, where `<NAME>` is the data
+source's name in upper case.
+
+In Cube Core, change the variable in your `.env` file and restart Cube.
 
 ### Use a token in Cube Core
 
-Set the token in your `.env` file, in place of `CUBEJS_DB_PASS`. This example
-also verifies the coordinator's certificate (see [SSL](#ssl)):
+Set `CUBEJS_DB_PRESTO_AUTH_TOKEN` in your `.env` file to the token, without the
+`Bearer` prefix. Remove `CUBEJS_DB_PASS`: with both, the connection fails with
+`Both user/password and auth token are set`. This example also verifies the
+coordinator's certificate (see [SSL](#ssl)):
 
 ```dotenv
 CUBEJS_DB_TYPE=trino
@@ -388,10 +384,10 @@ With an export bucket, the pre-aggregation data doesn't pass through Cube:
 Trino writes it to cloud storage as CSV files, and Cube Store loads them from
 there. Cube runs `CREATE TABLE ... WITH (external_location = ..., format =
 'CSV')` in the pre-aggregation schema of the catalog it queries, then drops the
-table. That catalog is `CUBEJS_DB_PRESTO_CATALOG` if you set it, or **Catalog**
-in the connection form otherwise. Trino writes the files with the catalog's own
-storage credentials. Cube's credentials below need to list and read the files
-and, on GCS, to sign URLs for them.
+table. That catalog is **Catalog** in the connection form, or
+`CUBEJS_DB_PRESTO_CATALOG` in Cube Core. Trino writes the files with the
+catalog's own storage credentials. Cube's credentials below need to list and
+read the files and, on GCS, to sign URLs for them.
 
 Before the first build, make sure that:
 
@@ -403,7 +399,9 @@ Before the first build, make sure that:
   one per tenant.
 
 In Cube, set the export bucket variables below on the deployment's
-[**Environment variables**][ref-env-vars-page] page.
+[**Environment variables**][ref-env-vars-page] page. For a [named data
+source][ref-multiple-data-sources], start each name with `CUBEJS_DS_<NAME>_`
+instead of `CUBEJS_`, where `<NAME>` is the data source's name in upper case.
 
 Set `CUBEJS_DB_EXPORT_BUCKET` to the bucket name only: Cube adds `s3://` or
 `gs://` itself.
@@ -449,6 +447,9 @@ To connect over HTTPS and verify the coordinator's certificate:
    `CUBEJS_DB_PORT` to that port.
 2. Set `CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true` on the deployment's
    [**Environment variables**][ref-env-vars-page] page or in your `.env` file.
+   For a [named data source][ref-multiple-data-sources], set
+   `CUBEJS_DS_<NAME>_DB_SSL_REJECT_UNAUTHORIZED` instead, where `<NAME>` is the
+   data source's name in upper case.
 
 To present a client certificate to the coordinator, see [Using SSL connections
 to a data source][ref-recipe-enable-ssl].
@@ -457,10 +458,13 @@ to a data source][ref-recipe-enable-ssl].
 
 If your own certificate authority signed the coordinator's certificate, set
 `CUBEJS_DB_SSL_CA` to the authority's certificate in PEM format, and
-`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. In Cube, paste the contents of
-the PEM file as the value. In Cube Core, set a path to the file that includes
-its directory, such as `/certs/ca.pem` or `./ca.pem`, or put its contents in
-double quotes:
+`CUBEJS_DB_SSL_REJECT_UNAUTHORIZED` to `true`. For a [named data
+source][ref-multiple-data-sources], start both names with `CUBEJS_DS_<NAME>_`
+instead of `CUBEJS_`, where `<NAME>` is the data source's name in upper case.
+
+In Cube, paste the contents of the PEM file as the value. In Cube Core, set a
+path to the file that includes its directory, such as `/certs/ca.pem` or
+`./ca.pem`, or put its contents in double quotes:
 
 ```dotenv
 CUBEJS_DB_SSL_REJECT_UNAUTHORIZED=true
