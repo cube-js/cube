@@ -168,6 +168,9 @@ others fade.
   />
 </Frame>
 
+This example needs `Card`, `Combobox` and `DataTable` in the app's
+`app/components/`. If one is missing, ask the agent to add it:
+
 ```js
 import {
   React,
@@ -350,13 +353,13 @@ build that text from the report's [`dateRange`](#read-report-data) and pass it a
 `centerLabel`.
 
 KPI cards that the agent builds from a report with a time dimension show the
-last complete period, such as **Nov 2026** in the first screenshot, because a
-month that just started would look like a drop. A card shows the current period
-only when the report has no complete one, and labels it, for example **Dec 2026
-to date**. Each card names the window its number covers. In the **Classic** and
-**Side filters** [formats][ref-formats], a row whose cards all cover the same
-window shows it once instead, as a heading. In your own code, pass a card's
-number as `value` and its window as `period`.
+last complete period, such as **Nov 2026** in this section's first screenshot,
+because a month that just started would look like a drop. A card shows the
+current period only when the report has no complete one, and labels it, for
+example **Dec 2026 to date**. Each card names the window its number covers. In
+the **Classic** and **Side filters** [formats][ref-formats], a row whose cards
+all cover the same window shows it once instead, as a heading. In your own code,
+pass a card's number as `value` and its window as `period`.
 
 An app keeps the components it was built with. If an app doesn't mark the
 current period, ask the agent to update its chart and KPI components.
