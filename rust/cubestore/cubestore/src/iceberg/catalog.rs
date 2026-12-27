@@ -6,13 +6,14 @@ use crate::iceberg::rest_auth::{
     SIGNING_REGION,
 };
 use crate::iceberg::rest_catalog::{ask_for_credentials, CubeRestCatalog};
+use crate::iceberg::staged_commit::new_table_location;
 use crate::iceberg::vended::VENDED_ACCESS;
 use crate::import::host_filter::LocationHostFilter;
 use crate::metastore::source::IcebergCatalogSettings;
 use crate::metastore::MetaStore;
 use crate::CubeError;
-use iceberg::io::{FileIOBuilder, StorageFactory};
-use iceberg::{Catalog, CatalogBuilder, Runtime};
+use iceberg::io::{FileIOBuilder, StorageConfig, StorageFactory};
+use iceberg::{Catalog, CatalogBuilder, Runtime, TableIdent};
 use iceberg_catalog_glue::GlueCatalogBuilder;
 use iceberg_catalog_rest::{REST_CATALOG_PROP_AUTH_TYPE, REST_CATALOG_PROP_URI};
 use parking_lot::Mutex;
@@ -337,10 +338,23 @@ fn endpoint_url(name: &str, value: &str) -> Option<String> {
         .then(|| format!("https://{}", value))
 }
 
+fn glue_location(database: Option<&str>, warehouse: &str, table: &TableIdent) -> String {
+    let database = match database {
+        Some(location) => location.to_string(),
+        None => format!(
+            "{}/{}.db",
+            warehouse.trim_end_matches('/'),
+            table.namespace().to_url_string()
+        ),
+    };
+    new_table_location(&database, table.name())
+}
+
 struct OpenCatalog {
     settings: IcebergCatalogSettings,
     opened_at: Instant,
     catalog: Arc<dyn Catalog>,
+    storage: Option<StorageConfig>,
 }
 
 /// Opens catalogs and keeps them for the queries that follow.
@@ -379,77 +393,117 @@ impl IcebergCatalogs {
             }
         }
         // Not under the lock: a slow catalog must not hold up queries to the others.
-        let catalog = self.open(name, settings).await?;
+        let (catalog, storage) = self.open(name, settings).await?;
         self.open.lock().insert(
             name.to_string(),
             OpenCatalog {
                 settings: settings.clone(),
                 opened_at: Instant::now(),
                 catalog: catalog.clone(),
+                storage,
             },
         );
         Ok(catalog)
+    }
+
+    /// The storage settings that all tables of an open catalog have. REST catalogs give them out
+    /// with each table.
+    pub fn storage_settings(&self, name: &str) -> Option<StorageConfig> {
+        self.open.lock().get(name)?.storage.clone()
+    }
+
+    /// A directory of its own for a new table, if the catalog wouldn't choose one. The client of
+    /// Glue takes one that has just the name of the table, where others can have files already.
+    pub async fn new_location(
+        &self,
+        name: &str,
+        catalog: &dyn Catalog,
+        table: &TableIdent,
+    ) -> iceberg::Result<Option<String>> {
+        let warehouse = {
+            let open = self.open.lock();
+            let settings = open.get(name).map(|open| &open.settings);
+            let Some(settings) = settings.filter(|s| s.catalog_type == "glue") else {
+                return Ok(None);
+            };
+            settings.properties.get("warehouse").cloned()
+        };
+        let namespace = catalog.get_namespace(table.namespace()).await?;
+        Ok(Some(glue_location(
+            namespace.properties().get("location").map(String::as_str),
+            &warehouse.unwrap_or_default(),
+            table,
+        )))
     }
 
     async fn open(
         &self,
         name: &str,
         settings: &IcebergCatalogSettings,
-    ) -> Result<Arc<dyn Catalog>, CubeError> {
+    ) -> Result<(Arc<dyn Catalog>, Option<StorageConfig>), CubeError> {
         check_source(&self.host_filter, settings)?;
         let properties = settings.properties.clone().into_iter().collect();
-        let opened: iceberg::Result<Arc<dyn Catalog>> = match settings.catalog_type.as_str() {
-            "cubestore" => {
-                let warehouse = settings.properties.get("warehouse").map_or("", |w| w);
-                let file_io = FileIOBuilder::new(self.storage.clone())
-                    .with_props(&settings.properties)
-                    .build();
-                Ok(Arc::new(MetastoreCatalog::new(
-                    name.to_string(),
-                    warehouse,
-                    self.meta_store.clone(),
-                    file_io,
-                    self.runtime.clone(),
-                )) as Arc<dyn Catalog>)
-            }
-            "rest" | "s3tables" => {
-                let is_s3_tables = settings.catalog_type == "s3tables";
-                let mut properties = settings.properties.clone();
-                if is_s3_tables {
-                    properties = s3_tables_properties(&properties)?;
-                } else {
-                    ask_for_credentials(&mut properties);
+        let opened: iceberg::Result<(Arc<dyn Catalog>, Option<StorageConfig>)> =
+            match settings.catalog_type.as_str() {
+                "cubestore" => {
+                    let warehouse = settings.properties.get("warehouse").map_or("", |w| w);
+                    let file_io = FileIOBuilder::new(self.storage.clone())
+                        .with_props(&settings.properties)
+                        .build();
+                    let storage = file_io.config().clone();
+                    let catalog = MetastoreCatalog::new(
+                        name.to_string(),
+                        warehouse,
+                        self.meta_store.clone(),
+                        file_io,
+                        self.runtime.clone(),
+                    );
+                    Ok((Arc::new(catalog), Some(storage)))
                 }
-                CubeRestCatalog::open(
-                    name,
-                    properties,
-                    &self.host_filter,
+                "rest" | "s3tables" => {
+                    let is_s3_tables = settings.catalog_type == "s3tables";
+                    let mut properties = settings.properties.clone();
+                    if is_s3_tables {
+                        properties = s3_tables_properties(&properties)?;
+                    } else {
+                        ask_for_credentials(&mut properties);
+                    }
+                    CubeRestCatalog::open(
+                        name,
+                        properties,
+                        &self.host_filter,
+                        self.storage.clone(),
+                        self.runtime.clone(),
+                        is_s3_tables,
+                    )
+                    .await
+                    .map(|c| (Arc::new(c) as Arc<dyn Catalog>, None))
+                }
+                "hive" => HiveCatalog::open(
+                    &settings.properties,
                     self.storage.clone(),
                     self.runtime.clone(),
-                    is_s3_tables,
                 )
-                .await
-                .map(|c| Arc::new(c) as Arc<dyn Catalog>)
-            }
-            "hive" => HiveCatalog::open(
-                &settings.properties,
-                self.storage.clone(),
-                self.runtime.clone(),
-            )
-            .map(|c| Arc::new(c) as Arc<dyn Catalog>),
-            "glue" => GlueCatalogBuilder::default()
-                .with_storage_factory(self.storage.clone())
-                .with_runtime(self.runtime.clone())
-                .load(name, properties)
-                .await
-                .map(|c| Arc::new(c) as Arc<dyn Catalog>),
-            x => {
-                return Err(CubeError::user(format!(
-                    "Iceberg catalog type '{}' is not supported by this version",
-                    x
-                )))
-            }
-        };
+                .map(|c| {
+                    let storage = c.storage_settings().clone();
+                    (Arc::new(c) as Arc<dyn Catalog>, Some(storage))
+                }),
+                "glue" => GlueCatalogBuilder::default()
+                    .with_storage_factory(self.storage.clone())
+                    .with_runtime(self.runtime.clone())
+                    .load(name, properties)
+                    .await
+                    .map(|c| {
+                        let storage = c.file_io().config().clone();
+                        (Arc::new(c) as Arc<dyn Catalog>, Some(storage))
+                    }),
+                x => {
+                    return Err(CubeError::user(format!(
+                        "Iceberg catalog type '{}' is not supported by this version",
+                        x
+                    )))
+                }
+            };
         opened.map_err(|e| {
             CubeError::user(format!("Unable to open iceberg catalog '{}': {}", name, e))
         })
@@ -511,6 +565,19 @@ mod tests {
     use crate::queryplanner::test_utils::MetaStoreMock;
     use crate::sql::parser::{CubeStoreParser, Statement};
     use warp::Filter;
+
+    #[test]
+    fn glue_tables_get_their_own_directory() {
+        let table = TableIdent::from_strs(["sales", "orders"]).unwrap();
+        for (database, directory) in [
+            (None, "s3://b/warehouse/sales.db/orders-"),
+            (Some("s3://b/other/"), "s3://b/other/orders-"),
+        ] {
+            let location = || glue_location(database, "s3://b/warehouse/", &table);
+            assert!(location().starts_with(directory), "{}", location());
+            assert_ne!(location(), location());
+        }
+    }
 
     fn parse(options: &str) -> Result<IcebergCatalogSettings, CubeError> {
         let sql = format!("CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES ({options})");

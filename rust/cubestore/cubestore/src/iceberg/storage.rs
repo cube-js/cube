@@ -34,6 +34,12 @@ impl IcebergStorageFactory {
         }
     }
 
+    /// Refuses a path or settings for its storage that the node doesn't allow.
+    pub fn check(&self, config: &StorageConfig, path: &str) -> Result<()> {
+        check_endpoints(&self.filter()?, config.props()).map_err(denied)?;
+        self.check_path(path)
+    }
+
     pub fn filter(&self) -> Result<LocationHostFilter> {
         LocationHostFilter::new(&self.allow_hosts, self.deny_private_ips).map_err(denied)
     }
@@ -69,7 +75,7 @@ fn check_is_remote(path: &str) -> Result<()> {
 }
 
 /// Paths of Azure storage name the host to connect to, unlike those of S3 and Google Cloud.
-fn azure_endpoint(path: &str) -> Option<String> {
+pub fn azure_endpoint(path: &str) -> Option<String> {
     let url = url::Url::parse(path).ok()?;
     let scheme = match url.scheme() {
         "abfs" | "wasb" => "http",
@@ -175,10 +181,18 @@ impl Storage for CheckedStorage {
     }
 
     async fn delete_stream(&self, mut paths: BoxStream<'static, String>) -> Result<()> {
-        // Files of a table can need different credentials.
+        // Files of a table can need different credentials. If some of these can't delete files, the
+        // files of the others still go.
+        let mut failed = None;
         let mut groups: Vec<(Arc<dyn Storage>, Vec<String>)> = Vec::new();
         while let Some(path) = paths.next().await {
-            let storage = self.for_path(&path).await?;
+            let storage = match self.for_path(&path).await {
+                Ok(storage) => storage,
+                Err(e) => {
+                    failed.get_or_insert(e);
+                    continue;
+                }
+            };
             match groups.iter_mut().find(|(s, _)| Arc::ptr_eq(s, &storage)) {
                 Some((_, paths)) => paths.push(path),
                 None => groups.push((storage, vec![path])),
@@ -186,9 +200,11 @@ impl Storage for CheckedStorage {
         }
         for (storage, paths) in groups {
             let paths = futures::stream::iter(paths).boxed();
-            storage.delete_stream(paths).await?;
+            if let Err(e) = storage.delete_stream(paths).await {
+                failed.get_or_insert(e);
+            }
         }
-        Ok(())
+        failed.map_or(Ok(()), Err)
     }
 
     // The files returned here keep `inner` if it never changes: their path was checked and doesn't

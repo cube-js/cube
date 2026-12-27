@@ -27,6 +27,8 @@ pub struct IcebergConfig {
     pub stage_cache_ttl: Duration,
     /// Results that take less time than this to compute are not kept.
     pub stage_cache_min_time: Duration,
+    /// The shortest time for which maintenance of tables can be told to keep old files.
+    pub min_retention: Duration,
 }
 
 const FALLBACK_MEMORY_LIMIT: usize = 2 << 30;

@@ -1,5 +1,6 @@
 mod catalog_server;
 pub mod change_tests;
+pub mod cleanup_tests;
 pub mod format_tests;
 pub mod grouping_tests;
 mod hive_server;

@@ -2272,6 +2272,7 @@ dependencies = [
  "nanoid",
  "num 0.3.1",
  "object_store",
+ "opendal",
  "opentelemetry",
  "orc-rust",
  "parking_lot",

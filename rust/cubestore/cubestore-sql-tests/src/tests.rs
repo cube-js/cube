@@ -1,5 +1,6 @@
 use crate::files::{serve_file, write_tmp_file};
 use crate::iceberg::change_tests::*;
+use crate::iceberg::cleanup_tests::*;
 use crate::iceberg::format_tests::*;
 use crate::iceberg::grouping_tests::*;
 use crate::iceberg::tests::*;
@@ -417,6 +418,23 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("iceberg_join_order", iceberg_join_order),
         t("iceberg_deletes", iceberg_deletes),
         t("iceberg_pruning", iceberg_pruning),
+        t("iceberg_expire_snapshots", iceberg_expire_snapshots),
+        t("iceberg_remove_orphan_files", iceberg_remove_orphan_files),
+        t("iceberg_remove_leftovers", iceberg_remove_leftovers),
+        t("iceberg_location_with_files", iceberg_location_with_files),
+        t(
+            "iceberg_metadata_in_another_place",
+            iceberg_metadata_in_another_place,
+        ),
+        t(
+            "iceberg_table_without_catalog",
+            iceberg_table_without_catalog,
+        ),
+        t("iceberg_shared_files", iceberg_shared_files),
+        t(
+            "iceberg_shared_files_without_new_rows",
+            iceberg_shared_files_without_new_rows,
+        ),
         t("iceberg_large_files", iceberg_large_files),
         t("iceberg_types", iceberg_types),
         t("iceberg_file_formats", iceberg_file_formats),
@@ -532,7 +550,15 @@ lazy_static::lazy_static! {
         "iceberg_names",
         "iceberg_partitioned_formats",
         "iceberg_pruning",
+        "iceberg_expire_snapshots",
+        "iceberg_remove_orphan_files",
         "iceberg_select",
+        "iceberg_remove_leftovers",
+        "iceberg_location_with_files",
+        "iceberg_metadata_in_another_place",
+        "iceberg_table_without_catalog",
+        "iceberg_shared_files",
+        "iceberg_shared_files_without_new_rows",
         "iceberg_snapshots",
         "iceberg_stage_cache",
         "iceberg_sources",

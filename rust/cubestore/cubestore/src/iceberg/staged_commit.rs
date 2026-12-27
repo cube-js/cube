@@ -1,3 +1,4 @@
+use crate::iceberg::maintenance::check_metadata_directory;
 use iceberg::io::FileIO;
 use iceberg::spec::{TableMetadata, TableMetadataBuilder, TableMetadataRef};
 use iceberg::table::Table;
@@ -21,13 +22,15 @@ impl StagedCommit {
     /// `current` is the table as the catalog has it now.
     pub async fn write(commit: TableCommit, mut current: Table, runtime: Runtime) -> Result<Self> {
         let base_location = current.metadata_location_result()?.to_string();
+        // The catalog could name any file, and one that was checked before can have changed.
+        check_metadata_directory(current.metadata(), &base_location)?;
         let mut renamed = None;
         if MetadataLocation::from_str(&base_location).is_err() {
-            let location = rename_metadata(&current, &base_location).await?;
+            let (metadata, location) = rename_metadata(&current, &base_location).await?;
             current = Table::builder()
                 .file_io(current.file_io().clone())
                 .metadata_location(location.clone())
-                .metadata(current.metadata_ref())
+                .metadata(metadata)
                 .identifier(current.identifier().clone())
                 .runtime(runtime)
                 .build()?;
@@ -91,7 +94,7 @@ pub async fn write_new_metadata(
 
 /// Copies the metadata of a table that was written without a catalog, as `v3.metadata.json`.
 /// The library takes the name of the next file from this one, which needs a number and an id.
-async fn rename_metadata(table: &Table, location: &str) -> Result<String> {
+async fn rename_metadata(table: &Table, location: &str) -> Result<(TableMetadata, String)> {
     let name = location.rsplit('/').next().unwrap_or_default();
     let version = name.trim_start_matches('v');
     let version = version.split(|c: char| !c.is_ascii_digit()).next();
@@ -99,8 +102,12 @@ async fn rename_metadata(table: &Table, location: &str) -> Result<String> {
     let new = MetadataLocation::try_new_with_metadata(table.metadata())?.to_string();
     let new = new.replacen("/00000-", &format!("/{:0>5}-", version), 1);
     let file = MetadataLocation::from_str(&new)?;
-    table.metadata().write_to(table.file_io(), &file).await?;
-    Ok(new)
+    // Lists the original as the version before it, or it would look like one of another catalog.
+    let metadata = table.metadata().clone();
+    let metadata = metadata.into_builder(Some(location.to_string()));
+    let metadata = metadata.build()?.metadata;
+    metadata.write_to(table.file_io(), &file).await?;
+    Ok((metadata, new))
 }
 
 /// Removes a metadata file that no table refers to.

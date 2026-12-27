@@ -13,7 +13,7 @@ use hive_metastore::model::{
 use hive_metastore::transport::Framing;
 use hive_metastore::txn::ShowLocksRequest;
 use hive_metastore::{Client, DropDatabaseOptions, Endpoint};
-use iceberg::io::{FileIO, FileIOBuilder, StorageFactory};
+use iceberg::io::{FileIO, FileIOBuilder, StorageConfig, StorageFactory};
 use iceberg::spec::{PrimitiveType, TableMetadata, Type};
 use iceberg::table::Table;
 use iceberg::{
@@ -146,6 +146,10 @@ impl HiveCatalog {
             runtime,
             service_runtime: Handle::current(),
         })
+    }
+
+    pub fn storage_settings(&self) -> &StorageConfig {
+        self.file_io.config()
     }
 
     fn table(

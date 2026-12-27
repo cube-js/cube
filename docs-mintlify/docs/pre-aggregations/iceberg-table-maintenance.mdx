@@ -1,0 +1,280 @@
+---
+title: Maintain Iceberg tables in Cube Store
+description: Delete old snapshots and unused files of Iceberg tables, find the files of a table, and get lost tables of the built-in catalog back.
+---
+
+<Warning>
+
+Iceberg tables in Cube Store are currently in preview, and the SQL may still
+change. Reach out to the [Cube support team](/admin/account-billing/support)
+to activate them for your account.
+
+</Warning>
+
+Use this page to look after the files of Iceberg tables: delete those that a table no longer
+needs, find where a table has them, and get back tables that the built-in catalog lost.
+
+To connect a catalog, or to query, create and fill tables, start with
+[Query and write Iceberg tables with Cube Store](/docs/pre-aggregations/iceberg-tables).
+
+Run the statements on this page against Cube Store, as described in
+[Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
+page except `SELECT` needs **Enable DDL operations in SQL** to be on.
+
+Amazon S3 Tables deletes old snapshots and unused files itself, so don't run
+`expire_snapshots` or `remove_orphan_files` on its tables.
+
+`expire_snapshots` and `remove_orphan_files` list the files of a table and delete some of them.
+The credentials that Cube Store uses for these files have to allow both. On S3, that takes
+`s3:ListBucket` on the bucket and `s3:DeleteObject` on the files of the table.
+
+## Delete old snapshots
+
+Every insert and every change of rows adds a snapshot, and storage keeps the files of all snapshots until you
+delete them. Expire old snapshots regularly to keep the metadata of the table small. The
+statement also deletes the files that only these snapshots used. Inserts only add data files,
+so on a table that only gets inserts, these are metadata files. If data files or
+delete files were replaced or removed, for example because another engine compacted the table,
+expiring the old snapshots frees their storage too.
+
+If you ran `ANALYZE` on the table, expiring snapshots can remove
+[the numbers that it added](/docs/pre-aggregations/iceberg-query-performance#limitations). Run
+`ANALYZE` again after that.
+
+You can't undo the statement, and queries that read an older version than it keeps can fail
+while it runs. If two catalogs have the table, read
+[Tables in two catalogs](#tables-in-two-catalogs) before you run it:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE expire_snapshots(retention_threshold => '7d');
+```
+
+It returns what it did as rows with a `metric_name` and a `metric_value`. It doesn't delete
+files outside of the location of the table. `skipped_files_count` is the number of those that
+the table doesn't need anymore.
+
+| Argument | Description |
+| --- | --- |
+| `retention_threshold` | How far back you need to [query the table](/docs/pre-aggregations/iceberg-tables#query-an-earlier-version-of-a-table), as a number with the unit `d`, `h`, `m`, `s` or `ms`. All snapshots that were the current one at some time in this period stay, with [exceptions for branches and tags](#limitations). If a branch has its own `max-snapshot-age-ms`, that age applies to it instead, and the statement can [fail because of it](#expire_snapshots-fails-because-of-a-branch). [`CUBESTORE_ICEBERG_MIN_RETENTION_SECS`][ref-min-retention] sets the shortest value, seven days by default. The default is `7d`, or the shortest value if that is longer |
+| `retain_last` | How many of the latest snapshots of each branch to keep whatever their age. If a branch has its own `min-snapshots-to-keep`, that number applies to it instead. By default, the table property `history.expire.min-snapshots-to-keep`, or 1 |
+
+The statement stops after [`CUBESTORE_IMPORT_JOB_TIMEOUT`][ref-import-timeout], 10 minutes by
+default. If it runs out of time, raise that value on the router and run the statement again. If
+it stopped after it removed snapshots, it can leave their files. Running it again doesn't
+delete these files, so
+[run `remove_orphan_files`](#delete-files-that-no-snapshot-has).
+
+## Delete files that no snapshot has
+
+Writes that failed, or that ran again after they lost a worker, can leave files that no
+snapshot has. Count them first, and look at `orphan_files_count` in the result:
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d', dry_run => true);
+```
+
+Then delete them. You can't undo this, so check two things first:
+
+- If two catalogs have the table, read [Tables in two catalogs](#tables-in-two-catalogs).
+- If the `data` or `metadata` directory in the location of this table also has files that
+  something else needs, and their names end in `.parquet`, `.orc`, `.avro`, `.puffin` or
+  `.stats`, don't run the statement. Examples are exports, or the data files of a table that
+  has its metadata elsewhere. The statement can't tell these files from unused ones and
+  deletes them.
+
+```sql
+ALTER TABLE lake.reports.orders EXECUTE remove_orphan_files(retention_threshold => '7d');
+```
+
+| Argument | Description |
+| --- | --- |
+| `retention_threshold` | Files that are newer than this stay, because a write that still runs may need them. The format, the shortest value and the default are the same as for `expire_snapshots` |
+| `dry_run` | `true` to count the files without deleting them. The default is `false` |
+
+The statement has the same time limit as `expire_snapshots`. It deletes files only from the
+`data` and `metadata` directories in the location of the table, also Iceberg metadata files that
+aren't needed anymore. If it finds metadata files of another table in the location, or those of
+commits that the catalog doesn't know, it keeps them and all files that they need.
+`other_metadata_files_count` is the number of such metadata files. For tables that the
+statement can't run on, see [Limitations](#limitations).
+
+## Tables in two catalogs
+
+If two catalogs have the same table and one of them only reads it, `expire_snapshots` and
+`remove_orphan_files` in the other can delete files that the reading catalog still needs. Its
+queries to the table then fail. Before you run either statement, drop the table without `PURGE`
+from the catalog that only reads it. That catalog doesn't have the rows that were added in the
+other one.
+
+If both catalogs have to keep the table, make Cube Store refuse the statements. It refuses both
+for every table that has the table property `"gc.enabled"` set to `false`, whoever set it. Set
+the property before you add the table to the second catalog. Set it in
+the `WITH` of the `CREATE TABLE` that first creates the table, or with the engine that manages
+the table. You can't set it together with `metadata_location`, and Cube Store can't change the
+properties of an existing table.
+
+If both catalogs have the table already, drop it without `PURGE` from the one that only reads
+it. Then set the property with another engine in the catalog that still has the table, and
+[add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
+other catalog again.
+
+Nothing can set the property on a table that is already in the built-in catalog. If the table
+is left there, [move it to the other catalog](#move-a-table-out-of-the-built-in-catalog) before
+you set the property. If both catalogs are built-in ones and both have to keep the table, don't
+run either statement on it.
+
+### Move a table out of the built-in catalog
+
+Other engines can't connect to the built-in catalog. To change a table there with another
+engine, for example its properties or the settings of a branch, move it to a REST catalog, AWS
+Glue or a Hive Metastore first:
+
+1. Stop all writes to the table, inserts included, and find its current metadata file:
+
+   ```sql
+   SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
+   ```
+
+2. Drop the table from the built-in catalog without `PURGE`.
+3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
+   other catalog, with the file from step 1 as its `metadata_location`.
+
+## Find the files of a table
+
+Find the directory of a table to delete what a dropped table or a failed
+`CREATE TABLE ... AS` left in storage, or to
+[get a lost table back](#tables-of-the-built-in-catalog-are-gone).
+
+The built-in catalog puts the files of a new table in
+`<warehouse>/<namespace>/<table>-<random id>`, with a directory for every level of
+the namespace. For a new table in Glue or a Hive Metastore, Cube Store uses
+`<location of the database>/<table>-<random id>`. If the database has no location, it uses
+`<warehouse>/<namespace>.db/<table>-<random id>`. In a Hive Metastore, it also does so if the
+location of the database isn't in object storage. In `<table>`, and in the `<namespace>` of
+the built-in catalog and of a Hive Metastore, characters other than ASCII letters, digits, `-`
+and `_` become `_`.
+
+A REST catalog and S3 Tables choose the directory themselves. A table created with `location`
+has its files in that location instead, and a table added by its metadata file keeps them where
+they were.
+
+Several directories can start with the name of the same table, because a table
+dropped without `PURGE` and a failed `CREATE TABLE ... AS` leave theirs behind. To
+find the one that a table uses now, look at the path of its current metadata file:
+
+```sql
+SELECT file FROM lake.sales."orders$metadata_log_entries" ORDER BY "timestamp" DESC, file DESC LIMIT 1;
+```
+
+Before you delete a directory, make sure that no table uses it. Sources with the same
+`warehouse` put their tables next to each other, so check the tables of every such
+source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
+source, run `SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
+that source instead of `lake`. Then run the query above for each table. Keep every
+directory whose table you can't identify.
+
+## Troubleshooting
+
+### Tables of the built-in catalog are gone
+
+`SYS METASTORE TRUNCATE` erases the sources, and the namespaces and tables of the
+built-in catalog. They are also gone if Cube Store starts without its local data
+directory and can't restore the metastore from
+[persistent storage](/cube-core/running-in-production#persistent-storage), for example
+because none is set up, or because Cube Store now uses another bucket.
+[`SYS METASTORE SET_CURRENT`][ref-metastore] removes the sources, namespaces and tables that
+were created after the state it restores. Older tables stay, but go back to the rows they
+had in that state: later inserts, updates and deletes are undone. Neither statement deletes the files of the tables.
+
+`SYS METASTORE SET_CURRENT` also brings back tables that were dropped after that
+state. If their files were deleted, for example by `PURGE`, queries to these
+tables fail. Drop them again without `PURGE`. Queries also fail if `expire_snapshots` or
+`remove_orphan_files` deleted files that the restored version of a table needs.
+
+If a table is still there but lacks rows, has old ones, or needs files that `expire_snapshots` or
+`remove_orphan_files` deleted, start at step 3, and drop the table without `PURGE` before
+step 4. To get a table back:
+
+1. [Create the source](/docs/pre-aggregations/iceberg-tables#connect-a-catalog) again with the same `warehouse`.
+2. Create the namespace, for example
+   `CREATE SCHEMA IF NOT EXISTS lake.sales`.
+3. Find the [directory of the table](#find-the-files-of-a-table) in storage. If
+   several start with its name, compare the dates and the columns in their metadata
+   files.
+4. In the `metadata` directory of the table, find the files that end with
+   `.metadata.json`. Take the one whose name has the highest number, and add the table:
+
+   ```sql
+   CREATE TABLE lake.sales.orders
+   WITH (metadata_location = 's3://my-bucket/warehouse/sales/orders-<random id>/metadata/<file>.metadata.json');
+   ```
+
+5. Check the rows of the table. If it has rows it shouldn't have, or lacks some, drop
+   it without `PURGE` and add it from another file. Try the other files with the same
+   number first, then those with the next lower number.
+
+The file with the highest number isn't always the right one. A statement that failed can
+leave its file behind, and one that was undone by
+[`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
+another file with the same number.
+
+### `expire_snapshots` fails because of a branch
+
+If a branch of the table has its own `max-snapshot-age-ms`, and it would expire snapshots that
+`retention_threshold` keeps, `expire_snapshots` fails without a change. This can happen even if
+the setting is longer than `retention_threshold`. The setting counts the age of a snapshot
+from its commit, and `retention_threshold` counts from when the snapshot was replaced. Remove
+the setting with the engine that made the branch. For a table that is already in the built-in
+catalog, see [Limitations](#limitations).
+
+## Limitations
+
+- `expire_snapshots` and `remove_orphan_files` can't run on these tables:
+  - Tables with the table property `gc.enabled` set to `false`. See
+    [Tables in two catalogs](#tables-in-two-catalogs).
+  - Tables that have their metadata outside of the `metadata` directory in their location, as
+    with the table property `write.metadata.path`. Delete the old files of such a table with
+    another engine, such as Spark. If the table is in the built-in catalog,
+    [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
+  - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
+- Both statements stop without deleting files if they can't read a metadata file that may need
+  some of the files, such as one of another table. The error names the file. If the file is
+  damaged and no table uses it, delete it and run the statement again. `expire_snapshots` looks
+  for metadata files in the `metadata` directory, `remove_orphan_files` in the whole location of
+  the table.
+- `remove_orphan_files` can't run on a table whose location is the root of a bucket.
+- `remove_orphan_files` doesn't find unused data files that a writer put outside of the `data`
+  directory, as with the table property `write.data.path`. `expire_snapshots` deletes them if
+  they are in the location of the table and belonged to an expired snapshot.
+- `expire_snapshots` also removes a branch or tag if its latest snapshot is older than its own
+  `max-ref-age-ms`, whatever `retention_threshold` is. If it doesn't have this setting, the
+  table property `history.expire.max-ref-age-ms` applies. The main branch always stays. Files
+  that only the latest snapshot of a removed branch or tag used stay in storage, because
+  queries may still read them. To delete them,
+  [run `remove_orphan_files`](#delete-files-that-no-snapshot-has) once `retention_threshold`
+  has passed since the branch or tag was removed.
+- If another engine moves or removes a branch or tag, `expire_snapshots` can remove the snapshot
+  that it pointed to, also if the change was less than `retention_threshold` ago. The files of
+  that snapshot stay if the branch or tag pointed to it at the start of that period. Otherwise,
+  queries that still read the snapshot can fail.
+- If the table property `write.metadata.delete-after-commit.enabled` is `true`, the catalog
+  deletes old metadata files. The statements then can't find out about branches and tags that
+  were removed before the oldest remaining metadata file was written. Queries that still read
+  such a branch or tag can fail. The other data of the table isn't affected. To avoid this,
+  raise `write.metadata.previous-versions-max` above the number of commits that the table gets
+  within `retention_threshold`, with the engine that manages the table. If you add the table to
+  the built-in catalog, raise it first, because nothing can change it there.
+- Nothing can change the settings of a branch while its table is in the built-in catalog. If a
+  branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
+  [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
+  add the table to the built-in catalog. If the table is already there, raise
+  `retain_last` until the statement succeeds. That doesn't help if the branch has its own
+  `min-snapshots-to-keep`, which applies instead of `retain_last`. In that case,
+  [move the table to another catalog](#move-a-table-out-of-the-built-in-catalog), and remove the
+  `max-snapshot-age-ms` of the branch there.
+
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout
+[ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
+[ref-min-retention]: /reference/configuration/environment-variables#cubestore_iceberg_min_retention_secs
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries

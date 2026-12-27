@@ -2529,6 +2529,39 @@ pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "CREATE TABLE hive_etl.sales.owned (id bigint)").await;
         assert_eq!(server.owner("sales", "owned"), "etl");
 
+        // Old files go, and new tables stay away from those of others.
+        let kept = query(service, "SELECT * FROM hive.sales.kept ORDER BY id").await;
+        for procedure in ["expire_snapshots", "remove_orphan_files"] {
+            let sql = format!(
+                "ALTER TABLE hive.sales.kept EXECUTE {procedure}(retention_threshold => '0s')"
+            );
+            service.exec_query(&sql).await?;
+            let rows = query(service, "SELECT * FROM hive.sales.kept ORDER BY id").await;
+            assert_eq!(rows, kept);
+        }
+        let snapshots = "SELECT count(*) FROM hive.sales.\"kept$snapshots\"";
+        assert_eq!(query(service, snapshots).await, rows(&[1]));
+        let create = format!(
+            "CREATE TABLE hive.sales.taken (id bigint) WITH (location = 'file://{}/sales.db')",
+            warehouse.path().display()
+        );
+        let message = query_error(service, &create).await;
+        assert!(message.contains("has files already"), "{}", message);
+
+        // The metastore can name a file that has the location of others.
+        let create = "CREATE TABLE hive.sales.moved (id bigint)";
+        service.exec_query(create).await?;
+        let file = server.table_parameter("sales", "moved", "metadata_location");
+        let file = file.unwrap().trim_start_matches("file://").to_string();
+        let mut metadata: serde_json::Value = serde_json::from_slice(&std::fs::read(&file)?)?;
+        let others = warehouse.path().join("others");
+        metadata["location"] = format!("file://{}", others.display()).into();
+        std::fs::write(&file, metadata.to_string())?;
+        let message = query_error(service, "INSERT INTO hive.sales.moved VALUES (1)").await;
+        assert!(message.contains("where its table has its"), "{}", message);
+        assert_eq!(metadata_files(&others), 0);
+        assert_eq!(server.held_locks(), 0);
+
         // Tables in other formats are left alone.
         server.add_other_table("sales", "logs");
         for sql in [
