@@ -10,14 +10,17 @@ averages, such as how order prices vary by status.
 
 ## Reading a boxplot
 
-{/* TODO: screenshot — an annotated box that labels the box, the center line, the whiskers and the outlier points. The chart can't draw these labels, so this needs a drawn diagram. */}
-
 | Element | What it shows |
 | --- | --- |
 | **Box** | The middle half of the values, from the 25th to the 75th percentile (the interquartile range) |
 | **Center line** | The median, or 50th percentile |
 | **Whiskers** | The lowest and highest values that lie no more than 1.5 times the interquartile range below and above the box |
 | **Points** | Outliers, the values beyond the whiskers |
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5fa86b93-a8a9-45bc-8414-e11e11f8d1cb/-/format/auto/-/quality/smart/boxplot-anatomy-light.png" alt="Diagram of one box: the box spans the 25th to 75th percentile, the center line is the median, the whiskers reach the lowest and highest values that are not outliers, and points mark outliers" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c24af731-4966-4dd1-8622-9488efe8c090/-/format/auto/-/quality/smart/boxplot-anatomy-dark.png" alt="Diagram of one box: the box spans the 25th to 75th percentile, the center line is the median, the whiskers reach the lowest and highest values that are not outliers, and points mark outliers" />
+</Frame>
 
 ## Fields
 
@@ -90,10 +93,17 @@ looks. The switch next to the section's name hides or shows the whole axis.
 Hovering a box or a point shows the columns checked in **Tooltips** on the
 **Fields** tab. See [Tooltips][ref-tooltips].
 
+{/* TODO: screenshot — tooltip of a box in a boxplot, with the fields checked in Tooltips */}
+
 ## Drill down
 
 Click a box or a point to open the [value menu][ref-value-menu], where you can
 [drill down][ref-drilling-down] into it or break it out by another dimension.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a9acb643-4e60-45f2-aa63-bcaf052b79ea/-/format/auto/-/quality/smart/boxplot-value-menu-light.png" alt="Value menu of the returned box in a boxplot, with the median price, Drill down, Break out by and Copy value" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b405005e-7d25-4b73-8dfe-8452bb3b40c1/-/format/auto/-/quality/smart/boxplot-value-menu-dark.png" alt="Value menu of the returned box in a boxplot, with the median price, Drill down, Break out by and Copy value" />
+</Frame>
 
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
 [ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
