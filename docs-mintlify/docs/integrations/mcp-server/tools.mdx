@@ -195,10 +195,12 @@ Each entry takes:
   query at the `day`, `week`, `month`, `quarter` or `year` granularity, or filter on it
   with a date range.
 - `offset`: how far back the earlier period is, such as `{ "amount": 1, "unit": "month" }`.
-  `unit` is one of `day`, `week`, `month`, `quarter` or `year`. If the query only filters
-  on the time dimension, any unit works. If it selects the time dimension, the units depend
-  on its granularity:
-  - `day`: any unit.
+  `unit` is one of `day`, `week`, `month`, `quarter`, `year` or `period`. To compare a date
+  filter's range with the one right before it, like [**Previous
+  period**][ref-adding-a-comparison] in a workbook, pass `{ "amount": 1, "unit": "period" }`.
+  For the other units, if the query only filters on the time dimension, any of them works.
+  If it selects the time dimension, they depend on its granularity:
+  - `day`: any of them.
   - `week`: `week`, `day` in multiples of 7, or one `year`. One year runs as 52 weeks, and
     the column names say `52week`. For two years, use 104 weeks.
   - `month`: `month`, `quarter` or `year`.
@@ -226,7 +228,8 @@ Each entry takes:
 The result lists the added columns in `periodComparisonColumns`, each with its `name`,
 `title`, `measure`, `timeDimension`, `offset` and `output`. Column names follow the
 `<column>__pop_<amount><unit>_<output>` pattern, where `<column>` is the measure's column in
-the result, such as `total_revenue__pop_1year_previous`.
+the result, such as `total_revenue__pop_1year_previous`. For a `period`, `offset` is the
+length that Cube measured, such as 27 days, and the name keeps `1period`.
 
 Cube computes the comparison before it slices the page, so a row is compared correctly
 even when its earlier period is on another page.
@@ -885,6 +888,7 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
 [ref-download-control-values]: /docs/explore-analyze/dashboards/downloads#control-values-in-a-download
 [ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
+[ref-adding-a-comparison]: /docs/explore-analyze/workbooks/comparing-periods#adding-a-comparison
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git

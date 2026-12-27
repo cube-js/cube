@@ -49,8 +49,10 @@ offer follow its granularity, so that periods line up:
 | Day | 1 day earlier | week, month, year |
 
 With only a date filter, **Previous period** is the range of the same length right before
-it: the month before for a calendar month, or the 15 days before for a 15-day range. For a
-range that grows, such as month to date, see [Limitations](#limitations).
+it: the month before for a calendar month, or the 15 days before for a 15-day range. If the
+range grows, such as month to date, the comparison grows with it. On December 27, December
+1–27 is compared with November 4–30. To compare month to date with the same dates of the
+month before, November 1–27, pick **Same period previous month**.
 
 Depending on the range's length, longer comparisons are offered too, such as **Same period
 previous year**. Editing the date filter removes a comparison that is based on it, so add
@@ -149,9 +151,6 @@ columns too.
   Define the [measure in the data model][ref-measures] and compare that one instead.
 - **Compare periods** isn't available for an [advanced semantic
   query][ref-advanced-queries], such as one with a CTE.
-- With only a date filter, **Previous period** keeps the length that the range had when you
-  picked it. For a range that grows, such as month to date, pick **Same period previous
-  year** instead, or **Same period previous month** when it's offered.
 - **Row totals** and **Subtotals** don't include the comparison columns.
 
 [ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
