@@ -9,14 +9,15 @@ use cubestore::store::DataFrame;
 use cubestore::table::{Row, TableValue};
 use cubestore::{CubeError, CubeErrorCauseType};
 use datafusion::arrow::array::{
-    ArrayRef, Date32Array, Decimal128Array, FixedSizeBinaryArray, Float64Array, Int64Array,
-    ListArray, StringArray, TimestampMicrosecondArray,
+    ArrayRef, Date32Array, Decimal128Array, FixedSizeBinaryArray, Float32Array, Float64Array,
+    Int32Array, Int64Array, ListArray, StringArray, TimestampMicrosecondArray,
 };
 use datafusion::arrow::datatypes::Int32Type;
 use datafusion::parquet::file::properties::WriterProperties;
 use iceberg::puffin::{PuffinReader, APACHE_DATASKETCHES_THETA_V1};
 use iceberg::spec::{
-    ListType, NestedField, PrimitiveType, SnapshotReference, SnapshotRetention, Transform, Type,
+    DataFileFormat, ListType, NestedField, PrimitiveType, SnapshotReference, SnapshotRetention,
+    Transform, Type,
 };
 use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
@@ -637,6 +638,18 @@ pub async fn iceberg_large_files(service: Box<dyn SqlClient>) -> TestResult {
     let update = "UPDATE lake.db.numbers SET n = -n WHERE n BETWEEN 3499999 AND 3500000";
     assert_eq!(query(service, update).await, rows(&[2]));
     gone.extend([3_499_999, 3_500_000]);
+    // Joins skip row groups too.
+    query(service, "CREATE TABLE lake.db.picked (n bigint)").await;
+    let insert = "INSERT INTO lake.db.picked VALUES (1200001), (4700002), (9999999)";
+    query(service, insert).await;
+    let select = "SELECT count(*) FROM lake.db.numbers WHERE n IN (SELECT n FROM lake.db.picked)";
+    let filtered = self::plan(service, select).await;
+    assert!(filtered.contains("join_filters=[n]"), "{}", filtered);
+    let delete = "DELETE FROM lake.db.numbers WHERE n IN (SELECT n FROM lake.db.picked)";
+    assert_eq!(query(service, delete).await, rows(&[2]));
+    let merge = "MERGE INTO lake.db.numbers t USING (SELECT n + 1 AS n FROM lake.db.picked) s ON t.n = s.n WHEN MATCHED THEN UPDATE SET n = -t.n WHEN NOT MATCHED THEN INSERT VALUES (-s.n)";
+    assert_eq!(query(service, merge).await, rows(&[3]));
+    gone.extend([1_200_001, 4_700_002, 1_200_002, 4_700_003]);
     let count = ROWS - gone.len() as i64;
     let sum = ROWS * last / 2 - gone.iter().sum::<i64>();
     assert_eq!(
@@ -648,7 +661,8 @@ pub async fn iceberg_large_files(service: Box<dyn SqlClient>) -> TestResult {
         "SELECT n FROM lake.db.numbers WHERE n < 0 OR n IN ({}) ORDER BY n",
         list.join(", ")
     );
-    assert_eq!(query(service, &sql).await, rows(&[-3_500_000, -3_499_999]));
+    let changed = [-10_000_000, -4_700_003, -3_500_000, -3_499_999, -1_200_002];
+    assert_eq!(query(service, &sql).await, rows(&changed));
     Ok(())
 }
 
@@ -829,6 +843,124 @@ pub async fn iceberg_changed_schema(service: Box<dyn SqlClient>) -> TestResult {
         query(service, "SELECT id FROM lake.db.orders WHERE note = 'new'").await,
         rows(&[5])
     );
+
+    // Files from before a column became wider can't be compared with values of the new type.
+    let floats = Arc::new(Float32Array::from_iter_values([0.1, 0.5]));
+    let float = Type::Primitive(PrimitiveType::Float);
+    let ratio = |of| vec![(1, "ratio", of), (2, "id", long())];
+    lake.create_table("ratios", vec![("ratio", float), ("id", long())], None)
+        .await;
+    lake.append("ratios", vec![floats, longs([1, 2])]).await;
+    let double = Type::Primitive(PrimitiveType::Double);
+    lake.change_columns("ratios", ratio(double)).await;
+    // A FLOAT of 0.1 is a little more than a DOUBLE of 0.1.
+    for (condition, count) in [
+        ("ratio > 0.1", 2),
+        ("ratio <= 0.1", 0),
+        ("ratio > 0.1 AND id = 1", 1),
+    ] {
+        let sql = format!("SELECT count(*) FROM lake.db.ratios WHERE {}", condition);
+        assert_eq!(query(service, &sql).await, rows(&[count]), "{}", sql);
+    }
+    // One join needs a single id, one has a range, one a limit that the old type can't have, and
+    // one such a value.
+    let large = 3_000_000_000;
+    let needed = [
+        vec![7],
+        (8..108).collect(),
+        (large..large + 2000).collect(),
+        vec![9, large],
+    ];
+    let kinds = needed.iter().zip(1..);
+    let kinds = kinds.flat_map(|(ids, kind)| ids.iter().map(move |_| kind));
+    let kinds = longs(kinds.chain([3]));
+    let ids = longs(needed.iter().flatten().copied().chain([200]));
+    lake.create_table("needed", vec![("id", long()), ("kind", long())], None)
+        .await;
+    lake.append("needed", vec![ids, kinds]).await;
+    // Bounds of files are only read if there are several.
+    for files in [1, 2] {
+        let table = format!("wider{}", files);
+        let int = Type::Primitive(PrimitiveType::Int);
+        lake.create_table(&table, vec![("id", int)], None).await;
+        for file in 0..files {
+            let ids = Int32Array::from_iter_values(file * 5000..(file + 1) * 5000);
+            lake.append(&table, vec![Arc::new(ids)]).await;
+        }
+        lake.change_columns(&table, vec![(1, "id", long())]).await;
+        for (kind, count, last) in [(1, 1, 7), (2, 100, 107), (3, 1, 200), (4, 1, 9)] {
+            let sql = format!(
+                "SELECT count(*), max(w.id) FROM lake.db.{} w JOIN lake.db.needed n ON n.id = w.id WHERE n.kind = {}",
+                table, kind
+            );
+            assert_eq!(
+                query(service, &sql).await,
+                rows(&[(count, last)]),
+                "{}",
+                sql
+            );
+            if !is_cluster(service) {
+                let plan = plan(service, &sql).await;
+                let skipped = if kind == 3 { 0 } else { files as usize - 1 };
+                assert_eq!(scanned(&plan, "skipped_splits"), skipped, "{}", plan);
+            }
+        }
+        let all = files as i64 * 5000;
+        for (condition, count) in [
+            ("id < 10", 10),
+            ("id >= 4990 AND id < 5000", 10),
+            ("id = 7", 1),
+            ("id IN (1, 3000000000)", 1),
+            ("id NOT IN (1, 3000000000)", all - 1),
+            ("id < 3000000000", all),
+            ("id > -3000000000", all),
+            ("id <> 3000000000", all),
+            ("id >= 3000000000", 0),
+        ] {
+            let sql = format!("SELECT count(*) FROM lake.db.{} WHERE {}", table, condition);
+            assert_eq!(query(service, &sql).await, rows(&[count]), "{}", sql);
+        }
+        // Files without such ids are not read.
+        let sql = format!("SELECT * FROM lake.db.{} WHERE id < 10", table);
+        let plan = plan(service, &sql).await;
+        assert_eq!(scanned(&plan, "files"), 1, "{}", plan);
+    }
+    // The metadata can lose the old type while files still have it.
+    let int = Type::Primitive(PrimitiveType::Int);
+    lake.create_table("cleaned", vec![("id", int)], None).await;
+    let ids = Int32Array::from_iter_values(0..5000);
+    lake.append("cleaned", vec![Arc::new(ids)]).await;
+    lake.change_columns("cleaned", vec![(1, "id", long())])
+        .await;
+    lake.append("cleaned", vec![longs([20_000])]).await;
+    lake.clean_metadata("cleaned").await;
+    for (kind, count, last) in [(1, 1, 7), (2, 100, 107)] {
+        let sql = format!(
+            "SELECT count(*), max(c.id) FROM lake.db.cleaned c JOIN lake.db.needed n ON n.id = c.id WHERE n.kind = {}",
+            kind
+        );
+        assert_eq!(query(service, &sql).await, rows(&[(count, last)]));
+    }
+    let sql = "SELECT count(*) FROM lake.db.cleaned WHERE id < 10";
+    assert_eq!(query(service, sql).await, rows(&[10]));
+    // An earlier version still has the column after the table lost it.
+    lake.append("wider2", vec![longs([20_000])]).await;
+    let table = lake.table("wider2").await;
+    let version = table.metadata().current_snapshot().unwrap().snapshot_id();
+    lake.change_columns("wider2", vec![(2, "other", long())])
+        .await;
+    for (kind, count, last) in [(1, 1, 7), (2, 100, 107)] {
+        let sql = format!(
+            "SELECT count(*), max(w.id) FROM lake.db.wider2 FOR VERSION AS OF {} w JOIN lake.db.needed n ON n.id = w.id WHERE n.kind = {}",
+            version, kind
+        );
+        assert_eq!(query(service, &sql).await, rows(&[(count, last)]));
+    }
+    let sql = format!(
+        "SELECT count(*) FROM lake.db.wider2 FOR VERSION AS OF {} WHERE id < 10",
+        version
+    );
+    assert_eq!(query(service, &sql).await, rows(&[10]));
     Ok(())
 }
 
@@ -2817,4 +2949,239 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
     let message = query_error(service, "SELECT sum(1 / (client - 5)) FROM lake.db.sales").await;
     assert!(message.contains("Divide by zero"), "{}", message);
     Ok(())
+}
+
+/// Joins tell the scans of their other side which rows they need.
+pub async fn iceberg_join_filters(service: Box<dyn SqlClient>) -> TestResult {
+    const ROWS: i64 = 20_000;
+    const FILES: i64 = 8;
+
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    let names = |ids: &[Option<i64>]| {
+        let names = ids.iter().map(|id| Some(format!("name {}", (*id)?)));
+        Arc::new(StringArray::from_iter(names)) as ArrayRef
+    };
+    let append = async |table: &str, ids: Vec<Option<i64>>| {
+        let names = names(&ids);
+        let ids = Arc::new(Int64Array::from(ids)) as ArrayRef;
+        lake.append(table, vec![ids, names]).await
+    };
+    for table in ["visits", "few", "many", "none", "all"] {
+        lake.create_table(table, vec![("id", long()), ("name", string())], None)
+            .await;
+    }
+    // Each file has a range of the ids, and a row without one.
+    for file in 0..FILES {
+        let ids = (file * ROWS..(file + 1) * ROWS).map(Some);
+        append("visits", ids.chain([None]).collect()).await;
+    }
+    let few = [70_001, 70_005, 79_999, 1_000_000];
+    append("few", few.into_iter().map(Some).chain([None]).collect()).await;
+    // Too many to copy them to all nodes, so both sides move.
+    let (from, to) = (3 * ROWS + 100, 5 * ROWS - 100);
+    append("many", (from..to).map(Some).chain([None]).collect()).await;
+
+    let joins = [
+        // One of the files has them all.
+        ("few", 3, FILES - 1),
+        ("many", to - from, FILES - 2),
+    ];
+    for (table, matches, skipped) in joins {
+        for on in ["v.id = t.id", "v.id = t.id AND v.name = t.name"] {
+            let sql = format!(
+                "SELECT count(*), count(v.name) FROM lake.db.visits v JOIN lake.db.{} t ON {}",
+                table, on
+            );
+            let plan = plan(service, &sql).await;
+            assert!(plan.contains("join_filters=[id"), "{}", plan);
+            let found = scanned(&plan, "skipped_splits") as i64;
+            // For two keys, a file has to be out of the range of one of them.
+            let is_enough = found == skipped || (on.contains("AND") && found > 0);
+            assert!(is_enough, "{}", plan);
+            assert_eq!(query(service, &sql).await, rows(&[(matches, matches)]));
+        }
+        // Names have another order.
+        let sql = format!(
+            "SELECT count(*), min(v.id) FROM lake.db.visits v JOIN lake.db.{} t ON v.name = t.name",
+            table
+        );
+        let first = if table == "few" { few[0] } else { from };
+        let plan = self::plan(service, &sql).await;
+        let dropped = ["skipped_splits", "filtered_rows"].map(|name| scanned(&plan, name));
+        assert!(dropped.iter().any(|count| *count > 0), "{}", plan);
+        assert_eq!(query(service, &sql).await, rows(&[(matches, first)]));
+
+        // NULLs that match each other.
+        let sql = format!("SELECT count(*), count(v.id) FROM lake.db.visits v JOIN lake.db.{} t ON v.id IS NOT DISTINCT FROM t.id", table);
+        let expected = rows(&[(matches + FILES, matches)]);
+        assert_eq!(query(service, &sql).await, expected);
+
+        // Joins that need rows without a match.
+        let all = FILES * (ROWS + 1);
+        let sql = format!("SELECT count(*), count(t.id) FROM lake.db.visits v LEFT JOIN lake.db.{} t ON v.id = t.id", table);
+        assert_eq!(query(service, &sql).await, rows(&[(all, matches)]));
+        let sql = format!("SELECT count(*), count(v.id) FROM lake.db.visits v RIGHT JOIN lake.db.{} t ON v.id = t.id", table);
+        let of_table = if table == "few" { 5 } else { matches + 1 };
+        assert_eq!(query(service, &sql).await, rows(&[(of_table, matches)]));
+        let sql = format!("SELECT count(*) FROM lake.db.visits v WHERE NOT EXISTS (SELECT 1 FROM lake.db.{} t WHERE v.id = t.id)", table);
+        assert_eq!(query(service, &sql).await, rows(&[all - matches]));
+        let sql = format!("SELECT count(*) FROM lake.db.visits v WHERE id IN (SELECT id FROM lake.db.{} t WHERE id > 70001)", table);
+        let later = if table == "few" { 2 } else { to - 70_002 };
+        assert_eq!(query(service, &sql).await, rows(&[later]));
+    }
+    let sql = "SELECT count(*) FROM lake.db.visits v JOIN lake.db.none t ON v.id = t.id";
+    assert_eq!(query(service, sql).await, rows(&[0]));
+    // The other side has all ids, so it's not worth to collect them.
+    let sql = "SELECT count(*) FROM lake.db.visits v JOIN lake.db.visits t ON v.id = t.id";
+    let plan = plan(service, sql).await;
+    assert!(!plan.contains("join_filters"), "{}", plan);
+    // The same goes for fewer rows from the whole range, unless a condition drops some of them.
+    append("all", (0..=FILES * ROWS).step_by(50).map(Some).collect()).await;
+    let sql = "SELECT count(*) FROM lake.db.visits v JOIN lake.db.all t ON v.id = t.id";
+    for (condition, matches) in [("", 3200), (" WHERE t.name <> 'name 50'", 3199)] {
+        let sql = format!("{}{}", sql, condition);
+        let plan = self::plan(service, &sql).await;
+        let is_filtered = !condition.is_empty();
+        assert_eq!(plan.contains("join_filters"), is_filtered, "{}", plan);
+        assert_eq!(query(service, &sql).await, rows(&[matches]));
+    }
+    // A scan has a condition of its own and a filter.
+    let sql = "SELECT count(*), max(v.id) FROM lake.db.visits v JOIN lake.db.few t ON v.id = t.id WHERE v.name <> 'name 70005'";
+    let plan = self::plan(service, sql).await;
+    let mut scans = plan.lines().filter(|l| l.contains("join_filters=[id]"));
+    assert!(scans.any(|l| l.contains("predicate=name")), "{}", plan);
+    assert_eq!(query(service, sql).await, rows(&[(2, few[2])]));
+    // Files of other formats, which lack bounds here.
+    lake.create_table("mixed", vec![("id", long()), ("name", string())], None)
+        .await;
+    for (format, from) in [
+        (DataFileFormat::Parquet, 69_000),
+        (DataFileFormat::Orc, 70_000),
+        (DataFileFormat::Avro, 79_900),
+    ] {
+        let ids = (from..from + 400).map(Some).collect::<Vec<_>>();
+        let columns = vec![Arc::new(Int64Array::from(ids.clone())) as _, names(&ids)];
+        lake.append_as("mixed", format, columns).await;
+    }
+    let sql = "SELECT count(*), min(v.name), max(v.id) FROM lake.db.mixed v JOIN lake.db.few t ON v.id = t.id";
+    let plan = self::plan(service, sql).await;
+    assert_eq!(scanned(&plan, "skipped_splits"), 1, "{}", plan);
+    assert_eq!(scanned(&plan, "filtered_rows"), 797, "{}", plan);
+    let expected = rows(&[(3, "name 70001", few[2])]);
+    assert_eq!(query(service, sql).await, expected);
+    // One NULL in the subquery makes NOT IN drop all rows, so a filter has to keep it.
+    query(service, "CREATE TABLE lake.db.known (id bigint NOT NULL)").await;
+    query(
+        service,
+        "INSERT INTO lake.db.known VALUES (70001), (1000000)",
+    )
+    .await;
+    for (table, condition, left) in [
+        ("known", "", 0),
+        ("known", "WHERE name IS NOT NULL", 1),
+        ("few", "", 0),
+        ("few", "WHERE name IS NOT NULL", 1),
+    ] {
+        let sql = format!(
+            "SELECT count(*) FROM lake.db.{} WHERE id NOT IN (SELECT id FROM lake.db.visits {})",
+            table, condition
+        );
+        let plan = self::plan(service, &sql).await;
+        let is_filtered = table == "known";
+        assert_eq!(plan.contains("join_filters"), is_filtered, "{}", plan);
+        assert_eq!(query(service, &sql).await, rows(&[left]), "{}", sql);
+    }
+    let sql = "SELECT count(*) FROM lake.db.visits WHERE id NOT IN (SELECT id FROM lake.db.few)";
+    assert_eq!(query(service, sql).await, rows(&[0]));
+    // A filter goes through the join below.
+    let sql = "SELECT count(*), max(v.id) FROM lake.db.visits v JOIN lake.db.many m ON v.id = m.id JOIN lake.db.few f ON m.id = f.id";
+    assert_eq!(query(service, sql).await, rows(&[(3, few[2])]));
+
+    // Results of stages depend on the filters that their scans got from other stages.
+    let sql = "SELECT count(*), sum(v.c), max(v.id) FROM lake.db.many m JOIN (SELECT id, count(*) c FROM lake.db.visits GROUP BY id) v ON v.id = m.id";
+    let mut matches = to - from;
+    let mut last = to - 1;
+    let mut visits = matches;
+    for change in 0..4 {
+        match change {
+            // Other ids are needed.
+            1 => {
+                append("many", vec![Some(7 * ROWS)]).await;
+                matches += 1;
+                visits += 1;
+                last = 7 * ROWS;
+            }
+            // More rows of ids that were needed before, and some that nobody needs.
+            2 => {
+                append("visits", vec![Some(from), Some(last), Some(5)]).await;
+                visits += 2;
+            }
+            3 => {
+                append("few", vec![Some(5)]).await;
+            }
+            _ => {}
+        }
+        let expected = rows(&[(matches, visits, last)]);
+        assert_eq!(query(service, sql).await, expected);
+        if is_cluster(service) {
+            keep_stages(service, sql).await;
+            assert_eq!(query(service, sql).await, expected);
+            // The same steps with other ids.
+            let few = sql.replace("db.many", "db.few");
+            let of_few = if change == 3 { (4, 5) } else { (3, 3) };
+            let expected = rows(&[(of_few.0, of_few.1, 79_999)]);
+            assert_eq!(query(service, &few).await, expected);
+        }
+    }
+    if is_cluster(service) {
+        // The next run may find other rows at the limit, so what was read for them isn't kept.
+        for (limit, is_kept) in [("", true), (" LIMIT 1000", false)] {
+            let sql = format!("SELECT count(*), sum(v.c) FROM (SELECT id FROM lake.db.many WHERE id > 0{}) m JOIN (SELECT id, count(*) c FROM lake.db.visits GROUP BY id) v ON v.id = m.id", limit);
+            keep_reusable_stages(service, &sql).await;
+            let plan = self::plan(service, &sql).await;
+            assert_eq!(!plan.contains("join_filters"), is_kept, "{}", plan);
+        }
+        // Drops the NULLs of the same ids that NOT IN needs.
+        let ids = "SELECT id FROM lake.db.visits GROUP BY id";
+        let exists = format!("SELECT count(*) FROM lake.db.known k WHERE NOT EXISTS (SELECT 1 FROM ({}) v WHERE v.id = k.id)", ids);
+        keep_stages(service, &exists).await;
+        assert_eq!(query(service, &exists).await, rows(&[1]));
+        let sql = format!(
+            "SELECT count(*) FROM lake.db.known WHERE id NOT IN ({})",
+            ids
+        );
+        assert_eq!(query(service, &sql).await, rows(&[0]));
+        // The main node runs this join, and the workers would never get its filter.
+        let plan = self::plan(service, &sql).await;
+        assert!(plan.contains("null_aware"), "{}", plan);
+        assert!(!plan.contains("join_filters"), "{}", plan);
+    }
+
+    // What is known of the files is that of the version that is read. The current one lacks most of
+    // these files, and has another column of this name.
+    let table = lake.table("visits").await;
+    let metadata = table.metadata();
+    let latest = metadata.current_snapshot().unwrap().snapshot_id();
+    let first = metadata.snapshots().find(|s| s.sequence_number() == 1);
+    let branch = SnapshotRetention::branch(None, None, None);
+    let first = SnapshotReference::new(first.unwrap().snapshot_id(), branch);
+    lake.set_ref("visits", "main", first).await;
+    lake.change_columns("visits", vec![(1, "key", long()), (2, "id", string())])
+        .await;
+    let sql = format!("SELECT count(*), max(v.id), min(v.id) FROM lake.db.visits FOR VERSION AS OF {} v JOIN lake.db.few t ON v.id = t.id", latest);
+    let plan = self::plan(service, &sql).await;
+    // All but the file with most ids, that with the 5, and the one that was added later.
+    let skipped = FILES as usize - 2;
+    assert_eq!(scanned(&plan, "skipped_splits"), skipped, "{}", plan);
+    assert_eq!(query(service, &sql).await, rows(&[(5, few[2], 5)]));
+    Ok(())
+}
+
+/// Runs a query until all that others can use is kept, also if that's nothing.
+async fn keep_reusable_stages(service: &dyn SqlClient, sql: &str) {
+    for _ in 0..20 {
+        query(service, sql).await;
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
 }

@@ -99,6 +99,10 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 }
 
 impl DividedSplits {
+    pub fn undivided(&self) -> &IcebergSplits {
+        &self.splits
+    }
+
     /// The partition that reads only this split.
     fn partition_of(&self, partition: usize, split: usize) -> usize {
         let before = self.splits.groups().iter().take(partition);

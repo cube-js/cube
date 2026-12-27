@@ -4335,6 +4335,7 @@ queries faster, see
 [Speed up Iceberg queries in Cube Store][ref-cubestore-iceberg-speed]. In a cluster, set
 the variables on the router and every worker, except
 [`CUBESTORE_ICEBERG_BROADCAST_SIZE`](#cubestore_iceberg_broadcast_size),
+[`CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`](#cubestore_iceberg_join_filter_wait_ms),
 [`CUBESTORE_ICEBERG_JOIN_REORDERING`](#cubestore_iceberg_join_reordering) and
 [`CUBESTORE_ICEBERG_TASK_SIZE`](#cubestore_iceberg_task_size), which only the router uses.
 
@@ -4352,6 +4353,17 @@ router.
 | Possible values                   | Default |
 | --------------------------------- | ------- |
 | A size in bytes, or like `128MiB` | `32MiB` |
+
+### `CUBESTORE_ICEBERG_JOIN_FILTER_WAIT_MS`
+
+How many milliseconds the read of a table waits for the smaller side of a join, so that it
+can [skip rows without a match](/docs/pre-aggregations/iceberg-query-performance#skip-rows-that-a-join-drops).
+After that, it starts to read, and skips rows once the smaller side is known. `0` turns
+the skipping off. Set the variable on the router.
+
+| Possible values        | Default |
+| ---------------------- | ------- |
+| A non-negative integer | `1000`  |
 
 ### `CUBESTORE_ICEBERG_JOIN_REORDERING`
 
@@ -4491,6 +4503,8 @@ Cube Store doesn't keep:
   [`CUBESTORE_ICEBERG_MAX_SPILL_SIZE`](#cubestore_iceberg_max_spill_size) leaves for them.
 - Results of stages that use `random()` or the value of a subquery, as in
   `WHERE id < (SELECT max(id) FROM ...)`, and of stages that read from them.
+- Results of stages that [skip rows of a join][ref-iceberg-reuse-limits] by values that can
+  differ in the next query.
 
 | Possible values                  | Default |
 | -------------------------------- | ------- |
@@ -4819,6 +4833,7 @@ off telemetry from Cube and from the Cube Store it starts in development mode.
 [ref-cubestore-iceberg]: /docs/pre-aggregations/iceberg-tables
 [ref-cubestore-iceberg-speed]: /docs/pre-aggregations/iceberg-query-performance
 [ref-cubestore-iceberg-stages]: /docs/pre-aggregations/iceberg-query-performance#reuse-results-between-queries
+[ref-iceberg-reuse-limits]: /docs/pre-aggregations/iceberg-query-performance#limitations
 [ref-cubestore-cache]: /docs/pre-aggregations/cube-store-cache-and-queue#cache
 [ref-cubestore-compaction]: /docs/pre-aggregations/cube-store-architecture#compaction-in-detail
 [ref-cubestore-distributed-execution]: /docs/pre-aggregations/cube-store-architecture#distributed-execution

@@ -17,6 +17,7 @@ mod estimates;
 mod files;
 mod hive_catalog;
 mod information_schema;
+mod join_filters;
 mod join_order;
 mod memory_pool;
 mod metadata_tables;
@@ -54,6 +55,9 @@ use crate::iceberg::distributed::{
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
 use crate::iceberg::estimates::statistics_registry;
 use crate::iceberg::information_schema::INFORMATION_SCHEMA;
+use crate::iceberg::join_filters::{
+    bloom_function, load_bounds, without_unsent_filters, JoinFilterWait, UsefulFilters,
+};
 use crate::iceberg::join_order::JoinOrder;
 use crate::iceberg::memory_pool::SharedPool;
 use crate::iceberg::output::OutputTypes;
@@ -245,6 +249,7 @@ struct Engine {
     target_partitions: usize,
     task_size: usize,
     broadcast_size: usize,
+    join_filter_wait: Duration,
     join_reordering: bool,
     statistics: Arc<StatisticsCache>,
     admission: Admission,
@@ -346,6 +351,7 @@ impl Engine {
             target_partitions: settings.target_partitions.max(1),
             task_size: settings.task_size,
             broadcast_size: settings.broadcast_size,
+            join_filter_wait: settings.join_filter_wait,
             join_reordering: settings.join_reordering,
             statistics: Default::default(),
             admission: Admission::new(settings.memory_limit),
@@ -387,6 +393,18 @@ impl Engine {
         options.optimizer.hash_join_single_partition_threshold_rows =
             self.broadcast_size / ASSUMED_ROW_SIZE;
         options.optimizer.use_statistics_registry = true;
+        let has_join_filters = !self.join_filter_wait.is_zero();
+        // Lets workers exchange filters. The others tell which steps make them.
+        options.optimizer.enable_dynamic_filter_pushdown = has_join_filters;
+        options.optimizer.enable_join_dynamic_filter_pushdown = has_join_filters;
+        // These are never complete, so scans would wait for them in vain, and what they skip
+        // depends on the files that were read before.
+        options.optimizer.enable_topk_dynamic_filter_pushdown = false;
+        options.optimizer.enable_aggregate_dynamic_filter_pushdown = false;
+        options
+            .optimizer
+            .hash_join_inlist_pushdown_max_distinct_values = join_filters::MAX_VALUES;
+        config.set_extension(Arc::new(JoinFilterWait(self.join_filter_wait)));
         let mut rules = PhysicalOptimizer::new().rules;
         if self.join_reordering {
             // Before the rules that choose how joins run.
@@ -404,6 +422,7 @@ impl Engine {
         .with_optimizer_rule(Arc::new(IsNotDistinctFromJoinKeysRule {}))
         .with_statistics_registry(statistics_registry())
         .with_physical_optimizer_rules(rules)
+        .with_physical_optimizer_rule(Arc::new(UsefulFilters))
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
         .with_physical_optimizer_rule(Arc::new(SortPartitionedWrites));
         register_functions(&mut builder);
@@ -412,7 +431,7 @@ impl Engine {
             let codec = IcebergCodec::new(self.storage.clone(), runtime, self.stages.clone());
             builder = self
                 .workers
-                .configure(builder, workers, codec, self.task_size);
+                .configure(builder, workers, codec, self.task_size)?;
         }
         let mut state = builder.build();
         // The time that NOW() returns in the whole query.
@@ -427,6 +446,8 @@ impl Engine {
 fn register_functions(builder: &mut SessionStateBuilder) {
     let functions = builder.aggregate_functions().get_or_insert_default();
     functions.push(Arc::new(distinct_sketch()));
+    let functions = builder.scalar_functions().get_or_insert_default();
+    functions.push(bloom_function());
 }
 
 fn host_filter(config: &dyn ConfigObj) -> Result<LocationHostFilter, CubeError> {
@@ -1047,10 +1068,14 @@ async fn create_physical_plan(
         Ok(TreeNodeRecursion::Continue)
     })?;
     if has_joins {
-        state.config_mut().set_extension(statistics);
+        state.config_mut().set_extension(statistics.clone());
     }
     let planner = state.query_planner().clone();
-    let plan = planner.create_physical_plan(&logical, &state).await?;
+    let mut plan = planner.create_physical_plan(&logical, &state).await?;
+    if has_joins {
+        plan = without_unsent_filters(plan)?;
+        load_bounds(&plan, &statistics).await?;
+    }
     Ok((plan, state.task_ctx()))
 }
 

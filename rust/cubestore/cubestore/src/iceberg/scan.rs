@@ -1,22 +1,29 @@
 //! Reads the files of an Iceberg table.
 
 use crate::iceberg::files::FileReader;
+use crate::iceberg::join_filters::{RunningFilters, ScanFilters};
 use crate::iceberg::splits::IcebergSplits;
+use crate::iceberg::stages::DividedSplits;
 use datafusion::arrow::datatypes::SchemaRef;
 use datafusion::common::stats::Precision;
 use datafusion::common::tree_node::TreeNodeRecursion;
 use datafusion::common::{exec_err, Statistics};
-use datafusion::datasource::source::DataSource;
+use datafusion::config::ConfigOptions;
+use datafusion::datasource::source::{DataSource, OpenArgs};
 use datafusion::error::Result;
 use datafusion::execution::{SendableRecordBatchStream, TaskContext};
+use datafusion::physical_expr::expressions::DynamicFilterPhysicalExpr;
 use datafusion::physical_expr::projection::ProjectionExprs;
 use datafusion::physical_expr::EquivalenceProperties;
+use datafusion::physical_plan::filter_pushdown::{FilterPushdownPropagation, PushedDown};
 use datafusion::physical_plan::limit::LimitStream;
 use datafusion::physical_plan::metrics::{BaselineMetrics, ExecutionPlanMetricsSet};
 use datafusion::physical_plan::stream::RecordBatchStreamAdapter;
-use datafusion::physical_plan::{DisplayFormatType, Partitioning, PhysicalExpr};
+use datafusion::physical_plan::{
+    apply_expression_roots, DisplayFormatType, Partitioning, PhysicalExpr,
+};
 use datafusion::prelude::SessionConfig;
-use futures::TryStreamExt;
+use futures::{StreamExt, TryStreamExt};
 use iceberg::arrow::ArrowReaderBuilder;
 use iceberg::io::FileIO;
 use iceberg_datafusion::read::{FileScanTaskProvider, FileScanTaskProviderContext};
@@ -31,6 +38,7 @@ pub struct IcebergScan {
     schema: SchemaRef,
     splits: Arc<dyn FileScanTaskProvider>,
     fetch: Option<usize>,
+    filters: ScanFilters,
     files: FileReader,
     metrics: ExecutionPlanMetricsSet,
 }
@@ -48,6 +56,7 @@ impl IcebergScan {
             schema,
             splits,
             fetch: None,
+            filters: Default::default(),
             files: FileReader::new(config, file_io, parquet),
             metrics: Default::default(),
         }
@@ -57,6 +66,16 @@ impl IcebergScan {
     pub fn with_limit(mut self, fetch: Option<usize>) -> Self {
         self.fetch = fetch;
         self
+    }
+
+    /// Skips what the joins above don't need.
+    pub fn with_filters(mut self, filters: ScanFilters) -> Self {
+        self.filters = filters;
+        self
+    }
+
+    pub fn filters(&self) -> &ScanFilters {
+        &self.filters
     }
 
     pub fn limit(&self) -> Option<usize> {
@@ -85,6 +104,13 @@ impl IcebergScan {
         let splits: &dyn Any = self.splits.as_ref();
         splits.downcast_ref()
     }
+
+    /// The splits as planned.
+    pub fn planned_splits(&self) -> Option<&IcebergSplits> {
+        let splits: &dyn Any = self.splits.as_ref();
+        let divided = splits.downcast_ref::<DividedSplits>();
+        divided.map(|d| d.undivided()).or_else(|| self.splits())
+    }
 }
 
 impl DataSource for IcebergScan {
@@ -93,25 +119,55 @@ impl DataSource for IcebergScan {
         partition: usize,
         context: Arc<TaskContext>,
     ) -> Result<SendableRecordBatchStream> {
-        let memory = context.memory_pool().clone();
+        self.open_with_args(OpenArgs::new(partition, context))
+    }
+
+    fn create_sibling_state(&self, _config: &ConfigOptions) -> Option<Arc<dyn Any + Send + Sync>> {
+        Some(RunningFilters::of(self)?)
+    }
+
+    fn open_with_args(&self, args: OpenArgs) -> Result<SendableRecordBatchStream> {
+        let shared = args.sibling_state;
+        let shared = shared.and_then(|state| state.downcast::<RunningFilters>().ok());
+        let filters = shared.or_else(|| RunningFilters::of(self));
+        let memory = args.context.memory_pool().clone();
         let context = FileScanTaskProviderContext {
-            task_context: &context,
+            task_context: &args.context,
         };
-        let splits = self.splits.clone().open(partition, context)?;
+        let splits = self.splits.clone().open(args.partition, context)?;
         let (files, schema) = (self.files.clone(), self.schema.clone());
-        // Takes the next split only after the one before it is read.
+        let of_splits = filters.clone();
+        // Takes the next split only after the one before it is read, so a filter that comes late
+        // can still skip it.
         let batches = splits
             .map_err(to_datafusion_error)
+            .try_filter_map(move |split| {
+                let filters = of_splits.clone();
+                async move {
+                    match filters {
+                        Some(filters) => filters.narrow(split).await,
+                        None => Ok(Some(split)),
+                    }
+                }
+            })
             .and_then(move |split| {
                 let (files, schema, memory) = (files.clone(), schema.clone(), memory.clone());
                 async move { files.open(split, &schema, &memory).await }
             })
-            .try_flatten();
+            .try_flatten()
+            .boxed();
+        let batches = match filters {
+            Some(filters) => {
+                let batch_size = args.context.session_config().batch_size();
+                filters.filter(args.partition, batches, batch_size)
+            }
+            None => batches,
+        };
         Ok(Box::pin(LimitStream::new(
             Box::pin(RecordBatchStreamAdapter::new(self.schema.clone(), batches)),
             0,
             self.fetch,
-            BaselineMetrics::new(&self.metrics, partition),
+            BaselineMetrics::new(&self.metrics, args.partition),
         )))
     }
 
@@ -122,6 +178,12 @@ impl DataSource for IcebergScan {
         self.splits.fmt_as(f)?;
         if let Some(fetch) = self.fetch {
             write!(f, ", fetch={}", fetch)?;
+        }
+        let filtered = self.filters.columns().map_err(|_| std::fmt::Error)?;
+        if !filtered.is_empty() {
+            let names = filtered.into_iter().map(|c| self.schema.field(c).name());
+            let names = names.map(|name| name.as_str()).collect::<Vec<_>>();
+            write!(f, ", join_filters=[{}]", names.join(", "))?;
         }
         Ok(())
     }
@@ -154,6 +216,10 @@ impl DataSource for IcebergScan {
     }
 
     fn with_fetch(&self, limit: Option<usize>) -> Option<Arc<dyn DataSource>> {
+        if limit.is_some() && !self.filters.exprs().is_empty() {
+            // The limit is for the rows before the join that sets the filter.
+            return None;
+        }
         Some(Arc::new(self.clone().with_limit(limit)))
     }
 
@@ -169,14 +235,37 @@ impl DataSource for IcebergScan {
         &self,
         _projection: &ProjectionExprs,
     ) -> Result<Option<Arc<dyn DataSource>>> {
+        // The filters read columns by their place.
         Ok(None)
+    }
+
+    /// Takes the filters of joins, but doesn't promise to drop all rows that don't pass.
+    fn try_pushdown_filters(
+        &self,
+        filters: Vec<Arc<dyn PhysicalExpr>>,
+        _config: &ConfigOptions,
+    ) -> Result<FilterPushdownPropagation<Arc<dyn DataSource>>> {
+        let result = FilterPushdownPropagation::with_parent_pushdown_result(vec![
+            PushedDown::No;
+            filters.len()
+        ]);
+        let new = filters.into_iter();
+        let new = new.filter(|filter| filter.is::<DynamicFilterPhysicalExpr>());
+        let new = new.collect::<Vec<_>>();
+        // A limit is for the rows before the filter.
+        if new.is_empty() || self.fetch.is_some() {
+            return Ok(result);
+        }
+        let mut scan = self.clone();
+        scan.filters.add(new);
+        Ok(result.with_updated_node(Arc::new(scan)))
     }
 
     fn apply_expressions(
         &self,
-        _f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
+        f: &mut dyn FnMut(&Arc<dyn PhysicalExpr>) -> Result<TreeNodeRecursion>,
     ) -> Result<TreeNodeRecursion> {
-        Ok(TreeNodeRecursion::Continue)
+        apply_expression_roots(self.filters.exprs().iter(), f)
     }
 }
 

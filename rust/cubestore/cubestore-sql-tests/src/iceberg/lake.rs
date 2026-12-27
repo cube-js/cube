@@ -553,6 +553,26 @@ impl Lake {
         self.commit(&ident(name), updates).await;
     }
 
+    /// Forgets all but the current snapshot and schema.
+    pub async fn clean_metadata(&self, name: &str) {
+        let table = self.table(name).await;
+        let metadata = table.metadata();
+        let current = metadata.current_snapshot().unwrap().snapshot_id();
+        let snapshots = metadata.snapshots().map(|s| s.snapshot_id());
+        let schemas = metadata.schemas_iter().map(|s| s.schema_id());
+        let updates = vec![
+            TableUpdate::RemoveSnapshots {
+                snapshot_ids: snapshots.filter(|id| *id != current).collect(),
+            },
+            TableUpdate::RemoveSchemas {
+                schema_ids: schemas
+                    .filter(|id| *id != metadata.current_schema_id())
+                    .collect(),
+            },
+        ];
+        self.commit(&ident(name), updates).await;
+    }
+
     /// Partitions the files written from now on in another way.
     pub async fn change_partitions(&self, name: &str, field_id: i32, by: &str, how: Transform) {
         let field = UnboundPartitionField::builder()

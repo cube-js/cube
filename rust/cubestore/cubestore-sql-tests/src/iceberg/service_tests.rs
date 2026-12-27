@@ -11,7 +11,7 @@ use cubestore::config::{Config, ConfigObjImpl, CubeServices, FileStoreProvider};
 use cubestore::sql::{QueryResult, SqlService};
 use cubestore::table::{Row, TableValue};
 use cubestore::CubeError;
-use datafusion::arrow::array::StringArray;
+use datafusion::arrow::array::{Int64Array, StringArray};
 use futures::StreamExt;
 use iceberg::spec::Transform;
 use pretty_assertions::assert_eq;
@@ -417,6 +417,48 @@ async fn distinct_values_of_a_few_groups_spill() {
         Ok(())
     })
     .await;
+}
+
+#[tokio::test]
+async fn joins_do_not_depend_on_the_wait_for_filters() {
+    for wait in [0, 1] {
+        let port = 52481 + 2 * wait as u16;
+        let set = |c: &mut ConfigObjImpl| {
+            c.iceberg.join_filter_wait = Duration::from_millis(wait);
+            // Both sides of a join move.
+            c.iceberg.broadcast_size = 1;
+        };
+        let test = |service| async move {
+            let service = client(&service);
+            let lake = Lake::connect(&service).await;
+            for (table, files) in [("visits", 8), ("ids", 3)] {
+                lake.create_table(table, vec![("id", long())], None).await;
+                for file in 0..files {
+                    let ids = Int64Array::from_iter_values(file * 10_000..(file + 1) * 10_000);
+                    lake.append(table, vec![Arc::new(ids)]).await;
+                }
+            }
+            for (below, rows) in [(20, 10), (20_000, 10_000)] {
+                // Takes longer to read than the scan of the other side.
+                let ids = format!("SELECT id, count(*) c FROM lake.db.ids WHERE id % 2 = 0 AND id < {} GROUP BY id", below);
+                let sql = format!(
+                    "SELECT count(*), sum(v.id) FROM lake.db.visits v JOIN ({}) i ON v.id = i.id",
+                    ids
+                );
+                let plan = plan(&service, &sql).await;
+                assert_eq!(plan.contains("join_filters"), wait > 0, "{}", plan);
+                for step in ["DistributedExec", "SpillingJoinExec"] {
+                    assert!(plan.contains(step), "{}", plan);
+                }
+                let expected = [rows, rows * (rows - 1)].map(TableValue::Int);
+                assert_eq!(query(&service, &sql).await, [expected]);
+            }
+            Ok(())
+        };
+        let name = format!("iceberg_filter_wait_{}", wait);
+        let workers = vec![format!("localhost:{}", port + 1); 2];
+        with_worker(&name, port, workers, set, |_| {}, test).await;
+    }
 }
 
 const CITIES: &str = "SELECT city, count(*), sum(id) FROM lake.db.orders GROUP BY city ORDER BY 1";
