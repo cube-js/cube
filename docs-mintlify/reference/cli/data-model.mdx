@@ -338,8 +338,8 @@ If a pre-aggregation is large, build it in a separate deployment: a build from a
 ## Change the data model on a branch {#data-model-git-workflow}
 
 You can write files only to a personal `dev-…` branch. `data-model dev-mode` forks
-one from a shared branch and prints its name. This script adds a cube on a new branch
-and merges it into production:
+one from the branch you pass and prints the fork's name. This script adds a cube on a new
+branch and merges it into production:
 
 ```bash
 set -euo pipefail
@@ -361,14 +361,12 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add l
 4. `commit` commits your changes to `add-line-items`.
 5. `exit-dev-mode` and `delete-branch` release your session and remove the fork. Your
    dev-mode session belongs to your user, not to this script. While it's open,
-   `put`, `delete`, `rename`, `commit` and the merge commands that omit `--branch` act
-   on your `dev-…` branch.
+   `commit` acts on your `dev-…` branch, and so do `put`, `delete`, `rename` and `merge`
+   when you omit `--branch`.
 6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
-   production and deletes `add-line-items`. On a deployment that
-   [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
-   the merge doesn't change production. To ship it, [copy the changes into your
-   project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube)
-   and run `cube deploy`.
+   production and deletes `add-line-items`. On a deployment that deploys with the CLI, it
+   doesn't rebuild production: see [`data-model merge`](#data-model-merge) for how to ship
+   the merge.
 
 To review the changes in the Cube UI before they reach production, stop after
 `commit` and merge from [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
@@ -531,10 +529,15 @@ cube data-model delete-branch DEPLOYMENT_ID my-branch --remove-on-upstream
 
 ### `data-model dev-mode`, `data-model exit-dev-mode` {#data-model-dev-mode}
 
-`dev-mode` enters development mode on a shared branch: it forks your personal `dev-…`
-branch from it and prints that branch's name, which file writes must target. Running it
-again on the same branch prints the same `dev-…` branch until you delete it.
-`exit-dev-mode` leaves development mode.
+`dev-mode` enters development mode on a branch: it forks your personal `dev-…` branch
+from it and prints that branch's name, which file writes must target. Running it again on
+the same branch prints the same `dev-…` branch until you delete it. `exit-dev-mode` leaves
+development mode.
+
+You can enter development mode on the deploy branch only if **Allow direct commits to this
+branch** is on in the [production branch
+settings](/admin/deployment/continuous-deployment#production-branch-settings). `commit` and
+`merge` then change the deploy branch.
 
 ```bash
 cube data-model dev-mode DEPLOYMENT_ID my-branch
@@ -551,7 +554,9 @@ With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBra
 
 ### `data-model commit`
 
-Commits the changes on your active dev-mode branch to the shared branch it was forked from.
+Commits the changes on your active dev-mode branch to the branch it was forked from. If
+that's the deploy branch, the commit rebuilds production, except on a deployment that
+[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli).
 
 ```bash
 cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
@@ -560,7 +565,7 @@ cube data-model commit DEPLOYMENT_ID -m "Add orders cube"
 | Option | Description |
 | --- | --- |
 | `-m`, `--message TEXT` | Commit message. Optional. |
-| `--branch BRANCH` | Ignored. The command always commits your active dev-mode branch: see [Limitations](#limitations). |
+| `--branch BRANCH` | Has no effect: see [Limitations](#limitations). |
 
 ### `data-model file-hashes`
 
@@ -596,7 +601,7 @@ message from the changes, as in [Development mode](/docs/data-modeling/dev-mode#
 
 - A shared branch merges into its parent: the deploy branch, for a branch that
   `create-branch` made.
-- A `dev-…` branch merges into its parent, the shared branch it was forked from. Cube
+- A `dev-…` branch merges into its parent, the branch it was forked from. Cube
   commits the branch's changes and lands them there.
 
 A merge into the deploy branch rebuilds production. On a deployment that
@@ -635,13 +640,13 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 | --- | --- |
 | `--branch BRANCH` | Shared branch to merge. Defaults to your active dev-mode branch, which works only if you forked it from the deploy branch. |
 | `-m`, `--message TEXT` | Commit message. Optional. |
-| `--keep-branch` | Ask to keep the merged branch. The branch is still deleted: see [Limitations](#limitations). |
+| `--keep-branch` | Has no effect: see [Limitations](#limitations). |
 
 ## Limitations
 
 - `data-model commit --branch` ignores the branch you name. It commits your active dev-mode
   branch, even if that's another one, or fails if you aren't in development mode. To commit
-  the right branch, first run [`data-model dev-mode`](#data-model-dev-mode) on the shared
+  the right branch, first run [`data-model dev-mode`](#data-model-dev-mode) on the
   branch it was forked from.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch.
 - [Comparing a branch with production](#compare-a-branch-with-production) doesn't show
