@@ -74,6 +74,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("numbers_to_bool", numbers_to_bool),
         t("union", union),
         t("nested_union_empty_tables", nested_union_empty_tables),
+        t("join_union_without_alias", join_union_without_alias),
         t("timestamp_select", timestamp_select),
         t("timestamp_seconds_frac", timestamp_seconds_frac),
         t("column_escaping", column_escaping),
@@ -1540,6 +1541,82 @@ async fn union(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
             TableValue::String("a".to_string()),
             TableValue::Int(10)
         ])
+    );
+    Ok(())
+}
+
+async fn join_union_without_alias(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    for query in [
+        "CREATE SCHEMA foo",
+        "CREATE TABLE foo.orders_1 (orders__event text, orders__city text, orders__amount int) \
+         INDEX by_city (orders__city)",
+        "CREATE TABLE foo.orders_2 (orders__event text, orders__city text, orders__amount int) \
+         INDEX by_city (orders__city)",
+        "CREATE TABLE foo.cities (cities__city text, cities__state text, orders__event text) \
+         INDEX by_city (cities__city)",
+        "INSERT INTO foo.orders_1 (orders__event, orders__city, orders__amount) \
+         VALUES ('buy', 'sf', 1), ('buy', 'ny', 3), ('sell', 'sf', 5)",
+        "INSERT INTO foo.orders_2 (orders__event, orders__city, orders__amount) \
+         VALUES ('buy', 'ny', 2), ('sell', 'sf', 4), ('buy', 'la', 6)",
+        "INSERT INTO foo.cities (cities__city, cities__state, orders__event) \
+         VALUES ('sf', 'CA', 'fair'), ('ny', 'NY', 'expo')",
+    ] {
+        service.exec_query(query).await?;
+    }
+
+    let orders = "SELECT orders__event, orders__city, orders__amount FROM foo.orders_1 \
+                  UNION ALL \
+                  SELECT orders__event, orders__city, orders__amount FROM foo.orders_2";
+    let cities = "JOIN foo.cities c ON orders__city = c.cities__city";
+    let string = |s: &str| TableValue::String(s.to_string());
+
+    let result = service
+        .exec_query(&format!(
+            "SELECT orders__amount, cities__state FROM ({orders}) {cities} \
+             WHERE orders__amount > 2 ORDER BY 1"
+        ))
+        .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![
+            Row::new(vec![TableValue::Int(3), string("NY")]),
+            Row::new(vec![TableValue::Int(4), string("CA")]),
+            Row::new(vec![TableValue::Int(5), string("CA")]),
+        ]
+    );
+
+    let with_event = vec![
+        Row::new(vec![TableValue::Int(3), string("NY"), string("expo")]),
+        Row::new(vec![TableValue::Int(4), string("CA"), string("fair")]),
+        Row::new(vec![TableValue::Int(5), string("CA"), string("fair")]),
+    ];
+    for from in [
+        format!("({orders}) {cities}"),
+        // The columns of the union also reach the join through subqueries without an alias.
+        format!("(SELECT * FROM ({orders}) WHERE orders__amount > 1) {cities}"),
+        format!("foo.cities c JOIN ({orders}) ON orders__city = c.cities__city"),
+    ] {
+        let result = service
+            .exec_query(&format!(
+                "SELECT orders__amount, cities__state, c.orders__event FROM {from} \
+                 WHERE orders__amount > 2 ORDER BY 1"
+            ))
+            .await?;
+        assert_eq!(result.get_rows(), &with_event, "{}", from);
+    }
+
+    let result = service
+        .exec_query(&format!(
+            "SELECT cities__state, sum(orders__amount) FROM ({orders}) {cities} \
+             GROUP BY 1 ORDER BY 1"
+        ))
+        .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![
+            Row::new(vec![string("CA"), TableValue::Int(10)]),
+            Row::new(vec![string("NY"), TableValue::Int(5)]),
+        ]
     );
     Ok(())
 }

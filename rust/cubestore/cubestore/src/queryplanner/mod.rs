@@ -38,6 +38,7 @@ mod rolling;
 mod test_utils;
 pub mod udf_xirr;
 pub mod udfs;
+mod union_aliases;
 
 use crate::cachestore::CacheStore;
 use crate::config::injection::DIService;
@@ -69,6 +70,7 @@ use crate::queryplanner::optimizations::prune_union_columns::PruneUnionColumnsRu
 use crate::queryplanner::optimizations::rolling_optimizer::RollingOptimizerRule;
 use crate::queryplanner::pretty_printers::{pp_plan_ext, PPOptions};
 use crate::queryplanner::udfs::{registerable_aggregate_udfs_iter, registerable_scalar_udfs_iter};
+use crate::queryplanner::union_aliases::alias_joined_unions;
 use crate::sql::cache::SqlResultCache;
 use crate::sql::InlineTables;
 use crate::store::DataFrame;
@@ -148,7 +150,7 @@ pub enum QueryPlan {
 impl QueryPlanner for QueryPlannerImpl {
     async fn logical_plan(
         &self,
-        statement: Statement,
+        mut statement: Statement,
         inline_tables: &InlineTables,
         trace_obj: Option<String>,
     ) -> Result<QueryPlan, CubeError> {
@@ -180,6 +182,7 @@ impl QueryPlanner for QueryPlannerImpl {
 
         let pre_statement_to_plan_time = SystemTime::now();
         let stp_guard = OpGuard::start(OpKind::Planning, "plan.statement_to_plan");
+        alias_joined_unions(&mut statement);
         let mut logical_plan = query_planner.statement_to_plan(statement)?;
         drop(stp_guard);
         let post_statement_to_plan_time = SystemTime::now();
