@@ -458,6 +458,45 @@ async fn joins_of_large_tables_spill() {
 }
 
 #[tokio::test]
+async fn groups_with_long_values_spill() {
+    const ROWS: i64 = 40_000;
+    const LENGTH: usize = 2000;
+    // With the first, all groups fit, but not a second copy of them.
+    for limit in [110 << 20, 16 << 20] {
+        let set = move |c: &mut ConfigObjImpl| c.iceberg.memory_limit = limit;
+        let name = format!("iceberg_long_values_{}", limit);
+        with_service(&name, set, |service| async move {
+            let service = client(&service);
+            let lake = Lake::connect(&service).await;
+            let columns = vec![("id", long()), ("text", string())];
+            lake.create_table("queries", columns, None).await;
+            for part in 0..4 {
+                let ids = part * ROWS / 4..(part + 1) * ROWS / 4;
+                let texts = ids.clone().map(|id| format!("{:0>1$}", id, LENGTH));
+                let texts = Arc::new(StringArray::from_iter_values(texts));
+                lake.append("queries", vec![longs(ids), texts]).await;
+            }
+            let expected = [ROWS, ROWS * LENGTH as i64].map(TableValue::Int);
+            for (key, value) in [
+                ("id", "any_value(text)"),
+                ("id", "max(text)"),
+                ("id", "first_value(text ORDER BY id)"),
+                ("text", "text"),
+            ] {
+                let sql = format!(
+                    "SELECT count(*), sum(length(value)) FROM \
+                     (SELECT {} AS value FROM lake.db.queries GROUP BY {}) t",
+                    value, key
+                );
+                assert_eq!(query(&service, &sql).await, [expected.clone()], "{}", sql);
+            }
+            Ok(())
+        })
+        .await;
+    }
+}
+
+#[tokio::test]
 async fn distinct_values_of_a_few_groups_spill() {
     const ROWS: i64 = 1_000_000;
     let limit = |c: &mut ConfigObjImpl| c.iceberg.memory_limit = 64 << 20;

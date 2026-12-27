@@ -41,6 +41,7 @@ mod rest_catalog;
 mod scan;
 mod schema;
 mod spill_dir;
+mod spilling_aggregate;
 mod spilling_join;
 mod splits;
 mod staged_commit;
@@ -90,6 +91,7 @@ use crate::iceberg::schema::{
     QueryCatalog,
 };
 use crate::iceberg::spill_dir::SpillDir;
+use crate::iceberg::spilling_aggregate::SpillingAggregates;
 use crate::iceberg::stages::{hash, is_missing_file, materialize_stages, SpoolSpace, StageStore};
 use crate::iceberg::statistics::StatisticsCache;
 use crate::iceberg::storage::IcebergStorageFactory;
@@ -498,6 +500,7 @@ impl Engine {
         .with_physical_optimizer_rules(rules)
         .with_physical_optimizer_rule(Arc::new(UsefulFilters))
         .with_physical_optimizer_rule(Arc::new(CooperativeJoins))
+        .with_physical_optimizer_rule(Arc::new(SpillingAggregates))
         .with_physical_optimizer_rule(Arc::new(DividePartitionedWrites));
         register_functions(&mut builder);
         if let Some(workers) = workers {

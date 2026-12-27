@@ -26,10 +26,11 @@ use futures::{FutureExt, Stream, StreamExt, TryFutureExt, TryStreamExt};
 use std::fmt::Formatter;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
-/// Parts that both sides of a join are divided into when the build side doesn't fit in memory.
-const PARTS: usize = 16;
+/// Parts that both sides of a join are divided into when the build side doesn't fit in memory, and
+/// groups when they don't.
+pub(super) const PARTS: usize = 16;
 /// How often a part that still doesn't fit is divided again.
-const MAX_LEVEL: u64 = 4;
+pub(super) const MAX_LEVEL: u64 = 4;
 /// Rows of a part to collect before they are written.
 const SPILL_BATCH_ROWS: usize = 2048;
 /// Bytes of all parts to collect before they are written.
@@ -170,11 +171,11 @@ struct PartsJoin {
     partition: usize,
 }
 
-type Spilled = Option<Arc<dyn SpillFile>>;
+pub(super) type Spilled = Option<Arc<dyn SpillFile>>;
 
 /// What the rows of a part have as their keys.
 #[derive(Default, Clone)]
-struct PartKeys {
+pub(super) struct PartKeys {
     hash: Option<u64>,
     has_others: bool,
     rows: usize,
@@ -182,13 +183,13 @@ struct PartKeys {
 }
 
 impl PartKeys {
-    fn add(&mut self, hash: u64) {
+    pub fn add(&mut self, hash: u64) {
         self.has_others |= *self.hash.get_or_insert(hash) != hash;
         self.rows += 1;
     }
 
     /// Rows of a single key all go to the same part again.
-    fn can_be_divided(&self) -> bool {
+    pub fn can_be_divided(&self) -> bool {
         self.has_others || self.nulls >= self.rows
     }
 }
@@ -416,7 +417,7 @@ async fn divide(
     Ok((files?, part_keys))
 }
 
-fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {
+pub(super) fn read_part(spills: &SpillManager, file: Spilled) -> Result<SendableRecordBatchStream> {
     match file {
         Some(file) => spills.read_spill_as_stream(file, None),
         None => Ok(Box::pin(RecordBatchStreamAdapter::new(
