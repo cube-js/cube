@@ -16,8 +16,9 @@ use datafusion::physical_plan::repartition::RepartitionExec;
 use datafusion::physical_plan::ExecutionPlan;
 use std::sync::Arc;
 
-/// How many times more rows a `GROUP BY` has to read than the other side of the join returns.
-const MORE_ROWS: f64 = 8.0;
+/// How many times more rows a `GROUP BY` has to read than the other side of the join returns. One
+/// condition about which nothing is known is enough: it's estimated to keep a fifth of the rows.
+const MORE_ROWS: f64 = 4.0;
 
 /// Reads the other side of a join first if one side is a `GROUP BY` of many rows by the join's
 /// keys. Only the groups of keys that the other side has are needed then, and the join's filter
@@ -65,8 +66,11 @@ impl PhysicalOptimizerRule for FilteredGroups {
 
 /// Whether a join reads the results of a `GROUP BY` first, and most of them are likely not needed.
 fn computes_unneeded_groups(join: &HashJoinExec, registry: &StatisticsRegistry) -> Result<bool> {
-    // With the other types, the side of the groups returns rows without a match too.
-    let can_filter = matches!(join.join_type(), JoinType::Inner | JoinType::Right);
+    // With the other types, groups without a match matter too.
+    let can_filter = matches!(
+        join.join_type(),
+        JoinType::Inner | JoinType::Right | JoinType::RightSemi | JoinType::RightAnti
+    );
     if *join.partition_mode() != PartitionMode::Partitioned || !can_filter || join.null_aware {
         return Ok(false);
     }
@@ -175,8 +179,14 @@ mod tests {
     fn groups_are_read_last_if_the_other_side_has_few_keys() {
         let all = || table(10_000, 100);
         let few = || filter(table(1_000, 1_000));
-        assert!(moves(grouped(all()), "key", few(), JoinType::Inner));
-        assert!(moves(grouped(all()), "key", few(), JoinType::Right));
+        for join_type in [
+            JoinType::Inner,
+            JoinType::Right,
+            JoinType::RightSemi,
+            JoinType::RightAnti,
+        ] {
+            assert!(moves(grouped(all()), "key", few(), join_type));
+        }
     }
 
     #[test]
@@ -195,7 +205,7 @@ mod tests {
         ));
         let whole = table(100, 100);
         assert!(!moves(grouped(all()), "key", whole, JoinType::Inner));
-        let many = filter(table(10_000, 1_000));
+        let many = filter(table(20_000, 1_000));
         assert!(!moves(grouped(all()), "key", many, JoinType::Inner));
     }
 }

@@ -57,6 +57,11 @@ impl Share {
         }
     }
 
+    /// The partition that a key is in.
+    pub fn partition(hash: u64, all: usize) -> usize {
+        (hash % all as u64) as usize
+    }
+
     /// How many partitions the exchange has.
     pub fn all(&self) -> usize {
         self.all as usize
@@ -67,7 +72,7 @@ impl Share {
     }
 
     fn has(&self, hash: u64) -> bool {
-        self.has_partition((hash % self.all) as usize)
+        self.has_partition(Self::partition(hash, self.all()))
     }
 }
 
@@ -209,9 +214,11 @@ impl Bloom {
     }
 
     pub fn contains(&self, hash: u64) -> bool {
-        if !self.share.has(hash) {
-            return false;
-        }
+        self.share.has(hash) && self.contains_own(hash)
+    }
+
+    /// The same for a key that is known to be in the share.
+    pub fn contains_own(&self, hash: u64) -> bool {
         let hash = mix(hash);
         let block = self.blocks[self.block(hash)].iter();
         let missing = block

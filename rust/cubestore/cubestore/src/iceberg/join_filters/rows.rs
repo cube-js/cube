@@ -2,6 +2,7 @@
 
 use crate::iceberg::join_filters::bloom::{as_bloom, hash_keys, Bloom, Share};
 use datafusion::arrow::array::{Array, BooleanArray, RecordBatch};
+use datafusion::arrow::buffer::BooleanBuffer;
 use datafusion::arrow::compute::{filter_record_batch, or_kleene, prep_null_mask_filter};
 use datafusion::common::cast::as_boolean_array;
 use datafusion::error::Result;
@@ -18,12 +19,63 @@ const SAMPLE_ROWS: usize = 32 * 1024;
 const SKIPPED_SAMPLES: usize = 15;
 const MAX_PASS_RATE: f64 = 0.8;
 
+/// Tells the sets that can have a key, by its partition in the exchange.
+enum Lookup {
+    /// The index of the only one for each partition.
+    One(Vec<usize>),
+    /// The indexes of all of them.
+    Several(Vec<Vec<usize>>),
+}
+
+impl Lookup {
+    /// Adds a set without keys if some partitions have none.
+    fn of(blooms: &mut Vec<Bloom>) -> Self {
+        if blooms.is_empty() {
+            return Self::One(Vec::new());
+        }
+        let shares = blooms.iter().map(Bloom::share).collect::<Vec<_>>();
+        let all = shares.iter().map(Share::all).max().unwrap_or(0);
+        let by_partition = (0..all).map(|partition| {
+            let has = |share: &Share| share.all() != all || share.has_partition(partition);
+            (0..shares.len()).filter(|i| has(&shares[*i])).collect()
+        });
+        let by_partition = by_partition.collect::<Vec<Vec<_>>>();
+        if by_partition.iter().any(|sets| sets.len() > 1) {
+            return Self::Several(by_partition);
+        }
+        let empty = blooms.len();
+        blooms.push(Bloom::with_size(0, Share::WHOLE));
+        let sets = by_partition
+            .iter()
+            .map(|sets| *sets.first().unwrap_or(&empty));
+        Self::One(sets.collect())
+    }
+
+    /// Scans spend much of their time here, so the usual case has no branches that depend on keys.
+    fn find(&self, blooms: &[Bloom], hashes: &[u64]) -> BooleanBuffer {
+        match self {
+            Self::One(sets) if sets.len() == 1 => {
+                let set = &blooms[sets[0]];
+                BooleanBuffer::collect_bool(hashes.len(), |row| set.contains_own(hashes[row]))
+            }
+            Self::One(sets) => BooleanBuffer::collect_bool(hashes.len(), |row| {
+                let hash = hashes[row];
+                blooms[sets[Share::partition(hash, sets.len())]].contains_own(hash)
+            }),
+            Self::Several(sets) => BooleanBuffer::collect_bool(hashes.len(), |row| {
+                let hash = hashes[row];
+                let mut sets = sets[Share::partition(hash, sets.len())].iter();
+                sets.any(|set| blooms[*set].contains(hash))
+            }),
+        }
+    }
+}
+
 /// Passes the rows that one of its alternatives passes. Each task of a join makes one.
 struct RowFilter {
     /// Sets of the values of the same keys.
     blooms: Vec<Bloom>,
-    /// Indexes of the sets that can have the keys of a partition of the exchange.
-    by_partition: Vec<Vec<usize>>,
+    lookup: Lookup,
     keys: Vec<Arc<dyn PhysicalExpr>>,
     others: Vec<Arc<dyn PhysicalExpr>>,
 }
@@ -33,7 +85,7 @@ impl RowFilter {
     fn of(expr: &Arc<dyn PhysicalExpr>) -> Option<Self> {
         let mut filter = Self {
             blooms: Vec::new(),
-            by_partition: Vec::new(),
+            lookup: Lookup::One(Vec::new()),
             keys: Vec::new(),
             others: Vec::new(),
         };
@@ -61,13 +113,7 @@ impl RowFilter {
                 _ => filter.others.push(expr.clone()),
             }
         }
-        let shares = filter.blooms.iter().map(Bloom::share).collect::<Vec<_>>();
-        let partitions = shares.iter().map(Share::all).max().unwrap_or(0);
-        let by_partition = (0..partitions).map(|partition| {
-            let has = |share: &Share| share.all() != partitions || share.has_partition(partition);
-            (0..shares.len()).filter(|i| has(&shares[*i])).collect()
-        });
-        filter.by_partition = by_partition.collect();
+        filter.lookup = Lookup::of(&mut filter.blooms);
         Some(filter)
     }
 
@@ -81,13 +127,7 @@ impl RowFilter {
                 .iter()
                 .map(|k| k.evaluate(batch)?.into_array(rows));
             let hashes = hash_keys(&keys.collect::<Result<Vec<_>>>()?, rows)?;
-            let partitions = self.by_partition.len() as u64;
-            let is_in_any = |hash| {
-                let mut sets = self.by_partition[(hash % partitions) as usize].iter();
-                sets.any(|set| self.blooms[*set].contains(hash))
-            };
-            let passed = hashes.into_iter().map(is_in_any);
-            BooleanArray::from(passed.collect::<Vec<_>>())
+            BooleanArray::from(self.lookup.find(&self.blooms, &hashes))
         };
         for other in &self.others {
             let other = other.evaluate(batch)?.into_array(rows)?;
