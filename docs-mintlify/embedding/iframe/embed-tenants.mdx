@@ -12,9 +12,10 @@ Available on [Premium and above plans](https://cube.dev/pricing).
 An embed tenant holds one of your customers in [signed
 embedding][ref-signed]: their embed users, their tenant groups and, in [Creator
 Mode][ref-creator-mode], the content they build. Under **Admin → Embed**, you
-can see every embed tenant and its users, organize a customer's users into
-groups, remove a customer or a user, and preview an embed as one of a
-customer's users sees it. Only admins see **Admin → Embed**.
+can see every embed tenant and its users, create an embed tenant before a
+customer launches, organize a customer's users into groups, remove a customer
+or a user, and preview an embed as one of a customer's users sees it. Only
+admins see **Admin → Embed**.
 
 Cube creates an embed tenant the first time your backend generates a session
 with its `embedTenantName`, and an embed user on each user's first session. An
@@ -26,7 +27,7 @@ per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/yZHcUJq7MkY"
-  title="Cube Cloud Embed: Manage Embed Tenants and Preview Embedded Experiences"
+  title="Cube embedding: manage embed tenants and preview embeds"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -49,9 +50,9 @@ tenants][ref-api-list-tenants].
 
 A tenant's **Profile** page shows its name, which you can copy but not change,
 and its display name. Edit **Display name** to change how the tenant appears
-under **Admin → Embed**. A session that passes
-`embedTenantProfile.displayName` (see [Generate Session][ref-generate-session])
-replaces the display name you set here.
+in the **Embed tenant** picker under **Admin → Embed → Preview**. A session
+that passes `embedTenantProfile.displayName` (see [Generate an embed
+session][ref-generate-session-api]) replaces the display name you set here.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/62839574-6f50-4fc7-adea-24d33685a1ed/-/format/auto/-/quality/smart/embed-tenant-profile-light.png" alt="Profile page of an embed tenant with Name, Display name and Delete under Danger zone" />
@@ -60,24 +61,18 @@ replaces the display name you set here.
 
 ## Create an embed tenant before its first session {#create-an-embed-tenant}
 
-<Note>
+You don't have to create embed tenants yourself: Cube creates each one on its
+first session. Create a customer's embed tenant ahead of time to [preview an
+embed](#preview) as one of their users before you launch it for them.
 
-Creating embed tenants other than the default one under **Admin → Embed** needs
-Creator Mode, which is available on the [Enterprise
-plan](https://cube.dev/pricing). Ask the [Cube support team][ref-support] to
-turn it on.
+If the customer will use [Creator Mode][ref-creator-mode], you can also create
+their [tenant groups](#groups), and [share starter
+dashboards](#share-content-from-your-main-workspace) with their embed tenant.
 
-</Note>
+On **Admin → Embed → Tenants**, click **Create embed tenant** and enter:
 
-Create a customer's embed tenant ahead of time to set it up before any of
-their users signs in: create its tenant groups, or share starter dashboards with
-it from your main workspace (see [Share content from your main
-workspace](#share-content-from-your-main-workspace)).
-
-Click **Create embed tenant** and enter:
-
-- **Display name**: a readable name, such as `Acme Corp`, shown only in
-  **Admin → Embed**.
+- **Display name**: a readable name, such as `Acme Corp`, shown in the **Embed
+  tenant** picker under **Admin → Embed → Preview**.
 - **Name (ID)**: the `embedTenantName` your backend passes, such as
   `acme-corp`. Cube suggests one from the display name. The name is 2–36
   characters long and contains only lowercase letters, digits and hyphens. It
@@ -88,15 +83,25 @@ Click **Create embed tenant** and enter:
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a724f378-b253-4f63-9d38-324eb0b0fff7/-/format/auto/-/quality/smart/create-embed-tenant-dark.png" alt="Create embed tenant dialog with Display name set to Acme Corp and Name (ID) suggested as acme-corp" />
 </Frame>
 
-Without Creator Mode, **Create embed tenant** creates only the default embed
-tenant, and is unavailable once it exists. Sessions still create embed tenants
-from their `embedTenantName`.
+To create an embed tenant from a script, [provision one of its
+users][ref-api-provision-user], [provision several in
+bulk][ref-api-provision-users] or [create one of its
+groups][ref-api-create-group]. Each call creates the tenant if it doesn't exist
+yet. Listing a tenant's users or groups doesn't create it, and neither does
+reading, changing or deleting one of its groups or their members.
 
 ## Delete an embed tenant when a customer leaves {#delete-an-embed-tenant}
 
-Before you delete a customer's embed tenant, stop your backend from generating
-sessions for them. A request that names a deleted embed tenant creates a new,
-empty one, including a request from one of their embeds that is still open.
+Before you delete a customer's embed tenant, stop these calls. After you delete
+the tenant, each of them creates a new, empty one with the same name:
+
+- Your backend generating sessions for them.
+- Your backend calling the Chat API with a [Cube token][ref-chat-api-cube-token]
+  whose `tenantId` or `tenant_id` claim names their tenant.
+- Your scripts provisioning their users or creating their groups.
+
+The customer's embeds that are still open stop working shortly after you delete
+the tenant.
 
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
@@ -162,9 +167,10 @@ Delete a user who should no longer have access: click **Delete user** on their
 page, click **Delete** in their row on the list, or select several users and
 click **Delete**. Deleting a user removes their group memberships, user attribute
 values and access to items shared with them, and can't be undone. Their
-workbooks and dashboards stay in the tenant. If your backend generates another
-session for them, Cube creates them as a new user, without access to their old
-content.
+workbooks and dashboards stay in the tenant. If your backend or a script then
+generates a session for them, calls the Chat API as them, provisions them or
+adds their external ID to a tenant group, Cube creates them as a new user,
+without access to their old content.
 
 To add users before their first session, such as to put them in tenant groups,
 use [Provision an embed user][ref-api-provision-user] or [Provision embed users
@@ -264,14 +270,13 @@ access][ref-api-embed-access].
 Cube adds members to these groups automatically, so you can't add or remove
 any. Cube creates **All embed users** when embedding is turned on for your
 account, and each tenant's group with the tenant. You find them under **Admin →
-User Groups**, not on a tenant's **Groups** page.
+Groups**, not on a tenant's **Groups** page.
 
 ## Preview what a customer's user sees {#preview}
 
 Before you ship an embed, generate a real session with the settings your
 backend will pass, and open the embed as that user. You see the data, the
-features and the language they get. When the embed looks right, copy the
-integration code for your backend.
+features and the language they get.
 
 An **External id** you preview with becomes an embed user of the tenant, as
 with any session. Settings you leave empty aren't sent, so an existing user
@@ -363,6 +368,8 @@ shows the same download controls only if its URL passes that parameter too (see
 [ref-localization]: /embedding/iframe/localization
 [ref-ai-settings]: /embedding/iframe/feature-visibility#ai
 [ref-generate-session]: /reference/embed-apis/generate-session
+[ref-generate-session-api]: /api-reference/embed/generate-an-embed-session
+[ref-chat-api-cube-token]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes
 [ref-api-keys]: /admin/account-billing/api-keys

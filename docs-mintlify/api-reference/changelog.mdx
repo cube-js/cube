@@ -9,6 +9,26 @@ rss: true
 
 Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client-libraries) lists the Platform API changes it ships.
 
+<Update label="2026-12-26" description="v0.43.0" tags={["Added","Changed"]}>
+  ### Added
+
+  - [`GET /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript`](/api-reference/automations/read-an-automation-runs-transcript): reads what an automation run did, or why it failed. It lists the task the run was given, each message the agent wrote and each tool it called, oldest first, with the arguments, SQL, status and error of each call. New schemas: `AutomationRunTranscriptItemsListResponse`, `AutomationRunTranscriptItemResponse`, `AutomationRunTranscriptItemResponseStatus`, `AutomationRunTranscriptItemResponseType`.
+    - The user the run ran as can read it while they own the automation. Anyone else needs access to the automation's runs, as an admin or with `AutomationsManage`, and to the deployment's chat history. Others get `404`.
+    - Query result rows aren't included, only their count in `rowCount`. Credentials are masked on a best-effort basis, and long texts are cut.
+  - `createdAfter` and `createdBefore` on [`GET /api/v1/deployments/{deploymentId}/automation-runs`](/api-reference/automations/list-automation-runs) and [`GET /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs`](/api-reference/automations/list-an-automations-runs): list only the runs created in a period. Both take an ISO 8601 date or date-time, and a date alone in `createdBefore` includes that whole day in UTC.
+  - `schedule.once` automation trigger: runs an automation a single time. Its `params` are `at`, a local date and time to the minute such as `2027-03-15T09:00`, and `timezone`, such as `Europe/Berlin`. The time must be in the next five years, or the request answers `400`.
+    - After the run starts, the automation's `status` is `done`, a new value of `AutomationResponseStatus` and `GetAutomationsQueryStatus`. Updating, pausing, resuming or running a `done` automation answers `409`.
+    - Resuming a paused one whose time has passed answers `400`.
+  - `emailDeliveries` on `AutomationRunDetailResponse`: for each email the agent sent to more than 20 people during the run, how many copies went out, how many are pending, and which users it failed for, skipped or couldn't confirm. New schemas: `AutomationRunEmailDeliveryResponse`, `AutomationRunEmailDeliveryResponseStatus`.
+  - `UsageAnalyticsRead` role action: lets a role's holders open Usage Analytics and call [`POST /api/v1/usage-analytics/token`](/api-reference/usage-analytics/issue-a-cube-api-token-for-usage-analytics), which only admins could do before. Their token returns no billing data unless they also have `BillingRead`.
+
+  ### Changed
+
+  - [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft) now lay the draft out before saving it. A save from an embed session is still stored as sent.
+    - A `TEXT` widget that is new, or whose `config.content` changed, gets its `position.h` fitted to its text, and the widgets below it move to match. Any other `TEXT` widget keeps the height you send.
+    - A widget sent without `responsiveLayouts` keeps its saved ones, unless you moved or resized it.
+</Update>
+
 <Update label="2026-12-25" description="v0.42.0" tags={["Added","Changed"]}>
   ### Added
 
@@ -55,7 +75,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   - `rowTotalsSort` on `PivotItems` / `PivotItemsInput`: orders a pivot's rows by one measure's row total, with `measure` and `direction` (`ASC` or `DESC`). With several row dimensions, only the innermost one is sorted, inside its parent. Rows without a total go last. It's ignored while `showRowTotals` is off, `columns` or `rows` is empty, or the measure isn't in the pivot. New schemas: `RowTotalsSort`, `RowTotalsSortInput`.
   - `in_week` and `not_in_week` dashboard filter operators, next to the month, quarter and year ones.
   - `canDownloadData` on `Deployment`: whether the caller may download data from the deployment. Only [`GET /api/v1/deployments/{deploymentId}`](/api-reference/deployments/get-deployment) returns it, and never to an embed session.
-  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/update-workbook-dashboard) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left applying nothing, because the child control no longer allows what the preset sets. The write still succeeds. New schema: `StrandedPreset`.
+  - `strandedPresets` and `strandedPresetsHasMore` on `WorkbookDashboard` and `JsonConfigFile`, returned by [`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft) and [`PATCH …/dashboard/file`](/api-reference/workbooks/replace-text-in-the-dashboard-draft): the Parent control presets that the write left applying nothing, because the child control no longer allows what the preset sets. The write still succeeds. New schema: `StrandedPreset`.
 
   ### Changed
 
@@ -195,7 +215,7 @@ Each release of [`@cube-dev/platform-client`](/api-reference/introduction#client
   ### Added
 
   - `DashboardFilterInput.rankMeasure` (and its echo on `DashboardFilter`): for a `top_n` / `bottom_n` filter in a dashboard export, a scheduled refresh or a notification, the measure to rank by, as a bare name on the member's own view (`"revenue"`). It applies only when the control offers that measure to viewers; omitted, the control ranks by its own measure as before.
-  - `expectedHash` on `WorkbookDashboardInput` ([`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/update-workbook-dashboard)) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that [`GET …/dashboard/file`](/api-reference/workbooks/read-the-dashboard-draft-as-editable-json-text) returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
+  - `expectedHash` on `WorkbookDashboardInput` ([`PUT /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard`](/api-reference/workbooks/save-the-dashboard-draft)) refuses a draft write with `409` when the saved draft changed since you read it. Send the `dashboardDraftHash` from your last read or save: the PUT answers it on `WorkbookDashboard`, and it equals the `hash` that [`GET …/dashboard/file`](/api-reference/workbooks/read-the-dashboard-draft-as-editable-json-text) returns for a classic draft. Omitted, the write replaces whatever is saved, as before.
 </Update>
 
 <Update label="2026-12-01" description="v0.30.0" tags={["Added","Changed"]}>

@@ -237,8 +237,7 @@ allow. Other conditions, such as `LIKE`, don't reduce the number of tables it as
 source have no access to. A query that asks only for such namespaces
 [fails](#tables-cant-be-listed). `columns` also leaves out tables whose metadata Cube
 Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
-still lists them. Both list Iceberg tables with data files in a format that Cube Store
-[can't query](#limitations).
+still lists them.
 If Cube Store can't read any of the tables that a query on `columns` asks for, the query
 can [fail](#tables-cant-be-listed) instead.
 The tables of some namespaces are never listed because of the name of the namespace: see
@@ -358,22 +357,30 @@ LIMIT 10;
 ## Build a data model on Iceberg tables
 
 A cube can read an Iceberg table if Cube Store is its data source. By default, that is the
-Cube Store that Cube also uses for pre-aggregations, set with
+Cube Store that Cube also uses for pre-aggregations. In Cube, the deployment is already
+connected to it. In Cube Core, set its address with
 [`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host)
 and [`CUBEJS_CUBESTORE_PORT`](/reference/configuration/environment-variables#cubejs_cubestore_port).
-These variables don't take a `CUBEJS_DS_<NAME>_` prefix.
+These variables don't take a `CUBEJS_DS_<NAME>_` prefix. To use another Cube Store with Cube Core, see
+[A separate Cube Store](/admin/connect-to-data/data-sources/cube-store#a-separate-cube-store).
 
 To make Cube Store the default data source, set `CUBEJS_DB_TYPE=cubestore`. To use it
-next to other data sources, add it as a [named data source][ref-multiple-data-sources] with environment
-variables. List the names of all your data sources in `CUBEJS_DATASOURCES`:
+next to other data sources, add it as a [named data source][ref-multiple-data-sources]. In Cube, these
+variables go in the deployment's **Settings → Environment variables**. List the names of all your data sources in `CUBEJS_DATASOURCES`:
 
 ```dotenv
 CUBEJS_DATASOURCES=default,cube_store
 CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
 ```
 
-Then set the [`data_source`][ref-data-source] of the cube to that name, here
-`cube_store`. In both cases, name the table in `sql_table`:
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+In the cube, name the table in `sql_table`, and set [`data_source`][ref-data-source] to
+the name of the data source, here `cube_store`. If Cube Store is the default data source,
+leave `data_source` out:
 
 <CodeGroup>
 
@@ -381,11 +388,13 @@ Then set the [`data_source`][ref-data-source] of the cube to that name, here
 cubes:
   - name: orders
     sql_table: lake.sales.orders
+    data_source: cube_store
 ```
 
 ```javascript title="JavaScript"
 cube(`orders`, {
-  sql_table: `lake.sales.orders`
+  sql_table: `lake.sales.orders`,
+  data_source: `cube_store`
 })
 ```
 
@@ -701,7 +710,7 @@ for example with `WHERE table_schema = 'sales'`.
 With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
 metadata file in storage. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
-table files in the [options of the source](#connect-a-catalog).
+table files in the [options of the source](#storage).
 
 The error also appears if the metadata files of all tables that Cube Store looks up in
 the source are gone, for example because [`SYS METASTORE SET_CURRENT`][ref-metastore]

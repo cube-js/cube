@@ -207,10 +207,17 @@ in Cube, go to **Settings → API credentials** and choose the **SQL API** tab.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/fa4721e1-6d00-4f7b-a4ed-0f565f29ae45/-/format/auto/-/quality/smart/sql-api-credentials-dark.png" alt="Settings → API credentials page on the SQL API tab, with the Psql connection string and the Host, Port, Database, User and masked Password fields" />
 </Frame>
 
-By default, the SQL API is enabled on port 5432, the user name is `cube`, and
-a random string is generated for the password. You can customize these with
-[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port), [`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user), and [`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password) environment
-variables in **Settings → Environment variables**.
+The port is always `5432`. Don't set
+[`CUBEJS_PG_SQL_PORT`](/reference/configuration/environment-variables#cubejs_pg_sql_port)
+in Cube: it doesn't change the port that clients connect to, and it can make the
+SQL API unreachable.
+
+By default, the user name is `cube`, and Cube generates a random password. To
+change them, set
+[`CUBEJS_SQL_USER`](/reference/configuration/environment-variables#cubejs_sql_user)
+and
+[`CUBEJS_SQL_PASSWORD`](/reference/configuration/environment-variables#cubejs_sql_password)
+in **Settings → Environment variables**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
@@ -290,10 +297,18 @@ SET cube_cache = 'must-revalidate';
 
 ### `Can't find rewrite`
 
-[Query planning](#fundamentals) is a resource-intensive task, and sometimes you can get the following
-error: `Error during rewrite: Can't find rewrite due to 100002 AST node limit reached.`
-Use the following environment variables to allocate more resources for query planning:
-`CUBESQL_REWRITE_MAX_NODES`, `CUBESQL_REWRITE_MAX_ITERATIONS`, `CUBESQL_REWRITE_TIMEOUT`.
+[Query planning](#fundamentals) is a resource-intensive task. When it reaches one of
+its limits, the query fails with an error like this one:
+
+```text
+Rewrite Error: Can't find rewrite due to 100002 AST node limit reached. Please check logs for additional information
+```
+
+Increase the limit that the error names:
+
+- `AST node limit reached`: [`CUBESQL_REWRITE_MAX_NODES`](/reference/configuration/environment-variables#cubesql_rewrite_max_nodes)
+- `iteration limit reached`: [`CUBESQL_REWRITE_MAX_ITERATIONS`](/reference/configuration/environment-variables#cubesql_rewrite_max_iterations)
+- `timeout reached`: [`CUBESQL_REWRITE_TIMEOUT`](/reference/configuration/environment-variables#cubesql_rewrite_timeout)
 
 [link-postgres]: https://www.postgresql.org
 [ref-mdx-api]: /reference/core-data-apis/mdx-api

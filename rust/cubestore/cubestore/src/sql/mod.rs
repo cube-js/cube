@@ -343,6 +343,15 @@ impl QueryParameter {
 
 pub type QueryParameters = Vec<QueryParameter>;
 
+/// Dialect a client writes its SQL in. SQL stored in the metastore is always `Legacy`.
+#[derive(Serialize, Deserialize, Clone, Copy, Debug, Default, Hash, Eq, PartialEq, DeepSizeOf)]
+pub enum SqlDialect {
+    /// [`MySqlDialectWithBackTicks`]
+    #[default]
+    Legacy,
+    Postgres,
+}
+
 #[derive(Serialize, Deserialize, Debug, Default, Clone)]
 pub struct SqlQueryContext {
     pub user: Option<String>,
@@ -350,6 +359,8 @@ pub struct SqlQueryContext {
     pub trace_obj: Option<String>,
     pub process_id: Option<String>,
     pub parameters: Option<QueryParameters>,
+    #[serde(default)]
+    pub dialect: SqlDialect,
 }
 
 impl SqlQueryContext {
@@ -380,6 +391,12 @@ impl SqlQueryContext {
     pub fn with_parameters(&self, parameters: &Option<QueryParameters>) -> Self {
         let mut res = self.clone();
         res.parameters = parameters.clone();
+        res
+    }
+
+    pub fn with_dialect(&self, dialect: SqlDialect) -> Self {
+        let mut res = self.clone();
+        res.dialect = dialect;
         res
     }
 }
@@ -869,15 +886,20 @@ impl SqlServiceImpl {
         }
 
         let ast = {
-            let tokens = StatementTokens::new(query)?;
+            let tokens = StatementTokens::new(query, context.parameters.take(), context.dialect)?;
             let names = tokens.two_part_names();
             let own_tables = if names.is_empty() {
                 names
             } else {
                 self.iceberg.own_tables(names).await?
             };
-            let parameters = context.parameters.take();
-            CubeStoreParser::with_own_tables(tokens, parameters, own_tables).parse_statement()?
+            let mut parser = CubeStoreParser::with_own_tables(tokens, own_tables);
+            let ast = parser.parse_statement()?;
+            if matches!(ast, CubeStoreStatement::Statement(Statement::Query(_))) {
+                // The result cache tells apart queries by their parameters
+                context.parameters = parser.into_parameters();
+            }
+            ast
         };
         // trace!("AST is: {:?}", ast);
         tracing::Span::current().record("cubestore.query.kind", statement_kind(&ast));
@@ -1465,14 +1487,21 @@ impl SqlServiceImpl {
                         &"drop_iceberg_namespace"
                     }
                     ObjectType::Schema => {
-                        self.db.delete_schema(names[0].to_string()).await?;
+                        let name = names[0]
+                            .0
+                            .iter()
+                            .map(|part| part.as_ident().unwrap().value.as_str())
+                            .join(".");
+                        self.db.delete_schema(name).await?;
                         &"drop_schema"
                     }
                     ObjectType::Table => {
                         // A name that is wrong is found before any table is gone.
                         let mut ids = Vec::with_capacity(names.len());
                         for name in &names {
-                            let [schema, table] = name.0.as_slice() else {
+                            let parts: Vec<_> =
+                                name.0.iter().filter_map(ObjectNamePart::as_ident).collect();
+                            let (2, [schema, table]) = (name.0.len(), parts.as_slice()) else {
                                 return Err(CubeError::user(format!(
                                     "Expected a table name in the form '<SCHEMA>.<TABLE>', found: {}",
                                     name
@@ -1480,10 +1509,10 @@ impl SqlServiceImpl {
                             };
                             let found = self
                                 .db
-                                .get_table(schema.to_string(), table.to_string())
+                                .get_table(schema.value.clone(), table.value.clone())
                                 .await;
-                            match (&found, schema.as_ident(), table.as_ident()) {
-                                (Err(_), Some(schema), Some(table))
+                            match &found {
+                                Err(_)
                                     if if_exists
                                         && !iceberg::has_table(
                                             self.db.as_ref(),
@@ -1727,8 +1756,12 @@ impl SqlService for SqlServiceImpl {
         q: &str,
     ) -> Result<QueryPlans, CubeError> {
         let ast = {
-            let replaced_quote = q.replace("\\'", "''");
-            let mut parser = CubeStoreParser::new(&replaced_quote, context.parameters)?;
+            let query = match context.dialect {
+                SqlDialect::Legacy => q.replace("\\'", "''"),
+                SqlDialect::Postgres => q.to_string(),
+            };
+            let mut parser =
+                CubeStoreParser::new_with_dialect(&query, context.parameters, context.dialect)?;
             parser.parse_statement()?
         };
         match ast {

@@ -5,8 +5,8 @@ hidden: true
 ---
 
 Auto-suspension stops a deployment's API instances and refresh worker after a
-period without [activity](#what-counts-as-activity), and starts them again on
-the next request. While a deployment is suspended, it doesn't consume
+period without [activity](#what-counts-as-activity), and starts them again when
+activity resumes. While a deployment is suspended, it doesn't consume
 [CCUs][ref-deployment-pricing] for them. Use it for Cluster deployments that
 nobody queries around the clock, such as a staging or demo deployment.
 
@@ -149,8 +149,8 @@ deployments either.
 
 ## Resuming a suspended deployment {#resuming-a-suspended-deployment}
 
-A suspended deployment resumes when it receives a query through an API, or when
-you open it in Cube.
+A suspended deployment resumes when it receives an API request that [counts as
+activity](#what-counts-as-activity), or when you open it in Cube.
 
 It usually resumes in under 30 seconds. A large data model, with many cubes and
 views, takes longer to compile, and complex queries take longer to run, so the
@@ -165,10 +165,13 @@ its **Settings → General**, find **Suspend deployment** in the **Danger zone**
 section, and click **Suspend**. To start it again, click **Resume** in the
 same row, which then reads **Resume deployment**.
 
-Suspending works on Single-instance deployments, and on Cluster deployments with
-auto-suspension turned on. On other deployments, **Suspend** has no effect: to
-suspend a Cluster deployment manually, first [turn on
-auto-suspension](#configuration).
+You can suspend a Single-instance deployment, or a Cluster deployment with
+[auto-suspension turned on](#configuration). **Suspend** has no effect on:
+
+- A Cluster deployment with auto-suspension turned off.
+- A Multi-cluster deployment.
+- A Single-instance deployment, if Single-instance deployments never
+  auto-suspend on your account.
 
 Some Single-instance deployments don't have the **Suspend deployment** row, because
 Cube already stops them after 10 minutes without activity: those whose

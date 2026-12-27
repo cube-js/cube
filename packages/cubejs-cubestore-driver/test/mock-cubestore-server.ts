@@ -10,12 +10,14 @@ import {
   HttpQueryResult,
   HttpQueryResultArrow,
   HttpQueryResultData,
+  SqlDialect,
 } from '../codegen';
 
 export interface ReceivedMessage {
   connectionIndex: number;
   messageId: number;
   query: string;
+  dialect: SqlDialect;
 }
 
 export interface MockConnection {
@@ -84,7 +86,12 @@ export class MockCubeStoreServer {
     connection.ws.send(buildErrorMessage(message.messageId, answeredBy(connection.index)));
   };
 
-  protected constructor(protected readonly wss: WebSocket.Server) {
+  protected constructor(protected readonly wss: WebSocket.Server, public version?: string) {
+    wss.on('headers', (headers) => {
+      if (this.version) {
+        headers.push(`x-cubestore-version: ${this.version}`);
+      }
+    });
     wss.on('connection', (ws: WebSocket, request: any) => {
       const connection: MockConnection = {
         index: this.connections.length,
@@ -95,10 +102,12 @@ export class MockCubeStoreServer {
 
       ws.on('message', (raw: Buffer) => {
         const httpMessage = HttpMessage.getRootAsHttpMessage(new flatbuffers.ByteBuffer(raw));
+        const httpQuery = httpMessage.command(new HttpQuery());
         const message: ReceivedMessage = {
           connectionIndex: connection.index,
           messageId: httpMessage.messageId(),
-          query: httpMessage.command(new HttpQuery())?.query() || '',
+          query: httpQuery?.query() || '',
+          dialect: httpQuery?.dialect() ?? SqlDialect.Legacy,
         };
         this.received.push(message);
         this.handler(message, connection);
@@ -110,14 +119,14 @@ export class MockCubeStoreServer {
     });
   }
 
-  public static async start(): Promise<MockCubeStoreServer> {
+  public static async start(version?: string): Promise<MockCubeStoreServer> {
     const wss = new WebSocket.Server({ host: '127.0.0.1', port: 0 });
     await new Promise<void>((resolve, reject) => {
       wss.once('listening', resolve);
       wss.once('error', reject);
     });
 
-    return new MockCubeStoreServer(wss);
+    return new MockCubeStoreServer(wss, version);
   }
 
   public get url(): string {

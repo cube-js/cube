@@ -13,7 +13,9 @@ use cubestore::metastore::{Column, ColumnType};
 use cubestore::queryplanner::physical_plan_flags::PhysicalPlanFlags;
 use cubestore::queryplanner::pretty_printers::{pp_phys_plan, pp_phys_plan_ext, PPOptions};
 use cubestore::queryplanner::MIN_TOPK_STREAM_ROWS;
-use cubestore::sql::{timestamp_from_string, InlineTable, SqlQueryContext};
+use cubestore::sql::{
+    timestamp_from_string, InlineTable, QueryParameter, SqlDialect, SqlQueryContext,
+};
 use cubestore::store::DataFrame;
 use cubestore::table::{Row, TableValue, TimestampValue};
 use cubestore::util::decimal::Decimal;
@@ -155,6 +157,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("hyperloglog_postgres", hyperloglog_postgres),
         t("hyperloglog_snowflake", hyperloglog_snowflake),
         t("hyperloglog_databricks", hyperloglog_databricks),
+        t("approx_set", approx_set),
         t("xirr", xirr),
         t(
             "aggregate_index_hll_databricks",
@@ -411,6 +414,7 @@ pub fn sql_tests(prefix: &str) -> Vec<(&'static str, TestFn)> {
         t("sys_cachestore_healthcheck", sys_cachestore_healthcheck),
         t("join_multi_partition_small", join_multi_partition_small),
         t("join_multi_partition_large", join_multi_partition_large),
+        t("postgres_dialect", postgres_dialect),
         t("iceberg_select", iceberg_select),
         t("iceberg_changed_schema", iceberg_changed_schema),
         t("iceberg_analyze", iceberg_analyze),
@@ -598,6 +602,7 @@ lazy_static::lazy_static! {
         // New tests
         "join_multi_partition_small",
         "join_multi_partition_large",
+        "postgres_dialect",
         "decimal_math",
         "math_functions_on_decimals",
         "planning_filter_multiple_in_for_decimal",
@@ -3183,6 +3188,97 @@ async fn hyperloglog_snowflake(service: Box<dyn SqlClient>) -> Result<(), CubeEr
         .exec_query("INSERT INTO s.Data(id, hll) VALUES(2, X'020C0200C02FF58941D5F0C6')")
         .await
         .unwrap_err();
+    Ok(())
+}
+
+async fn approx_set(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    service.exec_query("CREATE SCHEMA hll").await?;
+    service
+        .exec_query("CREATE TABLE hll.visits (page text, visitor int, name text)")
+        .await?;
+    service
+        .exec_query("CREATE TABLE hll.rollup (page text, visitors bytes)")
+        .await?;
+
+    // 3000 visitors of `a`, 40 of them come again and to `b`. Nobody has a known name on `c`.
+    let mut rows = Vec::new();
+    for i in 0..3000 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+    }
+    for i in 0..40 {
+        rows.push(format!("('a', {i}, 'v{i}')"));
+        rows.push(format!("('b', {i}, 'v{i}')"));
+        rows.push(format!("('c', {i}, NULL)"));
+    }
+    for chunk in rows.chunks(1000) {
+        service
+            .exec_query(&format!(
+                "INSERT INTO hll.visits (page, visitor, name) VALUES {}",
+                chunk.join(", ")
+            ))
+            .await?;
+    }
+
+    let result = service
+        .exec_query(
+            "SELECT page, cardinality(approx_set(name)), cardinality(approx_set(visitor)) \
+             FROM hll.visits GROUP BY 1 ORDER BY 1",
+        )
+        .await?;
+    let count = |rows: &[Vec<TableValue>], row: usize, column: usize| match &rows[row][column] {
+        TableValue::Int(v) => *v,
+        v => panic!("expected a count, got {v:?}"),
+    };
+    let rows = to_rows(&result);
+    let a = count(&rows, 0, 1);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    let a = count(&rows, 0, 2);
+    assert!((2850..=3150).contains(&a), "{a} is too far from 3000");
+    assert_eq!(count(&rows, 1, 1), 40);
+    assert_eq!(count(&rows, 1, 2), 40);
+    assert_eq!(count(&rows, 2, 1), 0);
+    assert_eq!(count(&rows, 2, 2), 40);
+
+    // Values are compared as strings.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits")
+        .await?;
+    let total = count(&to_rows(&result), 0, 0);
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(CAST(visitor AS varchar))) FROM hll.visits")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // Stored sketches give the same result as one sketch of all rows.
+    let result = service
+        .exec_query("SELECT page, approx_set(visitor) FROM hll.visits GROUP BY 1 ORDER BY 1")
+        .await?;
+    let sketches = to_rows(&result)
+        .into_iter()
+        .map(|row| match row.as_slice() {
+            [TableValue::String(page), TableValue::Bytes(sketch)] => {
+                let sketch: String = sketch.iter().map(|b| format!("{b:02X}")).collect();
+                format!("('{page}', X'{sketch}')")
+            }
+            row => panic!("unexpected row {row:?}"),
+        })
+        .collect::<Vec<_>>();
+    service
+        .exec_query(&format!(
+            "INSERT INTO hll.rollup (page, visitors) VALUES {}",
+            sketches.join(", ")
+        ))
+        .await?;
+    let result = service
+        .exec_query("SELECT cardinality(merge(visitors)) FROM hll.rollup")
+        .await?;
+    assert_eq!(count(&to_rows(&result), 0, 0), total);
+
+    // No rows.
+    let result = service
+        .exec_query("SELECT cardinality(approx_set(visitor)) FROM hll.visits WHERE page = 'd'")
+        .await?;
+    assert_eq!(to_rows(&result), vec![vec![TableValue::Int(0)]]);
     Ok(())
 }
 
@@ -9446,6 +9542,109 @@ async fn aggregate_index_decimal_overflow(service: Box<dyn SqlClient>) -> Result
             );
         }
     }
+    Ok(())
+}
+
+async fn postgres_dialect(service: Box<dyn SqlClient>) -> Result<(), CubeError> {
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    let exec = |query: &'static str| service.exec_query_with_context(postgres.clone(), query);
+
+    exec("CREATE SCHEMA pg").await?;
+    exec(r#"CREATE TABLE "pg"."Files" ("Path" text, "size" int)"#).await?;
+    exec(r#"INSERT INTO "pg"."Files" ("Path", "size") VALUES ('C:\new', 1), (E'a\tb', 2), ('it''s', 3)"#)
+        .await?;
+
+    let result =
+        exec(r#"SELECT "Path", "size"::text AS "text" FROM "pg"."Files" ORDER BY "size""#).await?;
+    assert_eq!(
+        to_rows(&result),
+        rows(&[("C:\\new", "1"), ("a\tb", "2"), ("it's", "3")])
+    );
+
+    // The same text reads differently per dialect, so neither may get the other's cached result.
+    let query = r#"SELECT "size" FROM "pg"."Files" WHERE "Path" = 'C:\new'"#;
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+    assert_eq!(service.exec_query(query).await?.get_rows().len(), 0);
+    assert_eq!(to_rows(&*exec(query).await?), rows(&[1]));
+
+    assert!(exec("SELECT `size` FROM pg.`Files`").await.is_err());
+    let result = service
+        .exec_query("SELECT `size` FROM pg.`Files` ORDER BY 1")
+        .await?;
+    assert_eq!(to_rows(&result), rows(&[1, 2, 3]));
+
+    let parameters = Some(vec![
+        QueryParameter::StringValue("value".to_string()),
+        QueryParameter::StringValue("pg:key".to_string()),
+    ]);
+    service
+        .exec_query_with_context(postgres.with_parameters(&parameters), "CACHE SET $2 $1")
+        .await?;
+    let result = exec("CACHE GET 'pg:key'").await?;
+    assert_eq!(to_rows(&result), rows(&["value"]));
+
+    let exec_with = |query: &'static str, parameters: Vec<QueryParameter>| {
+        service.exec_query_with_context(postgres.with_parameters(&Some(parameters)), query)
+    };
+    exec("CREATE TABLE PG.Numbers (Id int, Name text, Amount decimal, At timestamp)").await?;
+    exec_with(
+        "INSERT INTO pg.numbers (ID, name, amount, at) VALUES ($1, $2, $3, $4), ($5, $6, $6, $6)",
+        vec![
+            QueryParameter::Int64Value(-1),
+            QueryParameter::StringValue("One".to_string()),
+            QueryParameter::Float64Value(-1.5),
+            QueryParameter::StringValue("2024-05-01T00:00:00.000Z".to_string()),
+            QueryParameter::Int64Value(2),
+            QueryParameter::Null,
+        ],
+    )
+    .await?;
+    let result = service
+        .exec_query("SELECT `id`, `name`, `amount` < -1.4 FROM pg.numbers ORDER BY 1")
+        .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![
+            Row::new(vec![
+                TableValue::Int(-1),
+                TableValue::String("One".to_string()),
+                TableValue::Boolean(true),
+            ]),
+            Row::new(vec![TableValue::Int(2), TableValue::Null, TableValue::Null]),
+        ]
+    );
+
+    // Same text, different parameters: the cached result of one must not answer the other.
+    let query = "SELECT Name FROM Pg.Numbers WHERE Id = $1 LIMIT $2";
+    let limit = || QueryParameter::StringValue("5".to_string());
+    for _ in 0..2 {
+        let result = exec_with(query, vec![QueryParameter::Int64Value(-1), limit()]).await?;
+        assert_eq!(to_rows(&result), rows(&["One"]));
+        let result = exec_with(query, vec![QueryParameter::Int64Value(7), limit()]).await?;
+        assert_eq!(result.get_rows().len(), 0);
+    }
+    let result = exec_with(
+        "SELECT 10 / $1, 2 ^ 3, FLOOR(1.5), EXTRACT('YEAR' FROM at) FROM pg.numbers WHERE at < $2",
+        vec![
+            QueryParameter::Float64Value(4.0),
+            QueryParameter::StringValue("2025-01-01T00:00:00.000Z".to_string()),
+        ],
+    )
+    .await?;
+    assert_eq!(
+        result.get_rows(),
+        &vec![Row::new(vec![
+            TableValue::Float(2.5.into()),
+            TableValue::Int(8),
+            TableValue::Float(1.0.into()),
+            TableValue::Int(2024),
+        ])]
+    );
+
+    exec(r#"DROP TABLE "pg"."Files""#).await?;
+    exec("DROP TABLE PG.Numbers").await?;
+    exec(r#"DROP SCHEMA "pg""#).await?;
+
     Ok(())
 }
 

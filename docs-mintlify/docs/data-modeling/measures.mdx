@@ -362,10 +362,9 @@ cube(`orders`, {
 
 </CodeGroup>
 
-Query these measures with a time dimension and a granularity. On some data
-sources, the query also needs a date range, as the
-[`rolling_window` reference][ref-rolling-window] lists. By month,
-`cumulative_count` counts all orders up to the end of each month, and
+Query these measures with a time dimension and a granularity. Some queries also
+need a date range (see the [limitations of measures][ref-measures-limitations]).
+By month, `cumulative_count` counts all orders up to the end of each month, and
 `trailing_month_count` counts the orders in the month that ends there.
 
 ### Period-to-date {#period-to-date}
@@ -887,6 +886,7 @@ To format a measure differently depending on the query, use a
 [ref-currency]: /reference/data-modeling/measures#currency
 [ref-dynamic-format]: /reference/data-modeling/measures#dynamic-format
 [ref-rolling-window]: /reference/data-modeling/measures#rolling_window
+[ref-measures-limitations]: /reference/data-modeling/measures#limitations
 [ref-time-shift]: /reference/data-modeling/measures#time_shift
 [ref-grain]: /reference/data-modeling/measures#grain
 [ref-filter]: /reference/data-modeling/measures#filter
@@ -897,7 +897,7 @@ To format a measure differently depending on the query, use a
 [ref-calendar-cubes]: /docs/data-modeling/concepts/calendar-cubes
 [ref-preaggs]: /docs/pre-aggregations/using-pre-aggregations
 [ref-matching-preaggs]: /docs/pre-aggregations/matching-pre-aggregations
-[ref-matching-multi-stage]: /docs/pre-aggregations/matching-pre-aggregations#matching-multi-fact-and-multi-stage-queries
+[ref-matching-multi-stage]: /docs/pre-aggregations/matching-multi-stage-queries
 [ref-non-additive]: /recipes/pre-aggregations/non-additivity
 [ref-reusable-ptd]: /recipes/data-modeling/reusable-period-to-date
 [ref-pop-recipe]: /recipes/data-modeling/period-over-period

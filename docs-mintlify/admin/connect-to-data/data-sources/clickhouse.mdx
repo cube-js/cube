@@ -63,6 +63,11 @@ Set the variables the form doesn't cover, such as
 **Settings → Environment variables** of the deployment. See [Environment
 variables](/admin/deployment/settings#environment-variables).
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
 ### Cube Core
 
 Add the following to a `.env` file in your Cube project:
@@ -145,9 +150,9 @@ To set custom headers, return a `headers` object from the
 configuration option. There's no environment variable for them. The driver
 takes the other connection settings from the environment variables.
 
-Cube builds one driver, with its headers, for each orchestrator ID and reuses
-it. So don't put a token or any other value that expires in the headers: Cube
-keeps sending it after it expires.
+For each orchestrator ID, Cube builds one driver per data source, with its
+headers, and reuses it. So don't put a token or any other value that expires in
+the headers: Cube keeps sending it after it expires.
 
 Returning `headers` makes Cube size the connection pool from
 `CUBEJS_DB_MAX_POOL` (default `10`) instead of from the concurrency. That can
@@ -194,8 +199,8 @@ They give each tenant its own driver and pre-aggregations, and keep scheduled
 refreshes working:
 
 - [`context_to_orchestrator_id`][ref-orchestrator-id]: return the tenant. Cube
-  calls `driver_factory` once per data source for each orchestrator ID, and all
-  tenants share one ID by default.
+  creates one driver per data source for each orchestrator ID, and all tenants
+  share one ID by default.
 - [`pre_aggregations_schema`][ref-preaggs-schema]: return a schema per tenant,
   or the tenants' pre-aggregation tables clash.
 - [`context_to_app_id`][ref-app-id]: return the tenant. Cube resolves the

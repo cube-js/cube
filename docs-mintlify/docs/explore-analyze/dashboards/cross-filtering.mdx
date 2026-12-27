@@ -150,12 +150,12 @@ A table with inline bars draws the filtered value as a solid bar over each dimme
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-light.png"
+    src="https://lgo0ecceic.ucarecd.net/4068ae89-6ee3-42cd-a86e-45f92e30fc28/-/format/auto/-/quality/smart/table-bars-highlighting-light.png"
     alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/dashboards/cross-filtering/table-bars-highlighting-dark.png"
+    src="https://lgo0ecceic.ucarecd.net/a1077bf3-ed86-494d-86b2-8674427cc50c/-/format/auto/-/quality/smart/table-bars-highlighting-dark.png"
     alt="Table of Orders by city with inline bars, cross-filtered by the completed bar of Orders by status: each bar is dimmed with a solid bar for completed orders, the counts stay full, and the San Antonio bar tooltip reads 90 of 194 (46%)"
   />
 </Frame>
@@ -179,7 +179,7 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does. When several reach it, the button opens a menu. Each item names a cross-filter's fields and the chart that set it, such as **Status · Orders by status**. Pick one to remove it and keep the others.
+- **Filter with a check mark:** other charts' cross-filters filter or highlight this chart, and the tooltip names their fields. When one cross-filter reaches the chart, click the button to remove it from the whole dashboard, as the bolt on the chart that set it does.
 
   <Frame>
     <img
@@ -194,7 +194,12 @@ Hover a chart to see its cross-filter buttons, next to its other buttons such as
     />
   </Frame>
 
-{/* TODO: screenshot — the filter button's menu on a chart that two cross-filters reach, listing each by its fields and the chart that set it */}
+  When several cross-filters reach the chart, the button opens a menu. Each item names a cross-filter's fields and the chart that set it, such as **Status · Orders by status**. Pick one to remove it and keep the others.
+
+  <Frame>
+    <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/6a847846-93ed-46de-ac83-4ab6490e8b1e/-/format/auto/-/quality/smart/cross-filter-menu-light.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+    <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/531fcd46-4deb-49b5-bf6c-618ad1b8797d/-/format/auto/-/quality/smart/cross-filter-menu-dark.png" alt="Orders by city chart with the menu of its filter button open, listing Status · Orders by status and Users State · Orders by state" />
+  </Frame>
 
 ### Resetting from the menu
 
@@ -253,7 +258,7 @@ A [faceted filter][ref-faceted-filters] whose sources are left at **All** narrow
 
 ## Sharing and the other dashboard features
 
-Setting a cross-filter never changes the dashboard for other viewers. Cross-filters live in the page's URL, so reloading the page or opening a bookmark keeps them. To share them, send a link copied with **Copy link** in the dashboard header. A link with cross-filters to a dashboard whose cross-filtering is off opens it unfiltered.
+Setting a cross-filter never changes the dashboard for other viewers. Cross-filters live in the page's URL, so reloading the page or opening a bookmark keeps them. To share them, send the page's address. On an embedded dashboard, viewers can't share them in a link, and reloading the page around the dashboard removes them. A link with cross-filters to a dashboard whose cross-filtering is off opens it without them.
 
 Other features apply your cross-filters as they apply your control selections:
 
@@ -280,6 +285,11 @@ Dashboard deliveries and alerts never pick up your cross-filters from the page:
 ### A chart couldn't find which rows belong to a bucket
 
 A cross-filter on a bucket of a custom granularity needs the data source to say which rows the bucket holds. When it can't, each chart the cross-filter reaches shows "Couldn't find which rows belong to the Fiscal Year bucket of this cross-filter, so this chart did not run." with the data source's error under it. A faceted filter's value list isn't narrowed by that cross-filter. To run the charts again, remove the cross-filter with the bolt button on the chart that set it, or with the filter button on a chart that didn't run.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/586fde68-934b-4bd6-8d6c-82482d556af1/-/format/auto/-/quality/smart/bucket-error-light.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/92b996e7-ea89-454c-a3e9-ea600df6da28/-/format/auto/-/quality/smart/bucket-error-dark.png" alt="Orders by status chart that couldn't find which rows belong to the Fiscal Year bucket, with the data source's error, its filter button and its menu button" />
+</Frame>
 
 ## Limitations
 
