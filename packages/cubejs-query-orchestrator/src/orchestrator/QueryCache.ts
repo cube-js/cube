@@ -941,12 +941,33 @@ export class QueryCache {
             throw new Error(`${driver.constructor.name} does not implement streaming: stream() method is missing`);
           }
 
-          source = await driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
+          const opening: MaybeCancelablePromise<StreamTableData> = driver.stream(traceFn(req), req.values, { highWaterMark: getEnv('dbQueryStreamHighWaterMark'), requestId: req.requestId });
+          // There is no stream to destroy until the driver returns one, which for a slow statement
+          // is most of its run
+          const cancelOpening = () => {
+            opening.cancel?.().catch((error) => queue.logger('Streaming cancel error', {
+              requestId: req.requestId,
+              error,
+            }));
+          };
+
+          if (target.destroyed) {
+            cancelOpening();
+          } else {
+            target.once('close', cancelOpening);
+          }
+
+          try {
+            source = await opening;
+          } finally {
+            target.removeListener('close', cancelOpening);
+          }
         } catch (e: any) {
           queue.logger('Streaming done with error', {
             query: req.query,
             query_values: req.values,
-            error: e,
+            // A stream destroyed while the driver was opening it has the reason itself
+            error: target.errored || e,
           });
           target.destroy(e);
           // Not rejected: the reader has the error from the stream, and a stored error result

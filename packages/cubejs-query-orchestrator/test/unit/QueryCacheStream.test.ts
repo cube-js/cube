@@ -146,6 +146,34 @@ describe('QueryCache stream handler', () => {
     expect(logged('Streaming done with error')).toHaveLength(0);
   });
 
+  test.each([
+    ['nobody reads', undefined, 'canceling statement due to user request'],
+    ['was cancelled', new Error('Query stream was cancelled'), 'Query stream was cancelled'],
+  ])('cancels the driver while it is still opening a stream which %s', async (_name, reason, message) => {
+    let cancelled = 0;
+    setup(() => ({ rowStream: endless() }));
+    driver.stream = () => {
+      let fail: (error: Error) => void = () => undefined;
+      const opening = new Promise<never>((_resolve, reject) => { fail = reject; });
+
+      return Object.assign(opening, {
+        cancel: async () => {
+          cancelled += 1;
+          fail(new Error('canceling statement due to user request'));
+        }
+      });
+    };
+
+    const reader = await fetchStream();
+    reader.on('error', () => undefined);
+    await waitFor(() => logged('Streaming SQL').length === 1);
+    reader.destroy(reason);
+
+    await waitFor(settled);
+    expect(cancelled).toEqual(1);
+    expect(logged('Streaming done with error')[0].params.error.message).toEqual(message);
+  });
+
   test('forwards a mid-stream source error to the reader', async () => {
     const error = new Error('Bad double value: abc');
     setup(() => ({ rowStream: failingAfter([{ id: 1 }], error) }));
