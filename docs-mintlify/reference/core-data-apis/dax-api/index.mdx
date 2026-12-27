@@ -5,8 +5,8 @@ hidden: true
 ---
 
 With the DAX API, you build Microsoft Power BI reports on the [views][ref-views]
-in your data model. Power BI connects to Cube as it would to SQL Server Analysis
-Services, and queries it in [DAX][link-dax].
+in your data model, not on its cubes. Power BI connects to Cube as it would to SQL
+Server Analysis Services, and queries it in [DAX][link-dax].
 
 <Note>
 
@@ -39,18 +39,19 @@ the [SQL API][ref-sql-api], so **Enable SQL API** must be on too.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79ffd3cd-53ad-4f77-8405-0b4eb2958458/-/format/auto/-/quality/smart/dax-api-flags-dark.png" alt="Configuration flags on the Configuration page with Enable SQL API and Enable DAX API and MDX API turned on, and the Token-based authentication in DAX API and MDX API option" />
 </Frame>
 
-The DAX API only exposes [views][ref-views], not cubes.
-
 ### Date hierarchies
 
 By default, the DAX API exposes all [time dimensions][ref-time-dimensions] as _date
 hierarchies_ in Power BI. You can set the [`CUBEJS_DAX_CREATE_DATE_HIERARCHIES`](/reference/configuration/environment-variables#cubejs_dax_create_date_hierarchies)
 environment variable to `false` to disable this behavior.
 
-Each date hierarchy includes additional columns, suffixed by `_year`,
-`_quarter`, `_month`, `_day`. If the data model has other members with names that follow
-this pattern (e.g., a time dimension named `date` and another dimension named `date_year`
-in the same cube or view), they conflict.
+The hierarchies add columns for the year, quarter, month, week and day to each time
+dimension. For a time dimension named `date`, they are named `date_year` to `date_day`
+for date parts, and `date_trunc_year` to `date_trunc_day` for truncated dates.
+
+If a view has another member with one of these names, such as a `date_year` dimension,
+the names conflict, and queries read that member instead of the hierarchy's column.
+Rename the member, or disable date hierarchies.
 
 ## Authentication
 
