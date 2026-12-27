@@ -177,6 +177,11 @@ In **Connect to GitHub**, choose **Create new one** to create a repository under
 the selected GitHub account. Cube pushes the deployment's current data model to
 it; creating a repository doesn't generate a data model.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/00e8bad0-7228-47e4-a54e-2c25ec722c0b/-/format/auto/-/quality/smart/connect-to-github-create-light.png" alt="Connect to GitHub dialog with Create new one selected and the Organization, Repository name and Repository type fields" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e645957f-fa1d-407b-a1f5-93ff8b7730ce/-/format/auto/-/quality/smart/connect-to-github-create-dark.png" alt="Connect to GitHub dialog with Create new one selected and the Organization, Repository name and Repository type fields" />
+</Frame>
+
 Cube creates an organization repository through the app installation and
 doesn't add you as a collaborator. If you can't find or open it, ask an
 organization owner to grant you or your team access.
@@ -236,7 +241,10 @@ allowlist the addresses in the **Cube IPs** card on the same page. Cube reaches
 your repository from these [control plane egress IP
 addresses](/admin/deployment/infrastructure#egress-ip-addresses).
 
-{/* TODO: screenshot — Build & deploy page with the Cube IPs card and its Cube IP allowlist */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ca17c641-1a8a-46d1-8d1b-85494b5930a9/-/format/auto/-/quality/smart/cube-ips-light.png" alt="Cube IPs card on the Build & deploy settings page with the addresses and a copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b79a2124-3bea-4ec0-a416-e23992696e49/-/format/auto/-/quality/smart/cube-ips-dark.png" alt="Cube IPs card on the Build & deploy settings page with the addresses and a copy button" />
+</Frame>
 
 Click **Connect**. It checks only read access, so missing write access shows up
 later, when Cube pushes.
@@ -260,7 +268,10 @@ To authenticate the push, click **Generate Git credentials** in the same card
 and use the **Git user** and **Git password** it shows. Click **Regenerate Git
 credentials** to get a new password.
 
-{/* TODO: screenshot — Deploy manually with Git card with the commands, Git user and Generate Git credentials */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f7176b93-a6db-4042-bf65-1a0cef6d19d6/-/format/auto/-/quality/smart/deploy-manually-with-git-light.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f620b944-af85-4bb4-be70-bf4012360dc1/-/format/auto/-/quality/smart/deploy-manually-with-git-dark.png" alt="Deploy manually with Git card with the commands that add the Cube remote and push to it, and the Generate Git credentials button" />
+</Frame>
 
 After you connect an external repository, Cube rejects pushes to the
 production branch of this remote. Push to the connected repository instead.
@@ -280,6 +291,11 @@ actions:
   expired or revoked personal access token. Cube keeps its copy of the
   repository and the branches, so nothing is reconnected or redeployed.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/bf9c3556-eb11-4f6d-a353-ea4843635e62/-/format/auto/-/quality/smart/git-repository-light.png" alt="Git repository card for a repository connected over SSH, with its URL and the Disconnect this repo and Change repository buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f4d1180d-2f58-4c18-b247-3c5cd8e4586f/-/format/auto/-/quality/smart/git-repository-dark.png" alt="Git repository card for a repository connected over SSH, with its URL and the Disconnect this repo and Change repository buttons" />
+</Frame>
+
 If Cube can't reach the repository, the card shows an error instead. Either the
 repository is empty, its URL no longer reaches it, the key or token isn't
 valid, or the account used to connect has no access to the repository. If the
@@ -288,8 +304,6 @@ the connected repository](#change-the-connected-repository). Otherwise, fix the
 access on the Git host, or use the links in the error: **re-authorize** for
 GitHub, **update the access token** for HTTP, and **disconnect** for any
 repository.
-
-{/* TODO: screenshot — Git repository and Git branch for the production environment cards for a repository connected over SSH, with Disconnect this repo, Change repository, the Git URL, the Cube Git webhook URL and the SSH key */}
 
 ### Production branch settings {#production-branch-settings}
 
@@ -302,6 +316,11 @@ one for pushes from outside Cube too, protect the branch in your Git host.
 Change these in the **Git branch for the production environment** card and
 click **Apply**. In **Deploy with Git** mode, a new **Branch** or **Project
 directory** starts a production build.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/64804e1b-e6f2-4152-b309-9d27b9b3a952/-/format/auto/-/quality/smart/production-branch-light.png" alt="Git branch for the production environment card with Branch, Git URL, Cube Git webhook URL, Project directory, SSH key, Allow direct commits to this branch and Allow merging to this branch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9c1e80c2-9c39-4575-9635-c21519469ed0/-/format/auto/-/quality/smart/production-branch-dark.png" alt="Git branch for the production environment card with Branch, Git URL, Cube Git webhook URL, Project directory, SSH key, Allow direct commits to this branch and Allow merging to this branch" />
+</Frame>
 
 | Setting | What it does |
 | --- | --- |
@@ -363,7 +382,10 @@ settings, you can see how many recent webhook requests succeeded, failed or were
 skipped. Click **Most recent webhook requests** to open each
 request's response code, outcome and payload.
 
-{/* TODO: screenshot — Webhook history dialog with a list of requests and the outcome, HTTP response code and request payload of one */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/71d4b7b2-733e-40a1-89bc-ed3293912380/-/format/auto/-/quality/smart/webhook-history-light.png" alt="Webhook history dialog with a list of requests and the URL, HTTP response code, outcome and payload of the selected one" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b1caf8bb-abab-4983-b1bb-b48827a721e9/-/format/auto/-/quality/smart/webhook-history-dark.png" alt="Webhook history dialog with a list of requests and the URL, HTTP response code, outcome and payload of the selected one" />
+</Frame>
 
 ### Change the connected repository {#change-the-connected-repository}
 
