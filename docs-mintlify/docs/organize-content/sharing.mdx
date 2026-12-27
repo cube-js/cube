@@ -42,10 +42,14 @@ still can't edit it or its dashboard.
 
 ### Workbooks and dashboards
 
-With **Can view** on a workbook that has a published dashboard, you see only
-the dashboard, not the workbook's tabs. On a workbook without one, a Viewer
-can't open the workbook. With a role that can edit workbooks, such as Explorer,
-you see the workbook itself, and you can [explore it][ref-read-only-workbooks]:
+With **Can view** on a workbook that has a published dashboard, opening the
+workbook in Cube shows you only the dashboard, not the workbook's tabs. On a
+workbook without one, a Viewer can't open the workbook in Cube. Either way, you
+can [open the dashboard's draft in an AI client][ref-mcp-draft].
+
+With a role that can edit workbooks, such as Explorer, **Can view** on a
+workbook without a published dashboard shows you the workbook itself, and you
+can [explore it][ref-read-only-workbooks]:
 
 - You can pick other fields and filters in its reports, but nothing you change
   is saved. Reloading the page brings back the shared version.
@@ -712,3 +716,4 @@ Requests aren't available to external users from signed embedding.
 [ref-read-only-workbooks]: /docs/explore-analyze/workbooks#read-only-workbooks
 [ref-python]: /docs/explore-analyze/workbooks/python-analysis
 [ref-sql-parameters]: /docs/explore-analyze/workbooks/sql-parameters
+[ref-mcp-draft]: /docs/integrations/mcp-server/tools#review-and-publish-a-draft
