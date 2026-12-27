@@ -99,14 +99,14 @@ Write the SQL of cubes on Cube Store tables in the Postgres dialect:
 ```yaml title="YAML"
 dimensions:
   - name: customer
-    sql: "\"customerId\"::text"
+    sql: '{CUBE}."customerId"::text'
     type: string
 ```
 
 ```javascript title="JavaScript"
 dimensions: {
   customer: {
-    sql: `"customerId"::text`,
+    sql: `${CUBE}."customerId"::text`,
     type: `string`
   }
 }
@@ -294,8 +294,6 @@ smaller, split the pre-aggregation into partitions with
   to `true`. Such a join then fails unless each subquery has a `LIMIT` within the row limit. The
   variable applies to all SQL API queries, so it can also reject others with post-processing,
   such as a sort or a filter that Cube runs itself.
-- In the SQL API, `TO_CHAR` over a column of a cube fails. Group by `DATE_TRUNC` in a subquery,
-  and use `TO_CHAR` on its result.
 - In the SQL API, `GROUP BY ROLLUP` and `GROUP BY CUBE` over a subquery fail.
 - In the SQL API, streamed queries fail, because Cube Store can't stream. Keep
   [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
