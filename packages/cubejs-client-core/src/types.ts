@@ -447,6 +447,7 @@ export type TCubeMember = {
   isVisible?: boolean;
   public?: boolean;
   meta?: any;
+  aliasMember?: string;
 };
 
 export type BaseCubeMember = {

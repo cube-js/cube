@@ -232,6 +232,30 @@ describe('Join aliases in the data model', () => {
     expect(sql).toContain('AS "orders__customer__departments" ON "orders__customer".department_id = "orders__customer__departments".id');
   });
 
+  it('names the source of view members, and leaves aliasMember out through an alias', async () => {
+    const compilers = await compile(`${model}
+views:
+  - name: users_view
+    cubes:
+      - join_path: users
+        includes: "*"
+      - join_path: orders.customer
+        prefix: true
+        includes: "*"
+`);
+    const { dimensions, segments } = compilers.cubeEvaluator.cubeFromPath('users_view');
+    expect(dimensions.city).toMatchObject({ includedMember: 'users.city', aliasMember: 'users.city' });
+    expect(segments.berliners).toMatchObject({ includedMember: 'users.berliners', aliasMember: 'users.berliners' });
+    expect(dimensions.customer_city.includedMember).toBe('users.city');
+    expect(segments.customer_berliners.includedMember).toBe('users.berliners');
+
+    const meta = compilers.metaTransformer.cubes.find(({ config }) => config.name === 'users_view')!.config;
+    expect(meta.segments.map(({ name, aliasMember }) => [name, aliasMember])).toEqual([
+      ['users_view.berliners', 'users.berliners'],
+      ['users_view.customer_berliners', undefined],
+    ]);
+  });
+
   it('keeps hierarchies, default filters and folders of a view to their own instance', async () => {
     const compilers = await compile(`${model.replace(
       '    segments:\n      - name: berliners',

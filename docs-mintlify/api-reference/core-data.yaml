@@ -651,8 +651,25 @@ paths:
           allowEmptyValue: true
           description: >-
             A flag with no value. Adds the source of each cube and view: its file name, `sql`,
-            `extends` and `refreshKey`, the `sql` of each member, `joins` and `preAggregations`. The
-            response then has no top-level `viewGroups`.
+            `extends` and `refreshKey`, the `sql` of each member, the `filters` of measures, the
+            `case` of dimensions, `joins` and `preAggregations`. With this flag, the response has no
+            top-level `viewGroups`.
+
+
+            A cube with [`extends`](/reference/data-modeling/cube#extends) has the source of the
+            members it inherits, but not the `sql`, `refreshKey`, `joins` and `preAggregations` it
+            inherits. A cube defined with `sql_table` has no `sql`, and the response doesn't include
+            its table.
+
+
+            Members with `synthetic: true` have no `sql`. `geo` dimensions have none either, and the
+            response doesn't include their `latitude` and `longitude`.
+
+
+            A view member has the `sql`, `filters` and `case` of the cube member it includes only if
+            the request can see that cube member. Outside development mode and Playground, the
+            request can't see it if the member or its cube isn't public, or if [access
+            policies](/docs/data-modeling/data-access-policies) hide it.
           schema:
             type: string
       responses:
@@ -819,9 +836,15 @@ paths:
 
           them. Segments have no `type`. Like cubes and views, members have `public` and
 
-          `isVisible`. A view member also has `aliasMember`, the cube member it comes from. Beyond
+          `isVisible`. A member that a view includes also has `aliasMember`, the name of the member
 
-          that:
+          it includes. A member whose own `sql` is only a reference to another member, such as
+
+          `{users.name}`, can have it too. `geo` and `switch` dimensions don't have it, and neither
+
+          do members included or referenced through a
+
+          [join alias](/reference/data-modeling/joins#alias). Beyond that:
 
 
           - **Measures** have `aggType`, the measure type in the data model (e.g., `count`), while
@@ -3172,7 +3195,10 @@ components:
         type:
           type: string
         aliasMember:
-          description: 'When dimension is defined in View, it keeps the original path: Cube.dimension'
+          description: >-
+            The dimension that this one stands for: Cube.dimension. Set when a view includes a
+            dimension, or when the `sql` of a dimension only references another dimension. Not set
+            for `geo` and `switch` dimensions, or through a join alias
           type: string
         granularities:
           type: array
@@ -3275,7 +3301,7 @@ components:
         name:
           type: string
         aliasMember:
-          description: 'When hierarchy is defined in Cube, it keeps the original path: Cube.hierarchy'
+          description: 'The cube hierarchy that a view includes as this one: Cube.hierarchy'
           type: string
         title:
           type: string
@@ -3336,7 +3362,10 @@ components:
           type: string
           description: ISO 4217 currency code in uppercase (3 characters, e.g. USD, EUR)
         aliasMember:
-          description: 'When measure is defined in View, it keeps the original path: Cube.measure'
+          description: >-
+            The measure that this one stands for: Cube.measure. Set when a view includes a measure,
+            and can be set when the `sql` of a measure only references another measure. Not set
+            through a join alias
           type: string
         cumulative:
           description: >-
@@ -3377,6 +3406,12 @@ components:
         description:
           type: string
         shortTitle:
+          type: string
+        aliasMember:
+          description: >-
+            The segment that this one stands for: Cube.segment. Set when a view includes a segment,
+            or when the `sql` of a segment only references another segment. Not set through a join
+            alias
           type: string
         meta:
           type: object

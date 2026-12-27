@@ -118,6 +118,7 @@ import {
   transformSegment,
   transformJoins,
   transformPreAggregations,
+  withCompiledMembers,
 } from './helpers/transform-meta-extended';
 
 type HandleErrorOptions = {
@@ -1002,13 +1003,15 @@ class ApiGateway {
       const metaConfigExtended = await compilerApi.metaConfigExtended(context, {
         requestId: context.requestId,
       });
-      const { metaConfig, cubeDefinitions } = metaConfigExtended;
+      const { metaConfig, evaluatedCubes } = metaConfigExtended;
 
-      const filteredMetaConfig = onlyViews
-        ? metaConfig.filter((c: any) => c.config?.type === 'view')
-        : metaConfig;
-      const cubes = this.filterVisibleItemsInMeta(context, filteredMetaConfig)
-        .map((meta) => meta.config)
+      const visibleCubes = this.filterVisibleItemsInMeta(context, metaConfig)
+        .map((meta) => meta.config);
+      const cubeDefinitions = evaluatedCubes
+        ? withCompiledMembers(metaConfigExtended.cubeDefinitions, evaluatedCubes, visibleCubes)
+        : metaConfigExtended.cubeDefinitions;
+      const cubes = visibleCubes
+        .filter((cube) => !onlyViews || cube.type === 'view')
         .map((cube) => ({
           ...transformCube(cube, cubeDefinitions),
           measures: cube.measures?.map((measure) => ({

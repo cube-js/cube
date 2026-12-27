@@ -1645,7 +1645,10 @@ export class CubeSymbols implements TranspilerSymbolResolver, CompilerInterface 
       } else {
         throw new Error(`Unexpected member type: ${type}`);
       }
-      return [memberRef.name || path[path.length - 1], memberDefinition];
+      return [memberRef.name || path[path.length - 1], {
+        ...memberDefinition,
+        includedMember: this.pathFromArray([sourceCubeName, path[path.length - 1]]),
+      }];
     });
   }
 

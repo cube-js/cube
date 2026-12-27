@@ -48,6 +48,8 @@ export type SegmentDefinition = {
   // TODO should we have it here?
   multiStage?: boolean;
   aliasMember?: string;
+  /** The cube member a view includes as this one, also through a join alias */
+  includedMember?: string;
 };
 
 export type MultiStageFilterIncludeMember = {
@@ -117,6 +119,8 @@ export type DimensionDefinition = {
   subQuery?: boolean;
   propagateFiltersToSubQuery?: boolean;
   aliasMember?: string;
+  /** The cube member a view includes as this one, also through a join alias */
+  includedMember?: string;
 };
 
 export type TimeShiftDefinition = {
@@ -182,6 +186,8 @@ export type MeasureDefinition = {
   timeShiftReferences?: TimeShiftDefinitionReference[];
   patchedFrom?: { cubeName: string; name: string };
   aliasMember?: string;
+  /** The cube member a view includes as this one, also through a join alias */
+  includedMember?: string;
   case?: MemberCaseDefinition;
   /** Shared dimension name -> full path of the dimension it stands for in this member's include */
   dimensionRemap?: Record<string, string>;

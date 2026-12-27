@@ -1795,6 +1795,7 @@ Object {
       "description": "Created at this point in time",
       "format": undefined,
       "included": true,
+      "includedMember": "orders.created_at",
       "meta": Array [
         Object {
           "c1": "iddqd",
@@ -1813,6 +1814,7 @@ Object {
       "description": "Don't you believe this?",
       "format": undefined,
       "included": true,
+      "includedMember": "orders.status",
       "meta": Array [
         Object {
           "whose": "mine",
@@ -1840,6 +1842,7 @@ Object {
   "fileName": "order_view.yml",
   "hierarchies": Object {
     "hello": Object {
+      "includedMember": "orders.hello",
       "levels": [Function],
       "title": "My Overridden hierarchy!",
     },
@@ -1876,6 +1879,7 @@ Object {
       "description": "It's not possible!",
       "format": "percent",
       "included": true,
+      "includedMember": "orders.count",
       "meta": Array [
         Object {
           "whose": "bread",
@@ -1926,6 +1930,7 @@ Object {
     },
   },
   "included": true,
+  "includedMember": "orders.createdAt",
   "meta": undefined,
   "ownedByCube": false,
   "sql": [Function],
@@ -1941,6 +1946,7 @@ Object {
   "description": undefined,
   "format": undefined,
   "included": true,
+  "includedMember": "orders.count_shifted_year",
   "meta": undefined,
   "multiStage": true,
   "ownedByCube": false,
@@ -1972,6 +1978,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "orders.id",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -1983,6 +1990,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "orders.number",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -1994,6 +2002,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "orders.status",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2005,6 +2014,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "users.age",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2016,6 +2026,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "users.city",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2027,6 +2038,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "users.gender",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2038,6 +2050,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "users.gender",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2049,6 +2062,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "users.state",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2066,6 +2080,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "orders.count",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2083,6 +2098,7 @@ Object {
     "description": undefined,
     "format": undefined,
     "included": true,
+    "includedMember": "orders.count",
     "meta": undefined,
     "ownedByCube": false,
     "sql": [Function],
@@ -2095,10 +2111,12 @@ Object {
 exports[`Schema Testing Views views extends views 4`] = `
 Object {
   "renamed_orders_orders_hierarchy": Object {
+    "includedMember": "orders.orders_hierarchy",
     "levels": [Function],
     "title": undefined,
   },
   "renamed_orders_some_other_hierarchy": Object {
+    "includedMember": "orders.some_other_hierarchy",
     "levels": [Function],
     "title": "Some other hierarchy",
   },
