@@ -19,6 +19,8 @@ SSH key and webhook settings, see the [GitLab][ref-import-gitlab] or
   the deployment](#step-6-try-out-cube-cloud).
 - Permission to add a webhook to the repository, and to give Cube read and
   write access to it: with an SSH key, or with a personal access token.
+- The credentials of the database your data model queries. If you don't have
+  them yet, you can [connect the database later](#connect-your-database).
 
 ## What carries over from Cube Core
 
@@ -157,8 +159,8 @@ it saves it. Each data source's options are on its page under [data
 sources][ref-data-sources].
 
 <Frame>
-  <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-light.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
-  <img className="hidden dark:block" src="https://static.cube.dev/docs/shared/deployment-wizard/postgres-connection-dark.png" alt="PostgreSQL connection form with the host, port, database, username and password fields" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a3ce76d4-cb00-4036-b4e9-7be47714314e/-/format/auto/-/quality/smart/postgres-connection-imported-light.png" alt="PostgreSQL connection form with the host, port, database, username and password fields and the Back, Set up later and Apply buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/21901508-d31a-41df-bbaa-153f907dd652/-/format/auto/-/quality/smart/postgres-connection-imported-dark.png" alt="PostgreSQL connection form with the host, port, database, username and password fields and the Back, Set up later and Apply buttons" />
 </Frame>
 
 If the test fails, check that the database accepts connections from Cube. The
@@ -167,12 +169,21 @@ a security group on AWS. Once the deployment is created, copy them again from
 **Settings → Data sources** → **Allow queries from these IPs**; see [egress IP
 addresses][ref-egress-ips].
 
-To connect the database later, click **Set up later**. Once the deployment is
-created, enter the credentials in **Settings → Data sources**.
-
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+</Frame>
+
+To connect the database later, click **Set up later**. Once the deployment is
+created, click **Add data source** in **Settings → Data sources**, select your
+database, and click **Use as default (no prefix)** to enter its credentials
+(see [Add a data source][ref-add-data-source]). The Cube API needs a default
+data source to start, unless your configuration file sets
+[`driver_factory`][ref-driver-factory].
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4331e69b-fa81-47ba-997e-4cbff7031bca/-/format/auto/-/quality/smart/name-data-source-light.png" alt="Name the data source step with the Source name field, the hint to choose Use as default (no prefix) to start the Cube API, and the Use as default (no prefix) and Continue buttons" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/3e6bb6b9-6eaf-46ed-805e-281fa96bdf46/-/format/auto/-/quality/smart/name-data-source-dark.png" alt="Name the data source step with the Source name field, the hint to choose Use as default (no prefix) to start the Cube API, and the Use as default (no prefix) and Continue buttons" />
 </Frame>
 
 ## Check the deployment {#step-6-try-out-cube-cloud}
@@ -181,7 +192,8 @@ Cube starts the first build when you connect the repository, and starts your
 deployment when you finish the wizard. This can take several minutes. If the
 build or the deployment fails, click **Check logs** on the wizard's last screen
 to see why. The deployment can fail to start if your configuration file reads a
-variable that you haven't added yet.
+variable that you haven't added yet, or if you clicked **Set up later** and
+haven't [added the database](#connect-your-database).
 
 {/* TODO: screenshot — the wizard's last screen after a failed first build, with the Check logs and Update environment variables buttons */}
 
@@ -197,8 +209,8 @@ Once the deployment is running, Cube opens it. Follow its later builds on the
 deployment's **Status** page:
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c183a485-4416-4faf-8cad-45d1f0112f3c/-/format/auto/-/quality/smart/new-deployment-status-page-light.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f43bc3b7-b440-45fd-b6d1-1c14c1eef823/-/format/auto/-/quality/smart/new-deployment-status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1cb2fea4-76f6-4633-845a-4e9c65046a3c/-/format/auto/-/quality/smart/imported-deployment-status-page-light.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/41510d8f-77db-4a66-9de2-e2b474abb0a7/-/format/auto/-/quality/smart/imported-deployment-status-page-dark.png" alt="Status page of a deployment with its integrations, resources and an activity log that lists builds and variable changes" />
 </Frame>
 
 Go to **Settings → [Environment variables][ref-env-vars]**, click **Show
@@ -304,6 +316,8 @@ with their outcome and response code.
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
 [ref-data-sources]: /admin/connect-to-data/data-sources
+[ref-add-data-source]: /admin/connect-to-data/multiple-data-sources#add-a-data-source
+[ref-driver-factory]: /reference/configuration/config#driver_factory
 [ref-egress-ips]: /admin/deployment/infrastructure#deployments
 [ref-control-plane-ips]: /admin/deployment/infrastructure#control-plane
 [ref-change-repo]: /admin/deployment/continuous-deployment#change-the-connected-repository
