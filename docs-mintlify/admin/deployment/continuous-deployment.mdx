@@ -48,6 +48,11 @@ Select a deploy mode in the **Deploy with** card and click **Apply**:
   <img className="hidden dark:block" src="https://static.cube.dev/docs/admin/deployment/continuous-deployment/build-deploy-tab-dark.png" alt="Build & deploy settings with Deploy with Git selected and the Connect to GitHub and Connect to other GIT repo buttons" />
 </Frame>
 
+Before you switch a deployment from **Deploy with CLI** to **Deploy with Git**, [add
+the changes you deployed with the CLI to the production
+branch](#switch-to-deploy-with-git). Otherwise, the next production build doesn't
+have them.
+
 To switch the mode from a script, set `deployMode` to `git` or `cli`.
 `DEPLOYMENT_ID` is the ID that `cube deployments list` prints, and the API
 request needs an [API key][ref-api-keys]:
@@ -552,18 +557,88 @@ pipeline after a release is approved.
 
 [Development mode][ref-dev-mode] works on CLI deployments: developers can enter
 it, switch branches, save, commit, and merge branches into the production branch
-from Cube. None of this builds or redeploys production:
+from Cube. None of this builds or redeploys the
+[production environment][ref-environments-prod]. Saving updates the developer's
+[development environment][ref-environments-dev], and committing updates the branch in
+Cube.
 
-- Saving or committing in development mode updates only the developer's
-  [development environment][ref-environments-dev] and the branch in Cube.
-- Merging into the production branch updates that branch in Cube, but doesn't
-  rebuild the [production environment][ref-environments-prod].
-- The next `cube deploy` builds from your local project. To ship changes made in
-  Cube, copy them into that project first: pull them from the connected
-  repository, or print each file with [`cube data-model get`][ref-cli-data-model].
+`cube deploy` doesn't read or update the production branch in Cube. It [uploads the
+project it runs in][ref-cli-deploy] and builds production from those files, so copy
+changes made in Cube into that project before you deploy.
+
+If a repository is connected, pull the changes from it. Otherwise, copy them with
+[`cube api`][ref-cli-api]:
+
+1. [List the production branch's commits][ref-api-commits], newest first, and find
+   the newest one whose changes your project already has. The first time, find the
+   oldest commit you want to copy, and use the one listed right below it:
+
+   ```bash
+   cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/commits \
+     -q first=100
+   ```
+
+   The commit's `sha` is the `COMMIT_SHA` in the next step. If the commit isn't in the
+   list, get the next page: add `-q after=CURSOR`, with the `endCursor` from `pageInfo`.
+
+2. In the root of your local Git repository, or in the project folder if it isn't in a
+   repository, [get everything that changed after that commit][ref-api-commit-diff]:
+
+   ```bash
+   cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/commit-diff \
+     -q fromCommit=COMMIT_SHA -q maxDiffBytes=2000000 > ../changes.json
+   ```
+
+   This saves the file outside the project, so that `cube deploy` doesn't upload it.
+
+   If `diffTruncated` is `true` or `diffOmittedReason` is set, the change is too large
+   to get at once, so copy it in parts. Add `-q toCommit=PART_SHA`, where `PART_SHA` is
+   the `sha` of a commit from step 1 that's newer than `COMMIT_SHA`. Apply that part as
+   in step 3. Then repeat this step with `PART_SHA` as `fromCommit` and without
+   `toCommit`.
+
+   If `diff` is empty and `diffOmittedReason` isn't set, there's nothing to copy: skip
+   step 3.
+
+3. Apply the changes in the same folder. If the project is in a subfolder of the
+   repository, add it to `git apply`, such as `--directory=analytics`. If a change
+   conflicts with an edit in your project, `git apply` names the file and changes
+   nothing: make the changes in `diff` by hand instead.
+
+   ```bash
+   jq -r .diff ../changes.json | git apply --verbose
+   ```
+
+   Check that the output says `Applied patch` for each file. If it says `Skipped patch`,
+   nothing changed in that file: add `--directory` with the project's folder and run the
+   command again.
+
+4. Note `toCommit` from `changes.json`: it's the commit to start from next time. Then run
+   `cube deploy DEPLOYMENT_ID --directory .` from the project folder. If a CI/CD
+   pipeline runs it, commit and push the changes to the repository that the pipeline
+   deploys from.
+
+### Switch from Deploy with CLI to Deploy with Git {#switch-to-deploy-with-git}
 
 To make changes made in Cube reach production automatically, switch to
-**Deploy with Git** instead.
+[**Deploy with Git**](#deploy-with-git). Cube then builds production from the
+production branch, which doesn't have the changes that you only deployed with
+`cube deploy`. Add them to it before you switch:
+
+- **If a repository is connected,** push them to its production branch.
+- **Otherwise,** first copy the changes made in Cube into your project, as in steps 1–3
+  of [Development mode with CLI deployments](#development-mode-with-cli-deployments).
+  Then, from the project folder, [upload the project][ref-cli-deploy] to a new branch
+  and [merge it][ref-cli-merge-to-default]. The upload makes the new branch match your
+  project, so it undoes any change you haven't copied:
+
+  ```bash
+  cube data-model create-branch DEPLOYMENT_ID cli-changes
+  cube deploy DEPLOYMENT_ID --directory . --branch cli-changes
+  cube data-model merge-to-default DEPLOYMENT_ID --branch cli-changes
+  ```
+
+Then select **Deploy with Git** in the **Deploy with** card and click **Apply**.
 
 ## Limitations
 
@@ -577,9 +652,13 @@ To make changes made in Cube reach production automatically, switch to
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-cli]: /reference/cli
+[ref-api-commits]: /api-reference/data-model-history/list-a-branchs-data-model-git-commits-the-git-log-newest-first
+[ref-api-commit-diff]: /api-reference/data-model-history/show-what-data-model-git-commits-on-a-branch-changed-git-diff-of-commits
+[ref-cli-api]: /reference/cli#find-and-call-api-endpoints
 [ref-cli-auth]: /reference/cli#log-in
 [ref-cli-install]: /reference/cli#installation
-[ref-cli-data-model]: /reference/cli/data-model#data-model-get
+[ref-cli-deploy]: /reference/cli/deployments#deploy
+[ref-cli-merge-to-default]: /reference/cli/data-model#data-model-merge-to-default
 [ref-cli-build-status]: /reference/cli/deployments#deployments-build-status
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-create-api-key]: /admin/account-billing/api-keys#create-an-api-key

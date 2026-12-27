@@ -352,7 +352,9 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add l
 6. `merge-to-default` merges `add-line-items` into the deploy branch, rebuilds
    production and deletes `add-line-items`. On a deployment that
    [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
-   production changes only when you run `cube deploy`.
+   the merge doesn't change production. To ship it, [copy the changes into your
+   project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+   and run `cube deploy`.
 
 To review the changes in the Cube UI before they reach production, stop after
 `commit` and merge from [Development mode](/docs/data-modeling/dev-mode#merge-or-create-a-pull-request).
@@ -555,7 +557,7 @@ cube data-model file-hashes DEPLOYMENT_ID --branch my-branch
 
 | Option | Description |
 | --- | --- |
-| `--branch BRANCH` | Branch to read. Defaults to the deploy branch. |
+| `--branch BRANCH` | Branch to read. If you omit it, the command reads the deploy branch. On a deployment that [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it reads the files of the last `cube deploy` instead, which can differ from the deploy branch. |
 
 ### `data-model pull`
 
@@ -599,8 +601,9 @@ then merge again.
 Merges a branch into the deploy branch, rebuilds production and deletes the merged
 branch. On a deployment that
 [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it
-doesn't rebuild production: production changes only when you run `cube deploy`.
-Without `-m`, Cube writes the commit message from the changes.
+doesn't rebuild production. To ship the merge, [copy the changes into your
+project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+and run `cube deploy`. Without `-m`, Cube writes the commit message from the changes.
 
 ```bash
 cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders cube"
