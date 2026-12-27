@@ -55,7 +55,7 @@ and run 1,000 queries per day across them.
 
 A Single-instance deployment suspends after 10 or 30 minutes without
 [activity][ref-auto-sus-activity], and resumes on the next request that counts
-as activity, which then takes longer. The threshold depends on the account and,
+as activity. That request takes longer. The threshold depends on the account and,
 on some accounts, on the deployment's version. On some accounts, it doesn't
 suspend at all. The
 [auto-suspension][ref-auto-sus] settings apply to Cluster deployments only. If the deployment's [configuration

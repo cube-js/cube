@@ -271,10 +271,19 @@ the data source. See [List regions][ref-api-regions], [Create a
 deployment][ref-api-create] and [Set environment variables][ref-api-set-env] in
 the API reference.
 
-To replace the starter project with your own, set `deployMode` to `cli` with
-[Update a deployment][ref-api-update], then [start an upload][ref-api-upload-start],
-[upload each file][ref-api-upload-file] and [finish the
-upload][ref-api-upload-finish].
+To replace the starter project with your own:
+
+1. Set `deployMode` to `cli` with [Update a deployment][ref-api-update].
+2. [Start an upload][ref-api-upload-start]. The response has a `transaction`
+   object, which the next requests need.
+3. [Upload each file][ref-api-upload-file] of the project, except `node_modules`
+   and hidden files and folders such as `.env` and `.git`. Send a multipart form
+   with the file as `file`, its path relative to the project folder as
+   `fileName`, and the `transaction` object as a JSON string.
+4. [Finish the upload][ref-api-upload-finish]. Send the `transaction` object, and
+   in `files`, list every file you uploaded, by the same path, with the SHA-1
+   hash of its content: `{"model/cubes/orders.yml": {"hash": "SHA1_HASH"}}`. Cube
+   removes the files that aren't in the list and starts a build.
 
 </Tab>
 </Tabs>
