@@ -31,7 +31,7 @@ use crate::iceberg::distributed::{
     is_disconnected, IcebergCodec, QueryWorkers, WorkerServer, Workers,
 };
 pub use crate::iceberg::distributed::{NodeStream, TcpWorkerConnector, WorkerConnector};
-use crate::iceberg::grouping_sets::rewrite_grouping_sets;
+use crate::iceberg::grouping_sets::{order_grouping_sets, rewrite_grouping_sets};
 use crate::iceberg::output::OutputTypes;
 use crate::iceberg::schema::{is_metadata_table, is_missing, parse_namespace, QueryCatalog};
 use crate::iceberg::spill_dir::SpillDir;
@@ -543,7 +543,7 @@ impl IcebergServiceImpl {
         let state = engine.session(Arc::new(catalogs), workers)?;
         let task = engine.runtime.spawn(async move {
             let statement = DFStatement::Statement(Box::new(statement));
-            let logical = state.statement_to_plan(statement).await?;
+            let logical = order_grouping_sets(state.statement_to_plan(statement).await?)?;
             Ok::<_, DataFusionError>(PlannedQuery {
                 text,
                 state,

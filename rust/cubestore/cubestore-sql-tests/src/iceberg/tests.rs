@@ -1478,6 +1478,7 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
         "count(*) AS n, sum(amount) AS s, avg(amount) AS a, count(DISTINCT amount % 100) AS d";
     let sales = format!("SELECT year, city, {sums} FROM lake.db.sales GROUP BY");
     let of_oslo = "WHERE city = 'Oslo' OR year IS NULL";
+    let of_2024 = "WHERE year = 2024";
     let max = "max(amount) AS m";
     let queries = [
         (
@@ -1493,8 +1494,8 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
             union(sums, &[city, year, year]),
         ),
         (
-            format!("{sales} year, ROLLUP (city)"),
-            union(sums, &[both, year]),
+            format!("{sales} year, ROLLUP (city, city)"),
+            union(sums, &[both, both, year]),
         ),
         (
             format!("{sales} CUBE ((year, city), city)"),
@@ -1503,6 +1504,17 @@ pub async fn iceberg_grouping_sets(service: Box<dyn SqlClient>) -> TestResult {
         (
             format!("SELECT year % 2, city, {max} FROM lake.db.sales GROUP BY ROLLUP (1, 2)"),
             union(max, &[("year % 2, city", "GROUP BY 1, 2"), ("year % 2, NULL", "GROUP BY 1"), all]),
+        ),
+        // The first 64 sets and the numbers of their two columns fill a byte. The next one is the
+        // same in another order.
+        (
+            format!("{sales} GROUPING SETS ({}(city, year), (city))", "(year, city), ".repeat(64)),
+            union(sums, &[[both; 65].as_slice(), &[city]].concat()),
+        ),
+        // `year` is the same in all rows, but it isn't in every set.
+        (
+            format!("SELECT year, city, amount, count(*) FROM lake.db.sales {of_2024} GROUP BY GROUPING SETS ((year, city, amount), (year, city, amount), (city, amount), (city, amount))"),
+            format!("SELECT y.year, t.* FROM (SELECT city, amount, count(*) FROM lake.db.sales {of_2024} GROUP BY city, amount) t CROSS JOIN (SELECT 2024 AS year UNION ALL SELECT 2024 UNION ALL SELECT NULL UNION ALL SELECT NULL) y"),
         ),
         // Filters on the groups can't drop rows before they are counted in the totals.
         (

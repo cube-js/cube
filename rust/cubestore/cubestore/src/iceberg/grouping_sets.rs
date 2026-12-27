@@ -1,6 +1,11 @@
 //! Forms of `GROUP BY` with grouping sets that DataFusion doesn't plan, written as those it does.
 
 use crate::CubeError;
+use datafusion::common::tree_node::{Transformed, TransformedResult};
+use datafusion::error::DataFusionError;
+use datafusion::logical_expr::expr::GroupingSet;
+use datafusion::logical_expr::{Aggregate, Expr as LogicalExpr, LogicalPlan};
+use itertools::Itertools;
 use sqlparser::ast::{
     Expr, GroupByExpr, Select, SelectItem, Statement, Value, VisitMut, VisitorMut,
 };
@@ -44,8 +49,9 @@ fn rewrite(group: &mut Expr, projection: &[SelectItem]) -> Result<(), CubeError>
             *key = selected.clone();
         }
     }
-    // DataFusion takes no elements of several columns.
-    let has_tuples = elements.iter().any(|element| element.len() != 1);
+    // DataFusion takes no elements of several columns, and no column twice.
+    let is_simple =
+        elements.iter().all(|element| element.len() == 1) && elements.iter().all_unique();
     match group {
         Expr::Cube(elements) if elements.len() > MAX_CUBE_ELEMENTS => {
             return Err(CubeError::user(format!(
@@ -53,21 +59,26 @@ fn rewrite(group: &mut Expr, projection: &[SelectItem]) -> Result<(), CubeError>
                 MAX_CUBE_ELEMENTS
             )));
         }
-        Expr::Rollup(elements) if has_tuples => {
+        Expr::Rollup(elements) if !is_simple => {
             let sets = (0..=elements.len()).rev();
-            *group = Expr::GroupingSets(sets.map(|n| elements[..n].concat()).collect());
+            *group = Expr::GroupingSets(sets.map(|n| columns(&elements[..n])).collect());
         }
-        Expr::Cube(elements) if has_tuples => {
+        Expr::Cube(elements) if !is_simple => {
             let sets = (0..1_usize << elements.len()).map(|left_out| {
                 let elements = elements.iter().enumerate();
                 let elements = elements.filter(|(i, _)| left_out & (1 << i) == 0);
-                elements.flat_map(|(_, element)| element.clone()).collect()
+                columns(elements.map(|(_, element)| element))
             });
             *group = Expr::GroupingSets(sets.collect());
         }
         _ => {}
     }
     Ok(())
+}
+
+/// The columns of the elements, each once.
+fn columns<'a>(elements: impl IntoIterator<Item = &'a Vec<Expr>>) -> Vec<Expr> {
+    elements.into_iter().flatten().unique().cloned().collect()
 }
 
 /// The selected expression that a number in `GROUP BY` stands for. DataFusion finds only those that
@@ -100,6 +111,33 @@ fn selected_by_position<'a>(
     }
 }
 
+/// Gives the columns of all sets of an aggregation the same order. DataFusion numbers the sets that
+/// are there several times, to keep their rows apart. It chooses the type of these numbers by sets
+/// that are equal with their order, but counts them without it, so the numbers could be too large.
+pub fn order_grouping_sets(plan: LogicalPlan) -> Result<LogicalPlan, DataFusionError> {
+    let plan = plan.transform_up_with_subqueries(|plan| match plan {
+        LogicalPlan::Aggregate(aggregate) => {
+            let [LogicalExpr::GroupingSet(GroupingSet::GroupingSets(sets))] =
+                aggregate.group_expr.as_slice()
+            else {
+                return Ok(Transformed::no(LogicalPlan::Aggregate(aggregate)));
+            };
+            let columns = sets.iter().flatten().unique().collect::<Vec<_>>();
+            let sets = sets.iter().map(|set| {
+                let set = columns.iter().filter(|column| set.contains(column));
+                set.map(|column| (*column).clone()).collect()
+            });
+            let sets = LogicalExpr::GroupingSet(GroupingSet::GroupingSets(sets.collect()));
+            let aggregate = Aggregate::try_new(aggregate.input, vec![sets], aggregate.aggr_expr)?;
+            Ok(Transformed::yes(LogicalPlan::Aggregate(aggregate)))
+        }
+        // The only step between an aggregation and its projection that has a copy of the types.
+        LogicalPlan::Window(_) => plan.recompute_schema().map(Transformed::yes),
+        _ => Ok(Transformed::no(plan)),
+    });
+    plan.data()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -120,15 +158,13 @@ mod tests {
         for (group, expected) in [
             ("ROLLUP (a, b)", "ROLLUP (a, b)"),
             ("ROLLUP (1, 2)", "ROLLUP (a, b + 1)"),
+            ("ROLLUP (a, 1)", "GROUPING SETS ((a), (a), ())"),
             ("a, CUBE (2)", "a, CUBE (b + 1)"),
             (
                 "GROUPING SETS ((1, 2), 1, ())",
                 "GROUPING SETS ((a, b + 1), (a), ())",
             ),
-            (
-                "ROLLUP ((a, b), 1)",
-                "GROUPING SETS ((a, b, a), (a, b), ())",
-            ),
+            ("ROLLUP ((a, b), 1)", "GROUPING SETS ((a, b), (a, b), ())"),
             (
                 "CUBE ((a, b), d)",
                 "GROUPING SETS ((a, b, d), (d), (a, b), ())",
