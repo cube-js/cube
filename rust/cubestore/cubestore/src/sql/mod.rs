@@ -1532,7 +1532,7 @@ impl SqlServiceImpl {
                 .exec_cache_command_with_context(context, command)
                 .await?
                 .into()),
-            CubeStoreStatement::Statement(Statement::Query(q)) if iceberg::reads_iceberg(&q) => {
+            CubeStoreStatement::Statement(Statement::Query(q)) if iceberg::names_iceberg(&q) => {
                 // Not in DATA_QUERIES_INCOMING, which is compared with `command:select` alone.
                 let result = self.iceberg.execute(q, &context.inline_tables).await?;
                 app_metrics::DATA_QUERIES.add_with_tags(
@@ -1613,7 +1613,7 @@ impl SqlServiceImpl {
                 statement,
                 ..
             }) => match *statement {
-                Statement::Query(q) if iceberg::reads_iceberg(&q) => {
+                Statement::Query(q) if iceberg::names_iceberg(&q) => {
                     Ok(self.iceberg.explain(q, analyze).await?.into())
                 }
                 Statement::Query(q) => Ok(self
@@ -1628,7 +1628,7 @@ impl SqlServiceImpl {
 
             CubeStoreStatement::Dump(q) => Ok(self.dump_select_inputs(query, q).await?.into()),
 
-            CubeStoreStatement::ExplainAnalyzeDetailed(q) if iceberg::reads_iceberg(&q) => {
+            CubeStoreStatement::ExplainAnalyzeDetailed(q) if iceberg::names_iceberg(&q) => {
                 Ok(self.iceberg.explain(q, true).await?.into())
             }
             CubeStoreStatement::ExplainAnalyzeDetailed(q) => {

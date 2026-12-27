@@ -2,24 +2,55 @@ use crate::cachestore::{
     CacheRemoveKey, QueueItemStatus, QueueKey, QUEUE_ITEM_EXTERNAL_ID_MAX_LEN,
 };
 use crate::config::env_parse_positive_lenient;
+use crate::iceberg::names_iceberg;
 use crate::sql::{QueryParameter, QueryParameters};
 use sqlparser::ast::helpers::stmt_create_table::CreateTableBuilder;
 use sqlparser::ast::{
-    ColumnDef, CreateIndex, CreateTable, Expr, Function, FunctionArg, FunctionArgExpr,
-    FunctionArguments, Ident, ObjectName, ObjectNamePart, Query, SelectItem, SetExpr, SetOperator,
-    SetQuantifier, SqlOption, Statement as SQLStatement, Value, ValueWithSpan, Values, VisitMut,
-    VisitorMut,
+    visit_expressions, visit_relations, ColumnDef, CreateIndex, CreateTable, Expr, Function,
+    FunctionArg, FunctionArgExpr, FunctionArguments, Ident, ObjectName, ObjectNamePart, Query,
+    SelectItem, SetExpr, SetOperator, SetQuantifier, SqlOption, Statement as SQLStatement, Value,
+    ValueWithSpan, Values, VisitMut, VisitorMut,
 };
 use sqlparser::ast::{CreateTableLike, CreateTableLikeKind, CreateTableOptions, IndexColumn};
 use sqlparser::dialect::keywords::Keyword;
 use sqlparser::dialect::Dialect;
 use sqlparser::parser::{Parser, ParserError};
-use sqlparser::tokenizer::{Span, Token, Tokenizer, Whitespace};
+use sqlparser::tokenizer::{Span, Token, TokenWithSpan, Tokenizer, Whitespace};
 use std::ops::ControlFlow;
 use std::sync::OnceLock;
 
+/// Statements that don't use the options are parsed without them, because each one takes some
+/// aliases without `AS` for something else.
 #[derive(Debug)]
-pub struct MySqlDialectWithBackTicks {}
+pub struct MySqlDialectWithBackTicks {
+    /// Whether aggregates take `FILTER (WHERE ...)`. Not for the alias `filter`.
+    aggregate_filters: bool,
+    /// Whether tables take versions. Not for aliases such as `at` and `before`.
+    table_versions: bool,
+}
+
+impl MySqlDialectWithBackTicks {
+    const fn new(aggregate_filters: bool, table_versions: bool) -> Self {
+        Self {
+            aggregate_filters,
+            table_versions,
+        }
+    }
+
+    fn with(aggregate_filters: bool, table_versions: bool) -> &'static Self {
+        static DIALECTS: [[MySqlDialectWithBackTicks; 2]; 2] = [
+            [
+                MySqlDialectWithBackTicks::new(false, false),
+                MySqlDialectWithBackTicks::new(false, true),
+            ],
+            [
+                MySqlDialectWithBackTicks::new(true, false),
+                MySqlDialectWithBackTicks::new(true, true),
+            ],
+        ];
+        &DIALECTS[usize::from(aggregate_filters)][usize::from(table_versions)]
+    }
+}
 
 impl Dialect for MySqlDialectWithBackTicks {
     fn is_delimited_identifier_start(&self, ch: char) -> bool {
@@ -42,33 +73,44 @@ impl Dialect for MySqlDialectWithBackTicks {
     fn supports_string_literal_backslash_escape(&self) -> bool {
         true
     }
-}
 
-/// The same dialect for statements that read a version of an Iceberg table. Others don't use it,
-/// because it takes aliases such as `at` and `before` for the start of a version.
-#[derive(Debug)]
-struct TableVersionsDialect {}
-
-impl Dialect for TableVersionsDialect {
-    fn is_delimited_identifier_start(&self, ch: char) -> bool {
-        MySqlDialectWithBackTicks {}.is_delimited_identifier_start(ch)
-    }
-
-    fn is_identifier_start(&self, ch: char) -> bool {
-        MySqlDialectWithBackTicks {}.is_identifier_start(ch)
-    }
-
-    fn is_identifier_part(&self, ch: char) -> bool {
-        MySqlDialectWithBackTicks {}.is_identifier_part(ch)
-    }
-
-    fn supports_string_literal_backslash_escape(&self) -> bool {
-        MySqlDialectWithBackTicks {}.supports_string_literal_backslash_escape()
+    fn supports_filter_during_aggregation(&self) -> bool {
+        self.aggregate_filters
     }
 
     fn supports_table_versioning(&self) -> bool {
-        true
+        self.table_versions
     }
+}
+
+/// Whether the statement may use `FILTER (WHERE ...)`.
+fn may_have_aggregate_filters(tokens: &[Token]) -> bool {
+    let mut is_after_filter = false;
+    for token in tokens {
+        match token {
+            Token::Whitespace(_) => {}
+            Token::LParen if is_after_filter => return true,
+            Token::Word(word) => is_after_filter = word.keyword == Keyword::FILTER,
+            _ => is_after_filter = false,
+        }
+    }
+    false
+}
+
+/// Not all optimizations of queries of Cube Store tables keep the filters of aggregates.
+fn check_aggregate_filters(statement: &impl sqlparser::ast::Visit) -> Result<(), ParserError> {
+    let has_filters = visit_expressions(statement, |expr| match expr {
+        Expr::Function(function) if function.filter.is_some() => ControlFlow::Break(()),
+        _ => ControlFlow::Continue(()),
+    })
+    .is_break();
+    if has_filters && !names_iceberg(statement) {
+        return Err(ParserError::ParserError(
+            "FILTER (WHERE ...) after an aggregate is supported for Iceberg tables only"
+                .to_string(),
+        ));
+    }
+    Ok(())
 }
 
 /// Without `FOR`, the parser would take the first word for an alias and skip the rest, so the query
@@ -334,6 +376,8 @@ pub struct CubeStoreParser<'a> {
     parser: Parser<'a>,
     parameters: Option<Vec<QueryParameterHolder>>,
     placeholder_index: usize,
+    /// Whether to check that filters of aggregates are used for Iceberg tables only.
+    aggregate_filters: bool,
 }
 
 macro_rules! parse_sql_options {
@@ -532,14 +576,11 @@ fn union_all_of(mut branches: Vec<SetExpr>) -> SetExpr {
 
 impl<'a> CubeStoreParser<'a> {
     pub fn new(sql: &str, parameters: Option<QueryParameters>) -> Result<Self, ParserError> {
-        let dialect = &MySqlDialectWithBackTicks {};
-        let mut tokenizer = Tokenizer::new(dialect, sql);
-        let mut tokens = tokenizer.tokenize()?;
-        let dialect: &dyn Dialect = if rewrite_table_versions(&mut tokens) {
-            &TableVersionsDialect {}
-        } else {
-            dialect
-        };
+        let mut tokens =
+            Tokenizer::new(MySqlDialectWithBackTicks::with(false, false), sql).tokenize()?;
+        let aggregate_filters = may_have_aggregate_filters(&tokens);
+        let table_versions = rewrite_table_versions(&mut tokens);
+        let dialect = MySqlDialectWithBackTicks::with(aggregate_filters, table_versions);
 
         Ok(CubeStoreParser {
             parser: Parser::new(dialect)
@@ -548,12 +589,14 @@ impl<'a> CubeStoreParser<'a> {
             parameters: parameters
                 .map(|parameters| parameters.into_iter().map(|p| Some(p)).collect()),
             placeholder_index: 0,
+            aggregate_filters,
         })
     }
 
     pub fn parse_statement(&mut self) -> Result<Statement, ParserError> {
         let statement = self.parse_any_statement()?;
-        // Text after a statement is skipped, but not a version that a reader could count on.
+        let rest = self.parser.peek_token();
+        // A reader could count on a version that is skipped.
         let version = [Keyword::VERSION, Keyword::TIMESTAMP, Keyword::SYSTEM_TIME];
         self.parser.parse_keyword(Keyword::FOR);
         self.parser.parse_one_of_keywords(&version);
@@ -562,7 +605,57 @@ impl<'a> CubeStoreParser<'a> {
                 "A version has to follow the name of an Iceberg table and come before the alias, as in 'source.namespace.table FOR VERSION AS OF 1 AS alias'".to_string(),
             ));
         }
+        match &statement {
+            Statement::Statement(statement)
+            | Statement::CreateTable {
+                create_table: statement,
+                ..
+            } => self.check_statement(statement, rest)?,
+            Statement::Dump(query) | Statement::ExplainAnalyzeDetailed(query) => {
+                self.check_statement(query, rest)?
+            }
+            _ => {}
+        }
         Ok(statement)
+    }
+
+    /// `rest` is the first token after the statement.
+    fn check_statement(
+        &mut self,
+        statement: &impl sqlparser::ast::Visit,
+        mut rest: TokenWithSpan,
+    ) -> Result<(), ParserError> {
+        if self.aggregate_filters {
+            check_aggregate_filters(statement)?;
+        }
+        let is_ended = rest.token == Token::SemiColon;
+        if is_ended {
+            while self.parser.consume_token(&Token::SemiColon) {}
+            rest = self.parser.peek_token();
+        }
+        if rest.token == Token::EOF {
+            return Ok(());
+        }
+        // Text after other statements was always skipped, and clients may depend on it.
+        if names_iceberg(statement) || !is_ended && self.skips_tables(statement) {
+            return self.parser.expected("end of statement", rest);
+        }
+        Ok(())
+    }
+
+    /// Whether the statement names no tables because the parser stopped before `FROM`. The query
+    /// would return a row that has nothing to do with the tables.
+    fn skips_tables(&mut self, statement: &impl sqlparser::ast::Visit) -> bool {
+        if visit_relations(statement, |_| ControlFlow::Break(())).is_break() {
+            return false;
+        }
+        loop {
+            match self.parser.next_token().token {
+                Token::EOF => return false,
+                Token::Word(word) if word.keyword == Keyword::FROM => return true,
+                _ => {}
+            }
+        }
     }
 
     fn parse_any_statement(&mut self) -> Result<Statement, ParserError> {
@@ -1438,6 +1531,68 @@ mod tests {
     fn parse_stmt(query: &str) -> Result<Statement, CubeError> {
         let mut parser = CubeStoreParser::new(query, None)?;
         Ok(parser.parse_statement()?)
+    }
+
+    #[test]
+    fn filters_of_aggregates() {
+        let filtered = "SELECT count(*) FILTER (WHERE a > 1) FROM";
+        for (table, parsed) in [
+            ("lake.db.t", "lake.db.t"),
+            (
+                "lake.db.t FOR VERSION AS OF 1",
+                "lake.db.t FOR SYSTEM_TIME AS OF 1",
+            ),
+        ] {
+            let sql = format!("{} {}", filtered, table);
+            let Statement::Statement(statement) = parse_stmt(&sql).unwrap() else {
+                panic!("Expected a query")
+            };
+            assert_eq!(statement.to_string(), format!("{} {}", filtered, parsed));
+        }
+        for sql in [
+            format!("{} s.t", filtered),
+            format!("EXPLAIN {} s.t", filtered),
+            format!("EXPLAIN ANALYZE DETAILED {} s.t", filtered),
+            format!("SELECT 1 FROM s.t WHERE a IN ({} s.t)", filtered),
+        ] {
+            let error = parse_stmt(&sql).unwrap_err().to_string();
+            assert!(error.contains("for Iceberg tables only"), "{}", error);
+        }
+        for sql in [
+            "SELECT count(*) filter FROM s.t",
+            "SELECT count(*) AS filter FROM (SELECT 1) t",
+            "SELECT filter, count(*) FROM s.t WHERE filter IN (1) GROUP BY filter",
+        ] {
+            let Statement::Statement(statement) = parse_stmt(sql).unwrap() else {
+                panic!("Expected a query")
+            };
+            let statement = statement.to_string();
+            assert_eq!(
+                statement.matches("filter").count(),
+                sql.matches("filter").count()
+            );
+        }
+    }
+
+    #[test]
+    fn text_after_iceberg_statements_is_refused() {
+        for sql in [
+            "SELECT count(*) QUALIFIED (a) FROM lake.db.t",
+            "SELECT count(*) QUALIFIED (a) FROM s.t",
+            "SELECT a FROM lake.db.t LIMIT 1 SELECT 2",
+            "EXPLAIN SELECT a FROM lake.db.t; SELECT 2",
+            "INSERT INTO lake.db.t SELECT a FROM s.t more text",
+        ] {
+            let error = parse_stmt(sql).map(|_| sql).unwrap_err().to_string();
+            assert!(error.contains("end of statement"), "{}: {}", sql, error);
+        }
+        for sql in [
+            "SELECT a FROM lake.db.t;",
+            "SELECT a FROM s.t more text",
+            "SELECT 1; SELECT a FROM s.t",
+        ] {
+            parse_stmt(sql).unwrap();
+        }
     }
 
     #[test]
