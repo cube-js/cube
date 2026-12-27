@@ -318,6 +318,27 @@ fn test_masked_granularity_dependency_through_an_alias_stays_masked() {
     assert!(sql.contains("(NULL)"), "{sql}");
 }
 
+// The same mask read through a granularity whose `sql` uses another one.
+#[test]
+fn test_masked_nested_granularity_dependency_through_an_alias_stays_masked() {
+    let ctx = create_context();
+    let query = indoc! {r#"
+        measures:
+          - orders.count_retail_half_to_date
+        time_dimensions:
+          - dimension: orders.calendar_created.date_val
+            granularity: day
+            dateRange:
+              - "2025-01-18"
+              - "2025-01-22"
+        maskedMembers:
+          - member: orders.calendar_created.quarter_begin
+    "#};
+
+    let sql = ctx.build_sql(query).unwrap();
+    assert!(sql.contains("(NULL)"), "{sql}");
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn test_calendar_shift_through_an_alias() {
     let ctx = create_context();

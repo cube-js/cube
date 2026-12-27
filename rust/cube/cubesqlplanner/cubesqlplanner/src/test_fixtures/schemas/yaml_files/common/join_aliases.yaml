@@ -61,6 +61,11 @@ cubes:
         rolling_window:
           type: to_date
           granularity: retail_quarter
+      - name: count_retail_half_to_date
+        type: count
+        rolling_window:
+          type: to_date
+          granularity: retail_half
 
   - name: invoices
     sql_table: invoices
@@ -201,6 +206,9 @@ cubes:
           - name: retail_quarter
             interval: 3 month
             sql: "{CUBE.quarter_begin}"
+          - name: retail_half
+            interval: 6 month
+            sql: "{CUBE.date_val.retail_quarter}"
         time_shift:
           - interval: 1 year
             type: prior

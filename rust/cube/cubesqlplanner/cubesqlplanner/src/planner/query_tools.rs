@@ -160,11 +160,13 @@ impl QueryTools {
     /// Whether anything `symbol` reads, directly or transitively, is masked.
     pub fn reads_masked_member(&self, symbol: &MemberSymbol) -> bool {
         symbol.get_dependencies().iter().any(|dependency| {
-            let dependency = match dependency.as_ref() {
-                MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol().clone(),
-                _ => dependency.clone(),
+            // A time dimension is masked by its member's name, but its granularity
+            // `sql` is a dependency of its own, so recurse into it as it is.
+            let named = match dependency.as_ref() {
+                MemberSymbol::TimeDimension(time_dimension) => time_dimension.base_symbol(),
+                _ => dependency,
             };
-            self.is_member_masked(&dependency.full_name()) || self.reads_masked_member(&dependency)
+            self.is_member_masked(&named.full_name()) || self.reads_masked_member(dependency)
         })
     }
 
