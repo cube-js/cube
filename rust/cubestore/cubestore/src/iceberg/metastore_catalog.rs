@@ -1,4 +1,5 @@
 use crate::iceberg::maintenance::check_metadata_directory;
+use crate::iceberg::own_storage::OWN_STORAGE;
 use crate::iceberg::staged_commit::{
     discard_metadata, new_table_location, path_part, write_new_metadata, StagedCommit,
 };
@@ -73,6 +74,51 @@ impl MetastoreCatalog {
             .identifier(ident)
             .runtime(self.runtime.clone())
             .build()
+    }
+
+    /// Deletes the files before the metastore row: only the row knows the directory, so a failed
+    /// drop can be repeated. Doesn't read the metadata, which can be gone already.
+    async fn purge_own_table(&self, table: &TableIdent) -> Result<()> {
+        let directory = self.own_directory(table).await?;
+        self.file_io.delete_prefix(&directory).await?;
+        // Another statement can have replaced the table meanwhile.
+        match self.own_directory(table).await {
+            Ok(current) if current == directory => self.drop_table(table).await?,
+            Err(e) if e.kind() != ErrorKind::TableNotFound => return Err(e),
+            _ => return Ok(()),
+        }
+        // Files of statements that wrote to the table until it was dropped.
+        if let Err(e) = self.file_io.delete_prefix(&directory).await {
+            log::warn!(
+                "Files written while iceberg table '{}' was dropped can be left in '{}': {}",
+                table,
+                directory,
+                e
+            );
+        }
+        Ok(())
+    }
+
+    async fn own_directory(&self, table: &TableIdent) -> Result<String> {
+        let namespace = table.namespace().as_ref().clone();
+        let row = self
+            .meta_store
+            .iceberg_table(self.name.clone(), namespace, table.name().to_string())
+            .await;
+        let row = checked(row, table)?.into_row();
+        let directory = row.metadata_location().rsplit_once("/metadata/");
+        // All files there get deleted, so it has to be one that `new_table_location` made.
+        let is_of_table = |directory: &str| {
+            let name = directory.rsplit('/').next().unwrap_or_default();
+            name.starts_with(&format!("{}-", path_part(table.name())))
+        };
+        match directory {
+            Some((directory, _)) if is_of_table(directory) => Ok(directory.to_string()),
+            _ => Err(Error::new(
+                ErrorKind::DataInvalid,
+                format!("Unexpected metadata location of table {}", table),
+            )),
+        }
     }
 
     fn new_table_location(&self, namespace: &Namespace, table: &str) -> String {
@@ -267,6 +313,9 @@ impl Catalog for MetastoreCatalog {
     }
 
     async fn purge_table(&self, table: &TableIdent) -> Result<()> {
+        if self.file_io.config().props().contains_key(OWN_STORAGE) {
+            return self.purge_own_table(table).await;
+        }
         let loaded = self.load_table(table).await?;
         self.drop_table(table).await?;
         drop_table_data(&loaded).await
@@ -362,5 +411,71 @@ impl Catalog for MetastoreCatalog {
             return Err(e);
         }
         Ok(staged.finish().await)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::iceberg::own_storage::OwnStorage;
+    use crate::iceberg::storage::IcebergStorageFactory;
+    use crate::metastore::RocksMetaStore;
+    use crate::remotefs::IcebergLocation;
+    use iceberg::io::FileIOBuilder;
+    use iceberg::spec::{NestedField, PrimitiveType, Schema, Type};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    #[tokio::test]
+    async fn failed_purge_can_be_repeated() {
+        let (_, meta_store) = RocksMetaStore::prepare_test_metastore("iceberg_failed_purge");
+        let dir = tempfile::tempdir().unwrap();
+        let url = format!("file://{}", dir.path().display());
+        let is_down = Arc::new(AtomicBool::new(false));
+        let (warehouse, down) = (url.clone(), is_down.clone());
+        let own = OwnStorage::with_location(Box::new(move || {
+            if down.load(Ordering::SeqCst) {
+                return Err(CubeError::internal("storage is down".to_string()));
+            }
+            Ok(IcebergLocation {
+                url: url.clone(),
+                properties: HashMap::new(),
+            })
+        }));
+        let factory = IcebergStorageFactory::new(false, vec![], false).with_own_storage(own);
+        let file_io = FileIOBuilder::new(Arc::new(factory))
+            .with_prop(OWN_STORAGE, "true")
+            .build();
+        let catalog = MetastoreCatalog::new(
+            "cubestore".to_string(),
+            &warehouse,
+            meta_store,
+            file_io,
+            Runtime::current(),
+        );
+        let namespace = NamespaceIdent::new("sales".to_string());
+        let created = catalog.create_namespace(&namespace, HashMap::new()).await;
+        created.unwrap();
+        let id = NestedField::required(1, "id", Type::Primitive(PrimitiveType::Long));
+        let schema = Schema::builder().with_fields([id.into()]).build().unwrap();
+        let creation = TableCreation::builder()
+            .name("orders".to_string())
+            .schema(schema)
+            .build();
+        let table = catalog.create_table(&namespace, creation).await.unwrap();
+        let ident = table.identifier();
+        let directory = table.metadata().location().trim_start_matches("file://");
+        let directory = std::path::Path::new(directory);
+        assert!(directory.exists());
+
+        is_down.store(true, Ordering::SeqCst);
+        let error = catalog.purge_table(ident).await.unwrap_err();
+        assert!(error.to_string().contains("storage is down"), "{}", error);
+        assert!(catalog.table_exists(ident).await.unwrap());
+
+        is_down.store(false, Ordering::SeqCst);
+        catalog.purge_table(ident).await.unwrap();
+        assert!(!catalog.table_exists(ident).await.unwrap());
+        assert!(!directory.exists());
+        RocksMetaStore::cleanup_test_metastore("iceberg_failed_purge");
     }
 }
