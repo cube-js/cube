@@ -351,8 +351,8 @@ catalog, see [Limitations](#limitations).
 - Old metadata files can stay in storage even if the table property
   `write.metadata.delete-after-commit.enabled` is `true`. When Cube Store commits to the
   built-in catalog or a Hive Metastore, it deletes only those in the same directory as the
-  current metadata file. Others stay, for example after `write.metadata.path` was changed.
-  `remove_orphan_files` doesn't find files there. Delete them with another engine, such as Spark.
+  current metadata file. Others stay, for example after `write.metadata.path` was changed, and
+  `remove_orphan_files` doesn't find them. Delete them with another engine, such as Spark.
   If the table is in the built-in catalog,
   [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
