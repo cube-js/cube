@@ -195,6 +195,22 @@ describe('Streamed results', () => {
     expect(connection.webSocket).toBeNull();
   }, 30000);
 
+  it('are not asked for again if the reader left while the connection was lost', async () => {
+    server.handler = (_message, client) => client.ws.terminate();
+    const rows = stream();
+    rows.read(0);
+    await server.waitForMessages(1);
+    await sleep(100);
+    rows.destroy();
+    await closed(rows);
+
+    // Queries are sent again on this connection after a second
+    await server.waitFor(() => server.connections.length > 1, 5000, 'a new connection');
+    await sleep(200);
+    expect(server.received.length).toBe(1);
+    expect(inFlight()).toEqual([]);
+  });
+
   it('start over when the connection is lost before any row', async () => {
     server.handler = ({ messageId }, client) => {
       if (client.index === 0) {

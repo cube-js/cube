@@ -157,6 +157,7 @@ mod tests {
     use std::io::Cursor;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use tokio::net::TcpStream;
+    use tokio::sync::RwLock;
     use tokio_tungstenite::tungstenite::Message;
     use tokio_tungstenite::{connect_async, MaybeTlsStream, WebSocketStream};
 
@@ -165,8 +166,11 @@ mod tests {
     /// Counts batches of all running queries: `made` ever, `live` queries not dropped yet.
     #[derive(Default)]
     struct Counters {
+        started: AtomicUsize,
         made: AtomicUsize,
         live: AtomicUsize,
+        /// No query makes a batch while a test holds this for writing.
+        hold: RwLock<()>,
     }
 
     struct LiveQuery(Arc<Counters>);
@@ -180,16 +184,19 @@ mod tests {
     /// Batches as large as a message. The first value of each is its number.
     fn numbered(count: usize, counters: Arc<Counters>) -> QueryResult {
         let schema = Arc::new(Schema::new(vec![Field::new("i", DataType::Int64, false)]));
+        counters.started.fetch_add(1, Ordering::SeqCst);
         counters.live.fetch_add(1, Ordering::SeqCst);
-        let live = LiveQuery(counters);
+        let live = Arc::new(LiveQuery(counters));
         let batch_schema = schema.clone();
-        let batches = futures::stream::iter(0..count).map(move |i| {
-            live.0.made.fetch_add(1, Ordering::SeqCst);
-            let values = Int64Array::from(vec![i as i64; ROWS]);
-            Ok(RecordBatch::try_new(
-                batch_schema.clone(),
-                vec![Arc::new(values)],
-            )?)
+        let batches = futures::stream::iter(0..count).then(move |i| {
+            let live = live.clone();
+            let schema = batch_schema.clone();
+            async move {
+                let _hold = live.0.hold.read().await;
+                live.0.made.fetch_add(1, Ordering::SeqCst);
+                let values = Int64Array::from(vec![i as i64; ROWS]);
+                Ok(RecordBatch::try_new(schema, vec![Arc::new(values)])?)
+            }
         });
         QueryResult::Stream {
             schema,
@@ -365,6 +372,35 @@ mod tests {
         let mut client = Client::connect(address).await;
         client.query(2, 1000, 1).await;
         assert_eq!(client.next().await, (2, Ok((vec![0], false))));
+        server.stop_processing().await;
+    }
+
+    #[tokio::test]
+    async fn clients_can_reconnect_before_the_first_part() {
+        let address = "127.0.0.1:53044";
+        let (server, counters) = start(address, Duration::from_secs(60)).await;
+        let hold = counters.hold.write().await;
+        let mut client = Client::connect(address).await;
+        client.query(1, 2, 2).await;
+        while counters.started.load(Ordering::SeqCst) == 0 {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        drop(client);
+
+        let mut client = Client::connect(address).await;
+        client.query(1, 2, 2).await;
+        // The answer to a later query shows that the server has taken the earlier one.
+        client.query(2, 0, 2).await;
+        assert_eq!(client.next().await, (2, Ok((vec![], true))));
+        drop(hold);
+
+        for i in 0..2 {
+            assert_eq!(client.next().await, (1, Ok((vec![i], false))));
+        }
+        client.control(1, 1, false).await;
+        assert_eq!(client.next().await, (1, Ok((vec![], true))));
+        // One for each message id.
+        assert_eq!(counters.started.load(Ordering::SeqCst), 2);
         server.stop_processing().await;
     }
 

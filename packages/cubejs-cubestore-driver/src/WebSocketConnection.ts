@@ -384,6 +384,10 @@ export class WebSocketConnection {
                   if (unsupported) {
                     delete webSocket.sentMessages[key];
                     sentMessage.reject(unsupported);
+                  } else if (sentMessage.messages?.isCancelled) {
+                    // The reader left while there was no connection
+                    delete webSocket.sentMessages[key];
+                    sentMessage.reject(new ConnectionError('The query was cancelled'));
                   } else {
                     resent.push(key);
                   }

@@ -3116,7 +3116,8 @@ workers ignore it.
 
 How long, in seconds, Cube Store keeps a query result for a client that
 disconnected before the result was delivered, so the client can pick it up
-after reconnecting. See also
+after reconnecting. Cube Store doesn't keep results that it
+[streams][ref-sql-api-streaming] in parts. See also
 [`CUBESTORE_WS_COMPLETE_MESSAGES_MAX_SIZE`](#cubestore_ws_complete_messages_max_size).
 
 | Possible values           | Default |
