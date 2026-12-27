@@ -35,14 +35,8 @@ In your client's settings for the MCP server:
   a [token](#endpoints), which a client with a fixed credential can't renew.
 - Add the header `Authorization: Bearer <API key>`.
 
-The client acts as the key's owner. To give it less access than yours, use a service
-user's key, which works only while
-[every user can create API keys](/admin/account-billing/api-keys#personal-api-keys).
-Create a Cube user for the client with only the role it needs, sign in to Cube as that
-user, and [create the key](/admin/account-billing/api-keys#create-an-api-key) there. A
-[custom role](/admin/users-and-permissions/custom-roles) needs **Access deployment** and
-**Access AI agents** on the deployment to use the MCP server, and **Sign in to Cube
-Platform** to create the key.
+The client acts as the key's owner. To give it less access than yours,
+[use a service user's key](#service-user-key).
 
 For example, a scheduled job can ask Cube a question through Claude Code. Save this
 configuration as `mcp.json`. Claude Code fills in the key from the `CUBE_API_KEY`
@@ -71,6 +65,26 @@ claude -p "Ask Cube how many orders there are by status." \
   --allowedTools "mcp__cube-mcp-server__chat"
 ```
 
+### Use a service user's key {#service-user-key}
+
+A service user is a Cube user that you create for the client, with only the role it
+needs. It takes a [seat](/admin/users-and-permissions/roles-and-permissions), like any
+other user.
+
+1. As an admin, turn on
+   [**Allow all users to create API keys**](/admin/account-billing/api-keys#personal-api-keys).
+   The service user's key works only while this is on.
+2. [Invite the service user](/admin/users-and-permissions/manage-users#inviting-users) and
+   pick its role. Every built-in role can use the MCP server. A
+   [custom role](/admin/users-and-permissions/custom-roles) needs these permissions:
+   - **Access deployment** and **Access AI agents** on the deployment, to use the MCP
+     server.
+   - **Sign in to Cube Platform**, to create the key.
+3. Sign in to Cube as the service user, through its invitation link or SSO, and
+   [create the key](/admin/account-billing/api-keys#create-an-api-key). Leave
+   **All deployments** and **All endpoints** selected: the MCP server refuses a limited key.
+4. Use this key in your [client's settings](#send-the-api-key).
+
 ### Cut off a key {#cut-off-a-key}
 
 If the key leaks, or the client no longer needs it, [delete the key][ref-delete-api-keys].
@@ -85,15 +99,17 @@ Use the single endpoint unless you need a region-specific one, as
 
 | | Single endpoint | Region-specific endpoint |
 | --- | --- | --- |
-| MCP endpoint | `https://cubecloud.dev/mcp` | `https://<host>/api/mcp` |
-| Token endpoint | `https://cubecloud.dev/mcp/oauth/token` | `https://<host>/oauth/token` |
-| Discovery | `https://cubecloud.dev/.well-known/oauth-authorization-server` | `https://<host>/.well-known/oauth-authorization-server` |
+| MCP endpoint | `https://cubecloud.dev/mcp` | `<region-url>/api/mcp` |
+| Token endpoint | `https://cubecloud.dev/mcp/oauth/token` | `<region-url>/oauth/token` |
+| Discovery | `https://cubecloud.dev/.well-known/oauth-authorization-server` | `<region-url>/.well-known/oauth-authorization-server` |
 
-For your own console domain, replace `https://cubecloud.dev` with that domain. For a
-region-specific endpoint, copy the host from **Admin → MCP server**. In the token request,
-set `resource` to the MCP endpoint you will call. The client authenticates with
-`client_id=cube-api-key` and `client_secret=<Cube API key>`, sent as HTTP Basic or as form
-fields.
+On your own console domain, replace `https://cubecloud.dev` with
+`https://<your-console-domain>`. For a region-specific endpoint,
+[find `<region-url>`](#region-specific-url) in Cube.
+
+In the token request, set `resource` to the MCP endpoint you will call. The client
+authenticates with `client_id=cube-api-key` and `client_secret=<Cube API key>`, sent as
+HTTP Basic or as form fields.
 
 A token lasts up to one hour, or less if the key expires sooner. There is no refresh
 token: request a new one when it expires.
@@ -105,10 +121,30 @@ export MCP_URL="https://cubecloud.dev/mcp"
 export TOKEN_URL="https://cubecloud.dev/mcp/oauth/token"
 ```
 
+### Find the URL of a region-specific endpoint {#region-specific-url}
+
+As an admin, or with the **Manage MCP server and connectors** permission, go to
+[**Admin → MCP server**](/docs/integrations/mcp-server#open-the-mcp-server-page) and copy
+the region-specific endpoint, which ends in `/api/mcp`:
+
+- If the page lists several endpoints with their deployments, copy the one that serves
+  your deployment.
+- Otherwise, turn off **Use the centralized endpoint**, if the page has this switch, and
+  copy **MCP endpoint**. While the switch is on, you see the single endpoint there. The
+  switch changes only what you see on this page, not how clients connect.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/552075a1-15cf-4cb8-966a-bd6e84d68c73/-/format/auto/-/quality/smart/mcp-page-light.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6177440c-dce0-4512-92d5-0360e8a92e59/-/format/auto/-/quality/smart/mcp-page-dark.png" alt="Admin MCP server page with the AI clients to choose for setup instructions, and the MCP endpoint with its copy button and the Use the centralized endpoint switch" />
+</Frame>
+
+`<region-url>` is this endpoint without `/api/mcp`. Keep the rest of the path, if there is
+one: for `https://cube.example.com/ai/api/mcp`, it's `https://cube.example.com/ai`.
+
 ### Act as the key's owner
 
 The `client_credentials` grant returns a token that acts as the API key's owner. To limit
-what the token can do, request it with [a service user's key](#send-the-api-key):
+what the token can do, request it with [a service user's key](#service-user-key):
 
 ```bash
 curl -s "$TOKEN_URL" \
@@ -274,16 +310,17 @@ one of these statuses, with the reason in `error.message`:
 | 403 | Your account is suspended. | Contact the [Cube support team](/admin/account-billing/support). |
 | 503 | Cube can't check the key at the moment. | Try again. |
 
-The token endpoint returns these errors:
+The token endpoint returns these errors, with the reason in `error_description`:
 
 | `error` | Status | Cause |
 | --- | --- | --- |
 | `invalid_client` | 401 | `client_id` isn't `cube-api-key`, or Cube refuses the API key for one of the `Invalid API key` causes above. |
-| `unauthorized_client` | 400 | The key is valid, but the single endpoint is turned off for your account. Use a region-specific endpoint, with the host from **Admin → MCP server**. |
-| `invalid_request` | 400 | `subject_token` is missing or unknown, or `subject_token_type` is wrong. |
+| `unauthorized_client` | 400 | The key is valid, but the single endpoint is turned off for your account. [Use a region-specific endpoint](#region-specific-url). |
+| `invalid_request` | 400 | `subject_token` is missing or unknown, or `subject_token_type` is wrong. If the reason is `No available deployment is configured for MCP.`, give the key's owner, or the user you named, **Access deployment** on a deployment that [the MCP server can reach](/docs/integrations/mcp-server#2-configure-deployment-access). |
 | `invalid_scope` | 400 | `scope` was sent more than once. |
-| `access_denied` | 403 | The request isn't allowed: for example, a key that isn't an admin's names a user, the key is limited to particular deployments or to specific endpoints, or the user is deactivated. |
+| `access_denied` | 403 | The request isn't allowed: for example, a key that isn't an admin's names a user, the key is limited to particular deployments or to specific endpoints, or the user is deactivated. If your account is suspended, contact the [Cube support team](/admin/account-billing/support). |
 | `invalid_target` | 400 | `resource` isn't a Cube MCP endpoint, or it serves no deployment you can reach. |
+| `server_error` | 500 or 502 | Cube can't issue a token at the moment. Try again. |
 
 [ref-api-keys]: /admin/account-billing/api-keys
 [ref-delete-api-keys]: /admin/account-billing/api-keys#delete-api-keys
