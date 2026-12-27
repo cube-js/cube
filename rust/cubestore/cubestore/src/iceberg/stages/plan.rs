@@ -5,7 +5,6 @@ use crate::iceberg::stages::parts::is_divisible;
 use crate::iceberg::stages::{
     KeptFile, KeptParts, MaterializeExec, StageStore, StageTask, TaskParts,
 };
-use crate::iceberg::write::{PartitionSharesExec, PartitionValuesExec, WriteInputExec};
 use crate::metastore::iceberg_stage::IcebergStage;
 use crate::CubeError;
 use datafusion::common::tree_node::{Transformed, TransformedResult, TreeNode, TreeNodeRecursion};
@@ -329,9 +328,6 @@ fn is_worth_keeping(plan: &Arc<dyn ExecutionPlan>) -> Result<bool> {
             || plan.is::<RepartitionExec>()
             || plan.is::<CoalescePartitionsExec>()
             || plan.is::<UnionExec>()
-            || plan.is::<WriteInputExec>()
-            || plan.is::<PartitionValuesExec>()
-            || plan.is::<PartitionSharesExec>()
             || iceberg_scan(plan.as_ref()).is_some();
         Ok(TreeNodeRecursion::Continue)
     })?;
