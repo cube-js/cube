@@ -251,7 +251,7 @@ fn may_be_widened(field_type: &Type) -> bool {
     )
 }
 
-/// Lets a task skip rows by one more predicate.
+/// Lets a task skip rows by one more predicate, unless its own is nested too deep to add one.
 pub fn and_predicate(task: &FileScanTask, predicate: Predicate) -> Result<FileScanTask> {
     let schema = task.schema_ref();
     let bound = predicate.bind(schema.clone(), task.case_sensitive());
@@ -260,7 +260,10 @@ pub fn and_predicate(task: &FileScanTask, predicate: Predicate) -> Result<FileSc
         // The library can't join predicates that are bound to a table, but it can read them.
         let external = |e: Box<dyn std::error::Error + Send + Sync>| DataFusionError::External(e);
         let both = rmp_serde::to_vec_named(&[planned, &bound]).map_err(|e| external(e.into()))?;
-        let both = rmp_serde::from_slice(&both).map_err(|e| external(e.into()))?;
+        let both = match rmp_serde::from_slice(&both) {
+            Err(rmp_serde::decode::Error::DepthLimitExceeded) => return Ok(task.clone()),
+            both => both.map_err(|e| external(e.into()))?,
+        };
         bound = BoundPredicate::And(both);
     }
     with_predicate(task, Some(bound))
@@ -606,6 +609,23 @@ mod tests {
             let both = and_predicate(&task, needed.clone()).unwrap();
             assert_eq!(both.predicate(), Some(&bind(&planned.and(needed.clone()))));
         }
+    }
+
+    #[test]
+    fn predicate_that_is_nested_too_deep_stays() {
+        let check = || {
+            let field = NestedField::optional(1, "id", Type::Primitive(PrimitiveType::Long));
+            let schema = IcebergSchema::builder().with_fields([Arc::new(field)]);
+            let task = with_schema(&file("a", 1, None), Arc::new(schema.build().unwrap())).unwrap();
+            let equal = |value| Reference::new("id").equal_to(Datum::long(value));
+            let long = (0..2000).map(equal).reduce(Predicate::or).unwrap();
+            let task = and_predicate(&task, long).unwrap();
+            let same = and_predicate(&task, equal(1)).unwrap();
+            assert!(same.predicate() == task.predicate());
+        };
+        // The library recurses over predicates.
+        let thread = std::thread::Builder::new().stack_size(256 << 20);
+        thread.spawn(check).unwrap().join().unwrap();
     }
 
     #[test]

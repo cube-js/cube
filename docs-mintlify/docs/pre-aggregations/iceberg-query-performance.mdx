@@ -222,7 +222,7 @@ orders, Cube Store doesn't have to read all of that table. It first reads the si
 join that it estimates to be smaller. The values of its join columns tell which files, and
 which parts of them, can't have a match. Cube Store skips those, with [some exceptions](#limitations). It can also drop other rows
 without a match right after it reads them, if that saves more time than it takes.
-It does this for equality conditions of inner joins, and of outer joins and subqueries such
+Cube Store skips and drops rows this way for equality conditions of inner joins, and of outer joins and subqueries such
 as `IN` that drop rows of the large table.
 
 To benefit most, keep nearby values of the join column in the same files, so that each file
