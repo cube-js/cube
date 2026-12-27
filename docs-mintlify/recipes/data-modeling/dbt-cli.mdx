@@ -230,10 +230,11 @@ gate.
 
 </Warning>
 
-Give the job its own API key: dev mode is per credential, so concurrent runs that share
-a key can switch each other's dev-mode session. The key needs **Edit data model**
-(`SchemaUpdate`), **View data model** (`SchemaRead`), **Edit data model on dev branches**
-(`SchemaUpdateDevBranches`), and **Access deployment** (`DeploymentRead`) on the
+Each user has one dev-mode session per deployment, so concurrent runs can switch each
+other's session, even with different API keys of the same user. Run one job at a time, with
+the API key of a user who does nothing else on this deployment. The user needs **Edit data
+model** (`SchemaUpdate`), **View data model** (`SchemaRead`), **Edit data model on dev
+branches** (`SchemaUpdateDevBranches`), and **Access deployment** (`DeploymentRead`) on the
 deployment.
 
 To compile and query the generated cubes before merging, see [Test dbt changes in
