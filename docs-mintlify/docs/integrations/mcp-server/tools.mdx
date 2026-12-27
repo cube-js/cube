@@ -156,7 +156,7 @@ every user who can use the MCP server.
 | Tool | Description | Access |
 | --- | --- | --- |
 | `search_data_model` | Searches the data model by similarity, returning views and their measures and dimensions as compact records (name, title, description, type) to use in `run_query`. A time dimension's record also lists its custom granularities, each with its `name` and `title`. Pass a dev `branchName` to search that branch's model, including members that aren't deployed yet. | Read-only |
-| `run_query` | Runs a Cube SQL query (PostgreSQL dialect) through the [SQL API][ref-sql-api]. Returns a schema, a page of rows, and `hasMore` and `totalRows` for paging with `offset`. Pass a dev `branchName` to query that branch, `securityContext` to run this one query under [another security context][ref-agent-security-context] (the result echoes it), and `periodComparisons` to add [period comparison](#period-comparisons) columns. | Read-only |
+| `run_query` | Runs a Cube SQL query (PostgreSQL dialect) through the [SQL API][ref-sql-api]. Returns a schema, a page of rows, and `hasMore` and `totalRows` for paging with `offset`. A page has 100 rows; pass `limit` for another size. Pass a dev `branchName` to query that branch, `securityContext` to run this one query under [another security context][ref-agent-security-context] (the result echoes it), and `periodComparisons` to add [period comparison](#period-comparisons) columns. | Read-only |
 
 Pass the same `branchName` to both tools, so the members you find are the ones the query
 sees. A `branchName` that isn't an active dev branch, such as the deploy branch's own name,
@@ -184,8 +184,8 @@ and dimension of the view counts as a column. Rewrite the query for what you nee
 Pass `periodComparisons` to `run_query` to compare measures with an earlier period, such as
 month over month or year over year, without writing `LAG()` or a self-join. Cube runs the
 same query over the shifted period and adds the derived columns to `schema` and `data`,
-next to each measure. The values, titles and formats are the same as in a workbook report
-with a [period comparison][ref-period-comparison].
+next to each measure. The values are the same as in a workbook report with a
+[period comparison][ref-period-comparison].
 
 Each entry takes:
 
@@ -195,10 +195,19 @@ Each entry takes:
   query at the `day`, `week`, `month`, `quarter` or `year` granularity, or filter on it
   with a date range.
 - `offset`: how far back the earlier period is, such as `{ "amount": 1, "unit": "month" }`.
-  `unit` is one of `day`, `week`, `month`, `quarter` or `year`.
+  `unit` is one of `day`, `week`, `month`, `quarter` or `year`. If the query only filters
+  on the time dimension, any unit works. If it selects the time dimension, the units depend
+  on its granularity:
+  - `day`: any unit.
+  - `week`: `week`, `day` in multiples of 7, or one `year`. One year runs as 52 weeks, and
+    the column names say `52week`. For two years, use 104 weeks.
+  - `month`: `month`, `quarter` or `year`.
+  - `quarter`: `quarter`, `year`, or `month` in multiples of 3.
+  - `year`: `year`, `quarter` in multiples of 4, or `month` in multiples of 12.
 - `outputs`: the columns to add: `previous` (the value in the earlier period),
-  `difference` and `percentChange` (a ratio, such as `0.25` for +25%). The default is
-  `["previous"]`.
+  `difference` and `percentChange` (a ratio, such as `0.25` for +25%). From an earlier
+  value of `0`, `percentChange` is `1` for an increase, `-1` for a decrease and `0` for no
+  change. The default is `["previous"]`.
 
 ```json
 {
@@ -220,9 +229,22 @@ The result lists the added columns in `periodComparisonColumns`, each with its `
 the result, such as `total_revenue__pop_1year_previous`.
 
 Cube computes the comparison before it slices the page, so a row is compared correctly
-even when its earlier period is on another page. If the earlier period has no rows,
-counts, distinct counts and sums read `0`, and other measures read `null`, unless a row
-limit or an `OFFSET` [cut the comparison](#limitations).
+even when its earlier period is on another page.
+
+When Cube finds no earlier value for a row, what its comparison columns read depends on the
+reason:
+
+- **Nothing happened in that period.** Counts, distinct counts and sums from the data model
+  are compared with `0`. Other measures, and any measure calculated in `sqlQuery`, read
+  `null`.
+- **The period is before your first data.** When the query groups by the time dimension and
+  has no start date, every comparison column reads `null`, as for the first year of orders in
+  the example above. To compare these rows with `0`, as in the first case, filter the query
+  from a start date at the beginning of a period, such as January 1 in a monthly query.
+- **The earlier month doesn't have that date,** such as March 31 compared with February in a
+  daily query. Every comparison column reads `null`.
+- **A row limit or an `OFFSET` cut the comparison.** Every column of that comparison reads
+  `null`. See [Limitations](#limitations) for how to avoid it.
 
 If a comparison can't be computed, `run_query` still returns the rows, without that
 comparison's columns, and explains why in `periodComparisonErrors`.
@@ -231,8 +253,8 @@ A call can have up to 8 distinct comparisons, and a call with more is rejected. 
 distinct pair of `timeDimension` and `offset` counts once, so measures that share a time
 dimension and an offset count as one. Spell the time dimension the same way in every
 entry: a member name and its alias count as two. Cube runs the comparisons one after
-another within the query's time budget, and a comparison left with no time isn't run.
-`periodComparisonErrors` says so.
+another once the query itself finishes. Together they have 5 minutes. A comparison left
+with no time isn't run, and `periodComparisonErrors` says so.
 
 ## Timeouts
 
@@ -241,12 +263,12 @@ that runs past its limit fails with a timeout error.
 
 | Tool | How long it can run | How to change it |
 | --- | --- | --- |
-| `run_query` | 5 minutes by default | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes |
+| `run_query` | 5 minutes by default, and up to 5 more for its [period comparisons](#period-comparisons) | Set the agent's [query timeout](/admin/ai#query-timeout), shown as **Semantic SQL query timeout (minutes)** on the agent's page, up to 10 minutes. The 5 minutes for comparisons stay the same |
 | `run_source_query` | 2 minutes by default | Set the agent's query timeout, up to 10 minutes |
-| `load_query_results` | 5 minutes, as it runs the query again for each page | — |
+| `load_query_results` | 5 minutes by default, and up to 5 more for the query's period comparisons, as it runs the query again for each page | Set the agent's query timeout, up to 10 minutes. The 5 minutes for comparisons stay the same |
 | `chat` | No fixed limit for the agent's turn. Without a query timeout on the agent, each query has 2 minutes, and the agent can run it again with a longer limit, up to 10 minutes | Set the agent's query timeout to give every query one fixed limit. Raise your client's request timeout to cover the whole turn. The single endpoint cuts it at [10 minutes](#limitations) |
 
-`run_query` and `run_source_query` use the query timeout of the agent
+`run_query`, `run_source_query` and `load_query_results` use the query timeout of the agent
 [pinned for the session](#pin-an-agent-for-the-session), or else of the deployment's
 default agent or Auto. The deployment's
 [query timeout](/docs/data-modeling/configuration#query-timeout), 10 minutes by default,
@@ -259,7 +281,9 @@ with the call, Cube sends a `notifications/progress` notification every 15 secon
 the query ends. A client that resets its timeout on progress, such as the TypeScript SDK
 with `onprogress` and `resetTimeoutOnProgress`, keeps waiting for the result. `chat` and
 `load_query_results` send no progress notifications, so raise the client's request timeout
-for them, as [this Node.js example][ref-node-timeout] does.
+for them. [This Node.js example][ref-node-timeout] sets 10 minutes for `chat`.
+`load_query_results` can need up to 15 minutes when the query has period comparisons, but
+the single endpoint cuts it at [10 minutes](#limitations).
 
 Cube pings each open session stream every 30 seconds, so an idle session stays open while
 the client answers the pings.
@@ -320,8 +344,9 @@ Build a new dashboard with four tools, in this order:
     has widgets, pass the `hash` from `read_workbook` as `expectedHash`.
   </Step>
   <Step title="Publish">
-    Review the draft, then call `publish_dashboard` to make it live. It returns the
-    dashboard's URL.
+    Review the draft [in the chat](#review-and-publish-a-draft), or open the workbook link
+    that `update_dashboard` returns. Then call `publish_dashboard` to make it live. It
+    returns the dashboard's URL.
   </Step>
 </Steps>
 
@@ -356,14 +381,14 @@ another report in the old workbook.
 ## Interactive views
 
 Clients that support MCP Apps, an extension of MCP for interactive UI, can show Cube's
-views inside the chat: a chart of a query, a published dashboard you ask for, such as
-"show me the Sales dashboard", Cube's home page, and an exploration you open. These tools
+views inside the chat: a chart of a query, a dashboard you ask for, published or draft, such
+as "show me the Sales dashboard", Cube's home page, and an exploration you open. These tools
 open the views, and every user sees them in a client that supports MCP Apps:
 
 | Tool | Description | Access |
 | --- | --- | --- |
 | `visualize` | Shows the data of a question as an interactive chart or table. | Write |
-| `show_dashboard` | Shows a workbook's dashboard as an interactive view. | Read-only |
+| `show_dashboard` | Shows a workbook's published dashboard as an interactive view, or its draft if it was never published. Pass `version: "draft"` to show its unpublished changes, or `tab` with a tab's title to open it on that tab. | Read-only |
 | `cube_home` | Opens Cube's home page with recent dashboards, saved explorations and the data model's views. | Read-only |
 | `edit_exploration` | Makes an unsaved change to the open exploration's title, query or chart, which you then save or discard in the view. | Write |
 | `cube_artifacts` | Opens the list of files you recently downloaded from the views. | Read-only |
@@ -395,9 +420,10 @@ you pick above it:
 - **By chart** shows one chart at a time, and puts the dashboard's KPI tiles together, on one
   step when they fit. Step through the charts with the chart stepper under the chart:
   **‹** and **›** move to the previous and next chart, with a counter such as **2 of 9**
-  between them. The Left and Right arrow keys step too. On a dashboard with tabs, By chart
-  steps through the open tab, and its last chart offers **Next tab** with the next tab's
-  name.
+  between them. The Left and Right arrow keys step too. On a dashboard with one
+  [tabs container](/docs/explore-analyze/dashboards/widgets/layout#tabs), **By chart**
+  steps through the open tab. Its last chart offers **Next tab** and its first one
+  **Previous tab**, each with that tab's name.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/fd577fb1-abbb-414b-80f1-b6e951ff6c9a/-/format/auto/-/quality/smart/mcp-dashboard-by-chart-light.png" alt="E-commerce Analytics dashboard in the chat, By chart, on its second chart with the chart stepper at 2 of 9, Download and Expand" />
@@ -420,6 +446,59 @@ Cube, to scroll through.
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/209e0f0d-9ccf-4595-bb64-78927348ce91/-/format/auto/-/quality/smart/mcp-dashboard-page-light.png" alt="E-commerce Analytics dashboard opened from Cube's home page in Page mode, with the View picker open on Canvas, Page and By chart" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/d0a71bc2-f958-44a3-901c-7648ec721572/-/format/auto/-/quality/smart/mcp-dashboard-page-dark.png" alt="E-commerce Analytics dashboard opened from Cube's home page in Page mode, with the View picker open on Canvas, Page and By chart" />
 </Frame>
+
+#### Ask about a chart
+
+Click a chart to make your next question about it, such as why its numbers dropped. The AI
+client gets the first 30 rows of the chart's data with your question. You can also ask it to
+change the chart: the change goes to the dashboard's [draft](#review-and-publish-a-draft).
+To pick several charts, hold **⌘** on a Mac or **Ctrl** elsewhere as you click, or tap each
+one on a touch screen. Press **Clear** to go back to the whole dashboard.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1b955900-557c-4c6e-94de-45d3ef927f0e/-/format/auto/-/quality/smart/mcp-dashboard-chart-selected-light.png" alt="Orders overview dashboard in the chat with the Orders by status chart selected, and Clear" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e0ebefb3-365a-44f8-826f-60de7033a5be/-/format/auto/-/quality/smart/mcp-dashboard-chart-selected-dark.png" alt="Orders overview dashboard in the chat with the Orders by status chart selected, and Clear" />
+</Frame>
+
+#### Filter the dashboard
+
+Use the dashboard's [filters, switchers and parent controls][ref-controls] to change what
+its charts show in your view. When you ask for a dashboard, press **Expand** first: until then, its
+controls only show their values. A dashboard you open from Cube's home page needs no
+**Expand**. Controls are in **Canvas** and **Page**. **By chart** doesn't show them, but its
+charts keep the values you picked.
+
+The dashboard itself doesn't change, and the next time you open it, your values are gone.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2de72748-13e7-494c-95e1-076a82cc1c00/-/format/auto/-/quality/smart/mcp-dashboard-filtered-light.png" alt="Orders overview dashboard in full screen, in Canvas, with the Status filter set to completed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/02c91e0d-281e-4ad3-b95e-18741762a846/-/format/auto/-/quality/smart/mcp-dashboard-filtered-dark.png" alt="Orders overview dashboard in full screen, in Canvas, with the Status filter set to completed" />
+</Frame>
+
+#### Review and publish a draft
+
+Ask for a dashboard's draft, such as "show me the draft of the Sales dashboard", to check
+its unpublished changes before you publish them. The view says what changed, and marks each
+chart that is **New** or **Changed**. If one chart changed, **Show change** takes you to it. If
+several did, step through them with **‹** and **›**. If the draft has no unpublished changes,
+you see the published dashboard instead.
+
+Press **Publish** to make the draft live. If the dashboard
+[requires review][ref-requiring-review], publish it from its review instead.
+
+Anyone with **Can view** [access to the workbook][ref-sharing-dashboards] can open its draft
+in the chat. To publish the draft or change its charts, you need **Can edit** access and the
+Explorer role or higher.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5df7bc99-8c38-4a24-b4aa-96e9ef7a1a16/-/format/auto/-/quality/smart/mcp-dashboard-draft-light.png" alt="Draft of the Orders overview dashboard in the chat, with its unpublished changes, Show change and Publish, and a chart marked Changed" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/36a98395-14c2-4a8d-bf77-c71420f1d2be/-/format/auto/-/quality/smart/mcp-dashboard-draft-dark.png" alt="Draft of the Orders overview dashboard in the chat, with its unpublished changes, Show change and Publish, and a chart marked Changed" />
+</Frame>
+
+A dashboard that was never published opens as its draft. So does a dashboard with
+unpublished changes when you open it from Cube's home page. A draft has no **Download** in the
+chat. If you can open the dashboard builder, [download the draft's files
+there][ref-builder-download], without publishing it.
 
 ### Cube's home page
 
@@ -482,11 +561,14 @@ for up to 30 days. To open the list again, ask your AI client for your files, an
 
 - **A chart from a question.** The chart's **Download** lists **CSV**, **PNG image** and
   **PDF**.
+- **A whole dashboard.** The **Download** at the top of a published dashboard lists **PDF**,
+  **Print version**, a PDF laid out on printable pages, and **PNG image**. These files don't
+  use the control values you picked in the view. To get a file with other values,
+  [download the dashboard in Cube][ref-download-control-values].
 - **A chart of a dashboard.** In [**By chart**](#dashboard-views), the **Download** beside
   the chart stepper lists the files of the chart on screen: **CSV**, **PNG image**,
-  **PDF**, and on a table, **Print version**, a PDF laid out on printable pages. Each KPI
-  tile has a **Download** of its own. The files use the control values the view shows, and
-  PNG and PDF hold that one chart.
+  **PDF**, and on a table, **Print version**. Each KPI tile has a **Download** of its own.
+  The files use the control values the view shows, and PNG and PDF hold that one chart.
 - **An exploration.** An exploration open in the chat has the same **Download** as a chart
   of a dashboard, **CSV** first. When the view can't render the chart as an image, **PNG
   image**, **PDF** and **Print version** are disabled. Download the image from the
@@ -502,7 +584,8 @@ shows, and writes every row the query returns, up to 50,000. **CSV** is disabled
 view loads the chart's rows, and when there are none.
 
 The **Download** buttons are shown only to users who may download data, and hidden when an
-admin turns off the account-wide [data download controls][ref-data-download-controls].
+admin turns off the account-wide [data download controls][ref-data-download-controls]. A
+dashboard's [draft](#review-and-publish-a-draft) has no **Download** buttons.
 
 ## Automation runs
 
@@ -767,12 +850,17 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
   limit][ref-row-limit], which can cut the earlier period the same way.
   `periodComparisonErrors` then names that limit. Narrow the query with filters for a
   complete comparison.
-- On the single endpoint, `https://cubecloud.dev/mcp`, a `chat` turn longer than 10 minutes
-  fails with a `502` error, whatever the client's request timeout is.
+- On the single endpoint, `https://cubecloud.dev/mcp`, a `chat` turn or a
+  `load_query_results` call longer than 10 minutes fails with a `502` error, whatever the
+  client's request timeout is. A `run_query` call longer than 10 minutes fails the same way
+  unless the client sends a `progressToken`.
 - `merge_to_default_branch` deletes the merged branch from Cube even when the call sets
   `removeBranchAfterMerge: false` to keep it. To keep a branch that was created from the
   deploy branch, merge it with
   [`cube data-model merge`](/reference/cli/data-model#data-model-merge) instead.
+- In an interactive view, a control that gets its default from a user attribute starts
+  empty, so the charts can show other numbers than in Cube. [Pick the value
+  yourself](#filter-the-dashboard), or press **Open in Cube**.
 - A **CSV** downloaded from an interactive view heads each column with the member title,
   even if you renamed the column in Cube.
 
@@ -789,14 +877,18 @@ pre-aggregations, writes through the export bucket, so each build has a cost.
 [ref-workbooks]: /docs/explore-analyze/workbooks
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-read-only-explorations]: /docs/explore-analyze/explore#read-only-explorations
+[ref-controls]: /docs/explore-analyze/dashboards/widgets/controls
 [ref-grid]: /docs/explore-analyze/dashboards/widgets/layout#grid
 [ref-stack]: /docs/explore-analyze/dashboards/widgets/layout#stack
 [ref-requiring-review]: /docs/explore-analyze/dashboards/reviews#requiring-review
+[ref-sharing-dashboards]: /docs/explore-analyze/dashboards#share
+[ref-builder-download]: /docs/explore-analyze/dashboards/downloads#download-from-the-dashboard-builder
+[ref-download-control-values]: /docs/explore-analyze/dashboards/downloads#control-values-in-a-download
 [ref-period-comparison]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-dev-mode]: /docs/data-modeling/dev-mode
 [ref-production-branch-settings]: /admin/deployment/continuous-deployment#production-branch-settings
 [ref-deploy-mode]: /admin/deployment/continuous-deployment#deploy-with-git
-[ref-cli-dev-mode]: /admin/deployment/continuous-deployment#development-mode-with-cli-deployments
+[ref-cli-dev-mode]: /admin/deployment/continuous-deployment#deploy-changes-made-in-cube
 [ref-pull-request-required]: /docs/data-modeling/dev-mode#open-a-pull-request
 [ref-shared-branch]: /docs/data-modeling/data-model-ide#git-integration
 [ref-exit-dev-mode]: /docs/data-modeling/dev-mode#enter-and-exit-development-mode

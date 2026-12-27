@@ -234,7 +234,7 @@ These filters apply to every report the app reads, with no work in the app:
 A chart whose report can't take one of these filters
 [fails to load](#a-chart-fails-to-load-with-a-filter-from-outside-the-app). To
 show the active filters in the app, see
-[Filters from the embedding page][ref-host-filters].
+[Filters from a link, a drill-through or the embedding page][ref-host-filters].
 
 ## Edit text in the preview
 
@@ -515,7 +515,7 @@ page](#filters-from-outside-the-app). It names a view and a dimension, such as
   data model.
 
 If every chart fails, the filter itself may be invalid: see
-[Filters from the embedding page][ref-host-filters].
+[Filters from a link, a drill-through or the embedding page][ref-host-filters].
 
 Python reports and advanced semantic queries can't take any filter. Use
 [another kind of report](#preview-limitations).
@@ -550,7 +550,7 @@ app, ask its author to do this.
   message instead.
 - A chart outside a card can ignore a filter without fading or showing the
   filter icon. If the app's code doesn't
-  [declare a filter][ref-components-module], no card shows the icon for it, and
+  [declare a filter][ref-filter-controls], no card shows the icon for it, and
   hovering over the filter can fade the charts it changes. Ask the agent which
   filters change a chart.
 - The **Alert when a metric changes** automation can't watch a chart in an app.
@@ -564,7 +564,7 @@ app, ask its author to do this.
 
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-components]: /docs/explore-analyze/apps/components
-[ref-components-module]: /docs/explore-analyze/apps/components#app-cube-module
+[ref-filter-controls]: /docs/explore-analyze/apps/components#filter-controls
 [ref-current-period]: /docs/explore-analyze/apps/components#current-period
 [ref-chart-choice]: /docs/explore-analyze/apps/components#how-the-agent-picks-charts
 [ref-read-report-data]: /docs/explore-analyze/apps/components#read-report-data

@@ -22,9 +22,9 @@ ask the agent to change the data model.
   need **View data model** on the deployment.
 - You see the change requests of the automations you own. Admins, and roles
   with **Manage all automations**, see every automation's change requests.
-- To merge, close or reopen a change request, or to open a pull request for
-  it, you need **Edit data model**. Without it, the change request has none of
-  these buttons and no status menu.
+- To merge, close or reopen a change request, to cancel its merge, or to open a
+  pull request for it, you need **Edit data model**. Without it, the change
+  request has none of these buttons and no status menu.
 - To use **Ask about these changes** or **Resolve conflicts**, you need the
   same access as to [ask about a run](/docs/explore-analyze/automations/monitor-runs#ask-about-a-run).
   **Resolve conflicts** also needs **Edit data model**.
@@ -81,8 +81,6 @@ still compiles. From the list, a change request opens on its **Overview** tab.
 Above the tabs, use **Copy branch name** next to the source branch to find the
 branch in the IDE or in your Git repository.
 
-{/* TODO: screenshot — Overview tab with the summary card, the compile check, the No conflicts row, and the files changed row with Review changes */}
-
 **Overview** starts with the latest commit's message, leaving out merges of the
 deploy branch, such as the ones that runs make to
 [resolve conflicts](#resolve-conflicts). When the agent made that commit, the
@@ -92,11 +90,18 @@ whether the request conflicts with the deploy branch. If a later commit
 fixed an earlier error, **Show error** displays that error. Use **Review
 changes** to go to the changed files.
 
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/07feddfb-7713-4806-98a1-6ff68127782c/-/format/auto/-/quality/smart/change-request-overview-light.png" alt="Change request on the Overview tab, with the agent's summary, the compile check, the No conflicts row, Review changes, and Merge in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/5c510bce-d482-43e1-8aac-4d9bd3ac1dfb/-/format/auto/-/quality/smart/change-request-overview-dark.png" alt="Change request on the Overview tab, with the agent's summary, the compile check, the No conflicts row, Review changes, and Merge in the header" />
+</Frame>
+
 **Commits** lists what each run of the automation and each person committed,
-with its compile check. Several commits of one run show as one. Use **View
-changes** on a commit to see only what it changed. On a merge that a run made
-to resolve conflicts, it shows
-[how the run resolved them](#resolve-conflicts) instead.
+with its compile check. Several commits of one run show as one. The list also has
+the merges of the deploy branch that Cube makes
+[before it merges the change request](#merge-when-the-deploy-branch-has-newer-changes).
+Use **View changes** on a commit to see only what it changed. On a merge that a
+run made to resolve conflicts, it shows [how the run resolved
+them](#resolve-conflicts) instead.
 
 {/* TODO: screenshot — Commits tab with the commit list, each commit's compile check, and View changes */}
 
@@ -228,17 +233,14 @@ However you merge, in [**Deploy with Git**
 mode](/admin/deployment/continuous-deployment#deploy-with-git) production
 switches to the merged data model once its build finishes. In
 [**Deploy with CLI**
-mode](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments),
-merging doesn't change production. Pull the merged changes into the project you
-deploy from, then run `cube deploy`.
+mode](/admin/deployment/continuous-deployment#deploy-with-cli), merging doesn't
+change production. To deploy the merged changes, [copy them into your
+project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube) and
+run `cube deploy`.
 
-Two changes that each compile can break the data model together. So if the
-deploy branch has newer changes, Cube first adds them to the change request's
-branch, and merges only if the result compiles. This can take a few minutes. To
-stop it, select **Cancel merge**. If the change request doesn't merge, its
-**Overview** tab says why.
-
-{/* TODO: screenshot — Overview tab of a change request that waits to merge, with the "Merges once it compiles with" row and Cancel merge */}
+If the deploy branch has newer changes, Cube first
+[checks that the data model compiles with them](#merge-when-the-deploy-branch-has-newer-changes),
+so the change request can stay **Open** for a few minutes.
 
 When **Merge** or **Open pull request** is unavailable, hover over it to see
 why. These are the usual reasons:
@@ -264,6 +266,38 @@ Cube can also refuse the merge after you select **Merge**:
   requires a pull request.
   [Open the pull request yourself](#open-the-pull-request-yourself). Without a
   connected repository, turn on **Allow merging to this branch** instead.
+
+### Merge when the deploy branch has newer changes
+
+Two changes that each compile can break the data model together: for example,
+the change request removes a dimension, and a view added to the deploy branch
+uses it. So when the deploy branch has newer changes, Cube adds them to the
+change request's branch after you select **Merge**, and merges only if the
+result compiles.
+
+This can take a few minutes. You can leave the page, and the change request
+merges on its own. To stop it, select **Cancel merge**. Once the data model
+compiles and Cube starts merging, you can't cancel it.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/9039b415-68bb-4d0b-a096-039eda399da4/-/format/auto/-/quality/smart/change-request-merge-waiting-light.png" alt="Overview tab of a change request that waits to merge, with the Merges once it compiles with master row and Cancel merge in the header" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/08afb1c2-55bf-4042-bfe8-13b0806601a5/-/format/auto/-/quality/smart/change-request-merge-waiting-dark.png" alt="Overview tab of a change request that waits to merge, with the Merges once it compiles with master row and Cancel merge in the header" />
+</Frame>
+
+If you cancel the merge or it fails, the deploy branch stays as it was, and the
+changes that Cube added stay on the change request's branch. When a merge fails,
+the **Overview** tab says why:
+
+| Reason | What to do |
+| --- | --- |
+| It doesn't compile with the latest changes | Fix the error that the **Overview** tab shows, with **Open in IDE** or **Ask about these changes**. Then merge again. |
+| It conflicts with the deploy branch | [Resolve the conflicts](#resolve-conflicts), then merge again. |
+| The branch has a newer revision | A person or a run committed to the change request's branch. Review the new commit, then merge again. |
+| The compile check couldn't run, or the deploy branch kept changing | Select **Merge** again. |
+| Something else went wrong | If the **Overview** tab names a cause, fix it. Then merge again. |
+
+If GitHub refuses the merge because the deploy branch requires a pull request,
+Cube [opens one](#open-the-pull-request-from-cube) instead.
 
 ### Merge through a pull request
 
@@ -411,7 +445,14 @@ also shows on the request's **Overview** tab. Closing keeps the
 branch. It also leaves a pull request from that branch open, so close the
 pull request on your Git host too.
 
-{/* TODO: screenshot — status menu at the top of the change request with Close change request, and the close dialog with the Why? (optional) field */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/8024bea4-c789-4e73-860e-530b1f050386/-/format/auto/-/quality/smart/close-change-request-light.png" alt="Close change request dialog with a note in the Why? (optional) field and the Close button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/e0a94498-1b7b-42de-b080-ad986e48f148/-/format/auto/-/quality/smart/close-change-request-dark.png" alt="Close change request dialog with a note in the Why? (optional) field and the Close button" />
+</Frame>
+
+Closing a change request also cancels a merge that
+[waits for the data model to compile](#merge-when-the-deploy-branch-has-newer-changes).
+Once Cube starts merging, you can't close it.
 
 To put a closed request back into review, select **Reopen change request**
 in the **Closed** status menu. You can't reopen a change request whose
@@ -501,11 +542,37 @@ answers `409` instead of merging a commit you haven't reviewed.
 
 With `openPullRequest`, Cube
 [opens a pull request](#merge-through-a-pull-request) when GitHub requires one,
-instead of answering with an error.
+instead of answering with an error. The response then has the `status` `open` and
+a `pullRequestUrl`. The `status` turns `merged` once the pull request is merged
+on GitHub.
 
-A successful response can leave the change request `open`: the API reference
-explains what it waits for and how to follow it. To stop a merge that still
-waits, [cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
+If the response has a `pendingMerge`, the change request isn't merged yet: it
+[waits until the data model compiles](#merge-when-the-deploy-branch-has-newer-changes)
+with newer changes from the deploy branch.
+[Get the change request](/api-reference/change-requests/get-a-change-request)
+every few seconds while `pendingMerge.status` is `waiting` or `merging`. Then
+check how the merge ended:
+
+- **It merged:** `status` is `merged`.
+- **Someone closed the change request:** `status` is `closed`.
+- **It failed:** `pendingMerge.status` is `failed`, and
+  `pendingMerge.failureCode` says why.
+- **It needs a pull request:** `status` is `open`, `pendingMerge` is `null`, and
+  `pullRequestRequired` is `true`. Merge the pull request from `pullRequestUrl`
+  on GitHub. If that pull request was already open when you sent the request,
+  someone may have canceled the merge instead, so ask before you merge it.
+- **Someone canceled it, or it failed and the branch has a newer commit:**
+  `status` is `open`, `pendingMerge` is `null`, and `pullRequestRequired` is
+  `false`.
+
+If the merge failed, first
+[fix the cause](#merge-when-the-deploy-branch-has-newer-changes). To merge again
+after a merge failed or was canceled, review the latest revision and send its
+`headHash`. The old one can be out of date, because Cube adds the deploy
+branch's changes to the branch as a new revision.
+
+To stop a merge that still waits,
+[cancel it](/api-reference/change-requests/cancel-a-change-request-merge).
 
 To resolve conflicts, [read them](/api-reference/change-request-merging/read-a-change-requests-merge-conflicts),
 then [update the branch](/api-reference/change-request-merging/update-a-change-request-branch)

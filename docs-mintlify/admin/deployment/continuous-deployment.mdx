@@ -34,12 +34,13 @@ flowchart TB
 
 Select a deploy mode in the **Deploy with** card and click **Apply**:
 
-- **Deploy with Git:** Cube builds production from a branch of a Git
-  repository. Each push to that branch that changes the Cube project, and
-  each merge into it from [development mode][ref-dev-mode], starts a build.
-  Use it when your Git repository is the source of truth for the data model. If
-  the repository is connected over SSH or HTTP, a push [less than 30 seconds
-  after the branch's last sync](#limitations) doesn't start a build.
+- **Deploy with Git:** Cube builds production from one branch of a Git
+  repository, the production branch, also called the deploy branch. Each push
+  to it that changes the Cube project, and each merge into it from [development
+  mode][ref-dev-mode], starts a build. Use it when your Git repository is the
+  source of truth for the data model. If the repository is connected over SSH or
+  HTTP, a push [less than 30 seconds after the branch's last sync](#limitations)
+  doesn't start a build.
 - **Deploy with CLI:** Cube builds production only from the project that someone
   uploads with `cube deploy`. Use it when a CI/CD pipeline or a release step
   should decide when your changes reach production. See [Deploy with
@@ -205,10 +206,15 @@ afterwards.
 
 For GitLab, Bitbucket or any other Git host, connect over **SSH** with a key
 that Cube generates, or over **HTTP** with a username and a personal access
-token. Either needs read and write access to the repository. Connecting
-replaces the data model in Cube with the repository's and deletes every branch
-in Cube except the production branch, so push any changes you want to keep to
-the repository first.
+token. Either needs read and write access to the repository.
+
+<Warning>
+
+Connecting replaces the data model in Cube with the one in the repository and
+deletes every branch in Cube except the production branch, so push any changes
+you want to keep to the repository first.
+
+</Warning>
 
 Click **Connect to other GIT repo** in the **Git repository** card and enter
 the repository's URL. For Bitbucket Cloud, use the `git@ssh.bitbucket.org:`
@@ -404,12 +410,12 @@ The Git host calls a webhook on each push, so Cube can sync the branch and, in
   format][ref-import-ssh-webhooks].
 
 Only users who can manage the deployment or edit the data model see the webhook
-URL.
+URL and the recent requests.
 
-In the **Git branch for the production environment** card, below the webhook
-settings, you can see how many recent webhook requests succeeded, failed or were
-skipped. Click **Most recent webhook requests** to open each
-request's response code, outcome and payload.
+To find out why a push didn't sync or build, click **Most recent webhook requests**
+in the **Git branch for the production environment** card. Cube keeps the last 10
+requests. You can see whether each one succeeded, failed or was skipped, with its
+response code, outcome and payload.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/71d4b7b2-733e-40a1-89bc-ed3293912380/-/format/auto/-/quality/smart/webhook-history-light.png" alt="Webhook history dialog with a list of requests and the URL, HTTP response code, outcome and payload of the selected one" />
@@ -440,16 +446,16 @@ reconnect it with the `git@ssh.bitbucket.org:` URL.
   </Step>
   <Step title="Connect the repository again">
     Click **Connect to GitHub** or **Connect to other GIT repo** and enter the
-    new repository or URL. Enter the production branch in **Default branch**.
-    For SSH or HTTP, you can leave it empty to use the repository's default
-    branch. Check the
-    **Project directory**: on a deployment in **Deploy with CLI** mode,
-    disconnecting clears it. For SSH, make sure the deployment's key, which
-    Cube shows again, is on the repository you connect with write access: a key
-    added to one repository, such as a GitLab deploy key, doesn't reach another.
-    Give it the same access there as before, including any [GitLab
-    protected-branch rule][ref-import-gitlab-step].
-    For HTTP, enter the username and a token with access to that repository.
+    new repository or URL, with the production branch in **Default branch**.
+    Check the **Project directory**: on a deployment in **Deploy with CLI**
+    mode, disconnecting clears it.
+
+    - **SSH:** make sure the deployment's key, which Cube shows again, is on the
+      repository you connect, with write access. A key added to one repository,
+      such as a GitLab deploy key, doesn't reach another. Give it the same access
+      as before, including any [GitLab protected-branch
+      rule][ref-import-gitlab-step].
+    - **HTTP:** enter the username and a token with access to that repository.
   </Step>
   <Step title="Replace the webhook">
     For SSH or HTTP, the new connection has a new **Cube Git webhook URL**. Add
@@ -604,9 +610,9 @@ ways to authenticate.
 ### Connect a repository to a CLI deployment {#connecting-github-on-a-cli-deployment}
 
 You can [connect a GitHub repository](#deploy-with-github) or [another Git
-repository](#connect-another-git-repository) to a CLI deployment, so that pushes
-to the branches already added to Cube sync automatically. Pushes to the production
-branch don't deploy.
+repository](#connect-another-git-repository) to a CLI deployment. Pushes to
+any branch already added to Cube sync automatically, including the production
+branch. Pushes to the production branch don't deploy.
 
 ### Development mode with CLI deployments
 
@@ -615,63 +621,96 @@ it, switch branches, save, commit, and merge branches into the production branch
 from Cube. None of this builds or redeploys the
 [production environment][ref-environments-prod]. Saving updates the developer's
 [development environment][ref-environments-dev], and committing updates the branch in
-Cube.
+Cube. To ship the changes, copy them into your project and deploy it, as the next
+section shows.
 
-`cube deploy` doesn't read or update the production branch in Cube. It [uploads the
-project it runs in][ref-cli-deploy] and builds production from those files, so copy
-changes made in Cube into that project before you deploy.
+### Deploy changes made in Cube with the CLI {#deploy-changes-made-in-cube}
 
-If a repository is connected, pull the changes from it. Otherwise, copy them with
-[`cube api`][ref-cli-api]:
+`cube deploy` builds production from [the project it runs in][ref-cli-deploy]. It
+doesn't read or update the production branch in Cube, so copy the changes merged there
+into your project before you deploy.
 
-1. [List the production branch's commits][ref-api-commits], newest first, and find
-   the newest one whose changes your project already has. The first time, find the
-   oldest commit you want to copy, and use the one listed right below it:
+If a repository is connected, pull the changes from it and run `cube deploy`.
+Otherwise, copy them with [`cube api`][ref-cli-api] and [`jq`](https://jqlang.org):
+
+1. [List the production branch's commits][ref-api-commits], newest first:
 
    ```bash
    cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/commits \
      -q first=100
    ```
 
-   The commit's `sha` is the `COMMIT_SHA` in the next step. If the commit isn't in the
-   list, get the next page: add `-q after=CURSOR`, with the `endCursor` from `pageInfo`.
+   Find the newest commit that your project already has. Its `sha` is the `COMMIT_SHA` in
+   the next step. If you copied changes before, it's the commit you noted in step 4.
+   The first time, use the `subject`, `authorName` and `committedAt` of each commit to
+   find the oldest one you want to copy, and take the commit listed right below it.
+
+   If the commit isn't in the list, get the next page: add `-q after=CURSOR`, with the
+   `endCursor` from `pageInfo`.
 
 2. In the root of your local Git repository, or in the project folder if it isn't in a
    repository, [get everything that changed after that commit][ref-api-commit-diff]:
 
    ```bash
    cube api GET /build/api/v1/deployments/DEPLOYMENT_ID/data-model/commit-diff \
-     -q fromCommit=COMMIT_SHA -q maxDiffBytes=2000000 > ../changes.json
+     -q fromCommit=COMMIT_SHA -q maxDiffBytes=2000000 -q maxFiles=10000 > ../changes.json
    ```
 
-   This saves the file outside the project, so that `cube deploy` doesn't upload it.
-
-   If `diffTruncated` is `true` or `diffOmittedReason` is set, the change is too large
-   to get at once, so copy it in parts. Add `-q toCommit=PART_SHA`, where `PART_SHA` is
-   the `sha` of a commit from step 1 that's newer than `COMMIT_SHA`. Apply that part as
-   in step 3. Then repeat this step with `PART_SHA` as `fromCommit` and without
-   `toCommit`.
-
-   If `diff` is empty and `diffOmittedReason` isn't set, there's nothing to copy: skip
+   This saves the file outside the project, so that `cube deploy` doesn't upload it. If
+   `diffTruncated` is `true` or `diffOmittedReason` is set in the file, the change is too
+   large for one diff: [copy the changed files whole](#copy-a-large-change) instead of
    step 3.
 
 3. Apply the changes in the same folder. If the project is in a subfolder of the
-   repository, add it to `git apply`, such as `--directory=analytics`. If a change
-   conflicts with an edit in your project, `git apply` names the file and changes
-   nothing: make the changes in `diff` by hand instead.
+   repository, pass that folder to `git apply`, such as `--directory=analytics`:
 
    ```bash
    jq -r .diff ../changes.json | git apply --verbose
    ```
 
-   Check that the output says `Applied patch` for each file. If it says `Skipped patch`,
-   nothing changed in that file: add `--directory` with the project's folder and run the
-   command again.
+   Check that the output says `Applied patch` for each file, with its path in your
+   project's folder. The edits you made in the project stay. For any other
+   output, see [the table below](#if-the-changes-dont-apply).
 
 4. Note `toCommit` from `changes.json`: it's the commit to start from next time. Then run
    `cube deploy DEPLOYMENT_ID --directory .` from the project folder. If a CI/CD
    pipeline runs it, commit and push the changes to the repository that the pipeline
    deploys from.
+
+#### If the changes don't apply {#if-the-changes-dont-apply}
+
+| What you see | What to do |
+| --- | --- |
+| `cannot apply binary patch`, also when followed by `patch does not apply` for the same file | The changes include a binary file, which the diff doesn't contain. `git apply` changed nothing. Run the command again with `--exclude=FILE` for each such file, where `FILE` is the path from the error, or the new path if the file was renamed. The output then says `Skipped patch` for that file. If its `status` in `changes.json` is `D`, delete it. Otherwise, get it from the person who added or changed it, and delete the old file if it was renamed. |
+| `patch does not apply` for any other file, or `already exists in working directory` | A change conflicts with your project, or your project already has it. `git apply` changed nothing, including in the files that the error doesn't name. Run the command again with `--exclude=FILE` for each file in the errors, as for a binary file. Then make the changes that are missing from those files by hand. |
+| `No such file or directory` for a file that your project no longer has | `git apply` changed nothing, including in the files that the error doesn't name. Run the command again with `--exclude=FILE` for each file in the errors, as for a binary file. Then make the changes that you still need from those files by hand. |
+| `Applied patch` with a path outside your project's folder | The new files are in the wrong folder. Delete them, pass the project's folder in `--directory`, and run the command again. |
+| `Skipped patch` for a file that you didn't exclude, or `No such file or directory` for a file that your project has | The paths don't match your folder, and `git apply` didn't change these files. Go to the root of the repository, repeat step 2 there, and run the command in step 3 with the project's folder in `--directory`. |
+| `No valid patches in input`, and `files` in `changes.json` is empty | Nothing changed after `COMMIT_SHA`, so there's nothing to copy. |
+
+#### Copy a change that's too large for one diff {#copy-a-large-change}
+
+Copy each changed file whole. This replaces the files that changed in Cube, and you then
+delete the files that were deleted or renamed there. Your own edits in all of these files
+are lost, so commit or back up the project first. Run this in the project folder. If
+that's a subfolder of the repository, change the path to `changes.json` to match:
+
+```bash
+jq -r '.files[] | select(.status != "D") | .path' ../changes.json |
+  while read -r file; do
+    mkdir -p "$(dirname "$file")"
+    cube data-model get DEPLOYMENT_ID "$file" > ../file.tmp && mv ../file.tmp "$file" ||
+      echo "Not copied: $file"
+  done
+```
+
+The script prints `Not copied` for the files that [`cube data-model get` can't
+read][ref-cli-data-model-get], such as binary and hidden files. Get them from the person
+who added or changed them. If it prints `Not copied` for any other file, run it again.
+
+Delete the files that have the `status` `D` in `changes.json`, and the `previousPath` of
+each renamed file. Then add your own edits back, including the ones
+in deleted or renamed files that you still need, and continue with step 4.
 
 ### Switch from Deploy with CLI to Deploy with Git {#switch-to-deploy-with-git}
 
@@ -681,11 +720,18 @@ production branch, which doesn't have the changes that you only deployed with
 `cube deploy`. Add them to it before you switch:
 
 - **If a repository is connected,** push them to its production branch.
-- **Otherwise,** first copy the changes made in Cube into your project, as in steps 1–3
-  of [Development mode with CLI deployments](#development-mode-with-cli-deployments).
-  Then, from the project folder, [upload the project][ref-cli-deploy] to a new branch
-  and [merge it][ref-cli-merge-to-default]. The upload makes the new branch match your
-  project, so it undoes any change you haven't copied:
+- **If you want to connect an existing repository,** [copy the changes made in Cube into
+  your project](#deploy-changes-made-in-cube), without deploying it, and push the project
+  to the branch of the repository that will be the production branch. Then connect the
+  repository over [GitHub](#deploy-with-github) or [SSH or
+  HTTP](#connect-another-git-repository), with that branch in **Default branch**. This
+  replaces the data model in Cube with the repository's and deletes every branch in Cube
+  except the production branch.
+- **Otherwise,** first [copy the changes made in Cube into your
+  project](#deploy-changes-made-in-cube), without deploying it. Then, from the project
+  folder, [upload the project][ref-cli-deploy] to a new branch and [merge
+  it][ref-cli-merge-to-default]. The upload makes the new branch match your project, so
+  it undoes any change you haven't copied:
 
   ```bash
   cube data-model create-branch DEPLOYMENT_ID cli-changes
@@ -694,6 +740,8 @@ production branch, which doesn't have the changes that you only deployed with
   ```
 
 Then select **Deploy with Git** in the **Deploy with** card and click **Apply**.
+Switching doesn't start a build. To deploy the production branch right away, [rebuild
+the deployment][ref-rebuild].
 
 ## Limitations
 
@@ -704,6 +752,7 @@ Then select **Deploy with Git** in the **Deploy with** card and click **Apply**.
   request yourself][ref-import-ssh-webhooks].
 
 [ref-dev-mode]: /docs/data-modeling/dev-mode
+[ref-rebuild]: /admin/deployment#rebuild-a-deployment
 [ref-environments-dev]: /admin/deployment/environments#development-environments
 [ref-environments-prod]: /admin/deployment/environments#production-environment
 [ref-cli]: /reference/cli
@@ -713,6 +762,7 @@ Then select **Deploy with Git** in the **Deploy with** card and click **Apply**.
 [ref-cli-auth]: /reference/cli#log-in
 [ref-cli-install]: /reference/cli#installation
 [ref-cli-deploy]: /reference/cli/deployments#deploy
+[ref-cli-data-model-get]: /reference/cli/data-model#data-model-get
 [ref-cli-merge-to-default]: /reference/cli/data-model#data-model-merge-to-default
 [ref-cli-build-status]: /reference/cli/deployments#deployments-build-status
 [ref-api-keys]: /admin/account-billing/api-keys

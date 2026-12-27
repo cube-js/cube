@@ -239,7 +239,7 @@ const TAG_MAP = {
   'Deployments Build Public': 'Deployment Creation',
   'Change Requests Build Public': 'Change Request Merging',
   'Uploads Public': 'Data Model Uploads',
-  // Beside the semantic diff, whose changed measures it tests.
+  // One operation, which tests what the data model's semantic diff lists.
   'Measure Test Public': 'Data Model',
   'Git Hub Deployment Public': 'GitHub Connection',
   // Auto-cleaning title-cases the controller name into "Open Api Spec".
