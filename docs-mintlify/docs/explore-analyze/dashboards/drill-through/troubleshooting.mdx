@@ -12,7 +12,7 @@ When the target can't take the drill-through, the chart's points and cells offer
 | Tooltip | When |
 |---|---|
 | Drill-through unavailable: the target dashboard has no filter for Status | The target has no filter that can take one of the chart's dimensions, here Status: see [How the target applies the values][ref-applies-values]. A filter whose visibility is **Disabled** doesn't count. When several dimensions lack one, the tooltip names each. An [app][ref-apps] target never gets this tooltip. |
-| Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, it was unpublished, its workbook is in the [Trash][ref-trash], or it was deleted. |
+| Drill-through unavailable: the target dashboard isn't published or no longer exists | No published dashboard holds the slug: its slug was changed or cleared, it was never published, it was unpublished, or its workbook is in the [Trash][ref-trash] or was deleted permanently. |
 
 <Frame>
   <img
@@ -45,17 +45,17 @@ How to make the drill-through work again depends on the reason. Unless the targe
 - **The target lacks a filter.** On a target you can edit, press **Save** to enable the missing filters. **Save** publishes them on the target at once. On one you can only view, or one that requires review, ask the owner that the dialog names to enable them.
 - **The target was never published.** On a target you can edit, press **Save** to add the missing filters to its draft, then publish the target. On one you can only view, or one that requires review, ask the owner that the dialog names to enable the filters and publish it.
 - **The target's slug was changed or cleared.** The dialog selects nothing. Pick the same dashboard again and press **Save** to store its current slug. A target whose slug was cleared needs one first: on a target you can edit, the dialog makes one. On one you can only view, or one that requires review, ask the owner that the dialog names to set one.
-- **The target was unpublished.** [Restore the dashboard][ref-restoring] from the Trash, which needs **Full access** to its workbook. If you have only **Can edit**, or the dashboard isn't in the Trash, publish the workbook again, which publishes its current draft. The slug stays, so the drill-through needs no change.
+- **The target was unpublished.** With **Full access** to its workbook, [restore the dashboard][ref-restoring] from the Trash. If you have only **Can edit**, or the dashboard isn't in the Trash, publish the workbook again, which publishes its current draft. A dashboard in the Trash that requires [review][ref-reviews] can only be restored. If you can't bring it back yourself, ask the owner of the workbook. The slug stays, so the drill-through needs no change.
 - **The target's workbook is in the Trash.** [Restore the workbook][ref-restoring], or ask its owner if you don't have **Full access** to it. It keeps its slug, so the drill-through needs no change.
-- **The target was deleted.** Pick another dashboard, or press **Remove** to delete the drill-through.
+- **The target's workbook was deleted permanently.** Pick another dashboard, or press **Remove** to delete the drill-through.
 
 Storing the slug again, picking another dashboard and removing the drill-through change the dashboard you are editing, so viewers get them once you publish it.
 
-The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. In both cases, the rest of the value menu stays, with **Copy value** and the other items that apply. To keep **Open in** for every field a switcher offers, place a filter, or allow a dynamic filter, for each of them on the target: see [How the target applies the values][ref-applies-values].
+The check covers every dimension of the chart, not only those of the point you click. So when the target has no filter for one column of a table, no cell of the table offers **Open in**. A [field switcher][ref-field-switcher] can also show a dimension the target has no filter for. Then the chart offers no **Open in** item until the viewer switches back. To keep **Open in** for every field a switcher offers, place a filter, or allow a dynamic filter, for each of them on the target: see [How the target applies the values][ref-applies-values].
 
 ## The Open in item is disabled
 
-When the menu offers the item but it can't open the target, the item is disabled, with the reason under its label. When you have no access to the target, or it couldn't be loaded, the drill-through icon warns too, and its tooltip gives the item's reason, such as "Drill-through unavailable: you don't have access to the target dashboard".
+When the menu offers the item but it can't open the target, the item is disabled, with the reason under its label.
 
 <Frame>
   <img
@@ -86,6 +86,7 @@ When the menu offers the item but it can't open the target, the item is disabled
 [ref-applies-values]: /docs/explore-analyze/dashboards/drill-through#how-the-target-applies-the-values
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-apps]: /docs/explore-analyze/apps
+[ref-reviews]: /docs/explore-analyze/dashboards/reviews
 [ref-trash]: /docs/organize-content/trash
 [ref-restoring]: /docs/organize-content/trash#restoring-items
 [ref-sharing]: /docs/organize-content/sharing#sharing-with-users-and-groups
