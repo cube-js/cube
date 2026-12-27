@@ -161,7 +161,7 @@ You can limit agents to models you approve, for example to keep them on models
 your company has cleared for its data, or to stop a development branch from
 switching an agent to a model nobody reviewed. The restriction covers every
 deployment, branch, chat, eval and automation in your account, and the
-[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information)
+[redaction model](/admin/monitoring/monitoring-integrations/chat-history-export#redact-personal-information)
 of chat history export, the Chat History API, and automation run results and
 transcripts. You can restrict models on every plan.
 
@@ -272,13 +272,13 @@ calls on your provider too, set `embedding_llm` to one of your own embedding
 models.
 
 Approval does cover the
-[redaction model](/admin/monitoring/monitoring-integrations#redact-personal-information),
+[redaction model](/admin/monitoring/monitoring-integrations/chat-history-export#redact-personal-information),
 and every redaction model is one Cube hosts. If you turn on **Redact personal
 information in exported chats**, keep the redaction model approved. Without
 approval, Cube withholds the text of exported chats, Chat History API responses,
-and automation run results and transcripts instead of redacting it: see
-**Approved models** in [Redact personal
-information](/admin/monitoring/monitoring-integrations#redact-personal-information).
+and automation run results and transcripts instead of redacting it: see [When
+Cube can't redact a
+turn](/admin/monitoring/monitoring-integrations/chat-history-export#when-cube-cant-redact-a-turn).
 Approving the redaction model also lets agents use it.
 
 ### Set the list from the CLI or API

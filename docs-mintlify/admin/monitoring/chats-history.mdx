@@ -178,7 +178,7 @@ see the end of this section.
 | Field | With redaction |
 | --- | --- |
 | `prompt`, `finalAnswer`, and `title` and `error` in `queries` | Personal information is replaced with `[REDACTED]`, as in the [export][ref-redaction]. |
-| `sql` in `queries` | Every literal is replaced with `'[REDACTED]'`, or the whole `sql` is `[REDACTED]` in the cases that the [export][ref-redaction] lists. |
+| `sql` in `queries` | Every literal is replaced with `'[REDACTED]'`, or the whole `sql` is `[REDACTED]` in the cases that the [export][ref-whole-sql] lists. |
 | `title`, `initialContext` and `dashboard` of a thread | `null`. |
 | `user` of a thread | `id` is `0`, and `name`, `email` and `externalId` are `null`. |
 | `dataSource` and `feedback.userId` in `queries` | `null`. |
@@ -226,7 +226,7 @@ depend on the reason:
   the chat and run it in the data source.
 
 [ref-custom-roles]: /admin/users-and-permissions/custom-roles#actions
-[ref-chat-history-export]: /admin/monitoring/monitoring-integrations#chat-history-export
+[ref-chat-history-export]: /admin/monitoring/monitoring-integrations/chat-history-export
 [ref-context-usage]: /docs/explore-analyze/analytics-chat#context-usage
 [ref-query-history]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-freshness]: /docs/explore-analyze/workbooks/querying-data#result-freshness-and-provenance
@@ -244,4 +244,5 @@ depend on the reason:
 [ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
 [ref-chat-thread-api]: /api-reference/chat-history/get-a-chat-thread
 [ref-support]: /admin/account-billing/support
-[ref-redaction]: /admin/monitoring/monitoring-integrations#redact-personal-information
+[ref-whole-sql]: /admin/monitoring/monitoring-integrations/chat-history-export#when-the-whole-sql-is-redacted
+[ref-redaction]: /admin/monitoring/monitoring-integrations/chat-history-export#redact-personal-information

@@ -105,10 +105,40 @@ Export**. Turn it on and click **Apply** to strip filter values from exported
 queries. See [Query
 History export](#query-history-export). If chat history export is activated for
 your account, the card also shows **Export chat history**, which sends AI chats
-to your sinks. See [Chat history export](#chat-history-export). To keep personal
-information out of exported chats, turn on redaction in **Settings →
-Configuration**, as [Redact personal information](#redact-personal-information)
-describes.
+to your sinks. See [Chat history export][ref-chat-history-export].
+
+To change these settings from a script, send them in `templateVariables`.
+Settings you leave out keep their values:
+
+<Tabs>
+<Tab title="CLI">
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"enableLogExport": true, "logExportTier": "logExportTierHoursM"}}'
+```
+
+</Tab>
+<Tab title="API">
+
+```bash
+curl -X PUT \
+  -H "Authorization: Bearer YOUR_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"templateVariables": {"enableLogExport": true, "logExportTier": "logExportTierHoursM"}}' \
+  "https://YOUR_CUBE_HOST/api/v1/deployments/DEPLOYMENT_ID"
+```
+
+See [Update a deployment][ref-api-update] in the API reference.
+
+</Tab>
+</Tabs>
+
+| Setting | Key | Values |
+| --- | --- | --- |
+| **Enable Vector** | `enableLogExport` | `true` or `false` |
+| **Monitoring Integrations Tier** | `logExportTier` | `logExportTierHoursXS` (**X-Small**), `logExportTierHoursS` (**Small**), `logExportTierHoursM` (**Medium**) |
+| **Redact filter values in Query History Export** | `enableLogExportRedactedValues` | `true` or `false` |
+| **Export chat history** | `exportChatHistory` | `true` or `false` |
 
 Vector stops while the deployment is
 [auto-suspended][ref-autosuspend], so nothing is exported during that time.
@@ -235,7 +265,7 @@ production environment of the deployment.
 | `warmup-job` | Logs of the [pre-aggregation warm-up][ref-preagg-warmup]. |
 | `cubestore` | Logs of Cube Store. |
 | `query-history` | [Query History export](#query-history-export). |
-| `chat-history` | [Chat history export](#chat-history-export). |
+| `chat-history` | [Chat history export][ref-chat-history-export]. |
 | `pre-aggregation-builds` | [Pre-aggregation builds export](#pre-aggregation-builds-export). |
 
 List the inputs of every sink. A sink without `inputs`, or with an empty list,
@@ -313,7 +343,7 @@ Cube adds the following fields to each log record before it reaches a sink:
 | `origin` | Always `cube_cloud`. |
 
 Records from the `query-history`, `chat-history`, and `pre-aggregation-builds`
-inputs carry their own fields, described in their sections below.
+inputs carry their own fields, described with each export.
 
 ### Datadog attributes
 
@@ -553,250 +583,17 @@ export][ref-query-history-export-recipe].
 
 ## Chat history export
 
-<Warning>
-
-Chat history export is currently in preview, and the record format may still change.
-Reach out to the [Cube support team][ref-support] to activate it for your account.
-
-</Warning>
-
-Chat history export sends each turn of an AI chat to a sink: what the user asked,
-the agent's final answer, and the SQL it generated. It also sends each thumbs up
-or down that users give. Use it to audit what users ask the agent and how it
-answers.
-
-{/* TODO: video — redacting personal information in exported chats (GTM-396) */}
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/KsUMxcQdG1s"
-  title="Cube Chat History Export"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-To set up chat history export:
-
-1. On the **Monitoring integrations** page, set the **Monitoring Integrations
-   Tier** to **Medium (Up to 50 GB/mo)**, as for [Query History
-   export](#query-history-export), turn on **Export chat history**, and click
-   **Apply**. Without both settings, no chat records reach any sink.
-
-   {/* TODO: screenshot — Configuration card on the Monitoring integrations page with the Monitoring Integrations Tier set to Medium and Export chat history turned on */}
-
-2. Add the `chat-history` input to a sink.
-
-```toml
-[sinks.my_console]
-type = "console"
-inputs = [
-  "chat-history"
-]
-target = "stdout"
-encoding = { codec = "json" }
-```
-
-To stop the export, turn off **Export chat history** and click **Apply**. It
-takes effect without a new build.
-
-Cube sends a turn when it completes, fails, or is stopped by the user, and a vote
-when the user gives it. [Eval runs][ref-evals] aren't exported. Prompts, answers,
-and SQL are exported as they are, unless you [redact personal
-information](#redact-personal-information).
-
-Delivery is best-effort, and a turn can be sent more than once: for example, a
-stopped turn that the user continues is sent again when it finishes. Deduplicate
-records on `eventId`, and keep the turn with the latest `endedAt`.
-
-Every record includes these fields:
-
-| Field | Description |
-| --- | --- |
-| `recordType` | `turn` for a chat turn, `feedback` for a vote. |
-| `schemaVersion` | Version of the record format, currently `1`. |
-| `eventId` | Identifier of the record; stays the same when a record is sent again. |
-| `tenantId` | Identifier of the Cube account. |
-| `deploymentId` | Identifier of the [deployment][ref-deployments]. |
-| `chatId` | Identifier of the chat, as in [Chat history][ref-chats-history] and the [Chat History API][ref-chat-history-api]. |
-
-A turn record also includes:
-
-| Field | Description |
-| --- | --- |
-| `messageId` | Identifier of the user message that opened the turn. |
-| `source` | Where the chat was started: `web`, `api`, `mcp`, `slack`, `scheduled`, or `null` if not known. |
-| `user` | Owner of the chat: `id`, `type` (`internal` for Cube users, `external` for people who chat through embedded Cube or the Chat API without being Cube users), and `externalId` for `external` users. |
-| `agentId` | Identifier of the agent, `null` for the Auto agent. |
-| `startedAt` | When the user sent the prompt, ISO 8601. |
-| `endedAt` | When the agent last wrote to the turn, ISO 8601. |
-| `status` | Status of the turn: `completed`, `failed`, or `stopped`. |
-| `prompt` | What the user asked. |
-| `finalAnswer` | The agent's last text reply, `null` when it answered only with a chart. |
-| `queries` | Queries the agent ran in the turn, see below. |
-| `truncated` | `true` when a prompt, answer, or SQL longer than 20,000 characters or an error longer than 2,000 characters was clipped, or when queries were omitted to keep the record under 256 KB. |
-| `omittedQueryCount` | Number of queries omitted from the record. |
-
-Each item in `queries` includes the following fields:
-
-| Field | Description |
-| --- | --- |
-| `messageId` | Identifier of the tool call. |
-| `tool` | Tool that ran the query, e.g., `cubeSqlApi` for the semantic layer or `runSql` for a data source. |
-| `title` | Title of the query. |
-| `sql` | SQL the agent generated. |
-| `dataSource` | Data source of a `runSql` query. |
-| `status` | Status of the query: `success`, `error`, or `incomplete` if it never returned. |
-| `error` | Error message, if any. |
-| `rowCount` | Number of rows returned. The rows themselves are never exported. |
-| `requestId` | Request ID of a semantic layer query in [Query History][ref-query-history]. |
-| `executedAt` | When a semantic layer query was sent, Unix timestamp in milliseconds. |
-
-A feedback record also includes:
-
-| Field | Description |
-| --- | --- |
-| `feedbackId` | Identifier of the vote. Each vote is exported once. |
-| `messageId` | Identifier of the user message that opened the rated turn, `null` if not known. |
-| `targetType` | What was rated: `tool_call` for a query, `run` for the turn, or `null`. |
-| `targetId` | Identifier of what was rated. For `tool_call`, it matches the `messageId` of an item in `queries`. |
-| `isPositive` | `true` for a thumbs up, `false` for a thumbs down. |
-| `userId` | Identifier of the user who voted. |
-| `createdAt` | When the user voted, ISO 8601. |
-
-Of the [log fields](#fields-in-exported-logs), Cube adds only `origin` to chat
-records. A turn record's `status` is the status of the turn, from the table
-above; a feedback record has no `status`. On `datadog_logs` sinks, chat records
-also get `service` and `ddsource` set to `chat-history`, and `ddtags`. Datadog
-reads `status` as the log level, so on these sinks the status of a turn moves to
-`turn_status`, and `status` is set to `error` for failed turns and `info` for
-other turns and for feedback records.
+Chat history export, which is in preview, sends each turn of an AI chat to a
+sink: what the user asked, the agent's answer, and the SQL it generated. Use it
+to audit what users ask the agent. To set it up, see [Chat history
+export][ref-chat-history-export].
 
 ### Redact personal information
 
-Turn on redaction to keep names, email addresses, phone numbers and other
-personal information out of:
-
-- the chats that Cube exports to your sinks;
-- the chats you read through the [Chat History API][ref-chat-history-api-redaction];
-- the results and transcripts of automation runs that you read through the
-  Platform API ([result][ref-api-run-result],
-  [transcript][ref-api-run-transcript]) or the [MCP server][ref-read-a-run]. A
-  run's details, such as its instructions, aren't redacted.
-
-The chats and the pages of automation runs in Cube stay unchanged. Agents in
-Cube can read the original chats that the person asking has access to, including
-those of automation runs, so their answers can contain personal information.
-
-Redaction is available once [chat history export](#chat-history-export), which
-is in preview, is activated for your account. The plan requirement and the
-[prerequisites](#prerequisites) of monitoring integrations don't apply to it:
-you can use it on any plan, in a deployment of any type, on any infrastructure,
-without Vector or **Export chat history**.
-
-Go to **Settings → Configuration** in your deployment. In the [**Configuration
-flags**][ref-config-flags] section, turn on **Redact personal information in
-exported chats**, choose a **Redaction model**, and click **Apply**. The default
-model is **Claude Haiku 5.5**. You can also choose **GPT-6 Luna**, **Claude
-Sonnet 5.5** or **Claude Opus 5**. Cube hosts all of them. When you turn
-redaction on or off or change the redaction model, a turn that is running when
-you click **Apply** isn't exported, so that no turn goes out under redaction
-settings other than the ones it started with.
-
-<Note>
-
-**Redact personal information in exported chats** and **Redaction model** used to
-be in **Settings → Monitoring integrations**.
-
-</Note>
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/01dea84b-6d99-4a7f-a134-11adedc987e3/-/format/auto/-/quality/smart/chat-history-redaction-light.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ced3a74e-7116-4773-918e-d800649fcfe7/-/format/auto/-/quality/smart/chat-history-redaction-dark.png" alt="Configuration flags section in Settings → Configuration with Redact personal information in exported chats turned on and the Redaction model picker set to Claude Haiku 5.5" />
-</Frame>
-
-The rules below describe exported records. The Chat History API and run
-transcripts redact text and SQL the same way. For a turn that Cube can't redact,
-both can return `null` where an exported record has `[REDACTED]`. They also leave
-out more:
-
-- The Chat History API withholds some fields and refuses some filters. See [Read
-  chats with redaction on][ref-chat-history-api-redaction].
-- A run transcript leaves out the agent's messages other than the final answer,
-  and the arguments and errors of tools that don't run queries. See [Read a
-  run][ref-read-a-run].
-
-A run's result holds only the final answer and the summary. Cube redacts both
-the way it redacts `finalAnswer` below, or returns `[REDACTED]` in place of each
-when it can't.
-
-Redacted records have the same fields as other records, and no field marks them
-as redacted. Cube changes their values as follows, and replaces more in the
-cases described below the example:
-
-| Field | With redaction |
-| --- | --- |
-| `prompt`, `finalAnswer`, and `title` and `error` in `queries` | Email addresses, phone numbers and similar identifiers are replaced with `[REDACTED]`. Then the redaction model finds the rest of the personal information, such as names and addresses, and Cube replaces it too. Amounts, counts and dates that aren't personal stay. |
-| `sql` in `queries` | Every literal, such as a string, a date or a number, is replaced with `'[REDACTED]'`, without a model. Member names stay. When Cube can't rewrite a query safely, the whole `sql` is `[REDACTED]`: see below. |
-| `user` in a turn record | `id` is `0` and `externalId` is `null`. |
-| `userId` in a feedback record | `null`. |
-| `dataSource` in `queries` | `null`. |
-
-For example, Cube exports this query:
-
-```sql
-SELECT users.city, MEASURE(orders.count) FROM orders
-WHERE users.email = 'ann@example.com'
-GROUP BY 1 LIMIT 100
-```
-
-as follows. Cube adds the quotes around cube names itself, and removes any
-comments from the query:
-
-```sql
-SELECT "users".city, MEASURE("orders".count) FROM "orders" WHERE "users".email = '[REDACTED]' GROUP BY '[REDACTED]' LIMIT '[REDACTED]'
-```
-
-So you can still see which members a query filters on, but not the values. Cube
-can't rewrite the SQL safely, and exports `[REDACTED]` in place of all of it,
-when the agent's SQL:
-
-- quotes a name with `"` or a backtick, as in `"users"."email"`, or
-- is anything but a single `SELECT`.
-
-Detection is best effort, and the model can miss personal information. When
-detection fails, for example when the model doesn't answer in time, Cube still
-exports the turn, with its prompt, answer, SQL, query titles and errors replaced
-by `[REDACTED]`.
-
-**Masked members.** With redaction on, a member that an [access
-policy][ref-data-masking] masks for any group is redacted as follows in every
-user's turns, including the turns of users who can see its values. If a query
-in the turn or in an earlier turn of its chat reads a masked member or selects
-`*`, every `sql` in the turn is `[REDACTED]`. In the turn's prompt, answer,
-query titles and errors, Cube replaces every value from that query's results
-and every number.
-
-Cube looks for the masked member's name, without the cube name and as a whole
-word, in the query's SQL and in its result columns. An alias therefore doesn't
-hide a masked member. `runSql` queries are checked the same way, by the names of
-the columns they use. If `users.email` is masked, a query that selects an `email`
-column from a data source counts as reading it. A query that selects the same
-data from a column named `contact_email` doesn't, and Cube redacts it only by the
-rules for other queries.
-
-**Approved models.** When **Admin → Models** is set to [**Approved
-only**](/admin/ai#restricting-models), the redaction model must be approved
-too: Claude Haiku 5.5 and GPT-6 Luna on the **Small LLM** tab, Claude Sonnet 5.5
-and Claude Opus 5 on the **LLM** tab. A model that isn't approved shows a lock
-in **Redaction model**, and you can't apply the settings with it. If the model
-you chose loses its approval later, Cube exports every turn as it does when
-detection fails, until you choose an approved one. The Chat History API returns
-every turn as it does [when Cube can't redact
-it][ref-chat-history-api-redaction]. A run transcript has `[REDACTED]` in place
-of the task and the final answer, and no SQL or errors. A run's result has only
-`[REDACTED]` texts.
+To keep names, email addresses and other personal information out of exported
+chats, Chat History API responses, and automation run results and transcripts,
+[turn on redaction][ref-chat-redaction]. It works without Vector, on any plan,
+once chat history export is activated for your account.
 
 ## Pre-aggregation builds export
 
@@ -960,15 +757,9 @@ Check the following:
 [ref-query-history-export-recipe]: /admin/monitoring/query-history-export
 [ref-support]: /admin/account-billing/support
 [ref-limits-export]: /admin/deployment/limits#data-exported-via-monitoring-integrations
-[ref-chats-history]: /admin/monitoring/chats-history
-[ref-chat-history-api]: /api-reference/chat-history/list-chat-threads
-[ref-chat-history-api-redaction]: /admin/monitoring/chats-history#read-chats-with-redaction-on
-[ref-api-run-result]: /api-reference/automations/read-an-automation-runs-final-answer
-[ref-api-run-transcript]: /api-reference/automations/read-an-automation-runs-transcript
-[ref-read-a-run]: /docs/integrations/mcp-server/tools#read-a-run
-[ref-config-flags]: /admin/deployment/settings#configuration-flags
-[ref-evals]: /admin/ai/evals
-[ref-data-masking]: /docs/data-modeling/data-access-policies#data-masking
+[ref-chat-history-export]: /admin/monitoring/monitoring-integrations/chat-history-export
+[ref-chat-redaction]: /admin/monitoring/monitoring-integrations/chat-history-export#redact-personal-information
+[ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-gcs]: /admin/monitoring/monitoring-integrations/gcs
 [ref-gcs-troubleshooting]: /admin/monitoring/monitoring-integrations/gcs#nothing-arrives-in-the-bucket
 [ref-datadog]: /admin/monitoring/monitoring-integrations/datadog
