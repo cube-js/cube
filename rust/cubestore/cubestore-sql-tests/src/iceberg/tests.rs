@@ -1483,6 +1483,10 @@ pub async fn iceberg_distributed(service: Box<dyn SqlClient>) -> TestResult {
         query(service, sql).await,
         rows(&[(clients, ROWS, clients * (clients - 1) / 2)])
     );
+    // The parts of a union are shared by different numbers of tasks.
+    let sql = "SELECT client, sum(c) FROM (SELECT client, count(*) c FROM lake.db.sales GROUP BY client UNION ALL SELECT client, count(*) c FROM lake.db.clients GROUP BY client) t GROUP BY client ORDER BY client LIMIT 1";
+    let of_both = count + clients / 1000;
+    assert_eq!(query(service, sql).await, rows(&[(0, of_both)]));
     // A function of Cube Store itself, a filter with a subquery and a union.
     let sql = "SELECT sum(n) FROM (SELECT count(*) n FROM lake.db.sales WHERE client = (SELECT min(client) + 1 FROM lake.db.clients) UNION ALL SELECT count(DISTINCT client) FROM lake.db.clients WHERE DATE_ADD(TIMESTAMP '2026-01-01T00:00:00Z', INTERVAL '1 day') > TIMESTAMP '2026-01-01T00:00:00Z' AND id < 500) t";
     assert_eq!(query(service, sql).await, rows(&[count + 500]));
