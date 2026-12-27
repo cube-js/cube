@@ -27,7 +27,7 @@ per customer to [keep each customer's content apart][ref-embed-tenant-scoping].
   width="100%"
   height="400"
   src="https://www.youtube-nocookie.com/embed/yZHcUJq7MkY"
-  title="Cube Cloud Embed: Manage Embed Tenants and Preview Embedded Experiences"
+  title="Cube embedding: manage embed tenants and preview embeds"
   frameBorder="0"
   allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
   allowFullScreen
@@ -99,6 +99,9 @@ the tenant, each of them creates a new, empty one with the same name:
 - Your backend calling the Chat API with a [Cube token][ref-chat-api-cube-token]
   whose `tenantId` or `tenant_id` claim names their tenant.
 - Your scripts provisioning their users or creating their groups.
+
+The customer's embeds that are still open stop working shortly after you delete
+the tenant.
 
 To delete the embed tenant, click **Delete** under **Danger
 zone** on its **Profile** page, or in its row on the list. To delete several,
