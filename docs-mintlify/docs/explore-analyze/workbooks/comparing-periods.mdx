@@ -114,10 +114,9 @@ to do depends on the cause it names:
 
 - **The row limit:** [raise it][ref-limiting] in **Order & limit**, in the toolbar of the
   report or of the drill-down dialog.
-- **The deployment's row limit:** the report can't go above the [maximum row
-  limit][ref-maximum-row-limit], so narrow the query with [filters][ref-filtering]. A
-  drill-down's filters are read-only: to add one, [open the result in
-  Explore][ref-exploring-from-a-drill-down].
+- **The deployment's [maximum row limit][ref-maximum-row-limit]:** the report can't go above
+  it, so narrow the query with [filters][ref-filtering]. A drill-down's filters are
+  read-only: to add one, [open the result in Explore][ref-exploring-from-a-drill-down].
 - **`OFFSET`:** remove it from the report's [Semantic SQL][ref-editing-semantic-sql].
 
 Cube gets the earlier values with a second query, whose date filters are shifted back. The
@@ -130,10 +129,10 @@ that comparison. Every value that does show is correct.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfc2aa23-3751-4484-8a5f-34f9a6a08760/-/format/auto/-/quality/smart/period-comparison-incomplete-dark.png" alt="Results tab with the Period comparison may be incomplete notice naming the 6-row limit, above orders by state, where one state has an empty Count (1 month earlier) cell" />
 </Frame>
 
-A chart on a dashboard shows no notice, and the ones in the [chat
+A chart on a dashboard shows no notice. The notices in the [chat
 sidebar][ref-chat-sidebar] and the [MCP server's interactive
-views][ref-mcp-interactive-views] don't name the cause. Open the report's **Results** tab
-to see it.
+views][ref-mcp-interactive-views] don't name the cause. To see the notice with its cause,
+open the report's **Results** tab.
 
 ## Asking the agent for a comparison
 
