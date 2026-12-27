@@ -562,8 +562,7 @@ With `--json`, `dev-mode` prints `branchName` (the `dev-…` branch), `parentBra
 
 Commits the changes on one of your `dev-…` branches to the branch it was forked from. If
 that's the deploy branch, the commit rebuilds production, except on a deployment that
-[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli). The
-command doesn't report a conflict: see [Limitations](#limitations).
+[deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli).
 
 With `--branch`, you can commit any of your `dev-…` branches, even if you aren't in
 development mode on it. If you're in development mode on another branch, you stay there,
@@ -574,6 +573,13 @@ and its changes aren't committed. `commit` rejects a shared branch: merge it wit
 ```bash
 cube data-model commit DEPLOYMENT_ID --branch "$DEV" -m "Add orders cube"
 ```
+
+If your changes conflict with the parent branch, the command fails and the parent branch
+doesn't change. Your `dev-…` branch gets conflict markers, and `commit` keeps failing until
+you resolve them. Sign in to the Cube UI as the user who ran the command, enter development
+mode on the parent branch, and [resolve the
+conflict](/docs/data-modeling/dev-mode#resolve-conflicts). This also commits your changes,
+so you don't need to run `commit` again.
 
 | Option | Description |
 | --- | --- |
@@ -630,9 +636,14 @@ branch, and fails if you aren't in development mode.
 cube data-model merge DEPLOYMENT_ID --branch my-branch --squash --delete-branch
 ```
 
-If the branch conflicts with its parent, the command fails.
-[Resolve the conflict](/docs/data-modeling/dev-mode#resolve-conflicts) in the Cube UI,
-then merge again.
+If the branch conflicts with its parent, the command fails:
+
+- **For a `dev-…` branch,** resolve the conflict as described in
+  [`data-model commit`](#data-model-commit). This also lands your changes on the parent
+  branch, so you don't need to merge again.
+- **For a shared branch,** [resolve the
+  conflict](/docs/data-modeling/dev-mode#resolve-conflicts) in the Cube UI, then merge
+  again.
 
 If the deploy branch takes changes only through a pull request, a merge into it fails.
 [Open a pull request](/docs/data-modeling/dev-mode#open-a-pull-request) instead.
@@ -668,10 +679,6 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch my-branch -m "Add orders
 
 - `data-model create-branch --dev-mode` creates the branch, but doesn't enter development
   mode on it. Run [`data-model dev-mode`](#data-model-dev-mode) on the new branch instead.
-- `data-model commit` reports success even if your changes conflict with the branch they go
-  to, and doesn't commit them there. In a script that commits to a branch others change,
-  run [`data-model merge`](#data-model-merge) with `--branch` set to your `dev-…` branch
-  instead: it lands the same changes, but fails on a conflict.
 - `data-model merge-to-default --keep-branch` still deletes the merged branch. To keep a
   branch that was created from the deploy branch, merge it with
   [`data-model merge`](#data-model-merge) instead, without `--delete-branch`.
