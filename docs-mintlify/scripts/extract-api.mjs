@@ -642,6 +642,11 @@ const OFFSET_PARAMS = ['offset', 'limit'];
     // Creator Mode has no slug field, and the panel also has cross-filtering and live refresh.
     ['EmbedSessionSettings', 'showDashboardSettings', /That\s+panel\s+is\s+the\s+ONLY\s+place[\s\S]*withdraws\s+all\s+of\s+them\s+together\./,
       "The panel sets the dashboard's time zone, agent, cross-filtering, live refresh and theme, and the builder's grid behavior, so `false` hides all of these."],
+    // The Chat API agent never saves, so the setting isn't for headless chat integrations.
+    ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /Set\s+to\s+`false`\s+for\s+headless\s+chat\s+integrations\s+that\s+render\s+answers\s+in\s+their\s+own\s+UI:\s+ad-hoc/,
+      'With `false`, ad-hoc'],
+    ['EmbedSessionSettings', 'allowChatWorkspaceAuthoring', /outside\s+creator\s+mode\s+the\s+agent\s+never\s+saves\s+workspace\s+content\./,
+      'outside creator mode the agent never saves workspace content. The Chat API agent never saves workspace content, whatever this setting says.'],
     ...['tenantGroupDefinitions', 'tenantGroups'].map((prop) => [
       'GenerateSession', prop, /Requires\s+`creatorMode:\s+true`\s+and\s+`embedTenantName`\./, 'Requires `creatorMode: true`.',
     ]),
