@@ -479,6 +479,20 @@ pub async fn iceberg_row_ids(service: Box<dyn SqlClient>) -> TestResult {
     assert_eq!(query(service, sql).await, rows(&[1]));
     let sql = "SELECT id FROM lake.db.own ORDER BY id";
     assert_eq!(query(service, sql).await, rows(&[2, 3]));
+    lake.upgrade("own", FormatVersion::V3).await;
+    let update = "UPDATE lake.db.own SET id = 4 WHERE id = 3";
+    let message = query_error(service, update).await;
+    assert!(message.contains("reserved name '_row_id'"), "{}", message);
+    let delete = "DELETE FROM lake.db.own WHERE id = 2";
+    assert_eq!(query(service, delete).await, rows(&[1]));
+    assert_eq!(query(service, sql).await, rows(&[3]));
+    for sql in [
+        "CREATE TABLE lake.db.refused (id bigint, _row_id bigint)",
+        "CREATE TABLE lake.db.refused AS SELECT 1 AS _pos",
+    ] {
+        let message = query_error(service, sql).await;
+        assert!(message.contains("name is reserved"), "{}", message);
+    }
     Ok(())
 }
 

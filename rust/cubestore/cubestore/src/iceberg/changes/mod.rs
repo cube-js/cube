@@ -84,7 +84,7 @@ impl Change {
         let reads_all_rows = name.is_some_and(|name| reads(&changes.query, &name));
         let change = Self {
             kind: changes.kind,
-            target: target.with_positions()?,
+            target: target.with_positions(changes.keeps_row_ids)?,
             first_value: changes.first_value(),
             keeps_row_ids: changes.keeps_row_ids,
             actions: changes.actions,

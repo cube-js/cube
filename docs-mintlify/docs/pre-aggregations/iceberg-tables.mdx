@@ -445,8 +445,8 @@ or, if it has format version 1, to get a table whose rows you can change:
 
    If the file lists several schemas or partition specs, `current-schema-id` and
    `default-spec-id` tell which ones the table uses.
-3. [Create a new table](#create-tables-and-insert-rows) with the same columns and partitioning,
-   and with the table properties that you want.
+3. [Create a new table](#create-tables-and-insert-rows) with the same partitioning and columns,
+   except columns that [can't be read](#limitations), and with the table properties that you want.
 4. Copy the rows with `INSERT INTO ... SELECT`.
 5. Use the name of the new table in your queries and writes. Cube Store can't rename a table.
 
@@ -614,6 +614,8 @@ another file with the same number.
   `SELECT *` fails too, so list the other columns instead. Changes of rows can also fail in
   such a table. To avoid this, rename the column with the engine that manages the table. For
   the built-in catalog, do this [before you add the table](#add-a-table-that-already-exists).
+  If the table is already in that catalog, [copy its other columns to a new
+  table](#copy-a-table) instead. `CREATE TABLE` refuses these names.
 - `UPDATE ... FROM`, `DELETE ... USING` and `RETURNING` aren't available. Instead of the first
   two, use `MERGE` or a subquery.
 - `FILTER (WHERE ...)` works for Iceberg tables only. In queries of pre-aggregations and

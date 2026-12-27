@@ -98,14 +98,14 @@ impl IcebergTable {
         })
     }
 
-    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted, and `_row_id`, which
-    /// an updated row keeps, if the table has it.
-    pub fn with_positions(mut self) -> Result<Self> {
+    /// Adds the columns `_file` and `_pos`, by which the rows can be deleted, and, if
+    /// `keeps_row_ids`, `_row_id`, which an updated row keeps.
+    pub fn with_positions(mut self, keeps_row_ids: bool) -> Result<Self> {
         let mut reserved = vec![
             Field::new(RESERVED_COL_NAME_FILE, DataType::Utf8View, false),
             Field::new(RESERVED_COL_NAME_POS, DataType::Int64, false),
         ];
-        if self.has_row_ids() {
+        if keeps_row_ids {
             // Null in files from before the table got format version 3.
             reserved.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
         }
