@@ -22,8 +22,7 @@ two dimensions at once, such as which months and statuses have the most orders.
    **Temporal** to show a gap for a period with no data.
 5. To show the numbers in the cells, turn on **Data labels**. Then, on the
    **Style** tab, turn off **Grid** for both axes, so that the grid lines don't
-   cross out the numbers. If readers need to [drill down](#drill-down) from the
-   cells, leave **Data labels** off.
+   cross out the numbers.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/3eb04a57-8fd2-460f-a5cf-f4a8fd7a2fef/-/format/auto/-/quality/smart/heatmap-fields-light.png" alt="Heatmap of monthly order count by status with a value centered in each cell, beside the Fields tab with Type set to Ordinal on both axes, Color, Tooltips and Data labels" />
@@ -148,8 +147,7 @@ can also change the line's color, label and **Line style**. To remove the line,
 choose **Remove reference line** in the **⋮** menu of its row.
 
 On an **Ordinal** axis, turn off **Grid**, so that a grid line doesn't
-[cover the reference line](#limitations). While the chart has a reference line,
-its cells [don't offer **Drill down** or **Break out by**](#limitations).
+[cover the reference line](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1ad7d837-4eb3-4daa-a396-464ff19a1e2a/-/format/auto/-/quality/smart/heatmap-reference-lines-light.png" alt="Heatmap of monthly order count by status with a dashed line labeled Launch at 2025-07, beside the Style tab with Reference lines expanded to the line's color, style, label and date, and Add reference line" />
@@ -171,8 +169,7 @@ The two axis fields and the **Color** field are checked by default. See
 
 Click a cell to open the [value menu][ref-value-menu]. When **Color** is a
 measure, choose **Drill down** to see the rows behind the cell, or **Break out
-by** to split its value by another dimension. The menu has neither while the
-chart has [data labels or reference lines](#limitations). See
+by** to split its value by another dimension. See
 [Drilling down][ref-drilling-down] for when each one is offered.
 
 <Frame>
@@ -189,9 +186,6 @@ chart has [data labels or reference lines](#limitations). See
 - If you change the **Color** field when several rows fall in one cell, the
   chart stops adding up their values. Query only the two dimensions on the axes,
   and pick a granularity for a time dimension.
-- With **Data labels** on or a reference line on an axis, the value menu of a
-  cell doesn't offer **Drill down** or **Break out by**. Turn off **Data
-  labels** and remove the reference lines to use them.
 - With the default color scale, data labels are hard to read on most cells in
   the dark theme, and on the darkest cells in the light theme. Hover a cell to
   see its value.
