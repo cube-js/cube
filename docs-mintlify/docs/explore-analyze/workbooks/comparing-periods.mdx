@@ -1,0 +1,169 @@
+---
+title: Comparing periods
+description: Compare a measure with an earlier period in a workbook, such as month over month or year over year, and find out why a comparison is empty or incomplete.
+---
+
+Compare a measure with an earlier period to see how it changed, such as month over
+month or year over year. A comparison adds columns next to the measure in the
+**Results** tab, with the earlier value, the difference or the % change. They're saved
+with the report and apply to its charts, column totals and [dashboards][ref-dashboards].
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/I5rlxNvJmYQ"
+  title="Period-over-Period Comparison in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+## Adding a comparison
+
+First, give the query the dates to compare:
+
+- **To compare every period in the results,** such as each month with the month before,
+  add a time dimension at year, quarter, month, week or day granularity.
+- **To compare one period as a whole,** such as last month with the month before, leave
+  time dimensions out of the results and [filter][ref-filtering] on whole days with both a
+  start and an end, such as last month. If a filter can't be compared, the menu says why.
+
+Then open the menu of the measure's column and pick a comparison under **Compare
+periods**. If the results have a time dimension, you can compare all measures at once from
+the menu of its column.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b0113c0b-5ca0-44b2-abb7-fd3e22df07a1/-/format/auto/-/quality/smart/column-menu-compare-periods-light.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4efb384b-ba2e-4d40-a8ee-69b75dc046fe/-/format/auto/-/quality/smart/column-menu-compare-periods-dark.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
+</Frame>
+
+A measure can have several comparisons at once. With a time dimension, the comparisons on
+offer follow its granularity, so that periods line up:
+
+| Granularity | Previous period | Same period previous… |
+| --- | --- | --- |
+| Year | 1 year earlier | |
+| Quarter | 1 quarter earlier | year |
+| Month | 1 month earlier | quarter, year |
+| Week | 1 week earlier | year (52 weeks earlier) |
+| Day | 1 day earlier | week, month, year |
+
+With only a date filter, **Previous period** is the range of the same length right before
+it: the month before for a calendar month, or the 15 days before for a 15-day range.
+Depending on the range's length, longer comparisons are offered too, such as **Same period
+previous year**. Editing the filter removes the comparison, so add it again afterwards.
+
+<iframe
+  width="100%"
+  height="400"
+  src="https://www.youtube-nocookie.com/embed/9GlOez6Pp84"
+  title="More ways to compare periods in Cube"
+  frameBorder="0"
+  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+  allowFullScreen
+/>
+
+### Choosing the columns
+
+Once you pick a comparison, the same menu shows **Comparison columns**: **Previous value**
+(on by default), **Difference** and **% change**. Pick the ones you need. When the earlier
+value is `0`, **% change** shows 100% for an increase and −100% for a decrease.
+
+To remove one column, pick **Remove column** in its menu. To remove a comparison with all
+its columns, pick it under **Compare periods** again.
+
+### Changing the granularity
+
+When you change the time dimension's granularity, a comparison keeps its type: **Previous
+period** at month becomes the previous week at week. A comparison that the new granularity
+doesn't offer, such as **Same period previous quarter** at week, is removed.
+
+Dashboard viewers can change the granularity too, with a [time granularity
+switcher][ref-time-granularity-period-comparisons]. It changes only their view, and a
+comparison that the granularity doesn't offer stays as an empty column marked *n/a*. When
+someone [drills into a finer period][ref-time-drill-down], a comparison keeps its length
+instead: a 1-year comparison stays 1 year at month. A comparison that the finer
+granularity doesn't offer is dropped.
+
+## Reading empty and zero values {#empty-values}
+
+When the earlier period has no rows, **Previous value** is `0` for counts, distinct counts
+and sums from the data model, and empty for other measures.
+
+In these cases, the comparison columns are empty for every measure, counts and sums
+included:
+
+- **The first rows, when the date filter has no start date.** Nothing comes before the
+  first period in the data. For example, in a comparison with the previous year, the
+  first year of the results has no earlier values. With a start date, these rows follow
+  the rule above.
+- **Dates that the earlier month doesn't have.** At day granularity, March 31 has no
+  match in February.
+- **A granularity that a dashboard viewer picked** and that the comparison doesn't
+  support. See [Changing the granularity](#changing-the-granularity).
+- **Rows whose match was cut off.** See [Fixing an incomplete
+  comparison](#incomplete-comparison).
+
+## Fixing an incomplete comparison {#incomplete-comparison}
+
+When rows that a comparison needs are missing, you see *Period comparison may be
+incomplete* in the **Results** tab and in the [drill-down][ref-drilling-down] dialog. What
+to do depends on the cause it names:
+
+- **The row limit:** [raise it][ref-limiting] in **Order & limit**, in the toolbar of the
+  report or of the drill-down dialog.
+- **The deployment's row limit:** the report can't go above the [maximum row
+  limit][ref-maximum-row-limit], so narrow the query with [filters][ref-filtering]. A
+  drill-down's filters are read-only: to add one, [open the result in
+  Explore][ref-exploring-from-a-drill-down].
+- **`OFFSET`:** remove it from the report's [Semantic SQL][ref-editing-semantic-sql].
+
+Cube gets the earlier values with a second query, whose date filters are shifted back. The
+same limits apply to it, so with a row limit of 10, the 10 rows of the previous month may
+not match this month's 10. A row that lost its match has empty comparison columns, and the
+other rows are correct.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2036ce9b-6f52-403e-b5ed-64b820760890/-/format/auto/-/quality/smart/period-comparison-incomplete-light.png" alt="Results tab with the Period comparison may be incomplete notice naming the 6-row limit, above orders by state, where one state has an empty Count (1 month earlier) cell" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/bfc2aa23-3751-4484-8a5f-34f9a6a08760/-/format/auto/-/quality/smart/period-comparison-incomplete-dark.png" alt="Results tab with the Period comparison may be incomplete notice naming the 6-row limit, above orders by state, where one state has an empty Count (1 month earlier) cell" />
+</Frame>
+
+A chart on a dashboard shows no notice, and the ones in the [chat
+sidebar][ref-chat-sidebar] and the [MCP server's interactive
+views][ref-mcp-interactive-views] don't name the cause. Open the report's **Results** tab
+to see it.
+
+## Asking the agent for a comparison
+
+Ask for a comparison in chat, such as *"Revenue by month compared with the previous
+year"*. The answer has the same columns and values as a workbook. The [Chat
+API][ref-chat-api-sql] and the [MCP server][ref-mcp-period-comparisons] return these
+columns too.
+
+## Limitations
+
+- **Compare periods** isn't available for a [calculated measure][ref-calculated-fields].
+  Define the [measure in the data model][ref-measures] and compare that one instead.
+- **Compare periods** isn't available for an [advanced semantic
+  query][ref-advanced-queries], such as one with a CTE.
+- With only a date filter, **Previous period** keeps the length that the range had when you
+  picked it. For a range that grows, such as month to date, pick **Same period previous
+  year** instead, or **Same period previous month** when it's offered.
+- **Row totals** and **Subtotals** don't include the comparison columns.
+
+[ref-advanced-queries]: /docs/explore-analyze/workbooks/semantic-sql#advanced-semantic-queries
+[ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
+[ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
+[ref-chat-sidebar]: /docs/explore-analyze/analytics-chat#chat-sidebar
+[ref-dashboards]: /docs/explore-analyze/dashboards
+[ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
+[ref-editing-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql#editing-semantic-sql-by-hand
+[ref-exploring-from-a-drill-down]: /docs/explore-analyze/charts/drilling-down#exploring-from-a-drill-down
+[ref-filtering]: /docs/explore-analyze/workbooks/filtering
+[ref-limiting]: /docs/explore-analyze/workbooks/querying-data#limiting
+[ref-maximum-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
+[ref-mcp-interactive-views]: /docs/integrations/mcp-server/tools#interactive-views
+[ref-mcp-period-comparisons]: /docs/integrations/mcp-server/tools#period-comparisons
+[ref-measures]: /docs/data-modeling/measures
+[ref-time-drill-down]: /docs/explore-analyze/charts/drilling-down#drilling-into-a-finer-period
+[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons

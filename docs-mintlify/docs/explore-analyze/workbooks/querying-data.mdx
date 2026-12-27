@@ -3,15 +3,10 @@ title: Querying data
 description: Build a semantic query in a workbook tab, then pivot, sort, limit, total, compare and format its results, and check how fresh they are.
 ---
 
-A Semantic Query tab in a workbook queries your data through the semantic layer.
-You pick a semantic view, add its measures and dimensions, and the workbook runs
-the query and shows the rows in the **Results** tab. Use it to answer a question
-with the metrics your data model defines, to shape the result for a chart or a
-dashboard, and to check how fresh it is. To narrow the rows, see
-[Filtering][ref-filtering]. To read or edit the query's SQL, see [Semantic
-SQL][ref-semantic-sql]. To query as a given end user, see [Testing a security
-context][ref-security-context-testing]. To take the results out, see
-[Downloading results][ref-downloading-results].
+Use a Semantic Query tab in a workbook to answer a question with the metrics your
+data model defines, and to shape the result for a chart or a dashboard. You pick a
+semantic view and add its measures and dimensions. The workbook runs the query and
+shows the rows in the **Results** tab.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/105713af-1ace-491a-8e5d-a4e71fb60601/-/format/auto/-/quality/smart/workbook-semantic-query-light.png" alt="Order analysis workbook with the Customers view in the data pane, the Results, Chart and SQL toolbar, and a stacked bar chart of monthly orders by status" />
@@ -59,9 +54,9 @@ add or remove every member of the view, or of one cube or folder.
 
 To see what a member is, hover over it or move keyboard focus to it. Its
 tooltip shows the title, the full name, such as `orders.total`, and the
-description, as far as the data model sets them. Cubes, views, result column
-headers and the chart configuration show the same tooltip, here and in Explore.
-On a touch screen, tap the (i) icon next to a member.
+description, as far as the data model sets them. Column headers in the results
+show the same tooltip. On a touch screen, tap the (i)
+icon next to a member.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/workbooks/querying-data/data-pane-member-tooltip-light.png" alt="Data pane of the Customers view with the tooltip of the Count measure, showing its title, its full name customers.count and its description" />
@@ -75,13 +70,14 @@ change a filter or a sort. To stop that on a slow or expensive query, click the
 auto-run button, the pause icon next to **Run** (**Disable auto-run**). Click
 it again to turn auto-run back on (**Enable auto-run**). While auto-run is off,
 your edits mark the results **Outdated**, and the query runs only when you
-click **Run**. To undo the edits you haven't run, click **Revert to last run**, the arrow next to the
-**Outdated** tag. The auto-run setting applies to the current tab.
+click **Run**. To undo the edits you haven't run, click **Revert to last run**,
+the arrow next to the **Outdated** tag. The auto-run setting applies to the
+current tab.
 
-While a query runs, the **Run** button shows a spinner. Click it to stop the
-query, with auto-run on or off. When no query is running and auto-run is on,
-**Run** is disabled while the results are current. It's enabled when the
-results are outdated or the last run failed.
+While a query runs, **Run** shows a spinner and works as the stop button: click it to
+stop the query. With auto-run on, **Run** is disabled while the results are current.
+To run the query again anyway, use
+[**Refresh**](#result-freshness-and-provenance).
 
 {/* TODO: screenshot — report toolbar with the auto-run pause button, Run, the Outdated tag and Revert to last run */}
 
@@ -105,12 +101,10 @@ results are outdated or the last run failed.
   allowFullScreen
 />
 
-A data model author can set whether a view's tabs start with auto-run on or
-off, with the [`meta.auto_run`][ref-auto-run] parameter. An admin can turn auto-run off for every
-tab in the deployment, under [Auto-run queries][ref-configuration-auto-run] in
-**Model configuration**. The view's setting and the auto-run button on a tab
-take precedence over the deployment's default. If auto-run is off for either
-reason, turn it on for a tab with the auto-run button.
+Whether tabs start with auto-run on or off is set for the deployment, under
+[Auto-run queries][ref-configuration-auto-run] in **Model configuration**, or for
+one view, with the [`meta.auto_run`][ref-auto-run] parameter. The view's setting
+overrides the deployment's, and the auto-run button on a tab overrides both.
 
 ## Filtering
 
@@ -165,10 +159,8 @@ configuration][ref-configuration].
 
 When a result in the **Results** tab reaches its row limit, you can keep
 paging. On the last page, **Next** fetches the next block of rows, as many as
-the row limit, and shows its first page. Until the last row is reached, the
-page picker shows the page number without the total, such as **Page 50**, and
-the row count counts the rows fetched so far. If a block fails to load, click
-**Retry** next to the row count.
+the row limit. Until you reach the last row, the row count covers only the rows
+fetched so far. If a block fails to load, click **Retry** next to the row count.
 
 {/* TODO: video — paging past the row limit in workbook results (GTM-370) */}
 
@@ -177,17 +169,22 @@ the row count counts the rows fetched so far. If a block fails to load, click
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/97d3401a-99a1-42b0-991a-9b559b2773bc/-/format/auto/-/quality/smart/results-pager-past-row-limit-dark.png" alt="Results tab at a row limit of 10,000 with the last rows of the table and, in the bar above it, 10,000 rows on the left and Page 100 with no total next to an enabled Next button" />
 </Frame>
 
-Changing the query, its sort, filters or row limit, or running it again,
+No row repeats or goes missing between blocks. Changing or rerunning the query
 returns to the first page.
 
-Each block is a query of its own, sorted by every dimension after the sort you
-picked, so no row repeats or goes missing between blocks. Results with a
-[pivot](#pivoting), a [period comparison](#period-over-period-comparison) or
-[missing rows filled in](#filling-in-missing-rows), and results of [advanced
-semantic queries][ref-advanced-queries], stop at the row limit. A table
-chart with [**Pagination**][ref-table-pagination] turned on also pages past the limit, in the **Chart**
-tab and on dashboards, except for the tables listed under the table chart's
-[Limitations][ref-table-limitations].
+These results stop at the row limit:
+
+- results with a [pivot](#pivoting), a [period
+  comparison][ref-comparing-periods] or [missing rows filled
+  in](#filling-in-missing-rows);
+- results with two granularities of one time dimension;
+- results of [advanced semantic queries][ref-advanced-queries].
+
+To see their other rows, raise the limit or [filter](#filtering) the query.
+
+A table chart with [**Pagination**][ref-table-pagination] turned on also pages
+past the limit, in the **Chart** tab and on dashboards, except for the tables
+listed under its [Limitations][ref-table-limitations].
 [Downloads][ref-downloading-results] hold the first block only.
 
 ## Pivoting
@@ -221,34 +218,33 @@ when you switch the chart to a [Table][ref-table-chart]. Totals skip
 ### Subtotals
 
 When the table is [pivoted](#pivoting) by two or more dimensions,
-**Subtotals** adds a bold **Total for ‹value›** column after each pivot group's
+**Subtotals** adds a **Total for ‹value›** column after each pivot group's
 columns, at every level. Pivoting by year and then status adds a **Total for
-2024** column after 2024's status columns. With fewer than two pivot
-dimensions, the item is disabled, and subtotals switch off when the pivot stops
-qualifying.
+2024** column after 2024's status columns.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1a1a1401-3e8b-47b4-b5a0-530beb8d533b/-/format/auto/-/quality/smart/totals-menu-subtotals-light.png" alt="Totals menu, open above the results next to the pager, with Subtotals checked over a table pivoted by year and status, with a bold Total for 2025 column" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/a22aea01-2125-4580-95b0-8b0ba7122cf2/-/format/auto/-/quality/smart/totals-menu-subtotals-dark.png" alt="Totals menu, open above the results next to the pager, with Subtotals checked over a table pivoted by year and status, with a bold Total for 2025 column" />
 </Frame>
 
-The database computes subtotals, with one extra query per pivot level, rather
-than summing the cells on screen. So they're correct for non-additive measures,
-such as distinct counts and averages, and when the [row limit](#limiting) cuts
-the table. With **Column totals** on as well, the totals row shows a grand
-total for each pivot group.
+Cube gets subtotals with separate queries instead of adding up the cells in the
+table. So they're correct for distinct counts and averages, even when the [row
+limit](#limiting) cuts the table. With **Column totals** on as well, the totals
+row shows a grand total for each pivot group.
 
-Subtotals apply to every pivot level at once. A table chart draws them only with the
-measures across the top, so not in the
-[Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets) layout.
+A table chart draws subtotals only with the measures across the top, so not in
+the [Vertical records](/docs/explore-analyze/charts/chart-types/table#pivot-presets)
+layout.
 
 ## Filling in missing rows
 
 A time-series query returns rows only for the periods that have data. If no
 orders were created in a month, that month is missing from the result, and the
 chart shows a misleading gap. **Fill in missing rows** adds a row for every
-period in the range. On a [bin or group field][ref-bins-groups], it adds a row for
-every bin or group that has no data, so a chart keeps a place for it.
+period in the range that has no data. With other dimensions in the query, it does
+so for every combination of their values. On a [bin or group
+field][ref-bins-groups], it adds a row for every bin or group that has no data,
+so a chart keeps a place for it.
 
 <iframe
   width="100%"
@@ -277,104 +273,19 @@ On a bin or group field, the rows come from the field's definition, so they
 include the bin for `NULL` values and the group for everything else. Bins and
 groups that a filter on the field excludes stay out.
 
-In added rows, counts, distinct counts and sums are `0`, and other measures are
-empty.
+In added rows, counts, distinct counts and sums from the data model are `0`.
+Other measures, [calculated measures][ref-calculated-fields] included, are empty.
 
-The fill doesn't change the query or its SQL: the rows are added when the
-report renders. It's saved with the report and applies wherever the report
-shows, [dashboards][ref-dashboards] included. When the fill would produce more
-than 10,000 rows, it's skipped, and the icon on the header warns you.
+The fill doesn't change the query or its SQL. It's saved with the report and
+applies wherever the report shows, [dashboards][ref-dashboards] included. A fill
+that would bring the results above 10,000 rows is skipped, and the icon on the
+header warns you. To bring the count down, remove a dimension or narrow the range.
 
 ## Period-over-period comparison
 
-Compare a measure with a prior period, such as month over month or year over
-year. Open the measure column's menu and pick a comparison under **Compare
-periods**. The same menu on a time dimension column applies the comparison to
-all measures.
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/9GlOez6Pp84"
-  title="More ways to compare periods in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<iframe
-  width="100%"
-  height="400"
-  src="https://www.youtube-nocookie.com/embed/I5rlxNvJmYQ"
-  title="Period-over-Period Comparison in Cube"
-  frameBorder="0"
-  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-  allowFullScreen
-/>
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/b0113c0b-5ca0-44b2-abb7-fd3e22df07a1/-/format/auto/-/quality/smart/column-menu-compare-periods-light.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/4efb384b-ba2e-4d40-a8ee-69b75dc046fe/-/format/auto/-/quality/smart/column-menu-compare-periods-dark.png" alt="Count column menu with the Compare periods submenu: Same period previous year and Previous value checked, next to the Count (1 year earlier) column" />
-</Frame>
-
-The query needs a time dimension at year, quarter, month, week or day
-granularity. The presets follow it, so the periods line up: at month, you get
-**Previous period**, **Same period previous quarter** and **Same period
-previous year**. A measure can have several comparisons at once.
-
-Each comparison adds columns next to the measure. Pick them under **Comparison
-columns**: **Previous value** (on by default), **Difference** and **% change**.
-To remove one column, pick **Remove column** in its menu; removing the last one
-turns the comparison off. To turn a comparison off at once, pick its preset
-under **Compare periods** again. Comparisons are saved with the report and
-apply to its charts, totals and [dashboards][ref-dashboards]. Cube fetches the
-previous values with a second query whose date filters are shifted back; you
-can [inspect it][ref-inspecting-queries].
-
-The second query takes the report's [row limit](#limiting) and any `OFFSET` in
-its [Semantic SQL][ref-editing-semantic-sql], so either can cut rows from
-the previous period: with a row limit of 10, the 10 rows of the previous month
-may not be the same 10 as this month's. The deployment's [**Maximum row
-limit**][ref-maximum-row-limit] caps the second query too, even when the
-Semantic SQL has no `LIMIT`, so a previous period with more rows than that is
-cut as well. Then a row with no partner shows empty comparison columns, not
-`0`, while rows that found theirs keep their values. In a report with several
-comparisons, only the comparisons whose period was cut get empty columns.
-
-The **Results** tab and the [drill-down][ref-drilling-down] dialog then show
-*Period comparison may be incomplete*, naming the row limit, the **Maximum row
-limit** or the `OFFSET` that cut it. A shorter notice, which doesn't say which
-one, shows in two more places:
-
-- a workbook you preview in the [chat sidebar][ref-chat-sidebar], in the
-  tooltip of a warning badge next to the row count;
-- an exploration in the [MCP server's interactive
-  views][ref-mcp-interactive-views], under its chart.
-
-A chart on a dashboard shows no notice, so check its report's **Results** tab.
-For a complete comparison, remove the `OFFSET` or raise the row limit. When the
-notice names the **Maximum row limit**, the row limit can't go higher, so narrow the
-query with [filters](#filtering). A drill-down's filters are read-only: to add one,
-[open the result in Explore][ref-exploring-from-a-drill-down], if **Explore** is
-[available to you][ref-who-can-drill-down].
-
-When you change the time dimension's granularity, each comparison keeps its
-preset: **Previous period** at month becomes the previous week at week. A
-comparison the new granularity doesn't offer, such as **Same period previous
-quarter** at week, is removed. On a dashboard, [time granularity
-switchers][ref-time-granularity-period-comparisons] remap comparisons the same
-way, for the current view only, and show one the granularity doesn't offer as
-an empty *n/a* column. A [time drill-down][ref-time-drill-down] doesn't remap:
-**Previous period** at year stays a 1-year comparison at month, and a
-comparison the finer granularity doesn't offer is dropped.
-
-You can also ask the agent for a comparison in chat, such as *"Revenue by month
-compared with the previous year"*. The answer has the same columns, values,
-titles and formats as in a workbook. In the comparison period, a bucket with
-no rows reads `0` for counts, distinct counts and sums, and is empty for other
-measures, unless a row limit or an `OFFSET` cut the comparison. The
-[Chat API][ref-chat-api-sql] and the [MCP server][ref-mcp-period-comparisons]
-return these columns too.
+To see how a measure changed since an earlier period, such as month over month or year
+over year, open its column's menu and pick a comparison under **Compare periods**. See
+[Comparing periods][ref-comparing-periods].
 
 ## Working with the results table {#results-table}
 
@@ -382,7 +293,7 @@ return these columns too.
   or a right-click. Depending on the column, it offers sorting, filtering,
   pivoting, [**Format**](#formatting-values), [**Fill in missing
   rows**](#filling-in-missing-rows) and [**Compare
-  periods**](#period-over-period-comparison). **Calculations** adds a
+  periods**][ref-comparing-periods]. **Calculations** adds a
   [calculated field][ref-calculated-fields] based on a measure, and
   **Aggregations** adds one based on a dimension. **Remove column** removes the
   column's member from the query. On a comparison column, it removes only that
@@ -536,10 +447,8 @@ context][ref-asking-agent-security-context].
 [ref-axis-format-preset]: /docs/explore-analyze/charts/configuration/number-formatting#pick-a-preset-on-a-bar-line-area-or-scatter-chart
 [ref-bins-groups]: /docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups
 [ref-calculated-fields]: /docs/explore-analyze/workbooks/calculated-fields
-[ref-chat-api-sql]: /reference/embed-apis/chat-api#cubesqlapi
-[ref-chat-sidebar]: /docs/explore-analyze/analytics-chat#chat-sidebar
+[ref-comparing-periods]: /docs/explore-analyze/workbooks/comparing-periods
 [ref-configuration]: /docs/data-modeling/configuration
-[ref-maximum-row-limit]: /docs/data-modeling/configuration#maximum-row-limit
 [ref-configuration-auto-run]: /docs/data-modeling/configuration#auto-run
 [ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-dimension-links]: /docs/data-modeling/dimensions#links
@@ -550,18 +459,11 @@ context][ref-asking-agent-security-context].
 [ref-filtering-values]: /docs/explore-analyze/workbooks/filtering#values
 [ref-function-reference]: /docs/explore-analyze/workbooks/semantic-sql#function-reference
 [ref-inspecting-queries]: /docs/explore-analyze/workbooks/semantic-sql#inspecting-queries
-[ref-mcp-interactive-views]: /docs/integrations/mcp-server/tools#interactive-views
-[ref-mcp-period-comparisons]: /docs/integrations/mcp-server/tools#period-comparisons
 [ref-security-context-testing]: /docs/explore-analyze/workbooks/security-context
-[ref-semantic-sql]: /docs/explore-analyze/workbooks/semantic-sql
 [ref-table-cell-menu]: /docs/explore-analyze/charts/chart-types/table#cell-menu
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
-[ref-time-drill-down]: /docs/explore-analyze/charts/drilling-down#drilling-into-a-finer-period
-[ref-exploring-from-a-drill-down]: /docs/explore-analyze/charts/drilling-down#exploring-from-a-drill-down
-[ref-who-can-drill-down]: /docs/explore-analyze/charts/drilling-down#who-can-drill-down
 [ref-table-chart]: /docs/explore-analyze/charts/chart-types/table
 [ref-table-copy]: /docs/explore-analyze/charts/chart-types/table#selecting-and-copying-cells
 [ref-table-pagination]: /docs/explore-analyze/charts/chart-types/table#pagination
 [ref-table-limitations]: /docs/explore-analyze/charts/chart-types/table#limitations
-[ref-time-granularity-period-comparisons]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-period-comparisons
 [ref-where-each-part-runs]: /docs/explore-analyze/workbooks/semantic-sql#where-each-part-runs

@@ -56,6 +56,7 @@
                     "root": "docs/explore-analyze/workbooks/querying-data",
                     "pages": [
                       "docs/explore-analyze/workbooks/filtering",
+                      "docs/explore-analyze/workbooks/comparing-periods",
                       "docs/explore-analyze/workbooks/semantic-sql",
                       "docs/explore-analyze/workbooks/downloading-results",
                       "docs/explore-analyze/workbooks/security-context"
