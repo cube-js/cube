@@ -88,8 +88,8 @@ dashboard, a workbook, and Explore, but not in an
 Ask any question your semantic model can answer, such as "What was revenue by
 region last quarter?" The agent queries with the access rules of your
 [security context](/docs/explore-analyze/workbooks/security-context#applying-a-security-context),
-including an override that a developer or admin applied. If you have edit access
-to the deployment, you can
+including an override you applied yourself. If you have edit access to the
+deployment, you can
 [ask the agent to run a query under another security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context)
 to see the data a given end user would see.
 
@@ -206,7 +206,8 @@ the configuration doesn't use queries certified this way.
 
 Point to a finished answer to see **Copy**, 👍 and 👎 under it. On touch
 screens, they're always visible. Your own messages have **Copy** too. If you
-stopped an answer, click **Continue** under it to let the agent finish.
+[stopped an answer](#stopping-an-answer), click **Continue** under it to let the
+agent finish.
 
 <Frame>
   <img
@@ -315,6 +316,10 @@ reach it before the answer is done. A message you queue from
 [another page](#moving-between-pages), such as another workbook or the Semantic
 Model IDE, waits until the agent finishes the answer.
 
+To send a new message right away instead of queueing it, press ⌘Enter on macOS
+or Ctrl+Enter on Windows and Linux. This stops the current answer. The agent
+gets the new message first and then the queued messages.
+
 {/* TODO: video — reordering queued messages by dragging them (GTM-258) */}
 
 The queue starts folded, with the number of queued messages and the next one.
@@ -334,13 +339,11 @@ message is cut off: point to it to read the whole text.
   />
 </Frame>
 
-To manage a queued message, use the buttons on its row. The first message
-always shows them. On the others, point to the message or move focus to it to
-see them.
+To manage a queued message, use the buttons on its row. If you don't see them,
+point to the message or move focus to it.
 
-- **Edit** opens the message in the message input, and the queue stays open.
-  Change the message and press Enter to save it in its place in the queue, or
-  press Esc to cancel.
+- **Edit** opens the message in the message input. Change the message and press
+  Enter to save it in its place in the queue, or press Esc to cancel.
 - **Send now** stops the current answer and sends the message right away.
 - **Delete** removes the message from the queue.
 
@@ -351,9 +354,15 @@ Space to drop it or Esc to cancel. The new order stays after you reload the
 page. Once the agent takes a queued message, editing, moving, or deleting it
 has no effect.
 
-If you stop the answer, the queued messages stay in the queue. When you send a
-new message, the agent gets it first and then the queued messages. You can
-also click **Send now** on a queued message.
+A chat can have up to 50 queued messages. If there's no room for another one,
+wait for the agent to take the queued messages, or delete some.
+
+### Stopping an answer
+
+To stop the answer without sending a message, click **Stop**, which takes the
+place of the send button while the message input is empty. The queued messages
+stay in the queue. The agent takes them after the next message you send, or you
+can click **Send now** on one of them.
 
 ## Continuing a chat on another page {#moving-between-pages}
 
