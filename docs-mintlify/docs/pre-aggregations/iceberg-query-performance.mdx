@@ -422,10 +422,13 @@ sure that each worker can connect to every other worker at its address in
 ## Limitations
 
 - When a query needs fewer workers than there are, Cube Store picks them by the text of the
-  query and by how busy they are. So a query that reads less than about
-  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker can run on workers that don't
+  query and by how busy they are. So a query that is large enough to
+  [run on workers](#run-queries-on-workers), but reads less than about
+  [`CUBESTORE_ICEBERG_TASK_SIZE`][ref-task-size] per worker, can run on workers that don't
   have its files on their disks yet, even if you ran the same query before. To spread such
   queries over more workers, which makes this less likely, lower that value on the router.
+  This doesn't help if the query reads fewer files than there are workers and the files are
+  too small to be divided, which are those up to 24 MiB.
 - Some files move to another worker after you add or remove a worker, or when a query reads
   other files of the table than earlier queries did, for example after an insert or with
   another filter. The other worker reads these files from object storage if it doesn't have
