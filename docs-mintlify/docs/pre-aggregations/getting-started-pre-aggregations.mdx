@@ -262,7 +262,7 @@ queries don't wait for a build:
   A [Single-instance deployment][ref-shared] builds a pre-aggregation when a query needs
   it, and doesn't rebuild it when its refresh key changes: queries keep getting
   the data as of that build until one uses the `must-revalidate` [cache
-  strategy][ref-cache-control].
+  strategy][ref-cache-control] or you [rebuild it yourself][ref-rebuild-partitions].
 - In Cube Core, your Cube instance does it in development mode. In production,
   run a [refresh worker][ref-refreshing]. An API instance doesn't build
   pre-aggregations, so without a refresh worker, queries that match them fail
@@ -307,6 +307,7 @@ Core production deployment. To fix it:
 [ref-overview]: /docs/pre-aggregations
 [ref-partitioning]: /docs/pre-aggregations/using-pre-aggregations#partitioning
 [ref-preagg-refresh-key]: /reference/data-modeling/pre-aggregations#refresh_key
+[ref-rebuild-partitions]: /admin/monitoring/pre-aggregations#rebuild-partitions
 [ref-refresh-strategy]: /docs/pre-aggregations/using-pre-aggregations#refresh-strategy
 [ref-refreshing]: /docs/pre-aggregations/refreshing-pre-aggregations
 [ref-shared]: /admin/deployment/deployment-types#shared
