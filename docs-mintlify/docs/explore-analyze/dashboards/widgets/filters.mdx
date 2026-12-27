@@ -455,9 +455,10 @@ default** (↩) takes it back to the value from the data. Their pick stays when
 the dashboard refreshes, and a link copied from the dashboard carries it. To
 keep viewers from clearing the filter, make it [required](#required-filters).
 
-In the dashboard builder, picking a value in such a filter only re-runs the
-charts: the filter keeps its **Default value**. Changing the operator
-edits the filter, and Cube looks the default up again for the new operator.
+In the dashboard builder, picking a value in such a filter, or clearing it, only
+re-runs the charts: the filter keeps its **Default value**, and **Reset to
+default** (↩) brings back the value from the data. Changing the operator edits
+the filter, and Cube looks the default up again for the new operator.
 
 ## Require a value {#required-filters}
 
@@ -559,10 +560,9 @@ filter, it leaves every source picker it was picked in. If it was a faceted
 filter's last source, Cube turns off **Enable facet** on that faceted filter.
 **Undo** brings the deleted filter back into its source pickers.
 
-To see a faceted filter's sources, hover the facet icon on its title line. In
-the dashboard builder, click the icon to open the filter's settings. Viewers
-see a **Hidden** source counted rather than named, so they never see the name
-of a control they can't see.
+To see a faceted filter's sources, hover the facet icon on its title line. For
+viewers, the icon's tooltip counts **Hidden** sources instead of naming them. In
+the dashboard builder, click the icon to open the filter's settings.
 
 {/* TODO: screenshot — a faceted filter's facet icon with its tooltip listing the sources */}
 
@@ -742,6 +742,12 @@ links](/docs/explore-analyze/dashboards/widgets/control-values-in-links)).
 A `p_` value applies only to a parameter that a filter fills. Publishing saves
 the parameters' defaults with the dashboard, so republish it after you change a
 default.
+
+The filter has no **Clear** (✕). **Reset to default** (↩) puts it on the
+parameter's default, not on the value you picked in the dashboard builder. So if
+you picked another value, viewers see ↩ before they change anything. In the
+builder, ↩ saves the parameter's default as the filter's value, and viewers get
+it once you publish.
 
 ## Troubleshooting
 

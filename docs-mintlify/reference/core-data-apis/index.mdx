@@ -1,16 +1,19 @@
 ---
 title: Core Data APIs
 sidebarTitle: Overview
-description: "Choose the Core Data API for your tool or application, and see which tools show each data modeling feature and which authentication methods each API supports."
+description: "Choose the Core Data API for your tool or application, and see which tools show each data modeling feature, which authentication methods each API supports, and how to control personal tokens."
 ---
 
-Core Data APIs let applications and tools query the Cube semantic layer over SQL, MDX,
-REST (JSON), or GraphQL.
+Core Data APIs let applications and tools query the Cube semantic layer over SQL, DAX,
+MDX, REST (JSON), or GraphQL.
 
 ## Choose an API
 
 * To connect Microsoft Excel, use [Cube for Excel][ref-cube-cloud-for-excel]. For the
   native PivotTable in Excel on Windows, use the [MDX API][ref-mdx-api].
+
+* To connect Microsoft Power BI, use the [DAX API][ref-dax-api]. Where the DAX API
+  isn't available, such as in Cube Core, use the [SQL API][ref-sql-api].
 
 * To connect Google Sheets, use [Cube for Sheets][ref-cube-cloud-for-sheets].
 
@@ -53,10 +56,10 @@ merges their members into the top-level folder; see [Nesting][ref-nested-folders
 
 A personal Core Data API token connects an external tool, such as a BI tool, a
 notebook, a SQL client, or Excel, to the [SQL API][ref-sql-api], the [REST (JSON)
-API][ref-rest-api], or the [MDX API][ref-auth-mdx] as you. Queries made with the token
-apply your [groups][ref-groups], [user attributes][ref-user-attributes], and [data
-access policies][ref-dap]. Use one for tools that can't get a token from your
-identity provider.
+API][ref-rest-api], the [GraphQL API][ref-graphql-api], or the [MDX API][ref-auth-mdx]
+as you. Queries made with the token apply your [groups][ref-groups], [user
+attributes][ref-user-attributes], and [data access policies][ref-dap]. Use one for
+tools that can't get a token from your identity provider.
 
 You generate, regenerate and revoke your token on the
 [**Preferences**](/docs/preferences#get-a-personal-core-data-api-token) page. The
@@ -64,7 +67,7 @@ page also shows each deployment's connection details. Pass the token this way:
 
 * **SQL API:** sign in with your Cube email as the user name and the token as the
   password.
-* **REST (JSON) API:** send the token as a bearer token:
+* **REST (JSON) API and GraphQL API:** send the token as a bearer token:
 
   ```bash
   curl <deployment-url>/cubejs-api/v1/meta \
@@ -77,6 +80,53 @@ page also shows each deployment's connection details. Pass the token this way:
 Personal tokens aren't JSON Web Tokens, and Cube checks them before the deployment's
 own [JWT verification][ref-auth-jwt] runs. So they work even when the deployment
 verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-check-auth].
+To keep them out, [refuse them](#refuse-personal-tokens-on-a-deployment).
+Personal tokens need the **Enable Cloud Auth Integration** flag, which is on by default
+for new deployments. If your deployment has it off, [turn it on][ref-cloud-auth].
+
+### Refuse personal tokens on a deployment
+
+When a deployment serves only your applications, you can keep people's personal tokens
+out of it. In the deployment, go to **Settings → Configuration**, turn off **Accept
+personal Core Data API tokens** in the [configuration flags][ref-config-flags], and
+click **Apply**. You need permission to [edit the deployment][ref-settings]. From a
+script, set the `acceptPersonalTokens` flag to `false`, as [Configuration
+flags][ref-config-flags] shows.
+
+{/* TODO: video — controlling personal Core Data API tokens (GTM-432) */}
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+</Frame>
+
+The deployment then refuses every personal token on all its Core Data APIs, in
+development mode too. This includes admins' tokens. Applying the change restarts the
+deployment and closes its open SQL API connections. Until the restart finishes, a token
+that was already in use may still work.
+
+Every other [authentication method](#authentication-methods) keeps working, including a
+Cube user's email and password on the SQL API. Personal tokens also keep working on your
+other deployments.
+
+### Limit how long personal tokens last
+
+Personal tokens last 365 days by default. If your security policy requires credentials to
+expire sooner, an admin can lower the maximum for the whole account: go to **Admin →
+Settings → Personal token lifetime** and choose a **Maximum token lifetime**: 7, 30,
+60, 90, 180 or 365 days.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/5ba55bc4-aadd-4447-b9c9-dd4049e2d4fa/-/format/auto/-/quality/smart/personal-token-lifetime-light.png" alt="Personal token lifetime section in Admin → Settings with the Maximum token lifetime drop-down set to 90 days" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/9c272971-fc1a-46a4-ae3f-e6da72866823/-/format/auto/-/quality/smart/personal-token-lifetime-dark.png" alt="Personal token lifetime section in Admin → Settings with the Maximum token lifetime drop-down set to 90 days" />
+</Frame>
+
+Lowering the maximum also shortens existing tokens. A token with more days left than the
+new maximum expires that number of days after the change, and other tokens keep their
+expiry date. Raising the maximum later doesn't lengthen the shortened tokens again.
+
+If [Audit Log][ref-audit-log] is turned on, it records each change of the maximum as
+`Updated account settings`.
 
 ## Authentication methods
 
@@ -88,7 +138,7 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 | Personal connection URL (preview), for Power BI Desktop | [DAX API][ref-personal-urls] |
 | Cube account sign-in | [Cube for Excel][ref-auth-excel]<br/>[Cube for Sheets][ref-auth-sheets] |
 | [JSON Web Token][ref-auth-jwt] | [REST (JSON) API][ref-rest-api]<br/>[GraphQL API][ref-graphql-api] |
-| [Personal Core Data API token](#personal-core-data-api-token) | [MDX API][ref-auth-mdx]<br/>[SQL API][ref-sql-api]<br/>[REST (JSON) API][ref-rest-api] |
+| [Personal Core Data API token](#personal-core-data-api-token) | [MDX API][ref-auth-mdx]<br/>[SQL API][ref-sql-api]<br/>[REST (JSON) API][ref-rest-api]<br/>[GraphQL API][ref-graphql-api] |
 
 [cube-issbi]: https://cube.dev/use-cases/semantic-layer
 [cube-ea]: https://cube.dev/use-cases/embedded-analytics
@@ -106,6 +156,7 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 [ref-folders]: /reference/data-modeling/view#folders
 [ref-nested-folders]: /reference/data-modeling/view#nesting
 [ref-auth-mdx]: /reference/core-data-apis/mdx-api#authentication-and-authorization
+[ref-dax-api]: /reference/core-data-apis/dax-api
 [ref-auth-dax]: /reference/core-data-apis/dax-api#authentication
 [ref-personal-urls]: /reference/core-data-apis/dax-api#personal-connection-urls
 [ref-auth-sql]: /reference/core-data-apis/sql-api/security
@@ -121,3 +172,7 @@ verifies JWTs with a [JWKS][ref-jwks] or a custom [`check_auth`][ref-config-chec
 [ref-dap]: /docs/data-modeling/data-access-policies
 [ref-jwks]: /embedding/authentication/jwt#using-json-web-key-sets
 [ref-config-check-auth]: /reference/configuration/config#check_auth
+[ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
+[ref-audit-log]: /admin/monitoring/audit-log
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
+[ref-settings]: /admin/deployment/settings

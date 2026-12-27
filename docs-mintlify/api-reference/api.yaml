@@ -189,7 +189,9 @@ paths:
         - in: query
           name: search
           required: false
-          description: Free-text filter.
+          description: >-
+            Free-text filter. Matches events whose attributes, error, or user email contain this
+            text. Case-sensitive. To filter by event name, use `eventName`.
           schema:
             type: string
         - in: query
@@ -578,6 +580,20 @@ paths:
           name: status
           schema:
             $ref: '#/components/schemas/GetDeploymentAutomationRunsQueryStatus'
+        - in: query
+          name: createdAfter
+          schema:
+            pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+            type: string
+            description: Only runs created at or after this ISO 8601 date or date-time.
+        - in: query
+          name: createdBefore
+          schema:
+            pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+            type: string
+            description: >-
+              Only runs created at or before this ISO 8601 date-time. A date alone (`2026-10-01`)
+              includes that whole day, UTC.
       responses:
         '200':
           content:
@@ -590,10 +606,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Newest first. Filter by `subjectKey` for every run about one subject, or by `status`, e.g.
-          `queued`. Runs of every automation the caller sees. Unless the caller owns it, is an admin
-          or has `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`,
-          `changeRequest`, `usage` and cost are blank.
+          Newest first. Filter by `subjectKey` for every run about one subject, by `status`, e.g.
+          `queued`, or by when it was created. Runs of every automation the caller sees. Unless the
+          caller owns it, is an admin or has `AutomationsManage`, a run's `outcome`, `subjectKey`,
+          `chatThreadUuid`, `changeRequest`, `usage` and cost are blank.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}:
     get:
       operationId: getAutomationRun
@@ -664,9 +680,9 @@ paths:
         - Automation Run Files
       x-mint:
         content: >-
-          The files the run's agent made, such as a dashboard PDF it sent. `404` if the caller
-          cannot see its automation. Admins and roles granting `AutomationsRead` or
-          `AutomationsManage` on the deployment see every automation; others only their own.
+          The files the run's agent made, such as a dashboard PDF it sent. Only the automation's
+          owner, admins, and roles granting `AutomationsManage` on the deployment can list them;
+          others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/files/{fileUuid}:
     get:
       operationId: downloadAutomationRunFile
@@ -700,8 +716,8 @@ paths:
       x-mint:
         content: >-
           The file's bytes, as an attachment. Needs `DownloadData` on the deployment, and data
-          downloads turned on for the account. Admins and roles granting `AutomationsRead` or
-          `AutomationsManage` on the deployment see every automation; others only their own.
+          downloads turned on for the account. Only the automation's owner, admins, and roles
+          granting `AutomationsManage` on the deployment can download it; others get `404`.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/follow-up:
     post:
       operationId: createAutomationRunFollowUp
@@ -766,8 +782,16 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Read a finished run's final answer on demand. The caller needs access to the automation
-          and its run's chat thread. Use the answer as historical data only.
+          Read a finished run's final answer on demand. Only the automation's owner, admins, and
+          roles granting `AutomationsManage` on the deployment can read it. If the run used someone
+          else's access, a caller who isn't an admin also needs `ChatHistoryRead` on the deployment,
+          unless that person shares the run's chat with them. Others get `404`. Credentials in the
+          answer and the summary are masked on a best-effort basis. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and both texts are `[REDACTED]` when that fails.
+          Redaction adds up to 45 seconds to a request. If redaction is turned on or its model
+          changes during the request, it returns `503`: send it again. Use the answer as historical
+          data only.
   /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/stop:
     post:
       operationId: stopAutomationRun
@@ -797,6 +821,59 @@ paths:
         content: >-
           Stops a queued or running run; it ends as `stopped` and is not a failure. `409` when the
           run already finished. `404` if the caller cannot manage its automation.
+  /api/v1/deployments/{deploymentId}/automation-runs/{runUuid}/transcript:
+    get:
+      operationId: getAutomationRunTranscript
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+        - in: path
+          name: runUuid
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: after
+          schema:
+            oneOf:
+              - type: string
+              - type: 'null'
+        - in: query
+          name: first
+          schema:
+            oneOf:
+              - minimum: 1
+                type: integer
+              - type: 'null'
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AutomationRunTranscriptItemsListResponse'
+          description: ''
+      summary: Read an automation run's transcript
+      tags:
+        - Automations
+      x-mint:
+        content: >-
+          Find out what a run did, or why it failed: the task it was given, each message the agent
+          wrote and each tool it called, oldest first, with the arguments, SQL, status and error of
+          each call. Only the automation's owner, admins, and roles granting `AutomationsManage` on
+          the deployment can read it. If the run used someone else's access, a caller who isn't an
+          admin also needs `ChatHistoryRead` on the deployment. Others get `404`. Query result rows
+          and other tool output are not included, but the agent's messages can quote them.
+          Credentials are masked on a best-effort basis and long texts are cut, ending in `…`. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked too, and only the task, the final answer and the queries
+          keep their text. Redaction adds up to 45 seconds to a request. If redaction is turned on
+          or its model changes during the request, it returns `503`: send it again. The owner's
+          later messages in the run's chat are not included. A page holds up to 200 items, 50 by
+          default, and fewer when they are long.
   /api/v1/deployments/{deploymentId}/automation-templates:
     get:
       operationId: listAutomationTemplates
@@ -1005,9 +1082,9 @@ paths:
           for a template the caller may not use; `400` for inputs or a trigger that do not validate,
           a blank automation without a name or instructions, a report, dashboard, spreadsheet or tab
           the caller cannot open, a missing name when the template has none, or a schedule that runs
-          more often than the account allows; `403` without `AutomationsCreate` on the deployment;
-          `409` when the caller already has the account's limit of active scheduled automations in
-          this deployment.
+          more often than the account allows or a one-time run that is not in the next five years;
+          `403` without `AutomationsCreate` on the deployment; `409` when the caller already has the
+          account's limit of active scheduled automations in this deployment.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}:
     delete:
       operationId: deleteAutomation
@@ -1101,8 +1178,9 @@ paths:
           Saves a new version with the fields sent. Pass `inputs` to update the settings of a
           structured dashboard action. Only the owner may update an automation. Schedule, event, and
           webhook runs use the owner's access. `400` for an invalid trigger or a schedule that runs
-          more often than allowed. `409` when a new schedule would pass the account's limit of
-          active scheduled automations.
+          more often than allowed, or a new one-time run that is not in the next five years. `409`
+          when a new schedule would pass the account's limit of active scheduled automations, or for
+          a one-time automation that already ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/draft:
     put:
       operationId: saveAutomationDraft
@@ -1207,6 +1285,7 @@ paths:
         content: >-
           Stops schedule, event, and webhook runs. **Run now** in Cube still works. The Platform API
           returns `409` if you request a run while the automation is paused. Saves no new version.
+          `409` for a one-time automation that already ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/resume:
     post:
       operationId: resumeAutomation
@@ -1234,8 +1313,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Lets its trigger start runs again; runs it missed while paused are not made up. `409` when
-          a schedule would pass the account's limit of active scheduled automations.
+          Lets its trigger start runs again; runs it missed while paused are not made up. `400` for
+          a one-time automation whose time has passed. `409` when a schedule would pass the
+          account's limit of active scheduled automations, or for a one-time automation that already
+          ran.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/runs:
     get:
       operationId: listRunsOfAutomation
@@ -1263,6 +1344,24 @@ paths:
               - $ref: '#/components/schemas/GetAutomationRunsQueryStatus'
               - type: 'null'
         - in: query
+          name: createdAfter
+          schema:
+            description: Only runs created at or after this ISO 8601 date or date-time.
+            oneOf:
+              - pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+                type: string
+              - type: 'null'
+        - in: query
+          name: createdBefore
+          schema:
+            description: >-
+              Only runs created at or before this ISO 8601 date-time. A date alone (`2026-10-01`)
+              includes that whole day, UTC.
+            oneOf:
+              - pattern: ^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$
+                type: string
+              - type: 'null'
+        - in: query
           name: after
           schema:
             type: string
@@ -1283,10 +1382,10 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Newest first. Filter by `subjectKey` to find previous runs about one subject. `404` if the
-          caller cannot see the automation. Unless the caller owns it, is an admin or has
-          `AutomationsManage`, a run's `outcome`, `subjectKey`, `chatThreadUuid`, `changeRequest`,
-          `usage` and cost are blank.
+          Newest first. Filter by `subjectKey` to find previous runs about one subject, by `status`,
+          or by when a run was created. `404` if the caller cannot see the automation. Unless the
+          caller owns it, is an admin or has `AutomationsManage`, a run's `outcome`, `subjectKey`,
+          `chatThreadUuid`, `changeRequest`, `usage` and cost are blank.
     post:
       operationId: runAutomation
       parameters:
@@ -1321,12 +1420,15 @@ paths:
       x-mint:
         content: >-
           Starts a run whatever the automation's trigger, acting as the caller: their access, their
-          chat. The caller must own the automation or be an admin or automations manager, and have
-          chat access (`403` otherwise). `data` reaches the run as context. Without `data`, a call
-          while the caller's own Run now is queued joins it and returns that run's `runId`. `202`
-          with `status` `started` or `accepted` (queued, start not yet confirmed). `400` for a body
-          key other than `data`. `409` when it is paused or has no owner or prompt; `413` for `data`
-          over 64 KB; `503` when the run could not start.
+          chat. The caller must own the automation, be an admin, or have `AutomationsManage` on the
+          deployment, and also have at least the Explorer role, or a custom role with `AIBIExplore`
+          or `AIBIDevelop` (`403` otherwise). If the automation runs an agent, a custom role also
+          needs `DeploymentAgentRead` on the deployment. `data` reaches the run as context. Without
+          `data`, a call while the caller's own Run now is queued joins it and returns that run's
+          `runId`. `202` with `status` `started` or `accepted` (queued, start not yet confirmed).
+          `400` for a body key other than `data`. `409` when it is paused, is a one-time automation
+          that already ran, or has no owner or prompt; `413` for `data` over 64 KB; `503` when the
+          run could not start.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/take-over:
     post:
       operationId: takeOverAutomation
@@ -1354,8 +1456,9 @@ paths:
         - Automations
       x-mint:
         content: >-
-          Makes the caller its owner, so its runs act with the caller's access. `409` when a
-          schedule would pass the caller's limit of active scheduled automations.
+          Makes the caller its owner, so the runs that its schedule, events or webhook start act
+          with the caller's access. `409` when a schedule would pass the caller's limit of active
+          scheduled automations.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook:
     delete:
       operationId: deleteAutomationWebhook
@@ -1484,8 +1587,9 @@ paths:
 
           - `413` `body_too_large`: over 64 KB.
 
-          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (past 50 runs in 24
-          hours), with `Retry-After`.
+          - `429` `cooldown` (a new run within 60 s of the last one) or `cap` (the automation has
+          had 50 runs of any kind in 24 hours, or fewer if `limits.maxRunsPerDay` is lower), with
+          `Retry-After`.
 
           - `503` `start_failed`: the run could not start; retry later.
   /api/v1/deployments/{deploymentId}/automations/{automationUuid}/webhook/regenerate-secret:
@@ -1989,12 +2093,22 @@ paths:
           that.
 
 
+          With [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information)
+          on, the `userId`, `userEmail`, `externalUserId` and `search` filters return `400`.
+
+
           For an incremental export, keep the newest `updatedAt` you have seen and pass it as
           `updatedAfter` next time.
 
 
           Chat history export is in preview: when it is not enabled for the account, `404` is
-          returned.
+          returned. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked on a best-effort basis, and these are withheld: user
+          details, including who rated a query; the thread's `title`, `initialContext` and
+          `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
+          adds up to 45 seconds to a request. See [Read chats with redaction
+          on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/chat-history/threads/{chatId}:
     get:
       operationId: getChatHistoryThread
@@ -2035,7 +2149,13 @@ paths:
 
 
           Chat history export is in preview: when it is not enabled for the account, `404` is
-          returned.
+          returned. With
+          [redaction](/admin/monitoring/monitoring-integrations#redact-personal-information) on,
+          personal information is masked on a best-effort basis, and these are withheld: user
+          details, including who rated a query; the thread's `title`, `initialContext` and
+          `dashboard`; files; steps; and each query's `dataSource`, `columns` and `rows`. Redaction
+          adds up to 45 seconds to a request. See [Read chats with redaction
+          on](/admin/monitoring/chats-history#read-chats-with-redaction-on).
   /api/v1/deployments/{deploymentId}/creation-step/advance:
     post:
       operationId: advanceCreationStep
@@ -2922,12 +3042,13 @@ paths:
         content: >-
           Lists the deployment environment variables, cursor-paginated via `first`/`after`. Values
           of variables marked `secret`, and of secret-named ones (containing PASS, SECRET, TOKEN,
-          KEY, or CREDENTIAL), are returned as `[ENCRYPTED]`. A deployment connects to its databases
-          through these variables — there is no separate connections endpoint. The default data
-          source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`,
-          `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or
-          `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources are listed in
-          `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`.
+          KEY, CREDENTIAL, or PAT as a separate word, such as `GITHUB_PAT`), are returned as
+          `[ENCRYPTED]`. A deployment connects to its databases through these variables — there is
+          no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for example
+          `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
+          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
+          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
+          `CUBEJS_DS_<NAME>_DB_*`.
     put:
       operationId: setEnvVariables
       parameters:
@@ -2961,15 +3082,15 @@ paths:
           variable as a secret: its value is never returned again, by any API or in the UI, and the
           variable cannot be unmarked, only replaced or deleted. New variable names must be POSIX
           identifiers (`^[A-Za-z_][A-Za-z0-9_]*$`); names already stored on the deployment may be
-          resent unchanged so a legacy name can still be updated. This endpoint only adds or updates
-          variables by name: the Platform API cannot delete an environment variable. Remove a
-          variable in the UI. A deployment connects to its databases through these variables — there
-          is no separate connections endpoint. The default data source uses `CUBEJS_DB_*` (for
-          example `CUBEJS_DB_TYPE`, `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the
-          `CUBEJS_JDBC_*`, `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use.
-          Additional data sources are listed in `CUBEJS_DATASOURCES` and configured as
-          `CUBEJS_DS_<NAME>_DB_*`. Saving does not test the connection: a wrong value is accepted
-          here and only fails when the deployment next connects to the database.
+          resent unchanged so a legacy name can still be updated. To remove a variable, delete it by
+          name with `DELETE /api/v1/deployments/{deploymentId}/env-vars/{name}`. A deployment
+          connects to its databases through these variables — there is no separate connections
+          endpoint. The default data source uses `CUBEJS_DB_*` (for example `CUBEJS_DB_TYPE`,
+          `CUBEJS_DB_HOST`, `CUBEJS_DB_USER`, `CUBEJS_DB_PASS`), plus the `CUBEJS_JDBC_*`,
+          `CUBEJS_AWS_*` or `CUBEJS_FIREBOLT_*` families some drivers use. Additional data sources
+          are listed in `CUBEJS_DATASOURCES` and configured as `CUBEJS_DS_<NAME>_DB_*`. Saving does
+          not test the connection: a wrong value is accepted here and only fails when the deployment
+          next connects to the database.
 
 
           Variables whose values Cube has to read, such as `CUBEJS_DB_TYPE` and
@@ -3134,7 +3255,8 @@ paths:
           The `security_context` selects the compiled data model under your multi-tenancy
           configuration, and [data access policies](/docs/data-modeling/data-access-policies)
           evaluate it to decide which members are visible. The token carries it only if you can edit
-          the deployment.
+          the deployment, as [Query an environment from a
+          script](/admin/deployment/environments#query-an-environment-from-a-script) explains.
 
 
           To also read [private cubes, views, and
@@ -3143,7 +3265,7 @@ paths:
           scope is granted to admins and, on an account that enforces [roles and
           permissions](/admin/users-and-permissions/roles-and-permissions), to users with the **View
           data model** permission on the deployment. For anyone else it is left out rather than
-          refused, so check `scopes` in the response. Any other scope you request is ignored.
+          refused, so check `data.scopes` in the response. Any other scope you request is ignored.
 
 
           With an [API key](/admin/account-billing/api-keys), the token is issued for the key's
@@ -6353,9 +6475,22 @@ paths:
               schema:
                 $ref: '#/components/schemas/WorkbookDashboard'
           description: ''
-      summary: Update workbook dashboard
+      summary: Save the dashboard draft
       tags:
         - Workbooks
+      x-mint:
+        content: >-
+          Replaces the whole dashboard draft. The published dashboard doesn't change until you
+          publish.
+
+
+          A `TEXT` widget that is new, or whose `config.content` changed, gets its `position.h`
+          fitted to its text, and the widgets below it move to match. Any other `TEXT` widget keeps
+          the height you send. A widget you send without `responsiveLayouts` keeps its saved ones,
+          unless you moved or resized it. A save from an embed session is stored as sent.
+
+
+          Requires **edit** access to the workbook.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/dashboard/ai-widget-thread:
     post:
       operationId: updatePublishedDashboardAiWidgetThread
@@ -6458,8 +6593,8 @@ paths:
 
           Read `GET /workbooks/{workbookId}/dashboard/file` first and copy each `oldText` from its
           `content`, including whitespace. Without `replaceAll`, `oldText` must occur exactly once.
-          Edits apply in order; if any one fails, nothing is saved. The result is validated like
-          `PUT /workbooks/{workbookId}/dashboard`.
+          Edits apply in order; if any one fails, nothing is saved. The result is validated and laid
+          out like `PUT /workbooks/{workbookId}/dashboard`.
 
 
           Returns the new `content` and `hash`. Pass `expectedHash` to get `409` instead of editing
@@ -6569,23 +6704,52 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Return the embed audience of a workbook's published dashboard: the global `allowEmbed`
-          (signed-embedding) flag, whether it is shared with **all embed users**, and the list of
-          individual embed **tenants** it is shared with.
+          Returns who a workbook and its dashboard are shared with: **all embed users**, individual
+          embed **tenants**, or neither. `allowEmbed` tells whether **Allow signed embedding** is on
+          for the published dashboard.
 
 
-          Embed access is a share of the workbook, so this is scoped to the workbook that owns the
-          dashboard. Requires **read** access to the workbook.
+          The response covers only shares set on the workbook itself, not access inherited from a
+          shared folder. For the workbooks in your main workspace, [List workbooks accessible to an
+          embed
+          tenant](/api-reference/dashboard-embed-access/list-workbooks-accessible-to-an-embed-tenant)
+          includes inherited access.
 
 
-          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
-          workbooks in the user's own embed tenant. With any other credential, it reaches only main
-          workspace workbooks. A workbook in an embed tenant is shared through its **General
-          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
-          its own tenant mean everyone in that tenant.
+          Your credential decides which workbooks you can reach:
 
 
-          Returns `404` if the workbook does not exist or belongs to a different deployment.
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer
+          <YOUR_EMBED_TOKEN>`. It reaches only the workbooks of that user's [embed
+          tenant](/embedding/iframe/embed-tenants).
+
+
+          An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key
+          looks up the ID in your main workspace, so the request returns `404`, or the embed access
+          of a different workbook with the same ID.
+
+
+          A Creator Mode user's workbook is shared with its embed tenant through **General access**
+          in the share dialog. When General access is set on the workbook, at any level,
+          `allEmbedUsers.action` and the `action` of the tenant's entry in `tenants` are both
+          `read`.
+
+
+          Requires **read** access to the workbook.
+
+
+          Errors:
+
+
+          - `403`: you don't have read access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
     put:
       operationId: updateEmbedAccess
       parameters:
@@ -6618,34 +6782,68 @@ paths:
         - Dashboard Embed Access
       x-mint:
         content: >-
-          Add, update, or remove one embed audience from a workbook's published dashboard, and/or
-          toggle signed embedding. Returns the updated embed-access view.
+          Shares a workbook and its dashboard with embed users, or stops sharing it. Can also turn
+          **Allow signed embedding** on or off for the published dashboard. Returns the updated
+          embed access.
 
 
-          Provide exactly one target — `embedTenantName` (a single embed tenant) or `allEmbedUsers:
-          true` (every embed tenant) — together with `action`: `"read"` grants access, `"none"`
-          removes it. Include `allowEmbed` to also flip "Allow signed embedding" in the same
-          request; omit both targets to change only `allowEmbed`.
+          To change the sharing, provide `action` and exactly one target: `embedTenantName` or
+          `allEmbedUsers: true`. `"read"` grants access, and `"none"` removes it. Access inherited
+          from a shared folder stays. To change **Allow signed embedding**, provide `allowEmbed`,
+          alone or in the same request.
 
 
-          In a Creator Mode session of an embed user (`externalId`), this operation reaches only
-          workbooks in the user's own embed tenant. With any other credential, it reaches only main
-          workspace workbooks. A workbook in an embed tenant is shared through its **General
-          access**, so for such a workbook both `allEmbedUsers` and an `embedTenantName` that names
-          its own tenant mean everyone in that tenant. On such a workbook:
+          Your credential decides which workbooks you can reach, and what a target means:
 
 
-          - an `embedTenantName` that names another tenant returns `400`;
+          - **Workbooks in your main workspace**: use an [API key](/admin/account-billing/api-keys).
+          `embedTenantName` shares with one embed tenant, and `allEmbedUsers` with every embed
+          tenant.
 
-          - `"none"` also removes **General access** set in the share dialog;
+          - **Workbooks that [Creator Mode](/embedding/iframe/creator-mode) users created**: use the
+          [embed token](/api-reference/embed/exchange-a-session-for-an-embed-token) of a session
+          with `creatorMode: true` and the user's `externalId`, sent as `Authorization: Bearer
+          <YOUR_EMBED_TOKEN>`. You can share the workbook only with its own [embed
+          tenant](/embedding/iframe/embed-tenants): the tenant's `embedTenantName` and
+          `allEmbedUsers` both mean everyone in it.
 
-          - `"read"` never lowers **General access**.
+
+          An API key can't reach a Creator Mode user's workbook, not even an admin's key. The key
+          looks up the ID in your main workspace, so the request returns `404`. If a workbook there
+          has the same ID, the request changes that workbook, or returns `403` if you don't have
+          Full access to it.
 
 
-          Requires **manage** access to the workbook. Returns `404` if the workbook does not exist.
-          For a main workspace workbook, it also returns `404` if `embedTenantName` names an embed
-          tenant that does not exist. Returns `400` if the request specifies no change or sets
-          `allowEmbed` on a workbook that has no published dashboard.
+          For a Creator Mode user's workbook, the request changes **General access**, the same
+          setting as in the share dialog:
+
+
+          - `"read"` sets it to **Organization** with **Can view**. Here, **Organization** means
+          everyone in the embed tenant. A higher level stays as it is.
+
+          - `"none"` removes the General access set on the workbook, at any level, even if someone
+          set it in the dialog.
+
+
+          Requires **manage** access (Full access) to the workbook.
+
+
+          Errors:
+
+
+          - `400`: the request specifies no change, names both targets, omits `action` for a target,
+          or sets `allEmbedUsers` to `false`.
+
+          - `400`: the request sets `allowEmbed` on a workbook that has no published dashboard, or
+          names another embed tenant for a Creator Mode user's workbook.
+
+          - `403`: you don't have Full access to the workbook, or the embed token's session was
+          created without `creatorMode: true`.
+
+          - `404`: the workbook does not exist, belongs to a different deployment, or is out of
+          reach of your credential.
+
+          - `404`: the embed tenant you share a main workspace workbook with does not exist.
   /api/v1/deployments/{deploymentId}/workbooks/{workbookId}/name-suggestion:
     post:
       operationId: suggestWorkbookName
@@ -9026,8 +9224,8 @@ paths:
           calls the role's Base Role. List `SignIn` in that `Global` policy too: a role sent without
           it does not let its holders sign in to Cube. List `UIChatUse` there as well to show them
           the AI chat in the UI. Pick a tier that covers the deployment actions you grant: the UI
-          forces Developer (`AIBIDevelop`) for every deployment action outside the [eleven it allows
-          at any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
+          forces Developer (`AIBIDevelop`) for every deployment action outside [those it allows at
+          any tier](/admin/users-and-permissions/custom-roles#auto-bump-to-developer), so a lower
           tier here produces a role its role builder would not have let you save. `APMRead` opens
           Query History with every user's queries, unless `ownQueryHistory` limits it to the
           holder's own. For example, this role is scoped to one deployment:
@@ -9379,14 +9577,9 @@ paths:
         - Usage Analytics
       x-mint:
         content: >-
-          **🔒 Admin only.** Requires administrator privileges — the authenticated principal (API
-          key, embed JWT, or any bearer token) must belong to a user with the admin role.
-
-
           Issues a short-lived Cube API token for Cube's internal **Usage Analytics** deployment —
-          the data shown on **Admin → Usage Analytics** — so you can query your own usage and
-          billing data programmatically (REST API, BI tools, scripts) instead of only through the
-          embedded page.
+          the data shown on **Admin → Usage Analytics** — so you can query your own usage data
+          programmatically (REST API, BI tools, scripts) instead of only through the embedded page.
 
 
           The token is scoped to your account: it carries the same server-resolved security context
@@ -9397,6 +9590,10 @@ paths:
 
           Tokens expire after 1 hour (see `expiresAt`). Issue a fresh one per session or scheduled
           refresh — issuing is idempotent and cheap.
+
+
+          Requires an administrator, or a role that grants `UsageAnalyticsRead`. Billing data also
+          needs an administrator or `BillingRead`.
 
 
           Requires Usage Analytics to be enabled for the account, otherwise `404` is returned.
@@ -9967,7 +10164,8 @@ paths:
         - Change Request Merging
       x-mint:
         content: >-
-          Squash-merges the change request's branch into the deploy branch and deletes the branch.
+          Squash-merges the change request's branch into the deploy branch and removes the branch from
+          Cube. The branch stays in the connected Git repository.
 
 
           When the deploy branch has changes the change request lacks, they don't conflict, and
@@ -10499,6 +10697,57 @@ paths:
           The comparison is with production as it is now, so what production gained after the branch
           was created shows as deleted or modified: update the branch first. Answers 422, naming the
           side, when the branch or production does not compile or its API did not come up.
+  /build/api/v1/deployments/{deploymentId}/data-model/test-measures:
+    post:
+      operationId: testMeasures
+      parameters:
+        - in: path
+          name: deploymentId
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TestMeasuresRequest'
+        description: TestMeasuresRequest
+        required: false
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestMeasuresResponse'
+          description: ''
+      summary: Run a test query for each measure a branch adds or modifies
+      tags:
+        - Data Model
+      x-mint:
+        content: >-
+          Takes the added and modified measures from the semantic diff with production and runs one
+          of each on the data source, through the branch's API and with the caller's access
+          policies. Answers 200 whatever the results: fail a CI job when `failedCount` is not 0, and
+          look at `skippedCount` too, because a skipped measure was not tested.
+
+
+          The queries skip the results cache and pre-aggregations, and run on your data warehouse.
+          Each reads the last 7 days when the cube has a time dimension; it reads everything when it
+          has none, when those days have no rows, or when that query failed. One call tests up to
+          100 measures, 4 at a time, for up to 2 minutes each and 4 minutes in all. Pass the skipped
+          ones in `measures` to test them in another call.
+
+
+          A pass means the data source ran the SQL of the measure once. It does not prove that the
+          value is right, that rows outside the ones read cannot fail, that the measure works with
+          other dimensions or for users with other access, or that its pre-aggregations build. A
+          measure whose own definition did not change is not tested, even when a measure, a cube or
+          a table it depends on did. Nor is one where only `rolling_window` or `time_shift` changed:
+          the semantic diff does not see these, so the answer does not list it.
+
+
+          Answers 400 when the branch has no running environment, and 422, naming the side, when the
+          branch or production does not compile, or its API did not come up or refuses the queries.
   /build/api/v1/deployments/{deploymentId}/data-model/upload/file:
     post:
       operationId: uploadFile
@@ -10927,8 +11176,8 @@ components:
       properties:
         queued:
           description: >-
-            True when the email was accepted and is still being sent in the background. Delivery is
-            not yet confirmed.
+            True when the email was only accepted and is still going out. Delivery is not yet
+            confirmed.
           type: boolean
         recipientCount:
           description: How many people the email is being sent to, each separately.
@@ -11504,7 +11753,10 @@ components:
               minimum: 1
             - type: 'null'
         maxRunsPerDay:
-          description: Event runs it may start in 24 hours, under its trigger’s own cap.
+          description: >-
+            Runs of any kind the automation can have in 24 hours before events, webhook calls and
+            merge conflicts start no new run. It does not stop scheduled runs, or runs started by
+            hand or through the API. The limit is 50 when this is `null` or higher than 50.
           oneOf:
             - maximum: 1000
               type: integer
@@ -11632,6 +11884,7 @@ components:
           type: integer
         status:
           $ref: '#/components/schemas/AutomationResponseStatus'
+          description: '`done` is a one-time automation that already ran.'
         template:
           description: The template it was created from.
           oneOf:
@@ -11668,6 +11921,7 @@ components:
         - active
         - paused
         - draft
+        - done
       type: string
     AutomationRunChangeRequestLinkResponse:
       properties:
@@ -11732,6 +11986,13 @@ components:
           oneOf:
             - type: integer
             - type: 'null'
+        emailDeliveries:
+          description: >-
+            One entry for each email the agent sent to more than 20 people during the run, with who
+            it reached.
+          items:
+            $ref: '#/components/schemas/AutomationRunEmailDeliveryResponse'
+          type: array
         errorCode:
           oneOf:
             - type: string
@@ -11822,6 +12083,7 @@ components:
           format: uuid
           type: string
       required:
+        - emailDeliveries
         - uuid
         - number
         - automationUuid
@@ -11848,6 +12110,57 @@ components:
         - timed_out
         - budget_exceeded
         - stopped
+      type: string
+    AutomationRunEmailDeliveryResponse:
+      properties:
+        failedUserIds:
+          description: Users whose copy was not sent.
+          items:
+            type: integer
+          type: array
+        id:
+          description: Identifies the email within the run.
+          type: string
+        pendingCount:
+          description: Recipients still waiting for their copy.
+          type: integer
+        recipientCount:
+          type: integer
+        sentCount:
+          description: Copies the mail provider accepted.
+          type: integer
+        skippedUserIds:
+          description: Users no longer active when their copy was due.
+          items:
+            type: integer
+          type: array
+        status:
+          $ref: '#/components/schemas/AutomationRunEmailDeliveryResponseStatus'
+          description: '`sending` until every recipient has an outcome, then `delivered`, `partial` or `failed`.'
+        unconfirmedUserIds:
+          description: >-
+            Users who may or may not have the email: the send was interrupted before its result was
+            known. Never sent again, so nobody gets it twice.
+          items:
+            type: integer
+          type: array
+      required:
+        - id
+        - status
+        - recipientCount
+        - sentCount
+        - pendingCount
+        - failedUserIds
+        - unconfirmedUserIds
+        - skippedUserIds
+      type: object
+    AutomationRunEmailDeliveryResponseStatus:
+      enum:
+        - sending
+        - delivered
+        - partial
+        - failed
+        - skipped
       type: string
     AutomationRunFileResponse:
       properties:
@@ -12105,6 +12418,83 @@ components:
         - started
         - accepted
       type: string
+    AutomationRunTranscriptItemResponse:
+      properties:
+        error:
+          description: Why the tool call failed.
+          oneOf:
+            - type: string
+            - type: 'null'
+        input:
+          description: The tool's arguments as JSON. A query has `sql` instead.
+          oneOf:
+            - type: string
+            - type: 'null'
+        messageId:
+          type: string
+        rowCount:
+          description: How many rows a query returned. The rows are not included.
+          oneOf:
+            - type: integer
+            - type: 'null'
+        sql:
+          description: The SQL a query tool ran.
+          oneOf:
+            - type: string
+            - type: 'null'
+        startedAt:
+          oneOf:
+            - type: string
+              format: date-time
+            - type: 'null'
+        status:
+          description: How the tool call ended; `incomplete` when it never returned.
+          oneOf:
+            - $ref: '#/components/schemas/AutomationRunTranscriptItemResponseStatus'
+            - type: 'null'
+        text:
+          description: What a `user` or `model` item says.
+          oneOf:
+            - type: string
+            - type: 'null'
+        tool:
+          description: The name of the tool.
+          oneOf:
+            - type: string
+            - type: 'null'
+        type:
+          $ref: '#/components/schemas/AutomationRunTranscriptItemResponseType'
+          description: >-
+            `user` is the task the run was given, `model` a message the agent wrote, `tool` a tool
+            it called.
+      required:
+        - type
+        - messageId
+      type: object
+    AutomationRunTranscriptItemResponseStatus:
+      enum:
+        - success
+        - error
+        - incomplete
+      type: string
+    AutomationRunTranscriptItemResponseType:
+      enum:
+        - user
+        - model
+        - tool
+      type: string
+    AutomationRunTranscriptItemsListResponse:
+      properties:
+        items:
+          items:
+            $ref: '#/components/schemas/AutomationRunTranscriptItemResponse'
+          type: array
+        pageInfo:
+          $ref: '#/components/schemas/PageInfo'
+      required:
+        - items
+        - pageInfo
+      type: object
     AutomationRunUsageResponse:
       properties:
         cacheReadTokens:
@@ -12338,7 +12728,11 @@ components:
           minLength: 1
           type: string
         params:
-          description: The trigger's settings, e.g. `{ cron, timezone }`.
+          description: >-
+            The trigger's settings, e.g. `{ cron, timezone }` for `schedule.cron`, or `{ at,
+            timezone }` for `schedule.once`, which runs the automation a single time. `at` is a
+            local date and time to the minute, such as `2027-03-15T09:00`, in the next five years.
+            `timezone` is a name such as `Europe/Berlin`.
           not:
             type: 'null'
       required:
@@ -14188,10 +14582,10 @@ components:
               type: array
             - type: 'null'
           description: >-
-            Scopes to sign into the token: `meta`, `sql-runner` or `dev-token`. A scope Cube doesn't
-            grant is left out, so check `scopes` in the response. See [`environments
-            create-token`](/reference/cli/deployments#environments-create-token) for who gets each
-            one. For the metadata sync token, only `meta-private` applies.
+            Scopes to sign into the token. Request `dev-token` only for debugging: see
+            [`environments create-token`](/reference/cli/deployments#environments-create-token) for
+            what it allows and who gets it. For the metadata sync token, only `meta-private`
+            applies. A scope Cube doesn't grant is left out, so check `data.scopes` in the response.
         security_context:
           additionalProperties: true
           not:
@@ -18002,10 +18396,9 @@ components:
         showDashboardSettings:
           description: >-
             Whether the dashboard editor viewed with this session offers its settings panel — the
-            gear button and the sidebar behind it. That panel is the ONLY place an embed user can
-            reach the dashboard slug, the per-dashboard time zone, the per-dashboard agent, the grid
-            behaviour switches and the dashboard theme, so `false` withdraws all of them together.
-            Omit or set to `true` to keep the panel (the default).
+            gear button and the sidebar behind it. The panel sets the dashboard's time zone, agent,
+            cross-filtering, live refresh and theme, and the builder's grid behavior, so `false`
+            hides all of these. Omit or set to `true` to keep the panel (the default).
           oneOf:
             - type: boolean
             - type: 'null'
@@ -18912,6 +19305,7 @@ components:
         - active
         - paused
         - draft
+        - done
       type: string
     GetChangeRequestsQueryStatus:
       enum:
@@ -19216,6 +19610,62 @@ components:
         - locale
         - value
       type: object
+    MeasureTestResult:
+      properties:
+        change:
+          $ref: '#/components/schemas/MeasureTestResultChange'
+        message:
+          description: >-
+            The error of a failed measure, or more on why one was skipped. What looks like a value
+            from a row, such as one the data source quotes, is replaced with `…`.
+          oneOf:
+            - type: string
+            - type: 'null'
+        name:
+          description: 'The full name: `orders.count`.'
+          type: string
+        query:
+          description: The Cube query that decided the result, to run it yourself.
+          oneOf:
+            - type: object
+              additionalProperties: true
+            - type: 'null'
+        reason:
+          description: >-
+            Why a skipped measure was not tested. `needs_context`: its cube refuses queries without
+            a filter or a security context value. `no_access`: the caller's access policies deny or
+            mask it. `pre_aggregation`: no query was found that reads the data source instead, or
+            Rollup Only mode, which its setting turns on outside dev mode, refuses such queries.
+            `timeout`: time ran out. `limit`: the call already had as many measures as it tests.
+          oneOf:
+            - $ref: '#/components/schemas/MeasureTestResultReason'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/MeasureTestResultStatus'
+      required:
+        - name
+        - change
+        - status
+      type: object
+    MeasureTestResultChange:
+      enum:
+        - added
+        - modified
+      type: string
+    MeasureTestResultReason:
+      enum:
+        - needs_context
+        - no_access
+        - pre_aggregation
+        - timeout
+        - limit
+      type: string
+    MeasureTestResultStatus:
+      enum:
+        - passed
+        - failed
+        - skipped
+      type: string
     MemoryUserSettingsInput:
       properties:
         generateFromChats:
@@ -20056,6 +20506,7 @@ components:
               - AlertsDelete
               - AuditLogManage
               - BillingRead
+              - UsageAnalyticsRead
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage
@@ -21793,6 +22244,7 @@ components:
               - AlertsDelete
               - AuditLogManage
               - BillingRead
+              - UsageAnalyticsRead
               - SqlRunnerRead
               - DataAssetsRead
               - DataAssetsManage
@@ -23301,6 +23753,61 @@ components:
           oneOf:
             - type: boolean
             - type: 'null'
+      type: object
+    TestMeasuresRequest:
+      properties:
+        branchName:
+          oneOf:
+            - type: string
+            - type: 'null'
+        devMode:
+          description: Test the caller's active dev-mode branch.
+          oneOf:
+            - type: boolean
+            - type: 'null'
+        measures:
+          description: >-
+            Test only these changed measures, by full name (`orders.count`), such as the ones an
+            earlier call skipped. Every changed measure when omitted.
+          oneOf:
+            - items:
+                type: string
+              type: array
+              maxItems: 100
+              minItems: 1
+            - type: 'null'
+      type: object
+    TestMeasuresResponse:
+      properties:
+        branchCommit:
+          description: >-
+            The commit the branch's API started from, as in the semantic diff; null when it was
+            still starting.
+          oneOf:
+            - type: string
+            - type: 'null'
+        branchName:
+          type: string
+        deploymentId:
+          type: integer
+        failedCount:
+          type: integer
+        measures:
+          description: Every changed measure asked for, sorted by name.
+          items:
+            $ref: '#/components/schemas/MeasureTestResult'
+          type: array
+        passedCount:
+          type: integer
+        skippedCount:
+          type: integer
+      required:
+        - deploymentId
+        - branchName
+        - passedCount
+        - failedCount
+        - skippedCount
+        - measures
       type: object
     TextReplacementInput:
       properties:

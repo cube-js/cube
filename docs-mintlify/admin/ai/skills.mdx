@@ -105,8 +105,11 @@ Skills also run in the [Microsoft Excel](/docs/integrations/microsoft-excel) and
 [Google Sheets](/docs/integrations/google-sheets) add-ins, whose chat offers
 them the same ways as Analytics Chat, and in the [Cube connector](/docs/integrations/mcp-server)
 for MCP clients, where users run a skill by asking for it. In the add-ins and
-the connector, the agent can't build workbooks or dashboards or change the data
-model. It does the steps it can and tells the user which steps need Cube.
+the connector, the agent can't build workbooks or dashboards, and it can't edit
+data model files directly. It does the steps it can and tells the user which
+steps need Cube. In the add-ins, the agent can start a
+[dbt sync](/docs/integrations/dbt/sync#trigger-from-analytics-chat), which writes
+the generated cubes to a new branch.
 
 ## Inlining skills in YAML
 
@@ -138,8 +141,10 @@ Writing a skill means editing the data model, so it takes the **Admin** or
 **Edit data model** permission. **Edit data model on dev branches** lets a role
 write and test a skill on a branch, but not merge it to the production branch.
 
-Anyone who can chat with the agent can run its skills, including users with
-the **Explorer** and **Viewer** roles.
+Anyone who can chat with the agent can run the skills you write, including users
+with the **Explorer** and **Viewer** roles. Some
+[built-in skills](/docs/explore-analyze/skills) show up only for roles that can
+edit the data model.
 
 ## Writing effective skills
 

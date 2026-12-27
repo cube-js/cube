@@ -4,7 +4,7 @@ description: Choose a chart's palette, pin colors, tune color scales, stack seri
 ---
 
 You can pick the palette a chart's series use, pin one color on a measure or a chart element, and
-tune the gradient of a chart that colors by a number or a date. On bar and area charts, you also choose whether
+tune the gradient of a chart that has a [color scale](#color-scale). On bar and area charts, you also choose whether
 a measure's series stack, stand side by side, overlap, or fill the full height. You can also place or
 hide the legend.
 
@@ -40,8 +40,8 @@ These charts offer only palettes with distinct colors, not gradients. Charts tha
 way pick their palette elsewhere on the Style tab:
 
 - Pie, funnel and sankey charts have a **Palette** dropdown with the same palettes.
-- A heatmap has a **Palette** dropdown in its **Color** section when its **Color** field is a text
-  dimension. When the field is a measure or a time dimension, it has a [color scale](#color-scale)
+- A heatmap has a [color scale](#color-scale) in its **Color** section when its **Color** field is a
+  measure or a time dimension. When the field is any other dimension, it has a **Palette** dropdown
   instead.
 - A map has a **Palette** in its **Color** section when its **Color by** field is a dimension. When
   the field is a measure, it has a color scale instead.
@@ -57,8 +57,9 @@ make one the default, which charts use until you pick another palette. See [Char
 
 A measure without a **Break down by** field draws one series, and its row on the Style tab has a
 color swatch instead of the **Palette** chip. Click the swatch to pin the series to a color. The
-other color swatches in chart settings open the same picker, except the **Color scale** swatch (see
-[Set a color scale](#color-scale)). Some set two colors at once (see [Pick two colors that go together](#paired-colors)).
+other color swatches in chart settings open the same picker, except the **Color scale** and
+**Density scale** swatches (see [Set a color scale](#color-scale)). Some set two colors at once (see
+[Pick two colors that go together](#paired-colors)).
 
 <Frame>
   <img
@@ -121,12 +122,14 @@ inline bars. Their picker shows one row of swatches for each color.
 
 ## Set a color scale {#color-scale}
 
-A chart that colors by a number or a date paints a gradient: a heatmap whose **Color** field is a
+These charts paint a gradient: a heatmap whose **Color** field is a
 measure or a time dimension, a [map](/docs/explore-analyze/charts/chart-types/map) colored by a
 measure, and a [table](/docs/explore-analyze/charts/chart-types/table/conditional-formatting#color-scale) with a **Scale** rule on its
 **Formatting** tab. The lowest value takes the first stop's color, the highest takes the last
 one's, and values in between blend. To change the gradient, click the **Color scale** swatch: on the
-Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab.
+Style tab of a heatmap or a map, or in the rule on a table's **Formatting** tab. A
+[density map](/docs/explore-analyze/charts/chart-types/map#density) has the same control, named
+**Density scale**.
 
 <Frame>
   <img

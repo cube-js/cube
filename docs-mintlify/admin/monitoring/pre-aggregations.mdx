@@ -264,10 +264,14 @@ The details also show:
 - **Build steps:** each step of the build with its time, to find which step was
   slow or failed.
 
-To get an email when pre-aggregation builds start failing, set up a
-**Pre-aggregation build failures** [alert][ref-alerts]. To keep build history in
-your own monitoring tools, use [pre-aggregation builds
+To keep build history in your own monitoring tools, use [pre-aggregation builds
 export][ref-pre-aggregation-builds-export].
+
+### Get notified when builds fail
+
+To get an email or a Slack message when pre-aggregation builds start failing,
+set up a **Pre-aggregation build failures** [alert][ref-alerts]. It can watch all
+pre-aggregations or [only the ones your team owns][ref-alerts-pre-aggregations].
 
 [ref-caching-gs-preaggs]: /docs/pre-aggregations/getting-started-pre-aggregations
 [ref-model-ref-preaggs]: /reference/data-modeling/pre-aggregations
@@ -288,4 +292,5 @@ export][ref-pre-aggregation-builds-export].
 [ref-query-history-api]: /admin/monitoring/query-history#inspecting-api-queries
 [ref-query-history-tiers]: /admin/account-billing/pricing#query-history-tiers
 [ref-alerts]: /admin/monitoring/alerts
+[ref-alerts-pre-aggregations]: /admin/monitoring/alerts#pre-aggregations
 [ref-pre-aggregation-builds-export]: /admin/monitoring/monitoring-integrations#pre-aggregation-builds-export

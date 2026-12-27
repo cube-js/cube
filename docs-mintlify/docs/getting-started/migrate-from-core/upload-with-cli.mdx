@@ -4,10 +4,10 @@ description: "Move a Cube Core project from your machine to a Cube deployment wi
 ---
 
 Use this path when your Cube Core project isn't in a repository that Cube can
-pull from, or when you want to decide when production changes. You upload the
-project from your machine with the [Cube CLI][ref-cli], and Cube builds the
-deployment from the upload. Cube builds from your project again only when you
-run `cube deploy`, by hand or from a CI/CD pipeline. For a project in a
+pull from, or when you want to decide when your changes reach production. You
+upload the project from your machine with the [Cube CLI][ref-cli], and Cube
+builds the deployment from the upload. Later changes to your project reach
+production only when you run `cube deploy`, by hand or from a CI/CD pipeline. For a project in a
 repository, see [Import a GitHub repository][ref-import-github], [Import a
 GitLab repository][ref-import-gitlab], [Import a Bitbucket
 repository][ref-import-bitbucket] or [Import a Git repository][ref-import-git].
@@ -15,8 +15,9 @@ repository][ref-import-bitbucket] or [Import a Git repository][ref-import-git].
 ## Prerequisites
 
 - A Cube account. If you don't have one, [sign up][link-sign-up].
-- A Cube Core project on your machine, with the data model in the `model`
-  folder.
+- A Cube Core project on your machine, with the data model in the `model` or
+  `schema` folder. If it's `schema`, you also [set a
+  variable](#add-your-other-environment-variables).
 - The credentials of the database your data model queries.
 - The Cube CLI. On Linux or macOS, install it with the command below. For
   Windows, see [Installation][ref-cli-install].
@@ -41,15 +42,16 @@ version][ref-cube-version]). You can't when the [version controls are
 disabled][ref-cube-managed-version].
 
 Environment variables don't come from the upload. Cube takes them from the
-deployment's settings, not from a `.env` file or your Docker settings:
+deployment's settings, not from a `.env` file or your Docker settings. You set
+them when you [set up the deployment](#set-up-the-deployment) and [add your
+other variables](#add-your-other-environment-variables).
 
-- Connecting your database below sets the `CUBEJS_DB_*` variables.
-- Cube generates a new `CUBEJS_API_SECRET`. If your applications sign tokens
-  with the secret of your Cube Core project, set it to that value.
-- Add any other variables your project uses.
-
-Set variables in **Settings → Environment variables** (see [Environment
-variables][ref-env-vars]) or with `cube variables set`.
+Scheduled refresh of pre-aggregations doesn't run by default. A new deployment
+is [Single-instance][ref-single-instance]: it has one API instance and no
+refresh worker, and builds a pre-aggregation when a query needs it. For
+production, [switch it][ref-switch-type] to [Cluster][ref-cluster], which runs a
+refresh worker and is available on [Starter and above
+plans](https://cube.dev/pricing).
 
 ## Log in with the CLI
 
@@ -65,7 +67,11 @@ The CLI prints a code and opens your browser, where you confirm it.
 ## Set up the deployment
 
 Create a deployment, connect it to your database, and switch it to the
-**Deploy with CLI** mode. You can do this in the Cube UI or with the CLI.
+**Deploy with CLI** mode. In this mode, Cube builds production only from what you
+upload with `cube deploy`. Changes to settings, such as environment variables or
+the Cube version, still apply when you save them (see [Deploy with
+CLI][ref-deploy-with-cli]). You can set up the deployment in the Cube UI or with
+the CLI.
 
 ### In the Cube UI
 
@@ -73,9 +79,11 @@ Create a deployment, connect it to your database, and switch it to the
 
 <Step title="Create a deployment">
 
-Click **Create deployment** in the top-right corner of your list of
-deployments. Give the deployment a name, and select the cloud provider and
-region to run it in.
+While your account has no finished deployment, click **Create deployment** on
+the **Get started with Cube** page, which opens when you sign in. After that,
+click **Create new** in the [deployment switcher][ref-switch-deployments] at the
+top of the sidebar. Give the deployment a name, and select the cloud provider
+and region to run it in.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/create-deployment-light.png" alt="Create deployment step of the deployment wizard with the name, cloud platform and region" />
@@ -136,10 +144,7 @@ If an onboarding chat opens after the build, click **Skip** and confirm.
 <Step title="Switch to Deploy with CLI">
 
 Go to **Settings → Build & deploy**, select **Deploy with CLI**, and click
-**Apply**. From now on, Cube builds production only from what you upload with
-`cube deploy`. Changes to settings, such as environment variables or the Cube
-version, still apply when you save them (see [Deploy with
-CLI][ref-deploy-with-cli]).
+**Apply**.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/shared/deployment-wizard/build-deploy-cli-light.png" alt="Deploy with section of the Build & deploy page with Deploy with CLI selected" />
@@ -180,15 +185,84 @@ the Cube UI, expand **Allow queries from these IPs**, and add the IPs listed
 there to the firewall's allowlist (see [Egress IP
 addresses][ref-egress-ips]).
 
-{/* TODO: screenshot — Settings → Data sources with Allow queries from these IPs expanded */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/ba5e4595-80a1-4556-9903-9035c312ff2e/-/format/auto/-/quality/smart/data-sources-allowed-ips-light.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/135e17da-d927-440e-9a95-54178dc9ec51/-/format/auto/-/quality/smart/data-sources-allowed-ips-dark.png" alt="Data sources settings with the Allow queries from these IPs list expanded and its copy button" />
+</Frame>
 
-Switch the deployment to the **Deploy with CLI** mode. From now on, Cube
-builds production only from what you upload with `cube deploy`. Changes to
-settings, such as environment variables or the Cube version, still apply when
-you save them (see [Deploy with CLI][ref-deploy-with-cli]).
+Switch the deployment to the **Deploy with CLI** mode:
 
 ```bash
 cube deployments update DEPLOYMENT_ID -d '{"deployMode":"cli"}'
+```
+
+## Add your other environment variables
+
+Add the other variables of your Cube Core project before you upload it. The
+deployment can fail to start if your configuration file reads a variable that
+isn't set.
+
+- If your applications sign tokens with the secret of your Cube Core project,
+  change `CUBEJS_API_SECRET` to that secret. Cube has generated a new one.
+- If your data model is in the `schema` folder, set `CUBEJS_SCHEMA_PATH` to
+  `schema`, so that Cube finds it. If your configuration file sets
+  `schema_path`, queries work, but set the variable anyway: it sets where Cube
+  saves the cubes it generates (see
+  [`CUBEJS_SCHEMA_PATH`][ref-env-schema-path]).
+- Leave out the variables that set up self-hosting, such as `CUBEJS_DEV_MODE`,
+  `CUBEJS_CUBESTORE_HOST` and `CUBEJS_REFRESH_WORKER`.
+
+### Add variables in the Cube UI
+
+Go to **Settings → [Environment variables][ref-env-vars]** and click **Show
+variables** under **General variables**. Edit the variables that are already in
+the list, such as `CUBEJS_API_SECRET`, and add the others. Leave out the ones
+that you set in **Settings → Configuration** (listed below). Add the remaining
+`CUBEJS_DB_*` variables, such as the export bucket ones, under **Data source
+configuration**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/2466ac69-bf1b-4b8e-8c81-d15ea62d57d9/-/format/auto/-/quality/smart/environment-variables-light.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/30a29d9c-f5d9-445c-9649-1fcd351efffc/-/format/auto/-/quality/smart/environment-variables-dark.png" alt="Environment variables page with the General variables and Data source configuration lists" />
+</Frame>
+
+If your project sets any of these variables, set them in **Settings →
+Configuration**, because you can't add them on the **Environment variables**
+page:
+
+- `CUBEJS_DEFAULT_TIMEZONE`, `CUBEJS_DB_QUERY_DEFAULT_LIMIT`,
+  `CUBEJS_DB_QUERY_LIMIT` and `CUBEJS_DB_QUERY_TIMEOUT`: enter their values in
+  [Model configuration][ref-model-configuration].
+- `CUBEJS_ROLLUP_ONLY`: if it's `true`, turn on the **Rollup Only mode**
+  [configuration flag][ref-configuration-flags].
+
+Click **Apply** in each section you change.
+
+<Frame>
+  <img className="block dark:hidden" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-light.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
+  <img className="hidden dark:block" src="https://static.cube.dev/docs/data-modeling/configuration/configuration-page-dark.png" alt="Deployment Configuration page with the Model configuration section: Default time zone, Default row limit, Maximum row limit, Query timeout and Auto-run queries" />
+</Frame>
+
+### Add variables with the CLI
+
+Pass the variables to `cube variables set`, including the time zone, row limits
+and query timeout, but not `CUBEJS_ROLLUP_ONLY`. If you created the deployment in
+the Cube UI, run `cube deployments list` to find its ID.
+
+```bash
+cube variables set DEPLOYMENT_ID \
+  CUBEJS_API_SECRET=YOUR_API_SECRET \
+  CUBEJS_DEFAULT_TIMEZONE=America/New_York \
+  CUBEJS_DB_QUERY_LIMIT=20000 \
+  MY_VARIABLE=value
+```
+
+`CUBEJS_ROLLUP_ONLY` has no effect when you set it this way, because the
+**Rollup Only mode** [configuration flag][ref-configuration-flags] overrides it.
+If your project sets it to `true`, turn on the flag:
+
+```bash
+cube deployments update DEPLOYMENT_ID -d '{"templateVariables": {"rollupOnly": true}}'
 ```
 
 ## Upload your project
@@ -203,6 +277,10 @@ cube deployments list
 ID   NAME           URL                                                     STEP
 412  my-deployment  https://my-deployment.aws-us-east-1-2.cubecloudapp.dev  ready
 ```
+
+In the Cube UI, the **Deploy manually with CLI** card in **Settings → Build &
+deploy** has the `cube deploy` command with the ID filled in (see [Deploy with
+CLI][ref-deploy-with-cli]).
 
 Run `cube deploy` from your Cube project directory, with that ID:
 
@@ -222,8 +300,13 @@ project directory, such as the starter project's, and starts a build:
 To wait for the build to finish, run:
 
 ```bash
-cube deployments build-status DEPLOYMENT_ID --wait
+cube deployments build-status DEPLOYMENT_ID --branch DEPLOY_BRANCH --wait
 ```
+
+`DEPLOY_BRANCH` is the deployment's production branch, which
+`cube deployments settings DEPLOYMENT_ID` prints as `deployBranchName`. Without
+`--branch`, the command reports the branch you have open in Cube, if you have
+one open.
 
 The command prints the build's status once the build ends. If the build fails,
 the command exits with an error that includes the build's error message.
@@ -237,14 +320,16 @@ using CLI** in place of a commit.
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/f43bc3b7-b440-45fd-b6d1-1c14c1eef823/-/format/auto/-/quality/smart/new-deployment-status-page-dark.png" alt="Status page of a new deployment with its integrations, resources and activity log" />
 </Frame>
 
-Once the build succeeds, you can:
+Queries can reach the previous build until `deploymentStatus` in the output of
+`build-status` is `Deployed`. If it's still `null` when the build ends, run the
+command again to check. Once it's `Deployed`, you can:
 
 - run queries against the data model in [Playground][ref-playground];
 - connect your application to the [Core Data APIs][ref-core-data-apis].
 
 To update the deployment, run `cube deploy` again. To deploy from a CI/CD
-pipeline, authenticate the CLI with an API key (see [Deploy with
-CLI][ref-deploy-with-cli]).
+pipeline, for example on every push to a branch, see [Deploy from GitHub
+Actions][ref-deploy-github-actions].
 
 ## Troubleshooting
 
@@ -271,8 +356,16 @@ Then run `cube deploy` again.
 [ref-cube-version]: /admin/deployment/cube-version
 [ref-cube-managed-version]: /admin/deployment/cube-version#versions-that-cube-manages
 [ref-env-vars]: /admin/deployment/settings#environment-variables
+[ref-model-configuration]: /docs/data-modeling/configuration
+[ref-configuration-flags]: /admin/deployment/settings#configuration-flags
+[ref-env-schema-path]: /reference/configuration/environment-variables#cubejs_schema_path
+[ref-single-instance]: /admin/deployment/deployment-types#shared
+[ref-cluster]: /admin/deployment/deployment-types#dedicated
+[ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-data-sources]: /admin/connect-to-data/data-sources
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
+[ref-switch-deployments]: /docs/introduction#switch-deployments
 [ref-deploy-with-cli]: /admin/deployment/continuous-deployment#deploy-with-cli
+[ref-deploy-github-actions]: /admin/deployment/continuous-deployment#deploy-from-github-actions
 [ref-playground]: /docs/explore-analyze/playground
 [ref-core-data-apis]: /reference/core-data-apis

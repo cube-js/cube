@@ -88,11 +88,12 @@ Configuration flags turn deployment features on and off and set the size of its
 resources. Go to **Settings → Configuration**, change them in the
 **Configuration flags** section, and click **Apply**. Which flags you see depends
 on the deployment type and your plan, and for some flags on your account and
-region.
+region. Applying a change restarts the deployment and closes its open SQL API
+connections, so tools have to reconnect.
 
 <Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/76fa5fe4-daa2-42aa-bb2d-9765eba98f12/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/7d4aa8e0-9045-4f33-844c-1166ef22a3a7/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/f775ad23-aff4-4209-9000-5b82607037eb/-/format/auto/-/quality/smart/configuration-flags-cluster-light.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/6bfef0c4-58c7-48fe-9164-c26d6f59a21d/-/format/auto/-/quality/smart/configuration-flags-cluster-dark.png" alt="Configuration flags section in Settings → Configuration of a Cluster deployment, with the feature toggles, such as Accept personal Core Data API tokens, the Cube API autoscaling limits slider, and the Deployment Size, Cube Store Workers, Query History Tier and Cube Store Worker Size drop-downs" />
 </Frame>
 
 On every deployment type:
@@ -111,10 +112,24 @@ On every deployment type:
   API][ref-chat-api-auth] and embedding APIs accept a Cube token.
 - **Enable DDL operations in SQL** (`enableSqlRunnerDdl`): allow statements other than `SELECT`,
   `WITH`, `EXPLAIN`, `SHOW` and `DESCRIBE`, such as `CREATE` and `DROP`, in
-  [Source SQL tabs][ref-source-sql], the [SQL Runner][ref-sql-runner] and the
-  [Snowflake semantic views][ref-snowflake-semantic-views] push.
+  [Source SQL tabs][ref-source-sql], [source SQL in Explore][ref-explore-source-sql], the
+  [SQL Runner][ref-sql-runner], the [Snowflake semantic views][ref-snowflake-semantic-views] push,
+  and SQL that the agent, its [automation runs][ref-automation-tools] or an
+  [MCP client][ref-mcp-editing] run on the data source.
 - **Enable Cloud Auth Integration** (`enableCloudAuth`): pass the Cube user's identity to the
-  [security context][ref-cloud-auth].
+  [security context][ref-cloud-auth]. On by default for new deployments. [Personal
+  Core Data API tokens][ref-personal-token] need this flag.
+- **Accept personal Core Data API tokens** (`acceptPersonalTokens`): on by default. Turn it
+  off to refuse these tokens, for example on a deployment that serves only your
+  applications. See [refusing personal tokens][ref-refuse-personal-tokens].
+- **Redact personal information in exported chats** (`redactChatHistory`) and
+  **Redaction model** (`chatHistoryRedactionModel`): keep personal information
+  out of exported chats, Chat History API responses, and [automation run
+  results and transcripts][ref-read-a-run]. Shown once chat history export,
+  which is in preview, is activated for your account. The model is
+  `claude-haiku-5-5` (Claude Haiku 5.5, the default), `gpt-6-luna` (GPT-6 Luna),
+  `claude_5_5_sonnet` (Claude Sonnet 5.5) or `claude_5_opus` (Claude Opus 5).
+  See [redact personal information][ref-chat-redaction].
 - **Deployment Size** (`deploymentTier`): **Standard** or **Large**. See [deployment
   sizes][ref-pricing-tiers].
 
@@ -179,7 +194,8 @@ Environment variables configure Cube in the deployment, for example its [data
 sources][ref-data-sources] and the [options][ref-env-vars-reference] that have
 no control elsewhere in settings. Go to **Settings → Environment variables**.
 You need the Admin or Developer role, **Manage deployments (account-wide)**, or
-**Manage secrets** on the deployment. Viewing variables is recorded in the [Audit Log][ref-audit-log].
+**Manage secrets** on the deployment. When [Audit Log][ref-audit-log] is on, it
+records each change to variables, without their values.
 
 The page groups variables into sections:
 
@@ -329,6 +345,7 @@ the variable and use the flag.
 [ref-api-settings]: /api-reference/deployments/get-deployment-settings
 [ref-api-update]: /api-reference/deployments/update-a-deployment
 [ref-audit-log]: /admin/monitoring/audit-log
+[ref-automation-tools]: /docs/explore-analyze/automations/create#choose-which-tools-a-run-can-use
 [ref-auto-sus-config]: /admin/deployment/auto-suspension#configuration
 [ref-chat-api-auth]: /reference/embed-apis/chat-api#cube-token-authentication
 [ref-cloud-auth]: /docs/data-modeling/access-control/context#authentication-integration
@@ -344,13 +361,17 @@ the variable and use the flag.
 [ref-deployment-types-multi-cluster]: /admin/deployment/deployment-types#multi-cluster
 [ref-encryption-keys]: /admin/deployment/encryption-keys
 [ref-env-vars-reference]: /reference/configuration/environment-variables
+[ref-explore-source-sql]: /docs/explore-analyze/explore#querying-source-data
 [ref-launchpad]: /docs/explore-analyze/workbooks#configuring-the-launchpad
+[ref-mcp-editing]: /docs/integrations/mcp-server/tools#data-model-editing
 [ref-mdx-api]: /reference/core-data-apis/mdx-api
 [ref-model-configuration]: /docs/data-modeling/configuration
 [ref-monitoring-integrations]: /admin/monitoring/monitoring-integrations
+[ref-personal-token]: /reference/core-data-apis#personal-core-data-api-token
 [ref-pricing-cube-store]: /admin/account-billing/pricing#cube-store-worker-tiers
 [ref-pricing-query-history]: /admin/account-billing/pricing#query-history-tiers
 [ref-pricing-tiers]: /admin/account-billing/pricing#deployment-tiers
+[ref-refuse-personal-tokens]: /reference/core-data-apis#refuse-personal-tokens-on-a-deployment
 [ref-rest-api]: /reference/core-data-apis/rest-api
 [ref-rollup-only]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-scalability-api]: /admin/deployment/scalability#auto-scaling-of-api-instances
@@ -364,3 +385,5 @@ the variable and use the flag.
 [ref-warmup-data-model]: /admin/deployment/warm-up#data-model-warm-up
 [ref-switch-type]: /admin/deployment/deployment-types#switching-between-deployment-types
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-chat-redaction]: /admin/monitoring/monitoring-integrations#redact-personal-information
+[ref-read-a-run]: /docs/integrations/mcp-server/tools#read-a-run

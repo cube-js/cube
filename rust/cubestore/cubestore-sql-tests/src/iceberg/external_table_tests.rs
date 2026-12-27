@@ -2,7 +2,9 @@
 
 use super::tests::{is_cluster, plan, query, query_error, TestResult};
 use crate::rows::rows;
+use crate::tests::to_rows;
 use crate::SqlClient;
+use cubestore::sql::{QueryParameter, SqlDialect, SqlQueryContext};
 use cubestore::table::TableValue;
 use pretty_assertions::assert_eq;
 use std::path::Path;
@@ -275,6 +277,27 @@ pub async fn iceberg_external_tables(service: Box<dyn SqlClient>) -> TestResult 
     query(service, sql).await;
     query_error(service, "SELECT * FROM sales.orders").await;
     query_error(service, "SELECT * FROM sales.local").await;
+    // The Postgres dialect folds names that aren't quoted.
+    let postgres = SqlQueryContext::default().with_dialect(SqlDialect::Postgres);
+    for sql in [
+        "CREATE EXTERNAL TABLE Sales.Visits (Id int)",
+        "INSERT INTO SALES.visits VALUES (3)",
+    ] {
+        service
+            .exec_query_with_context(postgres.clone(), sql)
+            .await?;
+    }
+    let parameters = Some(vec![QueryParameter::Int64Value(3)]);
+    let visits = service
+        .exec_query_with_context(
+            postgres.with_parameters(&parameters),
+            r#"SELECT ID FROM "sales".Visits WHERE id = $1"#,
+        )
+        .await?;
+    assert_eq!(to_rows(&visits), rows(&[3]));
+    service
+        .exec_query_with_context(postgres, r#"DROP TABLE "sales"."visits""#)
+        .await?;
     query(service, "CREATE SCHEMA `sales.eu`").await;
     query(service, "CREATE EXTERNAL TABLE `sales.eu`.orders (id int)").await;
     query(service, "DROP SCHEMA sales").await;

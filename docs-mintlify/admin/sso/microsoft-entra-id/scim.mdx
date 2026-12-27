@@ -51,8 +51,10 @@ endpoints that the identity provider calls.
 
 ## Create an API key for Entra
 
-Entra authenticates its requests with a Cube API key. The key acts with your
-permissions, so provisioning works only while you're an active admin.
+Entra authenticates its requests with a Cube API key, which acts with its owner's
+permissions. If you create the key as an admin, provisioning works only while
+you're an active admin. To give Entra a key that can do less, have a user who isn't
+an admin create it: see [SCIM without an admin's API key][ref-scim-non-admin].
 
 1. Go to **Admin → API keys** and click **Create API key**.
 2. Enter a **Name** that says what uses the key, such as `entra-scim`.
@@ -74,7 +76,7 @@ permissions, so provisioning works only while you're an active admin.
   />
 </Frame>
 
-You can also create the key from the CLI or the API. Leave out
+As an admin, you can also create the key from the CLI or the API. Leave out
 `deploymentIds` and `allowedEndpoints`: a key without them has the **All**
 scope that SCIM needs.
 
@@ -277,14 +279,30 @@ The error message names the cause:
   deployments.
 - The API key is limited to specific endpoints that leave out the SCIM ones.
   Create a key with **All** endpoints.
-- The key's owner isn't an admin, or was deactivated. Create a key as an admin.
+- The key's owner isn't an admin and has no role with **Provision users with
+  SCIM**. Create a key as an admin, or [give the owner such a
+  role][ref-scim-non-admin].
+- The key's owner isn't an admin, and **Allow all users to create API keys** is
+  off in **Admin → Settings**. Turn it on.
 - SCIM isn't turned on for your account. Contact the [Cube support
   team][ref-support].
+
+### The connection test fails with 401 Unauthorized
+
+The API key is mistyped, has expired or was deleted, or its owner was
+deactivated. Paste the key again, create a new one, or reactivate the owner.
+
+### Entra gets 403 Forbidden when it changes a user or a group
+
+The key's owner isn't an admin, and the change is beyond the [limits of their
+key][ref-scim-non-admin]. The error message names the reason. For example, the key
+can't add people to a group that grants something its owner lacks.
 
 [ref-saml]: /admin/sso/microsoft-entra-id/saml
 [ref-saml-default-role]: /admin/sso/microsoft-entra-id/saml#default-role-for-new-users
 [ref-saml-map-roles-by-group]: /admin/sso/microsoft-entra-id/saml#map-roles-by-group
 [ref-api-keys]: /admin/account-billing/api-keys
+[ref-scim-non-admin]: /admin/users-and-permissions/custom-roles#scim-provisioning
 [ref-seats]: /admin/account-billing/billing-faq#how-are-seats-counted
 [ref-user-groups]: /admin/users-and-permissions/user-groups
 [ref-user-attributes]: /admin/users-and-permissions/user-attributes

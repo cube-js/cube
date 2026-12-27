@@ -68,9 +68,11 @@ cover the rest:
   and [ownership guidance](https://docs.databricks.com/aws/en/uc-semantics/metric-views/manage)
   (for AWS; use the equivalent pages for Azure or Google Cloud).
 - [Permissions](/admin/users-and-permissions/custom-roles) on the deployment in Cube: **Edit data
-  model** (`SchemaUpdate`) to save settings, test access and publish. **View data model**
-  (`SchemaRead`) is enough to run and inspect **Preview**. A data model with Jinja templates also
-  needs **Query data sources with SQL** (`SqlRunnerRead`).
+  model** (`SchemaUpdate`) to save settings, test access and publish. To use the **Databricks Metric
+  View sync** card, you also need **Manage secrets** (`SecretsManage`) or **Manage deployments
+  (account-wide)** (`DeploymentsManage`): either one opens **Settings → Data sources**. To run and
+  read a preview through the API, **View data model** (`SchemaRead`) is enough. A data model with
+  Jinja templates also needs **Query data sources with SQL** (`SqlRunnerRead`).
 
 Publishing a Metric View doesn't grant Databricks users access to it. Databricks evaluates access
 under Unity Catalog permissions, not Cube's, so grant `SELECT` on the Metric Views, and access to
@@ -260,7 +262,8 @@ Sharing. See [Read sources from another catalog](/docs/integrations/databricks-m
 
 ## Data sources served by `driver_factory` {#data-sources-served-by-driver_factory}
 
-A data source that `driver_factory` serves publishes with a service principal of its own. See
+A data source whose Databricks connection comes only from `driver_factory` publishes with a service
+principal of its own. See
 [Data sources served by `driver_factory`](/docs/integrations/databricks-metric-views/connections#data-sources-served-by-driver_factory).
 
 ## Views with access policies {#views-with-access-policies}

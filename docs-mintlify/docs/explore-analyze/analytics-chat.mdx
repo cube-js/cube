@@ -34,7 +34,9 @@ agent, it starts on the first agent in the list other than Auto.
 In the chat of a published dashboard, a new chat starts on the dashboard's own
 agent, or on the chart's agent after **Ask a follow up question**. The picker
 marks that agent **recommended**. With neither set, the chat starts on the
-default agent, or on **Auto** when there is no default.
+default agent, or on **Auto** when there is no default. If an agent was
+deleted or your role doesn't let you use it, the chat starts on [another
+agent](/docs/explore-analyze/dashboards/dashboard-agent#which-agent-answers).
 
 Once you send the first message, the picker turns into the agent's name, which
 you can't change. To ask another agent, start a new chat.
@@ -51,9 +53,7 @@ dashboard and ask "Why did revenue drop in December?"
 The menu lists your **Dashboards** and **Explorations**, and the agent's
 [**Skills**](/docs/explore-analyze/skills). You reach a chart through its
 dashboard. Type to search, move with the arrow keys, and press Enter to insert
-the highlighted item. What you insert shows in the message as a chip. A skill's
-chip shows its title, as when you pick it from the
-[slash menu](/docs/explore-analyze/skills#slash-menu).
+the highlighted item.
 
 In the chat panel of a dashboard or a workbook, its dashboard comes first under
 **Suggested**. For a workbook that isn't published yet, that's its draft
@@ -91,6 +91,15 @@ region last quarter?" The agent queries with the access rules of your
 including an override that a developer or admin applied, and you can
 [ask it to use a given security context](/docs/explore-analyze/workbooks/security-context#asking-the-agent-for-a-security-context).
 
+An answer can be filtered even when you didn't ask for a filter. If a view has
+[default filters](/docs/explore-analyze/workbooks/filtering#default-filters),
+such as completed orders only, the agent starts from them, as
+[Explore](/docs/explore-analyze/explore) does, so that totals in both line up.
+The answer names the default filters it applied. The agent can miss one, so to
+be sure which filters a number has, check the **SQL** on its
+[result card](#reading-a-query-result). To get the unfiltered number, ask for
+it: "How many orders do we have in total, in any status?"
+
 You can also ask the agent to:
 
 - **Describe the model:** "What fields are available?" or "What does the
@@ -115,19 +124,17 @@ You can also ask the agent to:
   workbook also opens in the [chat sidebar](#chat-sidebar). To open
   an exploration in a dialog, click its card. The agent needs the
   [`chassis` runtime](/admin/ai#runtime).
-- **Find or delete a dashboard's schedules:** with the Explorer role or higher,
-  list a published dashboard's [refreshes, dashboard deliveries, and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
-  With **Can edit** or **Full access** on its workbook, you can also delete
-  one. To schedule something new, create an
-  [automation](/docs/explore-analyze/automations/create).
+- **Set up and manage [automations](/docs/explore-analyze/automations#manage-automations-from-chat):**
+  "Email me the Sales dashboard every Monday at 9:00 UTC." You can also ask the
+  agent to list, run, pause, resume or delete automations. It can't see a
+  dashboard's own [refreshes, deliveries and alerts](/docs/explore-analyze/dashboard-deliveries#managing-schedules-from-chat).
 - **Refresh a dashboard now**, on
   [Premium and above plans](https://cube.dev/pricing): "Refresh the Sales
   dashboard" re-runs the queries of a published dashboard you can open. The
   agent needs the `chassis` runtime, which you set in the
   [agent's configuration](/admin/ai#runtime).
 
-The chat on a published dashboard and embedded chat can't manage schedules or
-refresh dashboards.
+The chat on a published dashboard and embedded chat can't refresh dashboards.
 
 ## Reading a query result
 
@@ -262,13 +269,39 @@ on its card.
   />
 </Frame>
 
-You can attach up to 5 images and up to 5 other files to one message. Images
-can be JPEG, PNG, GIF, or WebP. Other files can be up to 10 MB each. If a file
-can't be uploaded, its card says **Upload failed**.
+You can attach up to 5 images and up to 5 other files to one message. JPEG,
+PNG, GIF, and WebP files count as images. Any other file, including an image in
+another format, can be up to 10 MB. The 10 MB limit in the **+** menu doesn't
+apply to files that count as images: Cube scales large ones down.
+
+The agent reads PDFs of up to 100 pages, and sees
+[at most 100 PDF pages at a time](#context-usage) in a chat.
 
 In an [embedded chat](/embedding/iframe/analytics-chat), the **+** menu doesn't
 offer **Add files or images**. Drag files onto the chat or paste an image
 instead.
+
+### When a file fails
+
+If a file fails for one of the reasons below, you see an error that names the
+file. A file that fails to upload when you send the message also shows
+**Upload failed** on its card.
+
+| Reason | What to do |
+| --- | --- |
+| The file is larger than 10 MB and isn't a JPEG, PNG, GIF, or WebP image | Compress or split it, then attach it again. |
+| The image is damaged, or still too large after Cube scales it down | If the image opens on your device, save a smaller copy as JPEG and attach that. If it doesn't open, attach an undamaged copy. |
+| The file is empty | Attach a file with content. |
+| It's a folder | Attach the files in the folder instead. |
+| The file can't be read, for example because it's stored only in the cloud | Save the file to your device, then attach it again. |
+| Too many uploads in the last hour | Try again later. |
+| Attachment storage is full | Start a new chat and attach the file there: each chat has its own limit. If the error comes back, you or your account reached the limit across all chats. Contact [Cube support](/admin/account-billing/support). |
+| The upload didn't go through | Check your connection and send again. |
+
+A PDF over 100 pages attaches, but the agent replies that it's too long to
+read. Export only the pages you need and attach that file. If you need the whole
+PDF, split it into parts of up to 100 pages and attach each part in its own
+chat, to stay within the [limit for one chat](#context-usage).
 
 ## Queued messages
 
@@ -328,15 +361,21 @@ conversation, so you can continue in the same chat.
 <Frame>
   <img
     className="block dark:hidden"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-light.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/c6e4a456-681e-4ff5-8925-009ea83d2ee8/-/format/auto/-/quality/smart/context-usage-light.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
   <img
     className="hidden dark:block"
-    src="https://static.cube.dev/docs/explore-analyze/analytics-chat/context-usage-dark.png"
-    alt="Plus menu of the message input with Add files or images, Skills, and the context usage line 8% of 1.0M context"
+    src="https://lgo0ecceic.ucarecd.net/d371d135-4cd2-4f9f-b1f7-52efe4392337/-/format/auto/-/quality/smart/context-usage-dark.png"
+    alt="Plus menu of the message input with Add files or images and its limit Any file up to 10 MB, 5 at a time, Skills, and the context usage line 7% of 1.0M context"
   />
 </Frame>
+
+The agent sees at most 100 PDF pages at a time in a chat, even when you attach
+several PDFs to one message. It keeps the PDFs it read most recently that fit
+in that total. It doesn't see the others, so its answers about them can be
+incomplete. To ask about several long PDFs, start a separate chat for each one.
+To compare PDFs in one chat, attach only the pages you need, up to 100 in total.
 
 ## Voice input
 
@@ -369,9 +408,8 @@ On desktop, use the dictation shortcut, a right-hand modifier key:
 - Press **Esc** to cancel a recording, or **Enter** to finish it. Press
   **Enter** again to send the message.
 
-A single tap does nothing, and the shortcut doesn't start a recording when you
-use the key as part of another shortcut. The shortcut works while the Cube tab
-is active.
+The shortcut doesn't start a recording when you use the key as part of another
+shortcut. It works while the Cube tab is active.
 
 The default key is Right Option (⌥) on macOS and Right Ctrl on Windows and
 Linux. To pick another key or turn the shortcut off, use
@@ -380,9 +418,8 @@ page.
 
 ### Recording limit
 
-A recording can be up to 2 minutes long. The level bars in the message input
-turn amber after 1 minute and red in the last 15 seconds. At 2 minutes, the
-recording stops and is transcribed.
+A recording can be up to 2 minutes long. At 2 minutes, the recording stops and
+is transcribed.
 
 ### When dictation fails
 
