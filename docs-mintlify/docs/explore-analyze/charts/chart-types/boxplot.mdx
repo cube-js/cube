@@ -8,6 +8,31 @@ the median, the middle half of the values and the outliers, in one mark per
 category. Use it to compare spread and skew across groups, not just their
 averages, such as how order prices vary by status.
 
+## Build a boxplot
+
+A box summarizes the rows of your query, one value per row, so the query needs
+many rows per category:
+
+1. Add the measure, the dimension to compare, and a dimension that splits each
+   category into the values you want to summarize. For example, to see how the
+   average price spreads across states within each status, add
+   `Line Items Avg Price`, `Status` and `Users State`.
+2. On the **Chart** tab, pick **Boxplot** in the chart type picker. If the chart
+   already has a type, click **Design** to open the configuration panel, then
+   click the chart type button at the top of it to open the picker.
+3. On the **Fields** tab, check the fields Cube picked. The **X-axis** holds the
+   dimension to compare, with one box per value. If it holds the dimension that
+   splits the categories, pick the other one. The **Y-axis** holds the measure.
+4. If **Type** under the **X-axis** field isn't **Ordinal**, set it to
+   **Ordinal**, so that each value gets its own place and label. A time
+   dimension with a granularity, such as `Created at` by month, starts as
+   **Temporal**.
+
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a509d0f7-7885-4bb9-ae8c-86e91043e7a7/-/format/auto/-/quality/smart/boxplot-light.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/595c94ff-e854-44a3-bebb-f961eaefc41e/-/format/auto/-/quality/smart/boxplot-dark.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
+</Frame>
+
 ## Reading a boxplot
 
 | Element | What it shows |
@@ -24,47 +49,27 @@ averages, such as how order prices vary by status.
 
 ## Fields
 
-A boxplot takes two fields, set on the **Fields** tab:
+Under the **X-axis** field on the **Fields** tab, you can set how the chart
+reads it:
 
-- **X-axis** is the dimension that groups the values, one box per value.
-- **Y-axis** is the measure whose values each box summarizes.
-
-The chart computes the distribution from the rows of your query, one value per
-row. So the query needs many rows per category: add a dimension that splits
-each category into the values you want to compare. For example, to see how the
-average order price spreads across states within each status, query `Status`,
-`Users State` and the average price, and put `Status` on the **X-axis**.
-
-<Frame>
-  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/a509d0f7-7885-4bb9-ae8c-86e91043e7a7/-/format/auto/-/quality/smart/boxplot-light.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
-  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/595c94ff-e854-44a3-bebb-f961eaefc41e/-/format/auto/-/quality/smart/boxplot-dark.png" alt="Boxplot of average line item price, one box per order status, with whiskers and outlier points, beside the Fields tab" />
-</Frame>
-
-Under the **X-axis** field, you can set how the chart reads it:
-
-- **Type** sets the scale. **Ordinal** gives each value its own box, in order,
-  and is what a boxplot needs. **Temporal** places dates on a time scale, and
-  **Quantitative** places numbers on a continuous scale.
+- **Type** sets the scale. **Ordinal** gives each value its own place and label
+  on the axis, and is what a boxplot needs. **Temporal** places dates on a time
+  scale. **Quantitative** places numbers on a continuous scale, and is what
+  **Type** changes to when you replace the field with a number dimension.
 - **Time unit** groups the dates of a time dimension by a period, from **Year**
   down to seconds. It's there only for a time dimension queried without a
   granularity.
-- **Sort** orders the boxes. **Ascending** is the default, and **Descending**
-  reverses it. **None** keeps the order of the query results, and is the default
-  for a [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
-  or a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
-  **Y-axis ascending** and **Y-axis descending** sort by the measure's values. A
-  time dimension with a granularity has no **Sort**: its periods are always in
-  date order.
+- **Sort** orders the boxes by the **X-axis** field, **Ascending** or
+  **Descending**. You can't order them by their medians or another value of the
+  measure. **Ascending** is the default, except for a bin, group or Top N field,
+  which starts with [**None**](#limitations). **Sort** is there only when **Type**
+  is **Ordinal**. A time dimension with a granularity never has it: its periods
+  are always in date order.
 
 ## Color
 
 All boxes share one color. To change it, click the **Color** swatch in the
 **Boxplot** section of the **Style** tab.
-
-## Legend
-
-A boxplot has no legend, because all boxes share one color and the **X-axis**
-names each box.
 
 ## Axes
 
@@ -74,24 +79,34 @@ looks. The switch next to the section's name hides or shows the whole axis.
 - **Title** replaces the axis title, which is the field's name by default.
 - **Grid** draws grid lines from the axis ticks. It's on by default.
 - **Labels** hides or shows the tick labels. Under it:
-  - **Label angle** rotates the labels, in degrees. The category labels on the
-    **X-axis** start at `-45`.
-  - **Format** sets how numbers or dates read on the axis. A dimension of text
-    values has no **Format**. See [Number formatting][ref-number-formatting].
+  - **Label angle** rotates the labels, in degrees. Category labels start at
+    `-45`, and turn vertical when you pick another **X-axis** field.
+  - **Format** sets how numbers or dates read on the axis. Text
+    dimensions, and number dimensions set to **Ordinal**, have no **Format**.
+    See [Number formatting][ref-number-formatting].
   - **Label overlap** decides what happens when labels would collide. **Auto**
-    hides some of them to make room, and **None** shows them all.
-- **Reference lines** adds lines at fixed values, such as a target price. See
-  [Reference lines][ref-reference-lines].
+    and **Parity** hide every other label until the rest fit, **Greedy** shows as
+    many as fit, and **None** shows them all. If labels overlap with **Auto**, see
+    [Limitations](#limitations).
+- **Reference lines** marks fixed values. For a target price, expand it in the
+  **Y-axis** section and click **Add reference line**. In the line's row, set its
+  color, label and value. Click the **Line style** button to make the line solid,
+  dashed or dotted, and to set its width and the position of its label.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/1591466a-78d5-4f4c-93cf-a837c14f95b5/-/format/auto/-/quality/smart/boxplot-style-light.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/02c1dc44-c6bf-4b4a-8222-ffad2ead15c8/-/format/auto/-/quality/smart/boxplot-style-dark.png" alt="Boxplot of average line item price by order status, beside the Style tab with the Boxplot color and the X-axis and Y-axis sections" />
 </Frame>
 
+{/* TODO: screenshot — a boxplot with a labeled, dashed reference line, beside the Y-axis section of the Style tab with Reference lines expanded and the Line style popover open. */}
+
 ## Tooltips
 
-Hovering a box or a point shows the columns checked in **Tooltips** on the
-**Fields** tab. See [Tooltips][ref-tooltips].
+To find out which row an outlier is, click the point: the top of the
+[value menu][ref-value-menu] lists its dimensions, such as its state, and its
+value. To see the state on hover too, check `Users State` in **Tooltips** on the
+**Fields** tab. See [Tooltips][ref-tooltips] for how to pick the fields, and
+[Limitations](#limitations) for what hovering a box shows.
 
 {/* TODO: screenshot — tooltip of a box in a boxplot, with the fields checked in Tooltips */}
 
@@ -105,8 +120,26 @@ Click a box or a point to open the [value menu][ref-value-menu], where you can
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/b405005e-7d25-4b73-8dfe-8452bb3b40c1/-/format/auto/-/quality/smart/boxplot-value-menu-dark.png" alt="Value menu of the returned box in a boxplot, with the median price, Drill down, Break out by and Copy value" />
 </Frame>
 
+## Limitations
+
+- With **Sort** set to **Y-axis ascending** or **Y-axis descending**, the boxes
+  stay in ascending order of the **X-axis** field.
+- With **Sort** set to **None**, the categories that have outliers come first,
+  whatever the order of the query results. **None** is the default for a
+  [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
+  or a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
+  **Ascending** sorts the boxes by the text of their labels instead, so bins and
+  groups lose their own order: `Under 20` comes after `80 or more`.
+- With the measure checked in **Tooltips**, hovering a box shows the sum of its
+  values. Uncheck the measure to see the maximum, the quartiles, the median and
+  the minimum instead.
+- Hovering an outlier doesn't show its value, even with the measure checked in
+  **Tooltips**. Click the point to see it.
+- When the **X-axis** has many values, its labels can overlap even though **Label
+  overlap** reads **Auto**. Open the **Label overlap** menu and pick **Auto** to
+  hide some of the labels.
+
 [ref-number-formatting]: /docs/explore-analyze/charts/configuration/number-formatting
-[ref-reference-lines]: /docs/explore-analyze/charts/configuration/axes#reference-lines
 [ref-tooltips]: /docs/explore-analyze/charts/configuration/tooltips
 [ref-value-menu]: /docs/explore-analyze/charts#clicking-a-value
 [ref-drilling-down]: /docs/explore-analyze/charts/drilling-down
