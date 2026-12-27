@@ -27,8 +27,10 @@ use datafusion::logical_expr::{Expr, LogicalPlan, LogicalPlanBuilder};
 use datafusion::physical_plan::coalesce_partitions::CoalescePartitionsExec;
 use datafusion::physical_plan::ExecutionPlan;
 use futures::TryStreamExt;
-use iceberg::scan::FileScanTask;
-use iceberg::spec::{DataFile, FormatVersion, ManifestContentType, Operation, Struct};
+use iceberg::scan::{FileScanTask, FileScanTaskDeleteFile};
+use iceberg::spec::{
+    DataContentType, DataFile, FormatVersion, ManifestContentType, Operation, Struct,
+};
 use iceberg::table::Table;
 use iceberg::{Catalog, Error, ErrorKind, TableIdent};
 use iceberg_datafusion::to_datafusion_error;
@@ -55,6 +57,9 @@ struct Progress {
     /// Files that the table had when the statement started. It ends because it takes no others,
     /// also if someone keeps inserting. Sequence numbers can't tell in format version 1.
     first_files: FileSet,
+    /// Position deletes that the table had then. They are for files that it had then too, but they
+    /// match any others of their partition with the same sequence number.
+    first_position_deletes: FileSet,
     rewritten_files: usize,
     added_files: usize,
     removed_delete_files: usize,
@@ -197,13 +202,26 @@ pub fn check_table(table: &Table) -> iceberg::Result<()> {
 }
 
 impl Progress {
+    /// Whether a delete file that matches a data file can have deletes for it.
+    fn may_need(&self, file: &FileScanTask, delete: &FileScanTaskDeleteFile) -> bool {
+        self.first_files.contains(file.data_file_path())
+            || !self.first_position_deletes.contains(delete.file_path())
+    }
+
     fn new(files: &[FileScanTask]) -> Self {
         let mut first_files = FileSet::default();
+        let mut first_position_deletes = FileSet::default();
         for file in files {
             first_files.insert(file.data_file_path());
+            for delete in file.deletes() {
+                if delete.file_type() == DataContentType::PositionDeletes {
+                    first_position_deletes.insert(delete.file_path());
+                }
+            }
         }
         Self {
             first_files,
+            first_position_deletes,
             rewritten_files: 0,
             added_files: 0,
             removed_delete_files: 0,
@@ -238,8 +256,12 @@ impl Rewrite {
 
         // How many data files each delete file is for.
         let mut deletes = HashMap::<String, usize>::new();
-        for delete in files.iter().flat_map(|file| file.deletes()) {
-            *deletes.entry(delete.file_path().to_string()).or_default() += 1;
+        for file in &files {
+            for delete in file.deletes() {
+                if progress.may_need(file, delete) {
+                    *deletes.entry(delete.file_path().to_string()).or_default() += 1;
+                }
+            }
         }
         let candidates = files.into_iter().filter(|file| {
             (file.length() < options.file_size_threshold || !file.deletes().is_empty())

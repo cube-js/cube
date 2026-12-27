@@ -325,6 +325,25 @@ impl Lake {
             .await;
     }
 
+    /// Deletes one row of each data file. The delete file doesn't tell which files it is about.
+    pub async fn delete_position_of_all(&self, name: &str, position: i64) {
+        let files = self.files(name).await;
+        let mut paths = files.iter().map(|f| f.file_path()).collect::<Vec<_>>();
+        paths.sort();
+        let batch = to_batch(
+            &arrow_schema(&position_delete_schema()),
+            vec![
+                Arc::new(StringArray::from(paths.clone())),
+                Arc::new(Int64Array::from(vec![position; paths.len()])),
+            ],
+        );
+        let format = DataFileFormat::Parquet;
+        let (content, bytes) = (DataContentType::PositionDeletes, encode(&batch, format));
+        let rows = paths.len() as u64;
+        self.add_file(name, content, format, &bytes, rows, None)
+            .await;
+    }
+
     pub async fn delete_equal_as(
         &self,
         name: &str,
