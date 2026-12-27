@@ -2,8 +2,7 @@
 //! them. A query then reads fewer manifests to find its files. Data files stay as they are.
 
 use crate::iceberg::commit::{
-    commit, current_manifests, read_manifests, CommitError, NewSnapshot, Result, SnapshotChange,
-    SnapshotWriter,
+    commit, current_manifests, read_manifests, NewSnapshot, Result, SnapshotChange, SnapshotWriter,
 };
 use crate::iceberg::maintenance::optimize::check_table;
 use crate::iceberg::maintenance::{Maintenance, Metrics};

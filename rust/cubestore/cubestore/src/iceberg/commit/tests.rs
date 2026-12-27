@@ -32,7 +32,7 @@ enum Trouble {
 }
 
 #[derive(Debug)]
-struct TestCatalog {
+pub struct TestCatalog {
     inner: Arc<dyn Catalog>,
     troubles: Mutex<Vec<Trouble>>,
     is_down: AtomicBool,
@@ -41,7 +41,7 @@ struct TestCatalog {
 }
 
 impl TestCatalog {
-    async fn new() -> Self {
+    pub async fn new() -> Self {
         let warehouse = "memory:/lake".to_string();
         let catalog = MemoryCatalogBuilder::default().load(
             "lake",
@@ -65,7 +65,7 @@ impl TestCatalog {
     }
 
     /// Creates `t(id, part)`, partitioned by `part`.
-    async fn create(&self, format_version: FormatVersion) -> Table {
+    pub async fn create(&self, format_version: FormatVersion) -> Table {
         let long = || Type::Primitive(PrimitiveType::Long);
         let schema = Schema::builder()
             .with_fields([
@@ -104,7 +104,7 @@ impl TestCatalog {
     }
 
     /// Adds data files to the newest snapshot, as other writers do.
-    async fn append(&self, files: impl IntoIterator<Item = DataFile>) -> Table {
+    pub async fn append(&self, files: impl IntoIterator<Item = DataFile>) -> Table {
         let change = TableChange::new(self.table().await, Operation::Append);
         let change = change.add_data_files(files);
         change.commit(self.inner.as_ref()).await.unwrap()
@@ -236,7 +236,7 @@ impl Catalog for TestCatalog {
     }
 }
 
-fn ident() -> TableIdent {
+pub fn ident() -> TableIdent {
     TableIdent::from_strs(["db", "t"]).unwrap()
 }
 
@@ -253,7 +253,7 @@ fn file(content: DataContentType, path: &str, part: i64) -> DataFileBuilder {
     file
 }
 
-fn data(path: &str, part: i64) -> DataFile {
+pub fn data(path: &str, part: i64) -> DataFile {
     file(DataContentType::Data, path, part)
         .lower_bounds(HashMap::from([(1, Datum::long(0))]))
         .upper_bounds(HashMap::from([(1, Datum::long(9))]))
@@ -278,7 +278,7 @@ fn equality_deletes(path: &str, part: i64) -> DataFile {
         .unwrap()
 }
 
-fn deletion_vector(path: &str, offset: i64, data: &DataFile) -> DataFile {
+pub fn deletion_vector(path: &str, offset: i64, data: &DataFile) -> DataFile {
     let mut file = file(DataContentType::PositionDeletes, path, 0);
     file.file_format(DataFileFormat::Puffin)
         .partition(data.partition().clone())
@@ -299,7 +299,7 @@ fn replace(base: Table, old: &DataFile, new: DataFile) -> TableChange {
 }
 
 /// Files of the table with their data sequence numbers.
-async fn files(table: &Table) -> Vec<(String, i64)> {
+pub async fn files(table: &Table) -> Vec<(String, i64)> {
     let manifests = current_manifests(table).await.unwrap();
     let read = read_manifests(table, manifests).try_collect::<Vec<_>>();
     let read = read.await.unwrap();
@@ -312,7 +312,7 @@ async fn files(table: &Table) -> Vec<(String, i64)> {
     files
 }
 
-fn named(files: &[(&str, i64)]) -> Vec<(String, i64)> {
+pub fn named(files: &[(&str, i64)]) -> Vec<(String, i64)> {
     let named = files.iter().map(|(path, n)| (path.to_string(), *n));
     named.collect()
 }

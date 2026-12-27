@@ -603,6 +603,7 @@ impl TableProvider for RewriteTable {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::iceberg::commit::tests::{self as commit, TestCatalog};
     use crate::iceberg::splits::tests::file;
 
     const TARGET_SIZE: u64 = 1000;
@@ -657,6 +658,40 @@ mod tests {
         ] {
             assert_eq!(sizes(&first_files(bins(), count)), expected, "{}", count);
         }
+    }
+
+    #[tokio::test]
+    async fn vectors_of_other_files_stay() {
+        let catalog = TestCatalog::new().await;
+        catalog.create(FormatVersion::V3).await;
+        let (a, b) = (commit::data("a", 0), commit::data("b", 0));
+        let table = catalog.append([a.clone(), b.clone()]).await;
+        // One file has the vectors of both.
+        let vectors = [(4, &a), (54, &b)];
+        let vectors = vectors.map(|(offset, data)| commit::deletion_vector("v", offset, data));
+        let change = TableChange::new(table, Operation::Delete).add_delete_files(vectors, [a, b]);
+        let table = change.commit(&catalog).await.unwrap();
+
+        let lanes = vec![vec![file("a", 10, None)]];
+        let needed = HashMap::from([("v".to_string(), 1)]);
+        let (data_files, delete_files) = entries(&table, &lanes, &needed).await.unwrap();
+        let of = delete_files.iter().map(|f| f.referenced_data_file());
+        assert_eq!(of.collect::<Vec<_>>(), [Some("a".to_string())]);
+
+        let step = Rewrite {
+            table,
+            lanes,
+            is_clustered: true,
+            data_files,
+            delete_files,
+        };
+        let mut progress = Progress::new(&[]);
+        let written = vec![commit::data("a2", 0)];
+        step.commit(&catalog, written, &mut progress).await.unwrap();
+        assert_eq!(progress.removed_delete_files, 1);
+        let table = catalog.load_table(&commit::ident()).await.unwrap();
+        let expected = commit::named(&[("a2", 2), ("b", 1), ("v", 2)]);
+        assert_eq!(commit::files(&table).await, expected);
     }
 
     #[test]

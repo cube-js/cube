@@ -1117,4 +1117,4 @@ fn with_totals(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
