@@ -59,12 +59,15 @@ reads it:
 - **Time unit** groups the dates of a time dimension by a period, from **Year**
   down to seconds. It's there only for a time dimension queried without a
   granularity.
-- **Sort** orders the boxes by the **X-axis** field, **Ascending** or
-  **Descending**. You can't order them by their medians or another value of the
-  measure. **Ascending** is the default, except for a bin, group or Top N field,
-  which starts with [**None**](#limitations). **Sort** is there only when **Type**
-  is **Ordinal**. A time dimension with a granularity never has it: its periods
-  are always in date order.
+- **Sort** orders the boxes. **Ascending**, the default, and **Descending** go by
+  the **X-axis** field, and **Y-axis ascending** and **Y-axis descending** by the
+  boxes' medians. **None** keeps the order of the query results. It's the default
+  for a [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
+  and a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
+  On these fields, **Ascending** and **Descending** go by the text of the labels,
+  so **Ascending** puts `Under 30` after `70 or more`. **Sort** is there only when
+  **Type** is **Ordinal**. A time dimension with a granularity never has it: its
+  periods are always in date order.
 
 ## Color
 
@@ -122,14 +125,6 @@ Click a box or a point to open the [value menu][ref-value-menu], where you can
 
 ## Limitations
 
-- With **Sort** set to **Y-axis ascending** or **Y-axis descending**, the boxes
-  stay in ascending order of the **X-axis** field.
-- With **Sort** set to **None**, the categories that have outliers come first,
-  whatever the order of the query results. **None** is the default for a
-  [bin or group field](/docs/explore-analyze/workbooks/calculated-fields#bins-and-value-groups)
-  or a [Top N field](/docs/explore-analyze/workbooks/calculated-fields#top-n-fields).
-  **Ascending** sorts the boxes by the text of their labels instead, so bins and
-  groups lose their own order: `Under 20` comes after `80 or more`.
 - With the measure checked in **Tooltips**, hovering a box shows the sum of its
   values. Uncheck the measure to see the maximum, the quartiles, the median and
   the minimum instead.
