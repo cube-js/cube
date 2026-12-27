@@ -4,8 +4,8 @@
  * @fileoverview The `PostgresDriver` and related types declaration.
  */
 
-import { getEnv, assertDataSource, Pool, type PoolUserOptions } from '@cubejs-backend/shared';
-import { types, FieldDef } from 'pg';
+import { getEnv, assertDataSource, Pool, type PoolUserOptions, type MaybeCancelablePromise } from '@cubejs-backend/shared';
+import { types, FieldDef, QueryResult } from 'pg';
 // eslint-disable-next-line import/no-extraneous-dependencies
 import { TypeId, TypeFormat } from 'pg-types';
 import {
@@ -13,6 +13,7 @@ import {
   DownloadQueryResultsOptions, DownloadTableMemoryData, DriverInterface,
   GenericDataBaseType, IndexesSQL, TableStructure, StreamOptions,
   StreamTableDataWithTypes, QueryOptions, DownloadQueryResultsResult, DriverCapabilities, TableColumn, createPoolName,
+  cancelable, cancelCombinator, releaseConnection, QueryCancellation, SaveCancelFn,
 } from '@cubejs-backend/base-driver';
 import { QueryStream } from './QueryStream';
 import { PgClient, PgClientConfig } from './PgClient';
@@ -390,39 +391,53 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     });
   }
 
-  public async stream(
+  public stream(
     query: string,
     values: unknown[],
     { highWaterMark }: StreamOptions
-  ): Promise<StreamTableDataWithTypes> {
-    PostgresDriver.checkValuesLimit(values);
+  ): MaybeCancelablePromise<StreamTableDataWithTypes> {
+    return cancelable(async (cancellation) => {
+      PostgresDriver.checkValuesLimit(values);
 
-    const conn = await this.pool.acquire();
+      const conn = await this.pool.acquire();
 
-    try {
-      await this.prepareConnection(conn);
+      try {
+        await this.prepareConnection(conn);
+        cancellation.throwIfCancelled();
 
-      const queryStream = new QueryStream(query, values, {
-        types: {
-          getTypeParser: this.getTypeParser,
-        },
-        highWaterMark
-      });
-      const rowStream: QueryStream = await conn.query(queryStream);
-      const fields = await rowStream.fields();
+        const queryStream = new QueryStream(query, values, {
+          types: {
+            getTypeParser: this.getTypeParser,
+          },
+          highWaterMark
+        });
+        const interrupt = () => cancellation.interrupt(() => this.cancelStatement(conn));
+        queryStream.interrupt = interrupt;
+        // There is no stream to hand over until the first rows arrive, so the server reports the cancel
+        cancellation.onCancel(interrupt);
 
-      return {
-        rowStream,
-        types: this.mapFields(fields),
-        release: async () => {
-          await this.pool.release(conn);
-        }
-      };
-    } catch (e) {
-      await this.pool.release(conn);
+        const rowStream: QueryStream = await conn.query(queryStream);
+        const fields = await rowStream.fields();
 
-      throw e;
-    }
+        // The reader may not be listening yet when cancel() destroys the stream
+        rowStream.on('error', () => undefined);
+        cancellation.onCancel(() => rowStream.destroy(new PostgresError('Query was cancelled')));
+
+        return {
+          rowStream,
+          types: this.mapFields(fields),
+          release: async () => {
+            // The connection is about to serve others, this stream must not cancel their statements
+            delete queryStream.interrupt;
+            await releaseConnection(this.pool, conn, cancellation, this.logger);
+          }
+        };
+      } catch (e) {
+        await releaseConnection(this.pool, conn, cancellation, this.logger);
+
+        throw e;
+      }
+    });
   }
 
   protected static checkValuesLimit(values?: unknown[]) {
@@ -438,30 +453,41 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
     }
   }
 
-  protected async withConnection<T>(fn: (conn: PgClient) => Promise<T>): Promise<T> {
+  /**
+   * Stops the statement `conn` is running. Override for a database which needs another way.
+   */
+  protected cancelStatement(conn: PgClient): Promise<void> {
+    return conn.sendCancelRequest(this.poolConfig.stream);
+  }
+
+  protected async withConnection<T>(fn: (conn: PgClient) => Promise<T>, cancellation?: QueryCancellation): Promise<T> {
     const conn = await this.pool.acquire();
 
     try {
       return await fn(conn);
     } finally {
-      await this.pool.release(conn);
+      await releaseConnection(this.pool, conn, cancellation, this.logger);
     }
   }
 
-  protected async queryResponse(query: string, values: unknown[]) {
-    PostgresDriver.checkValuesLimit(values);
+  protected queryResponse(query: string, values: unknown[]): MaybeCancelablePromise<QueryResult<any>> {
+    return cancelable(async (cancellation) => {
+      PostgresDriver.checkValuesLimit(values);
 
-    return this.withConnection(async (conn) => {
-      await this.prepareConnection(conn);
+      return this.withConnection(async (conn) => {
+        await this.prepareConnection(conn);
+        cancellation.throwIfCancelled();
+        cancellation.onCancel(() => cancellation.interrupt(() => this.cancelStatement(conn)));
 
-      const res = await conn.query({
-        text: query,
-        values: values || [],
-        types: {
-          getTypeParser: this.getTypeParser,
-        },
-      });
-      return res;
+        const res = await conn.query({
+          text: query,
+          values: values || [],
+          types: {
+            getTypeParser: this.getTypeParser,
+          },
+        });
+        return res;
+      }, cancellation);
     });
   }
 
@@ -474,21 +500,25 @@ export class PostgresDriver<Config extends PostgresDriverConfiguration = Postgre
   }
 
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  public async query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): Promise<R[]> {
-    const result = await this.queryResponse(query, values);
-    return result.rows;
+  public query<R = unknown>(query: string, values: unknown[], options?: QueryOptions): MaybeCancelablePromise<R[]> {
+    return cancelCombinator(async (saveCancelFn: SaveCancelFn) => {
+      const result = await saveCancelFn(this.queryResponse(query, values));
+      return result.rows;
+    });
   }
 
-  public async downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): Promise<DownloadQueryResultsResult> {
+  public downloadQueryResults(query: string, values: unknown[], options: DownloadQueryResultsOptions): MaybeCancelablePromise<DownloadQueryResultsResult> {
     if (options.streamImport) {
       return this.stream(query, values, options);
     }
 
-    const res = await this.queryResponse(query, values);
-    return {
-      rows: res.rows,
-      types: this.mapFields(res.fields),
-    };
+    return cancelCombinator(async (saveCancelFn: SaveCancelFn) => {
+      const res = await saveCancelFn(this.queryResponse(query, values));
+      return {
+        rows: res.rows,
+        types: this.mapFields(res.fields),
+      };
+    });
   }
 
   public override async tableColumnTypes(table: string): Promise<TableStructure> {

@@ -2,6 +2,18 @@ import Stream from 'pg-query-stream';
 import type { FieldDef } from 'pg';
 
 export class QueryStream extends Stream {
+  // Called when the stream is destroyed while the server is still working on a fetch. Closing the
+  // cursor waits for that fetch.
+  public interrupt?: () => void;
+
+  public override _destroy(error: Error, callback: (error?: Error | null) => void) {
+    if (this.cursor.state === 'busy') {
+      this.interrupt?.();
+    }
+
+    super._destroy(error, callback);
+  }
+
   public fields(): Promise<FieldDef[]> {
     return new Promise((resolve, reject) => {
       const errorListener = (e: Error) => {
