@@ -318,7 +318,7 @@ pub fn in_one_storage(config: &StorageConfig, directory: &str) -> Result<Storage
     let mut properties = config.props().clone();
     if let Some(i) = access.credentials.position(directory) {
         let sent = access.credentials.0[i].config.iter();
-        let sent = sent.filter(|(name, _)| !is_credential(name));
+        let sent = sent.filter(|(name, _)| !is_credential(name) && *name != OWN_STORAGE);
         properties.extend(sent.map(|(name, value)| (name.clone(), value.clone())));
         properties.extend(access.source.clone());
     }
@@ -933,6 +933,8 @@ mod tests {
                 ("s3.access-key-id", key),
                 ("s3.secret-access-key", "secret"),
                 ("s3.endpoint", endpoint),
+                // For the tables of Cube Store itself. No catalog can ask for it.
+                (OWN_STORAGE, "true"),
             ]),
         };
         let access = VendedAccess {
@@ -952,6 +954,7 @@ mod tests {
         let config =
             StorageConfig::from_props(map([(VENDED_ACCESS, &access), ("s3.region", "us-east-1")]));
         let pinned = in_one_storage(&config, "s3://bucket/t/").unwrap();
+        assert_eq!(pinned.get(OWN_STORAGE), None);
         for (config, data) in [
             (&config, "http://127.0.0.1:2"),
             (&pinned, "http://127.0.0.1:1"),

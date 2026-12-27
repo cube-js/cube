@@ -468,7 +468,7 @@ its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
 them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
 them, with its own access to storage. S3 Tables always
 deletes the files, so `PURGE` is required there. For external tables, see
-[Use a table](/docs/pre-aggregations/iceberg-external-tables#use-a-table).
+[Drop a table](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ## Change and delete rows

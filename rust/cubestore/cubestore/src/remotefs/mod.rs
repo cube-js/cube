@@ -99,6 +99,17 @@ pub struct IcebergLocation {
 }
 
 impl IcebergLocation {
+    /// The storage client drops repeated slashes of a key, which a sub path can bring. With them,
+    /// listed files would have other names than in the metadata of tables.
+    fn url_of(scheme: &str, bucket: &str, key: &str) -> String {
+        let key = key
+            .split('/')
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join("/");
+        format!("{}://{}/{}", scheme, bucket, key)
+    }
+
     /// `key` is the one of `ICEBERG_TABLES_DIR` in the bucket.
     fn in_s3(bucket: &Bucket, key: &str, path_style: bool) -> Result<Self, CubeError> {
         let region = match bucket.region.to_string() {
@@ -141,7 +152,7 @@ impl IcebergLocation {
             }
         }
         Ok(Self {
-            url: format!("s3://{}/{}", bucket.name, key.trim_start_matches('/')),
+            url: Self::url_of("s3", &bucket.name, key),
             properties: properties
                 .into_iter()
                 .map(|(name, value)| (name.to_string(), value))
@@ -921,7 +932,7 @@ mod tests {
         let region = "eu-west-1".parse().unwrap();
         let mut bucket = Bucket::new("bucket", region, credentials).unwrap();
         bucket.set_server_side_encryption(Some("aws:kms".to_string()));
-        let location = IcebergLocation::in_s3(&bucket, "tenant/iceberg-tables", false).unwrap();
+        let location = IcebergLocation::in_s3(&bucket, "/tenant//iceberg-tables", false).unwrap();
         assert_eq!(location.url, "s3://bucket/tenant/iceberg-tables");
         let expected = [
             ("s3.region", "eu-west-1"),

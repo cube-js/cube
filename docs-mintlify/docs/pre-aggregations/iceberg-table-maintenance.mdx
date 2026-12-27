@@ -127,7 +127,12 @@ run either statement on it.
 
 Other engines can't connect to the built-in catalog. To change a table there with another
 engine, for example its properties or the settings of a branch, move it to a REST catalog, AWS
-Glue or a Hive Metastore first:
+Glue or a Hive Metastore first.
+
+Don't use these steps for an [external table](/docs/pre-aggregations/iceberg-external-tables),
+because dropping it [deletes its files](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
+Instead, [copy its rows](/docs/pre-aggregations/iceberg-tables#copy-a-table) to a table in the other
+catalog.
 
 1. Stop all writes to the table, inserts included, and find its current metadata file:
 

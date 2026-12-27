@@ -42,6 +42,9 @@ Column types, partitions and table properties are the same as for
 `CREATE EXTERNAL TABLE ... AS SELECT`. Without `EXTERNAL`, `CREATE TABLE sales.orders` creates a
 Cube Store table instead.
 
+If a `CREATE EXTERNAL TABLE ... AS SELECT` fails, Cube Store deletes its files too, unless the error
+says that the table was kept or could not be removed.
+
 ## Use a table
 
 Name the table as `sales.orders` in all other statements:
@@ -70,13 +73,12 @@ otherwise, what the documentation says about tables of the built-in catalog appl
 source always exists, so you can't create an Iceberg source with this name. External
 tables in a local directory don't need [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs].
 
+## Drop a table
+
 `DROP TABLE sales.orders` also deletes the files of the table, including those that failed statements
 left, because nothing else uses them. Queries that still read the table then fail. If the statement
 fails, some files can be gone already, so repeat it until it succeeds. After a
 [change of storage](#limitations), it can't succeed.
-
-If a `CREATE EXTERNAL TABLE ... AS SELECT` fails, Cube Store deletes its files too, unless the error
-says that the table was kept or could not be removed.
 
 ## Get lost rows back
 

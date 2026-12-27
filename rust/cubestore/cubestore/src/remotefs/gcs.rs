@@ -345,7 +345,7 @@ impl ExtendedRemoteFs for GCSRemoteFs {
         let encoded_key = base64::encode(key);
         let path = self.gcs_path(ICEBERG_TABLES_DIR);
         Ok(IcebergLocation {
-            url: format!("gs://{}/{}", self.bucket, path.trim_start_matches('/')),
+            url: IcebergLocation::url_of("gs", &self.bucket, &path),
             properties: [
                 ("gcs.credentials-json", encoded_key.as_str()),
                 ("gcs.disable-config-load", "true"),
