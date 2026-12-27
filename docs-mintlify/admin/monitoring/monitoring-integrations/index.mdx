@@ -677,13 +677,14 @@ personal information out of:
 
 - the chats that Cube exports to your sinks;
 - the chats you read through the [Chat History API][ref-chat-history-api-redaction];
-- the results and transcripts of automation runs, whether you read them through
-  the Platform API ([result][ref-api-run-result],
-  [transcript][ref-api-run-transcript]) or the [MCP server][ref-read-a-run], or
-  an agent in Cube reads them for you. A run's details, such as its
-  instructions, aren't redacted.
+- the results and transcripts of automation runs that you read through the
+  Platform API ([result][ref-api-run-result],
+  [transcript][ref-api-run-transcript]) or the [MCP server][ref-read-a-run]. A
+  run's details, such as its instructions, aren't redacted.
 
-The chats and the pages of automation runs in Cube stay unchanged.
+The chats and the pages of automation runs in Cube stay unchanged. Agents in
+Cube can read the original chats that the person asking has access to, including
+those of automation runs, so their answers can contain personal information.
 
 Redaction is available once [chat history export](#chat-history-export), which
 is in preview, is activated for your account. The plan requirement and the
