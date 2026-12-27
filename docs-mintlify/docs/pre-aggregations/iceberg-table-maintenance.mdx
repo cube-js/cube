@@ -352,6 +352,9 @@ catalog, see [Limitations](#limitations).
   `write.metadata.delete-after-commit.enabled` is `true`. When Cube Store commits to the
   built-in catalog or a Hive Metastore, it deletes only those in the same directory as the
   current metadata file. Others stay, for example after `write.metadata.path` was changed.
+  `remove_orphan_files` doesn't find files there. Delete them with another engine, such as Spark.
+  If the table is in the built-in catalog,
+  [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
 - Nothing can change the settings of a branch while its table is in the built-in catalog. If a
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
