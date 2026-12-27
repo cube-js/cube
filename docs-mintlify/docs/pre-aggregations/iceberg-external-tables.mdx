@@ -96,8 +96,8 @@ fails, some files can be gone already, so repeat it until it succeeds. After a
 ## Get lost rows back
 
 [`SYS METASTORE TRUNCATE`][ref-metastore] erases external tables and the views in their schemas,
-and `SYS METASTORE SET_CURRENT` takes them back to an earlier state. Neither statement deletes files from the directory
-`iceberg-tables`. External tables are also gone if Cube Store
+and `SYS METASTORE SET_CURRENT` takes them back to an earlier state. Neither statement deletes files
+from the directory `iceberg-tables`. External tables are also gone if Cube Store
 [loses its metastore in another way][ref-find-file]. You can get their rows back as long as their
 files are still there.
 
@@ -178,6 +178,8 @@ source, and copy the rows:
 6. Drop `rescue.sales.orders` without `PURGE`. If the old `sales.orders` still exists, drop it
    too, unless you [changed the storage](#limitations) after you created it.
    Use the name of the new table in your queries and writes, because Cube Store can't rename a table.
+
+For views, see [Tables of the built-in catalog are gone][ref-find-file].
 
 ## Limitations
 

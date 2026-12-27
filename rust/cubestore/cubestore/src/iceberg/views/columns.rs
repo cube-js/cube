@@ -9,21 +9,34 @@ use iceberg::arrow::type_to_arrow_type;
 use iceberg::spec::{PrimitiveType, Schema, Type};
 use itertools::Itertools;
 
+/// What a query that takes all columns of a table calls the stored columns.
+pub struct QueryNames {
+    pub names: Vec<String>,
+    /// Other engines find names in any case, and the reader of their SQL changes it.
+    pub ignores_case: bool,
+}
+
+impl QueryNames {
+    fn is_same(&self, name: &str, found: &str) -> bool {
+        name == found || self.ignores_case && name.to_lowercase() == found.to_lowercase()
+    }
+}
+
 /// `names` are for queries that take all columns of a table: those can have changed since, so the
-/// place of a column says nothing. They are what the query calls each of the stored columns.
+/// place of a column says nothing.
 pub fn with_stored_columns(
     plan: LogicalPlan,
     stored: &Schema,
-    names: Option<&[String]>,
+    names: Option<&QueryNames>,
 ) -> Result<LogicalPlan, CubeError> {
     let schema = plan.schema().clone();
     let found = schema.iter().collect_vec();
     let stored = stored.as_struct().fields();
-    if let Some(names) = names.filter(|names| names.len() != stored.len()) {
+    if let Some(names) = names.filter(|n| n.names.len() != stored.len()) {
         return Err(CubeError::user(format!(
             "It has {} columns, and names {} columns of its query",
             stored.len(),
-            names.len()
+            names.names.len()
         )));
     }
     if names.is_none() && found.len() != stored.len() {
@@ -35,8 +48,11 @@ pub fn with_stored_columns(
     }
     let mut columns = Vec::with_capacity(stored.len());
     for (i, field) in stored.iter().enumerate() {
-        let (qualifier, from) = if let Some(name) = names.map(|names| &names[i]) {
-            let same_name = found.iter().filter(|(_, from)| from.name() == name);
+        let (qualifier, from) = if let Some(names) = names {
+            let name = &names.names[i];
+            let same_name = found
+                .iter()
+                .filter(|(_, from)| names.is_same(name, from.name()));
             match same_name.collect_vec().as_slice() {
                 [column] => **column,
                 [] => {
@@ -142,8 +158,11 @@ mod tests {
         by_name: bool,
     ) -> Result<Vec<(String, DataType)>, String> {
         let names = to.iter().map(|(name, _)| name.to_string()).collect_vec();
-        let names = by_name.then_some(names.as_slice());
-        let plan = with_stored_columns(found(columns), &stored(to), names);
+        let names = by_name.then_some(QueryNames {
+            names,
+            ignores_case: false,
+        });
+        let plan = with_stored_columns(found(columns), &stored(to), names.as_ref());
         let plan = plan.map_err(|e| e.message)?;
         let fields = plan.schema().fields().iter();
         Ok(fields

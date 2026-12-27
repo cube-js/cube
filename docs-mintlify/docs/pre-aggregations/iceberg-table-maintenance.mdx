@@ -236,8 +236,11 @@ Before you delete a directory, make sure that no table uses it. Sources with the
 `warehouse` put their tables next to each other, so check the tables of every such
 source. To [list the tables](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns) of a
 source, run `SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
-that source instead of `lake`. Then run the query above for each table. Keep every
-directory whose table you can't identify.
+that source instead of `lake`. Then run the query above for each table. The list
+has [views](/docs/pre-aggregations/iceberg-views) too, and the query fails for them. In the built-in
+catalog and Hive Metastores, a view has a directory of the same form as a table. To see which names
+belong to views, query `information_schema.views` of the source, and keep every directory that
+starts with the name of a view. Also keep every directory whose table you can't identify.
 
 The directory `iceberg-tables` in the storage of Cube Store has the files of
 [external tables](/docs/pre-aggregations/iceberg-external-tables). Before you delete anything there,
@@ -291,6 +294,10 @@ The file with the highest number isn't always the right one. A statement that fa
 leave its file behind, and one that was undone by
 [`SYS METASTORE SET_CURRENT`][ref-metastore] does too. A later statement can then write
 another file with the same number.
+
+You can't add a view from its metadata file. Create lost views again once the tables that they read
+are back. `SYS METASTORE SET_CURRENT` also brings back views that were dropped after the state it
+restores. `DROP VIEW` deleted their files, so queries on them fail. Drop these views again.
 
 ### `expire_snapshots` fails because of a branch
 

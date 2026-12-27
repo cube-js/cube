@@ -351,6 +351,16 @@ pub async fn iceberg_views_of_other_engines(service: Box<dyn SqlClient>) -> Test
     lake.server.set_view_property("db", "swapped", names);
     let message = query_error(service, sql).await;
     assert!(message.contains("names 2 columns"), "{}", message);
+    let columns = [
+        ("id", "long"),
+        ("city", "string"),
+        ("amount", "long"),
+        ("Total", "long"),
+    ];
+    let sql = "SELECT *, amount * 2 AS Total FROM orders WHERE id = 4";
+    add("mixed_case", "spark", sql, &columns);
+    let sql = "SELECT id, \"Total\" FROM lake.db.mixed_case";
+    assert_eq!(query(service, sql).await, rows(&[(4, 80)]));
     // The best of several dialects is read, and views read each other.
     let both = [
         ("hive", "SELECT nonsense"),

@@ -1,6 +1,6 @@
 //! Reads the SQL of a view from its metadata.
 
-use crate::iceberg::views::columns::with_stored_columns;
+use crate::iceberg::views::columns::{with_stored_columns, QueryNames};
 use crate::iceberg::views::foreign::{read_foreign, Names};
 use crate::iceberg::views::types::check_types;
 use crate::iceberg::views::{dialect_of, DIALECT};
@@ -45,7 +45,7 @@ pub struct StoredView {
     /// `None` if the view is new and takes the columns of the query.
     columns: Option<SchemaRef>,
     /// What the query calls the columns, if they come from `*`.
-    names: Option<Vec<String>>,
+    names: Option<QueryNames>,
 }
 
 impl StoredView {
@@ -109,21 +109,25 @@ impl StoredView {
         // Before that, the types of the results are not final.
         let plan = TypeCoercion::new().analyze(plan, options)?;
         match &self.columns {
-            Some(columns) => with_stored_columns(plan, columns, self.names.as_deref()),
+            Some(columns) => with_stored_columns(plan, columns, self.names.as_ref()),
             None => Ok(plan),
         }
     }
 }
 
 /// Spark takes a list of columns for `*` too, and keeps the names from before it in a property.
-fn names_in_query(metadata: &ViewMetadata, dialect: ViewDialect, columns: &Schema) -> Vec<String> {
+fn names_in_query(metadata: &ViewMetadata, dialect: ViewDialect, columns: &Schema) -> QueryNames {
     let names = metadata.properties().get(SPARK_QUERY_COLUMN_NAMES);
-    match names.filter(|_| dialect == ViewDialect::Spark) {
+    let names = match names.filter(|_| dialect == ViewDialect::Spark) {
         Some(names) => names.split(',').map(str::to_string).collect(),
         None => {
             let fields = columns.as_struct().fields().iter();
             fields.map(|field| field.name.clone()).collect()
         }
+    };
+    QueryNames {
+        names,
+        ignores_case: dialect != ViewDialect::CubeStore,
     }
 }
 

@@ -14,8 +14,13 @@ to activate them for your account.
 Create a view to give a query a name, so that everyone who needs its result starts from the same
 definition. A view doesn't store rows: every query on it reads the current rows of its tables.
 
-Views need the [built-in catalog][ref-catalog], a REST catalog that supports views or a Hive
-Metastore. AWS Glue and S3 Tables have no Iceberg views.
+You can create views next to [external tables][ref-external] without connecting a catalog. You can
+also create them in a source with the [built-in catalog][ref-catalog], a REST catalog that supports
+views or a Hive Metastore. AWS Glue and S3 Tables have no Iceberg views.
+
+Run the statements on this page against Cube Store, as described in [Connecting][ref-connecting].
+In a [Source SQL tab][ref-source-sql], every statement on this page except `SELECT` needs
+**Enable DDL operations in SQL** to be on.
 
 ## Create a view
 
@@ -38,8 +43,18 @@ its columns from the query. If the query selects `*`, leave the list out. Such a
 columns that the table had when you created the view. To get columns that were added later,
 [replace the view](#replace-or-drop-a-view).
 
-A view can read tables and other views, also those of other sources that are connected to Cube
-Store. You can use it in queries like a table, for example as the
+To leave an existing view or table with the name as it is, instead of getting an error, use
+`CREATE VIEW IF NOT EXISTS`. To store properties for other tools with the view, add them before `AS`:
+
+```sql
+CREATE VIEW IF NOT EXISTS lake.sales.paid_orders
+WITH (owner = 'finance')
+AS
+SELECT * FROM lake.sales.orders WHERE status = 'paid';
+```
+
+A view can read Iceberg tables and other Iceberg views, also those of other sources that are
+connected to Cube Store, but not pre-aggregations or other Cube Store tables. You can use it in queries like a table, for example as the
 [`sql_table` of a cube][ref-model]. To change rows, change the tables that the view reads.
 
 To list the views of a source with their SQL, query
@@ -47,10 +62,11 @@ To list the views of a source with their SQL, query
 
 ## Replace or drop a view
 
-To change the query of a view, replace the view. Do the same if a query says that the columns of
-the view have changed, for example because a column that the view reads was renamed or got another
-type. Repeat the list of columns and the comments that you want to keep, because the new view has
-only those in the statement:
+To change the query of a view, replace the view. Replace it too if queries on it fail because a
+column that it reads was renamed, removed or got another type. If the query of the view names a
+renamed column, use the new name there. Repeat the list of columns and the comments that you want
+to keep, because the new view has only those in the statement. Properties from `WITH` stay unless
+the statement sets them:
 
 ```sql
 CREATE OR REPLACE VIEW lake.sales.revenue_by_country (
@@ -76,16 +92,17 @@ only SQL that gives the same result in Cube Store:
 
 - `SELECT` with `DISTINCT`, `WHERE`, `GROUP BY` and `HAVING`, `WITH`, subqueries in `FROM`, joins with `ON`, `CROSS JOIN` and `UNION`
 - `+`, `-` and `*`, comparisons, `AND`, `OR`, `NOT`, `IN` with a list of values, `BETWEEN`, `LIKE`, `IS NULL` and `||`
-- `CASE`, `coalesce`, `nullif`, and `CAST` between types that all engines convert in the same way
+- `CASE`, `coalesce`, `nullif`, and `CAST` of integer columns to `INTEGER`, `BIGINT`, `DOUBLE` or `VARCHAR`, of `DECIMAL` columns with a precision of up to 15 to `DOUBLE`, and of `TIMESTAMP` columns without a time zone to `DATE`
 - `count`, `sum`, `min` and `max`, `avg` of integers and `DOUBLE` values, and `date_trunc` in views of Trino
 
 Queries on other views fail with an error that names what isn't supported, for example `LIMIT`, `/`
 or a comparison of floating point values. To use such a view, create one with the same purpose from
 Cube Store, under another name.
 
-The SQL of a view can name a catalog, such as `iceberg.sales.orders`. Cube Store looks for that
-table in the source with the same name, so [connect the catalog][ref-catalog] under the name that
-the view uses.
+Cube Store looks for the tables of such a view in the source that has the name of their catalog.
+That's the catalog that the SQL names, as in `iceberg.sales.orders`, or else the default catalog
+that the engine saved with the view. So [connect the catalog][ref-catalog] under the name that it
+has in that engine. If the view has neither, Cube Store looks in the source of the view.
 
 ## Limitations
 
@@ -98,6 +115,9 @@ the view uses.
 - Cube Store doesn't read the views that Trino and Athena keep in AWS Glue or a Hive Metastore in a
   format of their own. In Trino, only views of a REST catalog are Iceberg views.
 
+[ref-connecting]: /reference/cubestore/sql-commands#connecting
+[ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
+[ref-external]: /docs/pre-aggregations/iceberg-external-tables
 [ref-catalog]: /docs/pre-aggregations/iceberg-tables#connect-a-catalog
 [ref-model]: /docs/pre-aggregations/iceberg-tables#build-a-data-model-on-iceberg-tables
 [ref-list]: /docs/pre-aggregations/iceberg-tables#list-tables-and-columns
