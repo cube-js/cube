@@ -1,3 +1,4 @@
+import { Readable } from 'stream';
 import { CubeStoreDriver } from '../src/CubeStoreDriver';
 
 jest.mock('@cubejs-backend/native', () => ({
@@ -96,6 +97,37 @@ describe('CubeStoreDriver as a data source', () => {
       { id: 'b', sketch: '' },
       { id: 'c', sketch: null },
     ] });
+  });
+
+  it('streams bytes in the form that CSV imports take them in', async () => {
+    const driver = new TestDriver();
+    const answer = () => {
+      driver.answers = [[{ id: null, sketch: null }], [{ c0: 'Utf8', c1: 'Binary' }]];
+      jest.spyOn((driver as any).connection, 'queryStream').mockImplementation(
+        (_query, _values, _options, _highWaterMark, prepareRow: any) => {
+          const row = { id: '0x01', sketch: '0x0102FF' };
+          prepareRow?.(row);
+          return Readable.from([row]);
+        }
+      );
+    };
+    const read = async (forImport: boolean) => {
+      answer();
+      const { rowStream, types } = await driver.stream('SELECT * FROM t', [], { highWaterMark: 10, forImport });
+      const rows: unknown[] = [];
+
+      for await (const row of rowStream) {
+        rows.push(row);
+      }
+
+      return { rows, types };
+    };
+
+    expect(await read(false)).toEqual({ rows: [{ id: '0x01', sketch: '0x0102FF' }], types: undefined });
+    expect(await read(true)).toEqual({
+      rows: [{ id: '0x01', sketch: '01 02 FF ' }],
+      types: [{ name: 'id', type: 'text' }, { name: 'sketch', type: 'bytes' }],
+    });
   });
 
   it('builds pre-aggregations from query results', () => {

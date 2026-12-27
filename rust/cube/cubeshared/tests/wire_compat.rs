@@ -74,6 +74,8 @@ fn deserialize_v23_http_query() {
         .expect("HttpQuery union variant");
     assert_eq!(q.query(), Some("SELECT 1"));
     assert_eq!(q.trace_obj(), Some("trace-abc"));
+    // Older clients take a result only as one message.
+    assert_eq!(q.stream_window(), 0);
 
     let tables = q.inline_tables().expect("inline_tables vector");
     assert_eq!(tables.len(), 1);

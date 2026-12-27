@@ -235,6 +235,18 @@ cube(`customers`, {
 
 </CodeGroup>
 
+## Large results
+
+Cube loads the whole result of a query into memory before it returns it, and the result must fit
+in one [message][ref-message-size] from Cube Store, 100 MiB by default. To read larger results
+through the SQL API, turn on [streaming][ref-sql-api-streaming]. Cube Store then sends the result
+in parts, and only as fast as the client reads them.
+
+A streamed query keeps running while the client reads. If the client reads nothing for longer than
+[`CUBESTORE_QUERY_TIMEOUT`](/reference/configuration/environment-variables#cubestore_query_timeout),
+Cube Store stops the query. If the connection to Cube Store breaks after the first rows, the query
+fails, and you have to run it again.
+
 ## Pre-aggregation feature support
 
 ### `count_distinct_approx`
@@ -290,9 +302,6 @@ smaller, split the pre-aggregation into partitions with
   [`CUBESQL_SQL_PUSH_DOWN_PRE_AGGREGATIONS`](/reference/configuration/environment-variables#cubesql_sql_push_down_pre_aggregations)
   to `false`. All [queries with pushdown][ref-pushdown] then read your tables, not
   pre-aggregations.
-- In the SQL API, streamed queries fail, because Cube Store can't stream. Keep
-  [`CUBESQL_STREAM_MODE`](/reference/configuration/environment-variables#cubesql_stream_mode)
-  set to `false`, its default.
 - A [custom granularity][ref-custom-granularities] can't have an `interval` that mixes years,
   quarters or months with weeks, days or smaller units, such as `1 month 2 days`.
 
@@ -305,6 +314,7 @@ smaller, split the pre-aggregation into partitions with
 [ref-data-source-concurrency]: /admin/connect-to-data/concurrency#data-source-concurrency
 [ref-build-strategies]: /docs/pre-aggregations/using-pre-aggregations#simple
 [ref-custom-granularities]: /reference/data-modeling/dimensions#granularities
+[ref-sql-api-streaming]: /reference/core-data-apis/sql-api#streaming
 [ref-message-size]: /docs/pre-aggregations/cube-store-cache-and-queue#message-size-limits
 [ref-partition-granularity]: /reference/data-modeling/pre-aggregations#partition_granularity
 [ref-driver-factory]: /reference/configuration/config#driver_factory

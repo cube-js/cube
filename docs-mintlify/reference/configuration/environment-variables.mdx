@@ -2933,10 +2933,7 @@ streamed.
 | --------------- | ------- |
 | `true`, `false` | `false` |
 
-Cube Store can't stream, so a streamed query reads the data source, not
-pre-aggregations in Cube Store. With a [Cube Store data
-source](/admin/connect-to-data/data-sources/cube-store), streamed queries fail,
-so keep this variable set to `false`.
+A streamed query reads the data source, not pre-aggregations in Cube Store.
 
 In streaming mode, a [pushed down][ref-sql-api-pushdown] query reads
 pre-aggregations in Cube Store only when a `LIMIT` at or below
@@ -4355,7 +4352,9 @@ space.
 ### `CUBESTORE_QUERY_TIMEOUT`
 
 How long, in seconds, Cube Store runs a query before it fails it. A query also
-waits for a planning slot no longer than this.
+waits for a planning slot no longer than this. When Cube [streams][ref-sql-api-streaming]
+a result from Cube Store, the time that Cube Store waits for the client to read
+doesn't count, but each such wait can't be longer than this either.
 
 | Possible values           | Default |
 | ------------------------- | ------- |
