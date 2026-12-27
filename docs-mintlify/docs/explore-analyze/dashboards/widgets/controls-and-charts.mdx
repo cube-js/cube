@@ -36,7 +36,7 @@ icon.
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-applies-to-charts-dark.png" alt="Published dashboard with the State filter's mapping icon hovered and its tooltip, Applies to 2 of 3 charts., with the Orders over time and Orders by state charts outlined and Orders by status not" />
 </Frame>
 
-In the [dashboard builder][ref-workbooks], click the icon to open the control's
+In the [dashboard builder][ref-dashboards], click the icon to open the control's
 settings, where [**Applies to charts**](#applies-to-charts) lists the charts. To
 see the reverse, hover the controls icon of a chart: the controls that apply to
 it are outlined.
@@ -70,8 +70,8 @@ own, as in *Orders by city · Cities*. Each chart has two buttons:
   control.
 - **Configure controls mapping:** *chart name* opens the chart's [Controls
   mapping](#controls-mapping), where you can map the control to another member.
-  Save any changes to the control's settings first. Otherwise, Cube asks you to
-  discard them.
+  Save any changes to the control's settings first. Otherwise, Cube [asks you to
+  discard them][ref-unsaved-changes].
 
 To apply the control to a chart that isn't listed, open that chart's Controls
 mapping, and turn the control on or map it there.
@@ -92,7 +92,10 @@ order date can filter a chart of customers by their sign-up date.
 2. To map a control, pick a member of the chart's semantic view in the control's
    card. To turn the control off or back on, choose **Disable** or **Enable** in
    the card's menu (`⋮`). **Edit** in the same menu opens the control's settings.
-3. Click **Save mappings**. Until then, nothing changes on the chart.
+3. Click **Save mappings**. Until then, nothing changes on the chart. **Cancel**
+   drops your changes, and if you leave any other way, Cube [asks you to
+   confirm][ref-unsaved-changes] first. A mapping suggestion you haven't touched
+   doesn't count as a change.
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/controls-mapping-panel-light.png" alt="Map controls sidebar for the Orders by status chart, with the Status, State and Created at controls each mapped automatically" />
@@ -273,6 +276,7 @@ leave in the builder. Then publish the dashboard.
 [ref-chart-leaves-out-top-n-filter]: /docs/explore-analyze/dashboards/widgets/filters#chart-leaves-out-top-n-filter
 [ref-charts]: /docs/explore-analyze/dashboards/widgets/charts
 [ref-cube-version]: /admin/deployment/cube-version
+[ref-dashboards]: /docs/explore-analyze/dashboards
 [ref-default-values]: /docs/explore-analyze/dashboards/widgets/filters#default-values
 [ref-field-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#field-switcher
 [ref-filling-a-sql-parameter]: /docs/explore-analyze/dashboards/widgets/filters#filling-a-sql-parameter
@@ -286,6 +290,6 @@ leave in the builder. Then publish the dashboard.
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#using-a-source-sql-tab-on-a-dashboard
 [ref-switcher-opens-on]: /docs/explore-analyze/dashboards/widgets/switchers#which-value-a-switcher-opens-on
 [ref-time-granularity-switcher]: /docs/explore-analyze/dashboards/widgets/switchers#time-granularity-switcher
+[ref-unsaved-changes]: /docs/explore-analyze/dashboards/widgets/controls#unsaved-changes
 [ref-update-channels]: /admin/deployment/cube-version#update-channels
 [ref-workbook-agent]: /docs/explore-analyze/workbooks/workbook-agent
-[ref-workbooks]: /docs/explore-analyze/workbooks
