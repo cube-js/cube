@@ -80,7 +80,18 @@ exists, the tab shows a notice with a **Create :name** button instead of
 running. With [auto-run][ref-auto-run] on, the tab runs as soon as you create
 the last missing parameter.
 
-{/* TODO: screenshot — Parameters section of the data pane with a parameter, a muted :name row for a missing parameter and the + button, next to the tab's Create :name notice */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/486d1c84-8c5a-4bcb-a0e0-726a5214a6c4/-/format/auto/-/quality/smart/missing-parameter-light.png"
+    alt="Parameters section of the data pane with the + button, the Minimum orders parameter and a :start_date row, next to the tab's notice with the Create :start_date button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/c3d6c534-a5e2-4780-a40d-e36eca381d23/-/format/auto/-/quality/smart/missing-parameter-dark.png"
+    alt="Parameters section of the data pane with the + button, the Minimum orders parameter and a :start_date row, next to the tab's notice with the Create :start_date button"
+  />
+</Frame>
 
 You can also [list][ref-api-list-parameters],
 [create][ref-api-create-parameter], [update][ref-api-update-parameter] and
@@ -129,7 +140,18 @@ popover as a [date filter][ref-time-filter-values]:
   the start of next quarter.
 - **Fixed** takes a specific date.
 
-{/* TODO: screenshot — Default value popover of a Date parameter in the Create parameter panel, open on the Presets tab with Today, 7 days ago and Start of last month */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/d91ba42c-517e-453f-95b3-b9e8a7c60a8f/-/format/auto/-/quality/smart/date-default-presets-light.png"
+    alt="Default value popover of a Date parameter, open on the Presets tab with dates such as Today, 7 days ago and Start of last month"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/e7f3753e-670d-4318-aee7-d13e2d35d818/-/format/auto/-/quality/smart/date-default-presets-dark.png"
+    alt="Default value popover of a Date parameter, open on the Presets tab with dates such as Today, 7 days ago and Start of last month"
+  />
+</Frame>
 
 <iframe
   width="100%"
@@ -361,7 +383,18 @@ removes it from all of them, and the other tabs go back to their own values. To
 bring it back, open the chart from the dashboard again. A tab with a Python
 analysis ignores the filter's value and keeps its last result.
 
-{/* TODO: screenshot — workbook tab opened from a dashboard chart with Edit in workbook, with a violet parameter chip and its Clear filter button next to an ordinary parameter chip */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/66e02ff3-acfb-40c1-b842-3fa123ff13fd/-/format/auto/-/quality/smart/carried-parameter-light.png"
+    alt="Workbook tab opened from a dashboard chart, with the violet Status chip set to shipped and its Clear filter button, next to the Minimum orders parameter chip"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/35c60d14-0696-4ed1-91f0-4b7dd2b6d3aa/-/format/auto/-/quality/smart/carried-parameter-dark.png"
+    alt="Workbook tab opened from a dashboard chart, with the violet Status chip set to shipped and its Clear filter button, next to the Minimum orders parameter chip"
+  />
+</Frame>
 
 ## Exploring a tab with parameters {#exploring-a-report-with-parameters}
 
@@ -373,7 +406,18 @@ without editing the SQL: click a chip, set a value, and the drill-down runs
 again. The tab keeps its own value. A **SQL expression** parameter's chip is
 read-only.
 
-{/* TODO: screenshot — drill-down dialog of a workbook tab, with the Status parameter chip set to shipped above the result */}
+<Frame>
+  <img
+    className="block dark:hidden"
+    src="https://lgo0ecceic.ucarecd.net/58c7caee-ac7a-4f5e-a5f5-9bc116fc9666/-/format/auto/-/quality/smart/drill-down-parameter-light.png"
+    alt="Drill-down dialog of a workbook tab, with the Status parameter chip set to shipped above the result and the Explore button"
+  />
+  <img
+    className="hidden dark:block"
+    src="https://lgo0ecceic.ucarecd.net/d5f794a7-b7a5-4b04-8a5b-df92504ae14b/-/format/auto/-/quality/smart/drill-down-parameter-dark.png"
+    alt="Drill-down dialog of a workbook tab, with the Status parameter chip set to shipped above the result and the Explore button"
+  />
+</Frame>
 
 To change more than the values, click **Explore** in the dialog. Explore keeps
 each `:name` in the Semantic SQL, and its chips start with the values the dialog
