@@ -32,7 +32,7 @@ Build the chart's query on that tab. Then return to the builder with the **Build
 
 Place [controls][ref-controls] on the dashboard to let viewers filter charts, switch their time granularity or switch their fields. A control applies to every chart built on the same semantic view as the control's member. To apply it to a chart built on another view, open [**Controls mapping**][ref-controls-mapping] in the chart's gear menu (`⚙`) in the builder, and map the control there. A filter that [fills a SQL parameter][ref-parameter-filters] applies to every chart whose SQL uses the parameter, whatever view the chart is built on. A control [placed in a tab][ref-controls-in-a-tab] of a [tabs container][ref-layout-tabs] on the dashboard applies only to the charts in that tab.
 
-If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish, because a published chart can show an error instead. For which controls a chart skips, what each icon means and when a published chart shows an error, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
+If a control doesn't change a chart, open the chart's **Controls mapping** in the builder to see whether the control is turned off or not mapped. A time granularity switcher also changes nothing on a chart that isn't grouped by a time dimension. When a chart's query can't take a control, the chart shows its data without it and, in most cases, without the other controls of the same type. It usually shows a warning icon too. Hover over the icon to see why. In the builder, click it to remap the control or turn it off for the chart. Do this before you publish, because a published chart can show an error instead. For which controls a chart skips, what each icon means and when a published chart shows an error, see [Incompatible controls][ref-incompatible-controls]. For the charts a field switcher leaves as they were built, see [When a chart can't take the switch][ref-cant-take-switch].
 
 <Frame>
   <img className="block dark:hidden" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/incompatible-filter-icon-light.png" alt="Orders by state chart with the crossed-out filter icon and its tooltip, Filters could not be applied to this chart, followed by the reason" />
@@ -55,7 +55,7 @@ Some tables sort only the rows they have already fetched, and a table with group
 
 ## Explore, download or edit a published chart {#chart-menu}
 
-Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file. Exploring needs the Explorer, Developer or Admin [role][ref-roles], and downloading needs the **Download data** permission.
+Hover over a chart on a published dashboard to see its buttons. Click **Explore** to [change the chart's query][ref-explore-chart] without changing the dashboard, or **Download** to [save the chart][ref-download-chart] as a CSV, PNG or PDF file. Exploring needs the Explorer, Developer or Admin [role][ref-roles], or a custom role with Explorer or Developer as its [Base role][ref-base-role]. Downloading needs the **Download data** permission, and [data downloads][ref-restrict-downloads] turned on for your account.
 
 Open the chart's menu (`⋮`), next to these buttons, to look into the chart, discuss it, or change it:
 
@@ -64,7 +64,7 @@ Open the chart's menu (`⋮`), next to these buttons, to look into the chart, di
 - **Comment on this chart** opens the [comments][ref-comments] panel with only this chart's threads.
 - **Edit in workbook** opens the chart's tab in the workbook. See [Change a chart](#updating-charts).
 
-The menu has only the items your role allows. When it allows none, the chart has no `⋮`.
+You see only the items available to you on that chart. **Inspect** depends on [your role and the chart](#inspecting-a-charts-query), and **Ask a follow up question** needs [access to the AI chat][ref-ai-chat-access]. **Comment on this chart** and **Edit in workbook** need [**Can edit**][ref-access-levels] on the dashboard's workbook and a [role][ref-roles] that can edit. Commenting must also be [turned on][ref-comments-setting] for your account. When no item is available, the chart has no `⋮`.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/794de43f-14dc-4347-a502-d0014da3d12c/-/format/auto/-/quality/smart/chart-menu-light.png" alt="Explore and Download buttons of a chart on a published dashboard, and its open menu with Inspect, Ask a follow up question, Comment on this chart and Edit in workbook" />
@@ -91,6 +91,7 @@ The numbers can still differ when:
 - The chart [highlights a cross-filter][ref-highlighting]. Its data labels and totals keep the full numbers, while the tab shows only the filtered data.
 - A cross-filter on separate periods of a date [becomes one range][ref-cross-filters-carried].
 - The chart comes from a [Python report](#limitations).
+- The dashboard runs in another [time zone][ref-dashboard-time-zone] than your workbook. Days and relative dates, such as **Last 7 days**, then cover different hours.
 - The tab was edited after the dashboard was last published.
 
 The carried filters show in the tab's filter bar, but they aren't the tab's own filters:
@@ -219,6 +220,9 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-layout-tabs]: /docs/explore-analyze/dashboards/widgets/layout#tabs
 [ref-text]: /docs/explore-analyze/dashboards/widgets/text
 [ref-comments]: /docs/explore-analyze/dashboards/comments
+[ref-comments-setting]: /docs/explore-analyze/dashboards/comments#turn-it-on
+[ref-ai-chat-access]: /admin/users-and-permissions/custom-roles#ai-without-the-chat-in-cube
+[ref-access-levels]: /docs/organize-content/sharing#access-levels
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
 [ref-highlighting]: /docs/explore-analyze/dashboards/cross-filtering#highlighting
 [ref-cross-filters-carried]: /docs/explore-analyze/dashboards/cross-filtering#sharing-and-the-other-dashboard-features
@@ -233,6 +237,8 @@ To hide the title, choose **Hide title** in the chart's gear menu (`⚙`) in the
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-explore]: /docs/explore-analyze/explore
 [ref-roles]: /admin/users-and-permissions/roles-and-permissions
+[ref-restrict-downloads]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
+[ref-dashboard-time-zone]: /admin/time-zones#dashboard-time-zone
 [ref-explore-chart]: /docs/explore-analyze/explore#from-a-published-dashboard
 [ref-download-chart]: /docs/explore-analyze/dashboards/downloads#download-a-single-chart
 [ref-content-validator]: /docs/data-modeling/content-validator
