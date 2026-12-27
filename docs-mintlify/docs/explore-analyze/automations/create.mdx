@@ -128,7 +128,7 @@ To try the automation before then, select **Run now**. It still runs at the
 time you picked. A trial run also sends its messages and files, so check the
 recipients first.
 
-Once the scheduled run starts, the automation is
+Once Cube queues the scheduled run, the automation is
 [**Done**](/docs/explore-analyze/automations#find-an-automation). You can't
 edit it or schedule it again, even if that run fails.
 
@@ -250,7 +250,7 @@ or ask an admin to connect it and allow its tools.
 If a connector you chose this way is disconnected or deleted, has no allowed
 tools, or needs a new sign-in, the run fails instead of carrying on without it.
 To fix it, clear the connector here, or see what to do under
-[Recover from a failed run](/docs/explore-analyze/automations/monitor-runs#recover-from-a-failed-run).
+[Fix failed and skipped runs](/docs/explore-analyze/automations/fix-failed-runs).
 When a run that uses the owner's data access fails this way, the automation shows
 [**Needs attention**](/docs/explore-analyze/automations#find-an-automation).
 
@@ -391,7 +391,7 @@ of the account's automation limits, so
 [send the other limits along](/docs/explore-analyze/automations/review-changes#limit-how-many-requests-an-automation-opens).
 
 An automation set to **Run once** counts toward the limit on active schedules
-until its scheduled run starts. Paused automations don't count.
+until Cube queues its scheduled run. Paused automations don't count.
 
 Automations that run without AI have no AI usage, change request or merge
 conflict settings.

@@ -122,6 +122,8 @@
                 "pages": [
                   "docs/explore-analyze/automations/create",
                   "docs/explore-analyze/automations/monitor-runs",
+                  "docs/explore-analyze/automations/compare-runs",
+                  "docs/explore-analyze/automations/fix-failed-runs",
                   "docs/explore-analyze/automations/review-changes"
                 ]
               },
