@@ -44,9 +44,8 @@ SELECT country FROM lake.sales.revenue_by_country WHERE revenue > 1000;
 
 The list of columns and the comments are optional. Without the list, the view takes the names of
 its columns from the query. If the query selects `*`, leave the list out, and name the results of
-expressions with `AS`. The queries of a `UNION`, `INTERSECT` or `EXCEPT` can't select `*`: name their columns.
-A list of names after a table, or after a subquery or `WITH` query that selects `*`, as in `t (a, b)`,
-isn't possible either. Name the columns in the query with `AS`.
+expressions with `AS`. A few forms of queries
+[can't be in a new view](#limitations).
 
 A view that selects `*` keeps the
 columns that the table had when you created the view. To get columns that were added later,
@@ -152,6 +151,12 @@ has in that engine. If the SQL names the catalog, write the name of the source i
   longer read it. Replace the view with the engine that created it, or drop it first.
 - Views can read other views up to 16 deep, counting the first one. If you need more, combine the
   queries of some of them into one view. A view can't read itself, directly or through other views.
+- A new view can't have SQL whose result could change without an error when a table gets other columns:
+  - `*` in a query of `UNION`, `INTERSECT` or `EXCEPT`, or together with `DISTINCT`. Name the columns
+  - the number of a column in `ORDER BY` or `GROUP BY` if the query selects `*`. Use the name of the column
+  - a list of names after the alias of a table, as in `lake.sales.orders AS o (a, b)`, or for a subquery
+    or `WITH` query that selects `*`. Name the columns with `AS` in `SELECT`
+  - `NATURAL JOIN`. Use `ON` or `USING`
 - You can't rename a view or change its comment on its own. Create the view again instead.
 - You can't use `FOR TIMESTAMP AS OF` or `FOR VERSION AS OF` on a view. To read an earlier version,
   put it after the name of a table in the query of the view.

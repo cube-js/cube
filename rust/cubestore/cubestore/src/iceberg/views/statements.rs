@@ -3,9 +3,7 @@
 use crate::iceberg::ddl::{property, schema_of_query, unique_options};
 use crate::iceberg::schema::{check_not_reserved, is_metadata_table};
 use crate::iceberg::views::expand::plain;
-use crate::iceberg::views::stored::{
-    combines_wildcard, has_wildcard, renames_by_place, StoredView,
-};
+use crate::iceberg::views::stored::{depends_on_columns, has_wildcard, StoredView};
 use crate::iceberg::views::{NewView, ViewCatalog, COMMENT};
 use crate::iceberg::{
     catalog_error, identifier, is_in_own_source, jittered, IcebergServiceImpl, RETRY_INTERVAL,
@@ -216,16 +214,11 @@ fn properties(statement: &CreateView) -> Result<HashMap<String, String>, CubeErr
             !columns.is_empty() && has_wildcard(query),
             "a list of columns for a query with *. Name the columns in the query",
         ),
-        (
-            combines_wildcard(query),
-            "* in a query of UNION, INTERSECT or EXCEPT. Name the columns there",
-        ),
-        (
-            renames_by_place(query),
-            "a list of names for the columns of a table or of *, as in t (a, b). Name the columns in the query with AS",
-        ),
     ];
     if let Some((_, what)) = unsupported.iter().find(|(is_there, _)| *is_there) {
+        return refuse(what);
+    }
+    if let Some(what) = depends_on_columns(query) {
         return refuse(what);
     }
     let options = match options {
@@ -546,6 +539,33 @@ mod tests {
             let renamed = error(&format!("CREATE VIEW db.v AS {}", query));
             assert!(renamed.contains("t (a, b)"), "{}", renamed);
         }
+        for (query, what) in [
+            (
+                "SELECT * FROM lake.db.u ORDER BY 3 DESC LIMIT 10",
+                "ORDER BY",
+            ),
+            (
+                "SELECT id FROM (SELECT * FROM lake.db.u ORDER BY 3 LIMIT 1) t",
+                "ORDER BY",
+            ),
+            (
+                "SELECT *, count(*) AS n FROM lake.db.u GROUP BY 1",
+                "GROUP BY",
+            ),
+            (
+                "SELECT count(*) AS n FROM (SELECT DISTINCT * FROM lake.db.u) t",
+                "DISTINCT",
+            ),
+            (
+                "SELECT id FROM lake.db.u NATURAL JOIN lake.db.w",
+                "NATURAL JOIN",
+            ),
+        ] {
+            let error = error(&format!("CREATE VIEW db.v AS {}", query));
+            assert!(error.contains(what), "{}", error);
+        }
+        let by_name = "CREATE VIEW db.v AS SELECT * FROM (SELECT DISTINCT id FROM lake.db.u ORDER BY 1) t ORDER BY id";
+        assert!(properties(&parse(by_name, SqlDialect::Legacy)).is_ok());
         let named = "CREATE VIEW db.v AS WITH t (a) AS (SELECT id FROM lake.db.u) SELECT a, b FROM t, (VALUES (1)) AS w (b)";
         assert!(properties(&parse(named, SqlDialect::Legacy)).is_ok());
         let of_subquery =

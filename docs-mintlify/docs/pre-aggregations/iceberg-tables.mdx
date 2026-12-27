@@ -244,7 +244,7 @@ The lists leave out what the credentials of the source have no access to, and wh
 read: see [Limitations](#limitations).
 
 The `information_schema` of Cube Store, without the name of a source, doesn't have
-Iceberg tables. To list external tables, see
+Iceberg tables or views. To list external tables and the views in their schemas, see
 [Limitations of external tables](/docs/pre-aggregations/iceberg-external-tables#limitations).
 
 To list the sources that you created, query `system.sources`:
@@ -619,7 +619,8 @@ To rename a column:
 ALTER TABLE lake.reports.orders RENAME COLUMN country TO region;
 ```
 
-Queries and data models that use the old name fail, so change them too. If the table is or was
+Queries and data models that use the old name fail, so change them too. [Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view)
+that read the column, because queries on them fail. If the table is or was
 partitioned by the values of the column, a new column can't have the old name.
 
 To drop a column, which also needs changes in queries and data models that use it:
@@ -628,7 +629,8 @@ To drop a column, which also needs changes in queries and data models that use i
 ALTER TABLE lake.reports.orders DROP COLUMN channel;
 ```
 
-`DROP COLUMN` leaves the values in the files until those are written again. A new column
+[Replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view) that read the column, because
+queries on them fail. `DROP COLUMN` leaves the values in the files until those are written again. A new column
 with the same name doesn't show them. You can't drop the only column, or a column that the table is
 sorted or partitioned by, or was partitioned by before. Both statements also take
 `IF EXISTS` before the name of the column.
@@ -643,6 +645,8 @@ A column can change from `INT` to `BIGINT`, from `REAL` to `DOUBLE`, or to a `DE
 higher precision and the same scale. For any other type, add a column, fill it with an `UPDATE`,
 drop the old column, and rename the new one. If you can't drop the old column,
 [copy the table](#copy-a-table) instead, and cast the column to its new type in the `SELECT`.
+After a change of type, queries on views that read the column can fail. If they do,
+[replace the views](/docs/pre-aggregations/iceberg-views#replace-or-drop-a-view).
 
 To allow `NULL` in a column that was created with `NOT NULL`:
 
@@ -823,7 +827,7 @@ catalog lost, see [Maintain Iceberg tables in Cube Store][ref-maintenance].
 ### Tables can't be listed {#tables-cant-be-listed}
 
 The error `Unable to list iceberg source '<name>'` means that Cube Store couldn't read the
-catalog of that source, or the tables in it. Until that is fixed, generating cubes from tables of Cube Store and browsing its
+catalog of that source, or the tables and views in it. Until that is fixed, generating cubes from tables of Cube Store and browsing its
 schemas can fail, even for pre-aggregations and other sources. You can still list tables with
 SQL: query [`information_schema.tables`](/reference/cubestore/sql-commands#diagnostics)
 for pre-aggregations, or the [`information_schema` of another source](#list-tables-and-columns).
@@ -837,9 +841,9 @@ The error also appears if the credentials of the source have no access to any na
 that a query on `tables` or `columns` asks for, for example when you filter by a single one. In the catalog, give
 the credentials access to the namespaces you need, or ask for other namespaces.
 
-The error also appears if the catalog lists tables, but doesn't let the credentials of the
-source read any of those that Cube Store looks up. In the catalog, give the credentials
-permission to read the tables.
+The error also appears if the catalog lists tables or views, but doesn't let the
+credentials of the source read any of those that Cube Store looks up. In the catalog, give the
+credentials permission to read the tables and views.
 
 The credentials also need permission to list the namespaces of the catalog. Without it,
 generating cubes fails, even if the credentials have access to every table. Until you give
@@ -847,7 +851,8 @@ them that permission, you can list the tables of a namespace that you name in th
 for example with `WHERE table_schema = 'sales'`.
 
 With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
-metadata file in storage. The error also appears if the credentials for storage can't
+metadata file in storage. In a Hive Metastore and the built-in catalog, it reads the columns and the
+SQL of a view the same way. The error also appears if the credentials for storage can't
 read any of these files. Give them read access to the files, or set other credentials for
 table files in the [options of the source](#storage).
 

@@ -13,7 +13,10 @@ use datafusion::optimizer::AnalyzerRule;
 use iceberg::spec::{Schema, SchemaRef, ViewMetadata};
 use iceberg::NamespaceIdent;
 use itertools::Itertools;
-use sqlparser::ast::{Query, SelectItem, SetExpr, TableFactor, Visit, Visitor};
+use sqlparser::ast::{
+    Expr, GroupByExpr, Join, JoinConstraint, JoinOperator, OrderByKind, Query, SelectItem, SetExpr,
+    TableFactor, Value, ValueWithSpan, Visit, Visitor,
+};
 use std::ops::ControlFlow;
 
 const SPARK_QUERY_COLUMN_NAMES: &str = "spark.query-column-names";
@@ -186,43 +189,44 @@ fn is_set_operation(body: &SetExpr) -> bool {
     }
 }
 
-/// Whether a `UNION` or the like takes the columns of `*` anywhere in the query. It pairs columns by
-/// their places, and those can change.
-pub fn combines_wildcard(query: &Query) -> bool {
+/// What in the query depends on which columns a table has, or on their places. Those can change, and
+/// the results would without an error.
+pub fn depends_on_columns(query: &Query) -> Option<&'static str> {
     struct Find;
 
     impl Visitor for Find {
-        type Break = ();
+        type Break = &'static str;
 
-        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
-            match is_set_operation(&query.body) && returns_wildcard(&query.body) {
-                true => ControlFlow::Break(()),
-                false => ControlFlow::Continue(()),
-            }
-        }
-    }
-
-    query.visit(&mut Find).is_break()
-}
-
-/// Whether a list of names, as in `t (a, b)`, is for columns that a table can have in other places
-/// later.
-pub fn renames_by_place(query: &Query) -> bool {
-    struct Find;
-
-    impl Visitor for Find {
-        type Break = ();
-
-        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<()> {
+        fn pre_visit_query(&mut self, query: &Query) -> ControlFlow<&'static str> {
             let ctes = query.with.iter().flat_map(|with| &with.cte_tables);
             let mut renamed = ctes.filter(|cte| !cte.alias.columns.is_empty());
-            match renamed.any(|cte| has_wildcard(&cte.query)) {
-                true => ControlFlow::Break(()),
-                false => ControlFlow::Continue(()),
+            if renamed.any(|cte| has_wildcard(&cte.query)) {
+                return ControlFlow::Break(RENAMED);
             }
+            if has_wildcard(query) {
+                if is_set_operation(&query.body) {
+                    return ControlFlow::Break(
+                        "* in a query of UNION, INTERSECT or EXCEPT. Name the columns there",
+                    );
+                }
+                let order = query.order_by.as_ref().map(|order| &order.kind);
+                let is_by_place = match order {
+                    Some(OrderByKind::Expressions(keys)) => {
+                        keys.iter().any(|key| is_number(&key.expr))
+                    }
+                    Some(OrderByKind::All(_)) => true,
+                    None => false,
+                };
+                if is_by_place {
+                    return ControlFlow::Break(
+                        "ORDER BY with the number of a column of *. Use its name",
+                    );
+                }
+            }
+            check_selects(&query.body)
         }
 
-        fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<()> {
+        fn pre_visit_table_factor(&mut self, factor: &TableFactor) -> ControlFlow<&'static str> {
             let (alias, can_change) = match factor {
                 TableFactor::Table { alias, .. } => (alias, true),
                 TableFactor::Derived {
@@ -232,11 +236,70 @@ pub fn renames_by_place(query: &Query) -> bool {
             };
             let renames = alias.as_ref().is_some_and(|a| !a.columns.is_empty());
             match renames && can_change {
-                true => ControlFlow::Break(()),
+                true => ControlFlow::Break(RENAMED),
                 false => ControlFlow::Continue(()),
             }
         }
     }
 
-    query.visit(&mut Find).is_break()
+    match query.visit(&mut Find) {
+        ControlFlow::Break(what) => Some(what),
+        ControlFlow::Continue(()) => None,
+    }
+}
+
+const RENAMED: &str = "a list of names for the columns of a table or of *, as in t (a, b). Name the columns in the query with AS";
+
+/// Queries in parentheses are visited on their own.
+fn check_selects(body: &SetExpr) -> ControlFlow<&'static str> {
+    let select = match body {
+        SetExpr::Select(select) => select,
+        SetExpr::SetOperation { left, right, .. } => {
+            check_selects(left)?;
+            return check_selects(right);
+        }
+        _ => return ControlFlow::Continue(()),
+    };
+    let mut joins = select.from.iter().flat_map(|table| &table.joins);
+    if joins.any(is_natural) {
+        return ControlFlow::Break("NATURAL JOIN. Use ON or USING");
+    }
+    if !returns_wildcard(body) {
+        return ControlFlow::Continue(());
+    }
+    if select.distinct.is_some() {
+        return ControlFlow::Break("DISTINCT with *. Name the columns");
+    }
+    let is_by_place = match &select.group_by {
+        GroupByExpr::Expressions(keys, _) => keys.iter().any(is_number),
+        GroupByExpr::All(_) => true,
+    };
+    match is_by_place {
+        true => ControlFlow::Break("GROUP BY with the number of a column of *. Use its name"),
+        false => ControlFlow::Continue(()),
+    }
+}
+
+fn is_number(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Value(ValueWithSpan {
+            value: Value::Number(..),
+            ..
+        })
+    )
+}
+
+fn is_natural(join: &Join) -> bool {
+    use JoinOperator::*;
+    matches!(
+        &join.join_operator,
+        Join(JoinConstraint::Natural)
+            | Inner(JoinConstraint::Natural)
+            | Left(JoinConstraint::Natural)
+            | LeftOuter(JoinConstraint::Natural)
+            | Right(JoinConstraint::Natural)
+            | RightOuter(JoinConstraint::Natural)
+            | FullOuter(JoinConstraint::Natural)
+    )
 }
