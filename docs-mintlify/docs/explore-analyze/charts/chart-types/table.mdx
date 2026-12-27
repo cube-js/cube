@@ -266,14 +266,13 @@ This works in the **Chart** tab and on dashboards. Until the last row is fetched
 rows fetched so far, and the page picker shows no total, such as **Page 20**. Some tables
 stop at the row limit; see [Limitations](#limitations).
 
-A table with [grouped rows](#row-grouping), or with a dimension in **Columns** of its
-[pivot](#pivots), has a simpler pager under its rows instead: a **Page Size** picker, the rows on the
-page, such as **1 to 50 of 2,522**, and the page number. With grouped rows, the count
-includes the group headers. The [Vertical records](#pivot-presets) layout puts the
-dimensions in **Columns**, so it has the simpler pager too. A table with **Measures** in
-**Rows** and no dimension in **Columns** keeps the full bar.
+Instead of the row count, a table with [grouped rows](#row-grouping), or with a dimension in
+**Columns** of its [pivot](#pivots), shows the range of rows on the page, such as
+**1 to 50 of 2,522**. With grouped rows, all three numbers count the group headers and leave out
+the rows of collapsed groups.
 
-{/* TODO: screenshot — simpler pager of a table with grouped rows: Page Size picker, 1 to 50 of 2,522 and the page number */}
+In a narrow table or browser window, the bar drops the page size picker and the buttons for the
+first and last page. The narrowest tables drop the row count or the range too.
 
 ## Cell menu
 
