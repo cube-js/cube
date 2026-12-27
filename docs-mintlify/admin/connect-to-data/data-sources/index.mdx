@@ -230,9 +230,10 @@ The CrateDB and Dremio drivers are community-supported.
   **Hostname**, **Port**, **Database**, **Username** and **Password**, as in the
   [PostgreSQL form][ref-postgres-form]. Check **SSL** if your server requires
   it. In Cube Core, set `CUBEJS_DB_TYPE=crate`; the driver takes the same
-  variables as the [Postgres driver][ref-postgres-env]. It doesn't pass
-  `CUBEJS_DB_QUERY_TIMEOUT` to CrateDB, so CrateDB doesn't cancel a query when
-  that time runs out.
+  variables as the [Postgres driver][ref-postgres-env]. The CrateDB driver
+  doesn't pass [`CUBEJS_DB_QUERY_TIMEOUT`][ref-env-query-timeout] to CrateDB:
+  when the time runs out, Cube returns an error, but the query keeps running in
+  CrateDB.
 - **Dremio.** In Cube, select **Dremio** in the connection form. It has the same
   fields as the CrateDB form. Change **Port** to the port of Dremio's
   REST API, `9047` by default. In Cube Core, set `CUBEJS_DB_TYPE=dremio` and:
@@ -303,6 +304,7 @@ You can also write a new driver or improve an
 [ref-byoc]: /admin/deployment/infrastructure#deployments
 [ref-egress-ips]: /admin/deployment/infrastructure#egress-ip-addresses
 [ref-env-db-type]: /reference/configuration/environment-variables#cubejs_db_type
+[ref-env-query-timeout]: /reference/configuration/environment-variables#cubejs_db_query_timeout
 [ref-dependencies]: /admin#runtimes-and-dependencies
 [ref-postgres-form]: /admin/connect-to-data/data-sources/postgres#connection-form
 [ref-postgres-env]: /admin/connect-to-data/data-sources/postgres#environment-variables
