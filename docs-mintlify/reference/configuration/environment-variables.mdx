@@ -4560,6 +4560,9 @@ Set the limit well below the memory available to the node. Sorts, aggregations a
 that start while others hold all of it still get some memory, so the total can go over
 the limit.
 
+Some rows of Cube Store tables, such as pre-aggregations,
+[don't count towards the limit][ref-iceberg-reuse-limits].
+
 The router also uses its own value to decide how many Iceberg queries and writes run at
 the same time. Each takes a share of the limit, by an estimate of the memory it needs on
 one node: at least 1/64 of the limit, and at most half. So at most 64 run at once, however

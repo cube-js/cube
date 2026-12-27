@@ -283,7 +283,9 @@ same data again.
 
 You can use Cube Store tables wherever a statement reads rows: in joins, unions and subqueries,
 in `INSERT` and `CREATE TABLE ... AS`, as the source of a [`MERGE`](#change-and-delete-rows), and
-in the subqueries of an `UPDATE` or `DELETE`.
+in the subqueries of an `UPDATE` or `DELETE`. The table that the statement writes to has to be an
+Iceberg table. `INSERT INTO ... SELECT`, `CREATE TABLE ... AS`, `MERGE`, `UPDATE` and `DELETE`
+can't write to a Cube Store table.
 
 ### List tables and columns
 
