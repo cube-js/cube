@@ -65,12 +65,14 @@ SELECT * FROM information_schema.tables;
 ```
 
 `information_schema.columns` lists each table's columns and
-`information_schema.schemata` the schemas.
+`information_schema.schemata` the schemas. The
+`information_schema` of Cube Store doesn't list Iceberg tables. To list them, query the
+[`information_schema` of their source](/docs/pre-aggregations/iceberg-tables#list-tables-and-columns).
 
 ### System tables
 
-These tables show what Cube Store keeps about each pre-aggregation table, and
-what it is working on. Query them with `SELECT`, for example to find the jobs
+These tables show what Cube Store keeps about each pre-aggregation table, which
+sources it has, and what it is working on. Query them with `SELECT`, for example to find the jobs
 that failed:
 
 ```sql
@@ -85,6 +87,7 @@ SELECT id, row_reference, job_type, status FROM system.jobs WHERE status LIKE 'E
 | `system.chunks` | The chunks in each partition: row counts and whether they're uploaded |
 | `system.jobs` | Background jobs such as compactions and repartitions, with the error a failed one ended on |
 | `system.snapshots` | Metastore snapshots in remote storage, for [`SYS METASTORE SET_CURRENT`](#sys-metastore) |
+| `system.sources` | The `id`, `name` and `type` of every source: `iceberg`, `kafka` or `ksql`. It leaves out their settings |
 | `system.replay_handles` | Replay handles of streaming tables |
 | `system.cache` | Cache entries: `id`, `prefix`, `expire` and `value` |
 | `system.queue` | Queue items: prefix, status, priority, heartbeat and payload (`value`) |
@@ -156,8 +159,8 @@ For a query over Iceberg tables, `EXPLAIN ANALYZE` runs the query and adds the
 metrics of each step to the plan. The output is a single `router` row, whose plan
 also covers the workers (see [Run queries on workers][ref-iceberg-workers]).
 
-`EXPLAIN ANALYZE` doesn't take a query on `information_schema` or `system`
-tables. Use `EXPLAIN` for those.
+`EXPLAIN ANALYZE` doesn't take a query on `system` tables or on the
+`information_schema` of Cube Store. Use `EXPLAIN` for those.
 
 ### `EXPLAIN ANALYZE DETAILED`
 
@@ -179,8 +182,8 @@ FROM dev_pre_aggregations.orders_main_o32v4dvq_vbyemtl2_1h5hs8r
 GROUP BY orders__platform;
 ```
 
-Like `EXPLAIN ANALYZE`, it doesn't take a query on `information_schema` or
-`system` tables. For a query over Iceberg tables, it returns the same output as
+Like `EXPLAIN ANALYZE`, it doesn't take a query on `system` tables or on the
+`information_schema` of Cube Store. For a query over Iceberg tables, it returns the same output as
 [`EXPLAIN ANALYZE`](#explain-analyze), without the trace.
 
 ### Reading a query plan

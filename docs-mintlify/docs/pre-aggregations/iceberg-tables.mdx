@@ -1,6 +1,6 @@
 ---
 title: Query and write Iceberg tables with Cube Store
-description: Connect Cube Store to an Apache Iceberg catalog, and query and write its tables with SQL.
+description: Connect Cube Store to an Apache Iceberg catalog, query and write its tables with SQL, and build cubes on them.
 ---
 
 <Warning>
@@ -14,8 +14,8 @@ to activate them for your account.
 Cube Store can read and write [Apache Iceberg][link-iceberg] tables straight in
 object storage. You can use it to query data that other engines, such as Spark or
 Trino, already write to your data lake, without loading a copy of it into
-Cube Store first, and to store results in a catalog where those engines can read
-them.
+Cube Store first. You can also build cubes on that data, and store results in a
+catalog where those engines can read them.
 
 If queries or writes on Iceberg tables are slow, fail at the memory limit or time out, see
 [Speed up Iceberg queries in Cube Store][ref-performance].
@@ -28,7 +28,7 @@ statement on this page except `SELECT` and `EXPLAIN` needs **Enable DDL operatio
 in SQL** to be on.
 
 Create a source for the catalog that lists your tables. Cube Store keeps it under
-the name you choose, here `lake`. If you don't have a catalog, use the one that is
+the name you choose, here `lake`. The name can't have a dot. If you don't have a catalog, use the one that is
 built into Cube Store and tell it where to put the tables. Other engines can't
 connect to the built-in catalog. For tables that they have to look up or write to,
 use one of the other catalogs:
@@ -211,6 +211,44 @@ column adds 1, the one before it adds 2, the one before that adds 4, and so on. 
 `level` is `0` for a city, `1` for a country and `3` for the grand total. With `CUBE`,
 it's also `2` for the total of a city name in all countries.
 
+### List tables and columns
+
+To find out what a source has, query its `information_schema`. It has the tables
+`schemata`, `tables` and `columns`:
+
+```sql
+SELECT table_schema, table_name FROM lake.information_schema.tables;
+```
+
+```sql
+SELECT column_name, data_type FROM lake.information_schema.columns
+WHERE table_schema = 'sales' AND table_name = 'orders';
+```
+
+In a large catalog, filter `columns` by `table_schema` and `table_name` with `=` or `IN`,
+because Cube Store asks the catalog for the metadata of every table that these conditions
+allow. Other conditions, such as `LIKE`, don't reduce the number of tables it asks for.
+
+`tables` and `columns` leave out the tables of namespaces that the credentials of the
+source have no access to. A query that asks only for such namespaces
+[fails](#tables-cant-be-listed). `columns` also leaves out tables whose metadata Cube
+Store can't read, such as tables in AWS Glue that aren't Iceberg tables, but `tables`
+still lists them. Both list Iceberg tables with data files in a format that Cube Store
+[can't query](#limitations).
+If Cube Store can't read any of the tables that a query on `columns` asks for, the query
+can [fail](#tables-cant-be-listed) instead.
+The tables of some namespaces are never listed because of the name of the namespace: see
+[Limitations](#limitations).
+
+The `information_schema` of Cube Store, without the name of a source, doesn't have
+Iceberg tables.
+
+To list the sources, query `system.sources`:
+
+```sql
+SELECT name, type FROM system.sources;
+```
+
 ### Query an earlier version of a table
 
 Read a table as it was before a change, for example to repeat a report on the same data
@@ -311,6 +349,51 @@ LIMIT 10;
 
 `$files`, `$entries` and `$partitions` can also describe
 [an earlier version](#query-an-earlier-version-of-a-table) of the table.
+
+## Build a data model on Iceberg tables
+
+A cube can read an Iceberg table if Cube Store is its data source. By default, that is the
+Cube Store that Cube also uses for pre-aggregations, set with
+[`CUBEJS_CUBESTORE_HOST`](/reference/configuration/environment-variables#cubejs_cubestore_host)
+and [`CUBEJS_CUBESTORE_PORT`](/reference/configuration/environment-variables#cubejs_cubestore_port).
+These variables don't take a `CUBEJS_DS_<NAME>_` prefix.
+
+To make Cube Store the default data source, set `CUBEJS_DB_TYPE=cubestore`. To use it
+next to other data sources, add it as a [named data source][ref-multiple-data-sources] with environment
+variables. List the names of all your data sources in `CUBEJS_DATASOURCES`:
+
+```dotenv
+CUBEJS_DATASOURCES=default,cube_store
+CUBEJS_DS_CUBE_STORE_DB_TYPE=cubestore
+```
+
+Then set the [`data_source`][ref-data-source] of the cube to that name, here
+`cube_store`. In both cases, name the table in `sql_table`:
+
+<CodeGroup>
+
+```yaml title="YAML"
+cubes:
+  - name: orders
+    sql_table: lake.sales.orders
+```
+
+```javascript title="JavaScript"
+cube(`orders`, {
+  sql_table: `lake.sales.orders`
+})
+```
+
+</CodeGroup>
+
+You can also [generate the cubes][ref-generate]. The tables to choose from include those
+of all Iceberg sources, except
+[tables whose metadata Cube Store can't read](#list-tables-and-columns).
+Their schemas are named `<source>.<namespace>`, such as `lake.sales`. In the generated cubes, a namespace with several levels is in quotes of its own:
+``lake.`sales.europe`.orders``.
+
+If the tables can't be listed, a catalog may be down: see
+[Tables can't be listed](#tables-cant-be-listed).
 
 ## Create tables and insert rows
 
@@ -545,8 +628,10 @@ SELECT manifest_list FROM lake.sales."orders$snapshots";
 ```
 
 Before you delete a directory, make sure that no table uses it. Sources with the same
-`warehouse` put their tables next to each other, so run the query for the tables of
-each source. Cube Store has no statement that lists these tables, so keep every
+`warehouse` put their tables next to each other, so check the tables of every such
+source. To [list the tables](#list-tables-and-columns) of a source, run
+`SELECT table_schema, table_name FROM lake.information_schema.tables` with the name of
+that source instead of `lake`. Then query the `$snapshots` of each table. Keep every
 directory whose table you can't identify. A table that has never had rows returns no
 paths. To find its directory, look at the path of its metadata file:
 
@@ -590,6 +675,55 @@ SELECT file FROM lake.sales."orders$metadata_log_entries";
 | `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
 ## Troubleshooting
+
+### Tables can't be listed {#tables-cant-be-listed}
+
+The error `Unable to list iceberg source '<name>'` means that Cube Store couldn't read the
+catalog of that source, or the tables in it. Until that is fixed, generating cubes from tables of Cube Store and browsing its
+schemas can fail, even for pre-aggregations and other sources. You can still list tables with
+SQL: query [`information_schema.tables`](/reference/cubestore/sql-commands#diagnostics)
+for pre-aggregations, or the [`information_schema` of another source](#list-tables-and-columns).
+
+Make sure that the catalog and the storage are up, and that Cube Store can connect to
+them. If the settings of the source are wrong,
+[run its `CREATE SOURCE OR UPDATE` statement again](#connect-a-catalog) with all of its
+options.
+
+The error also appears if the credentials of the source have no access to any namespace
+that the query asks for, for example when you filter by a single one. In the catalog, give
+the credentials access to the namespaces you need, or ask for other namespaces.
+
+The error also appears if the catalog lists tables, but doesn't let the credentials of the
+source read any of those that Cube Store looks up. In the catalog, give the credentials
+permission to read the tables.
+
+The credentials also need permission to list the namespaces of the catalog. Without it,
+generating cubes fails, even if the credentials have access to every table. Until you give
+them that permission, you can list the tables of a namespace that you name in the query,
+for example with `WHERE table_schema = 'sales'`.
+
+With AWS Glue, a Hive Metastore or the built-in catalog, Cube Store reads the columns of a table from its
+metadata file in storage. The error also appears if the credentials for storage can't
+read any of these files. Give them read access to the files, or set other credentials for
+table files in the [options of the source](#connect-a-catalog).
+
+The error also appears if the metadata files of all tables that Cube Store looks up in
+the source are gone, for example because [`SYS METASTORE SET_CURRENT`][ref-metastore]
+brought back tables whose files `PURGE` had deleted. If Cube Store can read other tables,
+there is no error, and `columns` leaves out the tables without files.
+`SELECT table_schema, table_name FROM lake.information_schema.tables` still lists them.
+Drop them without `PURGE`.
+
+You can't remove a source. If its catalog is gone for good, change the source to the
+built-in catalog, which has no tables under that name yet:
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'cubestore',
+  warehouse = 's3://my-bucket/warehouse',
+  "s3.region" = 'us-east-1'
+);
+```
 
 ### Tables of the built-in catalog are gone
 
@@ -649,6 +783,12 @@ another file with the same number.
   other Cube Store tables, put the condition in a `CASE` without `ELSE`. For example, write
   `count(CASE WHEN amount > 1000 THEN 1 END)` instead of
   `count(*) FILTER (WHERE amount > 1000)`.
+- Cube Store can't list or query the tables of a top-level namespace named
+  `information_schema`, or of a namespace that has a dot inside the name of a level.
+- In a REST catalog, Cube Store can't query a table if its name, or the name of a level of
+  its namespace, has a `/`, `\`, `?`, `#`, `%` or control character. The
+  `information_schema` of the source leaves out all tables of such a namespace. If only
+  the name of the table has such a character, `tables` lists it, but `columns` doesn't.
 - Files that an insert or a change of rows wrote can stay in storage if it fails, or if it
   loses a worker and the router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
   again and succeeds can leave files of its earlier attempts too. S3 Tables removes such
@@ -702,6 +842,9 @@ another file with the same number.
 [link-properties]: https://iceberg.apache.org/docs/latest/configuration/#write-properties
 [ref-allow-hosts]: /reference/configuration/environment-variables#cubestore_location_allow_hosts
 [ref-local-fs]: /reference/configuration/environment-variables#cubestore_location_allow_local_fs
+[ref-data-source]: /reference/data-modeling/cube#data_source
+[ref-multiple-data-sources]: /admin/connect-to-data/multiple-data-sources#under-the-hood
+[ref-generate]: /docs/data-modeling/data-model-ide#generating-data-model-files
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-metastore]: /reference/cubestore/sql-commands#sys-metastore
 [ref-source-sql]: /docs/explore-analyze/workbooks/source-sql-tabs#writing-and-running-queries
