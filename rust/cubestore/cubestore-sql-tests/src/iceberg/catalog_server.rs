@@ -424,16 +424,7 @@ impl CatalogServer {
             Value::Null => HashMap::new(),
             properties => serde_json::from_value(properties.clone())?,
         };
-        // As Iceberg's Java code, which catalogs are often made with.
-        let spec = &request["partition-spec"];
-        if !spec.is_null() && !spec["spec-id"].is_i64() {
-            let message = "Cannot parse missing int: spec-id".to_string();
-            return Err(Failure(
-                StatusCode::BAD_REQUEST,
-                "BadRequestException",
-                message,
-            ));
-        }
+        check_has_spec_id(&request["partition-spec"])?;
         let spec: Option<UnboundPartitionSpec> =
             serde_json::from_value(request["partition-spec"].clone())?;
         let location = match request["location"].as_str() {
@@ -491,6 +482,9 @@ impl CatalogServer {
         let mut request: Value = serde_json::from_slice(body)?;
         let requirements: Vec<TableRequirement> =
             serde_json::from_value(request["requirements"].take())?;
+        for update in request["updates"].as_array().into_iter().flatten() {
+            check_has_spec_id(&update["spec"])?;
+        }
         let updates: Vec<TableUpdate> = serde_json::from_value(request["updates"].take())?;
         let entry = state
             .tables
@@ -556,6 +550,19 @@ fn replace_view(state: &mut State, key: TableKey, current: ViewMetadata, body: &
 fn load_view_result(metadata: &ViewMetadata) -> Value {
     let location = format!("{}/metadata/view.metadata.json", metadata.location());
     json!({"metadata-location": location, "metadata": metadata, "config": {}})
+}
+
+/// As Iceberg's Java code, which catalogs are often made with.
+fn check_has_spec_id(spec: &Value) -> Result<(), Failure> {
+    if spec.is_null() || spec["spec-id"].is_i64() {
+        return Ok(());
+    }
+    let message = "Cannot parse missing int: spec-id".to_string();
+    Err(Failure(
+        StatusCode::BAD_REQUEST,
+        "BadRequestException",
+        message,
+    ))
 }
 
 fn not_found(method: &str, path: &[&str]) -> Failure {

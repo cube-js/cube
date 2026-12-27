@@ -4,8 +4,8 @@ use datafusion::arrow::datatypes::{DataType as ArrowType, Field, Schema as Arrow
 use iceberg::arrow::arrow_schema_to_schema_auto_assign_ids;
 use iceberg::metadata_columns::is_metadata_column_name;
 use iceberg::spec::{
-    FormatVersion, NestedField, PrimitiveType, Schema, TableProperties, Transform, Type,
-    UnboundPartitionField, UnboundPartitionSpec,
+    FormatVersion, NestedField, PartitionField, PrimitiveType, Schema, TableProperties, Transform,
+    Type, UnboundPartitionSpec,
 };
 use iceberg::TableCreation;
 use sqlparser::ast::{
@@ -18,10 +18,10 @@ use std::collections::HashMap;
 const FIRST_PARTITION_FIELD_ID: i32 = 1000;
 
 /// Option of `WITH (...)` that is not a table property.
-const LOCATION_OPTION: &str = "location";
+pub const LOCATION_OPTION: &str = "location";
 
 /// Option of `WITH (...)` with the metadata file of a table that already exists.
-const METADATA_LOCATION_OPTION: &str = "metadata_location";
+pub const METADATA_LOCATION_OPTION: &str = "metadata_location";
 
 /// How Arrow tells UUIDs from other values of 16 bytes.
 const EXTENSION_KEY: &str = "ARROW:extension:name";
@@ -30,18 +30,21 @@ const UUID_EXTENSION: &str = "arrow.uuid";
 /// Decimals without a precision, as Cube Store defines them.
 const DEFAULT_DECIMAL: (u32, u32) = (18, 5);
 
+/// Options of `WITH (...)` that decide where the files of a table go.
+pub const LOCATION_OPTIONS: &[&str] = &[
+    LOCATION_OPTION,
+    METADATA_LOCATION_OPTION,
+    TableProperties::PROPERTY_WRITE_METADATA_PATH,
+    TableProperties::PROPERTY_WRITE_DATA_LOCATION,
+    TableProperties::PROPERTY_WRITE_FOLDER_STORAGE_LOCATION,
+    TableProperties::PROPERTY_WRITE_OBJECT_STORAGE_LOCATION,
+];
+
 /// Tables of `OWN_SOURCE` can't share files, because dropping one deletes them.
 pub fn check_has_no_location(statement: &CreateTable) -> Result<(), CubeError> {
     let properties = table_properties(&statement.table_options)?;
-    let options = [
-        LOCATION_OPTION,
-        METADATA_LOCATION_OPTION,
-        TableProperties::PROPERTY_WRITE_METADATA_PATH,
-        TableProperties::PROPERTY_WRITE_DATA_LOCATION,
-        TableProperties::PROPERTY_WRITE_FOLDER_STORAGE_LOCATION,
-        TableProperties::PROPERTY_WRITE_OBJECT_STORAGE_LOCATION,
-    ];
-    match options.iter().find(|name| properties.contains_key(**name)) {
+    let mut options = LOCATION_OPTIONS.iter();
+    match options.find(|name| properties.contains_key(**name)) {
         Some(name) => Err(CubeError::user(format!(
             "Cube Store chooses where to keep this table, so {} is not supported. To choose it yourself, create the table in a source created with CREATE SOURCE OR UPDATE ... AS 'iceberg'.",
             name
@@ -119,11 +122,8 @@ pub fn table_creation(
         }
     };
     if partition_spec.is_some() {
-        // Otherwise a write keeps a file open for every partition it meets, all in memory.
-        // Sorting by partition first can spill to disk.
-        properties
-            .entry(TableProperties::PROPERTY_DATAFUSION_WRITE_FANOUT_ENABLED.to_string())
-            .or_insert_with(|| "false".to_string());
+        let (name, value) = sorted_partitioned_writes();
+        properties.entry(name).or_insert(value);
     }
     Ok(TableCreation::builder()
         .name(name)
@@ -133,6 +133,13 @@ pub fn table_creation(
         .properties(properties)
         .format_version(format_version)
         .build())
+}
+
+/// The property that makes writes sort rows by partition first, which can spill to disk. Otherwise
+/// they keep a file open for every partition they meet, all in memory.
+pub fn sorted_partitioned_writes() -> (String, String) {
+    let name = TableProperties::PROPERTY_DATAFUSION_WRITE_FANOUT_ENABLED;
+    (name.to_string(), "false".to_string())
 }
 
 fn schema_of_columns(columns: &[ColumnDef]) -> Result<Schema, CubeError> {
@@ -181,7 +188,7 @@ fn schema_of_columns(columns: &[ColumnDef]) -> Result<Schema, CubeError> {
         .map_err(invalid)
 }
 
-fn column_type(data_type: &DataType) -> Option<PrimitiveType> {
+pub fn column_type(data_type: &DataType) -> Option<PrimitiveType> {
     Some(match data_type {
         DataType::Boolean | DataType::Bool => PrimitiveType::Boolean,
         DataType::TinyInt(_)
@@ -285,16 +292,20 @@ fn table_properties(options: &CreateTableOptions) -> Result<HashMap<String, Stri
     };
     let options = options.iter().map(|option| {
         let (name, value) = property(option)?;
-        // Options of the statement, unlike table properties, can be in any case.
-        let options = [
-            LOCATION_OPTION,
-            METADATA_LOCATION_OPTION,
-            TableProperties::PROPERTY_FORMAT_VERSION,
-        ];
-        let option = options.iter().find(|o| name.eq_ignore_ascii_case(o));
-        Ok((option.map_or(name.clone(), |o| o.to_string()), value))
+        Ok((property_name(&name), value))
     });
     unique_options(options)
+}
+
+/// Options of the statement, unlike table properties, can be in any case.
+pub fn property_name(name: &str) -> String {
+    let options = [
+        LOCATION_OPTION,
+        METADATA_LOCATION_OPTION,
+        TableProperties::PROPERTY_FORMAT_VERSION,
+    ];
+    let option = options.into_iter().find(|o| name.eq_ignore_ascii_case(o));
+    option.unwrap_or(name).to_string()
 }
 
 /// Collects options and refuses a name that is there twice.
@@ -323,6 +334,10 @@ pub fn property(option: &SqlOption) -> Result<(String, String), CubeError> {
             option
         )));
     };
+    Ok((key.value.clone(), property_value(&key.value, value)?))
+}
+
+pub fn property_value(name: &str, value: &Expr) -> Result<String, CubeError> {
     let text = match value {
         Expr::Value(ValueWithSpan { value, .. }) => match value {
             Value::SingleQuotedString(s) => Some(s.clone()),
@@ -332,13 +347,12 @@ pub fn property(option: &SqlOption) -> Result<(String, String), CubeError> {
         },
         _ => None,
     };
-    let text = text.ok_or_else(|| {
+    text.ok_or_else(|| {
         CubeError::user(format!(
             "Iceberg option '{}' must be a string, a number or a boolean",
-            key.value
+            name
         ))
-    })?;
-    Ok((key.value.clone(), text))
+    })
 }
 
 /// Reads `PARTITION BY (city, month(created_at), bucket(16, id))`.
@@ -348,32 +362,49 @@ fn partition_spec(expr: &Expr, schema: &Schema) -> Result<UnboundPartitionSpec, 
         Expr::Nested(item) => vec![item.as_ref()],
         item => vec![item],
     };
-    // Optional for the library, but other catalogs are free to refuse a spec without ids, as
-    // Iceberg's Java code does.
-    let mut spec = UnboundPartitionSpec::builder().with_spec_id(0);
-    for (field_id, item) in (FIRST_PARTITION_FIELD_ID..).zip(items) {
+    let fields = partition_fields(items, schema)?;
+    unbound_spec(0, fields).map_err(invalid)
+}
+
+/// Spec and field ids are optional for the library, but other catalogs are free to refuse a spec
+/// without them, as Iceberg's Java code does.
+pub fn unbound_spec(
+    spec_id: i32,
+    fields: impl IntoIterator<Item = PartitionField>,
+) -> iceberg::Result<UnboundPartitionSpec> {
+    let fields = fields.into_iter().map(PartitionField::into_unbound);
+    let spec = UnboundPartitionSpec::builder().with_spec_id(spec_id);
+    Ok(spec.add_partition_fields(fields)?.build())
+}
+
+/// The partition fields of a new table, one per item of `PARTITION BY`.
+pub fn partition_fields<'a>(
+    items: impl IntoIterator<Item = &'a Expr>,
+    schema: &Schema,
+) -> Result<Vec<PartitionField>, CubeError> {
+    let items = (FIRST_PARTITION_FIELD_ID..).zip(items);
+    let fields = items.map(|(field_id, item)| {
         let (column, transform, suffix) = partition_field(item).ok_or_else(|| {
             CubeError::user(format!(
                 "Unsupported partitioning '{}'. Use a column, or year, month, day or hour of it, bucket(count, column) or truncate(width, column).",
                 item
             ))
         })?;
-        let source = schema.field_id_by_name(column).ok_or_else(|| {
+        let source_id = schema.field_id_by_name(column).ok_or_else(|| {
             CubeError::user(format!("Partition column '{}' is not in the table", column))
         })?;
-        let field = UnboundPartitionField::builder()
-            .source_ids(vec![source])
-            .field_id(field_id)
-            .name(match suffix {
-                Some(suffix) => format!("{}_{}", column, suffix),
-                None => column.to_string(),
-            })
-            .transform(transform)
-            .build()
-            .map_err(invalid)?;
-        spec = spec.add_partition_field(field).map_err(invalid)?;
-    }
-    Ok(spec.build())
+        let name = match suffix {
+            Some(suffix) => format!("{}_{}", column, suffix),
+            None => column.to_string(),
+        };
+        Ok(PartitionField {
+            source_id,
+            field_id,
+            name,
+            transform,
+        })
+    });
+    fields.collect()
 }
 
 /// The column, its transform and what the name of the partition field ends with.
@@ -422,7 +453,7 @@ fn partition_field(expr: &Expr) -> Option<(&str, Transform, Option<&'static str>
     }
 }
 
-fn invalid(error: iceberg::Error) -> CubeError {
+pub fn invalid(error: iceberg::Error) -> CubeError {
     CubeError::user(format!("Invalid iceberg table: {}", error))
 }
 

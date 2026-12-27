@@ -168,27 +168,24 @@ from the catalog that only reads it. That catalog doesn't have the rows that wer
 other one.
 
 If both catalogs have to keep the table, make Cube Store refuse the statements. It refuses both
-for every table that has the table property `"gc.enabled"` set to `false`, whoever set it. Set
-the property before you add the table to the second catalog. Set it in
-the `WITH` of the `CREATE TABLE` that first creates the table, or with the engine that manages
-the table. You can't set it together with `metadata_location`, and Cube Store can't change the
-properties of an existing table.
+for every table that has the table property `"gc.enabled"` set to `false`, whoever set it.
+[Set the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) before you add the
+table to the second catalog:
+
+```sql
+ALTER TABLE lake.reports.orders SET PROPERTIES "gc.enabled" = false;
+```
 
 If both catalogs have the table already, drop it without `PURGE` from the one that only reads
-it. Then set the property with another engine in the catalog that still has the table, and
+it. Then set the property in the catalog that still has the table, and
 [add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
 other catalog again.
-
-Nothing can set the property on a table that is already in the built-in catalog. If the table
-is left there, [move it to the other catalog](#move-a-table-out-of-the-built-in-catalog) before
-you set the property. If both catalogs are built-in ones and both have to keep the table, don't
-run either statement on it.
 
 ### Move a table out of the built-in catalog
 
 Other engines can't connect to the built-in catalog. To change a table there with another
-engine, for example its properties or the settings of a branch, move it to a REST catalog, AWS
-Glue or a Hive Metastore first.
+engine, for example the settings of a branch, move it to a REST catalog, AWS Glue or a Hive
+Metastore first.
 
 Don't use these steps for an [external table](/docs/pre-aggregations/iceberg-external-tables),
 because dropping it [deletes its files](/docs/pre-aggregations/iceberg-external-tables#drop-a-table).
@@ -330,7 +327,7 @@ catalog, see [Limitations](#limitations).
   [How changes are stored](/docs/pre-aggregations/iceberg-tables#how-changes-are-stored).
 - `optimize` fails on a table with the property `write.format.default` set to `orc` or `avro`,
   because Cube Store writes only Parquet files. To use it,
-  [change the property](/docs/pre-aggregations/iceberg-tables#limitations) to `parquet`. Small
+  [change the property](/docs/pre-aggregations/iceberg-tables#change-table-properties) to `parquet`. Small
   ORC and Avro files that the table already has are then merged into Parquet files.
 - `optimize` fails on a table with a column that has the name of an Iceberg metadata column, such
   as `_pos` or `_file`. For what to do with such a table, see the
@@ -342,9 +339,10 @@ catalog, see [Limitations](#limitations).
   - Tables with the table property `gc.enabled` set to `false`. See
     [Tables in two catalogs](#tables-in-two-catalogs).
   - Tables that have their metadata outside of the `metadata` directory in their location, as
-    with the table property `write.metadata.path`. Delete the old files of such a table with
-    another engine, such as Spark. If the table is in the built-in catalog,
-    [move it to another catalog](#move-a-table-out-of-the-built-in-catalog) first.
+    with the table property `write.metadata.path`.
+    [Set this property to `DEFAULT`](/docs/pre-aggregations/iceberg-tables#change-table-properties)
+    first, which puts the next metadata file there. Files outside of the table's location stay in
+    storage.
   - Tables in Amazon S3 Tables, also if you connect to them as a REST or Glue catalog.
 - On a table in AWS Glue or a Hive Metastore, `optimize`, `optimize_manifests` and
   `expire_snapshots` can fail because of where the metadata files of the table are, like any
@@ -374,9 +372,9 @@ catalog, see [Limitations](#limitations).
   deletes old metadata files. `expire_snapshots` and `remove_orphan_files` then can't find out
   about branches and tags that were removed before the oldest remaining metadata file was written. Queries that still read
   such a branch or tag can fail. The other data of the table isn't affected. To avoid this,
-  raise `write.metadata.previous-versions-max` above the number of commits that the table gets
-  within `retention_threshold`, with the engine that manages the table. If you add the table to
-  the built-in catalog, raise it first, because nothing can change it there.
+  [raise the table property](/docs/pre-aggregations/iceberg-tables#change-table-properties)
+  `write.metadata.previous-versions-max` above the number of commits that the table gets within
+  `retention_threshold`.
 - Old metadata files can stay in storage even if the table property
   `write.metadata.delete-after-commit.enabled` is `true`. When Cube Store commits to the
   built-in catalog or a Hive Metastore, it deletes only those in the same directory as the

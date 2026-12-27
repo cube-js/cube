@@ -488,7 +488,7 @@ mod tests {
     use crate::iceberg::own_storage::OwnStorage;
     use crate::iceberg::storage::IcebergStorageFactory;
     use crate::metastore::RocksMetaStore;
-    use crate::remotefs::IcebergLocation;
+    use crate::remotefs::{IcebergAccess, IcebergLocation};
     use iceberg::io::FileIOBuilder;
     use iceberg::spec::{NestedField, PrimitiveType, Schema, Type};
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -506,7 +506,7 @@ mod tests {
             }
             Ok(IcebergLocation {
                 url: url.clone(),
-                properties: HashMap::new(),
+                access: IcebergAccess::Properties(HashMap::new()),
             })
         }));
         let factory = IcebergStorageFactory::new(false, vec![], false).with_own_storage(own);

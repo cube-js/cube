@@ -81,6 +81,8 @@ async fn views_work(service: &dyn SqlClient, s: &str) {
         "UPDATE $s.cities SET city = 'Bergen'",
         "MERGE INTO $s.cities c USING $s.orders o ON o.city = c.city WHEN MATCHED THEN DELETE",
         "ALTER TABLE $s.cities EXECUTE optimize",
+        "ALTER TABLE $s.cities ADD COLUMN x int",
+        "ALTER TABLE IF EXISTS $s.cities DROP COLUMN city",
     ] {
         error(sql, "is a view").await;
     }
