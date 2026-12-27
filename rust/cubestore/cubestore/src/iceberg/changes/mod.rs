@@ -11,7 +11,7 @@ pub use rewrite::{changed_table, TARGET};
 
 use crate::iceberg::changes::deletes::{write_deletes, Deletes};
 use crate::iceberg::changes::exec::{IS_WRITTEN_COLUMN, MATCHED_TWICE};
-use crate::iceberg::changes::rewrite::{rewrite, Action, ChangeKind};
+use crate::iceberg::changes::rewrite::{rewrite, Action, ChangeKind, ROW_ID_COLUMN};
 use crate::iceberg::commit::{CommitError, TableChange};
 use crate::iceberg::table::IcebergTable;
 use crate::iceberg::write::PartitionValuesExec;
@@ -138,7 +138,7 @@ impl Change {
         fields.push(Field::new(RESERVED_COL_NAME_POS, DataType::Int64, true));
         fields.push(Field::new(IS_WRITTEN_COLUMN, DataType::Boolean, true));
         if self.keeps_row_ids {
-            exprs.push(column(3)?.alias(RESERVED_COL_NAME_ROW_ID));
+            exprs.push(column(ROW_ID_COLUMN)?.alias(RESERVED_COL_NAME_ROW_ID));
             fields.push(Field::new(RESERVED_COL_NAME_ROW_ID, DataType::Int64, true));
         }
         let input = LogicalPlanBuilder::from(query).project(exprs)?.build()?;

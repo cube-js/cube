@@ -20,6 +20,9 @@ pub const TARGET: &str = "(target)";
 /// Tells rows of the source of a `MERGE` from those that an outer join adds.
 const SOURCE_MARK: &str = "(source)";
 
+/// The column of the query with the id of a row, if rows keep it.
+pub const ROW_ID_COLUMN: usize = 3;
+
 type Result<T> = std::result::Result<T, CubeError>;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,7 +51,7 @@ pub struct RowChanges {
 
 impl RowChanges {
     pub fn first_value(&self) -> usize {
-        3 + self.keeps_row_ids as usize
+        ROW_ID_COLUMN + self.keeps_row_ids as usize
     }
 }
 
@@ -70,7 +73,8 @@ pub fn changed_table(statement: &Statement) -> Option<&ObjectName> {
     }
 }
 
-/// `columns` are those of the changed table, without `_row_id` if it `has_row_ids`. `is_volatile` tells functions that can return
+/// `columns` are those of the changed table. `has_row_ids` tells whether it also has the metadata
+/// column `_row_id`, which isn't in `columns`. `is_volatile` tells functions that can return
 /// something else each time.
 pub fn rewrite(
     mut statement: Statement,
