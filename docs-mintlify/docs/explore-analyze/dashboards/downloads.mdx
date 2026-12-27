@@ -37,7 +37,9 @@ header. In a window narrower than 920 pixels, it is the **Download** item in the
 
 Click **Download** to start. The file is named after the dashboard's title.
 
-For an [app][ref-app-download], the dialog has only **Format**.
+For an [app][ref-app-download], the dialog has only **Format**. The file keeps the
+[filters from a drill-through, a link or the embedding page][ref-app-filters],
+but not the ones you picked in the app.
 
 {/* TODO: video — downloading a dashboard as PNG or PDF with Download settings, from the published page and the builder */}
 
@@ -106,7 +108,7 @@ The file always carries your current control selections and
 [cross-filters][ref-cross-filtering], so the dialog has no **Control values**
 row.
 
-{/* TODO: video — the Download settings dialog for charts and workbook tabs (GTM-340) */}
+{/* TODO: video — the Download settings dialog for charts and workbook tabs */}
 
 On a draft preview or a version in the version history, a chart downloads as
 CSV only. PNG and PDF need the published dashboard or the dashboard builder.
@@ -307,9 +309,9 @@ Automations and the API print the whole dashboard only.
 ## Other ways to get the file
 
 - **On a schedule:** the **Deliver a dashboard** template in
-  [Automations][ref-automations] sends the dashboard by email or Slack as a PNG
-  or PDF, including the print version. The file shows the published defaults
-  of the dashboard's controls.
+  [Automations][ref-automations] sends the dashboard by email or to Slack as
+  a PDF, a PNG or both, or as the print version in PDF. The file shows the
+  published defaults of the dashboard's controls.
 - **Through the API:** the Platform API's [Dashboard Exports][ref-export-api]
   endpoint exports a published dashboard or a workbook's draft as PNG or PDF, and as the print
   version with `layout: print`. It takes control values too, so a script can
@@ -325,6 +327,7 @@ Automations and the API print the whole dashboard only.
   dashboard's filters and download it again.
 
 [ref-app-download]: /docs/explore-analyze/apps#download-and-schedule-the-app
+[ref-app-filters]: /docs/explore-analyze/apps#filters-from-outside-the-app
 [ref-automations]: /docs/explore-analyze/automations
 [ref-data-download-controls]: /admin/users-and-permissions/roles-and-permissions#restricting-data-downloads
 [ref-cross-filtering]: /docs/explore-analyze/dashboards/cross-filtering
