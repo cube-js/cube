@@ -228,9 +228,10 @@ However you merge, in [**Deploy with Git**
 mode](/admin/deployment/continuous-deployment#deploy-with-git) production
 switches to the merged data model once its build finishes. In
 [**Deploy with CLI**
-mode](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments),
-merging doesn't change production. Pull the merged changes into the project you
-deploy from, then run `cube deploy`.
+mode](/admin/deployment/continuous-deployment#deploy-with-cli), merging doesn't
+change production. To deploy the merged changes, [copy them into your
+project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube) and
+run `cube deploy`.
 
 Two changes that each compile can break the data model together. So if the
 deploy branch has newer changes, Cube first adds them to the change request's

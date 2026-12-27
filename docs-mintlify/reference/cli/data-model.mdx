@@ -361,7 +361,7 @@ cube data-model merge-to-default DEPLOYMENT_ID --branch add-line-items -m "Add l
    production and deletes `add-line-items`. On a deployment that
    [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli),
    the merge doesn't change production. To ship it, [copy the changes into your
-   project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+   project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube)
    and run `cube deploy`.
 
 To review the changes in the Cube UI before they reach production, stop after
@@ -407,7 +407,8 @@ cube validate DEPLOYMENT_ID --branch my-branch
 
 ### `data-model list`
 
-Lists the files and folders of the data model, folders with a trailing `/`.
+Lists the files and folders of the data model, folders with a trailing `/`. It leaves
+out the files that [`data-model get`](#data-model-get) can't read.
 
 ```bash
 cube data-model list DEPLOYMENT_ID --branch my-branch
@@ -421,7 +422,8 @@ cube data-model list DEPLOYMENT_ID --content > model.json
 
 ### `data-model get`
 
-Prints a single file's content.
+Prints a single file's content. It can't read binary files, hidden files, such as
+`.gitignore`, or files in hidden folders: for these, it fails with `file not found`.
 
 ```bash
 cube data-model get DEPLOYMENT_ID model/cubes/orders.yml --branch my-branch
@@ -610,7 +612,7 @@ Merges a branch into the deploy branch, rebuilds production and deletes the merg
 branch. On a deployment that
 [deploys with the CLI](/admin/deployment/continuous-deployment#deploy-with-cli), it
 doesn't rebuild production. To ship the merge, [copy the changes into your
-project](/admin/deployment/continuous-deployment#development-mode-with-cli-deployments)
+project](/admin/deployment/continuous-deployment#deploy-changes-made-in-cube)
 and run `cube deploy`. Without `-m`, Cube writes the commit message from the changes.
 
 ```bash
