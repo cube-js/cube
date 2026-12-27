@@ -261,7 +261,7 @@ runs.
 ### Skip unchanged webhook syncs
 
 Pushes that change no cubes, such as edits to a README or to an unselected
-model, don't create a review branch or send an email. Cube still parses the
+model, don't create a review branch or notify anyone. Cube still parses the
 project and converts the models, then compares the generated files in the output
 folder with your Cube data model's default branch. Any added, changed or deleted
 file creates a review branch and sends the review email. If nothing changed, the
@@ -289,13 +289,13 @@ In [Analytics Chat](/docs/explore-analyze/analytics-chat), ask the agent to
 summarizes the cubes on the review branch it creates. Ask "what happened with my
 recent dbt syncs?" to get an answer from the sync history.
 
+{/* TODO: screenshot — Analytics Chat answering "check for dbt updates and pull them" with the sync's progress and a link to the review branch */}
+
 You can also start a sync from the chat of the
 [Google Sheets](/docs/integrations/google-sheets#chat) and
 [Microsoft Excel](/docs/integrations/microsoft-excel#chat) add-ins. To sync on a
 schedule, [create an automation](/docs/explore-analyze/automations/create) that
 tells the agent to start a sync.
-
-{/* TODO: screenshot — Analytics Chat answering "check for dbt updates and pull them" with the sync's progress and a link to the review branch */}
 
 ## Review notifications
 
@@ -305,9 +305,15 @@ Notification emails** in the dbt project card, separated by commas, and click
 **Save dbt settings**. Each email links to the changes on the review branch.
 
 Recipients who have a Cube account also get an [inbox](/docs/inbox)
-notification when a sync to a review branch finishes or fails, whether it
-started from a webhook, the CLI, the API, chat or an automation. A pull you start
-in the IDE notifies only you, in your inbox.
+notification when a sync finishes or fails, whether it started from a webhook,
+the CLI, the API, chat or an automation. If none of them has an account, the
+deployment's admins get it. The exceptions:
+
+- A pull you start in the IDE notifies only you, in your inbox.
+- A webhook sync that [changes no cubes](#skip-unchanged-webhook-syncs), and so
+  creates no review branch, notifies nobody.
+- A sync that only returns files, from `cube dbt generate` or the API with
+  `"output": "files"`, notifies nobody.
 
 With no recipients, the deployment's admins get the emails and the inbox
 notifications. An admin can stop the emails but keep the inbox notifications by
