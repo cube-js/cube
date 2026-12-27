@@ -30,8 +30,8 @@ in SQL** to be on.
 Create a source for the catalog that lists your tables. Cube Store keeps it under
 the name you choose, here `lake`. If you don't have a catalog, use the one that is
 built into Cube Store and tell it where to put the tables. Other engines can't
-connect to the built-in catalog, so use a REST or Glue catalog for tables that they
-have to look up or write to:
+connect to the built-in catalog. For tables that they have to look up or write to,
+use one of the other catalogs:
 
 <Tabs>
 <Tab title="Built-in catalog">
@@ -70,27 +70,49 @@ CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
 ```
 
 </Tab>
+<Tab title="Amazon S3 Tables">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 's3tables',
+  warehouse = 'arn:aws:s3tables:us-east-1:111122223333:bucket/my-table-bucket'
+);
+```
+
+</Tab>
+<Tab title="Hive Metastore">
+
+```sql
+CREATE SOURCE OR UPDATE lake AS 'iceberg' VALUES (
+  type = 'hive',
+  uri = 'thrift://metastore.example.com:9083',
+  warehouse = 's3a://my-bucket/warehouse',
+  "s3.region" = 'us-east-1'
+);
+```
+
+A Hive Metastore creates the directories of namespaces and tables itself, so it needs
+access to the `warehouse` too, and to the location of every table that you create with
+`location` or add by its metadata file. Many Hive Metastores know only `s3a://`
+addresses, so use `s3a://` instead of `s3://` in `warehouse` and in the `location` of a
+table. Cube Store reads both. For tables that you add by their metadata file, see
+[Limitations](#limitations).
+
+Cube Store locks a table in the metastore while it commits, like Spark and Trino do, so
+all of them can write to the same tables. If the metastore doesn't answer a commit, the
+table stays locked until the metastore releases the lock, by default after 5 minutes.
+
+</Tab>
 </Tabs>
 
 Quote option names that have a dot or a dash in them. To change a source, run
 the statement again with all of its options: they replace the previous ones.
 
-| Option | Description |
-| --- | --- |
-| `type` | `cubestore`, `rest` or `glue`. Required |
-| `uri` | Address of the catalog. Required for `rest`. For `glue`, set it only to use an endpoint other than the AWS default |
-| `warehouse` | Warehouse to use. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. Required for both |
-| `credential` | OAuth client of a REST catalog, as `id:secret` |
-| `token` | Bearer token for a REST catalog, instead of `credential` |
-| `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from |
-| `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
-| `rest.auth.type` | `oauth2` or `none`. By default, Cube Store uses OAuth2 if `token`, `credential` or `oauth2-server-uri` is set |
-| `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
-| `region_name`, `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue. Without keys, Cube Store uses the AWS credentials of its environment |
-| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the credentials the catalog sends, then those of its environment |
-| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without them, Cube Store uses the credentials the catalog sends, then those of its environment |
-| `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
-| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
+For all options, see [Options of a source](#options-of-a-source).
+
+If the source has no keys for storage, Cube Store asks a REST catalog for credentials
+to the files of each table. Shortly before they expire, it gets new ones, so a query
+can run longer than the credentials last. Inserts have [a limitation](#limitations).
 
 When Cube Store takes credentials from its environment, it ignores the
 `CUBESTORE_AWS_*` and `CUBESTORE_GCP_*` variables. If your keys are in those
@@ -100,7 +122,8 @@ Tables can be in S3, Google Cloud Storage or Azure Data Lake Storage, or on the
 local filesystem if [`CUBESTORE_LOCATION_ALLOW_LOCAL_FS`][ref-local-fs] is on.
 [`CUBESTORE_LOCATION_ALLOW_HOSTS`][ref-allow-hosts] has to allow the hosts of Azure
 storage accounts and of every endpoint that the source sets, such as `uri` and
-`s3.endpoint`, or that its catalog sends.
+`s3.endpoint`, or that its catalog sends. The same goes for the default endpoint of
+S3 Tables, such as `s3tables.us-east-1.amazonaws.com`.
 
 Tables of the built-in catalog belong to the name of the source: they stay when
 you change its options, but a source with another name doesn't have them. Cube Store
@@ -121,7 +144,9 @@ ORDER BY 2 DESC;
 ```
 
 If a namespace has several levels, put it in quotes:
-`lake."sales.europe".orders`. Names are case-sensitive.
+`lake."sales.europe".orders`. AWS Glue, S3 Tables and Hive Metastores have no
+such namespaces, and keep names of namespaces and tables in lower case, so write them
+that way. In other catalogs, names are case-sensitive.
 
 A query reads the latest snapshot of each table, unless you
 [ask for an earlier one](#query-an-earlier-version-of-a-table), and leaves out rows that
@@ -333,7 +358,10 @@ that ran out of time or got no answer from the catalog can still have added its 
 so check the table before you repeat it.
 
 `DROP TABLE lake.reports.revenue` removes a table from the catalog and leaves
-its files in storage. Add `PURGE` to have the catalog delete them too.
+its files in storage. Add `PURGE` to delete them too. A REST catalog deletes
+them itself. In the built-in catalog, AWS Glue and Hive Metastores, Cube Store deletes
+them, with its own access to storage. S3 Tables always
+deletes the files, so `PURGE` is required there.
 After you drop its tables, remove a namespace with `DROP SCHEMA lake.reports`.
 
 ### Add a table that already exists
@@ -346,8 +374,10 @@ CREATE TABLE lake.sales.orders
 WITH (metadata_location = 's3://my-bucket/sales/orders/metadata/00002-d58dc249.metadata.json');
 ```
 
-Take the address of the file from the catalog that has the table. In AWS Glue,
-it's the `metadata_location` parameter of the table. With an older metadata file, the
+S3 Tables doesn't take tables this way.
+
+Take the address of the file from the catalog that has the table. In AWS Glue and Hive
+Metastore, it's the `metadata_location` parameter of the table. With an older metadata file, the
 table lacks the rows added after it. If the metastore was erased, see
 [Tables of the built-in catalog are gone](#tables-of-the-built-in-catalog-are-gone).
 
@@ -380,6 +410,41 @@ paths. To find its directory, look at the path of its metadata file:
 ```sql
 SELECT file FROM lake.sales."orders$metadata_log_entries";
 ```
+
+## Options of a source
+
+### Catalog
+
+| Option | Description |
+| --- | --- |
+| `type` | `cubestore`, `rest`, `glue`, `s3tables` or `hive`. Required |
+| `uri` | Address of the catalog. Required for `rest` and `hive`. A Hive Metastore can have several, separated by commas. For `glue` and `s3tables`, set it only to use an endpoint other than the AWS default. For `s3tables`, include the path, as in the default `https://s3tables.us-east-1.amazonaws.com/iceberg` |
+| `warehouse` | Where the catalog keeps its tables. Required for `cubestore`, `glue` and `s3tables`. For `rest`, the name or address that the catalog has for the warehouse, if it asks for one. For `cubestore` and `glue`, the storage location for tables, such as `s3://my-bucket/warehouse`. For `s3tables`, the ARN of the table bucket. For `hive`, the storage location for new namespaces, and for new tables in namespaces that aren't in object storage |
+| `credential` | OAuth client of a REST catalog, as `id:secret` |
+| `token` | Bearer token for a REST catalog, instead of `credential` |
+| `scope`, `oauth2-server-uri` | Scope to request, and the address to request a token from. The default address is `<uri>/v1/oauth/tokens`, where `<uri>` is the address of the catalog |
+| `audience`, `resource` | Audience and resource to request a token for, if the token server needs them |
+| `rest.auth.type` | How to sign in to a REST catalog: `oauth2`, `sigv4` for a catalog that takes requests signed for AWS, such as one behind Amazon API Gateway, `google` for a catalog that takes access tokens of Google Cloud, or `none`. For AWS Glue and Amazon S3 Tables, use their own source types instead. By default, it's `oauth2` if `token`, `credential` or `oauth2-server-uri` is set, and `none` otherwise |
+| `rest.signing-name`, `rest.signing-region` | Service and region to sign requests for with `sigv4`, such as `execute-api` and `us-east-1`. The default service is `execute-api`, which is Amazon API Gateway. With keys from the environment, the service can only be `execute-api`, `glue` or `s3tables`. Without `rest.signing-region`, the region is `client.region` if the catalog sends it, then `s3.region`, then the one of the AWS configuration in the environment |
+| `rest.access-key-id`, `rest.secret-access-key`, `rest.session-token` | Keys to sign requests with. Without them, Cube Store uses the AWS credentials of its environment |
+| `gcp.auth.credentials-json` | Key of the service account to sign in with for `google`, encoded as base64. Without it, Cube Store uses `gcs.credentials-json`, then the Google credentials of its environment |
+| `gcp.auth.scopes` | Scopes to request for `google`, separated by commas. The default is `https://www.googleapis.com/auth/cloud-platform` |
+| `header.<name>` | Header to send to a REST catalog with every request, such as `header.x-goog-user-project`. With `sigv4` or `google`, it can't be `host` |
+| `catalog_id` | AWS account of the Glue catalog, if it isn't the one of the credentials |
+| `region_name` | AWS region of the Glue catalog |
+| `aws_access_key_id`, `aws_secret_access_key`, `aws_session_token` | Access to AWS Glue or S3 Tables, and to table files if there are no `s3` keys. Without keys, Cube Store uses the AWS credentials of its environment |
+| `hive.metastore.username` | User to connect to the Hive Metastore as, if it checks who changes a table. Cube Store also takes locks as this user, and records it as the owner of the tables it creates or adds. Without the option, Cube Store names no user when it connects, and uses `cubestore` for locks and as the owner |
+| `iceberg.engine.hive.lock-enabled` | With `false`, Cube Store changes tables without locks, which takes Hive Metastore 4 or later. Set it only if all engines that write to these tables do the same. The table property `engine.hive.lock-enabled` sets this for one table, and wins over the option |
+| `thrift_transport` | `buffered` or `framed`, as the Hive Metastore is set up. The default is `buffered` |
+
+### Storage
+
+| Option | Description |
+| --- | --- |
+| `s3.region`, `s3.endpoint`, `s3.access-key-id`, `s3.secret-access-key`, `s3.session-token`, `s3.path-style-access` | Access to table files in S3. Without keys, Cube Store uses the `aws_access_key_id` and `aws_secret_access_key` of a Glue or S3 Tables source, then the credentials the catalog sends, then those of its environment |
+| `gcs.credentials-json`, `gcs.oauth2.token` | Access to table files in Google Cloud Storage: the key of a service account encoded as base64, or an access token. Other kinds of credential files, such as those of workload identity federation, are refused here. Without either option, Cube Store uses the credentials the catalog sends, then those of its environment |
+| `adls.account-name` with `adls.account-key` or `adls.sas-token` | Access to table files in Azure Data Lake Storage by account key or shared access signature |
+| `adls.tenant-id`, `adls.client-id`, `adls.client-secret` | Access to table files in Azure Data Lake Storage by service principal. Without any `adls` credentials, Cube Store uses those the catalog sends, then those of its environment |
 
 ## Troubleshooting
 
@@ -427,9 +492,9 @@ behind, and a later insert can write another file with the same number.
 - You can add rows, but not update, delete or merge them.
 - Files that an insert wrote stay in storage if it fails, or if it loses a worker and the
   router [runs it again][ref-workers]. A `CREATE TABLE ... AS` that runs
-  again and succeeds can leave files of its earlier attempts too. If the table is in a REST or
-  Glue catalog, remove them with the orphan file cleanup of another engine, such as
-  Spark. There is no such cleanup for tables of the built-in catalog, so leave the
+  again and succeeds can leave files of its earlier attempts too. S3 Tables removes such
+  files itself. If the table is in a REST, Glue or Hive catalog, remove them with the
+  orphan file cleanup of another engine, such as Spark. There is no such cleanup for tables of the built-in catalog, so leave the
   files there.
 - A failed `CREATE TABLE ... AS` can leave its table in the catalog. The next
   attempt then says that the table already exists. With `IF NOT EXISTS`, the next
@@ -438,10 +503,15 @@ behind, and a later insert can write another file with the same number.
   earlier attempt added its whole result, or another statement created the table or
   added rows to it.
 - A failed `CREATE TABLE ... AS` also leaves files in storage, even when its table is
-  gone. If the table isn't in the catalog, delete the files in its location before you
+  gone. This doesn't apply to S3 Tables, which deletes the files with the table. With any
+  other catalog, if the table isn't in the catalog, delete the files in its location before you
   repeat the statement. To know where they are, set `location` in the `WITH` of the
   statement. In the built-in catalog, you can also look for the
   [directory of the table](#files-of-the-built-in-catalog).
+- An insert can fail if Cube Store takes more than about 5 minutes to write a single file
+  with credentials that a REST catalog sent. They can expire in that time, and Cube Store
+  doesn't renew them for a file that it's writing. To avoid this, set your own
+  [keys for the storage](#storage) in the source.
 - An insert into a partitioned table that Cube Store didn't create takes more
   memory for every partition it writes to, and doesn't move it to disk. To avoid
   this, set the table property `write.datafusion.fanout.enabled` to `false` with
@@ -453,6 +523,11 @@ behind, and a later insert can write another file with the same number.
 - `ROLLUP`, `CUBE` and `GROUPING SETS` work only in queries of Iceberg tables, not in
   queries of pre-aggregations or other Cube Store tables.
 - Data files have to be in the Parquet format.
+- A table that you add by its metadata file keeps the location that the file has. If
+  that's an `s3://` address, a Hive Metastore that knows only `s3a://` addresses can't
+  add the table. Set up the metastore for `s3://` addresses first.
+- Cube Store can't connect to a Hive Metastore that requires Kerberos, TLS or a
+  password, and doesn't read files in HDFS.
 - A query can fail when it returns a date or timestamp before September 21, 1677
   or after April 11, 2262, such as `0001-01-01` or `9999-12-31`. Cast the column
   to `VARCHAR`, for example `CAST(valid_to AS VARCHAR)`.

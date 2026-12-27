@@ -1,3 +1,4 @@
+use super::hive_server::HiveServer;
 use super::lake::Lake;
 use crate::rows::{rows, NULL};
 use crate::tests::to_rows;
@@ -18,7 +19,7 @@ use iceberg::spec::{
 };
 use iceberg::{MetadataLocation, NamespaceIdent};
 use pretty_assertions::assert_eq;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
@@ -1631,6 +1632,331 @@ pub async fn iceberg_built_in_catalog(service: Box<dyn SqlClient>) -> TestResult
     )
     .await;
     assert!(message.contains("warehouse is required"), "{}", message);
+    Ok(())
+}
+
+pub async fn iceberg_s3_tables(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    let lake = Lake::connect(service).await;
+    create_orders(&lake).await;
+    let source = format!(
+        "CREATE SOURCE OR UPDATE buckets AS 'iceberg' VALUES (type = 's3tables', warehouse = 'arn:aws:s3tables:us-east-1:111122223333:bucket/test', uri = '{}', aws_access_key_id = 'id', aws_secret_access_key = 'secret')",
+        lake.url
+    );
+    service.exec_query(&source).await?;
+    let create = "CREATE TABLE buckets.db.copy AS SELECT id FROM buckets.db.orders";
+    service.exec_query(create).await?;
+    let count = "SELECT count(*) FROM buckets.db.copy";
+    assert_eq!(query(service, count).await, rows(&[4]));
+
+    // The catalog confirms that a table is still the same, and sends a changed one.
+    let before = lake.server.unchanged_loads();
+    assert_eq!(query(service, count).await, rows(&[4]));
+    assert!(lake.server.unchanged_loads() > before);
+    query(service, "INSERT INTO buckets.db.copy VALUES (9)").await;
+    assert_eq!(query(service, count).await, rows(&[5]));
+
+    // Names don't lead to other tables.
+    for name in ["copy?x", "copy#x", "x/../copy", "%63opy", ".."] {
+        for (statement, purge) in [("SELECT * FROM", ""), ("DROP TABLE", " PURGE")] {
+            let sql = format!("{statement} buckets.db.\"{name}\"{purge}");
+            let message = query_error(service, &sql).await;
+            assert!(message.contains("meaning in URLs"), "{}", message);
+        }
+    }
+
+    let message = query_error(service, "DROP TABLE buckets.db.copy").await;
+    assert!(message.contains("Add PURGE"), "{}", message);
+    assert_eq!(query(service, count).await, rows(&[5]));
+    service
+        .exec_query("DROP TABLE buckets.db.copy PURGE")
+        .await?;
+    assert_eq!(lake.server.purges(), 1);
+
+    // A failed statement leaves no table, though it can't be dropped without its files.
+    let failing =
+        "CREATE TABLE buckets.db.failed AS SELECT CAST(city AS bigint) AS n FROM buckets.db.orders";
+    query_error(service, failing).await;
+    assert_eq!(lake.server.purges(), 2);
+    let message = query_error(service, "SELECT * FROM buckets.db.failed").await;
+    assert!(message.contains("failed"), "{}", message);
+    Ok(())
+}
+
+fn metadata_files(directory: &Path) -> usize {
+    let entries = std::fs::read_dir(directory).unwrap();
+    let paths = entries.map(|entry| entry.unwrap().path());
+    let count = |path: PathBuf| match path.is_dir() {
+        true => metadata_files(&path),
+        false => path.to_string_lossy().ends_with(".metadata.json") as usize,
+    };
+    paths.map(count).sum()
+}
+
+/// Writes the metadata file of a commit that is based on `current` and changes nothing.
+fn following_metadata(current: &str) -> String {
+    let path = Path::new(current.trim_start_matches("file://"));
+    let mut metadata: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let entry = serde_json::json!({
+        "metadata-file": current,
+        "timestamp-ms": metadata["last-updated-ms"],
+    });
+    metadata["metadata-log"].as_array_mut().unwrap().push(entry);
+    let name = format!("00099-{}.metadata.json", uuid::Uuid::new_v4());
+    std::fs::write(path.with_file_name(&name), metadata.to_string()).unwrap();
+    format!("{}/{}", current.rsplit_once('/').unwrap().0, name)
+}
+
+pub async fn iceberg_hive_catalog(service: Box<dyn SqlClient>) -> TestResult {
+    let service = service.as_ref();
+    for version in [3, 4] {
+        let warehouse = tempfile::tempdir()?;
+        let (server, uri) = HiveServer::start(version).await;
+        hive_catalog_works(service, &uri, warehouse.path()).await?;
+        assert_eq!(server.unlocked_changes(), 0);
+        assert_eq!(server.held_locks(), 0);
+
+        query(service, "INSERT INTO hive.sales.kept VALUES (2)").await;
+        let parameter = |name: &str| server.table_parameter("sales", "kept", name).unwrap();
+        assert_eq!(parameter("table_type"), "ICEBERG");
+        assert_eq!(parameter("EXTERNAL"), "TRUE");
+        assert_ne!(
+            parameter("metadata_location"),
+            parameter("previous_metadata_location")
+        );
+
+        // Other engines find the columns in the metastore, which every change brings up to date.
+        let create =
+            "CREATE TABLE hive.sales.typed (at timestamp with time zone, price decimal(10, 2))";
+        service.exec_query(create).await?;
+        let expected = [
+            ("at", "timestamp with local time zone"),
+            ("price", "decimal(10,2)"),
+        ];
+        let expected = expected.map(|(name, kind)| (name.to_string(), kind.to_string()));
+        assert_eq!(server.columns("sales", "typed"), expected);
+        server.remove_columns("sales", "typed");
+        query(service, "INSERT INTO hive.sales.typed (price) VALUES (1)").await;
+        assert_eq!(server.columns("sales", "typed"), expected);
+
+        // Another engine that changes the table is waited for.
+        let before = server.waits();
+        let lock = server.lock("sales", "kept");
+        let release = async {
+            while server.waits() == before {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+            assert_eq!(
+                query(service, "SELECT count(*) FROM hive.sales.kept").await,
+                rows(&[2])
+            );
+            server.unlock(lock);
+        };
+        tokio::join!(
+            query(service, "INSERT INTO hive.sales.kept VALUES (3)"),
+            release
+        );
+        assert_eq!(
+            query(service, "SELECT count(*) FROM hive.sales.kept").await,
+            rows(&[3])
+        );
+
+        // A lock is found and released if the answer with it got lost.
+        server.lose_next("lock", true);
+        query(service, "INSERT INTO hive.sales.kept VALUES (4)").await;
+        assert_eq!(server.held_locks(), 0);
+
+        // Changes are looked up if the answer to them got lost.
+        let alter = match version >= 4 {
+            true => "alter_table_req",
+            false => "alter_table",
+        };
+        let count = "SELECT count(*) FROM hive.sales.kept";
+        server.lose_next(alter, true);
+        query(service, "INSERT INTO hive.sales.kept VALUES (5)").await;
+        assert_eq!(query(service, count).await, rows(&[5]));
+        server.lose_next("create_table", true);
+        query(service, "CREATE TABLE hive.sales.found (id bigint)").await;
+        let found = "SELECT count(*) FROM hive.sales.found";
+        assert_eq!(query(service, found).await, rows(&[0]));
+
+        server.repeat_next("create_table");
+        query(service, "CREATE TABLE hive.sales.repeated (id bigint)").await;
+        query(service, "SELECT * FROM hive.sales.repeated").await;
+
+        // If they are not there, they can still come, so their metadata has to stay.
+        let files = metadata_files(warehouse.path());
+        server.lose_next(alter, false);
+        query_error(service, "INSERT INTO hive.sales.kept VALUES (6)").await;
+        assert_eq!(query(service, count).await, rows(&[5]));
+        assert_eq!(metadata_files(warehouse.path()), files + 1);
+        // The next change has to wait until the lost one can't come any more.
+        assert_eq!(server.held_locks(), 1);
+        server.expire_locks();
+        server.lose_next("create_table", false);
+        query_error(service, "CREATE TABLE hive.sales.lost (id bigint)").await;
+        assert_eq!(metadata_files(warehouse.path()), files + 2);
+        assert_eq!(server.held_locks(), 0);
+
+        // A change is also found if another engine has already made the next one.
+        let create = "CREATE TABLE hive.sales.followed AS SELECT 1 AS id";
+        service.exec_query(create).await?;
+        server.follow_next(following_metadata);
+        server.lose_next(alter, true);
+        query(service, "INSERT INTO hive.sales.followed VALUES (2)").await;
+        let followed = "SELECT count(*) FROM hive.sales.followed";
+        assert_eq!(query(service, followed).await, rows(&[2]));
+        let location = |name| server.table_parameter("sales", "followed", name).unwrap();
+        assert!(location("metadata_location").contains("/00099-"));
+        let own = location("previous_metadata_location");
+        assert!(Path::new(own.trim_start_matches("file://")).exists());
+        assert_eq!(server.held_locks(), 0);
+
+        // Hive 4 can tell on its own if another commit was faster.
+        let without_locks = "WITH (\"engine.hive.lock-enabled\" = 'false')";
+        let create = format!("CREATE TABLE hive.sales.free (id bigint) {without_locks}");
+        service.exec_query(&create).await?;
+        let insert = "INSERT INTO hive.sales.free VALUES (1)";
+        if version >= 4 {
+            server.overtake_next();
+            query(service, insert).await;
+            assert_eq!(server.unlocked_changes(), 2);
+            let inserts = [insert; 4].map(|sql| service.exec_query(sql));
+            futures::future::try_join_all(inserts).await?;
+            let count = "SELECT count(*) FROM hive.sales.free";
+            assert_eq!(query(service, count).await, rows(&[5]));
+            // It can also refuse a change that it has already made.
+            server.repeat_next("alter_table_req");
+            query(service, insert).await;
+            assert_eq!(query(service, count).await, rows(&[6]));
+
+            // A source can turn the locks off, and a table can turn them on again.
+            let source = format!(
+                "CREATE SOURCE OR UPDATE hive_free AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}', \"iceberg.engine.hive.lock-enabled\" = 'false')",
+                uri,
+                warehouse.path().display()
+            );
+            service.exec_query(&source).await?;
+            let before = server.unlocked_changes();
+            query(service, "INSERT INTO hive_free.sales.kept VALUES (6)").await;
+            assert_eq!(server.unlocked_changes(), before + 1);
+            let with_locks = "WITH (\"engine.hive.lock-enabled\" = 'true')";
+            let create = format!("CREATE TABLE hive_free.sales.locked (id bigint) {with_locks}");
+            service.exec_query(&create).await?;
+            query(service, "INSERT INTO hive_free.sales.locked VALUES (1)").await;
+            assert_eq!(server.unlocked_changes(), before + 1);
+        } else {
+            let message = query_error(service, insert).await;
+            assert!(message.contains("without a lock"), "{}", message);
+            assert_eq!(server.unlocked_changes(), 0);
+        }
+
+        // The user of the source owns its tables.
+        assert_eq!(server.owner("sales", "kept"), "cubestore");
+        let source = format!(
+            "CREATE SOURCE OR UPDATE hive_etl AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}', \"hive.metastore.username\" = 'etl')",
+            uri,
+            warehouse.path().display()
+        );
+        service.exec_query(&source).await?;
+        query(service, "CREATE TABLE hive_etl.sales.owned (id bigint)").await;
+        assert_eq!(server.owner("sales", "owned"), "etl");
+
+        // Tables in other formats are left alone.
+        server.add_other_table("sales", "logs");
+        for sql in [
+            "SELECT * FROM hive.sales.logs",
+            "DROP TABLE hive.sales.logs",
+        ] {
+            let message = query_error(service, sql).await;
+            assert!(message.contains("not an Iceberg table"), "{}", message);
+        }
+    }
+
+    // Runs with real ones too: `thrift://localhost:9083 /warehouse` for each, with commas between
+    // them. The directory has to be the same for the metastore and the test.
+    let metastores = std::env::var("CUBESTORE_TEST_HIVE_METASTORES").unwrap_or_default();
+    for metastore in metastores.split(',').filter(|m| !m.is_empty()) {
+        let (uri, warehouse) = metastore.trim().split_once(' ').unwrap();
+        hive_catalog_works(service, uri, Path::new(warehouse)).await?;
+        service
+            .exec_query("DROP TABLE hive.sales.kept PURGE")
+            .await?;
+        service.exec_query("DROP SCHEMA hive.sales").await?;
+    }
+    Ok(())
+}
+
+/// Leaves the table `hive.sales.kept` with one row.
+async fn hive_catalog_works(service: &dyn SqlClient, uri: &str, warehouse: &Path) -> TestResult {
+    let source = format!(
+        "CREATE SOURCE OR UPDATE hive AS 'iceberg' VALUES (type = 'hive', uri = '{}', warehouse = 'file://{}')",
+        uri,
+        warehouse.display()
+    );
+    service.exec_query(&source).await?;
+    service.exec_query("CREATE SCHEMA hive.sales").await?;
+    let message = query_error(service, "CREATE SCHEMA hive.sales").await;
+    assert!(message.contains("already exists"), "{}", message);
+    let message = query_error(service, "CREATE SCHEMA hive.\"sales.eu\"").await;
+    assert!(message.contains("no namespaces inside"), "{}", message);
+    let message = query_error(service, "SELECT * FROM hive.sales.orders").await;
+    assert!(message.contains("orders"), "{}", message);
+
+    service
+        .exec_query("CREATE TABLE hive.sales.orders (id bigint, city text, at timestamp with time zone, price decimal(10, 2)) PARTITION BY (city)")
+        .await?;
+    let message = query_error(service, "CREATE TABLE hive.sales.orders (id int)").await;
+    assert!(message.contains("already exists"), "{}", message);
+    let insert = "INSERT INTO hive.sales.orders (id, city) VALUES";
+    query(service, &format!("{insert} (1, 'Oslo'), (2, 'Rome')")).await;
+    // Commits that race for the same table all get in.
+    let inserts = [10, 11, 12, 13].map(|id| format!("{insert} ({id}, 'Bern')"));
+    futures::future::try_join_all(inserts.iter().map(|sql| service.exec_query(sql))).await?;
+    assert_eq!(
+        query(service, "SELECT count(*), max(id) FROM hive.sales.orders").await,
+        rows(&[(6, 13)])
+    );
+    let sql = "SELECT count(*) FROM hive.sales.\"orders$snapshots\" WHERE manifest_list LIKE '%/sales.db/orders-%'";
+    assert_eq!(query(service, sql).await, rows(&[5]));
+
+    service
+        .exec_query("CREATE TABLE hive.sales.kept AS SELECT max(id) AS id FROM hive.sales.orders")
+        .await?;
+    let failing =
+        "CREATE TABLE hive.sales.failed AS SELECT CAST(city AS bigint) AS n FROM hive.sales.orders";
+    query_error(service, failing).await;
+    let message = query_error(service, "DROP TABLE hive.sales.failed").await;
+    assert!(message.contains("failed"), "{}", message);
+
+    // A table that others wrote can be added by its metadata file.
+    let lake = Lake::start().await;
+    create_orders(&lake).await;
+    let table = lake.table("orders").await;
+    let metadata_location = table.metadata_location().unwrap();
+    let file = MetadataLocation::from_str(metadata_location).unwrap();
+    let written = table.metadata().write_to(table.file_io(), &file).await;
+    written.unwrap();
+    // The metastore looks for the directory too.
+    let add =
+        format!("CREATE TABLE hive.sales.added WITH (metadata_location = '{metadata_location}')");
+    service.exec_query(&add).await?;
+    lake.create_source(service, "theirs").await;
+    let expected = query(service, "SELECT * FROM theirs.db.orders ORDER BY id").await;
+    let sql = "SELECT * FROM hive.sales.added ORDER BY id";
+    assert_eq!(query(service, sql).await, expected);
+    service.exec_query("DROP TABLE hive.sales.added").await?;
+
+    let message = query_error(service, "DROP SCHEMA hive.sales").await;
+    assert!(message.contains("not empty"), "{}", message);
+    let before = parquet_files(warehouse);
+    service
+        .exec_query("DROP TABLE hive.sales.orders PURGE")
+        .await?;
+    assert_eq!(parquet_files(warehouse), before - 6);
+    let message = query_error(service, "DROP TABLE hive.sales.orders").await;
+    assert!(message.contains("orders"), "{}", message);
     Ok(())
 }
 
