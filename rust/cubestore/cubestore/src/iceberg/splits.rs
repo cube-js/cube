@@ -33,6 +33,8 @@ pub struct IcebergSplits {
     num_rows: Precision<usize>,
     /// For the planner. Not sent to workers.
     columns: Vec<ColumnStatistics>,
+    /// Rows of all files of the table, also those that the scan skips. For the planner too.
+    table_rows: Option<u64>,
     /// Tells tables of different sources apart. Not sent to workers either.
     source: Option<Arc<[u8]>>,
 }
@@ -65,6 +67,7 @@ impl IcebergSplits {
             files: num_files,
             num_rows,
             columns: Vec::new(),
+            table_rows: None,
             source: None,
         })
     }
@@ -83,10 +86,19 @@ impl IcebergSplits {
         self.groups.iter().flatten().next()
     }
 
-    /// Adds what is known about the columns that the scan reads.
-    pub fn with_columns(mut self, columns: Vec<ColumnStatistics>) -> Self {
+    /// Adds what is known about the columns that the scan reads, and about the whole table.
+    pub fn with_statistics(
+        mut self,
+        columns: Vec<ColumnStatistics>,
+        table_rows: Option<u64>,
+    ) -> Self {
         self.columns = columns;
+        self.table_rows = table_rows;
         self
+    }
+
+    pub fn table_rows(&self) -> Option<u64> {
+        self.table_rows
     }
 
     /// Splits that were assigned to partitions before.
@@ -103,6 +115,7 @@ impl IcebergSplits {
             files,
             num_rows,
             columns: Vec::new(),
+            table_rows: None,
             source: None,
         }
     }

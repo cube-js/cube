@@ -141,7 +141,7 @@ impl TableProvider for IcebergTable {
         let splits = IcebergSplits::try_new(files, config.target_partitions(), nodes)?;
         let columns = statistics.columns(&schema, &self.field_ids(&schema)?, splits.num_rows());
         let splits = splits
-            .with_columns(columns)
+            .with_statistics(columns, statistics.rows())
             .with_source(self.source.clone());
         let source = IcebergScan::new(
             config,
