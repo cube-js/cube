@@ -101,8 +101,8 @@ Vector agent to the deployment within about 5 minutes.
 </Frame>
 
 Once Vector is on, the card also shows **Redact filter values in Query History
-Export**. Turn it on and click **Apply** to strip filter values from exported
-queries. See [Query
+Export**. Turn it on and click **Apply** to redact filter values in exported SQL,
+REST (JSON) and GraphQL API queries. See [Query
 History export](#query-history-export). If chat history export is activated for
 your account, the card also shows **Export chat history**, which sends AI chats
 to your sinks. See [Chat history export](#chat-history-export). To keep personal
@@ -504,20 +504,29 @@ every environment of the deployment, not only the production one.
 
 To keep personal data out of your monitoring tools, turn on **Redact filter
 values in Query History Export** on the **Monitoring integrations** page and
-click **Apply**. With it, Cube writes `redacted` in the `api_query` field in
-place of string literals in SQL API queries and of every filter value in other
-queries.
+click **Apply**. With it, Cube changes the `api_query` field:
 
-Member names stay. These values are still exported too:
+- **SQL API queries:** every string literal becomes `'redacted'`, so
+  `created_at >= DATE '2024-01-01'` is exported as
+  `created_at >= DATE 'redacted'`. Comments are removed. If an unescaped
+  quote, as in `'O'Brien'`, keeps Cube from telling the values from the rest of
+  the query, the whole query becomes `redacted`. For a query with several
+  unescaped quotes, see [Limitations](#limitations).
+- **REST (JSON) and GraphQL API queries:** every filter value becomes
+  `redacted`.
 
+DAX and MDX API queries aren't redacted: see [Limitations](#limitations).
+
+In redacted records, these values are still exported:
+
+- Member names.
+- Anything in double quotes in SQL API queries, because SQL reads it as a name.
+  Put values in single quotes.
 - Numbers and booleans in SQL API queries, including the ones in filters.
-- The `dateRange` and `compareDateRange` of a time dimension in other queries.
-- SQL statements that can't be parsed, in full.
+- The `dateRange` and `compareDateRange` of a time dimension in REST (JSON) and
+  GraphQL API queries.
 - The `security_context` and `error_message` fields. An error message from your
   data source can quote a filter value.
-
-Some dates and other typed strings in SQL API queries stay too: see
-[Limitations](#limitations).
 
 Records include the following fields:
 
@@ -905,10 +914,11 @@ Check the following:
 
 ## Limitations
 
-- **Redact filter values in Query History Export** keeps a string in a SQL API
-  query when a type name comes right before it, as in `DATE '2024-01-01'`. Put
-  the type after the string instead: `'2024-01-01'::date` or
-  `CAST('2024-01-01' AS DATE)`.
+- **Redact filter values in Query History Export** doesn't redact DAX and MDX
+  API queries, such as the ones from Power BI and from native PivotTables in
+  Excel. Their `api_query` is exported in full, including filter values.
+- When a SQL API query has several unescaped quotes, parts of a string can stay in
+  `api_query`. Double each quote inside a string: `'O''Brien'`.
 
 [ref-autosuspend]: /admin/deployment/auto-suspension#effects-on-experience
 [vector]: https://vector.dev/
