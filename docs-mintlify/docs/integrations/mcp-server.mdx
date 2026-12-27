@@ -68,9 +68,10 @@ Each deployment also has a **region-specific endpoint**, such as
   control plane;
 - a client needs a deployment that the single endpoint doesn't serve (see below).
 
-Both endpoints work for every account, unless Cube has turned off the single endpoint for
-yours. Then it refuses sign-ins and API keys, and clients use the region-specific endpoint,
-which accepts an API key only
+Both endpoints work for every account in a region where the MCP server is set up (see
+[Troubleshooting](#troubleshooting)). If Cube has turned off the single endpoint for your
+account, that endpoint refuses sign-ins and API keys. Clients then use the region-specific
+endpoint, which accepts an API key only
 [in exchange for a token](/docs/integrations/mcp-server/api-keys#endpoints). You copy the
 endpoint to hand out on the [MCP server page](#open-the-mcp-server-page).
 
@@ -288,11 +289,12 @@ branch, `commit_data_model_changes` can publish to it without a prompt. See
 
 ## Troubleshooting
 
-### The page shows "MCP server configuration is unavailable"
+### The page shows "MCP endpoint is unavailable"
 
-The MCP server isn't set up for your account's region yet, so the page has no endpoint
-to show. This is also the case when the page shows "Error loading MCP server
-configuration". Contact the [Cube support team](/admin/account-billing/support).
+Cube couldn't load the region-specific endpoint for your account. Either the MCP server
+isn't set up in your account's region yet, or the request for the endpoint failed. "MCP
+server configuration is unavailable." means the same. Try again later, and if the message
+stays, contact the [Cube support team](/admin/account-billing/support).
 
 ### Clients reach no deployments
 
