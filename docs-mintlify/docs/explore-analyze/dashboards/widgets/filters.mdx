@@ -283,7 +283,8 @@ How many values each filter takes:
 To offer viewers only some values of a string filter on `is`, check them in
 **Allowed values** in the filter's settings. With none checked, the filter
 offers every value, including values the data gains later. The filter's own
-value must be one of the checked values.
+value must be one of the checked values. A default from the data or from a user
+attribute can fall outside them: see [Limitations](#limitations).
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/656027dc-a605-415d-9e2a-5f15221a6b10/-/format/auto/-/quality/smart/filter-allowed-values-preset-note-light.png" alt="Settings of the Status filter with processing and returned in Allowed values, a note that the preset “Second” of Presets sets “completed”, which is not an allowed value, and Save unavailable" />
@@ -364,7 +365,8 @@ A **String** or **Number** attribute gives one value. A **String array** or
 **Number array** attribute gives one value for each entry.
 When the attribute has no value for a viewer, the filter opens on the value
 saved on the widget. Saving on **From user attribute** discards that value, so
-pick one in the filter after you save.
+pick one in the filter after you save. When **Allowed values** leaves the
+attribute's value out, the filter opens empty: see [Limitations](#limitations).
 
 A filter doesn't limit what a viewer can see: a viewer who changes it, or opens
 a link with another value, sees other data. To limit data by user, use
@@ -411,18 +413,26 @@ If you change the filter's dimension, its default goes back to **Saved widget
 value**. Pick the option again for the new dimension.
 
 The filter shows where its default comes from next to its title, such as
-**Last value of Order date, by month**. The value from the data is never written
-into the dashboard's URL.
+**Last value of Order date, by month**.
 
 <Frame>
   <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c5c519f8-675a-406d-a721-9bd4813a65be/-/format/auto/-/quality/smart/filter-first-value-default-light.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
   <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/c4db3e38-0853-4d4f-aa31-12af9e779d9f/-/format/auto/-/quality/smart/filter-first-value-default-dark.png" alt="Dashboard builder with the City filter showing First value of Users City after its title, and the filter's settings with Default value on First value and the Natural sort order" />
 </Frame>
 
+Until a viewer changes the filter, the value from the data stays out of the
+dashboard's URL, so a shared link looks it up again. The exception is a field
+with filters both in a tab and on the dashboard itself. A shared link can then
+carry the value from the data, which stays the same when the data changes: see
+[Filters on one field in different
+tabs](/docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs).
+
 A [faceted filter](#faceted-filters) looks its default up within what its
-sources leave, so the default is always a value its list offers. It looks it
-up again when a source changes. When the data gives no value, see [A filter
-shows No value applied](#no-value-applied).
+sources leave, and looks it up again when a source changes.
+
+A filter with a default from the data opens empty when [the data gives no
+value](#no-value-applied), or when **Allowed values** leaves the value out (see
+[Limitations](#limitations)).
 
 #### Default to a whole week, month, quarter or year {#by-week-month-quarter-or-year}
 
@@ -518,7 +528,9 @@ before you made the filter required, see [Limitations](#limitations). The
 [Dashboard Agent][ref-dashboard-agent] leaves a required filter's value as it is when asked to clear filters.
 
 A required filter with no default value opens empty, and the ways above can
-empty it again. To avoid that, set a default value.
+empty it again. To avoid that, set a default value. If the default comes from the
+data or from a user attribute, make sure that **Allowed values** doesn't leave it
+out: see [Limitations](#limitations).
 
 To remove the value saved on a required filter in the dashboard builder, turn
 off **Require a value**, clear the filter, and turn it back on.
@@ -774,9 +786,9 @@ click **Try again** at the bottom of the list.
 
 ### Save is unavailable {#save-is-unavailable}
 
-You can't save a filter whose settings would leave a value it can't apply. You
-can see the value in the filter's settings, with the preset and parent control
-that set it, if any:
+You can't save a filter when it can't apply its own value, or a value that a
+parent control's preset sets. You can see the value in the filter's settings, with
+the preset and parent control that set it, if any:
 
 - **A value not in Allowed values.** The filter's own value, or a value a
   [parent control](/docs/explore-analyze/dashboards/widgets/parent-controls)'s
@@ -856,6 +868,14 @@ source picker.
 - With the **Database** sort order, a default from the data reads only the
   first 100 values, so **Last value** may not be the last one. Use the
   **Natural** sort order instead.
+- A default from the data or from a [user attribute](#user-attribute-default) can
+  be a value that isn't checked in [**Allowed values**](#allowed-values). When
+  none of the default's values is checked, the filter opens empty and doesn't
+  filter the charts, even if it's [required](#required-filters). To prevent this,
+  check every value that the default can give. If the data can gain values,
+  uncheck every value instead, so that the filter offers them all. **Buttons**
+  takes only 1 to 5 checked values: to check more, or none, set **Display** to
+  **Dropdown**.
 - **Allow to pick only periods with data** can grey out a period that just
   gained rows, because Cube can answer the check from its cache.
 - The check for periods with data fails after 30 seconds. To run it again,
