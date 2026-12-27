@@ -28,11 +28,15 @@ For Excel on Mac or on the web, use [Cube for Excel][ref-cube-cloud-for-excel].
 ## Configuration
 
 Once the MDX API is activated for your account, turn it on for a deployment: go to
-**Settings → Configuration** and turn on **Enable DAX API and MDX API**. The toggle
-turns on the MDX API and the [DAX API][ref-dax-api] together. Both connect through the
-SQL API, so **Enable SQL API** must be on too.
+**Settings → Configuration**, turn on **Enable DAX API and MDX API**, and click
+**Apply**. The toggle turns on the MDX API and the [DAX API][ref-dax-api] together. Both
+connect through the SQL API, so **Enable SQL API** must be on too. Applying a change
+[restarts the deployment][ref-config-flags] and closes its open SQL API connections.
 
-{/* TODO: screenshot — Settings → Configuration with Enable DAX API and MDX API, Token-based authentication in DAX API and MDX API, and Enable Cloud Auth Integration */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/021fa6d1-50d0-4357-ae46-3c0c2dba2578/-/format/auto/-/quality/smart/mdx-api-toggle-light.png" alt="Configuration page in deployment settings with the Enable SQL API and Enable DAX API and MDX API toggles turned on" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/ab23f1a2-8568-4ed2-ad78-1ae6bf54964e/-/format/auto/-/quality/smart/mdx-api-toggle-dark.png" alt="Configuration page in deployment settings with the Enable SQL API and Enable DAX API and MDX API toggles turned on" />
+</Frame>
 
 ## Connect Excel
 
@@ -42,7 +46,10 @@ Excel lists each public view as an Analysis Services cube. Data model cubes and 
 1. In Cube, go to **Settings → API credentials** and open the **MDX API** tab. Copy the
    **XMLA endpoint**, and the **Username** and **Password** if the tab shows them.
 
-   {/* TODO: screenshot — MDX API tab of Settings → API credentials with the server URL */}
+   <Frame>
+     <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/c67cd81e-52cb-4111-a5e8-dbdc80345149/-/format/auto/-/quality/smart/mdx-api-credentials-light.png" alt="MDX API tab of the API credentials page with the XMLA endpoint, username and password, each with a copy button" />
+     <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/79461e9b-1c7a-4596-9b90-018fed322d14/-/format/auto/-/quality/smart/mdx-api-credentials-dark.png" alt="MDX API tab of the API credentials page with the XMLA endpoint, username and password, each with a copy button" />
+   </Frame>
 
 2. In Excel, on the **Data** tab of the ribbon, click **Get Data** and select **From
    Database → From Analysis Services**.
@@ -241,7 +248,10 @@ page sets the XMLA service account and sets up [NTLM][ref-ntlm] for Power BI. Wi
 Kerberos, **Use Windows Authentication** signs in over NTLM, which never accepts your
 Windows password. Sign in with your Cube email and token instead.
 
-{/* TODO: screenshot — Settings → Power BI page with the XMLA service account settings */}
+<Frame>
+  <img className="block dark:hidden" src="https://lgo0ecceic.ucarecd.net/4712fe17-dd84-4a8a-8fa0-395b881f057a/-/format/auto/-/quality/smart/power-bi-settings-page-light.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+  <img className="hidden dark:block" src="https://lgo0ecceic.ucarecd.net/549e7c92-7072-4ab3-87cb-4db0ee8044a4/-/format/auto/-/quality/smart/power-bi-settings-page-dark.png" alt="Power BI page in deployment settings with the XMLA endpoint, the XMLA service account and password fields, and the NTLM and Kerberos sections" />
+</Frame>
 
 ## Troubleshooting
 
@@ -280,6 +290,7 @@ authorization](#authentication-and-authorization)).
 [ref-folders]: /reference/data-modeling/view#folders
 [ref-views]: /docs/data-modeling/views
 [ref-deployment]: /admin/deployment
+[ref-config-flags]: /admin/deployment/settings#configuration-flags
 [ref-pre-aggregations]: /docs/pre-aggregations/using-pre-aggregations
 [ref-rollup-only-mode]: /docs/pre-aggregations/using-pre-aggregations#rollup-only-mode
 [ref-concurrency]: /admin/connect-to-data/concurrency
