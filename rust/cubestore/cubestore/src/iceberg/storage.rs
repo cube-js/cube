@@ -17,6 +17,7 @@ use iceberg_storage_opendal::OpenDalResolvingStorageFactory;
 use serde_derive::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, HashMap};
+use std::future::Future;
 use std::sync::Arc;
 
 /// Builds object storage clients by the scheme of each path. Locations and storage endpoints
@@ -229,6 +230,22 @@ enum Inner {
     Own,
 }
 
+tokio::task_local! {
+    static OUTPUTS: parking_lot::Mutex<Vec<String>>;
+}
+
+/// Runs `write` and returns also the paths of the files that it wrote itself, not in other tasks.
+pub async fn with_outputs<T>(write: impl Future<Output = T>) -> (T, Vec<String>) {
+    let write = async {
+        let result = write.await;
+        (
+            result,
+            OUTPUTS.with(|outputs| std::mem::take(&mut *outputs.lock())),
+        )
+    };
+    OUTPUTS.scope(Default::default(), write).await
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct CheckedStorage {
     inner: Inner,
@@ -363,6 +380,7 @@ impl Storage for CheckedStorage {
 
     fn new_output(&self, path: &str) -> Result<OutputFile> {
         self.check_path(path)?;
+        let _ = OUTPUTS.try_with(|outputs| outputs.lock().push(path.to_string()));
         match &self.inner {
             Inner::Fixed(storage) => storage.new_output(path),
             Inner::Vended(_) | Inner::Own => {

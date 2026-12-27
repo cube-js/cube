@@ -68,7 +68,11 @@ impl IcebergTable {
         let now = self.catalog.load_table(name).await;
         let now = now.map_err(to_datafusion_error)?;
         let (now, planned) = (now.metadata(), self.table.metadata());
-        if now.uuid() != planned.uuid() || now.current_schema_id() != planned.current_schema_id() {
+        // The commit reads what the writers return with the partitioning that was planned.
+        if now.uuid() != planned.uuid()
+            || now.current_schema_id() != planned.current_schema_id()
+            || now.default_partition_spec_id() != planned.default_partition_spec_id()
+        {
             return plan_err!(
                 "Table {name} was changed while the statement was planned, repeat the statement"
             );

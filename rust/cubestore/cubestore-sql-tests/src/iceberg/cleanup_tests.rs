@@ -53,7 +53,7 @@ fn orphans(scanned: i64, orphans: i64, others: i64, deleted: i64) -> Vec<(String
     ])
 }
 
-fn files(dir: &Path) -> Vec<PathBuf> {
+pub fn files(dir: &Path) -> Vec<PathBuf> {
     let entries = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().path());
     entries
         .flat_map(|path| match path.is_dir() {
