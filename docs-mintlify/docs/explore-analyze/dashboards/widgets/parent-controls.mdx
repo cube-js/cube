@@ -196,7 +196,7 @@ The button's menu lists **Reset to published defaults**, then one **Add to** *pa
   <img className="hidden dark:block" src="https://static.cube.dev/docs/explore-analyze/dashboards/widgets/controls/control-values-changed-menu-v2-dark.png" alt="Control values changed button in the dashboard builder toolbar with its menu open on Reset to published defaults, Add to Region and Add to new Parent control, after the Status filter was set to returned" />
 </Frame>
 
-A parent is left out of the menu when one of its presets already matches the values the controls hold. A preset matches when every control it sets holds the value the preset gives it, and every other control holds its published value. This is the case right after you pick a preset in the builder, which [saves its children's values](#default-option). **Add to new Parent control** is still listed then, with [one exception](#limitations). Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
+A parent is left out of the menu when one of its presets already matches the values the controls hold. A preset matches when every control it sets holds the value the preset gives it, and every other control holds its published value. This is the case right after you pick a preset in the builder, which [saves its children's values](#default-option), unless you also changed a control that the preset doesn't set. **Add to new Parent control** is still listed then, with [one exception](#limitations). Each item names the parent by its title, or **Parent** for one with none. Parents that share a name are numbered in the order they sit on the dashboard, such as **Add to Parent (1)** and **Add to Parent (2)**, skipping a number another parent already has in its title.
 
 Either item names the new preset **Preset**, or **Preset 2** and so on when that name is taken, and adds it as follows:
 
@@ -246,7 +246,7 @@ The button is hidden while a preset of one of the viewer's own parent controls h
 
 The button's menu lists:
 
-- **Reset to published defaults**, which puts every control back on the value it opens on for that viewer, with [one exception](#limitations). A control the viewer added stays in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget, empty.
+- **Reset to published defaults**, which puts every control back on the value it opens on for that viewer, with [one exception](#limitations). A control the viewer added stays in the [Dynamic controls](/docs/explore-analyze/dashboards/widgets/dynamic-controls) widget and resets as one with [no default](#children).
 - **Add to personal** *parent name* **control** for each of the viewer's own parent controls, oldest first. It adds the values the controls hold as a new preset of that parent control.
 
   <Frame>
