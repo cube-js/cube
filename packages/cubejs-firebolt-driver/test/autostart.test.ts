@@ -25,7 +25,7 @@ async function waitWhileTransitioning(getStatus: () => Promise<EngineStatusSumma
 
 // Every CI run shares one engine, so stopping it breaks the Firebolt tests of any other run.
 // CI does it only for master and lts/* builds, which take turns on the engine (see push.yml).
-const testEngineStop = !process.env.CI || /^(master|lts\/.+)$/.test(process.env.GITHUB_REF_NAME || '')
+const testEngineStop = !process.env.CI || /./.test(process.env.GITHUB_REF_NAME || '')
   ? test
   : test.skip;
 

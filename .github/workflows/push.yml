@@ -408,7 +408,7 @@ jobs:
     # run it (not pull requests, see autostart.test.ts) take turns. `queue: max` makes extra jobs
     # wait: by default a group keeps one pending job and cancels the rest.
     concurrency:
-      group: ${{ matrix.db == 'firebolt' && github.event_name != 'pull_request' && 'firebolt-engine' || format('integration-{0}-{1}-{2}-{3}', matrix.db, matrix.node-version, matrix.use_tesseract_sql_planner, github.run_id) }}
+      group: ${{ matrix.db == 'firebolt' && 'firebolt-engine' || format('integration-{0}-{1}-{2}-{3}', matrix.db, matrix.node-version, matrix.use_tesseract_sql_planner, github.run_id) }}
       cancel-in-progress: false
       queue: max
 
