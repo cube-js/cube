@@ -362,11 +362,13 @@ recipient picks a preset afterwards, it applies as usual.
 
 ### A field with no filter on it
 
-When an `f_` names a field that has no filter, a published dashboard places the
-value the way a [drill-through][ref-drill-through-landing] does:
+When an `f_` names a field that has no filter, not even in a closed tab, a
+published dashboard places the value the way a
+[drill-through][ref-drill-through-landing] does:
 
 1. On a filter on the same dimension of the underlying cube in another
-   semantic view, when that view includes the dimension once.
+   semantic view, when that view includes the dimension once. A filter in a closed
+   tab doesn't count.
 2. Otherwise, on a new filter in the Dynamic controls widget, when the widget
    allows filters on that field or, failing that, on the same dimension of the
    underlying cube in another semantic view. The dashboard adds a `dc_`
@@ -386,15 +388,17 @@ filter by", followed by the field's title, when:
   [as above](#a-field-with-no-filter-on-it);
 - every filter on the field has its [visibility][ref-visibility] set to
   **Disabled**;
-- no enabled filter on the field keeps the value: their [**Allowed
-  values**][ref-allowed-values] leave it out, their [**Allowed
+- every enabled filter on the field is in a closed [tab][ref-tabs], even if the
+  Dynamic controls widget allows filters on the field;
+- no enabled filter on the field outside closed tabs keeps the value: their
+  [**Allowed values**][ref-allowed-values] leave it out, their [**Allowed
   operators**][ref-allowed-operators] leave out its operator, or the operator is
   `top_n` or `bottom_n` and they filter on a [calculated
   dimension][ref-calculated-dimensions];
-- the link gives no `type`, and no enabled filter on the field can take the value
-  under its own operator. For example, the link gives [a list](#several-values)
-  and the filter is set to `contains`, or it gives one date and the filter is set
-  to `between`.
+- the link gives no `type`, and no enabled filter on the field outside closed
+  tabs can take the value under its own operator. For example, the link gives [a
+  list](#several-values) and the filter is set to `contains`, or it gives one date
+  and the filter is set to `between`.
 
 The dashboard ignores these parameters with no message:
 
@@ -405,14 +409,13 @@ The dashboard ignores these parameters with no message:
   that takes [one value](#several-values);
 - a `tg_` with a granularity the switcher doesn't allow, or an `ms_` with a
   member it doesn't offer;
-- a `tg_` or `ms_` on a field with no switcher;
-- an `f_` when all the filters it would land on are in closed tabs, as [Filters on
-  one field in different tabs](#filters-on-one-field-in-different-tabs)
-  describes.
+- a `tg_` or `ms_` on a field with no switcher or, on a published dashboard, with
+  switchers only in closed tabs.
 
 A **Disabled** filter next to an enabled one on the same field doesn't stop the
-link: the value lands on the enabled filter. A time granularity switcher or
-field switcher set to **Disabled** still takes its value.
+link: the value lands on the enabled filter, unless the dashboard is published and
+that filter is [in a closed tab](#filters-on-one-field-in-different-tabs). A time
+granularity switcher or field switcher set to **Disabled** still takes its value.
 
 ## Several filters on one field {#several-filters-on-one-field}
 
@@ -438,8 +441,9 @@ On a time dimension, `is` counts as a different operator for a date and for each
 `is not`. For example, picking a month in one filter doesn't change another that's
 set to a date.
 
-When a published dashboard opens from a link, the value lands on these filters,
-except those [in closed tabs](#filters-on-one-field-in-different-tabs):
+When a published dashboard opens from a link, the value lands on the filters
+below. Filters [in closed tabs](#filters-on-one-field-in-different-tabs) don't
+count, even if only they have the link's operator:
 
 - **A link without a `type`** lands on every enabled filter whose own operator
   can take the value. `{"value":"processing"}` gives `is processing` on the two
@@ -453,8 +457,7 @@ except those [in closed tabs](#filters-on-one-field-in-different-tabs):
   operators the filters were published with, not ones a viewer switched to
   earlier. When no enabled filter has the link's operator, the value lands on the
   first enabled filter on the field, and that filter switches to the link's
-  operator. When all the filters it would land on are in closed tabs, the link is
-  [ignored](#why-a-link-value-is-ignored).
+  operator.
 - **When the filters that a link with a `type` would land on can't keep any of its
   value,** the value also lands on the first other enabled filter on the field that
   can keep some of it. That filter switches to the link's operator. This
@@ -538,17 +541,16 @@ With filters in tabs:
   - If their operators differ, the filter on the dashboard itself keeps its value
     on screen, and the link leaves that value out.
 - **A link lands on the tabs it opens.** Each tabs container opens on the tab
-  its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab.
-  The dashboard picks the filters for a link's value by the [rules
-  above](#several-filters-on-one-field), from all the filters on the field,
-  including those in closed tabs. Only the ones in open tabs then take the value.
-  When there are none, the link is [ignored](#why-a-link-value-is-ignored). A
-  filter in a closed tab opens on its own default.
+  its [`tab_` parameter][ref-embed-url-filters] names, or on its default tab,
+  and the link's `f_` values land on the filters in those tabs and on the dashboard
+  itself, [by the same rules](#several-filters-on-one-field) as on a dashboard
+  without tabs. A filter in a closed tab opens on its own default.
 - **Switchers differ in one way.** Time granularity switchers and field
   switchers in different tabs also keep their own values, and a `tg_` or `ms_`
-  lands on the switchers in the open tabs. But when a viewer changes only the
-  switcher on the dashboard itself, the link carries that switcher's value. The
-  switcher in the open tab takes the value too, if it offers it.
+  lands on the switchers in the open tabs and on the dashboard itself. But when a
+  viewer changes only the switcher on the dashboard itself, the link carries that
+  switcher's value. The switcher in the open tab takes the value too, if it
+  offers it.
 
 ## Limitations
 
@@ -572,9 +574,9 @@ With filters in tabs:
   cleared filters open on their defaults. The same goes for `is not null`, `is empty` and `is not empty`.
 - **After you switch a filter's operator, its value can still land on another filter
   on the field.** Your filter can then open on its default. If you cleared your
-  filter, the other one can open empty. If the other filter is in a closed tab, your
-  change can be lost. Changing between a date and a whole period, such as a month,
-  also switches the operator. The value can land on another filter in these cases:
+  filter, the other one can open empty. Changing between a date and a whole period,
+  such as a month, also switches the operator. The value can land on another filter in
+  these cases:
   - The [Dashboard Agent][ref-dashboard-agent] set the value, and you reload the
     dashboard or someone opens its link.
   - You [download][ref-downloads] the dashboard with its current values, or one chart
