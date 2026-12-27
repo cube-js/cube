@@ -21,6 +21,10 @@ Run the statements on this page against Cube Store, as described in
 [Connecting][ref-connecting]. In a [Source SQL tab][ref-source-sql], every statement on this
 page except `SELECT` needs **Enable DDL operations in SQL** to be on.
 
+`expire_snapshots` and `remove_orphan_files` list the files of a table and delete some of them.
+The credentials that Cube Store uses for these files have to allow both. On S3, that takes
+`s3:ListBucket` on the bucket and `s3:DeleteObject` on the files of the table.
+
 ## Delete old snapshots
 
 Every insert adds a snapshot, and storage keeps the files of all snapshots until you
@@ -123,7 +127,8 @@ catalog first:
    ```
 
 2. Drop the table from the built-in catalog without `PURGE`.
-3. Add the table to the REST or Glue catalog with that file.
+3. [Add the table](/docs/pre-aggregations/iceberg-tables#add-a-table-that-already-exists) to the
+   REST or Glue catalog, with the file from step 1 as its `metadata_location`.
 
 ## Find the files of a table
 
@@ -243,10 +248,10 @@ catalog, see [Limitations](#limitations).
   branch there has its own `max-snapshot-age-ms`, `expire_snapshots` can
   [fail every time](#expire_snapshots-fails-because-of-a-branch). Remove the setting before you
   add the table to the built-in catalog. If the table is already there, raise
-  `retain_last` until the statement succeeds. If the branch has its own `min-snapshots-to-keep`,
-  `retain_last` doesn't apply to it. Then
+  `retain_last` until the statement succeeds. That doesn't help if the branch has its own
+  `min-snapshots-to-keep`, which applies instead of `retain_last`. In that case,
   [move the table to another catalog](#move-a-table-out-of-the-built-in-catalog), and remove the
-  setting there.
+  `max-snapshot-age-ms` of the branch there.
 
 [ref-connecting]: /reference/cubestore/sql-commands#connecting
 [ref-import-timeout]: /reference/configuration/environment-variables#cubestore_import_job_timeout

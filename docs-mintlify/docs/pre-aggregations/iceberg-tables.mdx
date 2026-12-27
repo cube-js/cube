@@ -268,7 +268,10 @@ same as `DOUBLE`, and `DECIMAL` on its own means `DECIMAL(18, 5)`. The only cons
 
 `WITH` sets [table properties][link-properties]. Use `location` there to choose the
 directory for the files of the table. That directory can't have any files yet, and it can't
-be the root of a bucket. To partition by more than plain columns, use
+be the root of a bucket. Cube Store lists the directory to check this, so the credentials for
+the files have to allow it. On S3, that takes `s3:ListBucket` on the bucket.
+
+To partition by more than plain columns, use
 `year`, `month`, `day` or `hour` of a column, `bucket(16, id)` or
 `truncate(2, country)`.
 
