@@ -450,9 +450,10 @@ carry the value from the data, which stays the same when the data changes: see
 tabs](/docs/explore-analyze/dashboards/widgets/control-values-in-links#filters-on-one-field-in-different-tabs).
 
 A [faceted filter](#faceted-filters) looks its default up within what its
-sources leave, and looks it up again when a source changes. Cross-filters and
-sources on a [workbook calculated dimension](#calculated-dimensions) don't
-count, so the default can be a value that the filter's list leaves out.
+sources leave, and looks it up again when a source changes. Sources on a
+[workbook calculated dimension](#calculated-dimensions) don't count, and neither
+do cross-filters, so the default can be a value that the filter's list leaves
+out.
 
 A filter with a default from the data opens empty when [the data gives no
 value](#no-value-applied), or when **Allowed values** leaves the value out (see
@@ -684,6 +685,10 @@ pre-aggregations][ref-matching-pre-aggregations].
 A rollup usually can't serve the list of a filter on a [workbook calculated
 dimension](#calculated-dimensions). The same goes for a faceted filter's list
 while a source on a workbook calculated dimension of the same view narrows it.
+To serve these lists from a rollup, [add the field to the data
+model](/docs/explore-analyze/workbooks/calculated-fields#promoting-to-the-data-model),
+include the new dimension in the rollup's `dimensions`, and pick it in the filter
+instead of the workbook field.
 
 ## Filter on a workbook calculated dimension {#calculated-dimensions}
 
