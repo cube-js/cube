@@ -3524,6 +3524,7 @@ __metadata:
     "@cubejs-backend/base-driver": "npm:1.8.48"
     "@cubejs-backend/shared": "npm:1.8.48"
     "@types/oracledb": "npm:^6.2.3"
+    jest: "npm:^29"
     oracledb: "npm:^6.2.0"
     ramda: "npm:^0.32.0"
   dependenciesMeta:
